@@ -103,6 +103,7 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
             return valid.Error!;
         }
 
+        // 取本侧全部配置：核对编码没被占用，再看这个服务商有没有缺省，没有就由这条顶上
         var existing =await bots.ListAsync(EntityQuery.All<SysBotConfig>().Where(new Specification<SysBotConfig>(c => c.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false);
         if (existing.Any(c => string.Equals(c.Code, code, StringComparison.Ordinal)))
         {
@@ -111,6 +112,7 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
 
         var config = new SysBotConfig { Id = ids.NewId(), OwnerTenantId = owner, Code = code, IsDefault = !existing.Any(c => c.Provider == draft.Provider && c.IsDefault) };
         Apply(config, draft, webhook);
+        // 缺省的必须启用，草稿没开也强制开
         config.IsEnabled = config.IsEnabled || config.IsDefault;
         var added = await bots.AddAsync(config, cancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : config;
@@ -131,6 +133,7 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(draft);
         var webhook = draft.WebhookUrl.Trim();
+        // 交回的是遮过的地址，表示没改：用库里的原地址；原地址解不开，或遮过的地址与原地址对不上，都拒绝
         if (IsMasked(webhook))
         {
             if (WebhookOf(config) is not { } stored)
@@ -152,6 +155,7 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
             return valid;
         }
 
+        // 缺省的被通知渠道用着，不能停用也不能换服务商，先把别的设为缺省
         if (config.IsDefault && (!draft.IsEnabled || draft.Provider != config.Provider))
         {
             return DefaultLocked(config.Code);
@@ -170,6 +174,7 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
     public async Task<Result> SetDefaultAsync(SysBotConfig config, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(config);
+        // 停用的不能当缺省，通知发到它就没了着落
         if (!config.IsEnabled)
         {
             return DefaultLocked(config.Code);
@@ -178,6 +183,7 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
         var owner = config.OwnerTenantId;
         var provider = config.Provider;
         var id = config.Id;
+        // 同一侧同一服务商只留一个缺省：撤掉原来的，与新的一起写
         var others = await bots.ListAsync(EntityQuery.All<SysBotConfig>().Where(new Specification<SysBotConfig>(c => c.OwnerTenantId == owner && c.Provider == provider && c.IsDefault && c.Id != id)), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
@@ -213,6 +219,7 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
         var failed = new List<BatchFailure>();
         foreach (var id in configIds.Distinct())
         {
+            // 逐项处理、各自记结果：不在本侧的当不存在，缺省的不让删，其余删除
             var found = await FindAsync(owner, id, cancellationToken).ConfigureAwait(false);
             if (!found.TryGetValue(out var config))
             {
@@ -246,6 +253,7 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
     public Result<BotEndpoint> EndpointOf(SysBotConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
+        // 地址解不开就没法发；签名密钥解不开只当没有密钥，照常发出去
         if (WebhookOf(config) is not { } webhook)
         {
             return WebhookUnreadable(config.Code);
@@ -280,9 +288,24 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
     public static string MaskWebhook(string webhook)
         => Uri.TryCreate(webhook, UriKind.Absolute, out var uri) ? $"{uri.Scheme}://{uri.Host}/***" : "***";
 
+    /// <summary>
+    /// 是不是遮过的地址
+    /// </summary>
+    /// <param name="webhook">地址</param>
+    /// <returns>再遮一次还是它自己即为真</returns>
     private static bool IsMasked(string webhook) => string.Equals(webhook, MaskWebhook(webhook), StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// 核对 Webhook 地址是服务商的官方地址
+    /// </summary>
+    /// <remarks>
+    /// 租户能填这个地址，只放行固定主机，免得被用来请求内网或别处
+    /// </remarks>
+    /// <param name="provider">服务商</param>
+    /// <param name="webhook">完整地址</param>
+    /// <returns>合格为成功，否则是地址无效的错误</returns>
     private static Result Validate(BotProvider provider, string webhook)
+        // 要同时满足：不是遮过的、绝对地址、https、缺省端口、主机属于这个服务商
         => !IsMasked(webhook)
             && Uri.TryCreate(webhook, UriKind.Absolute, out var uri)
             && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.Ordinal)
@@ -292,24 +315,54 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
             ? Result.Success()
             : WebhookInvalid(webhook);
 
-    // 错误参数会进操作日志，地址里的令牌不能跟着进去
+    /// <summary>
+    /// Webhook 地址无效的错误
+    /// </summary>
+    /// <remarks>
+    /// 错误参数会进操作日志，地址里的令牌不能跟着进去，只带遮过的地址
+    /// </remarks>
+    /// <param name="webhook">完整地址</param>
+    /// <returns>校验错误</returns>
     private static Error WebhookInvalid(string webhook) => Error.Validation(NotificationErrors.BotWebhookInvalid, NotificationMessages.BotWebhookInvalid, MessageArguments.Of(("url", MaskWebhook(webhook))));
 
+    /// <summary>
+    /// 库里的 Webhook 地址解不开的错误
+    /// </summary>
+    /// <param name="code">配置编码</param>
+    /// <returns>不可用的错误</returns>
     private static Error WebhookUnreadable(string code) => Error.Unavailable(NotificationErrors.BotWebhookUnreadable, NotificationMessages.BotWebhookUnreadable, MessageArguments.Of(("code", code)));
 
+    /// <summary>
+    /// 缺省配置被锁定的错误
+    /// </summary>
+    /// <param name="code">配置编码</param>
+    /// <returns>冲突的错误</returns>
     private static Error DefaultLocked(string code) => Error.Conflict(NotificationErrors.DefaultConfigLocked, NotificationMessages.DefaultConfigLocked, MessageArguments.Of(("code", code)));
 
+    /// <summary>
+    /// 解密配置里的 Webhook 地址
+    /// </summary>
+    /// <param name="config">配置</param>
+    /// <returns>完整地址；解不开为空</returns>
     private string? WebhookOf(SysBotConfig config) => secrets.TryUnprotect(WebhookPurpose, config.WebhookUrl, out var webhook) ? webhook : null;
 
+    /// <summary>
+    /// 把草稿写到配置上
+    /// </summary>
+    /// <param name="config">配置，内容会被改写</param>
+    /// <param name="draft">内容</param>
+    /// <param name="webhook">完整地址（遮过的已换回原地址）</param>
     private void Apply(SysBotConfig config, BotConfigDraft draft, string webhook)
     {
         config.Name = draft.Name.Trim();
         config.Provider = draft.Provider;
+        // 地址没变就留着原密文，不重新加密
         if (!string.Equals(webhook, WebhookOf(config), StringComparison.Ordinal))
         {
             config.WebhookUrl = secrets.Protect(WebhookPurpose, webhook);
         }
 
+        // 签名密钥留空表示不改
         if (!string.IsNullOrEmpty(draft.Secret))
         {
             config.Secret = secrets.Protect(SecretPurpose, draft.Secret);

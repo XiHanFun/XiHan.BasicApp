@@ -47,12 +47,14 @@ public sealed class WorkflowBusinessService(WorkflowBusinessRegistry registry, I
             return found.Error!;
         }
 
+        // 这一侧还没有这个业务的流程定义就先按缺省定义建一份，业务装上即可发起
         var ensured = await EnsureDefinitionAsync(handler.Descriptor, context.CancellationToken).ConfigureAwait(false);
         if (ensured.IsFailure)
         {
             return ensured.Error!;
         }
 
+        // 同一张单据已有进行中的审批时引擎拒绝；没指明发起人就是调用方自己
         var started = await engine.StartAsync(
             new WorkflowStartRequest
             {
@@ -89,6 +91,7 @@ public sealed class WorkflowBusinessService(WorkflowBusinessRegistry registry, I
             return found.Error!;
         }
 
+        // 按单据找进行中的顶层实例：运行中、挂起与故障的都能撤，已结束的不用撤
         var listed = await engine.ListInstancesAsync(
             new WorkflowInstanceQuery
             {
@@ -104,11 +107,13 @@ public sealed class WorkflowBusinessService(WorkflowBusinessRegistry registry, I
             return listed.Error!;
         }
 
+        // 没有进行中的审批：没什么可撤，不算失败
         if (active.Count == 0)
         {
             return false;
         }
 
+        // 有一个取消失败就整体失败，由调用方回滚。业务自己发起的撤回，不再反过来通知业务中止
         var canceled = await engine.CancelAsync(active.Select(static i => i.Id).ToList(), reason, context.CancellationToken).ConfigureAwait(false);
         foreach (var outcome in canceled)
         {
@@ -209,6 +214,11 @@ public sealed class WorkflowBusinessService(WorkflowBusinessRegistry registry, I
         return progress;
     }
 
+    /// <summary>
+    /// 按业务码取登记的处理器
+    /// </summary>
+    /// <param name="businessCode">业务码（流程定义名）</param>
+    /// <returns>没登记过这个业务码时失败</returns>
     private Result<IWorkflowBusinessHandler> Find(string businessCode)
     {
         if (registry.Find(businessCode) is { } handler)
@@ -222,8 +232,12 @@ public sealed class WorkflowBusinessService(WorkflowBusinessRegistry registry, I
     /// <summary>
     /// 当前分区还没有这个名字的定义时，按缺省定义建并发布
     /// </summary>
+    /// <param name="descriptor">业务描述</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>业务没带缺省定义或已有定义时直接成功；缺省定义不合法、建或发布不成时失败</returns>
     private async Task<Result> EnsureDefinitionAsync(WorkflowBusinessDescriptor descriptor, CancellationToken cancellationToken)
     {
+        // 业务没带缺省定义：流程要先在设计器里建好并发布，没建时由引擎报找不到定义
         if (descriptor.DefaultDefinition is null)
         {
             return Result.Success();
@@ -235,6 +249,7 @@ public sealed class WorkflowBusinessService(WorkflowBusinessRegistry registry, I
             return existing.Error!;
         }
 
+        // 已有任何版本（不论状态）就不再建，免得新版本顶掉配好的流程
         if (page.Total > 0)
         {
             return Result.Success();
@@ -258,6 +273,7 @@ public sealed class WorkflowBusinessService(WorkflowBusinessRegistry registry, I
             return parsed.Error!;
         }
 
+        // 与在设计器里发布走同一道业务校验
         var guarded = WorkflowDefinitionGuard.Check(definition, descriptor);
         if (guarded.IsFailure)
         {
@@ -290,11 +306,13 @@ public sealed class WorkflowBusinessOutcomeDispatcher(WorkflowBusinessRegistry r
     {
         ArgumentNullException.ThrowIfNull(context);
         var instance = context.Instance;
+        // 子流程的结论归父流程用，没登记成审批业务的流程也没有人要回写
         if (instance.ParentInstanceId is not null || registry.Find(instance.DefinitionName.Value) is not { } handler)
         {
             return Result.Success();
         }
 
+        // 业务只认自己声明过的结论；没有单据 ID 就不知道回写给哪张单据，两种都按失败处理
         var allowed = WorkflowBusinessRegistry.OutcomesOf(handler.Descriptor);
         if (!allowed.Contains(context.Outcome, StringComparer.Ordinal))
         {
@@ -332,6 +350,7 @@ public sealed class WorkflowBusinessChanges(WorkflowBusinessRegistry registry, I
     {
         ArgumentNullException.ThrowIfNull(instance);
         ArgumentNullException.ThrowIfNull(context);
+        // 只有审批业务的顶层实例才问业务：子流程、没有单据的与没登记业务的流程直接放行
         if (instance.ParentInstanceId is not null
             || string.IsNullOrWhiteSpace(instance.CorrelationId)
             || registry.Find(instance.DefinitionName.Value) is not { } handler)
@@ -355,10 +374,12 @@ public sealed class WorkflowBusinessChanges(WorkflowBusinessRegistry registry, I
         ArgumentNullException.ThrowIfNull(ids);
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(context);
+        // 先逐个问业务，把不许改的连同原因记下
         var denied = new Dictionary<Guid, Error>();
         foreach (var id in ids)
         {
             var found = await engine.FindInstanceAsync(WorkflowIds.ToEngine(id), context.CancellationToken).ConfigureAwait(false);
+            // 找不到的实例不在这里报错，留给引擎给出结果
             if (!found.TryGetValue(out var maybe) || !maybe.TryGetValue(out var instance))
             {
                 continue;
@@ -371,8 +392,10 @@ public sealed class WorkflowBusinessChanges(WorkflowBusinessRegistry registry, I
             }
         }
 
+        // 只把业务放行的交给引擎，一个都没放行就不调
         var passed = ids.Where(id => !denied.ContainsKey(id)).ToList();
         IReadOnlyList<Result<WorkflowInstance>> outcomes = passed.Count == 0 ? [] : await run(passed.Select(WorkflowIds.ToEngine).ToList()).ConfigureAwait(false);
+        // 按入参的顺序合并：被业务拒绝的取拒绝原因，其余依次取引擎的结果
         var merged = new List<Result<WorkflowInstance>>(ids.Count);
         var next = 0;
         foreach (var id in ids)
@@ -405,6 +428,7 @@ public sealed class WorkflowBusinessAborts(WorkflowBusinessRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(instance);
         ArgumentNullException.ThrowIfNull(context);
+        // 只通知审批业务的顶层实例。批量取消的结果里还会有早已正常结束的，不算中止，也不通知
         if (instance.ParentInstanceId is not null
             || string.IsNullOrWhiteSpace(instance.CorrelationId)
             || instance.Status is not (WorkflowInstanceStatus.Canceled or WorkflowInstanceStatus.Terminated)
@@ -426,6 +450,8 @@ public static class WorkflowBusinessStatuses
     /// <summary>
     /// 换算
     /// </summary>
+    /// <param name="status">实例状态</param>
+    /// <returns>对应的审批业务状态</returns>
     public static WorkflowBusinessStatus Of(WorkflowInstanceStatus status) => status switch
     {
         WorkflowInstanceStatus.Running => WorkflowBusinessStatus.Running,

@@ -29,6 +29,8 @@ public sealed class Captchas(ISharedCache cache, IdentityOptions options, ICaptc
     /// <summary>
     /// 发一个新验证码：返回标识、图片与有效秒数
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>标识、图片（data URI）与有效秒数</returns>
     public async Task<(string Id, string Image, int ExpiresInSeconds)> IssueAsync(CancellationToken cancellationToken)
     {
         var id = Guid.NewGuid().ToString("N");
@@ -40,6 +42,10 @@ public sealed class Captchas(ISharedCache cache, IdentityOptions options, ICaptc
     /// <summary>
     /// 校验并作废：标识或码为空、标识不是本服务发的、已过期或已用过，都不通过
     /// </summary>
+    /// <param name="id">验证码标识</param>
+    /// <param name="code">用户输入的码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>码对得上为真</returns>
     public async Task<bool> ConsumeAsync(string? id, string? code, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(code) || !Guid.TryParseExact(id, "N", out _))
@@ -62,7 +68,17 @@ public sealed class Captchas(ISharedCache cache, IdentityOptions options, ICaptc
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(HashOf(code.Trim())));
     }
 
+    /// <summary>
+    /// 验证码的缓存键
+    /// </summary>
+    /// <param name="id">验证码标识</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string id) => new($"identity:captcha:{id}");
 
+    /// <summary>
+    /// 码的 SHA-256，缓存里不存明文
+    /// </summary>
+    /// <param name="code">码</param>
+    /// <returns>大写十六进制</returns>
     private static string HashOf(string code) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(code)));
 }

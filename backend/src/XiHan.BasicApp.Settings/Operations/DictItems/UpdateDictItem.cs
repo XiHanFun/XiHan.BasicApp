@@ -34,6 +34,7 @@ public sealed class UpdateDictItem(IRepository<SysDictItem, Guid> items, DictSer
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
+        // 看不见的当作不存在；看得见却不归自己（租户看平台的）只能读
         if (!(await items.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var item) || !SettingsScope.IsVisible(item, owner))
         {
             return Error.NotFound(SettingsErrors.DictItemNotFound, SettingsMessages.DictItemNotFound, MessageArguments.Of(("id", request.Id)));
@@ -44,6 +45,7 @@ public sealed class UpdateDictItem(IRepository<SysDictItem, Guid> items, DictSer
             return Error.Denied(SettingsErrors.OtherSide, SettingsMessages.OtherSide, MessageArguments.Of(("id", request.Id), ("name", item.Name)));
         }
 
+        // 上级不能是自己或自己的下级，挂上去会成环，所以要拿整本字典来查
         var all = await service.ItemsOfAsync(item.DictId, context.CancellationToken).ConfigureAwait(false);
         var checkedParent = DictService.CheckParent(request.ParentId, item.Id, all);
         if (checkedParent.IsFailure)
@@ -71,11 +73,13 @@ public sealed class UpdateDictItem(IRepository<SysDictItem, Guid> items, DictSer
             return updated.Error!;
         }
 
+        // 选项缓存按字典编码存，要先换出编码
         if (await service.CodeOfAsync(item.DictId, context.CancellationToken).ConfigureAwait(false) is { } dictCode)
         {
             await sets.InvalidateAsync(item.OwnerTenantId, dictCode, context.CancellationToken).ConfigureAwait(false);
         }
 
+        // 一本字典只有一个缺省项，这一项设为缺省就取消别的
         if (item.IsDefault)
         {
             var cleared = await service.ClearOtherDefaultsAsync(item.DictId, item.Id, context.CancellationToken).ConfigureAwait(false);
@@ -85,6 +89,7 @@ public sealed class UpdateDictItem(IRepository<SysDictItem, Guid> items, DictSer
             }
         }
 
+        // 上级可能刚改过，层级按改后的树来数
         var current = all.Select(i => i.Id == item.Id ? item : i).ToList();
         return DictItemResponse.From(item, DictService.DepthOf(item, current));
     }

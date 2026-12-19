@@ -31,15 +31,18 @@ public sealed class TenantDirectory(IRepository<SysTenant, Guid> tenants, IRepos
         IReadOnlyList<SysTenant> rows;
         switch (selection)
         {
+            // 按套餐：选这些套餐下生效的租户；认不出的套餐 ID 另外报出来
             case TenantSelection.Editions:
                 var known = await editions.ListAsync(EntityQuery.All<SysEdition>().Where(new Specification<SysEdition>(e => wanted.Contains(e.Id))), cancellationToken).ConfigureAwait(false);
                 unknown = [.. wanted.Except(known.Select(static e => e.Id))];
                 rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.Status == TenantStatus.Active && t.EditionId.HasValue && wanted.Contains(t.EditionId.Value))), cancellationToken).ConfigureAwait(false);
                 break;
+            // 指定租户：停用、到期的也照选，能不能进由调用方进入时再看
             case TenantSelection.Tenants:
                 rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => wanted.Contains(t.Id))), cancellationToken).ConfigureAwait(false);
                 unknown = [.. wanted.Except(rows.Select(static t => t.Id))];
                 break;
+            // 全部生效的租户，不看 ids
             default:
                 rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.Status == TenantStatus.Active)), cancellationToken).ConfigureAwait(false);
                 break;
@@ -53,11 +56,13 @@ public sealed class TenantDirectory(IRepository<SysTenant, Guid> tenants, IRepos
     public async Task<IReadOnlyList<Guid>> AdminsAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 平台一侧的调用没有「本租户」，没有管理员可取
         if (context.GetSecurity().Tenant?.Id is not { } tenantId)
         {
             return [];
         }
 
+        // 所有者加上内建管理员角色的成员，与到期提醒用同一个定义
         var rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.TenantId == tenantId)), context.CancellationToken).ConfigureAwait(false);
         return await admins.ResolveAsync(context, rows.Count > 0 ? rows[0].AdminUserId : null, [TenantAdmins.AdminRoleCode]).ConfigureAwait(false);
     }

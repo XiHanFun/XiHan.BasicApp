@@ -98,11 +98,14 @@ public sealed record AuditLogOptions
     /// 从配置读取选项
     /// </summary>
     /// <exception cref="ArgumentException">不合法的值是装配错误，直接抛出</exception>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>读出的选项，没配的项保持缺省值</returns>
     public static AuditLogOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(ConfigurationSection);
         var options = new AuditLogOptions();
+        // 逐项读取：没配就留缺省值，配了但不合法直接抛出，装配错误在启动时就暴露
         if (ReadPositiveInteger(section, "QueueCapacity") is { } capacity)
         {
             options = options with { QueueCapacity = capacity };
@@ -127,6 +130,7 @@ public sealed record AuditLogOptions
                 : throw new ArgumentException($"'{ConfigurationSection}:AccessLog:Enabled' must be 'true' or 'false', but was '{enabled}'.");
         }
 
+        // 空白项丢掉，一个都不剩就保持缺省的空集
         var exclusions = section.GetSection("AccessLog:Exclude").GetChildren().Select(static c => c.Value).Where(static v => !string.IsNullOrWhiteSpace(v)).Select(static v => v!.Trim()).ToHashSet(StringComparer.Ordinal);
         if (exclusions.Count > 0)
         {
@@ -140,6 +144,7 @@ public sealed record AuditLogOptions
 
         if (section["RetentionCron"] is { Length: > 0 } cron)
         {
+            // 换成带配置键的错误，看得出是哪一项写错
             try
             {
                 options = options with { RetentionSchedule = JobSchedule.FromCron(cron) };
@@ -153,6 +158,15 @@ public sealed record AuditLogOptions
         return options;
     }
 
+    /// <summary>
+    /// 读一个正整数配置项
+    /// </summary>
+    /// <remarks>
+    /// 配了但不是正整数是装配错误，直接抛出 <see cref="ArgumentException"/>
+    /// </remarks>
+    /// <param name="section">审计日志的配置节</param>
+    /// <param name="key">配置节下的键</param>
+    /// <returns>没配为空</returns>
     private static int? ReadPositiveInteger(IConfiguration section, string key)
     {
         var raw = section[key];

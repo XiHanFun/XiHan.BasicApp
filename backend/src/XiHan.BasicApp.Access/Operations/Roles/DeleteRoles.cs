@@ -88,9 +88,19 @@ public sealed class DeleteRoles(IRepository<SysRole, Guid> roles, IRepository<Sy
         return new BatchResult(succeeded, failed);
     }
 
+    /// <summary>
+    /// 删除一个角色，连同它的指派与授权
+    /// </summary>
+    /// <remarks>
+    /// 角色行最后删。任何一步失败即返回，整次调用随事务回滚，不留删了一半的角色
+    /// </remarks>
+    /// <param name="role">要删除的角色，已确认不是内建、也没有下级</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一步写库失败就返回那个失败</returns>
     private async Task<Result> RemoveAsync(SysRole role, CancellationToken cancellationToken)
     {
         var roleId = role.Id;
+        // 先清引用这个角色的数据：自定义范围的部门、以它为内容的委托、以它为目标的字段安全规则
         var scopeRows = await scopes.ReplaceAsync(role, [], cancellationToken).ConfigureAwait(false);
         if (scopeRows.IsFailure)
         {
@@ -109,6 +119,7 @@ public sealed class DeleteRoles(IRepository<SysRole, Guid> roles, IRepository<Sy
             return fieldRows;
         }
 
+        // 解除全部成员的指派，逐人失效指派缓存，收回不用等缓存到期
         var assignments = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId)), cancellationToken).ConfigureAwait(false);
         if (assignments.Count > 0)
         {
@@ -126,6 +137,7 @@ public sealed class DeleteRoles(IRepository<SysRole, Guid> roles, IRepository<Sy
             }
         }
 
+        // 再清角色自己的授权：权限条件、授予规则（拒绝与有效期）、授予存储里的授予
         var conditionRows = await conditions.RemoveBindingsAsync(role.OwnerTenantId, GrantSubjectKind.Role, role.Id, null, null, cancellationToken).ConfigureAwait(false);
         if (conditionRows.IsFailure)
         {

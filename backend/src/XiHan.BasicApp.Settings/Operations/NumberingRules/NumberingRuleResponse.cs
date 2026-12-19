@@ -63,6 +63,8 @@ public sealed record NumberingRuleResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="rule">编号规则</param>
+    /// <returns>网络契约</returns>
     public static NumberingRuleResponse From(SysNumberingRule rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -295,6 +297,8 @@ public sealed record NumberingAllocationResponse(
     /// <summary>
     /// 从发号记录投影（首末号码按格式快照拼出）
     /// </summary>
+    /// <param name="record">发号记录</param>
+    /// <returns>网络契约</returns>
     public static NumberingAllocationResponse From(SysNumberingAllocation record)
     {
         ArgumentNullException.ThrowIfNull(record);

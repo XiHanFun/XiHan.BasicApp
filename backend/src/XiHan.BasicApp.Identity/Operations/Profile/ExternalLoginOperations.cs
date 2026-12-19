@@ -122,6 +122,7 @@ public sealed class BeginExternalBind(IRepository<SysUser, Guid> users, UserAcco
             return subject.Error!;
         }
 
+        // 提供商要在配置里启用着；绑定意图记着是谁领的，回调后的票据只认这个人
         if (options.Find(request.Provider) is not { } config)
         {
             return Error.NotFound(IdentityErrors.ExternalProviderNotFound, IdentityMessages.ExternalProviderNotFound, MessageArguments.Of(("provider", request.Provider)));
@@ -166,6 +167,7 @@ public sealed class LinkExternalLogin(IRepository<SysUser, Guid> users, UserAcco
             return subject.Error!;
         }
 
+        // 票据取出即作废，且须是本人发起绑定时领的
         var ticket = await ExternalLoginFlow.ConsumeTicketAsync(cache, request.Ticket, ExternalLoginFlow.BindMode, context.CancellationToken).ConfigureAwait(false);
         var user = found.User;
         if (ticket is null || ticket.UserId != user.Id)
@@ -173,6 +175,7 @@ public sealed class LinkExternalLogin(IRepository<SysUser, Guid> users, UserAcco
             return Error.Validation(IdentityErrors.ExternalTicketInvalid, IdentityMessages.ExternalTicketInvalid);
         }
 
+        // 这个第三方账号已被同一注册地的别人绑定，不能抢过来
         var tenant = user.HomeTenantId;
         var provider = ticket.ProviderType;
         var key = ticket.Identity.ProviderKey;
@@ -182,6 +185,7 @@ public sealed class LinkExternalLogin(IRepository<SysUser, Guid> users, UserAcco
             return Error.Conflict(IdentityErrors.ExternalLoginTaken, IdentityMessages.ExternalLoginTaken, MessageArguments.Of(("provider", ticket.Provider)));
         }
 
+        // 本人绑过这个第三方账号就刷新资料；绑过同一提供商的另一个账号就换成这一个；都没有才新建
         var userId = user.Id;
         var existing = taken.Count > 0
             ? taken
@@ -200,6 +204,7 @@ public sealed class LinkExternalLogin(IRepository<SysUser, Guid> users, UserAcco
             return saved.Error!;
         }
 
+        // 新绑或换了账号才通知，重绑同一个只是刷新资料
         if (linked)
         {
             await notices.ExternalLinkedAsync(binding, ticket.Provider, context).ConfigureAwait(false);
@@ -208,6 +213,12 @@ public sealed class LinkExternalLogin(IRepository<SysUser, Guid> users, UserAcco
         return new ExternalLoginResponse(binding.Provider, binding.DisplayName, binding.Email, binding.AvatarUrl, binding.CreatedAt, binding.LastLoginAt);
     }
 
+    /// <summary>
+    /// 截到列的长度上限
+    /// </summary>
+    /// <param name="value">第三方给的文本</param>
+    /// <param name="max">最多几个字符</param>
+    /// <returns>截过的文本；没有为 <see langword="null"/></returns>
     private static string? Clip(string? value, int max) => value is null || value.Length <= max ? value : value[..max];
 }
 
@@ -242,6 +253,7 @@ public sealed class UnlinkExternalLogin(IRepository<SysUser, Guid> users, UserAc
         }
 
         var userId = found.User.Id;
+        // 认识的类型按规整后的写法比，不认识的按原样转小写去比；不看配置，提供商停用了照样能解绑
         var provider = ExternalProviderTypes.Normalize(request.Provider) ?? request.Provider.Trim().ToLowerInvariant();
         var rows = await bindings.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(new Specification<SysUserExternalLogin>(b => b.UserId == userId)), context.CancellationToken).ConfigureAwait(false);
         var matched = rows.Where(b => b.Provider == provider).ToList();

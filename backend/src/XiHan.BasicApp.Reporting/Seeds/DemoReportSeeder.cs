@@ -50,6 +50,7 @@ public sealed class DemoReportSeeder(
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就什么都不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
@@ -57,6 +58,7 @@ public sealed class DemoReportSeeder(
 
         const string platform = TenantIds.Platform;
         var codes = ReportingDemoCatalog.Reports.Select(static r => r.Code).ToList();
+        // 连已删除的一起查：写过的（含删掉的）下面都跳过，不改也不补回
         var query = EntityQuery.All<SysReport>().Where(new Specification<SysReport>(r => r.OwnerTenantId == platform && codes.Contains(r.ReportCode))) with { IncludeDeleted = true };
         var existing = (await reports.ListAsync(query, context.CancellationToken).ConfigureAwait(false)).Select(static r => r.ReportCode).ToHashSet(StringComparer.Ordinal);
         foreach (var (demo, index) in ReportingDemoCatalog.Reports.Select(static (r, i) => (r, i)))
@@ -67,17 +69,20 @@ public sealed class DemoReportSeeder(
             }
 
             var json = ReportingDemoCatalog.LoadReportJson(demo.Code);
+            // 数据集没有登记（所在模块关着）的先不写，模块打开后的下一次种子再写
             if (UsesUnregisteredDataset(json))
             {
                 continue;
             }
 
+            // 演示定义也要过校验，与登记对不上即种子失败
             var validated = validator.Validate(json, platform, openToTenants: true);
             if (!validated.TryGetValue(out var info))
             {
                 return validated.Error!;
             }
 
+            // 一写入就是已发布的样子：报表行指向第 1 版，版本行同时写
             var report = new SysReport
             {
                 Id = ids.NewId(),
@@ -110,12 +115,18 @@ public sealed class DemoReportSeeder(
                 return versioned;
             }
 
+            // 缓存里可能留着此前查不到的「没有」
             await ReportResolver.InvalidateAsync(cache, report, context.CancellationToken).ConfigureAwait(false);
         }
 
         return Result.Success();
     }
 
+    /// <summary>
+    /// 报表定义是否用到没有登记的数据集
+    /// </summary>
+    /// <param name="json">报表定义</param>
+    /// <returns>至少有一个没有登记为真</returns>
     private bool UsesUnregisteredDataset(string json)
     {
         using var document = JsonDocument.Parse(json);

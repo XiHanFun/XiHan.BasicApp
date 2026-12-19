@@ -54,11 +54,13 @@ public sealed class WorkflowOwnTasks(IWorkflowTaskService tasks, IWorkflowEngine
         ArgumentNullException.ThrowIfNull(taskIds);
         ArgumentNullException.ThrowIfNull(context);
         var caller = WorkflowCaller.Of(context);
+        // 不是本系统的用户名下没有待办，逐项按找不到处理
         if (caller.EngineUser is not { } me)
         {
             return taskIds.Select(NotFound).ToList();
         }
 
+        // 一次读完调用方的全部待办，再按 ID 逐个对上
         var pending = await PendingTasks.OfAssigneeAsync(tasks, me, context.CancellationToken).ConfigureAwait(false);
         if (!pending.TryGetValue(out var mine))
         {
@@ -75,6 +77,7 @@ public sealed class WorkflowOwnTasks(IWorkflowTaskService tasks, IWorkflowEngine
                 continue;
             }
 
+            // 一条的实例读不到只记这一项，不影响其余
             var found = await engine.FindInstanceAsync(task.InstanceId, context.CancellationToken).ConfigureAwait(false);
             if (!found.TryGetValue(out var maybe))
             {
@@ -88,6 +91,7 @@ public sealed class WorkflowOwnTasks(IWorkflowTaskService tasks, IWorkflowEngine
                 continue;
             }
 
+            // 办理之后待办就不在了，审批记录要写的内容先拍成快照
             var snapshot = new WorkflowTaskSnapshot(taskId, WorkflowIds.ToContract(instance.Id), instance.DefinitionId, instance.DefinitionName.Value, instance.Title, task.NodeId, task.Title ?? instance.Title, instance.CorrelationId, task.CreatedAt);
             items.Add(new WorkflowOwnTask(caller, task, instance, snapshot));
         }
@@ -95,6 +99,11 @@ public sealed class WorkflowOwnTasks(IWorkflowTaskService tasks, IWorkflowEngine
         return items;
     }
 
+    /// <summary>
+    /// 找不到待办的结果
+    /// </summary>
+    /// <param name="taskId">任务 ID</param>
+    /// <returns>不存在、已办理与不归调用方是同一个错误</returns>
     private static Result<WorkflowOwnTask> NotFound(Guid taskId)
         => Error.NotFound(WorkflowErrors.TaskNotFound, WorkflowMessages.TaskNotFound, MessageArguments.Of(("id", taskId)));
 
@@ -110,6 +119,7 @@ public sealed class WorkflowOwnTasks(IWorkflowTaskService tasks, IWorkflowEngine
     {
         ArgumentNullException.ThrowIfNull(users);
         ArgumentNullException.ThrowIfNull(targets);
+        // 停用、已删除或不属于这一侧的账号收不到待办，不能作为目标
         var visible = await users.ActiveInSideAsync(side, targets, cancellationToken).ConfigureAwait(false);
         var missing = targets.FirstOrDefault(t => !visible.Contains(t));
         return targets.All(visible.Contains)

@@ -57,10 +57,12 @@ public sealed class GetApprovalForm(IWorkflowEngine engine, IWorkflowTaskService
         }
 
         var history = await records.OfInstanceAsync(caller.Side, request.Id, context.CancellationToken).ConfigureAwait(false);
+        // 与审批详情同一套参与关系：发起人、有待办的人、审批记录里有名字的人（含被抄送的）
         var me = caller.EngineUser;
         var starter = me is not null && string.Equals(instance.StarterId, me, StringComparison.Ordinal);
         List<UserTask> mine = me is null ? [] : pending.Where(t => string.Equals(t.AssigneeId, me, StringComparison.Ordinal)).ToList();
         var handled = history.Where(r => r.UserId == caller.UserId).Select(static r => r.NodeId).Distinct(StringComparer.Ordinal).ToList();
+        // 三样都不沾边的，要有查看流程实例的权限
         if (!starter && mine.Count == 0 && handled.Count == 0)
         {
             var granted = await permissions.HasPermissionAsync(context.GetSecurity(), WorkflowPermissions.InstancesRead, context.CancellationToken).ConfigureAwait(false);
@@ -75,6 +77,7 @@ public sealed class GetApprovalForm(IWorkflowEngine engine, IWorkflowTaskService
             }
         }
 
+        // 表单模块关着：如实告诉前端未启用，不报错
         if (!forms.Records().TryGetValue(out var formRecords))
         {
             return new WorkflowApprovalFormResponse(false, null);
@@ -86,6 +89,7 @@ public sealed class GetApprovalForm(IWorkflowEngine engine, IWorkflowTaskService
             return recorded.Error!;
         }
 
+        // 这个实例没有单据，例如流程没绑定表单
         if (!maybeRecord.TryGetValue(out var record))
         {
             return new WorkflowApprovalFormResponse(true, null);
@@ -97,6 +101,7 @@ public sealed class GetApprovalForm(IWorkflowEngine engine, IWorkflowTaskService
             return definitionFound.Error!;
         }
 
+        // 指定了待办就按那一条所在的节点给字段权限，没指定取自己的第一条
         var task = request.TaskId is { } taskId
             ? mine.FirstOrDefault(t => string.Equals(t.Id, WorkflowIds.ToEngine(taskId), StringComparison.Ordinal))
             : mine.FirstOrDefault();
@@ -119,18 +124,26 @@ public sealed class GetApprovalForm(IWorkflowEngine engine, IWorkflowTaskService
     /// <summary>
     /// 调用方的字段权限
     /// </summary>
+    /// <param name="definition">实例所用的定义，可能已不存在</param>
+    /// <param name="task">调用方的待办，没有时为空</param>
+    /// <param name="starter">调用方是不是发起人</param>
+    /// <param name="handled">调用方办理过的节点</param>
+    /// <returns>字段权限；节点上的写法不对时失败</returns>
     private static Result<FormAccess> AccessOf(Maybe<WorkflowDefinition> definition, UserTask? task, bool starter, IReadOnlyList<string> handled)
     {
+        // 定义已不存在，没有字段权限可依据，全部只读
         if (!definition.TryGetValue(out var used))
         {
             return FormAccess.ReadOnly;
         }
 
+        // 有待办：按待办所在节点的权限，可写的字段能填
         if (task is not null)
         {
             return used.FindNode(task.NodeId).TryGetValue(out var node) ? WorkflowFormDocument.AccessOf(node) : FormAccess.ReadOnly;
         }
 
+        // 没有待办：全部只读，再藏住当时就看不见的字段。发起人依据开始节点，其余的人依据自己办理过的节点
         IEnumerable<WorkflowNode> seen = starter
             ? WorkflowFormDocument.StartNode(used) is { } start ? [start] : []
             : handled.Select(id => used.FindNode(id)).Where(static n => n.HasValue).Select(static n => n.ValueOrThrow());

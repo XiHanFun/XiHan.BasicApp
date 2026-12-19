@@ -55,6 +55,7 @@ public sealed class GetStorageConfig(StorageConfigService service) : IOperation<
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在当前一侧里找：租户看不到平台的配置，也看不到别的租户的
         if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var config))
         {
             return NotFound(request.Id);
@@ -63,6 +64,11 @@ public sealed class GetStorageConfig(StorageConfigService service) : IOperation<
         return StorageConfigResponse.From(config);
     }
 
+    /// <summary>
+    /// 存储配置不存在
+    /// </summary>
+    /// <param name="id">配置 ID</param>
+    /// <returns><c>FILES_NOTFOUND_002</c></returns>
     internal static Error NotFound(Guid id) => Error.NotFound(FilesErrors.StorageConfigNotFound, FilesMessages.StorageConfigNotFound, MessageArguments.Of(("id", id)));
 }
 
@@ -86,6 +92,7 @@ public sealed class CreateStorageConfig(StorageConfigService service) : IOperati
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 设为缺省的要同时启用，同侧原来的缺省随之让出
         var created = await service.CreateAsync(SideRows.SideOf(context), request.ToDefinition(), request.IsDefault, request.Status, context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var config))
         {
@@ -121,6 +128,7 @@ public sealed class UpdateStorageConfig(StorageConfigService service) : IOperati
             return GetStorageConfig.NotFound(request.Id);
         }
 
+        // 编码建好后不改，沿用原来的；访问密钥留空即保留原值
         var updated = await service.UpdateAsync(config, request.ToDefinition(config.Code), context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -156,6 +164,7 @@ public sealed class SetStorageConfigStatus(StorageConfigService service) : IOper
             return GetStorageConfig.NotFound(request.Id);
         }
 
+        // 缺省配置是这一侧上传的去处，不能停用
         var updated = await service.SetStatusAsync(config, request.Status, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -191,6 +200,7 @@ public sealed class SetDefaultStorageConfig(StorageConfigService service) : IOpe
             return GetStorageConfig.NotFound(request.Id);
         }
 
+        // 须是启用的；同侧原来的缺省随之让出
         var updated = await service.SetDefaultAsync(config, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -224,6 +234,7 @@ public sealed class DeleteStorageConfigs(StorageConfigService service) : IOperat
         var side = SideRows.SideOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐条删：缺省的、还有副本的删不掉，原因记在各自名下，不影响其余
         foreach (var id in request.Ids.Distinct())
         {
             if (!(await service.FindAsync(id, side, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var config))

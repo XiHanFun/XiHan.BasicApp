@@ -31,11 +31,13 @@ public sealed class AccessPolicySeeder(AccessPolicyService service) : ISeeder
         ArgumentNullException.ThrowIfNull(context);
         foreach (var template in AccessPolicyTemplates.All)
         {
+            // 平台侧已有这个编码就不动，运营改过的保持原样
             if ((await service.FindByCodeAsync(TenantIds.Platform, template.Code, context.CancellationToken).ConfigureAwait(false)).HasValue)
             {
                 continue;
             }
 
+            // 连同模板的动作与启停一起写
             var seeded = await service.SeedAsync(TenantIds.Platform, template, context.CancellationToken).ConfigureAwait(false);
             if (seeded.IsFailure)
             {

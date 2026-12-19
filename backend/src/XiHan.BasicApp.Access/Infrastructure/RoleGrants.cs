@@ -21,6 +21,9 @@ public sealed class RoleGrants(PermissionGrantRecordStore store)
     /// <summary>
     /// 角色当前的全部权限码
     /// </summary>
+    /// <param name="role">角色</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>权限码，去重并按码排列</returns>
     public async Task<Result<IReadOnlyList<string>>> ListAsync(SysRole role, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(role);
@@ -36,6 +39,9 @@ public sealed class RoleGrants(PermissionGrantRecordStore store)
     /// <summary>
     /// 给角色授予权限
     /// </summary>
+    /// <param name="role">角色</param>
+    /// <param name="permissions">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>逐项结果与入参同序</returns>
     public async ValueTask<IReadOnlyList<PermissionOutcome>> GrantAsync(SysRole role, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
     {
@@ -48,6 +54,9 @@ public sealed class RoleGrants(PermissionGrantRecordStore store)
     /// <summary>
     /// 撤销角色的权限
     /// </summary>
+    /// <param name="role">角色</param>
+    /// <param name="permissions">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>逐项结果与入参同序（没有的授予是 NotFound）</returns>
     public async ValueTask<IReadOnlyList<PermissionOutcome>> RevokeAsync(SysRole role, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
     {
@@ -60,6 +69,9 @@ public sealed class RoleGrants(PermissionGrantRecordStore store)
     /// <summary>
     /// 撤销角色的全部授予（删除角色时）
     /// </summary>
+    /// <param name="role">角色</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一项撤销失败就返回那个失败</returns>
     public async Task<Result> RevokeAllAsync(SysRole role, CancellationToken cancellationToken)
     {
         var listed = await ListAsync(role, cancellationToken).ConfigureAwait(false);
@@ -68,6 +80,7 @@ public sealed class RoleGrants(PermissionGrantRecordStore store)
             return listed.Error!;
         }
 
+        // 本来就没有授予，不用撤
         if (current.Count == 0)
         {
             return Result.Success();

@@ -101,12 +101,15 @@ public sealed class SysUserDevice : AppRecord
     /// <param name="security">账号安全（取当前的安全戳）</param>
     /// <param name="days">系统参数里记住设备的天数；0 即不再信任任何设备</param>
     /// <param name="now">现在</param>
+    /// <returns>没开始信任、过期或安全戳已换新都为假</returns>
     public bool IsTrusted(SysUserSecurity security, int days, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(security);
         return days > 0
+            // 按现在的天数再算一遍：天数调短后，早先定下的信任随之提前到期
             && TrustedAt is { } trustedAt && trustedAt.AddDays(days) > now
             && TrustedUntil is { } until && until > now
+            // 改过密码、动过双因素或被停用过，安全戳已经换新，信任作废
             && string.Equals(TrustStamp, security.SecurityStamp, StringComparison.Ordinal);
     }
 

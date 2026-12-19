@@ -33,6 +33,8 @@ public sealed class TenantDomains(IRepository<SysTenant, Guid> tenants, TimeProv
             return null;
         }
 
+        // 去端口：方括号里是 IPv6，留到右括号为止；其余恰好一个冒号时后面才是端口，
+        // 有多个冒号的是没带括号的 IPv6，原样留着
         if (text.StartsWith('['))
         {
             var close = text.IndexOf(']', StringComparison.Ordinal);
@@ -43,6 +45,7 @@ public sealed class TenantDomains(IRepository<SysTenant, Guid> tenants, TimeProv
             text = text[..colon];
         }
 
+        // 末尾的点是完整域名的写法，去掉后与不带点的是同一个域名
         text = text.TrimEnd('.');
         return text.Length == 0 ? null : text;
     }
@@ -53,6 +56,7 @@ public sealed class TenantDomains(IRepository<SysTenant, Guid> tenants, TimeProv
     /// <param name="domain">规范化后的域名</param>
     /// <param name="except">正在修改的租户（主键）；新建为 <see langword="null"/></param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>有别的租户绑定为真</returns>
     public async Task<bool> IsTakenAsync(string domain, Guid? except, CancellationToken cancellationToken)
     {
         var rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.Domain == domain)).Page(0, 2), cancellationToken).ConfigureAwait(false);
@@ -68,6 +72,7 @@ public sealed class TenantDomains(IRepository<SysTenant, Guid> tenants, TimeProv
         }
 
         var rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.Domain == domain)).Page(0, 1), cancellationToken).ConfigureAwait(false);
+        // 停用、到期的租户当作没绑定，登录页不显示它的品牌
         return rows.Count > 0 && rows[0] is { Status: TenantStatus.Active } tenant && (tenant.ExpiresAt is not { } expires || expires > clock.GetUtcNow())
             ? Maybe.Some(tenant.TenantId)
             : Maybe.None<string>();

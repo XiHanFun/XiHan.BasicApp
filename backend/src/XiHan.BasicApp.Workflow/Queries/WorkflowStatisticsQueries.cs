@@ -45,6 +45,7 @@ public sealed class WorkflowStatisticsQueries(SideRows rows, IWorkflowEngine eng
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 起止要成立，跨度也不能超过上限
         if (request.To <= request.From || request.To - request.From > TimeSpan.FromDays(MaxDays))
         {
             return Error.Validation(WorkflowErrors.StatisticsRangeInvalid, WorkflowMessages.StatisticsRangeInvalid, MessageArguments.Of(("days", MaxDays)));
@@ -54,6 +55,8 @@ public sealed class WorkflowStatisticsQueries(SideRows rows, IWorkflowEngine eng
         var definition = name is null ? (WorkflowName?)null : new WorkflowName(name);
         var cancellationToken = context.CancellationToken;
 
+        // 实例数依次是：范围内发起的、其中已完成、进行中、已中止与故障的；
+        // 最后一个是此刻还在办的，不看范围
         var started = new WorkflowInstanceQuery { TopLevelOnly = true, DefinitionName = definition, CreatedFrom = request.From, CreatedTo = request.To };
         var counts = new long[6];
         WorkflowInstanceQuery[] queries =
@@ -79,6 +82,7 @@ public sealed class WorkflowStatisticsQueries(SideRows rows, IWorkflowEngine eng
         var side = WorkflowCaller.Of(context).Side;
         var from = request.From;
         var to = request.To;
+        // 只有办理、退回与转办算经手一次，抄送、催办这些不算
         var records = rows.Records<SysWorkflowTaskRecord>(side)
             .Where(r => r.CreatedAt >= from && r.CreatedAt < to)
             .Where(static r => r.Action == WorkflowTaskRecordAction.Completed || r.Action == WorkflowTaskRecordAction.Returned || r.Action == WorkflowTaskRecordAction.Transferred);
@@ -87,6 +91,7 @@ public sealed class WorkflowStatisticsQueries(SideRows rows, IWorkflowEngine eng
             records = records.Where(r => r.DefinitionName == name);
         }
 
+        // 记录要全部取出来汇总，太多就请调用方缩小范围
         if (await records.CountAsync(cancellationToken).ConfigureAwait(false) > MaxRecords)
         {
             return Error.Validation(WorkflowErrors.StatisticsTooMany, WorkflowMessages.StatisticsTooMany, MessageArguments.Of(("max", MaxRecords)));
@@ -96,6 +101,7 @@ public sealed class WorkflowStatisticsQueries(SideRows rows, IWorkflowEngine eng
             .Select(static r => new HandledRow { DefinitionName = r.DefinitionName, NodeId = r.NodeId, NodeName = r.NodeName, UserId = r.UserId, Action = r.Action, CreatedAt = r.CreatedAt, ArrivedAt = r.ArrivedAt })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
 
+        // 按节点汇总：平均用时长的在前，算不出用时的排最后
         var nodes = handled
             .GroupBy(static r => (r.DefinitionName, r.NodeId))
             .Select(static g => new WorkflowNodeStatistics(
@@ -113,6 +119,7 @@ public sealed class WorkflowStatisticsQueries(SideRows rows, IWorkflowEngine eng
             .ThenBy(static n => n.NodeId, StringComparer.Ordinal)
             .ToList();
 
+        // 按审批人汇总：办得多的在前，一样多时用时短的在前
         var byUser = handled.GroupBy(static r => r.UserId).ToList();
         var names = await users.FindInSideAsync(side, byUser.Select(static g => g.Key).ToList(), cancellationToken).ConfigureAwait(false);
         var approvers = byUser
@@ -143,9 +150,16 @@ public sealed class WorkflowStatisticsQueries(SideRows rows, IWorkflowEngine eng
     /// <remarks>
     /// 到达晚于办理的按 0 计
     /// </remarks>
+    /// <param name="rows">办理记录</param>
+    /// <returns>每条一个数；没记到达时间的不在里面</returns>
     private static IEnumerable<long> Seconds(IEnumerable<HandledRow> rows)
         => rows.Where(static r => r.ArrivedAt is not null).Select(static r => Math.Max(0L, (long)(r.CreatedAt - r.ArrivedAt!.Value).TotalSeconds));
 
+    /// <summary>
+    /// 平均用时（秒）
+    /// </summary>
+    /// <param name="rows">办理记录</param>
+    /// <returns>四舍五入到整秒；一条能算用时的都没有时为空</returns>
     private static long? Average(IEnumerable<HandledRow> rows)
     {
         var seconds = Seconds(rows).ToList();
@@ -157,18 +171,39 @@ public sealed class WorkflowStatisticsQueries(SideRows rows, IWorkflowEngine eng
     /// </summary>
     private sealed class HandledRow
     {
+        /// <summary>
+        /// 流程定义名
+        /// </summary>
         public string DefinitionName { get; set; } = string.Empty;
 
+        /// <summary>
+        /// 节点 ID
+        /// </summary>
         public string NodeId { get; set; } = string.Empty;
 
+        /// <summary>
+        /// 办理时的节点名
+        /// </summary>
         public string NodeName { get; set; } = string.Empty;
 
+        /// <summary>
+        /// 办理人
+        /// </summary>
         public Guid UserId { get; set; }
 
+        /// <summary>
+        /// 动作
+        /// </summary>
         public WorkflowTaskRecordAction Action { get; set; }
 
+        /// <summary>
+        /// 办理时间
+        /// </summary>
         public DateTimeOffset CreatedAt { get; set; }
 
+        /// <summary>
+        /// 待办到达的时间，没记过时为空
+        /// </summary>
         public DateTimeOffset? ArrivedAt { get; set; }
     }
 }

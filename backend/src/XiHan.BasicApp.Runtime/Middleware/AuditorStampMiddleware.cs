@@ -23,6 +23,7 @@ public sealed class AuditorStampMiddleware : IPipelineMiddleware
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nextStep);
         var principal = context.GetSecurity().Principal;
+        // 匿名调用没有操作人，写入时操作人字段保持为空；离开范围即还原，嵌套的调用各用各的主体
         using (AuditorStamp.Enter(principal.IsAuthenticated ? principal.Id : null))
         {
             await nextStep(context).ConfigureAwait(false);

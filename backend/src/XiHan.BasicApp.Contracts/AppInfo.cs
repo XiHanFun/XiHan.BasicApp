@@ -50,14 +50,20 @@ public static class AppInfo
     /// </remarks>
     public static string Version { get; } = ReadVersion();
 
+    /// <summary>
+    /// 读出应用版本
+    /// </summary>
+    /// <returns>SemVer 版本号，读不到为 <c>0.0.0</c></returns>
     private static string ReadVersion()
     {
         var informational = typeof(AppInfo).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        // 没写信息版本时退回程序集版本的前三段
         if (string.IsNullOrWhiteSpace(informational))
         {
             return typeof(AppInfo).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
         }
 
+        // + 之后是构建元数据，不属于版本号
         var plus = informational.IndexOf('+', StringComparison.Ordinal);
         return plus < 0 ? informational : informational[..plus];
     }

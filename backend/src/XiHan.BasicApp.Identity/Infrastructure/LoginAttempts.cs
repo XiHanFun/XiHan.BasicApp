@@ -25,6 +25,9 @@ public sealed class LoginAttempts
     /// <summary>
     /// 构造计数器
     /// </summary>
+    /// <param name="scopes">作用域工厂</param>
+    /// <param name="options">身份配置（失败上限与锁定时长）</param>
+    /// <param name="clock">时间源</param>
     public LoginAttempts(IServiceScopeFactory scopes, IdentityOptions options, TimeProvider clock)
     {
         _scopes = scopes ?? throw new ArgumentNullException(nameof(scopes));
@@ -38,6 +41,8 @@ public sealed class LoginAttempts
     /// <remarks>
     /// 计数加一，达到上限即锁定并清零
     /// </remarks>
+    /// <param name="securityId">账号安全行的主键</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>是否因本次失败进入锁定</returns>
     public async Task<bool> RecordFailureAsync(Guid securityId, CancellationToken cancellationToken)
     {
@@ -52,6 +57,7 @@ public sealed class LoginAttempts
 
             security.FailedAccessCount++;
             security.LastFailedLoginAt = _clock.GetUtcNow();
+            // 到了上限就锁一段时间，计数归零，解锁之后重新数
             if (security.FailedAccessCount >= _options.MaxFailedAccessAttempts)
             {
                 security.LockoutEndAt = _clock.GetUtcNow() + _options.LockoutDuration;
@@ -61,6 +67,7 @@ public sealed class LoginAttempts
 
             return await securities.UpdateAsync(security, ct).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
+        // 没记上要抛出：悄悄漏记等于让人一直猜下去
         written.ThrowIfFailure();
         return lockedOut;
     }

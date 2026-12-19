@@ -40,11 +40,15 @@ public sealed class SchemaCommand : ICommand
     /// <summary>
     /// 是不是 <c>schema upgrade</c>
     /// </summary>
+    /// <param name="args">命令行参数</param>
+    /// <returns>是这个动作为真</returns>
     public static bool IsUpgrade(IReadOnlyList<string> args) => IsAction(args, UpgradeAction);
 
     /// <summary>
     /// 是不是要在启动应用之前执行的 <c>schema upgrade</c> 或 <c>schema plan</c>
     /// </summary>
+    /// <param name="args">命令行参数</param>
+    /// <returns>是这两个动作之一为真</returns>
     public static bool IsBeforeStart(IReadOnlyList<string> args) => IsAction(args, UpgradeAction) || IsAction(args, PlanAction);
 
     /// <summary>
@@ -75,11 +79,13 @@ public sealed class SchemaCommand : ICommand
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
         var upgraded = await services.GetRequiredService<SchemaUpgrader>().UpgradeAsync(cancellationToken).ConfigureAwait(false);
+        // 平台库失败，没有报告可给
         if (!upgraded.TryGetValue(out var report))
         {
             return await CommandLineFailure.WriteAsync(error, upgraded.Error!, services, null).ConfigureAwait(false);
         }
 
+        // 报告总是先输出，看得到哪些库已经升好；有租户独立库失败时再以失败退出
         await output.WriteLineAsync(JsonSerializer.Serialize(report, HostJsonContext.Default.SchemaUpgradeReport)).ConfigureAwait(false);
         return report.Failures.Count == 0
             ? CommandLineExitCodes.Success
@@ -100,11 +106,13 @@ public sealed class SchemaCommand : ICommand
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(error);
         var planned = await services.GetRequiredService<SchemaUpgrader>().PlanAsync(cancellationToken).ConfigureAwait(false);
+        // 平台库的预览都出不来，没有结果可给
         if (!planned.TryGetValue(out var plan))
         {
             return await CommandLineFailure.WriteAsync(error, planned.Error!, services, null).ConfigureAwait(false);
         }
 
+        // 读得到的库照样输出预览；有读不到的租户库时再以失败退出
         await output.WriteLineAsync(JsonSerializer.Serialize(plan, HostJsonContext.Default.SchemaPlanResult)).ConfigureAwait(false);
         return plan.Failures.Count == 0
             ? CommandLineExitCodes.Success
@@ -120,6 +128,7 @@ public sealed class SchemaCommand : ICommand
         {
             UpgradeAction => await UpgradeBeforeStartAsync(context.Services, context.Output, context.Error, context.CancellationToken).ConfigureAwait(false),
             PlanAction => await PlanBeforeStartAsync(context.Services, context.Output, context.Error, context.CancellationToken).ConfigureAwait(false),
+            // 没写动作或动作不认识：按用法错误退出
             _ => await CommandLineFailure.WriteAsync(
                 context.Error,
                 Error.Validation(HostErrors.SchemaActionUnknown, HostMessages.SchemaActionUnknown, MessageArguments.Of(("action", action))),
@@ -129,12 +138,23 @@ public sealed class SchemaCommand : ICommand
         };
     }
 
+    /// <summary>
+    /// 命令行是不是 <c>schema</c> 的某个动作
+    /// </summary>
+    /// <param name="args">命令行参数</param>
+    /// <param name="action">动作</param>
+    /// <returns>命令名与动作都对上为真</returns>
     private static bool IsAction(IReadOnlyList<string> args, string action)
     {
         ArgumentNullException.ThrowIfNull(args);
         return args.Count > 1 && string.Equals(args[0], CommandName, StringComparison.Ordinal) && string.Equals(args[1], action, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// 有租户独立库失败时的错误
+    /// </summary>
+    /// <param name="failures">失败的库与原因</param>
+    /// <returns>写明失败的个数与每个库原因的错误</returns>
     private static Error TenantsFailed(IReadOnlyList<SchemaUpgradeFailure> failures)
         => Error.Literal(RuntimeErrors.TenantDatabaseFailed, $"{failures.Count} tenant database(s) failed: " + string.Join("; ", failures.Select(static f => $"{f.Database} ({f.Code}): {f.Message}")));
 }

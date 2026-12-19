@@ -89,6 +89,7 @@ public sealed record FormAccess(FormFieldAccess Default, IReadOnlyDictionary<str
     {
         ArgumentNullException.ThrowIfNull(data);
         var visible = new JsonObject();
+        // 隐藏的键连同值都不带出去，没单独配的按缺省权限算。值要复制一份：一个 JSON 节点只能挂在一个父对象上
         foreach (var (key, value) in data)
         {
             if (Of(key) != FormFieldAccess.Hidden)

@@ -67,12 +67,14 @@ public sealed class LoginSessions(
     /// <param name="trustedDevice">开了双因素、凭可信设备免了第二步</param>
     /// <param name="rememberDays">过完第二步、本人勾了记住这台设备时信任的天数；0 即不记住</param>
     /// <param name="recoveryCodesLeft">第二步用了恢复码时还剩几个；没用为 <see langword="null"/></param>
+    /// <returns>令牌对与账号信息；守卫拒绝、参数读不出或写入失败时返回失败</returns>
     public async Task<Result<TokenResponse>> StartAsync(SysUser user, SysUserSecurity security, string? tenantId, string? tenantName, LoginLogEntry log, InvocationContext context, bool byPassword = false, bool trustedDevice = false, int rememberDays = 0, int? recoveryCodesLeft = null)
     {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(security);
         ArgumentNullException.ThrowIfNull(log);
         ArgumentNullException.ThrowIfNull(context);
+        // 先过登录守卫，被拒绝时什么都还没写
         var roles = await accounts.RolesOfAsync(user.Id, tenantId, context.CancellationToken).ConfigureAwait(false);
         var guarded = await guards.CheckAllAsync(new LoginAttempt(tenantId ?? TenantIds.Platform, user.Id, user.UserName, roles), context).ConfigureAwait(false);
         if (guarded.IsFailure)
@@ -83,6 +85,7 @@ public sealed class LoginSessions(
         var now = clock.GetUtcNow();
         var mustChange = false;
         int? expiredAfterDays = null;
+        // 只有凭密码登录才看密码：别人设的要强制改，或用过了有效期，两种都要求先改密
         if (byPassword)
         {
             var configured = await PasswordSettings.ReadAsync(context).ConfigureAwait(false);
@@ -97,6 +100,7 @@ public sealed class LoginSessions(
 
         var locked = mustChange || expiredAfterDays.HasValue;
         var enroll = false;
+        // 还没开双因素的，看这个账号是不是被要求开启
         if (!security.TwoFactorEnabled)
         {
             var required = await enforcement.RequiredAsync(user.Id, tenantId, roles, context).ConfigureAwait(false);
@@ -106,6 +110,7 @@ public sealed class LoginSessions(
             }
         }
 
+        // 一个会话只有一种锁：改密与开双因素都要时先锁改密，改完再锁另一种
         var lockReason = locked ? SessionLockReasons.PasswordChangeRequired : enroll ? SessionLockReasons.TwoFactorEnrollmentRequired : null;
         var session = new SysUserSession
         {
@@ -123,9 +128,11 @@ public sealed class LoginSessions(
         };
         var refreshToken = RefreshTokens.Issue(session, now);
         SessionClient.Describe(session, context);
+        // 趁新会话还没写入，先查出别的设备会话、要挤掉的和这台设备登没登录过
         var others = await accounts.DevicesOfAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
         var surplus = UserAccountService.SurplusOf(security, others);
         var device = await devices.LookupAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
+        // 提醒都赶在第一次写入之前发：先是新的登录，再是用了恢复码，最后是要改密
         await notices.LoginAsync(user, session, device, others, context).ConfigureAwait(false);
         if (recoveryCodesLeft is { } left)
         {
@@ -141,6 +148,7 @@ public sealed class LoginSessions(
             await notices.PasswordExpiredAsync(user, tenantId, days, context).ConfigureAwait(false);
         }
 
+        // 从这里开始写库：登录成功，清掉失败计数与锁定，记下最近登录
         security.FailedAccessCount = 0;
         security.LockoutEndAt = null;
         var securityUpdated = await securities.UpdateAsync(security, context.CancellationToken).ConfigureAwait(false);
@@ -163,6 +171,7 @@ public sealed class LoginSessions(
             return added.Error!;
         }
 
+        // 新会话写入之后，吊销登录策略挤掉的旧会话，再登记这台设备
         var enforced = await accounts.EnforceLoginPolicyAsync(surplus, context.CancellationToken).ConfigureAwait(false);
         if (enforced.IsFailure)
         {
@@ -175,6 +184,7 @@ public sealed class LoginSessions(
             return recorded.Error!;
         }
 
+        // 登录日志补上会话 ID；令牌只带这个会话激活的角色
         log.SessionId = session.Id;
         var active = await activators.StartAsync(session.Id, user.Id, session.ActiveTenantId, roles, context).ConfigureAwait(false);
         var access = issuer.Issue(user, session, active);

@@ -43,6 +43,7 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
     /// <param name="tableId">表配置 ID</param>
     /// <param name="templateCodes">指定的模板编码；为空按表的生成模式取</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>全部产物；配置不合规、没有可用的模板或有一份渲染失败即整次失败</returns>
     public async Task<Result<IReadOnlyList<CodeGenArtifact>>> RenderAsync(Guid tableId, IReadOnlyList<string>? templateCodes, CancellationToken cancellationToken)
     {
         var built = await builder.BuildAsync(tableId, cancellationToken).ConfigureAwait(false);
@@ -51,6 +52,7 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
             return built.Error!;
         }
 
+        // 选模板，裁掉这次用不上的
         var table = context.Table;
         var selected = Filter(await SelectAsync(table, templateCodes, cancellationToken).ConfigureAwait(false), context);
         if (selected.Count == 0)
@@ -58,6 +60,7 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
             return Error.Validation(CodeGenerationErrors.NoTemplates, CodeGenerationMessages.GenerateNoTemplates);
         }
 
+        // 逐份渲染，有一份失败就整次失败，渲染为空白的不产出文件
         var items = CodeGenItems.Of(context);
         var model = CodeGenRenderer.Model(context, items);
         var artifacts = new List<CodeGenArtifact>();
@@ -76,6 +79,7 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
             }
         }
 
+        // 新建包的后端文案由引擎拼，只首次写：之后由人改
         var backend = table.Scope != CodeGenScope.FrontendOnly;
         if (backend && table.Target == CodeGenTarget.NewPackage)
         {
@@ -98,12 +102,18 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
                 CodeGenWriteMode.WriteOnce)));
         }
 
+        // 最后附登记片段，操作 ID 已被别的包占用的在里面告警
         var taken = items.Operations.Select(static o => o.Id).Where(id => operations.Find(id).HasValue).ToList();
         artifacts.Add(new CodeGenArtifact(CodeGenSide.Registration, CodeGenRegistration.PathOf(context), CodeGenRegistration.Build(context, items, taken), TemplateCode: null, CodeGenWriteMode.AlwaysOverwrite));
         return artifacts;
     }
 
-    // 按范围与目标裁；沿用已有实体时不出实体（否则与它重复定义）
+    /// <summary>
+    /// 裁掉这次用不上的模板
+    /// </summary>
+    /// <param name="candidates">选出的模板</param>
+    /// <param name="context">生成上下文</param>
+    /// <returns>要渲染的模板，顺序不变</returns>
     private static List<SysCodeGenTemplate> Filter(IEnumerable<SysCodeGenTemplate> candidates, CodeGenContext context)
         => [.. candidates.Where(t => context.Table.Scope switch
             {
@@ -111,14 +121,33 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
                 CodeGenScope.FrontendOnly => IsFrontend(t.TemplateGroup),
                 _ => true,
             })
+            // 加入已有包时不要包级模板（分组以 -package 结尾）
             .Where(t => context.Table.Target == CodeGenTarget.NewPackage || t.TemplateGroup?.EndsWith("-package", StringComparison.OrdinalIgnoreCase) != true)
+            // 沿用已有实体时不出实体，否则与它重复定义
             .Where(t => context.ExistingEntity is null || t.TemplateCode is not (EntityTemplate or EntityManualTemplate))];
 
+    /// <summary>
+    /// 模板分组是否属于后端
+    /// </summary>
+    /// <param name="group">模板分组</param>
+    /// <returns>分组含 <c>backend</c> 为真</returns>
     private static bool IsBackend(string? group) => group?.Contains("backend", StringComparison.OrdinalIgnoreCase) == true;
 
+    /// <summary>
+    /// 模板分组是否属于前端
+    /// </summary>
+    /// <param name="group">模板分组</param>
+    /// <returns>分组含 <c>frontend</c> 为真</returns>
     private static bool IsFrontend(string? group) => group?.Contains("frontend", StringComparison.OrdinalIgnoreCase) == true;
 
-    // 渲染一份模板：出错返回错误；渲染为空白时产物为空
+    /// <summary>
+    /// 渲染一份模板
+    /// </summary>
+    /// <param name="template">模板</param>
+    /// <param name="model">渲染用的变量</param>
+    /// <param name="table">表配置，模板没给文件名时用它的类名</param>
+    /// <param name="artifact">产物，出错或渲染为空白时为空</param>
+    /// <returns>渲染出错或路径不合规的错误，没出错为空</returns>
     private static Error? RenderOne(SysCodeGenTemplate template, Scriban.Runtime.ScriptObject model, SysCodeGenTable table, out CodeGenArtifact? artifact)
     {
         artifact = null;
@@ -128,14 +157,17 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
         try
         {
             content = CodeGenRenderer.Render(template.TemplateContent, model);
+            // 没勾选对应的操作时模板渲染为空白，这个文件就不要
             if (string.IsNullOrWhiteSpace(content))
             {
                 return null;
             }
 
+            // 文件名与目录也是模板，用同一套变量渲染
             fileName = string.IsNullOrWhiteSpace(template.FileNameExpression) ? string.Empty : CodeGenRenderer.Render(template.FileNameExpression, model).Trim();
             directory = string.IsNullOrWhiteSpace(template.FilePathExpression) ? string.Empty : CodeGenRenderer.Render(template.FilePathExpression, model).Trim().Replace('\\', '/').Trim('/');
         }
+        // 前两种是过滤器查出的配置问题（可能被 Scriban 包了一层），自带消息；第三种是模板本身的错，报出模板编码与原因
         catch (CodeGenRenderException exception)
         {
             return Error.Validation(CodeGenerationErrors.GenerationInvalid, exception.MessageKey, MessageArguments.Of([.. exception.Arguments]));
@@ -157,25 +189,43 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
         }
 
         var path = directory.Length == 0 ? fileName : $"{directory}/{fileName}";
+        // 路径由模板拼出，写进项目之前先确认没有越出根目录
         if (!IsSafe(path))
         {
             return Error.Validation(CodeGenerationErrors.TemplateRenderFailed, CodeGenerationMessages.GeneratePathInvalid, MessageArguments.Of(("template", template.TemplateCode), ("path", path)));
         }
 
+        // 分组两边都不属于的当登记片段，只进产物包
         var side = IsBackend(template.TemplateGroup) ? CodeGenSide.Backend : IsFrontend(template.TemplateGroup) ? CodeGenSide.Frontend : CodeGenSide.Registration;
         artifact = new CodeGenArtifact(side, path, content, template.TemplateCode, template.WriteMode);
         return null;
     }
 
-    // 产物路径只能落在那一侧的根目录之下：相对路径、不带盘符与 ..
+    /// <summary>
+    /// 产物路径是否安全
+    /// </summary>
+    /// <remarks>
+    /// 只能落在那一侧的根目录之下：相对路径、不带盘符与 <c>..</c>
+    /// </remarks>
+    /// <param name="path">相对路径（正斜杠）</param>
+    /// <returns>安全为真</returns>
     private static bool IsSafe(string path)
         => !Path.IsPathRooted(path)
             && !path.Contains(':', StringComparison.Ordinal)
+            // 每一段都要有内容，不能是当前目录或上级目录
             && path.Split('/').All(static segment => segment.Length > 0 && segment is not ("." or ".."))
             && path.IndexOfAny(Path.GetInvalidPathChars()) < 0;
 
+    /// <summary>
+    /// 取这次要用的模板
+    /// </summary>
+    /// <param name="table">表配置</param>
+    /// <param name="codes">指定的模板编码，为空按表的生成模式取</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>模板，按排序号再按编码</returns>
     private async Task<IReadOnlyList<SysCodeGenTemplate>> SelectAsync(SysCodeGenTable table, IReadOnlyList<string>? codes, CancellationToken cancellationToken)
     {
+        // 指定了编码就只用那几份，不看启停与生成模式
         if (codes is { Count: > 0 })
         {
             var wanted = codes.Select(static c => c.Trim()).ToList();
@@ -183,6 +233,7 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
             return [.. chosen.OrderBy(static t => t.Order).ThenBy(static t => t.TemplateCode, StringComparer.Ordinal)];
         }
 
+        // 没指定：取启用的通用模板与这种生成模式的模板
         var type = table.TemplateType;
         var enabled = await templates.ListAsync(
             EntityQuery.All<SysCodeGenTemplate>().Where(new Specification<SysCodeGenTemplate>(t => t.Status == CodeGenStatus.Active && (t.TemplateType == CodeGenTemplateType.Universal || t.TemplateType == type))),

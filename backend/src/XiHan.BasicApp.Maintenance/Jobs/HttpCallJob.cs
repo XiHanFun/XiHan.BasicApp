@@ -51,6 +51,7 @@ public sealed class HttpCallJob(IHttpClientFactory clients, ISecretProtector pro
             request.Content.Headers.ContentType = MediaTypeHeaderValue.Parse(spec.ContentType!);
         }
 
+        // 明文请求头直接放，密钥请求头解开再放
         foreach (var (name, value) in spec.Headers)
         {
             Add(request, name, value);
@@ -58,6 +59,7 @@ public sealed class HttpCallJob(IHttpClientFactory clients, ISecretProtector pro
 
         foreach (var (name, ciphertext) in spec.SecretHeaders)
         {
+            // 解不开（如密钥环里没有当时的密钥）就不发请求，免得对方收到一个缺了凭据的调用
             if (!protector.TryUnprotect(HttpCallSpec.SecretPurpose, ciphertext, out var plaintext))
             {
                 return Error.Unavailable(MaintenanceErrors.HttpCallSecretUnreadable, MaintenanceMessages.HttpCallSecretUnreadable, MessageArguments.Of(("header", name)));
@@ -66,6 +68,7 @@ public sealed class HttpCallJob(IHttpClientFactory clients, ISecretProtector pro
             Add(request, name, plaintext);
         }
 
+        // 两处都能中断请求：作业自己的取消，和参数里的时限
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(spec.TimeoutSeconds));
         try
@@ -75,6 +78,7 @@ public sealed class HttpCallJob(IHttpClientFactory clients, ISecretProtector pro
                 ? Result.Success()
                 : Error.Unavailable(MaintenanceErrors.HttpCallFailed, MaintenanceMessages.HttpCallFailed, MessageArguments.Of(("status", (int)response.StatusCode)));
         }
+        // 作业没被取消却中断，是等过了时限，算失败；作业自己的取消不在这里接，照常抛出
         catch (OperationCanceledException) when (!context.CancellationToken.IsCancellationRequested)
         {
             return Error.Unavailable(MaintenanceErrors.HttpCallTimedOut, MaintenanceMessages.HttpCallTimedOut, MessageArguments.Of(("seconds", spec.TimeoutSeconds)));
@@ -88,6 +92,9 @@ public sealed class HttpCallJob(IHttpClientFactory clients, ISecretProtector pro
     /// <summary>
     /// 请求头先放请求上，放不下的（内容类头）放正文上
     /// </summary>
+    /// <param name="request">请求</param>
+    /// <param name="name">请求头名</param>
+    /// <param name="value">请求头的值</param>
     private static void Add(HttpRequestMessage request, string name, string value)
     {
         if (!request.Headers.TryAddWithoutValidation(name, value))
@@ -169,11 +176,13 @@ public sealed partial record HttpCallSpec(
     public static Result<HttpCallSpec> Parse(JsonObject data)
     {
         ArgumentNullException.ThrowIfNull(data);
+        // 写错的项名当场报出来，不悄悄忽略
         if (data.Select(static p => p.Key).FirstOrDefault(static k => !_known.Contains(k, StringComparer.Ordinal)) is { } unknown)
         {
             return Invalid(unknown);
         }
 
+        // 只收 http / https 的绝对地址；地址里不许带账号密码，凭据放密钥请求头
         if (!TryText(data, "url", out var urlText)
             || urlText is null
             || urlText.Length > MaxUrlLength
@@ -184,11 +193,13 @@ public sealed partial record HttpCallSpec(
             return Invalid("url");
         }
 
+        // 不填按 GET，填了要在支持的名单里
         if (!TryText(data, "method", out var methodText) || _methods.FirstOrDefault(m => string.Equals(m, methodText ?? "GET", StringComparison.OrdinalIgnoreCase)) is not { } method)
         {
             return Invalid("method");
         }
 
+        // 两组请求头共用一份名字，明文与密钥之间也不能重名
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!TryHeaders(data, "headers", names, out var headers))
         {
@@ -205,11 +216,13 @@ public sealed partial record HttpCallSpec(
             return Invalid("headers");
         }
 
+        // GET 与 HEAD 不能带请求体
         if (!TryText(data, "body", out var body) || (body is not null && method is "GET" or "HEAD"))
         {
             return Invalid("body");
         }
 
+        // 写了内容类型就要有请求体，且写法要认得
         var contentType = headers.FirstOrDefault(static h => IsContentType(h.Key)).Value;
         if (contentType is not null && (body is null || !MediaTypeHeaderValue.TryParse(contentType, out _)))
         {
@@ -218,6 +231,7 @@ public sealed partial record HttpCallSpec(
 
         // 内容类头只能放在正文上：没有请求体时放不下
         using var probe = new HttpRequestMessage { Content = new StringContent(string.Empty) };
+        // 逐个试放到请求或正文上，有一个放不下就算不合规，免得运行时才丢掉
         bool Fits(List<KeyValuePair<string, string>> group)
             => group.TrueForAll(h => IsContentType(h.Key) || probe.Headers.TryAddWithoutValidation(h.Key, "x") || (body is not null && probe.Content.Headers.TryAddWithoutValidation(h.Key, "x")));
 
@@ -231,6 +245,7 @@ public sealed partial record HttpCallSpec(
             return Invalid("secretHeaders");
         }
 
+        // 不填用缺省时限，填了要是范围内的整数
         var timeoutSeconds = DefaultTimeoutSeconds;
         if (data["timeoutSeconds"] is { } timeoutNode && (timeoutNode is not JsonValue timeoutValue || !timeoutValue.TryGetValue(out timeoutSeconds) || timeoutSeconds is < 1 or > MaxTimeoutSeconds))
         {
@@ -264,20 +279,34 @@ public sealed partial record HttpCallSpec(
             return;
         }
 
+        // 边遍历边改写，所以先把名字取成一份列表
         foreach (var name in secrets.Select(static p => p.Key).ToList())
         {
             secrets[name] = protector.Protect(SecretPurpose, secrets[name]!.GetValue<string>());
         }
     }
 
+    /// <summary>
+    /// 参数不合规的失败
+    /// </summary>
+    /// <param name="field">不合规的项</param>
+    /// <returns>带着这一项名字的校验失败</returns>
     private static Error Invalid(string field)
         => Error.Validation(MaintenanceErrors.HttpCallInvalid, MaintenanceMessages.HttpCallInvalid, MessageArguments.Of(("field", field)));
 
+    /// <summary>
+    /// 是不是内容类型请求头
+    /// </summary>
+    /// <param name="name">请求头名，不分大小写</param>
+    /// <returns>是为真</returns>
     private static bool IsContentType(string name) => string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 读一个可选的字符串项
     /// </summary>
+    /// <param name="data">作业参数</param>
+    /// <param name="name">项名</param>
+    /// <param name="value">读出的文本</param>
     /// <returns>没有这一项或为 null 时真且值为 <see langword="null"/>；不是字符串时假</returns>
     private static bool TryText(JsonObject data, string name, out string? value)
     {
@@ -296,6 +325,11 @@ public sealed partial record HttpCallSpec(
     /// <remarks>
     /// JSON 对象，值是字符串；名字合 RFC 9110 的 token 且不重名，值不含换行
     /// </remarks>
+    /// <param name="data">作业参数</param>
+    /// <param name="name">项名</param>
+    /// <param name="names">已出现过的请求头名，读到的补进来</param>
+    /// <param name="headers">读出的请求头</param>
+    /// <returns>没有这一项或全部合规为真</returns>
     private static bool TryHeaders(JsonObject data, string name, HashSet<string> names, out List<KeyValuePair<string, string>> headers)
     {
         headers = [];
@@ -306,6 +340,7 @@ public sealed partial record HttpCallSpec(
             case JsonObject group:
                 foreach (var (key, node) in group)
                 {
+                    // 有一个不合规就整组不收
                     if (!HeaderName().IsMatch(key)
                         || _reserved.Contains(key, StringComparer.OrdinalIgnoreCase)
                         || !names.Add(key)
@@ -326,6 +361,10 @@ public sealed partial record HttpCallSpec(
         }
     }
 
+    /// <summary>
+    /// 请求头名的写法
+    /// </summary>
+    /// <returns>匹配合规请求头名的正则</returns>
     [GeneratedRegex("^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,128}$", RegexOptions.CultureInvariant)]
     private static partial Regex HeaderName();
 }

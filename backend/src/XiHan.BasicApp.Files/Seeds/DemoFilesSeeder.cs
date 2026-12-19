@@ -193,11 +193,13 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就什么都不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
         }
 
+        // 平台、演示租户与示例科技各起一次独立的调用，哪一侧失败就停下报出来
         foreach (var side in new[] { TenantIds.Platform, DemoRoster.TenantId, SampleTech })
         {
             var seeded = await runner.RunAsync(side, SeedSideAsync, context.CancellationToken).ConfigureAwait(false);
@@ -217,6 +219,7 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
     /// <returns>登录名到用户 ID</returns>
     internal static async Task<Dictionary<string, Guid>> UsersOfAsync(InvocationContext context)
     {
+        // 目录一次最多给 200 个，不在里面的人按找不到处理，由调用方跳过
         var found = await context.Services.GetRequiredService<IUserDirectory>().SearchInSideAsync(SideRows.SideOf(context), null, 200, context.CancellationToken).ConfigureAwait(false);
         var users = new Dictionary<string, Guid>(StringComparer.Ordinal);
         foreach (var user in found)
@@ -277,9 +280,15 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
             .ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 写一侧的演示存储配置与文件
+    /// </summary>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <returns>哪一步写入失败就返回那个失败</returns>
     private static async ValueTask<Result> SeedSideAsync(InvocationContext context)
     {
         var side = SideRows.SideOf(context);
+        // 存储配置先写：文件的第二份副本要复制到里面的归档存储
         var configs = await EnsureConfigsAsync(context, side).ConfigureAwait(false);
         if (!configs.TryGetValue(out var byCode))
         {
@@ -303,6 +312,7 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
         var uploaded = new Dictionary<string, SysFile>(StringComparer.Ordinal);
         foreach (var demo in plan)
         {
+            // 写过（含已删除的），或上传人的账号已被删掉，都跳过
             if (written.Contains(demo.Name) || !users.TryGetValue(demo.Uploader, out var uploader))
             {
                 continue;
@@ -317,6 +327,7 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
             }
 
             uploaded[demo.Name] = file;
+            // 先照常上传，再把时间往前推；最近一次下载放在上传到现在的七成处
             var lastDownload = demo.Downloads > 0 ? at + ((now - at) * 0.7) : (DateTimeOffset?)null;
             await BackdateAsync(context, file.Id, at, demo.Downloads, lastDownload, demo.Status).ConfigureAwait(false);
             // 复制按内存里的文件（还是正常状态）读主副本，所以放在改状态之后也能复制
@@ -329,6 +340,7 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
 
         return Result.Success();
 
+        // 写一份演示文件：指明与别的文件内容相同的走秒传，其余照普通上传
         async Task<Result<SysFile>> WriteAsync(InvocationContext ctx, FileService files, DemoLibraryFile demo, Guid uploader, FileDetails details)
         {
             // 秒传：同一侧已有相同内容的文件就共用它的对象；没有（原件被删了）照普通上传
@@ -356,9 +368,22 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
         }
     }
 
-    // 第二份副本：复制到归档存储；已损坏的文件把主副本记为校验失败，留着这份正常的可以切换过去
+    /// <summary>
+    /// 按演示数据的要求给文件加第二份副本
+    /// </summary>
+    /// <remarks>
+    /// 复制到归档存储；已损坏的文件把主副本记为校验失败，留着这份正常的可以切换过去
+    /// </remarks>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <param name="files">文件服务</param>
+    /// <param name="demo">演示文件</param>
+    /// <param name="file">刚写好的文件</param>
+    /// <param name="configs">这一侧的存储配置，按编码索引</param>
+    /// <param name="at">文件的上传时间，副本的时间由它往后推</param>
+    /// <returns>复制失败时返回那个失败</returns>
     private static async Task<Result> CopyAsync(InvocationContext context, FileService files, DemoLibraryFile demo, SysFile file, IReadOnlyDictionary<string, SysStorageConfig> configs, DateTimeOffset at)
     {
+        // 没要求第二份，或归档存储已被运营删掉，就只留主副本
         if (demo.CopyTo is null || !configs.TryGetValue(demo.CopyTo, out var target))
         {
             return Result.Success();
@@ -374,10 +399,12 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
         var copyAt = at.AddHours(6);
         var copyId = copy.Storage.Id;
         var copyStatus = demo.CopyDisabled ? FileStorageStatus.Unavailable : FileStorageStatus.Normal;
+        // 复制与校验算在上传后 6 小时，个别副本演示停用状态
         await db.Updateable<SysFileStorage>()
             .SetColumns(s => new SysFileStorage { CreatedAt = copyAt, VerifiedAt = copyAt, Status = copyStatus })
             .Where(s => s.Id == copyId)
             .ExecuteCommandAsync(context.CancellationToken).ConfigureAwait(false);
+        // 主副本的校验不通过是后来（上传后 30 小时）发现的，原因写成哈希对不上
         if (demo.Status == FileStatus.Corrupted)
         {
             var fileId = file.Id;
@@ -391,6 +418,12 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
         return Result.Success();
     }
 
+    /// <summary>
+    /// 补齐一侧的演示存储配置
+    /// </summary>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <param name="side">侧</param>
+    /// <returns>现有的与新写的配置，按编码索引；写入失败时返回那个失败</returns>
     private static async Task<Result<IReadOnlyDictionary<string, SysStorageConfig>>> EnsureConfigsAsync(InvocationContext context, string side)
     {
         var repository = context.Services.GetRequiredService<IRepository<SysStorageConfig, Guid>>();
@@ -398,12 +431,14 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
         var cancellationToken = context.CancellationToken;
         var plan = StorageConfigs.TryGetValue(side, out var listed) ? listed : [];
         var codes = plan.Select(static c => c.Code).ToList();
+        // 连已软删除的一起查：可用的进 byCode，出现过的编码都进 taken，运营删掉的不再补
         var query = EntityQuery.All<SysStorageConfig>().Where(new Specification<SysStorageConfig>(c => c.OwnerTenantId == side && codes.Contains(c.Code))) with { IncludeDeleted = true };
         var existing = await repository.ListAsync(query, cancellationToken).ConfigureAwait(false);
         var byCode = existing.Where(static c => !c.IsDeleted).ToDictionary(static c => c.Code, StringComparer.Ordinal);
         var taken = existing.Select(static c => c.Code).ToHashSet(StringComparer.Ordinal);
         foreach (var demo in plan.Where(c => !taken.Contains(c.Code)))
         {
+            // 远程存储必须填密钥才建得出来，这里填占位值；都是停用的，不会真的去连
             var remote = demo.Type != StorageType.Local;
             var definition = new StorageConfigDefinition(demo.Code, demo.Name, demo.Type, demo.Endpoint, demo.Region, demo.Bucket, remote ? PlaceholderKeyId : null, remote ? PlaceholderSecret : null, demo.Order, demo.Remark, demo.ConditionalWrites);
             var created = await service.CreateAsync(side, definition, isDefault: false, demo.Active ? StorageConfigStatus.Active : StorageConfigStatus.Disabled, cancellationToken).ConfigureAwait(false);
@@ -418,16 +453,50 @@ public sealed class DemoFilesSeeder(ITenantScopeRunner runner, SeedOptions optio
         return byCode;
     }
 
+    /// <summary>
+    /// 文本文件的内容，用到时才生成
+    /// </summary>
+    /// <param name="text">文本</param>
+    /// <returns>生成内容的函数</returns>
     private static Func<CancellationToken, Task<byte[]>> Text(string text) => _ => Task.FromResult(DemoFileContents.Text(text));
 
+    /// <summary>
+    /// PDF 文件的内容，用到时才生成
+    /// </summary>
+    /// <param name="title">标题</param>
+    /// <param name="lines">正文各行</param>
+    /// <returns>生成内容的函数</returns>
     private static Func<CancellationToken, Task<byte[]>> Pdf(string title, params string[] lines) => _ => Task.FromResult(DemoFileContents.Pdf(title, lines));
 
+    /// <summary>
+    /// PNG 图片的内容，用到时才生成
+    /// </summary>
+    /// <param name="width">宽</param>
+    /// <param name="height">高</param>
+    /// <param name="background">底色（RGB）</param>
+    /// <param name="blocks">色块：左上角、宽高与颜色</param>
+    /// <returns>生成内容的函数</returns>
     private static Func<CancellationToken, Task<byte[]>> Png(int width, int height, int background, params (int X, int Y, int W, int H, int Rgb)[] blocks)
         => _ => Task.FromResult(DemoFileContents.Png(width, height, background, blocks));
 
+    /// <summary>
+    /// ZIP 压缩包的内容，用到时才生成
+    /// </summary>
+    /// <param name="entries">条目名与文本内容</param>
+    /// <returns>生成内容的函数</returns>
     private static Func<CancellationToken, Task<byte[]>> Zip(params (string Name, string Content)[] entries) => _ => Task.FromResult(DemoFileContents.Zip(entries));
 
+    /// <summary>
+    /// CSV 表格的内容，用到时才生成
+    /// </summary>
+    /// <param name="rows">各行，首行是表头</param>
+    /// <returns>生成内容的函数</returns>
     private static Func<CancellationToken, Task<byte[]>> Csv(params string[][] rows) => cancellationToken => DemoFileContents.TableAsync(ExportFormat.Csv, rows, cancellationToken);
 
+    /// <summary>
+    /// XLSX 表格的内容，用到时才生成
+    /// </summary>
+    /// <param name="rows">各行，首行是表头</param>
+    /// <returns>生成内容的函数</returns>
     private static Func<CancellationToken, Task<byte[]>> Sheet(params string[][] rows) => cancellationToken => DemoFileContents.TableAsync(ExportFormat.Xlsx, rows, cancellationToken);
 }

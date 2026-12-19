@@ -55,6 +55,7 @@ public static class FileKinds
     /// <returns>内容类型</returns>
     public static string ContentTypeOf(string? declared, string fileName)
     {
+        // 声明成通用的二进制等于没说，也按扩展名推
         if (CanonicalOf(declared) is { } canonical && !string.Equals(canonical, "application/octet-stream", StringComparison.OrdinalIgnoreCase))
         {
             return canonical;
@@ -75,11 +76,13 @@ public static class FileKinds
     /// <returns>内容类型</returns>
     public static string CheckedContentTypeOf(string? declared, string fileName)
     {
+        // 扩展名推不出类型，只能用上传方给的
         if (!_contentTypes.TryGetContentType(fileName, out var guessed))
         {
             return ContentTypeOf(declared, fileName);
         }
 
+        // 同一容器的录音与录像扩展名相同，按扩展名只推得出视频；上传方说是音频就照音频记
         if (CanonicalOf(declared) is { } canonical && MediaTypeHeaderValue.TryParse(canonical, out var parsed) && parsed.MediaType is { } media
             && media.StartsWith("audio/", StringComparison.OrdinalIgnoreCase) && guessed.StartsWith("video/", StringComparison.OrdinalIgnoreCase)
             && string.Equals(media["audio/".Length..], guessed["video/".Length..], StringComparison.OrdinalIgnoreCase))
@@ -115,11 +118,13 @@ public static class FileKinds
     public static bool IsInlineSafe(string contentType)
     {
         ArgumentNullException.ThrowIfNull(contentType);
+        // 认不出是什么类型，按不安全处理
         if (!MediaTypeHeaderValue.TryParse(contentType, out var parsed) || parsed.MediaType is not { } mediaType)
         {
             return false;
         }
 
+        // 名单里的图片、PDF、纯文本，以及所有音视频都跑不了脚本
         return _inlineTypes.Contains(mediaType)
             || mediaType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase)
             || mediaType.StartsWith("video/", StringComparison.OrdinalIgnoreCase);
@@ -133,6 +138,7 @@ public static class FileKinds
     /// <returns>大类</returns>
     public static FileKind KindOf(string contentType, string? extension)
     {
+        // 图片、视频、音频按内容类型分；压缩包按扩展名认；文本类型或办公文档的扩展名归文档，其余算其他
         if (contentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
         {
             return FileKind.Image;

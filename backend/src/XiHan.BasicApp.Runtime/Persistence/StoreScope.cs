@@ -19,10 +19,15 @@ public static class StoreScope
     /// <summary>
     /// 只读工作单元：读完即提交（只读工作单元没有事务）
     /// </summary>
+    /// <param name="scopes">作用域工厂</param>
+    /// <param name="read">读取，拿到的是自建作用域的服务</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>读到的结果</returns>
     public static async Task<T> ReadAsync<T>(IServiceScopeFactory scopes, Func<IServiceProvider, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(read);
+        // 自建作用域与工作单元，与调用自己的事务无关
         await using var scope = scopes.CreateAsyncScope();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
         await unitOfWork.BeginAsync(new UnitOfWorkOptions { IsReadOnly = true }, cancellationToken).ConfigureAwait(false);
@@ -34,6 +39,7 @@ public static class StoreScope
         }
         catch
         {
+            // 还没提交就出错才回滚；回滚不跟着调用方取消
             if (unitOfWork.State == UnitOfWorkState.Active)
             {
                 await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
@@ -60,6 +66,7 @@ public static class StoreScope
     {
         ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(read);
+        // 与只读读取同一套步骤，只是钉主库
         await using var scope = scopes.CreateAsyncScope();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
         await unitOfWork.BeginAsync(new UnitOfWorkOptions { IsReadOnly = true, ReadsPrimary = true }, cancellationToken).ConfigureAwait(false);
@@ -71,6 +78,7 @@ public static class StoreScope
         }
         catch
         {
+            // 还没提交就出错才回滚；回滚不跟着调用方取消
             if (unitOfWork.State == UnitOfWorkState.Active)
             {
                 await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
@@ -86,17 +94,22 @@ public static class StoreScope
     /// <remarks>
     /// 委托返回成功即提交，返回失败或抛出即回滚
     /// </remarks>
+    /// <param name="scopes">作用域工厂</param>
+    /// <param name="write">写入，拿到的是自建作用域的服务；返回失败即不提交</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>委托返回的失败，或提交的结果；提交失败作为结果返回</returns>
     public static async Task<Result> WriteAsync(IServiceScopeFactory scopes, Func<IServiceProvider, CancellationToken, Task<Result>> write, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scopes);
         ArgumentNullException.ThrowIfNull(write);
+        // 自建作用域与工作单元：外层调用失败回滚时，这里写的照样留着
         await using var scope = scopes.CreateAsyncScope();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
         await unitOfWork.BeginAsync(UnitOfWorkOptions.Default, cancellationToken).ConfigureAwait(false);
         try
         {
             var outcome = await write(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
+            // 委托返回失败：前面写的一起撤掉，失败原样交回
             if (outcome.IsFailure)
             {
                 await unitOfWork.RollbackAsync(cancellationToken).ConfigureAwait(false);
@@ -107,6 +120,7 @@ public static class StoreScope
         }
         catch
         {
+            // 还没提交就抛出才回滚；回滚不跟着调用方取消
             if (unitOfWork.State == UnitOfWorkState.Active)
             {
                 await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);

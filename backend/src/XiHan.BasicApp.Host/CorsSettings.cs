@@ -84,6 +84,8 @@ public sealed record CorsSettings
     /// <remarks>
     /// 来源不是不带路径的 http(s) 地址、任意来源与凭据或列出的来源同时写、方法或请求头放开为假却一个没列、缓存秒数为负时抛出 <see cref="ArgumentException"/>
     /// </remarks>
+    /// <param name="configuration">宿主配置</param>
+    /// <returns>跨域设置</returns>
     public static CorsSettings FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -101,6 +103,7 @@ public sealed record CorsSettings
             PreflightMaxAgeSeconds = Number(section, nameof(PreflightMaxAgeSeconds)),
         };
 
+        // 浏览器发来的来源只有协议、主机与端口，多写了路径或末尾斜杠就永远对不上，启动时拦下
         foreach (var origin in settings.AllowedOrigins)
         {
             if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps) || uri.PathAndQuery != "/" || origin.EndsWith('/'))
@@ -109,6 +112,7 @@ public sealed record CorsSettings
             }
         }
 
+        // 互相矛盾的写法启动即报错，不替部署方挑一个
         if (settings.AllowAnyOrigin && settings.AllowedOrigins.Count > 0)
         {
             throw new ArgumentException($"'{ConfigurationSection}': write either {nameof(AllowAnyOrigin)} or {nameof(AllowedOrigins)}, not both.");
@@ -119,6 +123,7 @@ public sealed record CorsSettings
             throw new ArgumentException($"'{ConfigurationSection}': {nameof(AllowAnyOrigin)} cannot be combined with {nameof(AllowCredentials)}; list the origins, or set {nameof(AllowCredentials)} to false.");
         }
 
+        // 关掉放开却一个都没列，等于全都不让用，按写漏处理
         if (!settings.AllowAnyMethod && settings.AllowedMethods.Count == 0)
         {
             throw new ArgumentException($"'{ConfigurationSection}': {nameof(AllowAnyMethod)} is false but {nameof(AllowedMethods)} is empty.");
@@ -132,9 +137,11 @@ public sealed record CorsSettings
     /// <summary>
     /// 写进缺省的跨域策略
     /// </summary>
+    /// <param name="policy">跨域策略</param>
     public void Apply(CorsPolicyBuilder policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
+        // 来源、方法与请求头各自二选一：放开全部，或只收列出的
         if (AllowAnyOrigin)
         {
             policy.AllowAnyOrigin();
@@ -167,6 +174,7 @@ public sealed record CorsSettings
             policy.AllowCredentials();
         }
 
+        // 这两项没写就不设，由浏览器按自己的缺省处理
         if (ExposedHeaders.Count > 0)
         {
             policy.WithExposedHeaders([.. ExposedHeaders]);
@@ -178,9 +186,22 @@ public sealed record CorsSettings
         }
     }
 
+    /// <summary>
+    /// 读一组文本
+    /// </summary>
+    /// <param name="section">跨域的配置节</param>
+    /// <param name="key">键</param>
+    /// <returns>去掉首尾空白与空项后的值，没写为空列表</returns>
     private static List<string> Values(IConfigurationSection section, string key)
         => [.. section.GetSection(key).GetChildren().Select(static child => child.Value?.Trim()).Where(static value => !string.IsNullOrEmpty(value)).Select(static value => value!)];
 
+    /// <summary>
+    /// 读一个开关
+    /// </summary>
+    /// <param name="section">跨域的配置节</param>
+    /// <param name="key">键</param>
+    /// <param name="defaultValue">没写时的取值</param>
+    /// <returns>开关的值，写的不是 true 或 false 时抛出、让启动失败</returns>
     private static bool Flag(IConfigurationSection section, string key, bool defaultValue)
     {
         var raw = section[key];
@@ -194,6 +215,12 @@ public sealed record CorsSettings
             : throw new ArgumentException($"'{ConfigurationSection}:{key}' must be 'true' or 'false', but was '{raw}'.");
     }
 
+    /// <summary>
+    /// 读一个非负整数
+    /// </summary>
+    /// <param name="section">跨域的配置节</param>
+    /// <param name="key">键</param>
+    /// <returns>读到的数，没写为 0，写错时抛出、让启动失败</returns>
     private static int Number(IConfigurationSection section, string key)
     {
         var raw = section[key];

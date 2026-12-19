@@ -73,8 +73,16 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             : await runner.RunAsync(TenantIds.Platform, ctx => WriteAsync(ctx, now, DemoChatContent.Platform), context.CancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 在一侧写下剧本里还没有的会话
+    /// </summary>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <param name="now">种子执行的时间，剧本由它往前推</param>
+    /// <param name="script">往剧本里填内容</param>
+    /// <returns>附件上传失败即返回那个失败</returns>
     private static async ValueTask<Result> WriteAsync(InvocationContext context, DateTimeOffset now, Action<DemoChatPlan> script)
     {
+        // 先填好剧本，排出每条消息的时间
         var plan = new DemoChatPlan(now);
         script(plan);
         foreach (var conversation in plan.Conversations)
@@ -85,6 +93,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
         var cancellationToken = context.CancellationToken;
         var side = SideRows.SideOf(context);
         var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
+        // 取这一侧的用户与全部会话（连解散了的），用来对上人、判断写过没有
         var users = (await unitOfWork.ConnectionFor(typeof(SysUser)).Queryable<SysUser>()
                 .Where(u => u.HomeTenantId == side && !u.IsDeleted)
                 .ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -92,10 +101,12 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
         var existing = await unitOfWork.ConnectionFor(typeof(SysChatConversation)).Queryable<SysChatConversation>()
             .Where(c => c.TenantId == side)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        // 有部门群才查部门与归属
         var departments = plan.Conversations.Any(static c => c.Type == ChatConversationType.Department)
             ? await DepartmentsAsync(unitOfWork, side, users, cancellationToken).ConfigureAwait(false)
             : new();
 
+        // 挑出要写的会话：写过的、人或部门不在的都跳过
         List<Pending> pending = [];
         foreach (var conversation in plan.Conversations)
         {
@@ -110,12 +121,14 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             return Result.Success();
         }
 
+        // 附件先传：消息行里要带文件主键
         var uploaded = await UploadAsync(context, pending).ConfigureAwait(false);
         if (!uploaded.TryGetValue(out var attachments))
         {
             return uploaded.Error!;
         }
 
+        // 全部换成行，再一次写入
         var writer = new Writer(side, now, users, attachments, context.Services.GetRequiredService<IIdGenerator<Guid>>(), context.Services.GetRequiredService<IMessageLocalizer>());
         foreach (var item in pending)
         {
@@ -129,6 +142,11 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
     /// <summary>
     /// 部门编码对应的部门与成员
     /// </summary>
+    /// <param name="unitOfWork">工作单元</param>
+    /// <param name="side">侧</param>
+    /// <param name="users">这一侧的用户，按登录名索引</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按部门编码索引，成员是登录名</returns>
     private static async Task<Dictionary<string, (SysDepartment Department, List<string> Members)>> DepartmentsAsync(SqlSugarUnitOfWork unitOfWork, string side, Dictionary<string, SysUser> users, CancellationToken cancellationToken)
     {
         var departments = await unitOfWork.ConnectionFor(typeof(SysDepartment)).Queryable<SysDepartment>()
@@ -147,8 +165,14 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
     /// <summary>
     /// 要写的会话（写过的、人或部门不在的为空）
     /// </summary>
+    /// <param name="script">会话剧本</param>
+    /// <param name="users">这一侧的用户，按登录名索引</param>
+    /// <param name="existing">这一侧已有的会话，含已解散的</param>
+    /// <param name="departments">部门与成员，按部门编码索引</param>
+    /// <returns>要写的会话，不用写为空</returns>
     private static Pending? PendingOf(DemoChatScript script, Dictionary<string, SysUser> users, List<SysChatConversation> existing, Dictionary<string, (SysDepartment Department, List<string> Members)> departments)
     {
+        // 涉及的人（含被转发消息的发送人）少一个，整个会话就不写
         var people = script.People().Concat(script.Entries.SelectMany(static e => e.RecordItems).Select(static i => i.Sender!)).ToList();
         if (people.Any(name => !users.ContainsKey(name)))
         {
@@ -157,6 +181,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
 
         switch (script.Type)
         {
+            // 单聊按两个人判断写过没有
             case ChatConversationType.Single:
             {
                 var pair = script.Members.Keys.Select(name => users[name].Id).ToList();
@@ -167,6 +192,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             }
             case ChatConversationType.Department:
             {
+                // 部门不在、部门群已经有了，或剧本里的人不在这个部门，都不写
                 if (!departments.TryGetValue(script.DepartmentCode!, out var department)
                     || existing.Exists(c => c.Type == ChatConversationType.Department && c.DepartmentId == department.Department.Id)
                     || people.Any(name => !department.Members.Contains(name, StringComparer.Ordinal)))
@@ -176,6 +202,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
 
                 return new Pending(script, department.Members, department.Department.Name, department.Department.Id, null);
             }
+            // 群聊按群名判断写过没有
             default:
                 return existing.Exists(c => c.Type == script.Type && c.Name == script.Name)
                     ? null
@@ -189,14 +216,19 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
     /// <remarks>
     /// 没装附件服务时不上传，带附件的消息随之不写
     /// </remarks>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <param name="pending">要写的会话</param>
+    /// <returns>每份附件上传后的信息；有一份上传失败即失败</returns>
     private static async Task<Result<Dictionary<DemoChatAsset, ChatMessageAttachment>>> UploadAsync(InvocationContext context, List<Pending> pending)
     {
+        // 按引用认附件：同一份在几处用也只传一次
         var uploaded = new Dictionary<DemoChatAsset, ChatMessageAttachment>(ReferenceEqualityComparer.Instance);
         if (context.Services.GetService<IAttachmentFiles>() is not { } files)
         {
             return uploaded;
         }
 
+        // 收齐消息自己的附件与合并转发里每一条的附件
         var assets = pending
             .SelectMany(static p => p.Script.Entries)
             .SelectMany(static e => e.Assets.Concat(e.RecordItems.SelectMany(static i => i.Assets)))
@@ -219,11 +251,22 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
     /// <summary>
     /// 一个要写的会话
     /// </summary>
+    /// <param name="Script">剧本</param>
+    /// <param name="Members">成员的登录名，部门群取部门现有的归属</param>
+    /// <param name="Name">会话名，单聊为空</param>
+    /// <param name="DepartmentId">部门群的部门，其余为空</param>
+    /// <param name="PairKey">单聊的唯一键，其余为空</param>
     private sealed record Pending(DemoChatScript Script, List<string> Members, string? Name, Guid? DepartmentId, string? PairKey);
 
     /// <summary>
     /// 把剧本换成行并批量写入
     /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="now">种子执行的时间，推算的时间不超过它</param>
+    /// <param name="users">这一侧的用户，按登录名索引</param>
+    /// <param name="attachments">已上传的附件</param>
+    /// <param name="ids">标识生成器</param>
+    /// <param name="localizer">文案</param>
     private sealed class Writer(string side, DateTimeOffset now, Dictionary<string, SysUser> users, Dictionary<DemoChatAsset, ChatMessageAttachment> attachments, IIdGenerator<Guid> ids, IMessageLocalizer localizer)
     {
         private readonly List<SysChatConversation> _conversations = [];
@@ -233,9 +276,14 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
         private readonly List<SysChatCall> _calls = [];
         private readonly List<SysChatCallParticipant> _participants = [];
 
+        /// <summary>
+        /// 把一个会话换成各表的行，先攒着
+        /// </summary>
+        /// <param name="pending">要写的会话</param>
         public void Add(Pending pending)
         {
             var script = pending.Script;
+            // 附件没传上的消息不写，序号按实际写的连续编
             var entries = script.Entries.Where(Writable).ToList();
             var conversation = new SysChatConversation
             {
@@ -252,6 +300,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                 ConcurrencyStamp = Stamp(),
             };
 
+            // 逐条换成消息行；后面的回复要引用前面的，所以边换边记
             var written = new Dictionary<DemoChatEntry, SysChatMessage>();
             foreach (var entry in entries)
             {
@@ -265,6 +314,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                 }
             }
 
+            // 会话列表上的最后一条与预览，取自最后一条消息
             var last = entries[^1];
             var lastMessage = written[last];
             conversation.LastSeq = lastMessage.Seq;
@@ -272,12 +322,14 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             conversation.LastMessageAt = lastMessage.CreatedAt;
             conversation.LastMessagePreview = ChatRules.Truncate(PreviewOf(last, lastMessage), ChatRules.MaxPreviewLength);
             conversation.ModifiedAt = lastMessage.CreatedAt;
+            // 解散了的群：会话按解散时间软删除
             if (script.Dissolved is { } dissolved)
             {
                 conversation.IsDeleted = true;
                 conversation.DeletedAt = dissolved.Time;
             }
 
+            // 成员行：部门群里剧本没提到的人按缺省状态，离开了的不计入人数
             var seqOf = written.ToDictionary(static p => p.Key, static p => (int)p.Value.Seq);
             var active = 0;
             foreach (var userName in pending.Members)
@@ -291,6 +343,14 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             _conversations.Add(conversation);
         }
 
+        /// <summary>
+        /// 把攒下的行按表批量写入
+        /// </summary>
+        /// <remarks>
+        /// 写之前先开事务，中途失败即整批回滚
+        /// </remarks>
+        /// <param name="unitOfWork">工作单元</param>
+        /// <param name="cancellationToken">取消令牌</param>
         public async Task SaveAsync(SqlSugarUnitOfWork unitOfWork, CancellationToken cancellationToken)
         {
             await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -302,6 +362,12 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             await InsertAsync(unitOfWork, _participants, cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>
+        /// 把同一张表的行分批写入，每批 500 行
+        /// </summary>
+        /// <param name="unitOfWork">工作单元</param>
+        /// <param name="rows">行</param>
+        /// <param name="cancellationToken">取消令牌</param>
         private static async Task InsertAsync<T>(SqlSugarUnitOfWork unitOfWork, List<T> rows, CancellationToken cancellationToken)
             where T : class, new()
         {
@@ -311,16 +377,38 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             }
         }
 
+        /// <summary>
+        /// 新的并发戳
+        /// </summary>
+        /// <returns>不带连字符的 GUID</returns>
         private static string Stamp() => Guid.NewGuid().ToString("N");
 
+        /// <summary>
+        /// 把时间截到现在
+        /// </summary>
+        /// <remarks>
+        /// 编辑、置顶、回应、已读等时间由消息时间往后推，离现在近的会推到将来
+        /// </remarks>
+        /// <param name="at">推算出来的时间</param>
+        /// <returns>不晚于种子执行时间的时间</returns>
         private DateTimeOffset Cap(DateTimeOffset at) => at < now ? at : now;
 
         /// <summary>
         /// 附件都传上了的才写（合并转发看里面的每一条）
         /// </summary>
+        /// <param name="entry">剧本里的消息</param>
+        /// <returns>附件齐全、可以写为真</returns>
         private bool Writable(DemoChatEntry entry)
             => entry.Assets.Concat(entry.RecordItems.SelectMany(static i => i.Assets)).All(attachments.ContainsKey);
 
+        /// <summary>
+        /// 把剧本里的一条消息换成消息行
+        /// </summary>
+        /// <param name="conversationId">会话</param>
+        /// <param name="seq">会话内序号</param>
+        /// <param name="entry">剧本里的消息</param>
+        /// <param name="written">前面已经换好的消息，回复从里面找原消息</param>
+        /// <returns>消息行</returns>
         private SysChatMessage MessageOf(Guid conversationId, long seq, DemoChatEntry entry, Dictionary<DemoChatEntry, SysChatMessage> written)
         {
             var message = new SysChatMessage
@@ -336,15 +424,18 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                 ConcurrencyStamp = Stamp(),
             };
 
+            // 先出正文再写附件：合并转发出正文时会把里面每一条的附件补进 files
             List<ChatMessageAttachment> files = [.. entry.Assets.Select(asset => attachments[asset])];
             message.Content = entry.Type switch
             {
                 ChatMessageType.System => entry.IsAnnouncement ? entry.Content : SystemText(entry),
                 ChatMessageType.Record => RecordOf(entry, files),
+                // 通话记录的正文要有通话的主键，留给 AddCall 填
                 ChatMessageType.Call => null,
                 _ => entry.Content,
             };
             message.Attachments = ChatAttachmentsJson.Serialize(files);
+            // 回复：带上原消息的主键与摘要，原消息没写成就不带
             if (entry.ReplyTo is { } original && written.TryGetValue(original, out var replied))
             {
                 message.ReplyToMessageId = replied.Id;
@@ -353,6 +444,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
 
             message.MentionedUserIds = ChatAttachmentsJson.MentionsText([.. entry.Mentions.Select(name => users[name].Id)]);
             message.MentionAll = entry.MentionsAll;
+            // 编辑、置顶与撤回的时间都由发出时间往后推，不晚于现在
             if (entry.EditedAfter is { } edited)
             {
                 message.EditedAt = Cap(entry.Time.AddMinutes(edited));
@@ -365,6 +457,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                 message.PinnedAt = Cap(entry.Time.AddMinutes(12));
             }
 
+            // 撤回的清空正文、保留附件，与服务的撤回一致
             if (entry.RecalledAfter is { } recalled)
             {
                 message.IsRecalled = true;
@@ -375,8 +468,15 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             return message;
         }
 
+        /// <summary>
+        /// 把一条消息的表情回应换成行
+        /// </summary>
+        /// <param name="conversationId">会话</param>
+        /// <param name="message">消息行</param>
+        /// <param name="entry">剧本里的消息</param>
         private void AddReactions(Guid conversationId, SysChatMessage message, DemoChatEntry entry)
         {
+            // 每个回应比上一个晚一分钟，先后与剧本一致
             for (var i = 0; i < entry.Reactions.Count; i++)
             {
                 var (userName, emoji) = entry.Reactions[i];
@@ -401,6 +501,10 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
         /// <remarks>
         /// 与结束通话同法：发起人与接通过的人离开，拒接的保持拒接，没接到的记为未接
         /// </remarks>
+        /// <param name="conversationId">会话</param>
+        /// <param name="message">通话记录的消息行，正文由这里填</param>
+        /// <param name="initiator">发起人的登录名</param>
+        /// <param name="script">剧本里的通话</param>
         private void AddCall(Guid conversationId, SysChatMessage message, string initiator, DemoChatCall script)
         {
             var call = new SysChatCall
@@ -421,12 +525,14 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                 ConcurrencyStamp = Stamp(),
             };
             _calls.Add(call);
+            // 发起人从发起就在，接通过的人从接通起每隔 3 秒加入一个
             Participant(call, initiator, ChatCallParticipantStatus.Left, script.StartedAt);
             for (var i = 0; i < script.Joined.Length; i++)
             {
                 Participant(call, script.Joined[i], ChatCallParticipantStatus.Left, script.AnsweredAt!.Value.AddSeconds(i * 3));
             }
 
+            // 拒接与没接到的没有加入时间
             foreach (var userName in script.Rejected)
             {
                 Participant(call, userName, ChatCallParticipantStatus.Rejected, null);
@@ -437,10 +543,18 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                 Participant(call, userName, ChatCallParticipantStatus.Missed, null);
             }
 
+            // 通话记录是这条消息的正文（JSON），没接到的人也记在里面
             var record = new ChatCallRecord(call.Id, script.Media, script.Reason, script.DurationSeconds, [.. script.Missed.Select(name => users[name].Id)]);
             message.Content = JsonSerializer.Serialize(record, ChatJsonContext.Default.ChatCallRecord);
         }
 
+        /// <summary>
+        /// 加一行通话参与者
+        /// </summary>
+        /// <param name="call">通话</param>
+        /// <param name="userName">登录名</param>
+        /// <param name="status">结束时的状态</param>
+        /// <param name="joinedAt">加入时间，没加入过为空</param>
         private void Participant(SysChatCall call, string userName, ChatCallParticipantStatus status, DateTimeOffset? joinedAt)
             => _participants.Add(new SysChatCallParticipant
             {
@@ -462,12 +576,21 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
         /// <remarks>
         /// 用户发的内容对别人各算一条未读，没接到的通话对没接到的人算一条，提示不算；自己发过的那条之前都算读过
         /// </remarks>
+        /// <param name="conversation">会话行，最后序号已填好</param>
+        /// <param name="script">会话剧本</param>
+        /// <param name="state">剧本里这个成员的状态</param>
+        /// <param name="entries">写了的消息，按先后</param>
+        /// <param name="written">剧本消息对应的消息行</param>
+        /// <param name="seqOf">剧本消息对应的序号，从 1 起</param>
+        /// <returns>成员行，离开了或群已解散的带删除时间</returns>
         private SysChatConversationMember MemberOf(SysChatConversation conversation, DemoChatScript script, DemoChatMember state, List<DemoChatEntry> entries, Dictionary<DemoChatEntry, SysChatMessage> written, Dictionary<DemoChatEntry, int> seqOf)
         {
             var userName = state.UserName;
+            // joined 是入群之前有几条，end 是离开之前有几条，read 是读到第几条；先当作全读了
             var joined = state.InvitedBy is { } invite ? seqOf[invite] - 1 : 0;
             var end = state.LeftBy is { } left ? seqOf[left] - 1 : entries.Count;
             var read = end;
+            // 剧本给了未读条数：从最后往前退，退够了、退到入群那条，或碰到自己发的就停
             if (state.Unread is { } wanted)
             {
                 var counted = 0;
@@ -483,12 +606,15 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                     read--;
                 }
 
+                // 退到头即从没读过，不留已读位置
                 read = read <= joined ? 0 : read;
             }
 
+            // 未读数由已读位置（不早于入群）数到离开为止，与上面退过的一致
             var from = Math.Max(read, joined);
             var unread = entries.Skip(from).Take(end - from).Count(e => e.CountsFor(userName));
             var lastRead = read > 0 ? written[entries[read - 1]] : null;
+            // 中途入群的从入群提示算起；退群、被移出与解散的成员行都是已删除
             var joinedAt = state.InvitedBy is { } by ? by.Time : script.CreatedAt;
             var deletedAt = state.LeftBy?.Time ?? script.Dissolved?.Time;
             return new SysChatConversationMember
@@ -517,10 +643,13 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
         /// <summary>
         /// 系统提示的文案（成员变动用登录名，与服务一致）
         /// </summary>
+        /// <param name="entry">系统提示</param>
+        /// <returns>简体中文的提示</returns>
         private string SystemText(DemoChatEntry entry)
         {
             var key = entry.SystemKey!;
             var names = entry.SystemNames;
+            // 邀请与移出要操作人和一串名字，转让要前后两位群主，其余只有一个人
             return key switch
             {
                 ChatMessages.SystemMembersInvited or ChatMessages.SystemMembersRemoved => Text(key, ("operator", entry.SystemOperator), ("names", NamesOf(names))),
@@ -529,6 +658,14 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             };
         }
 
+        /// <summary>
+        /// 系统提示里的一串名字
+        /// </summary>
+        /// <remarks>
+        /// 超过上限只列前几个，后面写总人数
+        /// </remarks>
+        /// <param name="names">登录名</param>
+        /// <returns>拼好的名字</returns>
         private string NamesOf(List<string> names)
         {
             var separator = Text(ChatMessages.SystemNamesSeparator);
@@ -540,10 +677,15 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
         /// <summary>
         /// 合并转发的正文，附件取里面每一条的
         /// </summary>
+        /// <param name="entry">合并转发的这条消息</param>
+        /// <param name="files">附件清单，里面每一条的附件补进来</param>
+        /// <returns>聊天记录的 JSON</returns>
         private string RecordOf(DemoChatEntry entry, List<ChatMessageAttachment> files)
         {
             var source = entry.RecordSource!;
+            // 每一条照原样抄下发送人、时间、正文与附件
             List<ChatRecordItem> items = [.. entry.RecordItems.Select(i => new ChatRecordItem(users[i.Sender!].Id, i.Sender, i.Time, i.Type, i.Content, [.. i.Assets.Select(asset => attachments[asset])]))];
+            // 来源是单聊就记两个人，按在转发内容里出现的先后；是群就只记群名
             IReadOnlyList<string> participants = source.Type == ChatConversationType.Single
                 ? [.. source.Members.Keys.OrderBy(name => entry.RecordItems.FindIndex(i => i.Sender == name) is var index and >= 0 ? index : int.MaxValue)]
                 : [];
@@ -555,6 +697,9 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
         /// <summary>
         /// 会话列表上的最后一条预览
         /// </summary>
+        /// <param name="entry">剧本里的消息</param>
+        /// <param name="message">消息行</param>
+        /// <returns>预览文字</returns>
         private string PreviewOf(DemoChatEntry entry, SysChatMessage message)
             => message.IsRecalled ? Text(ChatMessages.PreviewRecalled)
                 : entry.IsAnnouncement ? Text(ChatMessages.SystemAnnouncement, ("text", ChatRules.Truncate(entry.Content!, 60)))
@@ -563,9 +708,13 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
         /// <summary>
         /// 一条消息的文字摘要（与服务的预览同法）
         /// </summary>
+        /// <param name="entry">剧本里的消息</param>
+        /// <param name="message">消息行</param>
+        /// <returns>摘要，超长截断</returns>
         private string BodyOf(DemoChatEntry entry, SysChatMessage message)
         {
             var files = ChatAttachmentsJson.Deserialize(message.Attachments);
+            // 图片、语音、文件、通话与聊天记录用固定说法，文本取正文
             var body = entry.Type switch
             {
                 ChatMessageType.Image => files.Count > 1 ? Text(ChatMessages.PreviewImages, ("count", files.Count)) : Text(ChatMessages.PreviewImage),
@@ -583,6 +732,15 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             return ChatRules.Truncate(body.Trim(), ChatRules.MaxPreviewLength);
         }
 
+        /// <summary>
+        /// 取一句简体中文的文案
+        /// </summary>
+        /// <remarks>
+        /// 缺了这句即抛出：用到的文案键都在聊天的消息目录里，缺失是缺陷
+        /// </remarks>
+        /// <param name="key">文案键</param>
+        /// <param name="arguments">代入的参数</param>
+        /// <returns>文案</returns>
         private string Text(string key, params (string Name, object? Value)[] arguments)
         {
             var values = arguments.ToDictionary(static a => a.Name, static a => a.Value, StringComparer.Ordinal);

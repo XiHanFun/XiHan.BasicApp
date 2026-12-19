@@ -103,6 +103,7 @@ internal sealed class DemoAuditLogBuilder
         _localizer = localizer;
         _regions = regions;
         _ids = ids;
+        // 宿主没给环境名时记成 Production
         _environmentName = string.IsNullOrWhiteSpace(environmentName) ? "Production" : environmentName;
     }
 
@@ -129,12 +130,19 @@ internal sealed class DemoAuditLogBuilder
     /// <summary>
     /// 登记一条生效中的只记录策略
     /// </summary>
+    /// <param name="side">策略所在的一侧</param>
+    /// <param name="code">策略编码</param>
+    /// <param name="name">策略名称</param>
+    /// <param name="kind">判定的条件</param>
+    /// <param name="phase">求值时机</param>
     public void Policy(string side, string code, string name, DemoAuditPolicyKind kind, ConditionHitPhase phase)
         => _policies.Add(new DemoAuditPolicy(side, code, name, kind, phase));
 
     /// <summary>
     /// 取一侧（没有即建）
     /// </summary>
+    /// <param name="tenantId">租户；平台一侧为 <see cref="TenantIds.Platform"/></param>
+    /// <returns>这一侧的日志集合</returns>
     public DemoAuditSide Side(string tenantId)
     {
         if (!_sides.TryGetValue(tenantId, out var side))
@@ -149,11 +157,15 @@ internal sealed class DemoAuditLogBuilder
     /// <summary>
     /// 这个操作登记了没有
     /// </summary>
+    /// <param name="operationId">操作 ID</param>
+    /// <returns>登记了为真，所在的可选模块关掉时为假</returns>
     public bool Has(string operationId) => _registry.Find(operationId).HasValue;
 
     /// <summary>
     /// 操作要求的权限码
     /// </summary>
+    /// <param name="operationId">操作 ID</param>
+    /// <returns>要求的权限码；没登记或不要求权限为空列表</returns>
     public IReadOnlyList<string> PermissionsOf(string operationId)
         => _registry.Find(operationId).TryGetValue(out var operation) && operation.Contract.Permission is { } permission ? [permission] : [];
 
@@ -163,11 +175,14 @@ internal sealed class DemoAuditLogBuilder
     /// <remarks>
     /// 早于保留期或晚于当前时间的不排
     /// </remarks>
+    /// <param name="at">发生时间（UTC）</param>
+    /// <param name="action">轮到时执行的动作</param>
     public void At(DateTime at, Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
         if (at >= Floor && at <= Now)
         {
+            // 同一时刻的按排入的先后执行，所以一并记下序号
             _agenda.Add((DateTime.SpecifyKind(at, DateTimeKind.Utc), _order++, action));
         }
     }
@@ -177,12 +192,14 @@ internal sealed class DemoAuditLogBuilder
     /// </summary>
     public void Run()
     {
+        // 必须按时间先后跑：登录换会话、切换租户、改地址都会影响同一个人后面的调用
         foreach (var (_, _, act) in _agenda.OrderBy(static a => a.At).ThenBy(static a => a.Order).ToList())
         {
             act();
         }
 
         _agenda.Clear();
+        // 全部跑完才知道每条命中合并了几次，这时再归到各侧
         foreach (var hit in _hits.Values)
         {
             Side(hit.TenantId).ConditionHits.Add(hit);
@@ -196,6 +213,7 @@ internal sealed class DemoAuditLogBuilder
     /// </summary>
     /// <param name="daysAgo">几天前（0 为今天）</param>
     /// <param name="hour">钟点（可带小数）</param>
+    /// <returns>对应的 UTC 时间</returns>
     public DateTime Local(int daysAgo, double hour)
     {
         var today = (Now + _offset).Date;
@@ -205,16 +223,22 @@ internal sealed class DemoAuditLogBuilder
     /// <summary>
     /// 一个 UTC 时间是本地的几天前
     /// </summary>
+    /// <param name="at">时间（UTC）</param>
+    /// <returns>按本地日期算的天数，今天为 0</returns>
     public int DaysAgo(DateTime at) => ((Now + _offset).Date - (at + _offset).Date).Days;
 
     /// <summary>
     /// 本地钟点
     /// </summary>
+    /// <param name="at">时间（UTC）</param>
+    /// <returns>本地（UTC+8）的钟点，带小数</returns>
     public static double HourOf(DateTime at) => (at + _offset).TimeOfDay.TotalHours;
 
     /// <summary>
     /// 本地的几天前是不是工作日
     /// </summary>
+    /// <param name="daysAgo">几天前（0 为今天）</param>
+    /// <returns>周一到周五为真，不看节假日</returns>
     public bool IsWorkday(int daysAgo) => (Now + _offset).Date.AddDays(-daysAgo).DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
 
     /// <summary>
@@ -223,6 +247,8 @@ internal sealed class DemoAuditLogBuilder
     /// <remarks>
     /// 与访问策略模板「非工作时间访问」一致：周末全天，工作日 08:00–20:00 之外
     /// </remarks>
+    /// <param name="at">时间（UTC）</param>
+    /// <returns>非工作时间为真</returns>
     public static bool IsOffHours(DateTime at)
     {
         var local = at + _offset;
@@ -235,8 +261,11 @@ internal sealed class DemoAuditLogBuilder
     /// <remarks>
     /// 先往前找，十四天内没有再往后找
     /// </remarks>
+    /// <param name="daysAgo">从几天前找起（0 为今天）</param>
+    /// <returns>工作日是几天前；两头都找不到就返回传入的值</returns>
     public int Workday(int daysAgo)
     {
+        // 日志只铺最近两周，往前最多找到 13 天前
         for (var day = daysAgo; day <= 13; day++)
         {
             if (IsWorkday(day))
@@ -245,6 +274,7 @@ internal sealed class DemoAuditLogBuilder
             }
         }
 
+        // 前面没有工作日了，改往今天的方向找
         for (var day = daysAgo - 1; day >= 0; day--)
         {
             if (IsWorkday(day))
@@ -264,16 +294,23 @@ internal sealed class DemoAuditLogBuilder
     /// <summary>
     /// 在区间里取一个整数（含两端）
     /// </summary>
+    /// <param name="min">最小值</param>
+    /// <param name="max">最大值</param>
+    /// <returns>区间里的随机整数</returns>
     public int Between(int min, int max) => Random.Next(min, max + 1);
 
     /// <summary>
     /// 按概率为真
     /// </summary>
+    /// <param name="probability">概率，0 到 1</param>
+    /// <returns>这次抽中为真</returns>
     public bool Chance(double probability) => Random.NextDouble() < probability;
 
     /// <summary>
     /// 随机取一个
     /// </summary>
+    /// <param name="items">候选，不能是空列表</param>
+    /// <returns>抽到的那个</returns>
     public T Pick<T>(IReadOnlyList<T> items)
     {
         ArgumentNullException.ThrowIfNull(items);
@@ -283,6 +320,10 @@ internal sealed class DemoAuditLogBuilder
     /// <summary>
     /// 构造一条失败
     /// </summary>
+    /// <param name="code">错误码</param>
+    /// <param name="messageKey">文案的消息键</param>
+    /// <param name="arguments">文案的参数</param>
+    /// <returns>失败</returns>
     public static Error Fail(string code, string messageKey, params (string Name, object? Value)[] arguments)
         => new(code, messageKey, arguments.Length == 0 ? null : MessageArguments.Of(arguments));
 
@@ -300,6 +341,7 @@ internal sealed class DemoAuditLogBuilder
     /// <param name="id">路由里的标识</param>
     /// <param name="error">失败；为空即成功</param>
     /// <param name="durationMs">耗时；为空按操作随机</param>
+    /// <returns>记下的调用；时间超出范围或操作没登记为空</returns>
     public DemoAuditCall? Call(DemoAuditActor actor, DateTime at, string operationId, string? id = null, Error? error = null, long? durationMs = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -312,6 +354,13 @@ internal sealed class DemoAuditLogBuilder
     /// <remarks>
     /// 没有登录态即没有租户，访问日志落在平台一侧
     /// </remarks>
+    /// <param name="ip">客户端地址</param>
+    /// <param name="userAgent">客户端</param>
+    /// <param name="at">发生时间（UTC）</param>
+    /// <param name="operationId">操作 ID</param>
+    /// <param name="error">失败；为空即成功</param>
+    /// <param name="durationMs">耗时；为空按操作随机</param>
+    /// <returns>记下的调用；时间超出范围或操作没登记为空</returns>
     public DemoAuditCall? Anonymous(string ip, string userAgent, DateTime at, string operationId, Error? error = null, long? durationMs = null)
         => Request(Platform, null, ip, userAgent, at, operationId, null, error, durationMs);
 
@@ -321,8 +370,19 @@ internal sealed class DemoAuditLogBuilder
     /// <remarks>
     /// 公共列取调用的地址与客户端；一侧、主体与会话按登录流程实际写入的值传
     /// </remarks>
+    /// <param name="call">登录事件所在的调用；为空即跳过</param>
+    /// <param name="side">日志落在的一侧</param>
+    /// <param name="loginEvent">登录事件</param>
+    /// <param name="userId">用户；没认出账号为空</param>
+    /// <param name="userName">登录名</param>
+    /// <param name="sessionId">会话；还没有会话为空</param>
+    /// <param name="accountTenantId">账号所在的租户（登录时填的租户）</param>
+    /// <param name="error">失败；为空即成功</param>
+    /// <param name="detail">事件的补充说明</param>
+    /// <param name="impersonatorUserId">模仿登录的发起人；不是模仿事件为空</param>
     public void Login(DemoAuditCall? call, string side, LoginEvent loginEvent, Guid? userId, string? userName, Guid? sessionId, string? accountTenantId, Error? error = null, string? detail = null, Guid? impersonatorUserId = null)
     {
+        // 调用本身没记下（时间超出范围或操作没登记），挂在它上面的日志也不记
         if (call is not { } c)
         {
             return;
@@ -356,6 +416,10 @@ internal sealed class DemoAuditLogBuilder
     /// <summary>
     /// 已登录时发起的本人登录事件
     /// </summary>
+    /// <param name="call">事件所在的调用；为空或匿名即跳过</param>
+    /// <param name="loginEvent">登录事件</param>
+    /// <param name="error">失败；为空即成功</param>
+    /// <param name="detail">事件的补充说明</param>
     public void Event(DemoAuditCall? call, LoginEvent loginEvent, Error? error = null, string? detail = null)
     {
         if (call is { Actor: { } actor } c)
@@ -371,17 +435,21 @@ internal sealed class DemoAuditLogBuilder
     /// <param name="at">时间</param>
     /// <param name="operationId">登录方式的操作</param>
     /// <param name="detail">登录方式的说明</param>
+    /// <returns>登录的调用；没记下为空，会话也不换</returns>
     public DemoAuditCall? SignIn(DemoAuditActor actor, DateTime at, string operationId = "auth.login", string? detail = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var call = Anonymous(actor.Ip, actor.UserAgent, at, operationId, durationMs: Between(160, 520));
+        // 登录没记下就不换会话，之后的调用沿用原来的
         if (call is not { } c)
         {
             return null;
         }
 
+        // 新会话从注册地开始，之前切到别的租户的也回到这里
         actor.Side = actor.Home;
         actor.SessionId = NewId();
+        // 二次验证换会话时不再判策略：发起验证那一步（Challenge）已经判过
         if (operationId == "auth.login")
         {
             LoginPolicies(c, actor.Home);
@@ -394,12 +462,16 @@ internal sealed class DemoAuditLogBuilder
     /// <summary>
     /// 账号开了双因素：密码通过后先发起二次验证
     /// </summary>
+    /// <param name="actor">登录的人</param>
+    /// <param name="at">时间（UTC）</param>
+    /// <returns>密码登录的调用；没记下为空</returns>
     public DemoAuditCall? Challenge(DemoAuditActor actor, DateTime at)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var call = Anonymous(actor.Ip, actor.UserAgent, at, "auth.login", durationMs: Between(160, 420));
         if (call is { } c)
         {
+            // 密码通过就按租户的策略判定；要等二次验证通过才有会话，这里会话留空
             LoginPolicies(c, actor.Home);
             Login(c, actor.Home, LoginEvent.TwoFactorChallenge, actor.Id, actor.UserName, null, actor.Home);
         }
@@ -419,10 +491,12 @@ internal sealed class DemoAuditLogBuilder
     /// <param name="accountTenantId">输入的租户</param>
     /// <param name="userId">查到账号才有</param>
     /// <param name="operationId">登录方式的操作</param>
+    /// <returns>失败的登录调用；没记下为空</returns>
     public DemoAuditCall? FailedSignIn(string side, string ip, string userAgent, DateTime at, Error error, string userName, string accountTenantId, Guid? userId = null, string operationId = "auth.login")
     {
         ArgumentNullException.ThrowIfNull(error);
         var call = Anonymous(ip, userAgent, at, operationId, error, Between(40, 260));
+        // 租户核实过的密码登录才按它的策略判定；落在平台一侧的还不知道是哪个租户
         if (call is { } c && operationId == "auth.login" && !string.Equals(side, Platform, StringComparison.Ordinal))
         {
             LoginPolicies(c, side);
@@ -435,10 +509,16 @@ internal sealed class DemoAuditLogBuilder
     /// <summary>
     /// 续签：前端带刷新令牌换新的访问令牌
     /// </summary>
+    /// <param name="actor">续签的人</param>
+    /// <param name="at">时间（UTC）</param>
+    /// <param name="error">失败；为空即成功</param>
+    /// <param name="detail">事件的补充说明</param>
+    /// <returns>续签的调用；没记下为空</returns>
     public DemoAuditCall? Refresh(DemoAuditActor actor, DateTime at, Error? error = null, string? detail = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         var call = Anonymous(actor.Ip, actor.UserAgent, at, "auth.refresh", error, Between(20, 90));
+        // 续签请求是匿名的，访问日志在平台一侧；登录日志仍落在本人当前所在的一侧
         Login(call, actor.Side, LoginEvent.Refresh, actor.Id, actor.UserName, actor.SessionId, actor.Home, error, detail);
         return call;
     }
@@ -449,6 +529,10 @@ internal sealed class DemoAuditLogBuilder
     /// <remarks>
     /// 令牌无效即匿名，落在平台一侧，401
     /// </remarks>
+    /// <param name="actor">令牌过期的人</param>
+    /// <param name="at">时间（UTC）</param>
+    /// <param name="operationId">想调用的操作</param>
+    /// <returns>被拒的调用；没记下为空</returns>
     public DemoAuditCall? Expired(DemoAuditActor actor, DateTime at, string operationId = "auth.me")
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -461,6 +545,13 @@ internal sealed class DemoAuditLogBuilder
     /// <remarks>
     /// 修改按前后值算出改动的列；前后值只写这次相关的列（真实日志是整行）
     /// </remarks>
+    /// <param name="call">改数据的调用；为空即跳过</param>
+    /// <param name="kind">变更类型</param>
+    /// <param name="entityType">实体类型全名</param>
+    /// <param name="table">表名</param>
+    /// <param name="entityId">实体主键</param>
+    /// <param name="before">改前的列；新增为空</param>
+    /// <param name="after">改后的列；删除为空</param>
     public void Diff(DemoAuditCall? call, DiffKind kind, string entityType, string table, Guid entityId, DemoRow? before, DemoRow? after)
     {
         if (call is not { } c)
@@ -485,6 +576,17 @@ internal sealed class DemoAuditLogBuilder
     /// <summary>
     /// 权限变更
     /// </summary>
+    /// <param name="call">改授权的调用；为空即跳过</param>
+    /// <param name="type">变更类型</param>
+    /// <param name="roleId">涉及的角色</param>
+    /// <param name="roleName">角色名称</param>
+    /// <param name="targetUserId">目标用户</param>
+    /// <param name="targetUserName">目标用户的登录名</param>
+    /// <param name="permissions">涉及的权限码</param>
+    /// <param name="detail">补充说明</param>
+    /// <param name="editionId">套餐</param>
+    /// <param name="editionCode">套餐编码</param>
+    /// <param name="targetTenantId">换套餐或转移所有权的租户</param>
     public void Change(DemoAuditCall? call, PermissionChangeType type, Guid? roleId = null, string? roleName = null, Guid? targetUserId = null, string? targetUserName = null, IReadOnlyList<string>? permissions = null, string? detail = null, Guid? editionId = null, string? editionCode = null, string? targetTenantId = null)
     {
         if (call is not { } c)
@@ -529,8 +631,10 @@ internal sealed class DemoAuditLogBuilder
             return;
         }
 
+        // 平台的策略命中租户里的调用时记在平台一侧，所以这一侧可以另外指定
         var target = side ?? c.Side;
         var key = new HitKey(target, source, policyCode, action, phase, blocked, c.Ip, c.Method, c.Path, c.Actor?.Id, c.At.Ticks / TimeSpan.TicksPerMinute);
+        // 已有同类命中就只加次数，时间与 trace-id 留第一次的
         if (_hits.TryGetValue(key, out var merged))
         {
             merged.HitCount++;
@@ -570,6 +674,7 @@ internal sealed class DemoAuditLogBuilder
     /// <param name="responseBody">响应摘要</param>
     public void Outbound(string side, DemoAuditCall? call, DateTime at, string client, string method, string url, int? statusCode, long durationMs, string? error = null, string? businessKey = null, string? requestBody = null, string? responseBody = null)
     {
+        // 重试会把时间往后推，超出可写范围的不记
         if (at < Floor || at > Now)
         {
             return;
@@ -615,9 +720,11 @@ internal sealed class DemoAuditLogBuilder
     /// <param name="responseBody">响应摘要</param>
     /// <param name="durationMs">耗时</param>
     /// <param name="clientId">日志的客户端 ID；为空取 AppKey</param>
+    /// <returns>签名调用；没记下为空</returns>
     public DemoAuditCall? OpenApi(DemoAuditClient client, DateTime at, string operationId, Error? error, bool known, bool signatureValid, string? requestBody, string? responseBody, long? durationMs = null, string? clientId = null)
     {
         ArgumentNullException.ThrowIfNull(client);
+        // 耗时先定下来：访问日志与开放接口日志记同一个值
         var ms = durationMs ?? Between(12, 140);
         var call = Request(Platform, null, client.Ip, client.UserAgent, at, operationId, null, error, ms);
         if (call is not { } c)
@@ -625,6 +732,7 @@ internal sealed class DemoAuditLogBuilder
             return null;
         }
 
+        // 认出凭证才有归属：落在归属人的一侧，并带上归属人、应用名与签名算法
         var side = known ? client.Side : Platform;
         Side(side).OpenApiCalls.Add(new SysOpenApiLog
         {
@@ -672,6 +780,7 @@ internal sealed class DemoAuditLogBuilder
             return;
         }
 
+        // 出错位置取第一帧，去掉括号里的参数
         var location = frames.Length == 0 ? null : frames[0][..(frames[0].IndexOf('(', StringComparison.Ordinal) is > 0 and var cut ? cut : frames[0].Length)];
         Side(c.Side).Exceptions.Add(Stamp(new SysExceptionLog
         {
@@ -690,15 +799,33 @@ internal sealed class DemoAuditLogBuilder
         }, c, c.Side));
     }
 
+    /// <summary>
+    /// 记一次调用的访问日志、策略命中与操作日志
+    /// </summary>
+    /// <remarks>
+    /// 三类日志共用一个 trace-id；返回的调用供登录、数据变更、异常等日志接着挂
+    /// </remarks>
+    /// <param name="side">访问日志落在的一侧</param>
+    /// <param name="actor">调用方；匿名为空</param>
+    /// <param name="ip">客户端地址</param>
+    /// <param name="userAgent">客户端</param>
+    /// <param name="at">发生时间（UTC）</param>
+    /// <param name="operationId">操作 ID</param>
+    /// <param name="id">路由里的标识；路由不带标识可以为空</param>
+    /// <param name="error">失败；为空即成功</param>
+    /// <param name="durationMs">耗时；为空按操作随机</param>
+    /// <returns>记下的调用；时间超出范围或操作没登记为空</returns>
     private DemoAuditCall? Request(string side, DemoAuditActor? actor, string ip, string userAgent, DateTime at, string operationId, string? id, Error? error, long? durationMs)
     {
         at = DateTime.SpecifyKind(at, DateTimeKind.Utc);
+        // 时间超出可写范围，或宿主没登记这个操作（可选模块关掉）：整次调用都不造
         if (at < Floor || at > Now || !_registry.Find(operationId).TryGetValue(out var operation))
         {
             return null;
         }
 
         var route = _http.RouteFor(operation);
+        // 路由要标识而情节没给，是情节写错了：直接抛出，不写一条假路径
         if (route.Template.Contains("{id}", StringComparison.Ordinal) && id is null)
         {
             throw new InvalidOperationException($"The demo call to '{operationId}' needs an id for '{route.Template}'.");
@@ -711,6 +838,7 @@ internal sealed class DemoAuditLogBuilder
         var agent = AgentOf(userAgent);
         var message = error is null ? null : Message(error);
         var call = new DemoAuditCall(side, trace, at, operationId, route.Method, path, statusCode, ip, userAgent, actor);
+        // 访问日志照配置来：整体关掉或排除了这个操作就不记
         if (_logOptions.AccessLogEnabled && !_logOptions.AccessLogExclusions.Contains(operationId))
         {
             Side(side).Accesses.Add(new SysAccessLog
@@ -745,11 +873,13 @@ internal sealed class DemoAuditLogBuilder
             Policies(call, operation);
         }
 
+        // 操作日志只记登录后调用的、要审计的操作
         if (actor is not null && _audited.IsAudited(operation))
         {
             Side(side).Operations.Add(new AuditRecord
             {
                 Id = _ids.NewId(),
+                // 序号取时间刻度、撞上就加一：既不重复，又与时间同序
                 Sequence = _sequence = Math.Max(_sequence + 1, at.Ticks),
                 Timestamp = new DateTimeOffset(at),
                 Action = operationId,
@@ -760,6 +890,7 @@ internal sealed class DemoAuditLogBuilder
                 ErrorDetailsJson = error?.Details is { Count: > 0 } details ? JsonOf(details.Select(static p => (p.Key, p.Value))) : null,
                 TraceId = trace,
                 PrincipalId = actor.Id.ToString("D"),
+                // 操作审计表用空表示平台一侧
                 TenantId = string.Equals(side, Platform, StringComparison.Ordinal) ? null : side,
                 DetailsJson = JsonOf([
                     ("durationMs", ms),
@@ -778,15 +909,24 @@ internal sealed class DemoAuditLogBuilder
         return call;
     }
 
-    // 平台一侧的策略对每个外部请求判定；租户的策略只对登录后的本租户调用判定
+    /// <summary>
+    /// 按生效中的策略判定一次调用
+    /// </summary>
+    /// <remarks>
+    /// 平台一侧的策略对每个外部请求判定；租户的策略只对登录后的本租户调用判定
+    /// </remarks>
+    /// <param name="call">调用</param>
+    /// <param name="operation">操作登记</param>
     private void Policies(DemoAuditCall call, OperationDescriptor operation)
     {
         var permissions = operation.Contract.Permission is { } permission ? new[] { permission } : [];
         foreach (var policy in _policies)
         {
+            // 平台的脚本策略放过签名的开放接口调用，它们本来就由程序发起
             var applies = string.Equals(policy.Side, Platform, StringComparison.Ordinal)
                 ? policy.Kind != DemoAuditPolicyKind.Scripts || !OperationId.ResourceOf(call.OperationId).Equals("open", StringComparison.Ordinal)
                 : call.Actor is not null && string.Equals(policy.Side, call.Side, StringComparison.Ordinal);
+            // 策略都是只记录的：命中记一条，不拦下
             if (applies && Matches(policy, call))
             {
                 Hit(call, ConditionHitSource.AccessPolicy, policy.Code, policy.Name, ConditionHitAction.LogOnly, policy.Phase, false, permissions, policy.Side);
@@ -794,7 +934,14 @@ internal sealed class DemoAuditLogBuilder
         }
     }
 
-    // 登录时按要登录的租户的策略判定，时机记为登录时
+    /// <summary>
+    /// 登录时按要登录的租户的策略判定
+    /// </summary>
+    /// <remarks>
+    /// 时机记为登录时；登录到平台的不在这里判，平台的策略已按普通请求判过
+    /// </remarks>
+    /// <param name="call">登录的调用</param>
+    /// <param name="tenantId">要登录的租户</param>
     private void LoginPolicies(DemoAuditCall call, string tenantId)
     {
         foreach (var policy in _policies.Where(p => string.Equals(p.Side, tenantId, StringComparison.Ordinal) && !string.Equals(tenantId, Platform, StringComparison.Ordinal)))
@@ -806,6 +953,15 @@ internal sealed class DemoAuditLogBuilder
         }
     }
 
+    /// <summary>
+    /// 调用是否符合策略判定的条件
+    /// </summary>
+    /// <remarks>
+    /// 境外只认地址库查得到国家、且不是中国的；没带客户端标识的也算脚本
+    /// </remarks>
+    /// <param name="policy">策略</param>
+    /// <param name="call">调用</param>
+    /// <returns>符合为真</returns>
     private bool Matches(DemoAuditPolicy policy, DemoAuditCall call) => policy.Kind switch
     {
         DemoAuditPolicyKind.OffHours => IsOffHours(call.At),
@@ -814,6 +970,13 @@ internal sealed class DemoAuditLogBuilder
         _ => false,
     };
 
+    /// <summary>
+    /// 把调用的公共字段填到日志上
+    /// </summary>
+    /// <param name="record">要填的日志</param>
+    /// <param name="call">日志所属的调用</param>
+    /// <param name="side">日志落在的一侧</param>
+    /// <returns>填好的同一条日志</returns>
     private TRecord Stamp<TRecord>(TRecord record, DemoAuditCall call, string side)
         where TRecord : AuditLogRecord
     {
@@ -829,6 +992,13 @@ internal sealed class DemoAuditLogBuilder
         return record;
     }
 
+    /// <summary>
+    /// 新的演示 trace-id
+    /// </summary>
+    /// <remarks>
+    /// 前缀 4 位、序号 8 位、随机 20 位，凑成与真实的一样的 32 位十六进制
+    /// </remarks>
+    /// <returns>trace-id</returns>
     private string NewTrace()
     {
         Span<byte> random = stackalloc byte[10];
@@ -836,6 +1006,14 @@ internal sealed class DemoAuditLogBuilder
         return string.Create(CultureInfo.InvariantCulture, $"{TracePrefix}{_traces++:x8}{Convert.ToHexStringLower(random)}");
     }
 
+    /// <summary>
+    /// 按操作的读写随机一个耗时
+    /// </summary>
+    /// <remarks>
+    /// 约 4% 是慢调用；写操作整体比读操作慢
+    /// </remarks>
+    /// <param name="operation">操作登记</param>
+    /// <returns>耗时（毫秒）</returns>
     private long DurationOf(OperationDescriptor operation)
     {
         var slow = Chance(0.04);
@@ -844,8 +1022,18 @@ internal sealed class DemoAuditLogBuilder
             : slow ? Between(900, 3200) : Between(24, 380);
     }
 
+    /// <summary>
+    /// 失败的提示文案，超长截断
+    /// </summary>
+    /// <param name="error">失败</param>
+    /// <returns>本地化后的文案，最长 1024 字</returns>
     private string Message(Error error) => Clip(_localizer.Localize(error, Locale), 1024);
 
+    /// <summary>
+    /// 解析客户端标识，解析过的直接取
+    /// </summary>
+    /// <param name="userAgent">客户端标识</param>
+    /// <returns>浏览器、系统与设备</returns>
     private UserAgentInfo AgentOf(string userAgent)
     {
         if (!_agents.TryGetValue(userAgent, out var agent))
@@ -857,10 +1045,16 @@ internal sealed class DemoAuditLogBuilder
         return agent;
     }
 
+    /// <summary>
+    /// 查地址的归属地，查过的直接取
+    /// </summary>
+    /// <param name="ip">地址</param>
+    /// <returns>归属地；没装地址库或查不到为空</returns>
     private IpRegion? RegionOf(string ip)
     {
         if (!_ipRegions.TryGetValue(ip, out var region))
         {
+            // 查不到的也记下，同一个地址不再查第二遍
             region = _regions is not null && IPAddress.TryParse(ip, out var address) && _regions.Resolve(address).TryGetValue(out var found) ? found : null;
             _ipRegions.Add(ip, region);
         }
@@ -868,6 +1062,14 @@ internal sealed class DemoAuditLogBuilder
         return region;
     }
 
+    /// <summary>
+    /// 把失败归到访问结果的分类
+    /// </summary>
+    /// <remarks>
+    /// 与访问日志中间件的分类一致
+    /// </remarks>
+    /// <param name="error">失败；为空即成功</param>
+    /// <returns>访问结果</returns>
     private static AccessResult ResultOf(Error? error)
     {
         if (error is null)
@@ -875,6 +1077,7 @@ internal sealed class DemoAuditLogBuilder
             return AccessResult.Success;
         }
 
+        // 拒绝分两种：没登录或凭证无效算未认证，其余算没有权限；认不出的种类算服务端错误
         return error.Kind switch
         {
             "DENIED" when error.Code is SecurityErrors.NotAuthenticated or SecurityErrors.InvalidCredential => AccessResult.Unauthorized,
@@ -888,6 +1091,8 @@ internal sealed class DemoAuditLogBuilder
     /// <summary>
     /// 手写的 JSON 对象，空值不写
     /// </summary>
+    /// <param name="values">字段名与值</param>
+    /// <returns>JSON 文本</returns>
     internal static string JsonOf(IEnumerable<(string Name, object? Value)> values)
     {
         using var stream = new MemoryStream();
@@ -909,8 +1114,28 @@ internal sealed class DemoAuditLogBuilder
         return Encoding.UTF8.GetString(stream.ToArray());
     }
 
+    /// <summary>
+    /// 把文本截到最大长度
+    /// </summary>
+    /// <param name="value">文本</param>
+    /// <param name="max">最大长度</param>
+    /// <returns>不超过最大长度的文本</returns>
     private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
 
+    /// <summary>
+    /// 条件命中的合并键
+    /// </summary>
+    /// <param name="Side">记在的一侧</param>
+    /// <param name="Source">来源</param>
+    /// <param name="Code">策略编码；权限条件为权限码</param>
+    /// <param name="Action">动作</param>
+    /// <param name="Phase">时机</param>
+    /// <param name="Blocked">是否拦下</param>
+    /// <param name="Ip">客户端地址</param>
+    /// <param name="Method">HTTP 方法</param>
+    /// <param name="Path">请求路径</param>
+    /// <param name="UserId">用户；匿名为空</param>
+    /// <param name="Minute">精确到分钟的时间（UTC），同一分钟的才合并</param>
     private readonly record struct HitKey(string Side, ConditionHitSource Source, string Code, ConditionHitAction Action, ConditionHitPhase Phase, bool Blocked, string Ip, string Method, string Path, Guid? UserId, long Minute);
 }
 
@@ -1091,17 +1316,21 @@ internal sealed class DemoRow
     /// <summary>
     /// 按列创建
     /// </summary>
+    /// <param name="columns">列名与值</param>
     public DemoRow(params (string Column, object? Value)[] columns) => _columns.AddRange(columns);
 
     /// <summary>
     /// 复制一行并改写几列
     /// </summary>
+    /// <param name="changes">要改写的列与新值</param>
+    /// <returns>改过的新行，原来的行不动</returns>
     public DemoRow With(params (string Column, object? Value)[] changes)
     {
         ArgumentNullException.ThrowIfNull(changes);
         var copy = new DemoRow([.. _columns]);
         foreach (var (column, value) in changes)
         {
+            // 已有的列改值，没有的列接在后面
             var index = copy._columns.FindIndex(c => string.Equals(c.Column, column, StringComparison.Ordinal));
             if (index >= 0)
             {
@@ -1119,9 +1348,12 @@ internal sealed class DemoRow
     /// <summary>
     /// 与另一行相比改过的列
     /// </summary>
+    /// <param name="before">改前的行</param>
+    /// <returns>值不同的列与改前没有的列</returns>
     public IEnumerable<string> ChangedFrom(DemoRow before)
     {
         ArgumentNullException.ThrowIfNull(before);
+        // 都转成文本再比：同一个值两边的类型可能不一样
         var previous = before._columns.ToDictionary(static c => c.Column, static c => Text(c.Value), StringComparer.Ordinal);
         return _columns.Where(c => !previous.TryGetValue(c.Column, out var value) || !string.Equals(value, Text(c.Value), StringComparison.Ordinal)).Select(static c => c.Column);
     }
@@ -1129,6 +1361,7 @@ internal sealed class DemoRow
     /// <summary>
     /// 写成 JSON 对象（空值写 null）
     /// </summary>
+    /// <returns>JSON 文本</returns>
     public string ToJson()
     {
         using var stream = new MemoryStream();
@@ -1150,6 +1383,8 @@ internal sealed class DemoRow
     /// <summary>
     /// 按值的类型写一个 JSON 值
     /// </summary>
+    /// <param name="writer">JSON 写入器</param>
+    /// <param name="value">值；为空写 null</param>
     internal static void WriteValue(Utf8JsonWriter writer, object? value)
     {
         switch (value)
@@ -1169,6 +1404,14 @@ internal sealed class DemoRow
         }
     }
 
+    /// <summary>
+    /// 值的文本形式
+    /// </summary>
+    /// <remarks>
+    /// 标识与时间用固定格式、枚举取数值，不随机器的区域设置变化
+    /// </remarks>
+    /// <param name="value">值</param>
+    /// <returns>文本；空值为空串</returns>
     private static string Text(object? value) => value switch
     {
         null => string.Empty,

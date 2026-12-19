@@ -31,12 +31,15 @@ public sealed class ListPermissions(EffectivePermissions effective) : IOperation
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var tenant = context.GetSecurity().Tenant?.Id;
+        // 租户主体不能看平台侧的目录，明确要看就拒绝
         if (tenant is not null && string.Equals(request.Side, "platform", StringComparison.Ordinal))
         {
             return Error.Denied(AccessErrors.PlatformSideDenied, AccessMessages.PlatformSideDenied);
         }
 
+        // 没指明哪一侧就取调用方所在的一侧
         var platformSide = request.Side is null ? tenant is null : string.Equals(request.Side, "platform", StringComparison.Ordinal);
+        // 租户主体再按套餐白名单收窄：授予了也不会生效的不列出
         var items = await effective.CatalogAsync(platformSide, tenant, context.CancellationToken).ConfigureAwait(false);
         return new PermissionCatalogResponse(items.Select(p => PermissionResponse.From(p, context)).ToList());
     }

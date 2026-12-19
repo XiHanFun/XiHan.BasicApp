@@ -59,14 +59,17 @@ public sealed class ReportVersionService(IRepository<SysReportVersion, Guid> ver
     /// <param name="report">报表</param>
     /// <param name="draftJson">草稿 JSON</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>不同或没发布过为 <see langword="true"/></returns>
     public async ValueTask<bool> DiffersFromPublishedAsync(SysReport report, string draftJson, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(report);
+        // 没发布过就没有可比的，恒为有改动
         if (report.PublishedVersion == 0)
         {
             return true;
         }
 
+        // 逐字比较 JSON，那一版读不到也算不同
         var published = await FindAsync(report, report.PublishedVersion, cancellationToken).ConfigureAwait(false);
         return !published.TryGetValue(out var version) || !string.Equals(version.ReportJson, draftJson, StringComparison.Ordinal);
     }
@@ -79,6 +82,7 @@ public sealed class ReportVersionService(IRepository<SysReportVersion, Guid> ver
     public Result EnsureOpenable(SysReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
+        // 看的是最新发布版本用到的数据集：一开放，租户看到的就是这一版
         foreach (var code in ReportService.DatasetCodesOf(report.PublishedDatasetCodes))
         {
             if (registry.Find(code) is { Definition.Scope: PermissionScope.Platform })

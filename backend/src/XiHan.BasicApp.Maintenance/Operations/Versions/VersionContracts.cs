@@ -96,9 +96,11 @@ public sealed record SchemaVersionResponse(
     /// <param name="provider">库类型</param>
     /// <param name="target">应用带的结构版本</param>
     /// <param name="lockExpired">锁过了这个时刻开始的即视为已失效</param>
+    /// <returns>带结构状态的响应</returns>
     public static SchemaVersionResponse From(SysVersion row, string database, string provider, string target, DateTimeOffset lockExpired)
     {
         ArgumentNullException.ThrowIfNull(row);
+        // 依次判断：锁没过期为升级中，记着失败原因为失败，结构版本与应用的一致为最新，其余为待升级
         var status = row.IsUpgrading && row.UpgradeStartedAt > lockExpired ? SchemaVersionStatus.Upgrading
             : row.LastError is not null ? SchemaVersionStatus.Failed
             : string.Equals(row.DbVersion, target, StringComparison.Ordinal) ? SchemaVersionStatus.Current
@@ -109,6 +111,9 @@ public sealed record SchemaVersionResponse(
     /// <summary>
     /// 读不到台账的库
     /// </summary>
+    /// <param name="database">库名</param>
+    /// <param name="error">读不到的原因</param>
+    /// <returns>状态为不可达、只带原因的响应</returns>
     public static SchemaVersionResponse Unreadable(string database, string error)
         => new(SysVersion.RowId, database, null, SchemaVersionStatus.Unreachable, string.Empty, null, null, false, null, null, null, null, null, error);
 }
@@ -137,6 +142,8 @@ public sealed record SchemaPlanResponse(
     /// <summary>
     /// 从预览投影
     /// </summary>
+    /// <param name="plan">结构变更预览</param>
+    /// <returns>响应</returns>
     public static SchemaPlanResponse Of(SchemaPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);

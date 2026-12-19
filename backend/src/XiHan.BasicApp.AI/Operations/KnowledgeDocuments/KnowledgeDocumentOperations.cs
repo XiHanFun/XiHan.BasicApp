@@ -87,6 +87,7 @@ public sealed class IngestKnowledgeDocument(KnowledgeDocumentService service, Ai
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var provider = AiProviderService.Trimmed(request.EmbeddingProviderCode);
+        // 指定了嵌入提供商就得在目录里；没指定用缺省的
         if (provider is not null && !catalog.Find(provider).HasValue)
         {
             return Error.Validation(AIErrors.KnowledgeProviderUnavailable, AIMessages.KnowledgeProviderUnavailable, MessageArguments.Of(("code", provider)));
@@ -105,6 +106,7 @@ public sealed class IngestKnowledgeDocument(KnowledgeDocumentService service, Ai
             Order = request.Order,
             Remark = AiProviderService.Trimmed(request.Remark),
         };
+        // 先存成待索引再去索引；索引失败也成功返回，状态与原因记在文档上，之后可以重建
         var ingested = await service.IngestAsync(document, context).ConfigureAwait(false);
         return ingested.IsSuccess ? KnowledgeDocumentDetailResponse.From(document) : ingested.Error!;
     }
@@ -136,6 +138,7 @@ public sealed class ReindexKnowledgeDocument(KnowledgeDocumentService service) :
             return found.Error!;
         }
 
+        // 重建失败同样成功返回，原因记在文档上，旧块照常可检索
         var reindexed = await service.ReindexAsync(document, context).ConfigureAwait(false);
         return reindexed.IsSuccess ? KnowledgeDocumentDetailResponse.From(document) : reindexed.Error!;
     }
@@ -165,6 +168,7 @@ public sealed class DeleteKnowledgeDocuments(KnowledgeDocumentService service, S
         ArgumentNullException.ThrowIfNull(context);
         var removable = new List<SysKnowledgeDocument>();
         var failed = new List<BatchFailure>();
+        // 第一步逐篇删向量：都是网络 I/O，放在数据库事务开始之前；找不到的与删不掉的记进失败
         foreach (var id in request.Ids.Distinct())
         {
             var found = await service.FindAsync(id, context).ConfigureAwait(false);
@@ -175,6 +179,7 @@ public sealed class DeleteKnowledgeDocuments(KnowledgeDocumentService service, S
             }
 
             var removed = await service.RemoveVectorsAsync(document, context.CancellationToken).ConfigureAwait(false);
+            // 向量没删掉就不删行，否则向量库里留下找不到主人的块
             if (removed.IsFailure)
             {
                 failed.Add(BatchFailure.From(id, removed.Error!));
@@ -184,6 +189,7 @@ public sealed class DeleteKnowledgeDocuments(KnowledgeDocumentService service, S
             removable.Add(document);
         }
 
+        // 第二步把向量已经删掉的行软删除
         foreach (var document in removable)
         {
             await rows.SoftDeleteAsync(document, context.CancellationToken).ConfigureAwait(false);
@@ -223,6 +229,7 @@ public sealed class QueryKnowledgeDocuments(KnowledgeDocumentService service) : 
         }
 
         var citations = chunks.Select(KnowledgeCitationResponse.From).ToList();
+        // 没要答案，或一个片段都没命中：只给片段，不去问模型
         if (!request.Answer || chunks.Count == 0)
         {
             return new KnowledgeAnswerResponse(null, citations);

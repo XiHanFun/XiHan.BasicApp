@@ -26,6 +26,7 @@ public sealed class TemporaryFiles(FileService files, TimeProvider clock) : ITem
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
         var details = new FileDetails(FileAccessLevel.Authorized, IsTemporary: true, clock.GetUtcNow().Add(lifetime), Tags: source, Remark: null);
         var uploaded = await files.UploadAsync(context, content, fileName, contentType, details, FileTypeRule.Trusted, source: source).ConfigureAwait(false);
+        // 只把业务要用的几项交出去，文件实体留在文件包里
         return uploaded.TryGetValue(out var file) ? new AttachmentFile(file.Id, file.OriginalName, file.ContentType, file.Size, file.Source, file.CreatedBy) : uploaded.Error!;
     }
 
@@ -39,6 +40,7 @@ public sealed class TemporaryFiles(FileService files, TimeProvider clock) : ITem
             return found.Error!;
         }
 
+        // 归档、损坏或到期的一律答「不存在」，不等清理作业把它删掉
         if (file.Status != FileStatus.Normal || file.ExpiresAt is { } expires && expires <= clock.GetUtcNow())
         {
             return Error.NotFound(FilesErrors.FileNotFound, FilesMessages.FileNotFound, MessageArguments.Of(("id", fileId)));

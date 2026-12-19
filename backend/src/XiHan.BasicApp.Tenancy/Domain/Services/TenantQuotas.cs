@@ -61,6 +61,7 @@ public sealed class TenantQuotas(IRepository<SysTenant, Guid> tenants, IReposito
     {
         ArgumentNullException.ThrowIfNull(context);
         var view = await ConstrainedAsync(context, tenantId).ConfigureAwait(false);
+        // 不受约束、没有上限，或加上这次仍在上限之内，都放行
         if (view is not { StorageLimitMb: { } limit } || view.UsedStorageBytes + additionalBytes <= limit * TenantQuotaView.BytesPerMb)
         {
             return Result.Success();
@@ -75,6 +76,7 @@ public sealed class TenantQuotas(IRepository<SysTenant, Guid> tenants, IReposito
     {
         ArgumentNullException.ThrowIfNull(context);
         var view = await ConstrainedAsync(context, tenantId).ConfigureAwait(false);
+        // 不受约束、没有上限，或加上这次仍在上限之内，都放行
         if (view is not { UserLimit: { } limit } || view.UsedSeats + additionalSeats <= limit)
         {
             return Result.Success();
@@ -98,10 +100,12 @@ public sealed class TenantQuotas(IRepository<SysTenant, Guid> tenants, IReposito
         }
 
         var ids = list.Select(static t => t.TenantId).ToList();
+        // 先把这批租户用到的套餐一次取齐
         var editionIds = list.Where(static t => t.EditionId.HasValue).Select(static t => t.EditionId!.Value).Distinct().ToList();
         var known = editionIds.Count == 0
             ? []
             : (await editions.ListAsync(EntityQuery.All<SysEdition>().Where(new Specification<SysEdition>(e => editionIds.Contains(e.Id))), cancellationToken).ConfigureAwait(false)).ToDictionary(static e => e.Id);
+        // 已用席位：注册地在该租户的用户，加上普通成员；运维支持成员不占席位
         var users = await unitOfWork.ConnectionFor(typeof(SysUser)).Queryable<SysUser>()
             .Where(u => ids.Contains(u.HomeTenantId) && !u.IsDeleted)
             .GroupBy(u => u.HomeTenantId)
@@ -113,6 +117,7 @@ public sealed class TenantQuotas(IRepository<SysTenant, Guid> tenants, IReposito
             .Select(m => new { Tenant = m.TenantId, Count = SqlFunc.AggregateCount(m.Id) })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var seats = users.Concat(members).GroupBy(static c => c.Tenant).ToDictionary(static g => g.Key, static g => g.Sum(static c => (long)c.Count), StringComparer.Ordinal);
+        // 已用存储由 Files 报，没装即都是 0
         var storage = new Dictionary<string, long>(StringComparer.Ordinal);
         foreach (var source in usage)
         {
@@ -122,6 +127,7 @@ public sealed class TenantQuotas(IRepository<SysTenant, Guid> tenants, IReposito
             }
         }
 
+        // 上限先看租户自己的，没设取套餐的，都没有即不限
         return [.. list.Select(t =>
         {
             var edition = t.EditionId is { } id ? known.GetValueOrDefault(id) : null;
@@ -129,11 +135,19 @@ public sealed class TenantQuotas(IRepository<SysTenant, Guid> tenants, IReposito
         })];
     }
 
+    /// <summary>
+    /// 字节换算成 MB，保留两位小数
+    /// </summary>
+    /// <param name="bytes">字节数</param>
+    /// <returns>MB 数，用在超额提示里</returns>
     private static double MbOf(long bytes) => Math.Round(bytes / (double)TenantQuotaView.BytesPerMb, 2);
 
     /// <summary>
     /// 要约束的租户的配额：平台主体的调用、平台一侧与目录里没有的租户为空（不约束）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="tenantId">要占用配额的租户</param>
+    /// <returns>配额与用量；不约束为空</returns>
     private async Task<TenantQuotaView?> ConstrainedAsync(InvocationContext context, string tenantId)
     {
         if (context.GetSecurity().Tenant is null || string.Equals(tenantId, TenantIds.Platform, StringComparison.Ordinal))

@@ -50,7 +50,9 @@ public sealed class NotificationReportDataset(NotificationQueries notifications)
     public ValueTask<Result<ReportDatasetRows>> QueryAsync(ReportDatasetQuery query, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(query);
+        // 时间区间换成创建时间的起止两条筛选；通知公告列表的终点只接受含端点的 le
         var filters = new List<PageFilter>(query.TimeRange!.Filters("createdAt", inclusiveEnd: true));
+        // 给了值的参数才变成筛选，没给的不限
         if (query.Texts("notificationType") is { Count: > 0 } types)
         {
             filters.Add(new PageFilter("notificationType", "in", string.Join(',', types)));
@@ -61,6 +63,7 @@ public sealed class NotificationReportDataset(NotificationQueries notifications)
             filters.Add(new PageFilter("isPublished", "eq", published ? "true" : "false"));
         }
 
+        // 取数走通知公告列表，这一侧的范围与数据范围都由它套上
         return ReportDatasetRows.FromPagesAsync(query, NotificationJsonContext.Default.NotificationResponse, page => notifications.ListAsync(new PageRequest { Page = page, Filters = filters }, context));
     }
 }

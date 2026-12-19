@@ -24,19 +24,23 @@ public sealed class ConfigValueReader(ConfigEntries entries, ConfigValues values
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
+        // 先看当前租户自己的，没有再看平台的；平台主体只有平台这一侧
         var chosen = (SettingsScope.IsPlatform(owner) ? null : await entries.OfAsync(owner, key, context.CancellationToken).ConfigureAwait(false))
             ?? await entries.OfAsync(TenantIds.Platform, key, context.CancellationToken).ConfigureAwait(false);
+        // 两侧都没有启用的参数，给无值，由调用方决定用什么
         if (chosen is null)
         {
             return Maybe.None<string>();
         }
 
+        // 缓存里的加密值是密文，读出来才解密
         var plaintext = values.PlaintextOf(key, chosen.Value, chosen.IsEncrypted);
         if (!plaintext.TryGetValue(out var value))
         {
             return plaintext.Error!;
         }
 
+        // 有值用值；值为空才用参数自己的缺省值，缺省值也没有就是无值
         return value.HasValue || string.IsNullOrEmpty(chosen.DefaultValue) ? value : Maybe.Some(chosen.DefaultValue);
     }
 }

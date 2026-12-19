@@ -122,11 +122,32 @@ public static class AccessPolicyTemplates
     /// <summary>
     /// 按编码找模板
     /// </summary>
+    /// <param name="code">模板编码，不分大小写</param>
+    /// <returns>模板；没有这个编码为空</returns>
     public static AccessPolicyTemplate? Find(string code) => All.FirstOrDefault(t => string.Equals(t.Code, code, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// 模板里的一条条件
+    /// </summary>
+    /// <param name="group">组号，同组都满足才算命中</param>
+    /// <param name="attribute">属性名</param>
+    /// <param name="operator">运算符</param>
+    /// <param name="value">条件值，判空类运算符为空</param>
+    /// <param name="isNegated">是否取反</param>
+    /// <returns>条件，不带说明</returns>
     private static PolicyConditionDefinition Clause(int group, string attribute, ConditionOperator @operator, string? value, bool isNegated = false)
         => new(group, attribute, @operator, isNegated, value, null);
 
+    /// <summary>
+    /// 认出一种脚本访问的一组条件
+    /// </summary>
+    /// <remarks>
+    /// 开放平台凭证签名的调用本来就由程序发起，每组都排除它
+    /// </remarks>
+    /// <param name="group">组号</param>
+    /// <param name="userAgentOperator">User-Agent 的比较方式</param>
+    /// <param name="userAgent">User-Agent 的特征，判空时不填</param>
+    /// <returns>同一组的两条条件</returns>
     private static PolicyConditionDefinition[] ScriptGroup(int group, ConditionOperator userAgentOperator, string? userAgent)
         =>
         [

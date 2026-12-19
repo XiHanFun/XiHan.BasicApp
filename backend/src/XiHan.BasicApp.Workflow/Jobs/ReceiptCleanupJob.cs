@@ -54,6 +54,7 @@ public sealed partial class ReceiptCleanupJob(TenantSides sides, IServiceScopeFa
         ArgumentNullException.ThrowIfNull(context);
         var cancellationToken = context.CancellationToken;
         var cutoff = clock.GetUtcNow() - Retention;
+        // 平台与每个租户各清一遍
         var listedSides = await sides.ListAsync(cancellationToken).ConfigureAwait(false);
         if (!listedSides.TryGetValue(out var sideIds))
         {
@@ -68,6 +69,7 @@ public sealed partial class ReceiptCleanupJob(TenantSides sides, IServiceScopeFa
             {
                 removed += await PurgeAsync(side, cutoff, cancellationToken).ConfigureAwait(false);
             }
+            // 一侧失败记下来接着清别的；取消不算失败，照常往外抛
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 failures++;
@@ -82,11 +84,16 @@ public sealed partial class ReceiptCleanupJob(TenantSides sides, IServiceScopeFa
     /// <summary>
     /// 一侧的清理：逐批取出过期回执的主键再删，取不满一批即结束
     /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="cutoff">早于这个时刻的回执删掉</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>删掉的条数</returns>
     private async Task<long> PurgeAsync(string side, DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
         var removed = 0L;
         while (true)
         {
+            // 每批另开作用域与事务：独立库的租户先绑到自己的库，后面的批失败也不影响删完的批
             await using var scope = scopes.CreateAsyncScope();
             (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
             var unitOfWork = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>();
@@ -101,6 +108,7 @@ public sealed partial class ReceiptCleanupJob(TenantSides sides, IServiceScopeFa
             }
             catch
             {
+                // 还没提交就回滚这一批，再抛给外层记到这一侧头上
                 if (unitOfWork.State == UnitOfWorkState.Active)
                 {
                     await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
@@ -110,6 +118,7 @@ public sealed partial class ReceiptCleanupJob(TenantSides sides, IServiceScopeFa
             }
 
             removed += batch;
+            // 取不满一批就是删完了
             if (batch < BatchSize)
             {
                 return removed;
@@ -117,9 +126,22 @@ public sealed partial class ReceiptCleanupJob(TenantSides sides, IServiceScopeFa
         }
     }
 
+    /// <summary>
+    /// 记一次清理的结果
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="cutoff">清理到哪个时刻</param>
+    /// <param name="removed">删掉的条数</param>
+    /// <param name="failures">失败的侧数</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Workflow receipt cleanup (before {Cutoff:O}) removed {Removed} receipts with {Failures} failures.")]
     private static partial void LogPurged(ILogger logger, DateTimeOffset cutoff, long removed, int failures);
 
+    /// <summary>
+    /// 记一侧清理失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
+    /// <param name="side">侧</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Workflow receipt cleanup failed for side '{Side}'.")]
     private static partial void LogPurgeFailed(ILogger logger, Exception exception, string side);
 }

@@ -53,6 +53,7 @@ public sealed class ReassignWorkflowInstanceTask(IWorkflowEngine engine, IWorkfl
             return pending.Error!;
         }
 
+        // 待办要在这个实例里，受理人还得是本系统的用户：改派记录要归到原受理人名下
         var engineTaskId = WorkflowIds.ToEngine(request.TaskId);
         if (open.FirstOrDefault(t => string.Equals(t.Id, engineTaskId, StringComparison.Ordinal)) is not { AssigneeId: { } assigneeId } task || WorkflowIds.UserOf(assigneeId) is not { } from)
         {
@@ -72,6 +73,7 @@ public sealed class ReassignWorkflowInstanceTask(IWorkflowEngine engine, IWorkfl
             return allowed.Error!;
         }
 
+        // 走引擎的转办，操作者记成原受理人
         var transfer = new UserTaskTransfer(task.Id, assigneeId) { TargetAssigneeId = WorkflowIds.ToEngineUser(request.TargetUserId), Comment = request.Reason };
         var transferred = await tasks.TransferAsync([transfer], context.CancellationToken).ConfigureAwait(false);
         if (transferred[0].IsFailure)
@@ -79,6 +81,7 @@ public sealed class ReassignWorkflowInstanceTask(IWorkflowEngine engine, IWorkfl
             return transferred[0].Error!;
         }
 
+        // 记录归原受理人，目标是新受理人
         await records.AppendAsync(side, WorkflowInterventions.Snapshot(instance, task), [from], WorkflowTaskRecordAction.Reassigned, null, request.Reason, [request.TargetUserId], context.CancellationToken).ConfigureAwait(false);
         return new WorkflowTaskActionResponse(request.Id, instance.Status, null);
     }
@@ -122,6 +125,7 @@ public sealed class JumpWorkflowInstance(IWorkflowEngine engine, IWorkflowTaskSe
         }
 
         var wanted = request.TargetNodeId.Trim();
+        // 只能跳到这个定义里的审批节点或并行网关
         if (!maybe.TryGetValue(out var used) || !used.Nodes.Any(n => string.Equals(n.Id, wanted, StringComparison.Ordinal) && WorkflowInterventions.IsJumpTarget(n.ActivityType.Value)))
         {
             return Error.Validation(WorkflowErrors.JumpTargetInvalid, WorkflowMessages.JumpTargetInvalid, MessageArguments.Of(("node", wanted)));
@@ -133,6 +137,7 @@ public sealed class JumpWorkflowInstance(IWorkflowEngine engine, IWorkflowTaskSe
             return allowed.Error!;
         }
 
+        // 跳转会作废现有的待办，先取下来，之后好逐条记录
         var pending = await PendingTasks.OfInstanceAsync(tasks, instance.Id, context.CancellationToken).ConfigureAwait(false);
         if (!pending.TryGetValue(out var open))
         {
@@ -147,6 +152,7 @@ public sealed class JumpWorkflowInstance(IWorkflowEngine engine, IWorkflowTaskSe
         }
 
         var side = SideRows.SideOf(context);
+        // 每条作废的待办给原受理人记一条，带上跳到的节点
         foreach (var task in open)
         {
             if (WorkflowIds.UserOf(task.AssigneeId) is { } assignee)
@@ -167,9 +173,17 @@ internal static class WorkflowInterventions
     /// <summary>
     /// 能作为跳转目标的活动：审批节点，或并行网关（整段并行重来）
     /// </summary>
+    /// <param name="activityType">节点的活动类型</param>
+    /// <returns>可以跳过去为真</returns>
     public static bool IsJumpTarget(string activityType)
         => string.Equals(activityType, ActivityTypes.UserTask, StringComparison.Ordinal) || string.Equals(activityType, ActivityTypes.Parallel, StringComparison.Ordinal);
 
+    /// <summary>
+    /// 取待办的快照，供写审批记录
+    /// </summary>
+    /// <param name="instance">流程实例</param>
+    /// <param name="task">待办</param>
+    /// <returns>任务快照</returns>
     public static WorkflowTaskSnapshot Snapshot(WorkflowInstance instance, UserTask task)
         => new(WorkflowIds.ToContract(task.Id), WorkflowIds.ToContract(instance.Id), instance.DefinitionId, instance.DefinitionName.Value, instance.Title, task.NodeId, task.Title ?? instance.Title, instance.CorrelationId);
 }

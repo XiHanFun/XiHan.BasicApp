@@ -27,11 +27,13 @@ public sealed class GetDictItem(IRepository<SysDictItem, Guid> items, DictServic
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 别的租户的项与不存在的同样回答，不透露有没有
         if (!(await items.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var item) || !SettingsScope.IsVisible(item, SettingsScope.OwnerOf(context)))
         {
             return Error.NotFound(SettingsErrors.DictItemNotFound, SettingsMessages.DictItemNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 层级要看整本字典才数得出来
         var all = await service.ItemsOfAsync(item.DictId, context.CancellationToken).ConfigureAwait(false);
         return DictItemResponse.From(item, DictService.DepthOf(item, all));
     }

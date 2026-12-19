@@ -30,12 +30,14 @@ public sealed class BrowseReports(ReportQueries queries, ReportDatasetGate gate)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先算出调用方能取数的数据集
         var usable = await gate.UsableAsync(context).ConfigureAwait(false);
         if (!usable.TryGetValue(out var datasets))
         {
             return usable.Error!;
         }
 
+        // 再列已发布的报表，只留全部数据集都能取的：少一个，打开时也会被拒绝
         var codes = datasets.Select(static d => d.Code).ToHashSet(StringComparer.Ordinal);
         var rows = await queries.PublishedAsync(request.CategoryCode, request.BodyType, context).ConfigureAwait(false);
         return new ReportCatalogResponse([.. rows
@@ -66,12 +68,14 @@ public sealed class ResolveReport(ReportResolver resolver, ReportDatasetGate gat
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先按编码与作用域解析出该看哪张报表
         var resolved = await resolver.ResolveAsync(request.ReportCode.Trim(), request.Scope, ReportService.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         if (!resolved.TryGetValue(out var hit))
         {
             return resolved.Error!;
         }
 
+        // 交出定义之前逐个核对数据集能不能取，缺一个就整张拒绝
         var (report, scope) = hit;
         foreach (var code in ReportService.DatasetCodesOf(report.DatasetCodes))
         {

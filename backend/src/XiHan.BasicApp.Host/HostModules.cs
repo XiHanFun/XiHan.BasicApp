@@ -83,12 +83,20 @@ public sealed record HostModules
     /// <summary>
     /// 从配置读取
     /// </summary>
+    /// <param name="configuration">宿主配置</param>
+    /// <returns>各可选模块的开关</returns>
     public static HostModules FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         return new HostModules { Workbench = Enabled(configuration, "Workbench"), Printing = Enabled(configuration, "Printing"), Reporting = Enabled(configuration, "Reporting"), Chat = Enabled(configuration, "Chat"), Forms = Enabled(configuration, "Forms"), Workflow = Enabled(configuration, "Workflow"), CodeGeneration = Enabled(configuration, "CodeGeneration"), AI = Enabled(configuration, "AI"), Plugins = Enabled(configuration, "Plugins") };
     }
 
+    /// <summary>
+    /// 读一个模块的开关
+    /// </summary>
+    /// <param name="configuration">宿主配置</param>
+    /// <param name="module">模块名</param>
+    /// <returns>没写为真，写的不是 true 或 false 时抛出、让启动失败</returns>
     private static bool Enabled(IConfiguration configuration, string module)
     {
         var key = $"{ConfigurationSection}:{module}:Enabled";

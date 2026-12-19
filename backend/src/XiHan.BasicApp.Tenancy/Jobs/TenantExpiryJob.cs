@@ -46,6 +46,7 @@ public sealed partial class TenantExpiryJob(IServiceScopeFactory scopes, TimePro
         ArgumentNullException.ThrowIfNull(context);
         var cancellationToken = context.CancellationToken;
         var now = clock.GetUtcNow();
+        // 自己开作用域与平台一侧的工作单元，这一轮的租户一起提交或一起回滚
         await using var scope = scopes.CreateAsyncScope();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
         await unitOfWork.BeginAsync(new UnitOfWorkOptions { TenantId = TenantIds.Platform }, cancellationToken).ConfigureAwait(false);
@@ -53,9 +54,11 @@ public sealed partial class TenantExpiryJob(IServiceScopeFactory scopes, TimePro
         {
             var tenants = scope.ServiceProvider.GetRequiredService<IRepository<SysTenant, Guid>>();
             var service = scope.ServiceProvider.GetRequiredService<TenantService>();
+            // 还标着生效、到期时间已过的租户
             var due = await tenants.ListAsync(
                 EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.Status == TenantStatus.Active && t.ExpiresAt.HasValue && t.ExpiresAt <= now)),
                 cancellationToken).ConfigureAwait(false);
+            // 生效 → 到期，并同步租户目录把它停用；有一个写不进就整批回滚，等下一轮
             foreach (var tenant in due)
             {
                 tenant.Status = TenantStatus.Expired;
@@ -85,6 +88,7 @@ public sealed partial class TenantExpiryJob(IServiceScopeFactory scopes, TimePro
         }
         catch
         {
+            // 提交时抛出的话事务可能已经结束，还开着才回滚
             if (unitOfWork.State == UnitOfWorkState.Active)
             {
                 await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
@@ -94,6 +98,11 @@ public sealed partial class TenantExpiryJob(IServiceScopeFactory scopes, TimePro
         }
     }
 
+    /// <summary>
+    /// 记下这一轮标为到期的租户数
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="expired">标为到期的租户数</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Tenant expiry marked {Expired} tenants expired.")]
     private static partial void LogExpired(ILogger logger, int expired);
 }

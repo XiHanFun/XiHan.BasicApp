@@ -27,12 +27,17 @@ public static partial class DictCatalogServiceCollectionExtensions
     /// <remarks>
     /// 字典编码的首段必须是包名、在片段内不重复；项编码在字典内不重复，上级要排在下级前面，缺省项至多一个；编码都要符合 <see cref="DictDescriptor.CodePattern"/>
     /// </remarks>
+    /// <param name="services">服务集合</param>
+    /// <param name="package">包名</param>
+    /// <param name="dicts">该包的内建字典</param>
+    /// <returns>服务集合</returns>
     public static IServiceCollection AddDictCatalog(this IServiceCollection services, string package, IReadOnlyList<DictDescriptor> dicts)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(package);
         ArgumentNullException.ThrowIfNull(dicts);
         var codes = new HashSet<string>(StringComparer.Ordinal);
+        // 登记写错在启动时就抛出：先核对字典编码，再按登记的次序核对它的每一项
         foreach (var dict in dicts)
         {
             if (!dict.Code.StartsWith(package + ".", StringComparison.Ordinal) || !CodeRegex().IsMatch(dict.Code))
@@ -53,12 +58,14 @@ public static partial class DictCatalogServiceCollectionExtensions
                     throw new ArgumentException($"Item '{item.Code}' of dict '{dict.Code}' is not a valid code or is registered twice.", nameof(dicts));
                 }
 
+                // 上级要先出现：种子按次序写入，写到下级时要拿得到上级的主键
                 if (item.Parent is { } parent && (parent == item.Code || !items.Contains(parent)))
                 {
                     throw new ArgumentException($"Item '{item.Code}' of dict '{dict.Code}' must come after its parent '{parent}'.", nameof(dicts));
                 }
             }
 
+            // 缺省项多于一个就说不清该选哪个
             if (dict.Items.Count(static i => i.IsDefault) > 1)
             {
                 throw new ArgumentException($"Dict '{dict.Code}' has more than one default item.", nameof(dicts));
@@ -69,6 +76,10 @@ public static partial class DictCatalogServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// 字典与字典项编码的文法，见 <see cref="DictDescriptor.CodePattern"/>
+    /// </summary>
+    /// <returns>编译期生成的正则</returns>
     [GeneratedRegex(DictDescriptor.CodePattern)]
     private static partial Regex CodeRegex();
 }

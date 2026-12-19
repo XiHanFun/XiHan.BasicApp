@@ -123,12 +123,18 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <summary>
     /// 今天的条数，带昨天的作对比
     /// </summary>
+    /// <param name="scoped">已限定一侧与条件的日志查询，还没施加时间与分表</param>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="now">此刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>指标是今天的条数，对比值是昨天的</returns>
     private static async Task<WorkbenchWidgetData> TodayAsync<TEntity>(ISugarQueryable<TEntity> scoped, WorkbenchWidgetQuery query, DateTimeOffset now, CancellationToken cancellationToken)
         where TEntity : AuditLogRecord, new()
     {
         var today = query.StartOfToday(now).UtcDateTime;
         var yesterday = today.AddDays(-1);
         var end = now.UtcDateTime;
+        // 今天算到此刻，昨天算整天
         var current = await scoped.Clone().Where(e => e.OccurredAt >= today && e.OccurredAt < end).SplitTable(today, end).CountAsync(cancellationToken).ConfigureAwait(false);
         var previous = await scoped.Clone().Where(e => e.OccurredAt >= yesterday && e.OccurredAt < today).SplitTable(yesterday, today).CountAsync(cancellationToken).ConfigureAwait(false);
         return new WorkbenchWidgetData(Value: current, Previous: previous);
@@ -137,9 +143,15 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <summary>
     /// 逐日的成功与失败登录
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="now">此刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>类目是逐日的本地日期，两条序列是成功与失败次数</returns>
     private async Task<WorkbenchWidgetData> LoginTrendAsync(InvocationContext context, WorkbenchWidgetQuery query, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var (from, to) = Range(query, now);
+        // 库里只按 UTC 小时分组，换到查看者的本地日放在内存里做
         var rows = await Scope<SysLoginLog>(context)
             .Where(e => e.Event == LoginEvent.Login && e.OccurredAt >= from && e.OccurredAt < to)
             .SplitTable(from, to)
@@ -156,6 +168,7 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
                 Failed = SqlFunc.AggregateSum(SqlFunc.IIF(e.Succeeded == true, 0, 1)),
             })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        // 每天一格，没有登录的日子保持 0
         var days = Days(query, now);
         var succeeded = new long[days.Count];
         var failed = new long[days.Count];
@@ -177,6 +190,11 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <remarks>
     /// 显示名取该错误码的一条失败原因（写日志时按当时的区域）
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="now">此刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>各错误码的失败次数，前几项之外的并成一项</returns>
     private async Task<WorkbenchWidgetData> LoginFailuresAsync(InvocationContext context, WorkbenchWidgetQuery query, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var (from, to) = Range(query, now);
@@ -193,12 +211,18 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <summary>
     /// 逐日的请求、失败与平均耗时
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="now">此刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>类目是逐日的本地日期，序列是请求数、失败数与平均耗时（毫秒）</returns>
     private async Task<WorkbenchWidgetData> RequestKpiAsync(InvocationContext context, WorkbenchWidgetQuery query, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var days = Days(query, now);
         var total = new long[days.Count];
         var failed = new long[days.Count];
         var duration = new long[days.Count];
+        // 按 UTC 小时的统计归到所在的本地日，区间外的不计
         foreach (var row in await RequestHoursAsync(context, query, now, cancellationToken).ConfigureAwait(false))
         {
             if (DayIndex(row, query, days) is { } index)
@@ -209,6 +233,7 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
             }
         }
 
+        // 平均耗时用当天总耗时除以次数，没有请求的日子记 0
         var average = total.Select((count, index) => count == 0 ? 0 : duration[index] / count).ToArray();
         return new WorkbenchWidgetData(Series: new WorkbenchSeries(days, [new("total", total), new("failed", failed), new("average_ms", average)]));
     }
@@ -219,11 +244,17 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <remarks>
     /// 类目是 0 到 23 时，序列是星期一（<c>1</c>）到星期日（<c>7</c>）
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="now">此刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>七条序列，每条是这个星期几里各小时的请求次数</returns>
     private async Task<WorkbenchWidgetData> RequestHeatmapAsync(InvocationContext context, WorkbenchWidgetQuery query, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var cells = new long[7, 24];
         foreach (var row in await RequestHoursAsync(context, query, now, cancellationToken).ConfigureAwait(false))
         {
+            // DayOfWeek 从星期日算起，挪成星期一在最前
             var local = query.Local(row.Start);
             var weekday = ((int)local.DayOfWeek + 6) % 7;
             cells[weekday, local.Hour] += row.Count;
@@ -242,6 +273,11 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <remarks>
     /// 类目是操作 ID（按次数从多到少），序列是次数、失败次数与平均耗时（毫秒）
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="now">此刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>次数最多的前几个操作与它们的统计</returns>
     private async Task<WorkbenchWidgetData> TopOperationsAsync(InvocationContext context, WorkbenchWidgetQuery query, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var (from, to) = Range(query, now);
@@ -258,6 +294,7 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
                 Duration = SqlFunc.AggregateSum(e.DurationMs),
             })
             .ToListAsync(cancellationToken).ConfigureAwait(false);
+        // 次数相同按操作 ID 排，名次才稳定
         var top = rows
             .OrderByDescending(static r => r.Count)
             .ThenBy(static r => r.OperationId, StringComparer.Ordinal)
@@ -275,6 +312,11 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <summary>
     /// 异常按类名的构成
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="now">此刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>各异常类名的条数，前几项之外的并成一项</returns>
     private async Task<WorkbenchWidgetData> ExceptionTypesAsync(InvocationContext context, WorkbenchWidgetQuery query, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var (from, to) = Range(query, now);
@@ -291,6 +333,11 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <summary>
     /// 统计区间内请求按 UTC 小时的次数、失败与总耗时
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="now">此刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>每个有请求的 UTC 小时一行，次序不定</returns>
     private async Task<List<HourBucket>> RequestHoursAsync(InvocationContext context, WorkbenchWidgetQuery query, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var (from, to) = Range(query, now);
@@ -315,6 +362,8 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <summary>
     /// 当前一侧的日志：租户主体是本租户，平台主体是 <c>platform</c>
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>只含这一侧日志的查询，时间与分表由调用方施加</returns>
     private ISugarQueryable<TEntity> Scope<TEntity>(InvocationContext context)
         where TEntity : AuditLogRecord, new()
     {
@@ -325,12 +374,18 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <summary>
     /// 统计区间（UTC）：区间第一天的本地零点到此刻
     /// </summary>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="now">此刻</param>
+    /// <returns>起点（含）与终点（不含）</returns>
     private static (DateTime From, DateTime To) Range(WorkbenchWidgetQuery query, DateTimeOffset now)
         => (query.StartOfRange(now).UtcDateTime, now.UtcDateTime);
 
     /// <summary>
     /// 统计区间里的本地日期（<c>yyyy-MM-dd</c>），从早到晚
     /// </summary>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="now">此刻</param>
+    /// <returns>每天一个，没有数据的日子也在内</returns>
     private static List<string> Days(WorkbenchWidgetQuery query, DateTimeOffset now)
     {
         var first = query.StartOfRange(now);
@@ -343,6 +398,10 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <remarks>
     /// 落在区间外为空
     /// </remarks>
+    /// <param name="bucket">一个 UTC 小时的统计</param>
+    /// <param name="query">查看者的时区偏移与统计天数</param>
+    /// <param name="days">统计区间里的本地日期</param>
+    /// <returns>在 <paramref name="days"/> 里的下标</returns>
     private static int? DayIndex(HourBucket bucket, WorkbenchWidgetQuery query, List<string> days)
     {
         var index = days.IndexOf(query.Local(bucket.Start).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
@@ -352,10 +411,13 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// <summary>
     /// 构成的前几项，其余并成 <c>others</c>
     /// </summary>
+    /// <param name="rows">各键的条数</param>
+    /// <returns>按条数从多到少，其余项在最后</returns>
     private static List<WorkbenchSlice> Top(List<KeyCount> rows)
     {
         var ordered = rows.OrderByDescending(static r => r.Count).ThenBy(static r => r.Key, StringComparer.Ordinal).ToList();
         var slices = ordered.Take(SliceLimit).Select(static r => new WorkbenchSlice(string.IsNullOrEmpty(r.Key) ? Others : r.Key, r.Count, r.Label)).ToList();
+        // 没列出来的并成一项，各项加起来仍是总数
         var rest = ordered.Skip(SliceLimit).Sum(static r => r.Count);
         if (rest > 0)
         {
@@ -370,20 +432,44 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// </summary>
     private sealed class HourBucket
     {
+        /// <summary>
+        /// 年（UTC）
+        /// </summary>
         public int Year { get; set; }
 
+        /// <summary>
+        /// 月（UTC）
+        /// </summary>
         public int Month { get; set; }
 
+        /// <summary>
+        /// 日（UTC）
+        /// </summary>
         public int Day { get; set; }
 
+        /// <summary>
+        /// 小时（UTC）
+        /// </summary>
         public int Hour { get; set; }
 
+        /// <summary>
+        /// 条数
+        /// </summary>
         public long Count { get; set; }
 
+        /// <summary>
+        /// 其中失败的条数
+        /// </summary>
         public long Failed { get; set; }
 
+        /// <summary>
+        /// 总耗时（毫秒），不统计耗时的查询为 0
+        /// </summary>
         public long Duration { get; set; }
 
+        /// <summary>
+        /// 这个小时的起点（UTC）
+        /// </summary>
         public DateTime Start => new(Year, Month, Day, Hour, 0, 0, DateTimeKind.Utc);
     }
 
@@ -392,10 +478,19 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// </summary>
     private sealed class KeyCount
     {
+        /// <summary>
+        /// 分组的键（错误码或异常类名）
+        /// </summary>
         public string? Key { get; set; }
 
+        /// <summary>
+        /// 条数
+        /// </summary>
         public long Count { get; set; }
 
+        /// <summary>
+        /// 显示名，没有为空
+        /// </summary>
         public string? Label { get; set; }
     }
 
@@ -404,12 +499,24 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     /// </summary>
     private sealed class OperationBucket
     {
+        /// <summary>
+        /// 操作 ID
+        /// </summary>
         public string OperationId { get; set; } = string.Empty;
 
+        /// <summary>
+        /// 请求次数
+        /// </summary>
         public long Count { get; set; }
 
+        /// <summary>
+        /// 其中失败的次数
+        /// </summary>
         public long Failed { get; set; }
 
+        /// <summary>
+        /// 总耗时（毫秒）
+        /// </summary>
         public long Duration { get; set; }
     }
 }

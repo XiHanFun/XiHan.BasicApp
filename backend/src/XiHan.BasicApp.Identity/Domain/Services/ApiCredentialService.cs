@@ -78,6 +78,7 @@ public sealed class ApiCredentialService(IRepository<SysUserApiCredential, Guid>
     public async Task<Result<(SysUserApiCredential Credential, string Secret)>> CreateAsync(Guid userId, string name, CancellationToken cancellationToken)
     {
         var existing = await ListAsync(userId, cancellationToken).ConfigureAwait(false);
+        // 停用的凭证也占名额，要先删掉才能再建
         if (existing.Count >= Limit)
         {
             return Error.Conflict(IdentityErrors.ApiCredentialLimitReached, IdentityMessages.ApiCredentialLimitReached, MessageArguments.Of(("max", Limit)));
@@ -91,6 +92,7 @@ public sealed class ApiCredentialService(IRepository<SysUserApiCredential, Guid>
             UserId = userId,
             Name = name,
             AppKey = appKey,
+            // 只存密文，明文只随这次返回
             SecretCipher = secrets.Protect(SecretPurpose, secret),
             IsEnabled = true,
         };
@@ -108,6 +110,7 @@ public sealed class ApiCredentialService(IRepository<SysUserApiCredential, Guid>
     {
         ArgumentNullException.ThrowIfNull(credential);
         var secret = NewSecret();
+        // 直接盖掉旧密文，旧密钥从此验不过签
         credential.SecretCipher = secrets.Protect(SecretPurpose, secret);
         var updated = await credentials.UpdateAsync(credential, cancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : secret;
@@ -142,6 +145,7 @@ public sealed class ApiCredentialService(IRepository<SysUserApiCredential, Guid>
         ArgumentNullException.ThrowIfNull(credentialIds);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个处理、各记各的结果，一个删不了不影响其余
         foreach (var id in credentialIds.Distinct())
         {
             var found = await FindOwnedAsync(userId, id, cancellationToken).ConfigureAwait(false);
@@ -191,6 +195,7 @@ public sealed class ApiCredentialService(IRepository<SysUserApiCredential, Guid>
             return Error.Validation(IdentityErrors.ApiIpAllowListTooLong, IdentityMessages.ApiIpAllowListTooLong, MessageArguments.Of(("max", ApiIpAllowList.MaxEntries)));
         }
 
+        // 选的是缺省算法、名单是空的都存成空，等于没单独设过
         security.ApiSignatureAlgorithm = normalized == ApiSignatureAlgorithms.HmacSha256 ? null : normalized;
         security.ApiIpAllowList = entries.Count == 0 ? null : string.Join('\n', entries);
         return Result.Success();
@@ -211,6 +216,11 @@ public sealed class ApiCredentialService(IRepository<SysUserApiCredential, Guid>
     /// <returns>各条</returns>
     public static IReadOnlyList<string> AllowListOf(SysUserSecurity security) => ApiIpAllowList.Split(security?.ApiIpAllowList);
 
+    /// <summary>
+    /// 生成一个没被占用的 AppKey
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>AppKey，连着几次都撞上时抛出</returns>
     private async Task<string> NewAppKeyAsync(CancellationToken cancellationToken)
     {
         // 24 位字母数字约 142 比特，撞上的概率可以忽略；仍查一次重、最多重试 3 次
@@ -226,5 +236,9 @@ public sealed class ApiCredentialService(IRepository<SysUserApiCredential, Guid>
         throw new InvalidOperationException("Could not generate a unique AppKey.");
     }
 
+    /// <summary>
+    /// 生成一把新密钥
+    /// </summary>
+    /// <returns>密钥明文</returns>
     private static string NewSecret() => "sk_" + RandomNumberGenerator.GetString(Alphabet, 43);
 }

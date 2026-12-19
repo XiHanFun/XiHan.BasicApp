@@ -27,11 +27,13 @@ public sealed class PermissionRequestCandidatesPolicy(IPermissionChecker permiss
     public async ValueTask<Result<AuthorizationDecision>> EvaluateAsync(AuthorizationRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // 没登录先按未认证拒绝，不报成缺权限
         if (!request.Security.Principal.IsAuthenticated)
         {
             return AuthorizationDecision.Deny(Error.Denied(SecurityErrors.NotAuthenticated, SecurityMessages.AuthenticationRequired));
         }
 
+        // 新建与修改申请的权限有一个就放行；判定失败原样返回，不当作没有
         foreach (var permission in _anyOf)
         {
             var held = await permissions.HasPermissionAsync(request.Security, permission, cancellationToken).ConfigureAwait(false);
@@ -46,6 +48,7 @@ public sealed class PermissionRequestCandidatesPolicy(IPermissionChecker permiss
             }
         }
 
+        // 一个都没有：按缺新建申请的权限报
         return AuthorizationDecision.Deny(Error.Denied(SecurityErrors.PermissionMissing, SecurityMessages.PermissionMissing, MessageArguments.Of(("permission", AccessPermissions.PermissionRequestsCreate))));
     }
 }

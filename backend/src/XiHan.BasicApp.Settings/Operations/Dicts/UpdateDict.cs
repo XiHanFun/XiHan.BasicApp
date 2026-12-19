@@ -33,6 +33,7 @@ public sealed class UpdateDict(IRepository<SysDict, Guid> dicts, DictService ser
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
+        // 看不见的当作不存在；看得见却不归自己（租户看平台的）只能读
         if (!(await service.FindVisibleAsync(request.Id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var dict))
         {
             return Error.NotFound(SettingsErrors.DictNotFound, SettingsMessages.DictNotFound, MessageArguments.Of(("id", request.Id)));
@@ -54,6 +55,7 @@ public sealed class UpdateDict(IRepository<SysDict, Guid> dicts, DictService ser
             return updated.Error!;
         }
 
+        // 停用的字典没有选项，改了状态就要让选项缓存失效
         await sets.InvalidateAsync(dict.OwnerTenantId, dict.Code, context.CancellationToken).ConfigureAwait(false);
         return DictResponse.From(dict);
     }

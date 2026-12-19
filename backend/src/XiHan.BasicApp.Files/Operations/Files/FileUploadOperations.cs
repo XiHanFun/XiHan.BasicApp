@@ -33,6 +33,7 @@ public sealed class StartUpload(FileUploadService uploads) : IOperation<StartUpl
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 分片上传记在发起的用户名下，后续每一步都只认本人，所以没有登录用户不能发起
         if (ExportTaskService.RequesterOf(context) is not { } userId)
         {
             return Error.Denied(SecurityErrors.NotAuthenticated, SecurityMessages.AuthenticationRequired);
@@ -69,12 +70,14 @@ public sealed class GetUploadSession(FileUploadService uploads) : IOperation<Upl
             return found.Error!;
         }
 
+        // 已传的分片以存储列出的为准，断开后据此只补缺的片；已结束的上传不去列
         var parts = await uploads.UploadedPartsAsync(upload, context.CancellationToken).ConfigureAwait(false);
         if (!parts.TryGetValue(out var uploaded))
         {
             return parts.Error!;
         }
 
+        // 过了时限的这里就答已过期，不等过期作业来改状态
         return FileUploadResponse.From(upload, uploads.StatusOf(upload), [.. uploaded.Select(static p => p.PartNumber)]);
     }
 }
@@ -105,6 +108,7 @@ public sealed class SignUploadParts(FileUploadService uploads) : IOperation<Sign
             return found.Error!;
         }
 
+        // 仍在上传中才签；签出的地址不带凭据即可 PUT，同一片再传即覆盖
         var signed = await uploads.SignPartsAsync(upload, request.PartNumbers, context.CancellationToken).ConfigureAwait(false);
         return signed.TryGetValue(out var parts)
             ? new SignUploadPartsResponse([.. parts.Select(static p => new SignedPartResponse(p.PartNumber, p.Url, p.ExpiresAt))])
@@ -138,6 +142,7 @@ public sealed class CompleteUpload(FileUploadService uploads) : IOperation<Uploa
             return found.Error!;
         }
 
+        // 缺片或总大小对不上可以补传后再完成；拼好后大小或内容不合规则的，只能重新发起
         var completed = await uploads.CompleteAsync(context, upload).ConfigureAwait(false);
         return completed.TryGetValue(out var file) ? FileResponse.From(file) : completed.Error!;
     }
@@ -169,6 +174,7 @@ public sealed class AbortUpload(FileUploadService uploads) : IOperation<UploadSe
             return found.Error!;
         }
 
+        // 上传中 → 已放弃，存储里已传的分片一并丢弃；已结束的不能放弃
         var aborted = await uploads.AbortAsync(upload, context.CancellationToken).ConfigureAwait(false);
         return aborted.TryGetValue(out var ended) ? FileUploadResponse.From(ended, ended.Status, []) : aborted.Error!;
     }
@@ -195,6 +201,7 @@ public sealed class GetUploadPolicy(FileTypeRules types, FilesOptions options) :
     public ValueTask<Result<FileUploadPolicyResponse>> HandleAsync(FileUploadPolicyRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 插件包只收在平台一侧，租户一侧的可选类型给空
         var platform = string.Equals(SideRows.SideOf(context), TenantIds.Platform, StringComparison.Ordinal);
         var plugin = types.Of(FileUploadPurpose.Plugin);
         return ValueTask.FromResult<Result<FileUploadPolicyResponse>>(new FileUploadPolicyResponse(
@@ -205,6 +212,11 @@ public sealed class GetUploadPolicy(FileTypeRules types, FilesOptions options) :
             [.. options.AttachmentExtensions.OrderBy(static a => a.Key, StringComparer.Ordinal).Select(static a => new FileAttachmentTypesResponse(a.Key, Sorted(a.Value)))]));
     }
 
+    /// <summary>
+    /// 扩展名排好序，给前端的结果每次一致
+    /// </summary>
+    /// <param name="extensions">扩展名；空即没有限定</param>
+    /// <returns>升序的扩展名，没有限定时为空列表</returns>
     private static List<string> Sorted(IReadOnlySet<string>? extensions) => extensions is null ? [] : [.. extensions.Order(StringComparer.Ordinal)];
 }
 
@@ -219,6 +231,10 @@ internal static class FileUploadLookup
     /// <remarks>
     /// 调用方不是登录用户（没有用户 ID）时与找不到同一种回答
     /// </remarks>
+    /// <param name="uploads">分片上传服务</param>
+    /// <param name="context">调用上下文</param>
+    /// <param name="id">分片上传 ID</param>
+    /// <returns>分片上传；不存在或不是自己发起的为 <c>FILES_NOTFOUND_006</c></returns>
     public static Task<Result<SysFileUpload>> FindAsync(FileUploadService uploads, InvocationContext context, Guid id)
         => ExportTaskService.RequesterOf(context) is { } userId
             ? uploads.FindAsync(context, userId, id)

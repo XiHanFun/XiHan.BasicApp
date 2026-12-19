@@ -26,12 +26,17 @@ public static class ConfigCatalogServiceCollectionExtensions
     /// <remarks>
     /// 参数键的首段必须是包名，键在片段内不重复
     /// </remarks>
+    /// <param name="services">服务集合</param>
+    /// <param name="package">包名</param>
+    /// <param name="configs">该包的内建参数</param>
+    /// <returns>服务集合</returns>
     public static IServiceCollection AddConfigCatalog(this IServiceCollection services, string package, IReadOnlyList<ConfigDescriptor> configs)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(package);
         ArgumentNullException.ThrowIfNull(configs);
         var keys = new HashSet<string>(StringComparer.Ordinal);
+        // 登记写错在启动时就抛出：键的首段是别的包，或同一个键登记了两次
         foreach (var config in configs)
         {
             if (!config.Key.StartsWith(package + ".", StringComparison.Ordinal))

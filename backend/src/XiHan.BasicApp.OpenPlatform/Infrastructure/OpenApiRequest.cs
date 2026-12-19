@@ -71,6 +71,8 @@ public static class OpenApiOperations
     /// <summary>
     /// 是否开放接口
     /// </summary>
+    /// <param name="operationId">操作 ID</param>
+    /// <returns>资源段是 <c>open</c> 为真</returns>
     public static bool IsOpen(string operationId) => OperationId.ResourceOf(operationId) == Resource;
 }
 
@@ -97,6 +99,7 @@ public static class OpenApiRequestBuffer
         var options = app.ApplicationServices.GetRequiredService<OpenPlatformOptions>();
         return app.Use(async (httpContext, next) =>
         {
+            // 路由到开放接口的才缓冲，别的请求体原样留给框架
             if (httpContext.GetEndpoint()?.Metadata.GetMetadata<OperationDescriptor>() is { } operation && OpenApiOperations.IsOpen(operation.Id))
             {
                 await BufferAsync(httpContext, options).ConfigureAwait(false);
@@ -106,11 +109,17 @@ public static class OpenApiRequestBuffer
         });
     }
 
+    /// <summary>
+    /// 读下请求体原文，再换上供框架绑定的请求体
+    /// </summary>
+    /// <param name="httpContext">本次请求，请求体会被换掉</param>
+    /// <param name="options">开放平台配置，给出请求体上限</param>
     private static async Task BufferAsync(HttpContext httpContext, OpenPlatformOptions options)
     {
         var state = httpContext.RequestServices.GetRequiredService<OpenApiRequest>();
         state.HttpContext = httpContext;
         var request = httpContext.Request;
+        // 边读边量，超过上限立刻停下，只留一个标记，由验签那一步报错
         using var memory = new MemoryStream();
         var buffer = new byte[16 * 1024];
         int read;
@@ -126,6 +135,7 @@ public static class OpenApiRequestBuffer
         }
 
         state.RawBody = state.BodyTooLarge ? [] : memory.ToArray();
+        // 超限的与加密的先交给框架一个空对象，验签、解密之后再重新绑定；明文照原样给它
         var encrypted = OpenApiSignature.NormalizeEncryption(request.Headers[OpenApiSignature.EncryptAlgorithmHeader].ToString()) != OpenApiSignature.None;
         var forBinding = state.BodyTooLarge || (encrypted && state.RawBody.Length > 0) ? _emptyObject : state.RawBody;
         request.Body = new MemoryStream(forBinding, writable: false);

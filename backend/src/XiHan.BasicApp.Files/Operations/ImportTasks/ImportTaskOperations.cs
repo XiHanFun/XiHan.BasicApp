@@ -28,6 +28,7 @@ public sealed class SubmitImportTask(ImportTaskService service) : IOperation<Sub
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只写一条排队中的任务并入队就返回，真正的导入在后台执行，进度靠推送告诉发起人
         var submitted = await service.SubmitAsync(context, request.ToSubmission()).ConfigureAwait(false);
         if (!submitted.TryGetValue(out var task))
         {
@@ -55,6 +56,7 @@ public sealed class GetImportTask(ImportTaskService service) : IOperation<Import
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只找得到本人的任务，别人的也答「不存在」
         var found = await service.FindAsync(context, request.Id).ConfigureAwait(false);
         if (!found.TryGetValue(out var task))
         {

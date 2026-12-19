@@ -95,6 +95,7 @@ public sealed class Login(
             log.TenantId = tenant;
         }
 
+        // 账号不存在与密码错是同一个回答，不让人借此探测账号
         var found = await accounts.FindByNameAsync(tenant, userName, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var user))
         {
@@ -105,6 +106,7 @@ public sealed class Login(
 
         log.UserId = user.Id;
         log.UserName = user.UserName;
+        // 停用与其他不正常的状态分开回答，都不再核对密码
         if (user.Status == UserStatus.Disabled)
         {
             return Error.Denied(IdentityErrors.AccountDisabled, IdentityMessages.AccountDisabled);
@@ -150,6 +152,7 @@ public sealed class Login(
             return LockedOut(options.LockoutDuration);
         }
 
+        // 开了双因素要过第二步，除非这台设备在信任期内；要过第二步时只发票据，不开会话
         var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
         var trusted = false;
         if (security.TwoFactorEnabled)
@@ -184,8 +187,16 @@ public sealed class Login(
     /// <summary>
     /// 节流的账号键：注册地租户与登录名（第二步按同一个键计）
     /// </summary>
+    /// <param name="tenant">注册地租户</param>
+    /// <param name="userName">登录名</param>
+    /// <returns>账号键</returns>
     internal static string ThrottleKeyOf(string tenant, string userName) => tenant + "/" + userName;
 
+    /// <summary>
+    /// 账号锁定中的错误
+    /// </summary>
+    /// <param name="remaining">还要锁多久</param>
+    /// <returns>错误，带向上取整的剩余秒数</returns>
     private static Error LockedOut(TimeSpan remaining)
         => Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.LockedOut, MessageArguments.Of(("seconds", (int)Math.Ceiling(remaining.TotalSeconds))));
 }

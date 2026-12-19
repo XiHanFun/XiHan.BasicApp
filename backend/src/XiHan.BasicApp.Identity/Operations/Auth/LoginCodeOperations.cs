@@ -61,6 +61,7 @@ public sealed class SendLoginCode(UserAccountService accounts, ContactCodes cont
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 登录方式没开放、租户不可用、格式不对都直接说明，这些不涉及账号在不在
         var opened = await LoginCodes.EnsureOpenAsync(context, request.Channel).ConfigureAwait(false);
         if (opened.IsFailure)
         {
@@ -81,9 +82,11 @@ public sealed class SendLoginCode(UserAccountService accounts, ContactCodes cont
         }
 
         var target = normalized.ValueOrThrow();
+        // 恰好一个正常账号才真发；一个没有或不止一个也照样签发、计入限频并回答已发送，不让人探测账号
         var matches = await accounts.FindByContactAsync(tenant, request.Channel, target, context.CancellationToken).ConfigureAwait(false);
         var user = matches.Count == 1 ? matches[0] : null;
         var template = request.Channel == ContactChannel.Email ? MessageTemplateCodes.EmailLoginCode : MessageTemplateCodes.SmsLoginCode;
+        // 码记在「租户 + 联系方式」名下，随码存下账号 ID，登录时凭码取回是谁
         var code = new CodeRequest(LoginCodes.Purpose(request.Channel), LoginCodes.SubjectOf(tenant, target), user?.Id.ToString("N") ?? string.Empty);
         var sent = await contacts.SendAsync(context, request.Channel, target, code, (template, null), user?.Id, deliver: user is not null).ConfigureAwait(false);
         return sent.TryGetValue(out var seconds) ? new CodeSentResponse(seconds) : sent.Error!;
@@ -133,6 +136,7 @@ public sealed class LoginByCode(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var tenant = LoginCodes.TenantOf(request.Tenant);
+        // 登录日志成败都记，认出账号之前先记输入的联系方式
         var log = new LoginLogEntry(LoginEvent.Login) { AccountTenantId = tenant, UserName = request.Target.Trim(), Detail = "code:" + LoginMethods.Of(request.Channel) };
         context.AddAuditLog(log);
         var opened = await LoginCodes.EnsureOpenAsync(context, request.Channel).ConfigureAwait(false);
@@ -149,6 +153,7 @@ public sealed class LoginByCode(
 
         var target = normalized.ValueOrThrow();
         log.UserName = target;
+        // 码对之前还不知道是哪个账号，节流按联系方式与客户端地址算
         var account = Login.ThrottleKeyOf(tenant, target);
         var address = SessionClient.AddressOf(context);
         var allowed = await throttle.CheckAsync(account, address, context.CancellationToken).ConfigureAwait(false);
@@ -170,11 +175,13 @@ public sealed class LoginByCode(
             log.TenantId = tenant;
         }
 
+        // 码对上就取回签发时存下的账号，再核对联系方式没换过、手机号仍是验证过的；哪样不符都按码错处理
         var consumed = await codes.ConsumeAsync(LoginCodes.Purpose(request.Channel), LoginCodes.SubjectOf(tenant, target), request.Code, context.CancellationToken).ConfigureAwait(false);
         var user = consumed.TryGetValue(out var payload) && Guid.TryParseExact(payload, "N", out var userId) && (await users.FindAsync(userId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var found)
             && Contacts.SameAs(request.Channel, Contacts.Current(found, request.Channel), target) && (request.Channel == ContactChannel.Email || found.PhoneVerified)
             ? found
             : null;
+        // 计入节流与登录守卫；码自己的输错次数在核对时已经记过
         if (user is null)
         {
             await throttle.RecordFailureAsync(account, address, context.CancellationToken).ConfigureAwait(false);
@@ -182,6 +189,7 @@ public sealed class LoginByCode(
             return consumed.IsFailure ? consumed.Error! : Error.Validation(IdentityErrors.CodeInvalid, IdentityMessages.CodeInvalid);
         }
 
+        // 认出账号之后与密码登录一样核对：停用、状态不正常、锁定期内都进不来
         log.UserId = user.Id;
         log.UserName = user.UserName;
         if (user.Status == UserStatus.Disabled)
@@ -206,6 +214,7 @@ public sealed class LoginByCode(
             return Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.LockedOut, MessageArguments.Of(("seconds", (int)Math.Ceiling((lockoutEnd - now).TotalSeconds))));
         }
 
+        // 开了双因素照样要第二步，除非这台设备在信任期内
         var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
         var trusted = false;
         if (security.TwoFactorEnabled)
@@ -228,6 +237,7 @@ public sealed class LoginByCode(
                         : Error.Denied(IdentityErrors.TwoFactorSameAsLogin, IdentityMessages.TwoFactorSameAsLogin, MessageArguments.Of(("method", TwoFactorSettings.MethodOf(request.Channel).ToString())));
                 }
 
+                // 只发票据、不开会话，日志改记为两步验证挑战
                 var (ticket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
                 log.Event = LoginEvent.TwoFactorChallenge;
                 return new LoginResponse(null, new TwoFactorChallengeResponse(ticket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt, step.RememberDeviceDays));
@@ -236,6 +246,7 @@ public sealed class LoginByCode(
             trusted = SecondStep.MarkTrusted(log);
         }
 
+        // 该过的都过了，开会话、签令牌；登录守卫在里面判定
         var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }
@@ -249,21 +260,31 @@ internal static partial class LoginCodes
     /// <summary>
     /// 登录的注册地租户（留空即平台）
     /// </summary>
+    /// <param name="tenant">请求里填的租户，可空</param>
+    /// <returns>去掉首尾空白的租户 ID，平台为 <c>platform</c></returns>
     public static string TenantOf(string? tenant) => string.IsNullOrWhiteSpace(tenant) ? TenantIds.Platform : tenant.Trim();
 
     /// <summary>
     /// 登录码的用途
     /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <returns>用途，邮箱与手机号分开计数与作废</returns>
     public static string Purpose(ContactChannel channel) => "login:" + LoginMethods.Of(channel);
 
     /// <summary>
     /// 登录码的主体：登录租户与联系方式
     /// </summary>
+    /// <param name="tenant">注册地租户</param>
+    /// <param name="target">规范过的邮箱或手机号</param>
+    /// <returns>主体</returns>
     public static string SubjectOf(string tenant, string target) => tenant + ":" + target;
 
     /// <summary>
     /// 这种验证码登录是否开放
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="channel">渠道</param>
+    /// <returns>没开放即 <c>IDENTITY_DENIED_016</c>；系统参数写错时返回读取的失败</returns>
     public static async ValueTask<Result> EnsureOpenAsync(InvocationContext context, ContactChannel channel)
     {
         var methods = await LoginMethods.ReadAsync(context).ConfigureAwait(false);
@@ -279,9 +300,14 @@ internal static partial class LoginCodes
     /// <summary>
     /// 租户账号：租户须在目录里、启用且没到期
     /// </summary>
+    /// <param name="tenants">框架租户目录</param>
+    /// <param name="tenant">注册地租户</param>
+    /// <param name="now">现在</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>租户的显示名；平台或没有显示名为空串</returns>
     public static async ValueTask<Result<string>> EnsureTenantAsync(ITenantStore tenants, string tenant, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // 平台不在租户目录里，没什么可核对
         if (string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal))
         {
             return string.Empty;
@@ -294,6 +320,8 @@ internal static partial class LoginCodes
     /// <summary>
     /// 规范并核对邮箱或手机号的格式
     /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <param name="target">用户输入的邮箱或手机号</param>
     /// <returns>邮箱转小写、去首尾空白；格式不对即 <c>IDENTITY_VALIDATION_022</c></returns>
     public static Result<string> Normalize(ContactChannel channel, string target)
     {
@@ -302,6 +330,13 @@ internal static partial class LoginCodes
         return valid ? normalized : Error.Validation(IdentityErrors.LoginTargetInvalid, IdentityMessages.LoginTargetInvalid, MessageArguments.Of(("channel", channel)));
     }
 
+    /// <summary>
+    /// 手机号的格式
+    /// </summary>
+    /// <remarks>
+    /// 开头可以带加号，之后 5 到 20 位数字
+    /// </remarks>
+    /// <returns>编译期生成的正则</returns>
     [GeneratedRegex(@"^\+?[0-9]{5,20}$", RegexOptions.CultureInvariant)]
     private static partial Regex PhonePattern();
 }

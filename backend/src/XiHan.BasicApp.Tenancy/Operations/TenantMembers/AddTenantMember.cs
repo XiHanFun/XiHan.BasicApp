@@ -43,12 +43,14 @@ public sealed class AddTenantMember(IRepository<SysTenantMember, Guid> members, 
             return denied;
         }
 
+        // 两头都填了才比较：到期要晚于生效
         if (request.EffectiveAt is { } effective && request.ExpiresAt is { } expires && expires <= effective)
         {
             return Error.Validation(TenancyErrors.MemberWindowInvalid, TenancyMessages.MemberWindowInvalid);
         }
 
         var tenantId = request.TenantId.Trim();
+        // 租户与用户都要存在
         if (!(await service.FindByTenantIdAsync(tenantId, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.NotFound(TenancyErrors.TenantNotFound, TenancyMessages.TenantNotFound, MessageArguments.Of(("id", tenantId)));
@@ -59,6 +61,7 @@ public sealed class AddTenantMember(IRepository<SysTenantMember, Guid> members, 
             return Error.NotFound(TenancyErrors.MemberUserNotFound, TenancyMessages.MemberUserNotFound, MessageArguments.Of(("userId", request.UserId)));
         }
 
+        // 平台账号只能以运维支持加入，运维支持也只能是平台账号，对不上就拒绝
         var isPlatformAccount = string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal);
         if (isPlatformAccount != (request.MemberType == TenantMemberType.Support))
         {
@@ -66,6 +69,7 @@ public sealed class AddTenantMember(IRepository<SysTenantMember, Guid> members, 
         }
 
         var userId = user.Id;
+        // 注册地就在该租户的本来就能进入，已是成员的不重复加
         var exists = string.Equals(user.HomeTenantId, tenantId, StringComparison.Ordinal)
             || await members.CountAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.UserId == userId)), context.CancellationToken).ConfigureAwait(false) > 0;
         if (exists)

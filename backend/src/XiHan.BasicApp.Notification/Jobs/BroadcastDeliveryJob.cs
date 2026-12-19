@@ -51,6 +51,7 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
         ArgumentNullException.ThrowIfNull(context);
         var cancellationToken = context.CancellationToken;
         List<Guid> queued = [];
+        // 先在平台一侧记下这一轮要处理的投递，主键就此定下：撤回没成的留到下一轮，不在这一轮里反复试
         var listed = await runner.RunAsync(TenantIds.Platform, async ctx =>
         {
             queued = await ctx.Services.GetRequiredService<SideRows>().Query<SysNotificationTenantDelivery>(SideRows.SideOf(ctx))
@@ -73,6 +74,7 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
             cancellationToken.ThrowIfCancellationRequested();
             List<SysNotificationTenantDelivery> batch = [];
             Dictionary<Guid, SysNotification> sources = [];
+            // 每批动手前重新读一次，等待期间已经改成别的状态的不再处理；只有排队中的才要用到原通知
             var loaded = await runner.RunAsync(TenantIds.Platform, async ctx =>
             {
                 var rows = ctx.Services.GetRequiredService<SideRows>();
@@ -91,11 +93,13 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
 
             foreach (var delivery in batch)
             {
+                // 撤回中 → 进租户删副本；排队中且原通知还在 → 进租户投递；原通知已不在 → 直接算已撤回
                 var outcome = delivery.Status == NotificationTenantDeliveryStatus.Withdrawing
                     ? await WithdrawAsync(delivery, cancellationToken).ConfigureAwait(false)
                     : sources.TryGetValue(delivery.NotificationId, out var source)
                         ? await DeliverAsync(delivery, source, cancellationToken).ConfigureAwait(false)
                         : Outcome.Gone;
+                // 处理完一家马上回平台记一家，中途停下也不丢前面的结果
                 var recorded = await runner.RunAsync(TenantIds.Platform, ctx => RecordAsync(ctx, delivery, outcome), cancellationToken).ConfigureAwait(false);
                 if (recorded.IsFailure)
                 {
@@ -104,6 +108,7 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
                 }
                 else if (outcome.Error is { } error)
                 {
+                    // 没送到只记在这一家的投递上，等重投，不算作业失败
                     undelivered++;
                     LogTenantFailed(logger, delivery.NotificationId, delivery.TargetTenantId, error.Code);
                 }
@@ -121,9 +126,14 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
     /// <summary>
     /// 进目标租户建副本、展开收件箱
     /// </summary>
+    /// <param name="delivery">排队中的投递</param>
+    /// <param name="source">平台那条已发布的通知</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>成功记成已送达、带副本与人数；失败记成失败、带原因</returns>
     private async Task<Outcome> DeliverAsync(SysNotificationTenantDelivery delivery, SysNotification source, CancellationToken cancellationToken)
     {
         (Guid CopyId, int Recipients) copy = default;
+        // 在目标租户自己的一次调用里做，失败整次回滚，不会留下建了一半的副本
         var ran = await runner.RunAsync(delivery.TargetTenantId, async ctx =>
         {
             var delivered = await ctx.Services.GetRequiredService<NotificationService>().DeliverCopyAsync(ctx, source).ConfigureAwait(false);
@@ -141,6 +151,9 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
     /// <summary>
     /// 进目标租户删副本与收件箱
     /// </summary>
+    /// <param name="delivery">撤回中的投递</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>删掉记成已撤回；失败仍是撤回中，下一轮再试</returns>
     private async Task<Outcome> WithdrawAsync(SysNotificationTenantDelivery delivery, CancellationToken cancellationToken)
     {
         var ran = await runner.RunAsync(delivery.TargetTenantId, async ctx =>
@@ -157,6 +170,10 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
     /// <remarks>
     /// 按当前的行记：处理期间群发被删了（排队中的直接成了已撤回、送达的成了撤回中），刚建的副本要留给下一轮撤回
     /// </remarks>
+    /// <param name="context">平台一侧的调用</param>
+    /// <param name="snapshot">动手之前读出的投递，用来看状态有没有被别人改过</param>
+    /// <param name="outcome">这一家处理的结果</param>
+    /// <returns>写回即成功；投递行已不在也算成功</returns>
     private async ValueTask<Result> RecordAsync(InvocationContext context, SysNotificationTenantDelivery snapshot, Outcome outcome)
     {
         var rows = context.Services.GetRequiredService<SideRows>();
@@ -168,19 +185,23 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
             return Result.Success();
         }
 
+        // 处理期间没人动过状态，照结果写
         if (delivery.Status == snapshot.Status)
         {
             delivery.Status = outcome.Status;
         }
         else if (outcome.Status == NotificationTenantDeliveryStatus.Delivered && delivery.Status == NotificationTenantDeliveryStatus.Withdrawn)
         {
+            // 状态流转：已撤回 → 撤回中。群发被删时副本还没建好，现在建好了，要留给下一轮去删
             delivery.Status = NotificationTenantDeliveryStatus.Withdrawing;
         }
 
+        // 失败原因整份换新，成功即清空；参数太长存不下就不存
         delivery.ErrorCode = outcome.Error?.Code;
         delivery.ErrorMessage = outcome.Error is { } error ? Truncate(error.Message, 1024) : null;
         delivery.ErrorMessageKey = outcome.Error?.MessageKey;
         delivery.ErrorArguments = outcome.Error is { } failed && StoredErrors.ArgumentsOf(failed) is { Length: <= 1024 } arguments ? arguments : null;
+        // 只有送达才改副本与人数，失败与撤回保留原来的
         if (outcome.Status == NotificationTenantDeliveryStatus.Delivered)
         {
             delivery.CopyId = outcome.CopyId;
@@ -215,6 +236,7 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
             .Select(d => d.RecipientCount)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
         var total = counts.Sum();
+        // 人数没变就不写库
         if (notification.RecipientCount != total)
         {
             notification.RecipientCount = total;
@@ -222,14 +244,41 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
         }
     }
 
+    /// <summary>
+    /// 截到列放得下的长度
+    /// </summary>
+    /// <param name="value">原文</param>
+    /// <param name="length">最多保留的字符数</param>
+    /// <returns>没超长原样返回，超长只留前面的部分</returns>
     private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
 
+    /// <summary>
+    /// 记下这一轮处理了多少家
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="delivered">送达与撤回成功的家数</param>
+    /// <param name="undelivered">没送到或没撤回的家数</param>
+    /// <param name="failures">回平台记账失败的家数</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Tenant broadcast delivery handled {Delivered} tenants, {Undelivered} undelivered, {Failures} failed to record.")]
     private static partial void LogDelivered(ILogger logger, int delivered, int undelivered, int failures);
 
+    /// <summary>
+    /// 记下一家没送到或没撤回
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="notificationId">通知 ID</param>
+    /// <param name="tenantId">目标租户</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Broadcast {NotificationId} did not reach tenant '{TenantId}': {Code}.")]
     private static partial void LogTenantFailed(ILogger logger, Guid notificationId, string tenantId, string code);
 
+    /// <summary>
+    /// 记下一家的结果没写回平台
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="notificationId">通知 ID</param>
+    /// <param name="tenantId">目标租户</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "Recording the delivery of broadcast {NotificationId} to tenant '{TenantId}' failed: {Code}.")]
     private static partial void LogRecordFailed(ILogger logger, Guid notificationId, string tenantId, string code);
 

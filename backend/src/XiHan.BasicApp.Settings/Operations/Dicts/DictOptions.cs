@@ -34,6 +34,7 @@ public sealed class DictOptions(DictOptionSets sets) : IOperation<DictOptionsReq
         ArgumentNullException.ThrowIfNull(context);
         var code = request.Code.Trim();
         var owner = SettingsScope.OwnerOf(context);
+        // 先看本侧，没有这个编码再看平台的；平台主体只有平台这一侧
         var options = (SettingsScope.IsPlatform(owner) ? null : await sets.OfAsync(owner, code, context.CancellationToken).ConfigureAwait(false))
             ?? await sets.OfAsync(TenantIds.Platform, code, context.CancellationToken).ConfigureAwait(false);
         if (options is null)

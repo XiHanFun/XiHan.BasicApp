@@ -59,11 +59,13 @@ public sealed class GetAccessPolicy(AccessPolicyService service, AccessPolicyPro
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在当前一侧里找：别的侧的策略等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
         {
             return Error.NotFound(AccessErrors.PolicyNotFound, AccessMessages.PolicyNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 带上条件、此刻是否有效与求值时机
         return await projection.ToAsync(policy, context.CancellationToken).ConfigureAwait(false);
     }
 }
@@ -89,6 +91,7 @@ public sealed class CreateAccessPolicy(AccessPolicyService service, AccessPolicy
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 新建的一律启用、只记录不拦截，看过命中再改动作
         var created = await service.CreateAsync(RoleService.OwnerOf(context), request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var policy))
         {
@@ -122,11 +125,13 @@ public sealed class UpdateAccessPolicy(AccessPolicyService service, AccessPolicy
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先在当前一侧找到要改的策略，别的侧的等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
         {
             return Error.NotFound(AccessErrors.PolicyNotFound, AccessMessages.PolicyNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 带上这次请求试算：改完若会拒绝发起修改的人自己，就不让保存，免得把自己锁在外面
         var updated = await service.UpdateAsync(policy, request.ToDefinition(), AccessRequests.Current(context, security, clock.GetUtcNow()), context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -160,11 +165,13 @@ public sealed class SetAccessPolicyAction(AccessPolicyService service, AccessPol
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先在当前一侧找到要改动作的策略，别的侧的等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
         {
             return Error.NotFound(AccessErrors.PolicyNotFound, AccessMessages.PolicyNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 带上这次请求试算：改成拒绝后会拦下发起修改的人自己，就不让保存
         var updated = await service.SetActionAsync(policy, request.Action, request.RateLimit, AccessRequests.Current(context, security, clock.GetUtcNow()), context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -198,11 +205,13 @@ public sealed class SetAccessPolicyStatus(AccessPolicyService service, AccessPol
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先在当前一侧找到要启停的策略，别的侧的等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
         {
             return Error.NotFound(AccessErrors.PolicyNotFound, AccessMessages.PolicyNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 带上这次请求试算：启用一条会拦下自己的拒绝策略，不让保存
         var updated = await service.SetStatusAsync(policy, request.Status, AccessRequests.Current(context, security, clock.GetUtcNow()), context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -236,6 +245,7 @@ public sealed class DeleteAccessPolicies(AccessPolicyService service) : IOperati
         var owner = RoleService.OwnerOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐条删除：找不到的只记这一条失败，其余照常
         foreach (var id in request.Ids.Distinct())
         {
             if (!(await service.FindAsync(id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
@@ -244,6 +254,7 @@ public sealed class DeleteAccessPolicies(AccessPolicyService service) : IOperati
                 continue;
             }
 
+            // 连同条件一起删。写库失败不归到单条：整次调用失败，前面删掉的随事务回滚
             var removed = await service.DeleteAsync(policy, context.CancellationToken).ConfigureAwait(false);
             if (removed.IsFailure)
             {
@@ -301,6 +312,7 @@ public sealed class ListAccessPolicyTemplates(AccessPolicyService service) : IOp
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 求值时机要分哪一侧：租户策略一律在认证后，平台策略看条件引用了哪些属性
         var platform = string.Equals(RoleService.OwnerOf(context), TenantIds.Platform, StringComparison.Ordinal);
         var items = AccessPolicyTemplates.All.Select(t => new AccessPolicyTemplateResponse(
             t.Code,
@@ -309,6 +321,7 @@ public sealed class ListAccessPolicyTemplates(AccessPolicyService service) : IOp
             t.Action,
             t.Status,
             t.Priority,
+            // 编译不过的模板推不出时机，按认证后给
             service.Compile(t.Conditions).TryGetValue(out var compiled) ? AccessPolicyEvaluator.PhaseOf(compiled, platform) : ConditionHitPhase.AfterAuthentication,
             [.. t.Conditions.Select(AccessPolicyConditionResponse.From)])).ToList();
         return ValueTask.FromResult<Result<AccessPolicyTemplatesResponse>>(new AccessPolicyTemplatesResponse(items));

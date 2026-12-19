@@ -72,6 +72,10 @@ public sealed class DelegationService(
     /// <summary>
     /// 按 ID 取这一侧的委托
     /// </summary>
+    /// <param name="id">委托 ID</param>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>委托；不存在或属于别的侧为空</returns>
     public async Task<Maybe<SysPermissionDelegation>> FindAsync(Guid id, string owner, CancellationToken cancellationToken)
     {
         var found = await delegations.FindAsync(id, cancellationToken).ConfigureAwait(false);
@@ -81,15 +85,21 @@ public sealed class DelegationService(
     /// <summary>
     /// 新建一条委托
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="definition">委托的内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>新建的委托；有一项校验不过即失败</returns>
     public async Task<Result<SysPermissionDelegation>> CreateAsync(string owner, DelegationDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        // 委托的是一个权限码或一个角色，恰好给一样
         var permission = string.IsNullOrWhiteSpace(definition.Permission) ? null : definition.Permission.Trim();
         if ((permission is null) == (definition.RoleId is null))
         {
             return Error.Validation(AccessErrors.DelegationTargetInvalid, AccessMessages.DelegationTargetInvalid);
         }
 
+        // 到期时间要晚于现在；给了生效时间的，还要晚于生效时间
         var now = clock.GetUtcNow();
         if (definition.ExpiresAt <= now || (definition.EffectiveAt is { } from && from >= definition.ExpiresAt))
         {
@@ -101,12 +111,14 @@ public sealed class DelegationService(
             return Error.Validation(AccessErrors.DelegationSelf, AccessMessages.DelegationSelf);
         }
 
+        // 原因只作说明，超长就截断，不为它拒绝
         var reason = string.IsNullOrWhiteSpace(definition.Reason) ? null : definition.Reason.Trim();
         if (reason is { Length: > MaxReasonLength })
         {
             reason = reason[..MaxReasonLength];
         }
 
+        // 委托人与被委托人都要在这一侧
         if (!(await sideUsers.FindAsync(definition.DelegatorId, owner, cancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.NotFound(AccessErrors.MemberNotFound, AccessMessages.MemberNotFound, MessageArguments.Of(("id", definition.DelegatorId)));
@@ -122,6 +134,7 @@ public sealed class DelegationService(
         string target;
         if (permission is not null)
         {
+            // 委托权限码：目录里要有，且作用侧与这一侧相符
             var descriptor = catalog.Find(permission);
             if (descriptor is null)
             {
@@ -142,6 +155,7 @@ public sealed class DelegationService(
         }
         else
         {
+            // 委托角色：要在这一侧、启用着，内置角色不能委托
             if (!(await roles.FindAsync(definition.RoleId!.Value, owner, cancellationToken).ConfigureAwait(false)).TryGetValue(out var role))
             {
                 return Error.NotFound(AccessErrors.RoleNotFound, AccessMessages.RoleNotFound, MessageArguments.Of(("id", definition.RoleId.Value)));
@@ -154,6 +168,7 @@ public sealed class DelegationService(
 
             if (external)
             {
+                // 角色不能只委托一部分：它与上级授予的码有一个不对外开放，就整个拒绝
                 var granted = await evaluator.RoleGrantsAsync(owner, role.Id, cancellationToken).ConfigureAwait(false);
                 if (!granted.TryGetValue(out var codes))
                 {
@@ -170,6 +185,7 @@ public sealed class DelegationService(
             target = role.Name;
         }
 
+        // 委托人自己此刻要持有才给得出去；别人委托给他的不算，不能再转手
         var holds = await evaluator.HoldsAsync(owner, definition.DelegatorId, permission, definition.RoleId, cancellationToken).ConfigureAwait(false);
         if (!holds.TryGetValue(out var held))
         {
@@ -181,6 +197,7 @@ public sealed class DelegationService(
             return Error.Validation(AccessErrors.DelegatorNotHolding, AccessMessages.DelegatorNotHolding, MessageArguments.Of(("target", target)));
         }
 
+        // 同一委托人、被委托人与目标，没撤销也没到期的只能有一条
         var delegatorId = definition.DelegatorId;
         var delegateeId = definition.DelegateeId;
         var open = await delegations.ListAsync(
@@ -209,6 +226,7 @@ public sealed class DelegationService(
             return added.Error!;
         }
 
+        // 委托按被委托人缓存，失效他的缓存即立即生效
         await cache.InvalidateAsync(owner, delegateeId, cancellationToken).ConfigureAwait(false);
         return delegation;
     }
@@ -216,15 +234,21 @@ public sealed class DelegationService(
     /// <summary>
     /// 撤销一条未撤销、未到期的委托（保留记录）
     /// </summary>
+    /// <param name="delegation">要撤销的委托</param>
+    /// <param name="revokedBy">撤销人；认不出是哪个用户为空</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>已撤销、已到期或写入失败即失败</returns>
     public async Task<Result> RevokeAsync(SysPermissionDelegation delegation, Guid? revokedBy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(delegation);
         var now = clock.GetUtcNow();
+        // 已撤销或已到期的没有可撤的；还没到生效时间的可以撤
         if (delegation.StatusAt(now) is DelegationStatus.Revoked or DelegationStatus.Expired)
         {
             return Error.Conflict(AccessErrors.DelegationClosed, AccessMessages.DelegationClosed, MessageArguments.Of(("id", delegation.Id)));
         }
 
+        // 状态由撤销时间与有效期推出，只记撤销时间与撤销人，行留着备查
         delegation.RevokedAt = now;
         delegation.RevokedBy = revokedBy;
         var updated = await delegations.UpdateAsync(delegation, cancellationToken).ConfigureAwait(false);
@@ -240,6 +264,9 @@ public sealed class DelegationService(
     /// <summary>
     /// 删除一条委托记录（生效中的随之失效）
     /// </summary>
+    /// <param name="delegation">要删除的委托</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>写入失败即失败</returns>
     public async Task<Result> DeleteAsync(SysPermissionDelegation delegation, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(delegation);
@@ -256,10 +283,14 @@ public sealed class DelegationService(
     /// <summary>
     /// 删除角色时连同删掉委托这个角色的记录
     /// </summary>
+    /// <param name="role">要删除的角色</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一行删除失败就返回那个失败</returns>
     public async Task<Result> RemoveForRoleAsync(SysRole role, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(role);
         var roleId = role.Id;
+        // 已撤销、已到期的记录也一起删
         var rows = await delegations.ListAsync(EntityQuery.All<SysPermissionDelegation>().Where(new Specification<SysPermissionDelegation>(d => d.RoleId == roleId)), cancellationToken).ConfigureAwait(false);
         if (rows.Count == 0)
         {
@@ -274,6 +305,7 @@ public sealed class DelegationService(
             }
         }
 
+        // 受影响的是各条委托的被委托人，逐个失效他们的缓存
         foreach (var delegateeId in rows.Select(static d => d.DelegateeId).Distinct())
         {
             await cache.InvalidateAsync(role.OwnerTenantId, delegateeId, cancellationToken).ConfigureAwait(false);
@@ -288,6 +320,8 @@ public sealed class DelegationService(
     /// <remarks>
     /// 提示带个数，列出前 <see cref="MaxListedCodes"/> 个，余下的以省略号代替
     /// </remarks>
+    /// <param name="codes">不对外开放的权限码</param>
+    /// <returns>校验失败的错误</returns>
     private static Error NotExternal(List<string> codes)
     {
         var listed = string.Join(", ", codes.Take(MaxListedCodes)) + (codes.Count > MaxListedCodes ? ", …" : string.Empty);
@@ -297,9 +331,14 @@ public sealed class DelegationService(
     /// <summary>
     /// 委托涉及的用户与角色的显示名：用户为「显示名 (@登录名)」，角色为名称
     /// </summary>
+    /// <param name="rows">委托</param>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按 ID 索引的用户显示名与角色名；查不到的不在结果里</returns>
     public async Task<(IReadOnlyDictionary<Guid, string> Users, IReadOnlyDictionary<Guid, string> Roles)> NamesAsync(IReadOnlyList<SysPermissionDelegation> rows, string owner, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        // 先收齐去重的 ID，用户与角色各查一次，不逐行查库
         var userIds = rows.SelectMany(static d => new[] { d.DelegatorId, d.DelegateeId }).Distinct().ToList();
         var roleIds = rows.Where(static d => d.RoleId.HasValue).Select(static d => d.RoleId!.Value).Distinct().ToList();
         var userNames = userIds.Count == 0

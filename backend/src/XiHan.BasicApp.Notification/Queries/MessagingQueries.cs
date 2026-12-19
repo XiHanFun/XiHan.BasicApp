@@ -39,6 +39,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 本侧的与平台的一起列：租户覆盖了平台的模板时，同编码的两份都看得到
         var owner = SideRows.SideOf(context);
         var platform = TenantIds.Platform;
         var query = Owned<SysMessageTemplate>().Where(t => t.OwnerTenantId == owner || t.OwnerTenantId == platform);
@@ -47,6 +48,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
             query = query.Where(t => t.Code.Contains(keyword) || t.Name.Contains(keyword));
         }
 
+        // 两个 switch 登记认得的筛选与排序；字段、运算符不认识或值解析不出来都落到 null，由 PageAsync 报错
         return PageAsync(query, request, context, (q, f, v) => (f.Field, f.Operator) switch
         {
             ("channel", "eq" or "in") when Enums.Of<TemplateChannel>(v) is { } channels => q.Where(t => channels.Contains(t.Channel)),
@@ -74,6 +76,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只列本侧的：租户没有缺省配置时由平台代发，但平台那份配置不在租户的列表里
         var owner = SideRows.SideOf(context);
         var query = Owned<SysEmailConfig>().Where(c => c.OwnerTenantId == owner);
         if (Keyword(request) is { } keyword)
@@ -106,6 +109,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只列本侧的，平台代发用的那份同样不列给租户
         var owner = SideRows.SideOf(context);
         var query = Owned<SysSmsConfig>().Where(c => c.OwnerTenantId == owner);
         if (Keyword(request) is { } keyword)
@@ -139,6 +143,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只列本侧的：机器人不由平台代发，每一侧用自己的
         var owner = SideRows.SideOf(context);
         var query = Owned<SysBotConfig>().Where(c => c.OwnerTenantId == owner);
         if (Keyword(request) is { } keyword)
@@ -172,6 +177,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 机器人由平台托管、没有归属侧，不按侧过滤
         var query = Owned<SysTelegramBot>();
         if (Keyword(request) is { } keyword)
         {
@@ -205,6 +211,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只看本侧发出的，由平台代发的也记在发送这一侧
         var owner = SideRows.SideOf(context);
         var query = Owned<SysEmail>().Where(e => e.OwnerTenantId == owner);
         if (Keyword(request) is { } keyword)
@@ -241,6 +248,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只看本侧发出的，口径同邮件记录
         var owner = SideRows.SideOf(context);
         var query = Owned<SysSms>().Where(s => s.OwnerTenantId == owner);
         if (Keyword(request) is { } keyword)
@@ -264,8 +272,20 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
         }, static q => q.OrderBy(s => s.CreatedAt, OrderByType.Desc), SmsRecordResponse.From);
     }
 
+    /// <summary>
+    /// 取关键字
+    /// </summary>
+    /// <param name="request">分页请求</param>
+    /// <returns>去掉首尾空白的关键字，没填为空</returns>
     private static string? Keyword(PageRequest request) => string.IsNullOrWhiteSpace(request.Keyword) ? null : request.Keyword.Trim();
 
+    /// <summary>
+    /// 一张表里未删除的行
+    /// </summary>
+    /// <remarks>
+    /// 不按侧过滤，归属由调用方自己加条件
+    /// </remarks>
+    /// <returns>查询</returns>
     private ISugarQueryable<T> Owned<T>()
         where T : Contracts.Entities.AppAuditedEntity, new()
         => unitOfWork.ConnectionFor(typeof(T)).Queryable<T>().Where(Undeleted<T>());
@@ -283,6 +303,17 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
         return Expression.Lambda<Func<T, bool>>(Expression.Not(Expression.Property(row, nameof(Contracts.Entities.AppAuditedEntity.IsDeleted))), row);
     }
 
+    /// <summary>
+    /// 套上筛选与排序后取一页
+    /// </summary>
+    /// <param name="query">已按侧与关键字收窄的查询</param>
+    /// <param name="request">分页请求</param>
+    /// <param name="context">调用上下文</param>
+    /// <param name="filter">套一个筛选（查询、筛选、值）；返回空即不支持</param>
+    /// <param name="sort">套一个排序（查询、字段、方向）；返回空即不支持</param>
+    /// <param name="fallback">没指定排序时的缺省排序</param>
+    /// <param name="project">行转成响应</param>
+    /// <returns>一页结果；有不支持的筛选或排序即 <c>NOTIFICATION_VALIDATION_005</c></returns>
     private static async Task<Result<PageResult<TResponse>>> PageAsync<T, TResponse>(
         ISugarQueryable<T> query,
         PageRequest request,
@@ -292,6 +323,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
         Func<ISugarQueryable<T>, ISugarQueryable<T>> fallback,
         Func<T, TResponse> project)
     {
+        // 筛选逐个套上，有一个不支持就整次报错，不悄悄忽略
         foreach (var f in request.Filters)
         {
             var filtered = filter(query, f, f.Value ?? string.Empty);
@@ -303,6 +335,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
             query = filtered;
         }
 
+        // 没指定排序用缺省的；指定了就按给的先后逐个套上，同样不放过不支持的字段
         if (request.Sorts.Count == 0)
         {
             query = fallback(query);

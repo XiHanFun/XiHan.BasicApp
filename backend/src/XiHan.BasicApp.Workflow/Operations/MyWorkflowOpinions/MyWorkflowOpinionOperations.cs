@@ -30,6 +30,7 @@ public sealed class ListMyWorkflowOpinions(WorkflowOpinions opinions) : IOperati
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var caller = WorkflowCaller.Of(context);
+        // 不是本系统的用户没有常用意见，给空列表
         if (caller.UserId is not { } me)
         {
             return new MyWorkflowOpinionsResponse([]);
@@ -61,6 +62,7 @@ public sealed class CreateMyWorkflowOpinion(WorkflowOpinions opinions) : IOperat
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var caller = WorkflowCaller.Of(context);
+        // 常用意见要归在一个本系统的用户名下
         if (caller.UserId is not { } me)
         {
             return Error.Denied(WorkflowErrors.OpinionNoUser, WorkflowMessages.OpinionNoUser);
@@ -92,11 +94,13 @@ public sealed class UpdateMyWorkflowOpinion(WorkflowOpinions opinions) : IOperat
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var caller = WorkflowCaller.Of(context);
+        // 不是本系统的用户，名下没有意见可改
         if (caller.UserId is not { } me)
         {
             return Error.Denied(WorkflowErrors.OpinionNoUser, WorkflowMessages.OpinionNoUser);
         }
 
+        // 只在本人名下找，别人的当不存在
         var found = await opinions.FindOwnedAsync(caller.Side, me, request.Id, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var opinion))
         {
@@ -129,6 +133,7 @@ public sealed class DeleteMyWorkflowOpinions(WorkflowOpinions opinions) : IOpera
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var caller = WorkflowCaller.Of(context);
+        // 不是本系统的用户，名下没有意见可删
         if (caller.UserId is not { } me)
         {
             return Error.Denied(WorkflowErrors.OpinionNoUser, WorkflowMessages.OpinionNoUser);

@@ -51,6 +51,7 @@ public sealed class GetTenant(TenantService service, IRepository<SysUser, Guid> 
         var tenantId = tenant.TenantId;
         var count = await users.CountAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == tenantId)), context.CancellationToken).ConfigureAwait(false);
         string? adminUserName = null;
+        // 还没初始化管理员，或管理员账号已删除，登录名留空
         if (tenant.AdminUserId is { } adminId && (await users.FindAsync(adminId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var admin))
         {
             adminUserName = admin.UserName;
@@ -58,6 +59,7 @@ public sealed class GetTenant(TenantService service, IRepository<SysUser, Guid> 
 
         var quota = (await quotas.ViewsAsync([tenant], context.CancellationToken).ConfigureAwait(false))[0];
         var expiry = await ExpiryReminderOfAsync(tenant, context).ConfigureAwait(false);
+        // 提醒参数写错就整个失败，不装作没有提醒
         if (!expiry.TryGetValue(out var reminder))
         {
             return expiry.Error!;
@@ -69,9 +71,12 @@ public sealed class GetTenant(TenantService service, IRepository<SysUser, Guid> 
     /// <summary>
     /// 当前到期时间的到期提醒
     /// </summary>
+    /// <param name="tenant">租户</param>
+    /// <param name="context">调用上下文</param>
     /// <returns>没有到期时间为空；参数读不出即失败</returns>
     private async Task<Result<Maybe<TenantExpiryReminderResponse>>> ExpiryReminderOfAsync(SysTenant tenant, InvocationContext context)
     {
+        // 长期有效的租户不会有到期提醒
         if (tenant.ExpiresAt is not { } expiresAt)
         {
             return Maybe.None<TenantExpiryReminderResponse>();
@@ -87,11 +92,13 @@ public sealed class GetTenant(TenantService service, IRepository<SysUser, Guid> 
         var records = await reminders.ListAsync(
             EntityQuery.All<SysTenantExpiryReminder>().Where(new Specification<SysTenantExpiryReminder>(r => r.TenantId == tenantId)),
             context.CancellationToken).ConfigureAwait(false);
+        // 只取针对当前到期时间的记录：续期之后从头算，以前发过的不列
         var sent = records.Where(r => TenantExpiryReminderJob.SameInstant(r.ExpiresAt, expiresAt))
             .OrderBy(static r => r.CreatedAt)
             .Select(r => new TenantExpiryReminderItem(r.Days, r.CreatedAt, r.RecipientCount, r.PlatformRecipientCount, r.ErrorCode, StoredErrors.Text(context, r.ErrorMessageKey, r.ErrorArguments, r.ErrorMessage)))
             .ToList();
         var now = clock.GetUtcNow();
+        // 提醒关着、租户不是正常状态或已经到期，就没有下一个提醒点
         var next = settings.IsEnabled && tenant.Status == TenantStatus.Active && expiresAt > now
             ? settings.NextOf(expiresAt, [.. sent.Select(static s => s.Days)], now)
             : null;

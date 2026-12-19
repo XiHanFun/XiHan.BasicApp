@@ -63,12 +63,14 @@ public sealed class DisableTwoFactor(
 
         var (user, security) = found;
         var flag = TwoFactorSettings.FlagOf(request.Method);
+        // 本来就没开：原样返回，不要验证码
         if (!security.TwoFactorMethods.HasFlag(flag))
         {
             return ProfileResponse.From(user, security);
         }
 
         context.AddAuditLog(new LoginLogEntry(LoginEvent.TwoFactorDisable) { Detail = request.Method.ToString() });
+        // 这是最后一种方式：账号在当前一侧被要求开启双因素时不许关
         if ((security.TwoFactorMethods & ~flag) == TwoFactorMethods.None)
         {
             var side = context.GetSecurity().Tenant?.Id;
@@ -84,6 +86,7 @@ public sealed class DisableTwoFactor(
             }
         }
 
+        // 证明还拿着这种方式才让关：邮箱与短信核对发到本人的码，认证器核对当前的码、通过即清掉密钥
         if (TwoFactorSettings.ChannelOf(request.Method) is { } channel)
         {
             var confirmed = await TwoFactorSetup.ConfirmAsync(codes, user, channel, request.Code, context.CancellationToken).ConfigureAwait(false);
@@ -106,6 +109,7 @@ public sealed class DisableTwoFactor(
             security.TwoFactorLastStep = null;
         }
 
+        // 去掉这一种；一种都不剩即整体关闭，恢复码跟着作废
         security.TwoFactorMethods &= ~flag;
         security.TwoFactorEnabled = security.TwoFactorMethods != TwoFactorMethods.None;
         if (!security.TwoFactorEnabled)
@@ -113,6 +117,7 @@ public sealed class DisableTwoFactor(
             RecoveryCodes.Clear(security);
         }
 
+        // 换新安全戳：其余会话下线、可信设备作废，当前会话改记新戳照常可用
         security.SecurityStamp = UserAccountService.NewStamp();
         var updated = await securities.UpdateAsync(security, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)

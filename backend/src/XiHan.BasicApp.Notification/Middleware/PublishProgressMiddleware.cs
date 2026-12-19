@@ -27,6 +27,7 @@ public sealed class PublishProgressMiddleware : IPipelineMiddleware
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nextStep);
+        // 只管发布通知这一个操作，还要知道推给谁；其余调用直接放行
         if (!context.FindOperation().TryGetValue(out var operation)
             || !string.Equals(operation.Id, PublishNotification.Id, StringComparison.Ordinal)
             || NotificationService.CallerOf(context) is not { } publisher)
@@ -37,6 +38,7 @@ public sealed class PublishProgressMiddleware : IPipelineMiddleware
 
         var taskId = NotificationService.PublishTaskIdOf(context);
         var audience = RealtimeAudience.UsersIn(SideRows.SideOf(context), [publisher]);
+        // 事务开始之前先推一条「正在发布」
         await SendAsync(context, audience, TaskProgressPayload.Running(taskId, context.Localize(NotificationMessages.PublishProgressRunning))).ConfigureAwait(false);
         var finished = false;
         string? reason = null;
@@ -49,6 +51,7 @@ public sealed class PublishProgressMiddleware : IPipelineMiddleware
         }
         finally
         {
+            // 失败、提交不成或抛了异常都在这里收尾；成功那条由操作推，随提交发出
             if (!finished)
             {
                 await SendAsync(context, audience, TaskProgressPayload.Failed(taskId, context.Localize(NotificationMessages.PublishProgressFailed), reason)).ConfigureAwait(false);
@@ -56,6 +59,15 @@ public sealed class PublishProgressMiddleware : IPipelineMiddleware
         }
     }
 
+    /// <summary>
+    /// 立即推一条进度，不等事务
+    /// </summary>
+    /// <remarks>
+    /// 没装实时推送即什么也不发；不跟着请求取消，免得灵动岛停在「正在发布」
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="audience">受众</param>
+    /// <param name="payload">进度</param>
     private static async Task SendAsync(InvocationContext context, RealtimeAudience audience, TaskProgressPayload payload)
     {
         foreach (var push in context.Services.GetServices<IRealtimePush>())

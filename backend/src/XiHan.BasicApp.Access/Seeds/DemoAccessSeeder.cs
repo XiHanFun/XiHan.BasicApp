@@ -139,6 +139,7 @@ public sealed class DemoAccessSeeder(
         var now = clock.GetUtcNow();
         var found = (await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == tenant)), context.CancellationToken).ConfigureAwait(false))
             .ToDictionary(static u => u.UserName, static u => u.Id, StringComparer.Ordinal);
+        // 名册里担任这个角色、账号也已经建好的人，指派不限时
         IReadOnlyList<Assignment> HoldersOf(string role) => [.. DemoRoster.People.Where(p => p.Roles.Contains(role) && found.ContainsKey(p.UserName)).Select(p => new Assignment(found[p.UserName], null, null))];
 
         var departments = await DepartmentsAsync(["rd", "mkt"], context).ConfigureAwait(false);
@@ -155,6 +156,7 @@ public sealed class DemoAccessSeeder(
             auditors.Add(new Assignment(xuming, now.AddDays(-20), now.AddDays(-3)));
         }
 
+        // 主演示租户的七个角色：角色本身、要授的权限码、指派给谁、自定义数据范围的部门
         var plans = new List<(SysRole Role, IReadOnlyList<string> Permissions, IReadOnlyList<Assignment> Holders, IReadOnlyList<Guid> Custom)>
         {
             (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.EmployeeRole, Name = "普通员工", Description = "只看本人数据；可查看与发起流程、使用聊天、查看报表与文件。", DataScope = DataScope.SelfOnly, Order = 20 }, _employee, HoldersOf(DemoRoster.EmployeeRole), []),
@@ -166,15 +168,18 @@ public sealed class DemoAccessSeeder(
             (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.InternRole, Name = "实习生", Description = "实习期角色，已停用：指派还在，权限不生效。", DataScope = DataScope.SelfOnly, Order = 90, Status = RoleStatus.Disabled }, _intern, intern, []),
         };
 
+        // 平台一侧的两个角色，指派给平台演示人员
         string[] platformNames = [.. DemoRoster.PlatformStaff.Select(static p => p.UserName)];
         var platformUsers = (await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == TenantIds.Platform && platformNames.Contains(u.UserName))), context.CancellationToken).ConfigureAwait(false))
             .ToDictionary(static u => u.UserName, static u => u.Id, StringComparer.Ordinal);
+        // 给出的平台演示人员里账号已经建好的
         IReadOnlyList<Assignment> PlatformHolders(params string[] names) => [.. names.Where(platformUsers.ContainsKey).Select(n => new Assignment(platformUsers[n], null, null))];
         var operatorHolders = PlatformHolders("platform.ops", "platform.support", "platform.dev");
         var observerHolders = PlatformHolders("platform.audit");
         plans.Add((new SysRole { OwnerTenantId = TenantIds.Platform, Code = PlatformOperatorRoleCode, Name = "平台运维", Description = "租户开通与运维、作业与缓存、平台通知。", DataScope = DataScope.All, Order = 20 }, _platformOperator, operatorHolders, []));
         plans.Add((new SysRole { OwnerTenantId = TenantIds.Platform, Code = PlatformObserverRoleCode, Name = "平台审计", Description = "平台一侧的日志与租户只读。", DataScope = DataScope.All, Order = 30 }, _platformObserver, observerHolders, []));
 
+        // 逐个首写，这次新建出来的记进 created
         var created = new Dictionary<string, SysRole>(StringComparer.Ordinal);
         foreach (var (role, permissions, holders, customDepartments) in plans)
         {
@@ -203,11 +208,24 @@ public sealed class DemoAccessSeeder(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 首写一个演示角色，连同授权、数据范围与指派
+    /// </summary>
+    /// <remarks>
+    /// 这一侧已有同编码的角色（含已删除的）就整个跳过，运营改过或删掉的都不再碰
+    /// </remarks>
+    /// <param name="role">要建的角色，主键在这里生成</param>
+    /// <param name="permissions">要授予的权限码，没登记或这一侧用不了的跳过</param>
+    /// <param name="holders">指派给谁，可带生效与到期时间</param>
+    /// <param name="customDepartments">自定义数据范围的部门，不是自定义范围的角色给空列表</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>这次新建的角色；已有同编码的角色则无值；哪一步写入失败就返回那个失败</returns>
     private async Task<Result<Maybe<SysRole>>> EnsureRoleAsync(SysRole role, IReadOnlyList<string> permissions, IReadOnlyList<Assignment> holders, IReadOnlyList<Guid> customDepartments, InvocationContext context)
     {
         var owner = role.OwnerTenantId;
         var code = role.Code;
         var existing = EntityQuery.All<SysRole>().Where(new Specification<SysRole>(r => r.OwnerTenantId == owner && r.Code == code)) with { IncludeDeleted = true };
+        // 连已删除的一起数：删掉的演示角色不再长回来
         if (await roles.CountAsync(existing, context.CancellationToken).ConfigureAwait(false) > 0)
         {
             return Maybe.None<SysRole>();
@@ -220,6 +238,7 @@ public sealed class DemoAccessSeeder(
             return added.Error!;
         }
 
+        // 只授目录里已登记、这一侧可用的：可选模块关掉时，它的权限码不在目录里
         var platformSide = owner == TenantIds.Platform;
         var available = permissions.Where(c => catalog.Find(c) is { } descriptor && PermissionCatalog.AllowsSide(descriptor, platformSide)).Distinct(StringComparer.Ordinal).ToList();
         if (available.Count > 0)
@@ -233,6 +252,7 @@ public sealed class DemoAccessSeeder(
             }
         }
 
+        // 自定义数据范围：每个部门一行，含下级部门
         var rows = customDepartments.Select(department => new SysRoleDataScope { Id = ids.NewId(), OwnerTenantId = owner, RoleId = role.Id, DepartmentId = department, IncludeChildren = true }).ToList();
         foreach (var outcome in rows.Count == 0 ? [] : await scopes.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false))
         {
@@ -242,6 +262,7 @@ public sealed class DemoAccessSeeder(
             }
         }
 
+        // 最后指派，限时的带上生效与到期时间
         var assignments = holders.Select(h => new SysUserRole { Id = ids.NewId(), OwnerTenantId = owner, UserId = h.UserId, RoleId = role.Id, EffectiveAt = h.EffectiveAt, ExpiresAt = h.ExpiresAt }).ToList();
         foreach (var outcome in assignments.Count == 0 ? [] : await members.AddRangeAsync(assignments, context.CancellationToken).ConfigureAwait(false))
         {
@@ -254,6 +275,15 @@ public sealed class DemoAccessSeeder(
         return Maybe.Some(role);
     }
 
+    /// <summary>
+    /// 按编码取演示租户的部门主键
+    /// </summary>
+    /// <remarks>
+    /// 部门是租户库实体，没有租户上下文什么都查不到，所以经运行器以演示租户另开一次调用去读
+    /// </remarks>
+    /// <param name="codes">部门编码</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>找到的部门主键，没有的编码直接略过；那次调用失败（如租户不存在）就返回它的失败</returns>
     private async Task<Result<IReadOnlyList<Guid>>> DepartmentsAsync(IReadOnlyList<string> codes, InvocationContext context)
     {
         IReadOnlyList<Guid> found = [];
@@ -265,5 +295,11 @@ public sealed class DemoAccessSeeder(
         return ran.IsFailure ? ran.Error! : Result.Success(found);
     }
 
+    /// <summary>
+    /// 一条角色指派
+    /// </summary>
+    /// <param name="UserId">用户</param>
+    /// <param name="EffectiveAt">生效时间，为空即立即生效</param>
+    /// <param name="ExpiresAt">到期时间，为空即长期有效</param>
     private sealed record Assignment(Guid UserId, DateTimeOffset? EffectiveAt, DateTimeOffset? ExpiresAt);
 }

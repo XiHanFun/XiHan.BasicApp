@@ -39,8 +39,10 @@ public sealed class DepartmentSnapshots(ISharedCache cache, IRepository<SysDepar
     /// </summary>
     /// <param name="tenantId">当前租户</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>每个部门一项，带直接成员数</returns>
     public async Task<IReadOnlyList<DepartmentEntry>> OfAsync(string tenantId, CancellationToken cancellationToken)
     {
+        // 缓存里是整个租户的一份 JSON，没命中才读库
         var raw = await cache.GetOrCreateAsync(KeyOf(tenantId), LoadAsync, CacheEntryOptions.Expires(_timeToLive), cancellationToken).ConfigureAwait(false);
         return JsonSerializer.Deserialize(raw, OrganizationJsonContext.Default.ListDepartmentEntry) ?? [];
     }
@@ -51,14 +53,27 @@ public sealed class DepartmentSnapshots(ISharedCache cache, IRepository<SysDepar
     /// <remarks>
     /// 调用里推到工作单元结束之后再删除（<see cref="CacheInvalidation"/>），提交前的旧数据不会被回填进缓存
     /// </remarks>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="cancellationToken">取消令牌（只用于立即删除）</param>
     public async Task InvalidateAsync(string tenantId, CancellationToken cancellationToken)
         => await CacheInvalidation.RemoveAsync(cache, KeyOf(tenantId), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 一个租户的部门缓存键
+    /// </summary>
+    /// <param name="tenantId">租户 ID</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string tenantId) => new($"organization:departments:{tenantId}");
 
+    /// <summary>
+    /// 读库拼出要缓存的整份部门
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>全部部门与直接成员数的 JSON</returns>
     private async ValueTask<string> LoadAsync(CancellationToken cancellationToken)
     {
         var rows = await departments.ListAsync(EntityQuery.All<SysDepartment>().OrderBy(static d => d.Order).OrderBy(static d => d.Name), cancellationToken).ConfigureAwait(false);
+        // 归属行一次读全，在内存里按部门数人；没有成员的部门记 0
         var counts = (await memberships.ListAsync(EntityQuery.All<SysUserDepartment>(), cancellationToken).ConfigureAwait(false))
             .GroupBy(static m => m.DepartmentId)
             .ToDictionary(static g => g.Key, static g => (long)g.Count());

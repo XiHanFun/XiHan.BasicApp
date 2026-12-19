@@ -73,6 +73,14 @@ internal static class SiteEndpoints
         return endpoints;
     }
 
+    /// <summary>
+    /// 换掉本侧的 Logo 或浏览器图标
+    /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <param name="slot">换哪一张：<c>logo</c> 或 <c>favicon</c></param>
+    /// <param name="files">文件服务</param>
+    /// <param name="profiles">站点设置</param>
+    /// <returns>换好后的站点设置，位置不认识、图片不合要求或上传失败时是对应的错误</returns>
     private static async Task<IResult> UploadAsync(HttpContext http, string slot, FileService files, SiteProfiles profiles)
     {
         var context = ContextOf(http);
@@ -81,11 +89,13 @@ internal static class SiteEndpoints
             return Fail(context, Error.Validation(SettingsErrors.SiteAssetUnknown, SettingsMessages.SiteAssetUnknown, MessageArguments.Of(("field", slot), ("id", string.Empty))));
         }
 
+        // 图片很小，开始读请求体之前先把上限收紧
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
         {
             limit.MaxRequestBodySize = MaxAssetBytes + FormOverhead;
         }
 
+        // 不是表单、超过上限、没有文件、空文件与不认识的图片，都说成图片不合要求
         if (!http.Request.HasFormContentType)
         {
             return Fail(context, Invalid());
@@ -107,6 +117,7 @@ internal static class SiteEndpoints
             return Fail(context, Invalid());
         }
 
+        // 取本侧自己存着的设置（不叠平台的），只换其中一张图，别的项原样存回
         var owner = SettingsScope.OwnerOf(context);
         var current = await profiles.OwnAsync(owner, http.RequestAborted).ConfigureAwait(false);
         if (!current.TryGetValue(out var own))
@@ -117,6 +128,7 @@ internal static class SiteEndpoints
         var content = file.OpenReadStream();
         await using (content.ConfigureAwait(false))
         {
+            // 存成平台侧的公开文件并打上站点标签，读取端点只认带这个标签的
             var details = new FileDetails(FileAccessLevel.Public, IsTemporary: false, ExpiresAt: null, Tags: AssetTag, Remark: null);
             var uploaded = await files.UploadAsync(context, content, slot + extension, contentType: null, details, _rule, TenantIds.Platform).ConfigureAwait(false);
             if (!uploaded.TryGetValue(out var created))
@@ -129,6 +141,7 @@ internal static class SiteEndpoints
                 "logo" => own with { Logo = created.Id },
                 _ => own with { Favicon = created.Id },
             };
+            // 保存时顺带回收换下的旧图
             var saved = await profiles.SaveAsync(owner, next, http.RequestAborted).ConfigureAwait(false);
             if (!saved.TryGetValue(out var savedSettings))
             {
@@ -142,10 +155,18 @@ internal static class SiteEndpoints
         }
     }
 
+    /// <summary>
+    /// 匿名读一张站点图片
+    /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <param name="id">文件</param>
+    /// <param name="files">文件服务</param>
+    /// <returns>内容直接写进响应，不是站点图片的一律按不存在</returns>
     private static async Task<IResult> ContentAsync(HttpContext http, Guid id, FileService files)
     {
         var context = ContextOf(http);
         var found = await files.FindAsync(TenantIds.Platform, id, http.RequestAborted).ConfigureAwait(false);
+        // 匿名可读，所以只放行站点标签、公开级别且内容类型在清单里的，其余都说不存在
         if (!found.TryGetValue(out var file) || !string.Equals(file.Tags, AssetTag, StringComparison.Ordinal) || file.AccessLevel != FileAccessLevel.Public || !_contentTypes.Contains(file.ContentType, StringComparer.Ordinal))
         {
             return Fail(context, found.IsFailure ? found.Error! : Error.NotFound(FilesErrors.FileNotFound, FilesMessages.FileNotFound, MessageArguments.Of(("id", id))));
@@ -159,6 +180,7 @@ internal static class SiteEndpoints
 
         await using (blob.ConfigureAwait(false))
         {
+            // 换图会换文件 ID，同一地址的内容不会变，缓存一年；沙箱 CSP 与禁止猜类型防止被当成页面执行
             var response = http.Response;
             response.ContentType = file.ContentType;
             response.ContentLength = blob.Metadata.Length;
@@ -177,6 +199,8 @@ internal static class SiteEndpoints
     /// <remarks>
     /// 只认 PNG、JPEG、WebP 与 ICO（<see cref="FileSignatures"/>），不信扩展名与上传方给的内容类型
     /// </remarks>
+    /// <param name="file">上传的文件</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>认出的扩展名；都不是为 <see langword="null"/></returns>
     private static async Task<string?> SniffAsync(IFormFile file, CancellationToken cancellationToken)
     {
@@ -189,11 +213,18 @@ internal static class SiteEndpoints
         }
     }
 
+    /// <summary>
+    /// 图片不合要求的错误
+    /// </summary>
+    /// <returns>带大小上限的校验错误</returns>
     private static Error Invalid() => Error.Validation(SettingsErrors.SiteAssetInvalid, SettingsMessages.SiteAssetInvalid, MessageArguments.Of(("max", MaxAssetBytes / 1024 / 1024)));
 
     /// <summary>
     /// 失败：结果交给框架按 Problem Details 写出（响应还没开始写）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="error">失败原因</param>
+    /// <returns>空结果，响应由框架写出</returns>
     private static IResult Fail(InvocationContext context, Error error)
     {
         context.SetOutcome(error);
@@ -203,6 +234,8 @@ internal static class SiteEndpoints
     /// <summary>
     /// 端点的调用上下文（端点在框架管道里执行，一定有）
     /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <returns>调用上下文</returns>
     private static InvocationContext ContextOf(HttpContext http)
         => http.FindXiHanContext().TryGetValue(out var context) ? context : throw new InvalidOperationException("The site endpoints must run inside the XiHan pipeline.");
 }

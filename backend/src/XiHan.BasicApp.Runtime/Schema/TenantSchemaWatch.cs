@@ -86,6 +86,9 @@ public sealed partial class TenantSchemaWatch(TenantSchemas tenantSchemas, Schem
     /// <remarks>
     /// 出了意外记日志并返回 false，下一轮重新核对全部
     /// </remarks>
+    /// <param name="round">这一轮要做的核对</param>
+    /// <param name="stopping">停止信号</param>
+    /// <returns>核对的结论；出了意外为假</returns>
     private async Task<bool> RoundAsync(Func<Task<bool>> round, CancellationToken stopping)
     {
         try
@@ -94,11 +97,20 @@ public sealed partial class TenantSchemaWatch(TenantSchemas tenantSchemas, Schem
         }
         catch (Exception exception) when (!stopping.IsCancellationRequested && exception is not ObjectDisposedException)
         {
+            // 正在停止或容器已释放的不在这里接，抛给 RunAsync 结束轮询
             LogRoundFailed(logger, exception);
             return false;
         }
     }
 
+    /// <summary>
+    /// 复查不可用的库
+    /// </summary>
+    /// <remarks>
+    /// 别的节点或维护页重试成功之后，本节点据此放行
+    /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>恒为真：下一轮仍只复查不可用的</returns>
     private async Task<bool> RecheckFailuresAsync(CancellationToken cancellationToken)
     {
         foreach (var failure in health.Failures)
@@ -109,11 +121,18 @@ public sealed partial class TenantSchemaWatch(TenantSchemas tenantSchemas, Schem
         return true;
     }
 
+    /// <summary>
+    /// 把已就绪的独立库逐个核对一遍
+    /// </summary>
+    /// <param name="logUnreadable">读不到租户目录时是否记日志</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>核对过一遍为真；读不到租户目录为假，下一轮再来</returns>
     private async Task<bool> CheckAllAsync(bool logUnreadable, CancellationToken cancellationToken)
     {
         var ready = await tenantSchemas.ReadyTenantsAsync(cancellationToken).ConfigureAwait(false);
         if (!ready.TryGetValue(out var tenantIds))
         {
+            // 只有启动后的第一次记日志，之后每轮重试不再重复记
             if (logUnreadable)
             {
                 LogDirectoryUnreadable(logger, ready.Error!.Code, ready.Error.Message);
@@ -127,15 +146,22 @@ public sealed partial class TenantSchemaWatch(TenantSchemas tenantSchemas, Schem
             await CheckAsync(tenantId, cancellationToken).ConfigureAwait(false);
         }
 
+        // 第一遍核对完成，等着它的可以往下走
         _firstPass.TrySetResult();
         return true;
     }
 
+    /// <summary>
+    /// 核对一个独立库，更新它的可用状态
+    /// </summary>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task CheckAsync(string tenantId, CancellationToken cancellationToken)
     {
         var verdict = await tenantSchemas.CheckAsync(tenantId, cancellationToken).ConfigureAwait(false);
         if (verdict.TryGetValue(out var failure))
         {
+            // 从可用变为不可用时才记日志；原因每次都换成最新的
             if (!health.IsUnavailable(tenantId))
             {
                 LogUnavailable(logger, tenantId, failure.Code, failure.Message);
@@ -145,6 +171,7 @@ public sealed partial class TenantSchemaWatch(TenantSchemas tenantSchemas, Schem
             return;
         }
 
+        // 从不可用恢复：放行这个租户的调用
         if (health.IsUnavailable(tenantId))
         {
             health.Recover(tenantId);
@@ -152,15 +179,38 @@ public sealed partial class TenantSchemaWatch(TenantSchemas tenantSchemas, Schem
         }
     }
 
+    /// <summary>
+    /// 记一个租户独立库变为不可用
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="code">错误码</param>
+    /// <param name="message">不可用的原因</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Database of tenant '{TenantId}' is not at the current schema version ({Code}): {Message}; the tenant is unavailable until it is upgraded.")]
     private static partial void LogUnavailable(ILogger logger, string tenantId, string code, string message);
 
+    /// <summary>
+    /// 记一个租户独立库恢复可用
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="tenantId">租户 ID</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Database of tenant '{TenantId}' is at the current schema version again; the tenant is available.")]
     private static partial void LogRecovered(ILogger logger, string tenantId);
 
+    /// <summary>
+    /// 记读不到租户目录
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">错误码</param>
+    /// <param name="message">读不到的原因</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Tenant databases were not checked: the tenant directory could not be read ({Code}): {Message}; checking again every poll until it is read.")]
     private static partial void LogDirectoryUnreadable(ILogger logger, string code, string message);
 
+    /// <summary>
+    /// 记一轮核对出了意外
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Checking tenant databases failed; checking all of them again at the next poll.")]
     private static partial void LogRoundFailed(ILogger logger, Exception exception);
 }

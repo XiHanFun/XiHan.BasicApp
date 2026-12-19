@@ -40,6 +40,7 @@ public sealed class AttachmentFiles(FileService files, FileTypeRules types) : IA
             return reused.Error!;
         }
 
+        // 没命中不是失败：返回无值，前端改走普通上传
         return hit.TryGetValue(out var file) ? Maybe.Some(From(file)) : Maybe.None<AttachmentFile>();
     }
 
@@ -50,6 +51,7 @@ public sealed class AttachmentFiles(FileService files, FileTypeRules types) : IA
         ArgumentNullException.ThrowIfNull(fileIds);
         var side = SideRows.SideOf(context);
         var found = new Dictionary<Guid, AttachmentFile>();
+        // 查不到、已归档或已损坏的不放进结果
         foreach (var id in fileIds.Distinct())
         {
             if ((await files.FindAsync(side, id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var file) && file.Status == FileStatus.Normal)
@@ -65,6 +67,7 @@ public sealed class AttachmentFiles(FileService files, FileTypeRules types) : IA
     public async Task<Result<AttachmentLink>> SignAsync(InvocationContext context, Guid fileId, bool download)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 这里不查通用的文件权限：业务已按自己的范围核对过
         var found = await files.FindAsync(SideRows.SideOf(context), fileId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var file))
         {
@@ -94,5 +97,10 @@ public sealed class AttachmentFiles(FileService files, FileTypeRules types) : IA
         return owned.Count == 0 ? 0 : (await files.DeleteAsync(side, owned, cancellationToken).ConfigureAwait(false)).Succeeded.Count;
     }
 
+    /// <summary>
+    /// 文件记录换成交给业务的附件信息
+    /// </summary>
+    /// <param name="file">文件</param>
+    /// <returns>附件信息</returns>
     private static AttachmentFile From(SysFile file) => new(file.Id, file.OriginalName, file.ContentType, file.Size, file.Source, file.CreatedBy);
 }

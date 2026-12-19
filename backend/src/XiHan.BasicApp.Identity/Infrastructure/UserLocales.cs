@@ -44,6 +44,7 @@ public sealed class UserLocales(SqlSugarUnitOfWork unitOfWork) : IUserLocales
             .Select(static s => new { s.UserId, s.Value })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+        // 快照里没写界面语言的人不进结果，由调用方决定用什么语言
         foreach (var row in rows)
         {
             if (LocaleOf(row.Value) is { } locale)
@@ -55,6 +56,11 @@ public sealed class UserLocales(SqlSugarUnitOfWork unitOfWork) : IUserLocales
         return locales;
     }
 
+    /// <summary>
+    /// 从偏好快照里读界面语言
+    /// </summary>
+    /// <param name="snapshot">偏好快照的 JSON 文本</param>
+    /// <returns>区域；没有为 <see langword="null"/></returns>
     private static string? LocaleOf(string? snapshot)
     {
         if (string.IsNullOrWhiteSpace(snapshot))
@@ -74,6 +80,7 @@ public sealed class UserLocales(SqlSugarUnitOfWork unitOfWork) : IUserLocales
         }
         catch (JsonException)
         {
+            // 快照是前端写进来的，读不懂就当没存过，不因此报错
             return null;
         }
     }

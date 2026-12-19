@@ -79,6 +79,7 @@ public sealed class DemoCodeGenHistorySeeder(
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就什么也不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
@@ -88,6 +89,7 @@ public sealed class DemoCodeGenHistorySeeder(
         var now = clock.GetUtcNow();
         await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
         var client = unitOfWork.ConnectionFor(typeof(SysCodeGenTable));
+        // 挑出要补的表：没被删的演示表配置里，还一条生成历史都没有的
         string[] names = [.. DemoCodeGenSeeder.TableNames];
         var demoTables = (await client.Queryable<SysCodeGenTable>().Where(t => names.Contains(t.TableName) && !t.IsDeleted).ToListAsync(ct).ConfigureAwait(false))
             .GroupBy(static t => t.TableName, StringComparer.OrdinalIgnoreCase)
@@ -101,9 +103,11 @@ public sealed class DemoCodeGenHistorySeeder(
             return Result.Success();
         }
 
+        // 操作人按登录名对应到平台账号
         var people = (await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(static u => u.HomeTenantId == TenantIds.Platform)), ct).ConfigureAwait(false))
             .ToDictionary(static u => u.UserName, static u => u.Id.ToString(), StringComparer.Ordinal);
         var histories = new List<SysCodeGenHistory>();
+        // 按时间先后补历史；这张表已有历史或已被删就跳过它的全部记录
         foreach (var run in _runs)
         {
             if (!pending.TryGetValue(run.TableName, out var table))
@@ -130,11 +134,13 @@ public sealed class DemoCodeGenHistorySeeder(
                 OperatorName = run.Operator,
                 OperatorIp = run.Ip,
             };
+            // 成功的记下产物清单，并把表配置改成已生成；失败的只记原因，不动表配置
             if (run.Error is null)
             {
                 var files = FilesOf(table);
                 history.GenerationStatus = CodeGenGenerationStatus.Generated;
                 history.FileCount = files.Count;
+                // 没有真的渲染，大小按路径长度凑出来
                 history.TotalSize = files.Sum(static f => 900L + (f.Path.Length * 97 % 3000));
                 history.GeneratedFiles = JsonSerializer.Serialize(files.Select(static f => f.Path).ToList(), CodeGenerationJsonContext.Default.ListString);
                 history.UsedTemplates = JsonSerializer.Serialize(files.Select(static f => f.Template).Distinct(StringComparer.Ordinal).ToList(), CodeGenerationJsonContext.Default.ListString);
@@ -158,6 +164,7 @@ public sealed class DemoCodeGenHistorySeeder(
         }
 
         await unitOfWork.ConnectionFor(typeof(SysCodeGenHistory)).Insertable(histories).ExecuteCommandAsync(ct).ConfigureAwait(false);
+        // 有成功记录的表配置才回写，只写生成结果与最近生成时间两列
         var regenerated = pending.Values.Where(static t => t.GenerationStatus == CodeGenGenerationStatus.Generated).ToList();
         if (regenerated.Count > 0)
         {
@@ -167,7 +174,14 @@ public sealed class DemoCodeGenHistorySeeder(
         return Result.Success();
     }
 
-    // 按内建模板的分组、生成模式、范围与目标排出这张表会出的文件
+    /// <summary>
+    /// 排出这张表会生成的文件
+    /// </summary>
+    /// <remarks>
+    /// 按内建模板的分组、生成模式、范围与目标挑选，不真的渲染
+    /// </remarks>
+    /// <param name="table">表配置</param>
+    /// <returns>模板编码与产物在包里的路径</returns>
     private static List<(string Template, string Path)> FilesOf(SysCodeGenTable table)
     {
         var module = table.ModuleName ?? table.ClassName;
@@ -179,6 +193,7 @@ public sealed class DemoCodeGenHistorySeeder(
         foreach (var template in BuiltInTemplates.All)
         {
             var backend = template.Group is BuiltInTemplates.BackendCrud or BuiltInTemplates.BackendPackage;
+            // 都满足才出：在生成范围里、包级文件与实体只给新建包、生成模式对得上、启停与打印要勾了才有
             var wanted = (backend ? table.Scope != CodeGenScope.FrontendOnly : table.Scope != CodeGenScope.BackendOnly)
                 && (template.Group is not (BuiltInTemplates.BackendPackage or BuiltInTemplates.FrontendPackage) || newPackage)
                 && (template.TemplateType == CodeGenTemplateType.Universal || template.TemplateType == table.TemplateType)
@@ -190,6 +205,7 @@ public sealed class DemoCodeGenHistorySeeder(
                 continue;
             }
 
+            // 路径表达式里的变量换成这张表的名字
             var path = $"{template.FilePath}/{template.FileName}"
                 .Replace("{{ Namespace }}", ns, StringComparison.Ordinal)
                 .Replace("{{ ResourcePascal }}", CodeGenNaming.Pascalize(resource), StringComparison.Ordinal)
@@ -206,5 +222,13 @@ public sealed class DemoCodeGenHistorySeeder(
     /// <summary>
     /// 一次演示生成
     /// </summary>
+    /// <param name="TableName">表名</param>
+    /// <param name="DaysAgo">多少天之前</param>
+    /// <param name="Minutes">在那一刻之后再偏移多少分钟</param>
+    /// <param name="Delivery">交付方式</param>
+    /// <param name="Error">失败原因，为空即成功</param>
+    /// <param name="Operator">操作人的登录名</param>
+    /// <param name="Ip">来源地址</param>
+    /// <param name="DurationMs">耗时（毫秒）</param>
     private sealed record DemoRun(string TableName, int DaysAgo, int Minutes, CodeGenDeliveryType Delivery, string? Error, string Operator, string Ip, long DurationMs);
 }

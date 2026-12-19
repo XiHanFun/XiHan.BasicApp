@@ -16,10 +16,12 @@ public static partial class SeedStartup
     /// <summary>
     /// 按配置执行种子
     /// </summary>
+    /// <param name="app">已启动的应用</param>
     /// <returns>可以接着服务时为 <see langword="true"/></returns>
     public static async Task<bool> RunAsync(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        // 缺省不在启动时跑，由 seed 命令执行
         if (!app.Services.GetRequiredService<SeedOptions>().RunOnStartup)
         {
             return true;
@@ -37,9 +39,19 @@ public static partial class SeedStartup
         return true;
     }
 
+    /// <summary>
+    /// 记下种子执行失败、启动中断
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">错误码</param>
+    /// <param name="message">失败原因</param>
     [LoggerMessage(Level = LogLevel.Critical, Message = "Startup aborted: seeding failed ({Code}): {Message}")]
     private static partial void LogFailed(ILogger logger, string code, string message);
 
+    /// <summary>
+    /// 记下启动时的种子已跑完
+    /// </summary>
+    /// <param name="logger">日志</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Startup seeding completed.")]
     private static partial void LogCompleted(ILogger logger);
 }

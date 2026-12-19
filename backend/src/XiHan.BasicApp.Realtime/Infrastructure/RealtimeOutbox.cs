@@ -41,6 +41,7 @@ internal sealed partial class RealtimeOutbox(RealtimeHubCatalog hubs, Connection
     /// <inheritdoc />
     public async ValueTask SendNowAsync<T>(string hub, RealtimeAudience audience, string method, T payload, JsonTypeInfo<T> payloadInfo, CancellationToken cancellationToken)
     {
+        // 事务里不让立即发：事务回滚了，推送却已经送到
         if (services.GetService<IUnitOfWork>() is { HasTransaction: true })
         {
             throw new InvalidOperationException($"Realtime push '{method}' is sent immediately and cannot be used inside a transaction; use SendAsync so it follows the commit.");
@@ -63,6 +64,7 @@ internal sealed partial class RealtimeOutbox(RealtimeHubCatalog hubs, Connection
         }
 
         var targets = sessionIds.Distinct().ToArray();
+        // 断开同推送一样等提交之后才做：先断本实例上的，再管别的实例
         return EnqueueAsync(async () =>
         {
             await closer.CloseLocalAsync(targets).ConfigureAwait(false);
@@ -76,6 +78,7 @@ internal sealed partial class RealtimeOutbox(RealtimeHubCatalog hubs, Connection
                 }
             }
 
+            // 广播给各实例，由它们断开自己的连接
             var envelope = new MessageEnvelope
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -99,26 +102,39 @@ internal sealed partial class RealtimeOutbox(RealtimeHubCatalog hubs, Connection
     /// <summary>
     /// 结束当前层：成功即并入外层（没有外层就发出），失败即丢弃
     /// </summary>
+    /// <param name="succeeded">这次调用是否成功</param>
     public async Task EndAsync(bool succeeded)
     {
         var frame = _frames.Pop();
+        // 调用失败，这一层攒下的全部丢弃
         if (!succeeded || frame.Count == 0)
         {
             return;
         }
 
+        // 里层的调用成功不算数，并入外层，跟着最外层一起发或丢
         if (_frames.TryPeek(out var outer))
         {
             outer.AddRange(frame);
             return;
         }
 
+        // 最外层已经提交，按攒下的先后发出
         foreach (var send in frame)
         {
             await RunAsync(send, "deferred").ConfigureAwait(false);
         }
     }
 
+    /// <summary>
+    /// 备好一条推送，时机到了再发
+    /// </summary>
+    /// <param name="hub">Hub 路径</param>
+    /// <param name="audience">发给谁</param>
+    /// <param name="method">服务端推送的方法名</param>
+    /// <param name="payload">载荷</param>
+    /// <param name="payloadInfo">载荷的序列化信息</param>
+    /// <returns>真正去发的委托，没有接收方为空</returns>
     private Func<Task>? Prepare<T>(string hub, RealtimeAudience audience, string method, T payload, JsonTypeInfo<T> payloadInfo)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(hub);
@@ -138,6 +154,12 @@ internal sealed partial class RealtimeOutbox(RealtimeHubCatalog hubs, Connection
         return () => clients.SendAsync(method, element, CancellationToken.None);
     }
 
+    /// <summary>
+    /// 接收方对应的客户端代理
+    /// </summary>
+    /// <param name="clients">Hub 的客户端</param>
+    /// <param name="audience">发给谁</param>
+    /// <returns>按组发送的代理</returns>
     private static IClientProxy ClientsOf(IHubClients clients, RealtimeAudience audience) => audience.Kind switch
     {
         RealtimeAudienceKind.Sessions => clients.Groups(audience.Ids.Select(RealtimeGroups.Session).ToList()),
@@ -148,8 +170,14 @@ internal sealed partial class RealtimeOutbox(RealtimeHubCatalog hubs, Connection
         _ => throw new ArgumentOutOfRangeException(nameof(audience), audience.Kind, "Unknown realtime audience."),
     };
 
+    /// <summary>
+    /// 放进当前层，不在调用管道里就立即发出
+    /// </summary>
+    /// <param name="send">真正去发的委托</param>
+    /// <param name="what">发送失败时写进日志的名称</param>
     private async ValueTask EnqueueAsync(Func<Task> send, string what)
     {
+        // 在调用管道里：先攒着，调用成功提交后才发
         if (_frames.TryPeek(out var frame))
         {
             frame.Add(send);
@@ -159,6 +187,14 @@ internal sealed partial class RealtimeOutbox(RealtimeHubCatalog hubs, Connection
         await RunAsync(send, what).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 执行一次发送
+    /// </summary>
+    /// <remarks>
+    /// 失败只记日志，不向上抛
+    /// </remarks>
+    /// <param name="send">真正去发的委托</param>
+    /// <param name="what">发送失败时写进日志的名称</param>
     private async Task RunAsync(Func<Task> send, string what)
     {
         try
@@ -173,9 +209,20 @@ internal sealed partial class RealtimeOutbox(RealtimeHubCatalog hubs, Connection
         }
     }
 
+    /// <summary>
+    /// 记下一条推送没发出去
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="what">推送的方法名或用途</param>
+    /// <param name="exception">发送时的异常</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Realtime push '{What}' failed.")]
     private static partial void LogSendFailed(ILogger logger, string what, Exception exception);
 
+    /// <summary>
+    /// 记下断开连接的广播没发出去
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Broadcasting the realtime disconnect failed ({Code}); connections on other instances stay until their clients log out.")]
     private static partial void LogBroadcastFailed(ILogger logger, string code);
 }

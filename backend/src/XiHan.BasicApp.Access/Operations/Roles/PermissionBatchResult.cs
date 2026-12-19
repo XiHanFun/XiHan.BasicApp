@@ -24,6 +24,9 @@ public sealed record PermissionFailure(string Permission, string Code, string Me
     /// <summary>
     /// 由失败结果得出错误码与文案
     /// </summary>
+    /// <param name="permission">失败的权限码</param>
+    /// <param name="error">失败原因</param>
+    /// <returns>这个权限码的失败项</returns>
     public static PermissionFailure From(string permission, Error error)
     {
         ArgumentNullException.ThrowIfNull(error);

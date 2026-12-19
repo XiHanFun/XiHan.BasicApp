@@ -44,6 +44,10 @@ public sealed record EditionResponse(
     /// <summary>
     /// 由实体与计数投影
     /// </summary>
+    /// <param name="edition">套餐</param>
+    /// <param name="permissionCount">白名单里的权限数</param>
+    /// <param name="tenantCount">绑定它的租户数</param>
+    /// <returns>套餐的响应</returns>
     public static EditionResponse From(SysEdition edition, int permissionCount, int tenantCount)
     {
         ArgumentNullException.ThrowIfNull(edition);
@@ -70,6 +74,10 @@ public sealed record EditionDetailResponse(EditionResponse Edition, IReadOnlyLis
     /// <summary>
     /// 读白名单与绑定租户数，组装详情
     /// </summary>
+    /// <param name="service">套餐域服务</param>
+    /// <param name="edition">套餐</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>套餐详情</returns>
     public static async Task<EditionDetailResponse> LoadAsync(EditionService service, SysEdition edition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(service);

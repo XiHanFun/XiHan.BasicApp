@@ -53,6 +53,8 @@ public static class DatabaseProviders
     /// <remarks>
     /// <see langword="null"/> 或空取 PostgreSQL
     /// </remarks>
+    /// <param name="provider">绑定或租户记录里写的库类型名</param>
+    /// <returns>SqlSugar 的库类型</returns>
     /// <exception cref="FrameworkException">不认识的名字是装配错误</exception>
     public static DbType Parse(string? provider)
     {
@@ -61,6 +63,7 @@ public static class DatabaseProviders
             return DbType.PostgreSQL;
         }
 
+        // 认规范名与常见别名，不分大小写
         return provider.Trim().ToLowerInvariant() switch
         {
             PostgreSql or "postgres" or "pgsql" or "npgsql" => DbType.PostgreSQL,
@@ -78,6 +81,8 @@ public static class DatabaseProviders
     /// <remarks>
     /// 与 <see cref="Parse"/> 互逆，升级脚本的库类型目录用它
     /// </remarks>
+    /// <param name="dbType">库类型</param>
+    /// <returns>规范名</returns>
     /// <exception cref="ArgumentOutOfRangeException">不是这里支持的库类型</exception>
     public static string NameOf(DbType dbType) => dbType switch
     {

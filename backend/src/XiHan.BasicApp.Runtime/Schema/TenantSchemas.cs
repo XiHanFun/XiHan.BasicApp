@@ -70,6 +70,9 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
     /// <remarks>
     /// 幂等：库与表已有即不动，台账已有即保留。建库不能在事务里执行，框架的事务在第一次写入时才开，这里先于任何写入
     /// </remarks>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>应用当前的结构版本；租户没有独立库、脚本目录读不了或建库建表出错即失败</returns>
     public async Task<Result<string>> InitializeAsync(string tenantId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
@@ -80,6 +83,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
             return bound.Error!;
         }
 
+        // 脚本目录先读好：台账要登记的版本从它来，读不了就不去建库
         var discovered = SchemaScripts.Discover(options.Directory, DatabaseProviders.NameOf(shard.CurrentConnectionConfig.DbType));
         if (!discovered.TryGetValue(out var versions))
         {
@@ -100,9 +104,11 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
                 return snapshot.Error!;
             }
 
+            // 只建落租户库的实体，外加台账与升级记录两张表
             var types = entities.TenantScoped.Append(typeof(SysVersion)).Append(typeof(SysMigrationHistory)).ToArray();
             SchemaMigration.Sync(shard, types);
             var current = SchemaScripts.NameOf(SchemaScripts.Current(versions));
+            // 按实体建出来就是最新结构，台账直接记当前版本；已有台账的不动，版本由升级去推进
             if (!await shard.Queryable<SysVersion>().AnyAsync(v => v.Id == SysVersion.RowId, cancellationToken).ConfigureAwait(false))
             {
                 await shard.Insertable(new SysVersion { Id = SysVersion.RowId, AppVersion = AppInfo.Version, DbVersion = current, UpgradedAt = clock.GetUtcNow(), ConcurrencyStamp = Guid.NewGuid().ToString("N") })
@@ -130,6 +136,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
     /// <param name="run">这一次升级</param>
     /// <param name="wait">别的节点正在升级这个库时最多等多久</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>这次升级执行了哪些步骤；抢不到锁、库比应用新或某一步出错即失败</returns>
     public async Task<Result<SchemaUpgradeReport>> UpgradeAsync(string tenantId, SchemaRun run, TimeSpan wait, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -141,6 +148,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
             return bound.Error!;
         }
 
+        // 独立库的类型可以和平台库不同，脚本按这个库自己的类型取
         var discovered = SchemaScripts.Discover(options.Directory, DatabaseProviders.NameOf(shard.CurrentConnectionConfig.DbType));
         if (!discovered.TryGetValue(out var versions))
         {
@@ -155,12 +163,14 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
                 return snapshot.Error!;
             }
 
+            // 没有版本台账说明还没初始化过，升级不代做建库
             var row = await shard.Queryable<SysVersion>().FirstAsync(v => v.Id == SysVersion.RowId, cancellationToken).ConfigureAwait(false);
             if (row?.DbVersion is null)
             {
                 return Error.Literal(RuntimeErrors.TenantDatabaseFailed, $"The database of tenant '{tenantId}' has no schema version; initialize it first.");
             }
 
+            // 先锁住这个库自己的台账行，别的节点正在升就等它；等不到即失败，消息里补上是哪个租户
             var locked = await SchemaLock.AcquireAsync(shard, run.Node, options.LockExpiry, wait, clock, logger, cancellationToken).ConfigureAwait(false);
             if (locked.IsFailure)
             {
@@ -169,6 +179,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
 
             try
             {
+                // 先跑比台账新的脚本，再按实体补缺的表与列，每一步都记进这个库的升级记录
                 var types = entities.TenantScoped.Append(typeof(SysVersion)).Append(typeof(SysMigrationHistory)).ToArray();
                 var upgraded = await SchemaMigration.ApplyAsync(shard, () => SchemaMigration.Sync(shard, types), versions, tenant: true, run, clock, logger, cancellationToken).ConfigureAwait(false);
                 return upgraded.IsFailure
@@ -177,6 +188,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
             }
             finally
             {
+                // 成败都放锁，也不跟着调用取消，否则别的节点要等到锁过期
                 await SchemaLock.ReleaseAsync(shard, run.Node, CancellationToken.None).ConfigureAwait(false);
             }
         }
@@ -204,6 +216,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
     /// </summary>
     /// <param name="tenantId">租户 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>要执行的脚本与要补的表、列、索引；连不上或读失败即 <see cref="RuntimeErrors.TenantDatabaseFailed"/></returns>
     public async Task<Result<SchemaPlan>> PlanAsync(string tenantId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
@@ -214,6 +227,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
             return bound.Error!;
         }
 
+        // 脚本按这个库自己的类型取
         var discovered = SchemaScripts.Discover(options.Directory, DatabaseProviders.NameOf(shard.CurrentConnectionConfig.DbType));
         if (!discovered.TryGetValue(out var versions))
         {
@@ -222,11 +236,13 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
 
         try
         {
+            // 落租户库的实体都在这一个分片上，归成一组去比对
             var types = entities.TenantScoped.Append(typeof(SysVersion)).Append(typeof(SysMigrationHistory));
             return SchemaPlanning.Plan(tenantId, shard, types.GroupBy(_ => shard), versions, tenant: true);
         }
         catch (Exception exception) when (exception is DbException or SqlSugarException || exception.GetType() == typeof(Exception))
         {
+            // SqlSugar 会把失败包成裸的 Exception 抛出，一并算作读库失败
             return Error.Literal(RuntimeErrors.TenantDatabaseFailed, $"Reading the database schema of tenant '{tenantId}' failed: {exception.Message}");
         }
     }
@@ -243,6 +259,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
     public async Task<Maybe<SchemaUpgradeFailure>> CheckAsync(string tenantId, CancellationToken cancellationToken)
     {
         var checkedAt = clock.GetUtcNow();
+        // 依次核对，哪条不符就给出哪条原因：脚本目录读不了、没有台账、上次升级失败、版本对不上
         var read = await ReadAsync(tenantId, async (shard, ct) =>
         {
             var discovered = SchemaScripts.Discover(options.Directory, DatabaseProviders.NameOf(shard.CurrentConnectionConfig.DbType));
@@ -258,6 +275,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
                 return Maybe.Some(new SchemaUpgradeFailure(tenantId, RuntimeErrors.TenantDatabaseFailed, $"The database of tenant '{tenantId}' has no schema version ledger.", checkedAt));
             }
 
+            // 升级成功会清空 LastError，还留着就是上次没升成
             if (row.LastError is { } error)
             {
                 return Maybe.Some(new SchemaUpgradeFailure(tenantId, RuntimeErrors.SchemaUpgradeFailed, error, row.LastFailedAt ?? checkedAt));
@@ -267,6 +285,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
                 ? Maybe.None<SchemaUpgradeFailure>()
                 : Maybe.Some(new SchemaUpgradeFailure(tenantId, RuntimeErrors.SchemaUpgradeFailed, $"The database of tenant '{tenantId}' is at schema {row.DbVersion ?? "(none)"}; the application needs {target}.", checkedAt));
         }, cancellationToken).ConfigureAwait(false);
+        // 连不上或读失败同样算不可用，原因就是读取的错误
         return read.TryGetValue(out var verdict) ? verdict : Maybe.Some(new SchemaUpgradeFailure(tenantId, read.Error!.Code, read.Error.Message, checkedAt));
     }
 
@@ -279,10 +298,12 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
     /// <param name="tenantId">租户 ID</param>
     /// <param name="read">在分片连接上读</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>读到的结果</returns>
     public async Task<Result<T>> ReadAsync<T>(string tenantId, Func<ISqlSugarClient, CancellationToken, Task<T>> read, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         ArgumentNullException.ThrowIfNull(read);
+        // 另开作用域：分片要在作用域第一次取客户端之前绑好，不能借用调用方的
         await using var scope = scopes.CreateAsyncScope();
         var bound = await BindAsync(scope.ServiceProvider, tenantId, cancellationToken).ConfigureAwait(false);
         if (!bound.TryGetValue(out var shard))
@@ -296,6 +317,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
         }
         catch (Exception exception) when (exception is DbException or SqlSugarException)
         {
+            // 只把数据库的异常换成失败返回，别的异常照常抛出
             return Error.Literal(RuntimeErrors.TenantDatabaseFailed, $"Reading the database of tenant '{tenantId}' failed: {exception.Message}");
         }
     }
@@ -311,6 +333,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
     public async Task<Result<IReadOnlyList<string>>> ReadyTenantsAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
+        // 没有登记租户目录，也就没有租户独立库
         if (scope.ServiceProvider.GetService<ITenantStore>() is not { } store)
         {
             return Array.Empty<string>();
@@ -322,6 +345,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
             return listed.Error!;
         }
 
+        // 配了连接还没初始化的不算：那样的库可能还不存在
         return tenants.Where(IsReady).Select(static t => t.Id).ToList();
     }
 
@@ -346,6 +370,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
 
         try
         {
+            // 没有台账行不是失败，给无值；连不上或读失败才是失败
             var row = await shard.Queryable<SysVersion>().FirstAsync(v => v.Id == SysVersion.RowId, cancellationToken).ConfigureAwait(false);
             return row is null ? Maybe.None<SysVersion>() : Maybe.Some(row);
         }
@@ -361,19 +386,32 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
     /// <remarks>
     /// 绑定要在作用域第一次取持久化客户端之前；租户目录里没有连接串（共库或未知租户）即 <see cref="RuntimeErrors.TenantShardMissing"/>
     /// </remarks>
+    /// <param name="services">自建作用域的服务</param>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>分片连接；租户没有独立库或绑定出错即失败</returns>
     private static async Task<Result<ISqlSugarClient>> BindAsync(IServiceProvider services, string tenantId, CancellationToken cancellationToken)
     {
+        // 先绑分片再取客户端，取出来的客户端才带着这个租户的分片连接
         var bound = await services.GetRequiredService<TenantShardScope>().BindTenantAsync(tenantId, cancellationToken).ConfigureAwait(false);
         if (!bound.TryGetValue(out var shard))
         {
             return bound.Error!;
         }
 
+        // 共库或未知的租户绑不到分片，按没有独立库报错，不落到平台库上
         return shard.HasValue && services.GetRequiredService<ISqlSugarClient>() is SqlSugarClient client && client.IsAnyConnection(SqlSugarConnections.Shard)
             ? client.GetConnection(SqlSugarConnections.Shard)
             : Error.Literal(RuntimeErrors.TenantShardMissing, $"Tenant '{tenantId}' has no database of its own.");
     }
 
+    /// <summary>
+    /// 记下租户独立库已初始化
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="version">应用当前的结构版本</param>
+    /// <param name="count">建出或核对过的表数</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Database of tenant '{TenantId}' initialized at schema {Version} ({Count} tables).")]
     private static partial void LogInitialized(ILogger logger, string tenantId, string version, int count);
 }

@@ -73,6 +73,7 @@ public sealed record SiteSettings(
     /// <summary>
     /// 取值是否可用：长度不超限，链接是 http(s) 的绝对地址
     /// </summary>
+    /// <returns>全部字段都可用为真</returns>
     public bool IsWithinRange()
         => Fits(Name, TextMaxLength) && Fits(Subtitle, TextMaxLength) && Fits(Description, LongTextMaxLength)
             && Fits(CopyrightOwner, TextMaxLength) && Fits(CopyrightSince, TextMaxLength) && Fits(Icp, TextMaxLength)
@@ -82,6 +83,7 @@ public sealed record SiteSettings(
     /// 叠在 <paramref name="baseline"/> 上：本份有值的字段覆盖，没值的沿用
     /// </summary>
     /// <param name="baseline">底下的一层（平台的）</param>
+    /// <returns>叠好的设置</returns>
     public SiteSettings Over(SiteSettings baseline)
     {
         ArgumentNullException.ThrowIfNull(baseline);
@@ -101,6 +103,7 @@ public sealed record SiteSettings(
     /// <summary>
     /// 去掉首尾空白，空串当作没写
     /// </summary>
+    /// <returns>整理过的设置</returns>
     public SiteSettings Trimmed() => this with
     {
         Name = Clean(Name),
@@ -116,6 +119,7 @@ public sealed record SiteSettings(
     /// <summary>
     /// 用到的图片文件
     /// </summary>
+    /// <returns>设了的图片文件 ID</returns>
     public IEnumerable<Guid> Assets()
     {
         foreach (var id in new[] { Logo, Favicon })
@@ -130,11 +134,13 @@ public sealed record SiteSettings(
     /// <summary>
     /// 解析参数值
     /// </summary>
+    /// <param name="json">参数值</param>
     /// <returns>不是 JSON 对象、字段类型不对或取值越界为 <see langword="null"/></returns>
     public static SiteSettings? Parse(string json)
     {
         try
         {
+            // 去空白之后再核对取值，与保存时同一套规矩；不可用的给空，由调用方报错
             return JsonSerializer.Deserialize(json, SettingsJsonContext.Default.SiteSettings) is { } parsed && parsed.Trimmed() is var trimmed && trimmed.IsWithinRange() ? trimmed : null;
         }
         catch (JsonException)
@@ -146,9 +152,11 @@ public sealed record SiteSettings(
     /// <summary>
     /// 写成参数值（没写的字段不出现）
     /// </summary>
+    /// <returns>JSON 对象文本</returns>
     public string ToJson()
     {
         var node = JsonSerializer.SerializeToNode(this, SettingsJsonContext.Default.SiteSettings)!.AsObject();
+        // 没写的字段整个去掉：存下的就是改过的那几项，租户没写的沿用平台的
         foreach (var name in node.Where(static p => p.Value is null).Select(static p => p.Key).ToList())
         {
             node.Remove(name);
@@ -157,10 +165,26 @@ public sealed record SiteSettings(
         return node.ToJsonString();
     }
 
+    /// <summary>
+    /// 去首尾空白，空的当作没写
+    /// </summary>
+    /// <param name="text">字段原文</param>
+    /// <returns>整理后的文字；只有空白为 <c>null</c></returns>
     private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
+    /// <summary>
+    /// 没写或长度不超上限
+    /// </summary>
+    /// <param name="text">字段文字</param>
+    /// <param name="max">长度上限</param>
+    /// <returns>可用为真</returns>
     private static bool Fits(string? text, int max) => text is null || text.Length <= max;
 
+    /// <summary>
+    /// 没写或是 http(s) 的绝对地址
+    /// </summary>
+    /// <param name="text">链接文字</param>
+    /// <returns>可用为真</returns>
     private static bool IsLink(string? text)
         => text is null || (text.Length <= LongTextMaxLength && Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https");
 }

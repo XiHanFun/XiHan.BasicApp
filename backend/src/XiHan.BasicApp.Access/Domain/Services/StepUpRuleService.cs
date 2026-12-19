@@ -57,6 +57,9 @@ public sealed class StepUpRuleService(IRepository<SysStepUpRule, Guid> rules, Op
     /// <remarks>
     /// 键为操作 ID（<c>-</c> 换成 <c>_</c>）加 <c>.title</c>，按调用方的区域取，回退链用尽仍没有即为空
     /// </remarks>
+    /// <param name="operationId">操作 ID</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>标题；没有对应的文案为空</returns>
     public static string? TitleOf(string operationId, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -68,6 +71,7 @@ public sealed class StepUpRuleService(IRepository<SysStepUpRule, Guid> rules, Op
     /// <summary>
     /// 操作在代码里声明的有效期（秒）
     /// </summary>
+    /// <param name="operationId">操作 ID</param>
     /// <returns>操作不在登记表里或没有声明为 <see langword="null"/></returns>
     public int? DeclaredOf(string operationId)
         => operations.Find(operationId).TryGetValue(out var operation) ? operation.Contract.StepUpMaxAge : null;
@@ -75,18 +79,25 @@ public sealed class StepUpRuleService(IRepository<SysStepUpRule, Guid> rules, Op
     /// <summary>
     /// 能配置二次验证的操作（按 ID 排序）
     /// </summary>
+    /// <returns>操作契约</returns>
     public IReadOnlyList<OperationContract> EligibleOperations()
         => operations.All().Select(static d => d.Contract).Where(IsEligible).ToList();
 
     /// <summary>
     /// 按 ID 取规则
     /// </summary>
+    /// <param name="id">规则 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>规则；不存在为空</returns>
     public async Task<Maybe<SysStepUpRule>> FindAsync(Guid id, CancellationToken cancellationToken)
         => await rules.FindAsync(id, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 新建一条规则
     /// </summary>
+    /// <param name="definition">规则内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>新建的规则；校验不过或写入失败即失败</returns>
     public async Task<Result<SysStepUpRule>> CreateAsync(StepUpRuleDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -103,6 +114,7 @@ public sealed class StepUpRuleService(IRepository<SysStepUpRule, Guid> rules, Op
             return added.Error!;
         }
 
+        // 失效规则缓存，新规则立即起作用
         await cache.InvalidateAsync(cancellationToken).ConfigureAwait(false);
         return rule;
     }
@@ -110,9 +122,15 @@ public sealed class StepUpRuleService(IRepository<SysStepUpRule, Guid> rules, Op
     /// <summary>
     /// 修改一条规则的有效期与备注（操作不能换，要换就删掉重建）
     /// </summary>
+    /// <param name="rule">要修改的规则，校验通过后新内容写到它上面</param>
+    /// <param name="maxAge">有效期（秒）</param>
+    /// <param name="remark">备注</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>修改后的规则；校验不过或写入失败即失败</returns>
     public async Task<Result<SysStepUpRule>> UpdateAsync(SysStepUpRule rule, int maxAge, string? remark, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rule);
+        // 操作没换也整套重新核对：操作可能已经不在登记表里，代码声明的有效期也可能变了
         var checkedDefinition = await CheckAsync(new StepUpRuleDefinition(rule.OperationId, maxAge, remark), rule.Id, cancellationToken).ConfigureAwait(false);
         if (checkedDefinition.IsFailure)
         {
@@ -134,6 +152,9 @@ public sealed class StepUpRuleService(IRepository<SysStepUpRule, Guid> rules, Op
     /// <summary>
     /// 删除一条规则
     /// </summary>
+    /// <param name="rule">要删除的规则</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>写入失败即失败</returns>
     public async Task<Result> DeleteAsync(SysStepUpRule rule, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -147,9 +168,17 @@ public sealed class StepUpRuleService(IRepository<SysStepUpRule, Guid> rules, Op
         return Result.Success();
     }
 
+    /// <summary>
+    /// 核对规则能不能成立
+    /// </summary>
+    /// <param name="definition">规则内容</param>
+    /// <param name="self">查重时略过的规则（修改时是它自己）；新建为空</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>有一项不过即失败</returns>
     private async Task<Result> CheckAsync(StepUpRuleDefinition definition, Guid? self, CancellationToken cancellationToken)
     {
         var operationId = definition.OperationId;
+        // 操作要在登记表里，且要求登录、不是会话自身流程的
         if (!operations.Find(operationId).TryGetValue(out var operation))
         {
             return Error.Validation(AccessErrors.StepUpOperationUnknown, AccessMessages.StepUpOperationUnknown, MessageArguments.Of(("operationId", operationId)));
@@ -160,11 +189,13 @@ public sealed class StepUpRuleService(IRepository<SysStepUpRule, Guid> rules, Op
             return Error.Validation(AccessErrors.StepUpOperationIneligible, AccessMessages.StepUpOperationIneligible, MessageArguments.Of(("operationId", operationId)));
         }
 
+        // 代码里声明了有效期的，规则只能更短：只许加严，不许放宽
         if (operation.Contract.StepUpMaxAge is { } declared && definition.MaxAge >= declared)
         {
             return Error.Validation(AccessErrors.StepUpRuleNotStricter, AccessMessages.StepUpRuleNotStricter, MessageArguments.Of(("operationId", operationId), ("declared", declared)));
         }
 
+        // 同一个操作只能有一条规则
         var taken = await rules.ListAsync(EntityQuery.All<SysStepUpRule>().Where(new Specification<SysStepUpRule>(r => r.OperationId == operationId)).Page(0, 2), cancellationToken).ConfigureAwait(false);
         return taken.Any(r => r.Id != self)
             ? Error.Conflict(AccessErrors.StepUpRuleTaken, AccessMessages.StepUpRuleTaken, MessageArguments.Of(("operationId", operationId)))

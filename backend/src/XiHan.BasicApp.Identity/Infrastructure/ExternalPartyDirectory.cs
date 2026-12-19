@@ -25,6 +25,9 @@ public sealed class ExternalPartyDirectory(IServiceScopeFactory scopes) : IExter
     /// <summary>
     /// 在给定的作用域里读一个外部主体
     /// </summary>
+    /// <param name="services">给定作用域的服务</param>
+    /// <param name="partyId">主体主键</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>不存在为 <see langword="null"/></returns>
     public static async Task<ExternalPartyInfo?> ReadAsync(IServiceProvider services, Guid partyId, CancellationToken cancellationToken)
     {
@@ -34,6 +37,7 @@ public sealed class ExternalPartyDirectory(IServiceScopeFactory scopes) : IExter
             return null;
         }
 
+        // 没指定主账号算正常；指定了就要还在用、也还属于这个主体，否则算主账号停用
         var masterActive = true;
         if (party.MasterUserId is { } masterId)
         {

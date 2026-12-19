@@ -30,6 +30,7 @@ public sealed class StartChatCall(ChatCallService calls) : IOperation<StartChatC
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 通话的操作多是这个写法：先认出调用方与所在的一侧，认不出即失败，规则都在 ChatCallService 里
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await calls.StartAsync(context, me, request).ConfigureAwait(false) : caller.Error!;
     }
@@ -204,6 +205,7 @@ public sealed class GetChatCallSettings(ChatCallService calls) : IOperation<Chat
     public async ValueTask<Result<ChatCallSettingsResponse>> HandleAsync(ChatCallEmptyRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 设置只随租户、不随人，不用先认出调用方
         return await calls.SettingsAsync(context).ConfigureAwait(false);
     }
 }

@@ -38,6 +38,17 @@ public sealed class UserAccountService
     /// <summary>
     /// 构造服务
     /// </summary>
+    /// <param name="users">用户仓储</param>
+    /// <param name="securities">账号安全仓储</param>
+    /// <param name="sessions">会话仓储</param>
+    /// <param name="histories">密码历史仓储</param>
+    /// <param name="ids">标识生成器</param>
+    /// <param name="options">身份配置</param>
+    /// <param name="gate">会话门禁</param>
+    /// <param name="clock">时间源</param>
+    /// <param name="roleResolvers">用户角色的来源（Access 实现，没装即没有角色）</param>
+    /// <param name="pushes">实时推送（Realtime 实现，没装即不推送）</param>
+    /// <param name="unitOfWork">工作单元</param>
     public UserAccountService(
         IRepository<SysUser, Guid> users,
         IRepository<SysUserSecurity, Guid> securities,
@@ -69,6 +80,10 @@ public sealed class UserAccountService
     /// <summary>
     /// 按注册地租户与登录名找用户（不含已删除）
     /// </summary>
+    /// <param name="homeTenantId">注册地租户</param>
+    /// <param name="userName">登录名</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>找到的用户；没有为无值</returns>
     public async Task<Maybe<SysUser>> FindByNameAsync(string homeTenantId, string userName, CancellationToken cancellationToken)
     {
         var rows = await _users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == homeTenantId && u.UserName == userName)).Page(0, 1), cancellationToken).ConfigureAwait(false);
@@ -78,6 +93,10 @@ public sealed class UserAccountService
     /// <summary>
     /// 一批登录名里在注册地租户已被占用的（不含已删除）
     /// </summary>
+    /// <param name="homeTenantId">注册地租户</param>
+    /// <param name="userNames">要核对的登录名</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>已被占用的登录名</returns>
     public async Task<IReadOnlySet<string>> TakenNamesAsync(string homeTenantId, IReadOnlyCollection<string> userNames, CancellationToken cancellationToken)
     {
         if (userNames.Count == 0)
@@ -104,9 +123,11 @@ public sealed class UserAccountService
     public async Task<IReadOnlyList<SysUser>> FindByContactAsync(string homeTenantId, ContactChannel channel, string target, CancellationToken cancellationToken)
     {
         var active = UserStatus.Active;
+        // 邮箱按小写比，不要求验证过；手机号只认已验证的
         var matches = channel == ContactChannel.Email
             ? new Specification<SysUser>(u => u.HomeTenantId == homeTenantId && u.Status == active && u.Email != null && SqlFunc.ToLower(u.Email) == target)
             : new Specification<SysUser>(u => u.HomeTenantId == homeTenantId && u.Status == active && u.PhoneVerified && u.PhoneNumber == target);
+        // 多取一个就够调用方分清是恰好一个还是不止一个
         return await _users.ListAsync(EntityQuery.All<SysUser>().Where(matches).Page(0, 2), cancellationToken).ConfigureAwait(false);
     }
 
@@ -117,6 +138,9 @@ public sealed class UserAccountService
     /// 没有即建一行空的（没有密码、不能登录）。只读调用里不建（框架拒绝只读工作单元里的写入）：
     /// 安全行在建用户、注册、种子与登录这些写入里建，只读调用读到缺行按缺省值给出一行不落库的
     /// </remarks>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>安全行；新建时写入失败返回那个失败</returns>
     public async Task<Result<SysUserSecurity>> SecurityOfAsync(Guid userId, CancellationToken cancellationToken)
     {
         var rows = await _securities.ListAsync(EntityQuery.All<SysUserSecurity>().Where(new Specification<SysUserSecurity>(s => s.UserId == userId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
@@ -126,6 +150,7 @@ public sealed class UserAccountService
         }
 
         var security = new SysUserSecurity { Id = _ids.NewId(), UserId = userId, SecurityStamp = NewStamp() };
+        // 只读调用里不能写库，给出这一行但不保存
         if (_unitOfWork.Options.IsReadOnly)
         {
             return security;
@@ -146,6 +171,7 @@ public sealed class UserAccountService
     /// <param name="mustChange">是否要求下次登录改密</param>
     /// <param name="context">调用上下文</param>
     /// <param name="beforeWrite">校验都通过、第一次写入之前要做的事（如另起一次调用的跨侧通知）</param>
+    /// <returns>密码不合策略、最近用过或写入失败时返回失败</returns>
     public async Task<Result> SetPasswordAsync(SysUserSecurity security, string password, bool mustChange, InvocationContext context, Func<Task>? beforeWrite = null)
     {
         ArgumentNullException.ThrowIfNull(security);
@@ -157,12 +183,14 @@ public sealed class UserAccountService
             return configured.Error!;
         }
 
+        // 先过复杂度，再比历史
         var policy = PasswordPolicy.Validate(password, settings);
         if (policy.IsFailure)
         {
             return policy;
         }
 
+        // 开了历史比对：最近几个密码和当前密码都不能再用
         if (settings.HistoryDepth > 0)
         {
             var recent = await _histories.ListAsync(
@@ -174,11 +202,13 @@ public sealed class UserAccountService
             }
         }
 
+        // 校验都过了、还没写库，调用方要赶在写入之前做的事在这里做
         if (beforeWrite is not null)
         {
             await beforeWrite().ConfigureAwait(false);
         }
 
+        // 换上新安全戳，其他会话与可信设备随之失效；失败计数与锁定一并清掉
         security.PasswordHash = PasswordHasher.Hash(password);
         security.PasswordChangedAt = _clock.GetUtcNow();
         security.SecurityStamp = NewStamp();
@@ -191,6 +221,7 @@ public sealed class UserAccountService
             return updated;
         }
 
+        // 新密码记进历史，下次改密时参与比对
         return await _histories.AddAsync(new SysPasswordHistory { Id = _ids.NewId(), UserId = security.UserId, PasswordHash = security.PasswordHash }, cancellationToken).ConfigureAwait(false);
     }
 
@@ -201,6 +232,11 @@ public sealed class UserAccountService
     /// 建安全行并追加密码历史，调用方先用 <see cref="PasswordPolicy.CheckAsync"/> 过策略。散列只算一次、各行共用：同一个密码分别加盐，破解出一个也就知道了其余的，
     /// 分开算只会让导入慢上百倍（每次散列 60 万轮）
     /// </remarks>
+    /// <param name="userIds">刚建的用户</param>
+    /// <param name="password">初始密码（明文）</param>
+    /// <param name="mustChange">是否要求下次登录改密</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一行写入失败就返回那个失败</returns>
     public async Task<Result> AddInitialPasswordsAsync(IReadOnlyList<Guid> userIds, string password, bool mustChange, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(userIds);
@@ -215,6 +251,7 @@ public sealed class UserAccountService
             }
         }
 
+        // 初始密码也进历史，改密时照样参与比对
         var histories = userIds.Select(id => new SysPasswordHistory { Id = _ids.NewId(), UserId = id, PasswordHash = hash }).ToList();
         foreach (var outcome in await _histories.AddRangeAsync(histories, cancellationToken).ConfigureAwait(false))
         {
@@ -233,6 +270,11 @@ public sealed class UserAccountService
     /// <remarks>
     /// 用于改密、重置、锁定、删除时。经 <see cref="RevokeAsync"/> 让门禁缓存失效并在提交后通知这些会话的客户端；<paramref name="except"/> 指定要保留的会话（本人改密时保留当前会话）
     /// </remarks>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="reason">吊销原因（落库）</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <param name="except">要保留的会话；为空即全部吊销</param>
+    /// <returns>写入失败返回失败；没有有效会话也算成功</returns>
     public async Task<Result> RevokeSessionsAsync(Guid userId, string reason, CancellationToken cancellationToken, Guid? except = null)
     {
         // 可空值类型的判空写 HasValue：SqlSugar 会把 `s.RevokedAt == null` 译成永假的 `revoked_at = null`；框架 bb663929（ADR-0035）起适配层已把 == null 改写成 HasValue，这里按改写后的形态直接写
@@ -256,9 +298,11 @@ public sealed class UserAccountService
     /// <param name="reason">吊销原因（落库）</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <param name="keep">要保留的会话</param>
+    /// <returns>写入失败返回失败</returns>
     public async Task<Result> EndStaleSessionsAsync(SysUserSecurity security, string reason, CancellationToken cancellationToken, Guid? keep = null)
     {
         ArgumentNullException.ThrowIfNull(security);
+        // 先给要保留的会话换上新戳，不然它也会被门禁当成失效
         if (keep is { } id && (await _sessions.FindAsync(id, cancellationToken).ConfigureAwait(false)).TryGetValue(out var current) && current.UserId == security.UserId)
         {
             current.SecurityStamp = security.SecurityStamp;
@@ -280,6 +324,7 @@ public sealed class UserAccountService
     /// </remarks>
     /// <param name="userId">用户 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>有效的设备会话，不分先后</returns>
     public async Task<IReadOnlyList<SysUserSession>> DevicesOfAsync(Guid userId, CancellationToken cancellationToken)
     {
         var now = _clock.GetUtcNow();
@@ -294,10 +339,12 @@ public sealed class UserAccountService
     /// </remarks>
     /// <param name="security">账号安全</param>
     /// <param name="devices">新会话写入之前账号登录着的设备会话（<see cref="DevicesOfAsync"/>）</param>
+    /// <returns>要吊销的会话；不限台数或没超过为空</returns>
     public static IReadOnlyList<SysUserSession> SurplusOf(SysUserSecurity security, IReadOnlyList<SysUserSession> devices)
     {
         ArgumentNullException.ThrowIfNull(security);
         ArgumentNullException.ThrowIfNull(devices);
+        // 上限为 0 即不限；新会话自己占一个名额，旧会话按登录时间从近到远留下其余名额
         var limit = security.DenyMultiLogin ? 1 : security.MaxLoginDevices;
         return limit <= 0 ? [] : devices.OrderByDescending(static s => s.IssuedAt).Skip(limit - 1).ToList();
     }
@@ -310,6 +357,7 @@ public sealed class UserAccountService
     /// </remarks>
     /// <param name="surplus">要挤掉的会话（<see cref="SurplusOf"/>）</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>写入失败返回失败；没有要挤掉的也算成功</returns>
     public async Task<Result> EnforceLoginPolicyAsync(IReadOnlyList<SysUserSession> surplus, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(surplus);
@@ -326,6 +374,7 @@ public sealed class UserAccountService
     /// <param name="reason">吊销原因（<c>revoked</c>、<c>locked</c> 等，落库）</param>
     /// <param name="message">给被下线用户看的说明；为空即客户端的缺省文案</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪个会话写入失败就返回那个失败</returns>
     public async Task<Result> RevokeAsync(IReadOnlyList<SysUserSession> sessions, string reason, string? message, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sessions);
@@ -344,11 +393,13 @@ public sealed class UserAccountService
             }
         }
 
+        // 门禁缓存着旧判定，不让它失效，被吊销的令牌还能再用一会儿
         foreach (var session in sessions)
         {
             await _gate.InvalidateAsync(session.Id, cancellationToken).ConfigureAwait(false);
         }
 
+        // 先推下线通知再断开连接，反过来对方就收不到了；没装实时推送则跳过
         if (_push is not null)
         {
             var ids = sessions.Select(static s => s.Id).ToList();
@@ -365,8 +416,13 @@ public sealed class UserAccountService
     /// <remarks>
     /// 租户侧为 <see langword="null"/> 即平台。角色 ID 进入访问令牌的 <c>role</c> 声明；由 Access 包的 <see cref="IUserRoleResolver"/> 提供，没有实现即空
     /// </remarks>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="tenantId">租户侧；平台为 <see langword="null"/></param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>去重后的角色 ID</returns>
     public async Task<IReadOnlyList<string>> RolesOfAsync(Guid userId, string? tenantId, CancellationToken cancellationToken)
     {
+        // 没装 Access 就没有角色
         if (_roleResolvers.Length == 0)
         {
             return [];
@@ -384,5 +440,6 @@ public sealed class UserAccountService
     /// <summary>
     /// 新安全戳
     /// </summary>
+    /// <returns>随机串，每次都不同</returns>
     public static string NewStamp() => Guid.NewGuid().ToString("N");
 }

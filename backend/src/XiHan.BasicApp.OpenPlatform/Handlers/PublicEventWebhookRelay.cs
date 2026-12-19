@@ -25,6 +25,7 @@ public sealed class PublicEventWebhookRelay(WebhookDispatcher dispatcher) : IMes
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
+        // 种子写的是初始化与演示的历史，不对外推送，当作已处理
         if (SeedCorrelation.IsSeeding(context))
         {
             return Result.Success();

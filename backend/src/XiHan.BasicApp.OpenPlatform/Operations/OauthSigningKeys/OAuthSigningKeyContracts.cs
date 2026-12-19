@@ -60,9 +60,11 @@ public sealed record OAuthSigningKeyResponse(Guid Id, string KeyId, OAuthSigning
     /// <param name="key">密钥</param>
     /// <param name="signing">是否此刻签名的那把</param>
     /// <param name="now">此刻</param>
+    /// <returns>密钥的响应，不含私钥</returns>
     public static OAuthSigningKeyResponse From(SysOAuthSigningKey key, bool signing, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(key);
+        // 依次认：停用的、没到签名时间的、此刻在签名的；剩下的已被接替，留着验它签过的 id_token
         var status = !key.IsActive ? OAuthSigningKeyStatus.Retired
             : key.SignsFrom > now ? OAuthSigningKeyStatus.Pending
             : signing ? OAuthSigningKeyStatus.Signing
@@ -83,6 +85,7 @@ public sealed record OAuthSigningKeysResponse(IReadOnlyList<OAuthSigningKeyRespo
     /// </summary>
     /// <param name="keys">密钥</param>
     /// <param name="now">此刻</param>
+    /// <returns>全部密钥的响应，各自带着此刻的状态</returns>
     public static OAuthSigningKeysResponse From(IReadOnlyList<SysOAuthSigningKey> keys, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(keys);

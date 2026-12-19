@@ -80,6 +80,7 @@ public static class BasicAppHost
     /// <param name="args">命令行参数</param>
     /// <param name="configure">在 <c>Build()</c> 之前执行，供测试换成 TestServer 并注入配置</param>
     /// <param name="configureApp">在 <c>UseXiHan()</c> 之前执行，供要排在内核桥接之前的中间件（静态文件、ASP.NET Core 认证）接入</param>
+    /// <returns>端点都映射好、还没启动的应用</returns>
     public static WebApplication Create(string[] args, Action<WebApplicationBuilder>? configure = null, Action<WebApplication>? configureApp = null)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -244,6 +245,7 @@ public static class BasicAppHost
     /// 维护模式随后：别的节点升级共享的库期间，除健康检查外一律 503
     /// 入站 Webhook 的来源限流再随后（缺省关闭）：在端点读请求体之前按还原后的客户端地址拦下，超出 429
     /// </remarks>
+    /// <param name="app">装配好、还没启动的应用</param>
     public static void Map(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -303,6 +305,8 @@ public static class BasicAppHost
     /// <remarks>
     /// 包括根路径的应用信息、文件的上传与下载、头像与站点图片、实时 Hub、聊天附件的上传（聊天模块开着时）、代码生成产物包的下载（代码生成模块开着时）、插件的前端资源（插件模块开着时）；OAuth 重定向随各包补入，第三方回调走入站 Webhook 的接收方、不在这里
     /// </remarks>
+    /// <param name="endpoints">端点构建器</param>
+    /// <returns>同一个端点构建器，便于接着登记</returns>
     public static IEndpointRouteBuilder MapBasicAppEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);

@@ -62,6 +62,7 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(parameters);
         var owner = SideRows.SideOf(context);
+        // 先渲染正文：取模板、补上品牌名，渲染成纯文本（参数不做 HTML 编码）
         var template = await templates.ResolveAsync(owner, TemplateChannel.Bot, templateCode, context.CancellationToken).ConfigureAwait(false);
         if (template is null)
         {
@@ -81,6 +82,7 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
 
         var text = rendered.Trim();
         var sender = Guid.TryParse(context.GetSecurity().Principal.Id, out var caller) ? caller : (Guid?)null;
+        // 再定发给谁：本侧每个服务商的缺省机器人，平台一侧另加 Telegram 的每个广播群
         var targets = (await bots.DefaultsAsync(owner, context.CancellationToken).ConfigureAwait(false))
             .Select(static b => ((BotChannel)(int)b.Provider, b.Id, (string?)null))
             .ToList();
@@ -89,6 +91,7 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
             targets.AddRange((await telegram.BroadcastTargetsAsync(context.CancellationToken).ConfigureAwait(false)).Select(static t => (BotChannel.Telegram, t.Bot.Id, (string?)t.ChatId)));
         }
 
+        // 每个目标各排队一条，互不影响地发送与重试
         foreach (var (channel, configId, chatId) in targets)
         {
             var added = await messages.AddAsync(new SysBotMessage
@@ -110,6 +113,7 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
             }
         }
 
+        // 提前唤醒发送循环；这时可能还没提交，取不到的留到下一轮
         if (targets.Count > 0)
         {
             signal.Pulse();
@@ -118,5 +122,10 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
         return targets.Count;
     }
 
+    /// <summary>
+    /// 是否平台一侧
+    /// </summary>
+    /// <param name="owner">侧</param>
+    /// <returns>是平台为真</returns>
     private static bool IsPlatform(string owner) => string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal);
 }

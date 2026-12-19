@@ -83,6 +83,7 @@ public sealed class GetFieldSecurityRule(FieldSecurityService service) : IOperat
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在当前一侧里找：别的侧的规则等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(AccessErrors.FieldRuleNotFound, AccessMessages.FieldRuleNotFound, MessageArguments.Of(("id", request.Id)));
@@ -109,12 +110,14 @@ public sealed class CreateFieldSecurityRule(FieldSecurityService service) : IOpe
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 实体与字段、读取方式、目标与重复都在规则服务里校验，写入后该实体的规则缓存失效
         var created = await service.CreateAsync(RoleService.OwnerOf(context), request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var rule))
         {
             return created.Error!;
         }
 
+        // 谁能看到哪个字段变了，算权限变更，留一条日志
         FieldSecurityLog.Record(context, rule, "create");
         return await FieldSecurityLog.RespondAsync(service, rule, context.CancellationToken).ConfigureAwait(false);
     }
@@ -140,11 +143,13 @@ public sealed class UpdateFieldSecurityRule(FieldSecurityService service) : IOpe
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先在当前一侧找到要改的规则，别的侧的等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(AccessErrors.FieldRuleNotFound, AccessMessages.FieldRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 整体修改，连实体也能换，校验与新建同一套
         var updated = await service.UpdateAsync(rule, request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -179,6 +184,7 @@ public sealed class DeleteFieldSecurityRules(FieldSecurityService service) : IOp
         var owner = RoleService.OwnerOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐条删除：找不到的只记这一条失败，其余照常
         foreach (var id in request.Ids.Distinct())
         {
             if (!(await service.FindAsync(id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
@@ -187,6 +193,7 @@ public sealed class DeleteFieldSecurityRules(FieldSecurityService service) : IOp
                 continue;
             }
 
+            // 写库失败不归到单条：整次调用失败，前面删掉的随事务回滚
             var removed = await service.DeleteAsync(rule, context.CancellationToken).ConfigureAwait(false);
             if (removed.IsFailure)
             {
@@ -212,6 +219,9 @@ internal static class FieldSecurityLog
     /// <remarks>
     /// 角色目标记角色，用户目标记用户；细节写动作、实体字段与读取方式
     /// </remarks>
+    /// <param name="context">调用上下文（日志登记在它上面）</param>
+    /// <param name="rule">变动的规则</param>
+    /// <param name="action">动作：<c>create</c>、<c>update</c> 或 <c>delete</c></param>
     public static void Record(InvocationContext context, SysFieldSecurityRule rule, string action)
     {
         context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.FieldSecurity)
@@ -225,6 +235,10 @@ internal static class FieldSecurityLog
     /// <summary>
     /// 带目标显示名的响应
     /// </summary>
+    /// <param name="service">字段安全规则服务</param>
+    /// <param name="rule">字段安全规则</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>规则的响应，目标已不存在时目标显示名为空</returns>
     public static async Task<FieldSecurityRuleResponse> RespondAsync(FieldSecurityService service, SysFieldSecurityRule rule, CancellationToken cancellationToken)
     {
         var names = await service.TargetNamesAsync([rule], cancellationToken).ConfigureAwait(false);

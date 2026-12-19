@@ -52,6 +52,7 @@ public sealed record StepUpRequest(StepUpMethod Method, [StringLength(16)] strin
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // 选密码就要填密码，其余方式都要填验证码
         if (Method == StepUpMethod.Password)
         {
             if (string.IsNullOrEmpty(Password))
@@ -93,6 +94,7 @@ public sealed class ListStepUpMethods(IRepository<SysUser, Guid> users, UserAcco
             return subject.Error!;
         }
 
+        // 开了双因素只认它开着的方式，没开的认密码与已验证的联系方式
         var methods = StepUpMethods.UsableAt(resolved.User, resolved.Security);
         return new StepUpMethodsResponse(methods, StepUpMethods.PreselectedOf(methods));
     }
@@ -128,11 +130,13 @@ public sealed class SendStepUpCode(IRepository<SysUser, Guid> users, UserAccount
         }
 
         var user = resolved.User;
+        // 只有邮箱与短信发码，且要是账号此刻能用的
         if (StepUpMethods.ChannelOf(request.Method) is not { } channel || !StepUpMethods.UsableAt(user, resolved.Security).Contains(request.Method))
         {
             return Error.Validation(IdentityErrors.TwoFactorMethodUnavailable, IdentityMessages.TwoFactorMethodUnavailable, MessageArguments.Of(("method", request.Method.ToString())));
         }
 
+        // 随码记下发到哪里，核对时据此发现联系方式换过
         var to = Contacts.Current(user, channel)!;
         var title = context.Localize(channel == ContactChannel.Email ? IdentityMessages.CodeTitleStepUpEmail : IdentityMessages.CodeTitleStepUpPhone);
         var sent = await contacts.SendAsync(context, channel, to, new CodeRequest(StepUpCodes.Purpose(channel), user.Id.ToString("N"), to), (Contacts.VerificationTemplate(channel), title), user.Id).ConfigureAwait(false);
@@ -193,6 +197,7 @@ public sealed class StepUp(
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var principal = context.GetSecurity().Principal;
+        // 模仿者不能替本人确认
         if (principal.ClaimValues(IdentityClaims.Actor).Any())
         {
             return Error.Conflict(IdentityErrors.ImpersonationActive, IdentityMessages.ImpersonationActive);
@@ -220,6 +225,7 @@ public sealed class StepUp(
             return found.Error!;
         }
 
+        // 会话要有效、属于令牌里的这个人、不是模仿态，账号也要正常
         var now = clock.GetUtcNow();
         if (!session.IsActive(now) || session.UserId != userId)
         {
@@ -247,6 +253,7 @@ public sealed class StepUp(
             return Error.Validation(IdentityErrors.TwoFactorMethodUnavailable, IdentityMessages.TwoFactorMethodUnavailable, MessageArguments.Of(("method", request.Method.ToString())));
         }
 
+        // 分三类核对：密码比散列，邮箱与短信核对并作废收到的码，认证器按时间步验码、用过的那一步不再认
         long? step = null;
         bool passed;
         if (request.Method == StepUpMethod.Password)
@@ -263,11 +270,13 @@ public sealed class StepUp(
             passed = step is not null;
         }
 
+        // 没过：计在这个会话上，用完次数就吊销会话
         if (!passed)
         {
             return await RecordFailureAsync(session, request.Method, context).ConfigureAwait(false);
         }
 
+        // 记下认证器用过的这一步，同一个码不能再用第二次
         if (step is not null)
         {
             security.TwoFactorLastStep = step;
@@ -296,6 +305,7 @@ public sealed class StepUp(
             return resolvedName.Error!;
         }
 
+        // 角色按此刻持有的重算，激活集沿用并重新核对
         var roles = await accounts.RolesOfAsync(user.Id, session.ActiveTenantId, context.CancellationToken).ConfigureAwait(false);
         var active = await activators.RefreshAsync(session.Id, user.Id, session.ActiveTenantId, roles, context).ConfigureAwait(false);
         var access = issuer.Issue(user, session, active);
@@ -308,6 +318,10 @@ public sealed class StepUp(
     /// <remarks>
     /// 在调用之外提交：本次调用以失败结束、会整体回滚。吊销时提醒本人（同样独立提交）
     /// </remarks>
+    /// <param name="session">当前会话</param>
+    /// <param name="method">用的验证方式</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>还有次数时带着剩余次数，用完时是次数用尽的错误</returns>
     private async Task<Error> RecordFailureAsync(SysUserSession session, StepUpMethod method, InvocationContext context)
     {
         var cancellationToken = context.CancellationToken;
@@ -350,6 +364,8 @@ internal static class StepUpCodes
     /// <summary>
     /// 码的用途
     /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <returns>用途，邮箱与手机号分开</returns>
     public static string Purpose(ContactChannel channel) => "step-up:" + LoginMethods.Of(channel);
 
     /// <summary>
@@ -358,6 +374,12 @@ internal static class StepUpCodes
     /// <remarks>
     /// 码记的是发到哪里：发码之后联系方式被改过，同样当作码错
     /// </remarks>
+    /// <param name="codes">邮件与短信验证码</param>
+    /// <param name="user">账号</param>
+    /// <param name="channel">渠道</param>
+    /// <param name="code">用户输入的码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>码对且联系方式没换过为真</returns>
     public static async Task<bool> ConsumeAsync(VerificationCodes codes, SysUser user, ContactChannel channel, string code, CancellationToken cancellationToken)
     {
         var consumed = await codes.ConsumeAsync(Purpose(channel), user.Id.ToString("N"), code, cancellationToken).ConfigureAwait(false);

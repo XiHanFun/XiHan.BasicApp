@@ -107,6 +107,7 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
             probes[tenantId] = probe.IsFailure ? probe.Error : null;
         }
 
+        // 平台一侧写通知与逐租户投递，已送达、要进租户建副本的列进 copies
         var copies = new List<Copy>();
         var written = await runner.RunAsync(TenantIds.Platform, ctx => WritePlatformAsync(ctx, titles, probes, copies, now), cancellationToken).ConfigureAwait(false);
         if (written.IsFailure)
@@ -114,6 +115,7 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
             return written;
         }
 
+        // 逐家进租户建副本、展开收件箱，人数记进 counts，最后回平台一次写回
         var counts = new List<(Copy Copy, int Recipients, int Read, int Confirmed)>();
         foreach (var tenant in copies.GroupBy(static c => c.TenantId, StringComparer.Ordinal))
         {
@@ -129,6 +131,12 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
             : await runner.RunAsync(TenantIds.Platform, ctx => WriteCountsAsync(ctx, counts, now), cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 查出平台一侧已写过的群发标题，含已删除的
+    /// </summary>
+    /// <param name="context">平台一侧的调用</param>
+    /// <param name="titles">写过的标题补进这个集合</param>
+    /// <returns>总是成功</returns>
     private static async ValueTask<Result> WrittenTitlesAsync(InvocationContext context, HashSet<string> titles)
     {
         var side = SideRows.SideOf(context);
@@ -142,10 +150,20 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
         return Result.Success();
     }
 
+    /// <summary>
+    /// 平台一侧写通知与逐租户投递，再列出要建的副本
+    /// </summary>
+    /// <param name="context">平台一侧的调用</param>
+    /// <param name="titles">已写过的标题</param>
+    /// <param name="probes">已进不去的租户试进的结果，按租户 ID 索引；进得去为空</param>
+    /// <param name="copies">已送达、要进租户建的副本补进这里</param>
+    /// <param name="now">此刻</param>
+    /// <returns>总是成功</returns>
     private async ValueTask<Result> WritePlatformAsync(InvocationContext context, HashSet<string> titles, Dictionary<string, Error?> probes, List<Copy> copies, DateTimeOffset now)
     {
         var side = SideRows.SideOf(context);
         var cancellationToken = context.CancellationToken;
+        // 只写标题还没写过的
         var missing = _plans.Where(p => !titles.Contains(p.Title)).ToList();
         if (missing.Count > 0)
         {
@@ -155,12 +173,14 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
             var deliveries = new List<SysNotificationTenantDelivery>();
             foreach (var plan in missing)
             {
+                // 作者账号不在即跳过这一条
                 if (!users.TryGetValue(plan.Author, out var author))
                 {
                     continue;
                 }
 
                 var (targetIds, tenants) = Targets(plan, active);
+                // 没有发布时间的是草稿：发布时间与发布人都留空
                 var publishedAt = plan.PublishedDaysAgo is { } published ? now.AddDays(-published) : (DateTimeOffset?)null;
                 var notification = new SysNotification
                 {
@@ -190,11 +210,13 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
                     ModifiedAt = publishedAt,
                 };
                 notifications.Add(notification);
+                // 草稿只写通知，还没有投递
                 if (publishedAt is not { } queuedAt)
                 {
                     continue;
                 }
 
+                // 已发布的逐家记一条投递：此刻生效的租户，加上发布时还在、如今进不去的那几家
                 var index = 0;
                 foreach (var (tenantId, tenantName) in tenants.Select(static t => (t.TenantId, t.Name)).Concat(plan.Late.Select(LateTenant)))
                 {
@@ -207,6 +229,7 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
                         TargetTenantName = tenantName,
                         CreatedAt = queuedAt,
                     };
+                    // 试进失败的记为失败，错误码与文案取试进时拿到的；其余记为已送达
                     if (probes.TryGetValue(tenantId, out var error) && error is not null)
                     {
                         delivery.Status = NotificationTenantDeliveryStatus.Failed;
@@ -218,7 +241,7 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
                     }
                     else
                     {
-                        // 投递作业每分钟一轮，各家依次送达
+                        // 发布提交后投递作业立即入队，各家依次送达
                         delivery.Status = NotificationTenantDeliveryStatus.Delivered;
                         delivery.CopyId = ids.NewId();
                         delivery.DeliveredAt = queuedAt.AddMinutes(1).AddSeconds(index * 3);
@@ -247,27 +270,52 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
         return Result.Success();
     }
 
+    /// <summary>
+    /// 把计划里的目标换成目标 ID 与落到的租户
+    /// </summary>
+    /// <param name="plan">群发计划</param>
+    /// <param name="active">此刻生效的全部租户</param>
+    /// <returns>存进通知的目标 ID（全部租户时为空），与要投递的租户</returns>
     private static (IReadOnlyList<Guid> TargetIds, IReadOnlyList<TenantEntry> Tenants) Targets(BroadcastPlan plan, IReadOnlyList<TenantEntry> active)
     {
         switch (plan.Target)
         {
+            // 计划里用租户指代套餐：取这些租户所在的套餐，再投给这些套餐的全部租户
             case NotificationTargetType.Editions:
                 var editions = active.Where(t => plan.Editions.Contains(t.TenantId, StringComparer.Ordinal) && t.EditionId.HasValue).Select(static t => t.EditionId!.Value).Distinct().ToList();
                 return (editions, [.. active.Where(t => t.EditionId.HasValue && editions.Contains(t.EditionId.Value))]);
             case NotificationTargetType.Tenants:
                 var chosen = active.Where(t => plan.Tenants.Contains(t.TenantId, StringComparer.Ordinal)).ToList();
                 return ([.. chosen.Select(static t => t.Id)], chosen);
+            // 全部租户：不存目标 ID
             default:
                 return ([], active);
         }
     }
 
+    /// <summary>
+    /// 已进不去的租户的 ID 与名称
+    /// </summary>
+    /// <remarks>
+    /// 这样的租户不在生效的租户目录里，名称取自演示名册
+    /// </remarks>
+    /// <param name="tenantId">租户 ID</param>
+    /// <returns>租户 ID 与名称；名册里没有即以 ID 当名称</returns>
     private static (string TenantId, string Name) LateTenant(string tenantId)
         => (tenantId, DemoRoster.OtherTenants.FirstOrDefault(t => string.Equals(t.TenantId, tenantId, StringComparison.Ordinal))?.Name ?? tenantId);
 
+    /// <summary>
+    /// 在一家租户里建群发的副本并展开收件箱
+    /// </summary>
+    /// <param name="context">目标租户里的调用</param>
+    /// <param name="copies">这一家要建的副本</param>
+    /// <param name="counts">每条副本的接收、已读与确认人数补进这里</param>
+    /// <param name="now">此刻</param>
+    /// <returns>总是成功</returns>
     private async ValueTask<Result> WriteCopiesAsync(InvocationContext context, IReadOnlyList<Copy> copies, List<(Copy Copy, int Recipients, int Read, int Confirmed)> counts, DateTimeOffset now)
     {
         var side = SideRows.SideOf(context);
+        // 按来源通知查建过的副本，连已删除（撤回）的一起算，建过就不再补
         var sourceIds = copies.Select(static c => c.Source.Id).ToList();
         var existing = await context.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysNotification)).Queryable<SysNotification>()
             .Where(n => n.TenantId == side && n.SourceNotificationId != null && sourceIds.Contains(n.SourceNotificationId.Value))
@@ -280,6 +328,7 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
         }
 
         var users = (await DemoSeedRows.UsersAsync(context, side).ConfigureAwait(false)).Values.ToDictionary(static u => u.Id);
+        // 有只给管理员的群发才去查本租户的管理员
         var admins = pending.Any(static c => c.Source.TenantAudience == TenantAudience.Admins)
             ? await context.Services.GetRequiredService<ITenantDirectory>().AdminsAsync(context).ConfigureAwait(false)
             : [];
@@ -288,6 +337,7 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
         foreach (var copy in pending)
         {
             var source = copy.Source;
+            // 口径同投递：只给管理员的改成指定用户，其余发给全员；机器人渠道不带进副本
             var targetType = source.TenantAudience == TenantAudience.Admins ? NotificationTargetType.User : NotificationTargetType.All;
             IReadOnlyList<Guid> targets = targetType == NotificationTargetType.User ? admins : [];
             var notification = new SysNotification
@@ -318,11 +368,13 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
                 CreatedAt = copy.DeliveredAt,
                 ModifiedAt = copy.DeliveredAt,
             };
+            // 该给管理员而这一家没有管理员：没有接收人，不建副本
             if (targetType == NotificationTargetType.User && targets.Count == 0)
             {
                 continue;
             }
 
+            // 按发布的口径解析收件人、套通知偏好，展开成带阅读状态的收件箱条目
             var recipients = await DemoSeedRows.RecipientsAsync(context, targetType, targets).ConfigureAwait(false);
             var readers = await DemoSeedRows.AcceptingAsync(context, notification, recipients, NotificationPreferenceChannel.InApp).ConfigureAwait(false);
             var receipts = readers.Where(users.ContainsKey).Select(id => DemoSeedRows.Receipt(notification, users[id], null, now, ids.NewId())).ToList();
@@ -337,13 +389,23 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
         return Result.Success();
     }
 
-    // 统计作业每 10 分钟回写一次；送达人数汇总回平台那条通知
+    /// <summary>
+    /// 把各家的人数写回投递，并汇总到平台那条通知
+    /// </summary>
+    /// <remarks>
+    /// 统计作业每 10 分钟回写一次，统计时间写成几分钟之前；送达人数汇总回平台那条通知
+    /// </remarks>
+    /// <param name="context">平台一侧的调用</param>
+    /// <param name="counts">各副本的接收、已读与确认人数</param>
+    /// <param name="now">此刻</param>
+    /// <returns>总是成功</returns>
     private static async ValueTask<Result> WriteCountsAsync(InvocationContext context, IReadOnlyList<(Copy Copy, int Recipients, int Read, int Confirmed)> counts, DateTimeOffset now)
     {
         var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
         await unitOfWork.EnsureTransactionAsync(context.CancellationToken).ConfigureAwait(false);
         var connection = unitOfWork.ConnectionFor(typeof(SysNotificationTenantDelivery));
         var statsAt = now.AddMinutes(-4);
+        // 先把人数写到各家的投递上
         foreach (var (copy, recipients, read, confirmed) in counts)
         {
             var id = copy.DeliveryId;
@@ -355,6 +417,7 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
 
         var rows = context.Services.GetRequiredService<SideRows>();
         var side = SideRows.SideOf(context);
+        // 再逐条通知把已送达各家的接收人数加总，写回通知
         foreach (var notificationId in counts.Select(static c => c.Copy.Source.Id).Distinct())
         {
             var delivered = await rows.Query<SysNotificationTenantDelivery>(side)
@@ -371,34 +434,94 @@ public sealed class DemoBroadcastSeeder(ITenantScopeRunner runner, IIdGenerator<
         return Result.Success();
     }
 
+    /// <summary>
+    /// 一条要在租户里建的群发副本
+    /// </summary>
+    /// <param name="DeliveryId">投递 ID，人数写回到它</param>
+    /// <param name="TenantId">目标租户 ID</param>
+    /// <param name="CopyId">副本的 ID，投递上已先记下</param>
+    /// <param name="DeliveredAt">送达时间，也是副本的创建与发布时间</param>
+    /// <param name="Source">平台那条通知</param>
     private sealed record Copy(Guid DeliveryId, string TenantId, Guid CopyId, DateTimeOffset DeliveredAt, SysNotification Source);
 
+    /// <summary>
+    /// 一条演示群发
+    /// </summary>
+    /// <remarks>
+    /// 时间都是距此刻的天数
+    /// </remarks>
+    /// <param name="Title">标题（首写的业务键）</param>
+    /// <param name="Type">类型</param>
+    /// <param name="Priority">优先级</param>
+    /// <param name="Target">目标：全部租户、按套餐或指定租户</param>
+    /// <param name="Audience">每个租户里发给谁</param>
+    /// <param name="Author">作者的登录名</param>
+    /// <param name="CreatedDaysAgo">创建距今的天数</param>
     private sealed record BroadcastPlan(string Title, NotificationType Type, NotificationPriority Priority, NotificationTargetType Target, TenantAudience Audience, string Author, double CreatedDaysAgo)
     {
+        /// <summary>
+        /// 正文
+        /// </summary>
         public string Content { get; init; } = string.Empty;
 
+        /// <summary>
+        /// 正文格式
+        /// </summary>
         public NotificationContentFormat Format { get; init; } = NotificationContentFormat.Text;
 
+        /// <summary>
+        /// 用来指代套餐的租户 ID，取它们所在的套餐
+        /// </summary>
         public IReadOnlyList<string> Editions { get; init; } = [];
 
+        /// <summary>
+        /// 指定租户时的租户 ID
+        /// </summary>
         public IReadOnlyList<string> Tenants { get; init; } = [];
 
+        /// <summary>
+        /// 发布时还在、送达时已进不去的租户 ID
+        /// </summary>
         public IReadOnlyList<string> Late { get; init; } = [];
 
+        /// <summary>
+        /// 发布距今的天数，空即草稿
+        /// </summary>
         public double? PublishedDaysAgo { get; init; }
 
+        /// <summary>
+        /// 到期时间距今的天数，负数即已过期
+        /// </summary>
         public double? ExpiresInDays { get; init; }
 
+        /// <summary>
+        /// 是否需要确认
+        /// </summary>
         public bool NeedConfirm { get; init; }
 
+        /// <summary>
+        /// 是否必读
+        /// </summary>
         public bool Mandatory { get; init; }
 
+        /// <summary>
+        /// 是否顶部横幅
+        /// </summary>
         public bool Banner { get; init; }
 
+        /// <summary>
+        /// 是否登录弹窗
+        /// </summary>
         public bool Popup { get; init; }
 
+        /// <summary>
+        /// 图标
+        /// </summary>
         public string? Icon { get; init; }
 
+        /// <summary>
+        /// 跳转链接
+        /// </summary>
         public string? Link { get; init; }
     }
 }

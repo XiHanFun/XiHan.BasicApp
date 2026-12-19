@@ -63,6 +63,7 @@ public sealed class FieldSecurityResolver(
         }
 
         var owner = RoleService.OwnerOf(context);
+        // 同一次调用里解析过就直接用
         if (_resolved.TryGetValue((owner, userId, entity), out var cached))
         {
             return cached;
@@ -71,6 +72,7 @@ public sealed class FieldSecurityResolver(
         var cancellationToken = context.CancellationToken;
         var candidates = await rules.OfAsync(owner, entity, cancellationToken).ConfigureAwait(false);
         var resolved = FieldRules.None;
+        // 有规则才查角色与部门；同一次调用里几个实体共用一份
         if (candidates.Count > 0)
         {
             if (!_subjects.TryGetValue((owner, userId), out var subject))
@@ -79,6 +81,7 @@ public sealed class FieldSecurityResolver(
                 _subjects[(owner, userId)] = subject;
             }
 
+            // 挑出目标命中当前主体的规则，同一字段的几条合并成一条
             resolved = FieldRules.Merge(candidates.Where(r => r.TargetKind switch
             {
                 FieldSecurityTargetKind.User => r.TargetId == userId,
@@ -92,17 +95,30 @@ public sealed class FieldSecurityResolver(
         return resolved;
     }
 
+    /// <summary>
+    /// 主体此刻持有的角色与所在部门
+    /// </summary>
+    /// <param name="security">主体的安全上下文</param>
+    /// <param name="owner">所属侧</param>
+    /// <param name="userId">用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>供规则按目标命中的主体</returns>
     private async Task<Subject> SubjectOfAsync(SecurityContext security, string owner, Guid userId, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
+        // 有效指派 ∩ 令牌声明：解除与到期立即生效，令牌里多出来的角色不算数
         var holding = (await assignments.OfAsync(owner, userId, cancellationToken).ConfigureAwait(false)).Where(a => a.HoldsAt(now)).Select(static a => a.RoleId).ToHashSet();
         holding.IntersectWith(security.Principal.ClaimValues(options.RoleClaim).Select(static c => Guid.TryParse(c, out var id) ? id : Guid.Empty));
+        // 平台侧没有部门
         return new Subject(holding, RoleService.IsPlatform(owner) ? [] : await DepartmentsOfAsync(userId, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>
     /// 所在部门沿上级链展开（闭包表里的全部祖先，含自己），只留启用的部门
     /// </summary>
+    /// <param name="userId">用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>部门 ID，没加入部门为空集</returns>
     private async Task<HashSet<Guid>> DepartmentsOfAsync(Guid userId, CancellationToken cancellationToken)
     {
         var own = (await memberships.ListAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.UserId == userId)), cancellationToken).ConfigureAwait(false))
@@ -112,11 +128,17 @@ public sealed class FieldSecurityResolver(
             return [];
         }
 
+        // 闭包表里以本人部门为下级的行就是它的全部上级
         var ancestors = (await hierarchy.ListAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(new Specification<SysDepartmentHierarchy>(h => own.Contains(h.DescendantId))), cancellationToken).ConfigureAwait(false))
             .Select(static h => h.AncestorId).Concat(own).Distinct().ToList();
         return (await departments.ListAsync(EntityQuery.All<SysDepartment>().Where(new Specification<SysDepartment>(d => ancestors.Contains(d.Id) && d.Status == OrganizationStatus.Active)), cancellationToken).ConfigureAwait(false))
             .Select(static d => d.Id).ToHashSet();
     }
 
+    /// <summary>
+    /// 规则按目标命中时所比对的主体
+    /// </summary>
+    /// <param name="Roles">此刻持有的角色</param>
+    /// <param name="Departments">所在部门及其上级，只含启用的</param>
     private sealed record Subject(IReadOnlySet<Guid> Roles, IReadOnlySet<Guid> Departments);
 }

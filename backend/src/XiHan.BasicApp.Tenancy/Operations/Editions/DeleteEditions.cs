@@ -39,6 +39,7 @@ public sealed class DeleteEditions(IRepository<SysEdition, Guid> editions, Editi
         var found = (await editions.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static e => e.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 找不到的、还有租户绑着的记为逐项失败，其余照删；写库失败则整批失败
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var edition))
@@ -53,6 +54,7 @@ public sealed class DeleteEditions(IRepository<SysEdition, Guid> editions, Editi
                 continue;
             }
 
+            // 先清空白名单，再删套餐
             var cleared = await service.ReplacePermissionsAsync(id, [], context.CancellationToken).ConfigureAwait(false);
             if (cleared.IsFailure)
             {

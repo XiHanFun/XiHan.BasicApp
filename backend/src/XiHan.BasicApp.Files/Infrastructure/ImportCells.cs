@@ -102,11 +102,13 @@ public static partial class ImportCells
         ArgumentNullException.ThrowIfNull(zone);
         value = null;
         var trimmed = (text ?? string.Empty).Trim();
+        // 空单元格：必填即错，否则既没有错误也没有值，由调用方不写这个字段
         if (trimmed.Length == 0)
         {
             return column.Required ? new ImportProblem(column.Key, FilesMessages.ImportCellRequired) : null;
         }
 
+        // 有选项的列先反查：显示文字优先，其次按值；都对不上就把可选的文字列给用户看
         if (column.Options is { Count: > 0 } options)
         {
             var matched = options.FirstOrDefault(o => o.Label == trimmed) ?? options.FirstOrDefault(o => o.Value == trimmed);
@@ -118,6 +120,7 @@ public static partial class ImportCells
             trimmed = matched.Value;
         }
 
+        // 按列的取值形状换算，换不出来就报对应的错误
         switch (column.Type)
         {
             case ImportValueType.Number:
@@ -142,9 +145,11 @@ public static partial class ImportCells
                     return new ImportProblem(column.Key, FilesMessages.ImportCellInvalidDate, MessageArguments.Of(("value", trimmed)));
                 }
 
+                // 只有日期：取导入时区那天零点
                 value = JsonValue.Create(InZone(day.Date, zone));
                 return null;
             case ImportValueType.DateTime:
+                // 没写时差的日期时间（只写日期也行）按导入时区算
                 if (DateTime.TryParseExact(trimmed, _dateTimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var local)
                     || DateTime.TryParseExact(trimmed, _dateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out local))
                 {
@@ -152,6 +157,7 @@ public static partial class ImportCells
                     return null;
                 }
 
+                // 自己带时差的照它写的时刻；不带时差又不是认得的格式不猜，报错
                 if (DateTimeOffset.TryParse(trimmed, CultureInfo.InvariantCulture, DateTimeStyles.None, out var instant) && HasOffset(trimmed))
                 {
                     value = JsonValue.Create(instant);
@@ -162,6 +168,7 @@ public static partial class ImportCells
             case ImportValueType.Json:
                 try
                 {
+                    // 只验能不能解析，交出去的仍是原文
                     using var _ = JsonDocument.Parse(trimmed);
                 }
                 catch (JsonException)
@@ -173,6 +180,7 @@ public static partial class ImportCells
                 return null;
             case ImportValueType.List:
                 var items = new JsonArray();
+                // 一格多值：拆开、去空、去重
                 foreach (var item in Separators().Split(trimmed).Where(static i => i.Length > 0).Distinct(StringComparer.Ordinal))
                 {
                     items.Add(item);
@@ -189,18 +197,35 @@ public static partial class ImportCells
     /// <summary>
     /// 导入时区里的墙上时间换成时刻（夏令时跳过的时间按跳之前的时差）
     /// </summary>
+    /// <param name="local">墙上时间</param>
+    /// <param name="zone">导入时区</param>
+    /// <returns>对应的时刻</returns>
     private static DateTimeOffset InZone(DateTime local, TimeZoneInfo zone)
     {
         var unspecified = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        // 落在夏令时跳过的那一小时里：这个时间不存在，用一小时前的时差
         var offset = zone.IsInvalidTime(unspecified) ? zone.GetUtcOffset(unspecified.AddHours(-1)) : zone.GetUtcOffset(unspecified);
         return new DateTimeOffset(unspecified, offset);
     }
 
+    /// <summary>
+    /// 时间文本末尾有没有写时差
+    /// </summary>
+    /// <param name="text">时间文本</param>
+    /// <returns>以 <c>Z</c> 或 <c>+08:00</c> 一类的时差结尾为 <see langword="true"/></returns>
     private static bool HasOffset(string text) => text.EndsWith('Z') || text.EndsWith('z') || OffsetSuffix().IsMatch(text);
 
+    /// <summary>
+    /// 末尾的时差，冒号可省
+    /// </summary>
+    /// <returns>正则</returns>
     [GeneratedRegex(@"[+-]\d{2}:?\d{2}$", RegexOptions.CultureInvariant)]
     private static partial Regex OffsetSuffix();
 
+    /// <summary>
+    /// 一格多值的分隔符：空白、逗号、分号与顿号
+    /// </summary>
+    /// <returns>正则</returns>
     [GeneratedRegex(@"[\s,;，；、]+", RegexOptions.CultureInvariant)]
     private static partial Regex Separators();
 }

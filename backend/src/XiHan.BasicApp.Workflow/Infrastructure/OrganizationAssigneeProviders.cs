@@ -82,6 +82,7 @@ public abstract class OrganizationAssigneeProvider(IUserDirectory users) : IAssi
             return Result.Success<IReadOnlyList<string>>([]);
         }
 
+        // 只留这一侧可见的在用账号，次序照规则给出的
         var visible = await users.ActiveInSideAsync(SideOf(resolution), candidates, cancellationToken).ConfigureAwait(false);
         return Result.Success<IReadOnlyList<string>>(candidates.Where(visible.Contains).Distinct().Select(WorkflowIds.ToEngineUser).ToList());
     }
@@ -203,6 +204,7 @@ public abstract class StarterLeaderAssigneeProviderBase(IOrganizationDirectory o
     {
         ArgumentNullException.ThrowIfNull(rule);
         var values = CodesOf(rule);
+        // 层级可以不写（按第 1 级算），写了就只能是一个范围内的整数
         return values.Count == 0 || (values.Count == 1 && TryParseLevel(values[0], out _))
             ? Result.Success()
             : Error.Validation(WorkflowErrors.AssigneeRuleInvalid, WorkflowMessages.AssigneeLevelInvalid, MessageArguments.Of(("type", rule.Type), ("value", string.Join(",", values)), ("max", OrganizationAssigneeRuleTypes.MaxLevel)));
@@ -211,6 +213,7 @@ public abstract class StarterLeaderAssigneeProviderBase(IOrganizationDirectory o
     /// <inheritdoc />
     protected override async Task<IReadOnlyList<Guid>> CandidatesAsync(AssigneeResolution resolution)
     {
+        // 没有发起人，或发起人不是本系统的用户，没有主管可找
         if (WorkflowIds.UserOf(resolution.Instance.StarterId) is not { } starter)
         {
             return [];
@@ -219,10 +222,12 @@ public abstract class StarterLeaderAssigneeProviderBase(IOrganizationDirectory o
         var values = CodesOf(resolution.Rule);
         var level = values.Count == 1 && TryParseLevel(values[0], out var parsed) ? parsed : 1;
         var context = resolution.Activity.Invocation;
+        // 从发起人的主部门逐级往上，取启用部门的负责人，再看哪些在这一侧可见
         var path = await organization.LeaderPathAsync(context, starter).ConfigureAwait(false);
         var leaders = path.Where(static s => s.IsActive && s.LeaderUserId.HasValue).Select(static s => s.LeaderUserId!.Value).ToList();
         var visible = leaders.Count == 0 ? new HashSet<Guid>() : await _users.ActiveInSideAsync(SideOf(resolution), leaders, context.CancellationToken).ConfigureAwait(false);
         var chain = new List<Guid>();
+        // 由近到远数到要的层级：发起人自己、数过的与不可见的跳过，不占层级
         foreach (var leader in leaders)
         {
             if (chain.Count >= level)
@@ -247,6 +252,12 @@ public abstract class StarterLeaderAssigneeProviderBase(IOrganizationDirectory o
     /// <returns>受理人</returns>
     protected abstract IReadOnlyList<Guid> Pick(IReadOnlyList<Guid> chain, int level);
 
+    /// <summary>
+    /// 读规则里写的主管层级
+    /// </summary>
+    /// <param name="text">规则里的文本</param>
+    /// <param name="level">读出的层级</param>
+    /// <returns>是 1 到 <c>MaxLevel</c> 之间的整数为真</returns>
     private static bool TryParseLevel(string text, out int level)
         => int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out level) && level is >= 1 and <= OrganizationAssigneeRuleTypes.MaxLevel;
 }

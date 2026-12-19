@@ -65,6 +65,7 @@ public sealed record TelegramBot(Guid Id, string Name, string Token, IReadOnlyLi
             && string.Equals(Name, other.Name, StringComparison.Ordinal)
             && string.Equals(Token, other.Token, StringComparison.Ordinal)
             && EnableFallbackReply == other.EnableFallbackReply
+            // 三份名单只比内容，顺序不同也算一致
             && AdminUsers.Order().SequenceEqual(other.AdminUsers.Order())
             && AllowedGroupChatIds.Order().SequenceEqual(other.AllowedGroupChatIds.Order())
             && AllowedCommands.Order(StringComparer.Ordinal).SequenceEqual(other.AllowedCommands.Order(StringComparer.Ordinal), StringComparer.Ordinal);
@@ -128,14 +129,25 @@ public sealed class TelegramRuntime
     {
         ArgumentNullException.ThrowIfNull(bot);
         var current = _current;
+        // 已经停掉的不再放回去
         if (!current.Bots.ContainsKey(bot.Name))
         {
             return;
         }
 
+        // 换成一份新快照，正在读的一方不受影响
         var bots = current.Bots.Values.Select(b => string.Equals(b.Name, bot.Name, StringComparison.Ordinal) ? bot : b);
         _current = current with { Bots = bots.ToFrozenDictionary(static b => b.Name, StringComparer.Ordinal) };
     }
 
+    /// <summary>
+    /// 某一刻的设置与机器人
+    /// </summary>
+    /// <remarks>
+    /// 更新时整份换掉，读的一方拿到的设置与机器人总是同一刻的
+    /// </remarks>
+    /// <param name="Settings">设置</param>
+    /// <param name="Bots">运行中的机器人，按名称索引</param>
+    /// <param name="Running">是否在运行</param>
     private sealed record Snapshot(TelegramSettings Settings, FrozenDictionary<string, TelegramBot> Bots, bool Running);
 }

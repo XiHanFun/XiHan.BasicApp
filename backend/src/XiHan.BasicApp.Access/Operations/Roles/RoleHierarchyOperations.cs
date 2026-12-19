@@ -76,6 +76,7 @@ public sealed class GetRoleHierarchy(RoleService service, RoleHierarchyReader re
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在当前一侧里找：别的侧的角色等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var role))
         {
             return Error.NotFound(AccessErrors.RoleNotFound, AccessMessages.RoleNotFound, MessageArguments.Of(("id", request.Id)));
@@ -110,28 +111,34 @@ public sealed class SetRoleParents(RoleService service, RoleHierarchyService hie
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先在当前一侧找到要改上级的角色，别的侧的等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var role))
         {
             return Error.NotFound(AccessErrors.RoleNotFound, AccessMessages.RoleNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 结构校验（不成环、不冗余、内置与停用的角色不行）与写边都在继承服务里，返回实际增减的上级
         var changed = await hierarchy.SetParentsAsync(role, request.ParentIds, context.CancellationToken).ConfigureAwait(false);
         if (!changed.TryGetValue(out var change))
         {
             return changed.Error!;
         }
 
+        // 边已写入，按新的继承图查：新上级会让持有本角色及其下级的人多持有角色，可能触犯静态职责分离
         var violations = await enforcer.CheckInheritanceAsync(role.OwnerTenantId, role.Id, [.. change.Added.Select(static r => r.Id)], context.CancellationToken).ConfigureAwait(false);
+        // 有一条拦截类违规就整体不做：返回失败，刚写的边随事务回滚
         if (violations.Select(static v => v.Violation).FirstOrDefault(static v => v.Rule.IsBlocking) is { } blocking)
         {
             return ConstraintEnforcer.Settle(context, [blocking])!;
         }
 
+        // 剩下的是警告或只记录的，放行，逐人留一条日志
         foreach (var (userId, violation) in violations)
         {
             ConstraintEnforcer.Record(context, violation, role.Id, userId);
         }
 
+        // 上级确实变了才记权限变更，原样提交不留日志
         if (change.Added.Count > 0 || change.Removed.Count > 0)
         {
             context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.RoleInheritance)
@@ -158,16 +165,21 @@ public sealed class RoleHierarchyReader(RoleHierarchyService hierarchy, RoleServ
     /// <summary>
     /// 读一个角色的继承关系
     /// </summary>
+    /// <param name="role">角色</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>上级、下级与继承来的授予和拒绝。取某个上级的授予失败即整体失败</returns>
     public async Task<Result<RoleHierarchyResponse>> ReadAsync(SysRole role, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(role);
         var graph = await hierarchy.GraphOfAsync(role.OwnerTenantId, cancellationToken).ConfigureAwait(false);
         var ancestors = graph.AncestorsOf(role.Id);
         var descendants = graph.DescendantsOf(role.Id);
+        // 继承路径上出现的角色一次取回，用来把路径显示成名称
         var ids = ancestors.Concat(descendants).SelectMany(static r => r.Path).Append(role.Id).Distinct().ToList();
         var found = (await roles.FindManyAsync(ids, role.OwnerTenantId, cancellationToken).ConfigureAwait(false)).ToDictionary(static r => r.Id);
         found[role.Id] = role;
 
+        // 逐个上级收集传下来的权限，只走此刻传得到的：停用的上级与它之上的都不算
         var inherited = new List<InheritedPermissionResponse>();
         foreach (var (ancestorId, depth) in graph.EffectiveAncestorsOf(role.Id))
         {
@@ -187,6 +199,7 @@ public sealed class RoleHierarchyReader(RoleHierarchyService hierarchy, RoleServ
                 inherited.Add(new InheritedPermissionResponse(permission, PermissionAction.Grant, ancestor.Id, ancestor.Name, depth));
             }
 
+            // 上级的拒绝同样作用于本角色，和授予一起列出
             foreach (var rule in (await rules.ListAsync(ancestor.OwnerTenantId, GrantSubjectKind.Role, ancestor.Id, cancellationToken).ConfigureAwait(false)).Where(static r => r.Action == PermissionAction.Deny))
             {
                 inherited.Add(new InheritedPermissionResponse(rule.Permission, PermissionAction.Deny, ancestor.Id, ancestor.Name, depth));
@@ -200,6 +213,15 @@ public sealed class RoleHierarchyReader(RoleHierarchyService hierarchy, RoleServ
             [.. inherited.OrderBy(static i => i.Depth).ThenBy(static i => i.Permission, StringComparer.Ordinal)]);
     }
 
+    /// <summary>
+    /// 继承链上的一个角色转成响应
+    /// </summary>
+    /// <remarks>
+    /// 路径上已取不到的角色以 ID 代替名称
+    /// </remarks>
+    /// <param name="relative">继承链上的角色</param>
+    /// <param name="found">取回的角色，按 ID 索引</param>
+    /// <returns>上级或下级的响应。角色已不存在时为空，不列出</returns>
     private static RoleRelativeResponse? Relative(RoleRelative relative, Dictionary<Guid, SysRole> found)
         => found.TryGetValue(relative.RoleId, out var role)
             ? new RoleRelativeResponse(role.Id, role.Code, role.Name, role.Status, relative.Depth, relative.Path.Select(id => found.TryGetValue(id, out var r) ? r.Name : id.ToString()).ToList(), relative.IsEffective)

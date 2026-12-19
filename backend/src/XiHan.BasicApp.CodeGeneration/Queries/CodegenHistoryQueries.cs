@@ -38,6 +38,7 @@ public sealed class CodegenHistoryQueries(SqlSugarUnitOfWork unitOfWork)
     /// </summary>
     /// <param name="request">分页请求</param>
     /// <param name="context">调用上下文</param>
+    /// <returns>一页生成历史；筛选或排序不支持为失败</returns>
     public async ValueTask<Result<PageResult<CodegenHistoryResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -49,6 +50,7 @@ public sealed class CodegenHistoryQueries(SqlSugarUnitOfWork unitOfWork)
             query = query.Where(h => h.TableName.Contains(keyword) || (h.BatchNumber != null && h.BatchNumber.Contains(keyword)));
         }
 
+        // 逐个套用筛选，遇到不支持的就报错，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -58,6 +60,7 @@ public sealed class CodegenHistoryQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
+        // 没指定排序就最近生成的在前；指定的只接受下面列出的字段
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(h => h.GeneratedAt, OrderByType.Desc);
@@ -97,6 +100,7 @@ public sealed class CodegenHistoryQueries(SqlSugarUnitOfWork unitOfWork)
     /// </summary>
     /// <param name="id">生成历史 ID</param>
     /// <param name="context">调用上下文</param>
+    /// <returns>生成历史；没有这一条为失败</returns>
     public async Task<Result<SysCodeGenHistory>> FindAsync(Guid id, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -109,6 +113,12 @@ public sealed class CodegenHistoryQueries(SqlSugarUnitOfWork unitOfWork)
             : history;
     }
 
+    /// <summary>
+    /// 套用一个筛选条件
+    /// </summary>
+    /// <param name="query">查询</param>
+    /// <param name="filter">筛选条件</param>
+    /// <returns>加上条件的查询；字段、运算符或值不支持为失败</returns>
     private static Result<ISugarQueryable<SysCodeGenHistory>> Apply(ISugarQueryable<SysCodeGenHistory> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;
@@ -124,5 +134,14 @@ public sealed class CodegenHistoryQueries(SqlSugarUnitOfWork unitOfWork)
         };
     }
 
+    /// <summary>
+    /// 解析筛选里的时间
+    /// </summary>
+    /// <remarks>
+    /// 没带时区的按 UTC
+    /// </remarks>
+    /// <param name="text">时间文本</param>
+    /// <param name="value">解析出的时间</param>
+    /// <returns>解析成功为真</returns>
     private static bool TimeOf(string text, out DateTimeOffset value) => DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out value);
 }

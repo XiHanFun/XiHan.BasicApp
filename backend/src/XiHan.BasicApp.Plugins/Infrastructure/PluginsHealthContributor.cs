@@ -23,6 +23,7 @@ public sealed class PluginsHealthContributor(PluginReconciler reconciler) : IHea
     /// <inheritdoc />
     public IReadOnlyList<ContributorStatus> Check()
     {
+        // 只算启用着却没加载上的，停用的插件不算失败
         var failures = reconciler.Failures.Values.OrderBy(static f => f.ManifestId, StringComparer.Ordinal).ToList();
         var data = new Dictionary<string, object?>(StringComparer.Ordinal)
         {
@@ -30,6 +31,7 @@ public sealed class PluginsHealthContributor(PluginReconciler reconciler) : IHea
             ["failed"] = failures.Count,
             ["plugins"] = failures.Count == 0 ? null : string.Join(",", failures.Select(static f => f.ManifestId)),
         };
+        // 有失败只降级：宿主自己的功能不受影响，错误取第一个失败插件的
         return failures.Count == 0
             ? [new ContributorStatus(Name, LifecycleState.Ready) { Data = data }]
             : [new ContributorStatus(Name, LifecycleState.Degraded)

@@ -71,6 +71,7 @@ public sealed record JobAlertSettings(bool IsEnabled, IReadOnlyList<string> Role
     public static async ValueTask<Result<JobAlertSettings>> ReadAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没装 Settings 没处可读，用缺省值
         if (context.Services.GetService<IConfigValueReader>() is not { } reader)
         {
             return Default;
@@ -82,11 +83,13 @@ public sealed record JobAlertSettings(bool IsEnabled, IReadOnlyList<string> Role
             return configured.Error!;
         }
 
+        // 没建这个参数也用缺省值
         if (!value.TryGetValue(out var json))
         {
             return Default;
         }
 
+        // 建了却写错要报出来，不拿缺省值顶上
         return Parse(json) is { } parsed
             ? parsed
             : Error.Validation(MaintenanceErrors.JobAlertSettingsInvalid, MaintenanceMessages.JobAlertSettingsInvalid, MessageArguments.Of(("key", ConfigKey)));
@@ -95,6 +98,7 @@ public sealed record JobAlertSettings(bool IsEnabled, IReadOnlyList<string> Role
     /// <summary>
     /// 解析参数值
     /// </summary>
+    /// <param name="json">参数值</param>
     /// <returns>参数；不是 JSON、缺项或越界为 <see langword="null"/></returns>
     public static JobAlertSettings? Parse(string json)
     {
@@ -102,6 +106,7 @@ public sealed record JobAlertSettings(bool IsEnabled, IReadOnlyList<string> Role
         {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
+            // 四项都要写，类型或范围不对即整个不认
             if (root.ValueKind != JsonValueKind.Object
                 || !root.TryGetProperty("isEnabled", out var enabled) || enabled.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
                 || !root.TryGetProperty("roleCodes", out var roles) || roles.ValueKind != JsonValueKind.Array
@@ -111,6 +116,7 @@ public sealed record JobAlertSettings(bool IsEnabled, IReadOnlyList<string> Role
                 return null;
             }
 
+            // 角色编码不能有空的，去重后保留原来的先后
             var codes = new List<string>();
             foreach (var role in roles.EnumerateArray())
             {
@@ -173,11 +179,13 @@ public sealed partial class JobFailureAlertHandler(
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
+        // 没装站内信发不出去，当作处理完，不让消息一直重投
         if (!deliveries.Any())
         {
             return Result.Success();
         }
 
+        // 认不出是哪个作业的消息，重投也还是认不出，当作处理完
         var data = JsonSerializer.Deserialize(delivery.Envelope.Data.Span, MaintenanceJsonContext.Default.SchedulingEventData);
         if (data is null || !JobName.IsValid(data.Job))
         {
@@ -195,6 +203,7 @@ public sealed partial class JobFailureAlertHandler(
             return Result.Success();
         }
 
+        // 随节点丢失的运行直接告警；执行失败的先看还会不会重试
         var lost = string.Equals(delivery.Topic, SchedulingTopics.RunLost, StringComparison.Ordinal);
         if (!lost)
         {
@@ -204,18 +213,21 @@ public sealed partial class JobFailureAlertHandler(
                 return status.Error!;
             }
 
+            // 重试次数没用完，后面还会再跑，等最后一次失败才告警
             if (found.TryGetValue(out var job) && job.Job.Retry is { } policy && data.Attempt is { } attempt && attempt <= policy.MaxRetries)
             {
                 return Result.Success();
             }
         }
 
+        // 同一作业在冷却期内只告警一次，免得频繁失败的作业刷屏
         var cooling = new CacheKey($"maintenance:job-alert:{data.Job}");
         if (settings.CooldownMinutes > 0 && (await cache.GetAsync<string>(cooling, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Result.Success();
         }
 
+        // 收件角色里没有人，记一条日志提醒管理员，重投也没用
         var recipients = await members.MembersAsync(context, settings.RoleCodes).ConfigureAwait(false);
         if (recipients.Count == 0)
         {
@@ -223,6 +235,7 @@ public sealed partial class JobFailureAlertHandler(
             return Result.Success();
         }
 
+        // 按收件人的界面语言分组，各组收到自己语言的文案；没设过语言的用缺省
         var preferred = await locales.PreferredAsync(recipients, context.CancellationToken).ConfigureAwait(false);
         var fallback = localizer.Options.Resolve(context);
         foreach (var group in recipients.GroupBy(u => preferred.TryGetValue(u, out var locale) ? localizer.Options.Negotiate([locale]) : fallback, StringComparer.Ordinal))
@@ -234,6 +247,7 @@ public sealed partial class JobFailureAlertHandler(
             var message = new InboxMessage(group.ToList(), title, content, Link, BusinessType, data.RunId ?? data.Job, InboxMessageKind.System, settings.Email);
             foreach (var inbox in deliveries)
             {
+                // 投递失败即处理失败，消息会重投
                 var delivered = await inbox.DeliverAsync(context, message).ConfigureAwait(false);
                 if (delivered.IsFailure)
                 {
@@ -242,6 +256,7 @@ public sealed partial class JobFailureAlertHandler(
             }
         }
 
+        // 全部投出去了才开始冷却，没投成的重投时还能再发
         if (settings.CooldownMinutes > 0)
         {
             await cache.SetAsync(cooling, data.RunId ?? data.Job, CacheEntryOptions.Expires(TimeSpan.FromMinutes(settings.CooldownMinutes)), context.CancellationToken).ConfigureAwait(false);
@@ -250,6 +265,13 @@ public sealed partial class JobFailureAlertHandler(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 取一种语言的文案
+    /// </summary>
+    /// <param name="locale">语言</param>
+    /// <param name="key">消息键</param>
+    /// <param name="arguments">文案参数</param>
+    /// <returns>文案；缺这条文案是装配错误，直接抛出</returns>
     private string Render(string locale, string key, params (string Name, object? Value)[] arguments)
     {
         var values = arguments.ToDictionary(static a => a.Name, static a => a.Value, StringComparer.Ordinal);
@@ -258,6 +280,12 @@ public sealed partial class JobFailureAlertHandler(
             : throw new InvalidOperationException($"Maintenance text '{key}' is missing for locale '{locale}'.");
     }
 
+    /// <summary>
+    /// 记下收件角色里没有人
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="job">作业名</param>
+    /// <param name="roles">收件角色编码，以逗号相连</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Job '{Job}' failed but no member of roles '{Roles}' receives the alert.")]
     private static partial void LogNoRecipients(ILogger logger, string job, string roles);
 }

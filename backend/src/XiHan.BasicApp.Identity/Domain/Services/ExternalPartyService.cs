@@ -33,6 +33,8 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
     /// <summary>
     /// 当前调用所在的一侧
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>租户主体是本租户，平台主体是 <c>platform</c></returns>
     public static string OwnerOf(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -48,8 +50,10 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
     /// <param name="category">要选的类别</param>
     /// <param name="current">主体原来的类别，新建时为 <see langword="null"/></param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>能选为成功，不在字典里或已停用是 <see cref="IdentityErrors.ExternalCategoryUnknown"/></returns>
     public async Task<Result> CheckCategoryAsync(string category, string? current, CancellationToken cancellationToken)
     {
+        // 没换类别就不核对，哪怕它后来停用了
         if (string.Equals(category, current, StringComparison.Ordinal))
         {
             return Result.Success();
@@ -63,6 +67,10 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
     /// <summary>
     /// 本侧的一个主体
     /// </summary>
+    /// <param name="id">主体</param>
+    /// <param name="owner">调用所在的一侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>主体，不存在或属于别的一侧时为空</returns>
     public async Task<Maybe<SysExternalParty>> FindAsync(Guid id, string owner, CancellationToken cancellationToken)
         => (await parties.FindAsync(id, cancellationToken).ConfigureAwait(false)).TryGetValue(out var party) && string.Equals(party.OwnerTenantId, owner, StringComparison.Ordinal)
             ? Maybe.Some(party)
@@ -71,11 +79,16 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
     /// <summary>
     /// 主体不存在的错误
     /// </summary>
+    /// <param name="id">主体</param>
+    /// <returns>错误</returns>
     public static Error NotFound(Guid id) => Error.NotFound(IdentityErrors.ExternalPartyNotFound, IdentityMessages.ExternalPartyNotFound, MessageArguments.Of(("id", id)));
 
     /// <summary>
     /// 主体下的账号
     /// </summary>
+    /// <param name="partyId">主体</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>账号，一个也没有为空列表</returns>
     public ValueTask<IReadOnlyList<SysUser>> AccountsAsync(Guid partyId, CancellationToken cancellationToken)
         => users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.ExternalPartyId == partyId)), cancellationToken);
 
@@ -85,6 +98,10 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
     /// <remarks>
     /// 逐项判定；主体还没有主账号时第一个挂入的成为主账号
     /// </remarks>
+    /// <param name="party">主体，主账号可能在这里定下</param>
+    /// <param name="userIds">要挂入的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>逐项结果，主体没保存成即整个失败</returns>
     public async Task<Result<BatchResult>> AttachAsync(SysExternalParty party, IReadOnlyList<Guid> userIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(party);
@@ -92,24 +109,28 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
         var failed = new List<BatchFailure>();
         foreach (var userId in userIds.Distinct())
         {
+            // 别侧注册的账号当作不存在
             if (!(await users.FindAsync(userId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var user) || !string.Equals(user.HomeTenantId, party.OwnerTenantId, StringComparison.Ordinal))
             {
                 failed.Add(new BatchFailure(userId, IdentityErrors.UserNotFound, IdentityMessages.UserNotFound.L(("id", userId))));
                 continue;
             }
 
+            // 已经在这个主体下：算成功，不再吊销一次会话
             if (user.ExternalPartyId == party.Id)
             {
                 succeeded.Add(userId);
                 continue;
             }
 
+            // 系统账号不能变成外部账号；挂在别的主体下的要先移出来
             if (user.IsSystemAccount || user.ExternalPartyId is not null)
             {
                 failed.Add(new BatchFailure(userId, IdentityErrors.ExternalAccountUnavailable, IdentityMessages.ExternalAccountUnavailable.L(("userName", user.UserName))));
                 continue;
             }
 
+            // 挂入即换了账号种类，会话随之吊销，要重新登录
             user.ExternalPartyId = party.Id;
             var outcome = await ChangeAsync(user, cancellationToken).ConfigureAwait(false);
             if (outcome.IsFailure)
@@ -122,6 +143,7 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
             party.MasterUserId ??= userId;
         }
 
+        // 主账号可能在上面定下，最后一起保存
         var saved = await parties.UpdateAsync(party, cancellationToken).ConfigureAwait(false);
         return saved.IsFailure ? saved.Error! : new BatchResult(succeeded, failed);
     }
@@ -132,6 +154,10 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
     /// <remarks>
     /// 移出的账号回到员工；移出主账号即主体暂时没有主账号
     /// </remarks>
+    /// <param name="party">主体，移出的是主账号时清掉它的主账号</param>
+    /// <param name="userIds">要移出的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>逐项结果，主体没保存成即整个失败</returns>
     public async Task<Result<BatchResult>> DetachAsync(SysExternalParty party, IReadOnlyList<Guid> userIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(party);
@@ -139,12 +165,14 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
         var failed = new List<BatchFailure>();
         foreach (var userId in userIds.Distinct())
         {
+            // 只能移出挂在这个主体下的，别的当作不存在
             if (!(await users.FindAsync(userId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var user) || user.ExternalPartyId != party.Id)
             {
                 failed.Add(new BatchFailure(userId, IdentityErrors.UserNotFound, IdentityMessages.UserNotFound.L(("id", userId))));
                 continue;
             }
 
+            // 移出即回到员工，会话随之吊销，要重新登录
             user.ExternalPartyId = null;
             var outcome = await ChangeAsync(user, cancellationToken).ConfigureAwait(false);
             if (outcome.IsFailure)
@@ -154,6 +182,7 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
             }
 
             succeeded.Add(userId);
+            // 移出的正好是主账号，先空着，等下一个挂入的补上
             if (party.MasterUserId == userId)
             {
                 party.MasterUserId = null;
@@ -164,6 +193,15 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
         return saved.IsFailure ? saved.Error! : new BatchResult(succeeded, failed);
     }
 
+    /// <summary>
+    /// 保存账号并吊销它的全部会话
+    /// </summary>
+    /// <remarks>
+    /// 账号种类写在令牌里，重新登录后才换成新的
+    /// </remarks>
+    /// <param name="user">改过所属主体的账号</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>保存或吊销失败就返回那个失败</returns>
     private async Task<Result> ChangeAsync(SysUser user, CancellationToken cancellationToken)
     {
         var updated = await users.UpdateAsync(user, cancellationToken).ConfigureAwait(false);

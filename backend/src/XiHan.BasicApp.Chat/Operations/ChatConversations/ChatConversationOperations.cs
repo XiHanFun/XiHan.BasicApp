@@ -28,6 +28,7 @@ public sealed class ListMyChatConversations(ChatQueries queries) : IOperation<Ch
     public async ValueTask<Result<ChatConversationsResponse>> HandleAsync(ChatEmptyRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 会话的操作多是这个写法：先认出调用方与所在的一侧，认不出即失败，规则都在各自的服务与查询里
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await queries.MineAsync(context, me).ConfigureAwait(false) : caller.Error!;
     }
@@ -101,6 +102,7 @@ public sealed class ChatDepartmentTree : IOperation<ChatEmptyRequest, ChatDepart
     public async ValueTask<Result<ChatDepartmentTreeResponse>> HandleAsync(ChatEmptyRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 部门树只随一侧、不随人，不用先认出调用方
         return await ChatQueries.DepartmentTreeAsync(context).ConfigureAwait(false);
     }
 }
@@ -200,6 +202,7 @@ public sealed class ChatConversationAssistants(ChatAssistantService service) : I
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 可用的助手对每个人都一样，不用先认出调用方
         return await service.ListAsync(context).ConfigureAwait(false);
     }
 }

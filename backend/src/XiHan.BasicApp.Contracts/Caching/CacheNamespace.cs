@@ -61,6 +61,10 @@ public static class CacheNamespaceServiceCollectionExtensions
     /// <remarks>
     /// 前缀是包名加 <c>:</c>
     /// </remarks>
+    /// <param name="services">服务集合</param>
+    /// <param name="package">包名（小写）</param>
+    /// <param name="values">缓存管理里能对值做什么</param>
+    /// <returns>服务集合</returns>
     public static IServiceCollection AddCacheNamespace(this IServiceCollection services, string package, CacheValueAccess values)
     {
         ArgumentNullException.ThrowIfNull(services);

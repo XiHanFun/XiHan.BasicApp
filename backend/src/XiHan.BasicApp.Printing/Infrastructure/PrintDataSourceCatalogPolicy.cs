@@ -27,11 +27,13 @@ public sealed class PrintDataSourceCatalogPolicy(IPermissionChecker permissions)
     public async ValueTask<Result<AuthorizationDecision>> EvaluateAsync(AuthorizationRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // 没登录的先按未认证拒绝
         if (!request.Security.Principal.IsAuthenticated)
         {
             return AuthorizationDecision.Deny(Error.Denied(SecurityErrors.NotAuthenticated, SecurityMessages.AuthenticationRequired));
         }
 
+        // 查看模板与使用模板的权限码，持有其一就放行；判定本身失败原样返回
         foreach (var permission in _anyOf)
         {
             var held = await permissions.HasPermissionAsync(request.Security, permission, cancellationToken).ConfigureAwait(false);
@@ -46,6 +48,7 @@ public sealed class PrintDataSourceCatalogPolicy(IPermissionChecker permissions)
             }
         }
 
+        // 一个都没有，按缺查看模板的权限码报
         return AuthorizationDecision.Deny(Error.Denied(SecurityErrors.PermissionMissing, SecurityMessages.PermissionMissing, MessageArguments.Of(("permission", PrintingPermissions.PrintTemplatesRead))));
     }
 }

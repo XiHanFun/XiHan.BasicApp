@@ -38,10 +38,13 @@ public sealed class RevokeRole(RoleService service, PermissionCatalog catalog, R
         var owner = RoleService.OwnerOf(context);
         return RolePermissionBatch.RunAsync(request, context, service, catalog, PermissionChangeType.RoleRevoke, async (role, permissions, ct) =>
         {
+            // 撤掉授予，再清这些权限码上的规则（拒绝、有效期与原因）和挂在上面的条件
             var outcomes = await grants.RevokeAsync(role, permissions, ct).ConfigureAwait(false);
             var removed = await rules.RemoveAsync(owner, GrantSubjectKind.Role, role.Id, permissions, ct).ConfigureAwait(false);
+            // 共同骨架只收逐项结果，清规则或条件失败就抛出，让整次调用失败并回滚
             var cleared = removed.ValueOrThrow();
             (await conditions.RemoveBindingsAsync(owner, GrantSubjectKind.Role, role.Id, permissions, null, ct).ConfigureAwait(false)).ThrowIfFailure();
+            // 只有规则、没有授予的（如单独的拒绝），授予存储报没找到，规则既已删掉就算撤销成功
             return outcomes.Select(o => o.Outcome.IsFailure && o.Outcome.Error!.Kind == "NOTFOUND" && cleared.Contains(o.Grant.Permission) ? o with { Outcome = Result.Success() } : o).ToList();
         });
     }

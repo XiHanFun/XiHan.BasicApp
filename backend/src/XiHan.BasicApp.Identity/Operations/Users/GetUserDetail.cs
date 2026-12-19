@@ -100,12 +100,14 @@ public sealed class GetUserDetail(IRepository<SysUser, Guid> users, SideUsers si
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 没给时区按 UTC 分天，给了却认不出就报错，不悄悄换成 UTC
         var zone = TimeZoneInfo.Utc;
         if (!string.IsNullOrWhiteSpace(request.TimeZone) && !TimeZoneInfo.TryFindSystemTimeZoneById(request.TimeZone.Trim(), out zone))
         {
             return Error.Validation(IdentityErrors.TimeZoneInvalid, IdentityMessages.TimeZoneInvalid, MessageArguments.Of(("timeZone", request.TimeZone)));
         }
 
+        // 与按 ID 取用户同一个可见范围：不在这一侧、不在数据范围里都按不存在回答
         var tenantId = context.GetSecurity().Tenant?.Id;
         var found = tenantId is null
             ? await users.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)
@@ -116,6 +118,7 @@ public sealed class GetUserDetail(IRepository<SysUser, Guid> users, SideUsers si
         }
 
         var response = UserResponse.From(user, tenantId, tenantId is not null && await sideUsers.IsSupportMemberAsync(user.Id, tenantId, context.CancellationToken).ConfigureAwait(false));
+        // 外部成员的账号安全由其注册地维护，这里不给看，其余的都给（平台看租户的用户也在内）
         UserSecurityDetailResponse? security = null;
         if (!response.IsExternalMember)
         {
@@ -125,6 +128,7 @@ public sealed class GetUserDetail(IRepository<SysUser, Guid> users, SideUsers si
                 return row.Error!;
             }
 
+            // 信任期的天数看系统参数的现值，算可信设备数要先读它
             var policy = await TwoFactorPolicy.ReadAsync(context).ConfigureAwait(false);
             if (!policy.TryGetValue(out var twoFactor))
             {
@@ -132,6 +136,7 @@ public sealed class GetUserDetail(IRepository<SysUser, Guid> users, SideUsers si
             }
 
             var trusted = await devices.TrustedOfAsync(user.Id, account, twoFactor.RememberDeviceDays, context.CancellationToken).ConfigureAwait(false);
+            // 登录失败的锁定到点自动解除，截止时间已过就不算锁定
             var lockedUntil = account.LockoutEndAt is { } end && end > clock.GetUtcNow() ? end : (DateTimeOffset?)null;
             security = new UserSecurityDetailResponse(
                 user.EmailVerified,
@@ -151,6 +156,7 @@ public sealed class GetUserDetail(IRepository<SysUser, Guid> users, SideUsers si
             return new UserDetailResponse(response, security, null, null);
         }
 
+        // 今日统计由日志包提供，没装就为空
         UserTodayResponse? today = null;
         if (activity.FirstOrDefault() is { } reader)
         {

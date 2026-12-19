@@ -51,6 +51,7 @@ public sealed class LoginLogReportDataset(LoginLogQueries logs) : IReportDataset
     public ValueTask<Result<ReportDatasetRows>> QueryAsync(ReportDatasetQuery query, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(query);
+        // 报表参数换成列表查询的筛选：时间区间总有，其余没给就不加条件
         var filters = new List<PageFilter>(query.TimeRange!.Filters("occurredAt"));
         if (query.Texts("event") is { Count: > 0 } events)
         {
@@ -67,6 +68,7 @@ public sealed class LoginLogReportDataset(LoginLogQueries logs) : IReportDataset
             filters.Add(new PageFilter("userName", "contains", userName));
         }
 
+        // 逐页经登录日志列表取数，看得到哪些行与列表页一致
         return ReportDatasetRows.FromPagesAsync(query, AuditingJsonContext.Default.LoginLogResponse, page => logs.ListAsync(new PageRequest { Page = page, Filters = filters }, context));
     }
 }

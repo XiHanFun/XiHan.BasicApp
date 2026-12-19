@@ -35,12 +35,14 @@ public static class LanguagePacks
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(anchor);
+        // 资源名形如「Localization/目录名/区域.json」：取到最后一个分隔符为止即文件夹，同一文件夹的各个区域归成一份目录
         var folders = anchor.Assembly.GetManifestResourceNames()
             .Where(static name => name.StartsWith(ResourcePrefix, StringComparison.Ordinal) && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             .Select(static name => name[..(name.LastIndexOfAny(['/', '\\']) + 1)])
             .Where(static folder => folder.Length > ResourcePrefix.Length)
             .Distinct(StringComparer.Ordinal)
             .ToList();
+        // 一个都没有多半是没嵌入或逻辑名写错，启动时就报出来
         if (folders.Count == 0)
         {
             throw new InvalidOperationException($"Assembly '{anchor.Assembly.GetName().Name}' has no embedded '{ResourcePrefix}<catalog>/<locale>.json' resources.");
@@ -48,6 +50,7 @@ public static class LanguagePacks
 
         foreach (var folder in folders)
         {
+            // 去掉前缀与末尾的分隔符即目录名，与内置的同名目录合并
             services.AddMessageCatalog(MessageCatalog.FromEmbeddedResources(folder[ResourcePrefix.Length..^1], anchor, folder));
         }
 

@@ -50,21 +50,30 @@ public sealed class DemoWorkflowDelegationSeeder(ITenantScopeRunner runner, Seed
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就什么也不写，正式环境保持缺省关闭
         if (!options.EnableDemoData)
         {
             return Result.Success();
         }
 
+        // 种子跑在平台一侧，代理设置在租户分区：以演示租户另起一次调用写入，失败整段回滚
         return await runner.RunAsync(WorkflowDemoSeeder.DemoTenantId, SeedTenantAsync, context.CancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 给演示租户里还没有代理设置的成员写几条
+    /// </summary>
+    /// <param name="context">演示租户的调用上下文</param>
+    /// <returns>哪条写入失败就返回那个失败</returns>
     private static async ValueTask<Result> SeedTenantAsync(InvocationContext context)
     {
         var people = await DemoWorkflowDriver.PeopleAsync(context).ConfigureAwait(false);
+        // 委托人或代理人有一个不在用，这条就略过
         var wanted = Delegations.Where(d => people.ContainsKey(d.UserName) && people.ContainsKey(d.DelegateUserName)).ToList();
         var side = SideRows.SideOf(context);
         var users = wanted.Select(d => people[d.UserName]).Distinct().ToList();
         var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
+        // 没有排除已删除的行：本人把种子写的代理删光了，重跑也不会再长回来
         var seeded = (await unitOfWork.ConnectionFor(typeof(SysWorkflowDelegation)).Queryable<SysWorkflowDelegation>()
                 .Where(d => d.TenantId == side && users.Contains(d.UserId))
                 .Select(d => d.UserId)
@@ -78,6 +87,7 @@ public sealed class DemoWorkflowDelegationSeeder(ITenantScopeRunner runner, Seed
         {
             var startsAt = today.AddDays(startsIn);
             var endsAt = today.AddDays(endsIn);
+            // 还没结束的照正常规则新建；已结束的规则不收，直接写行留作历史
             if (endsIn > 0)
             {
                 var created = await delegations.CreateAsync(side, people[userName], new WorkflowDelegationDraft(people[delegateUserName], startsAt, endsAt, remark), context.CancellationToken).ConfigureAwait(false);

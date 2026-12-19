@@ -36,13 +36,16 @@ public sealed class KnowledgeDocumentQueries(SideRows rows)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只查调用方一侧；原文很长，列表不取
         var query = rows.Query<SysKnowledgeDocument>(SideRows.SideOf(context)).IgnoreColumns(d => d.RawContent);
+        // 关键字命中标题或来源
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
             query = query.Where(d => d.Title.Contains(keyword) || (d.Source != null && d.Source.Contains(keyword)));
         }
 
+        // 筛选逐个叠加，有一个不支持就整个请求失败，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -52,6 +55,7 @@ public sealed class KnowledgeDocumentQueries(SideRows rows)
             }
         }
 
+        // 没指定排序用缺省的；指定了按给的先后依次排
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(d => d.Order, OrderByType.Asc).OrderBy(d => d.CreatedAt, OrderByType.Desc);
@@ -69,6 +73,7 @@ public sealed class KnowledgeDocumentQueries(SideRows rows)
                 FieldCreatedAt => query.OrderBy(d => d.CreatedAt, direction),
                 _ => null,
             };
+            // 不支持的排序字段
             if (sorted is null)
             {
                 return Error.Validation(AIErrors.QueryUnsupported, AIMessages.SortUnsupported, MessageArguments.Of(("field", sort.Field)));
@@ -82,6 +87,12 @@ public sealed class KnowledgeDocumentQueries(SideRows rows)
         return new PageResult<KnowledgeDocumentResponse>(items.Select(KnowledgeDocumentResponse.From).ToList(), total.Value, request.Page);
     }
 
+    /// <summary>
+    /// 在查询上叠加一个筛选
+    /// </summary>
+    /// <param name="query">查询</param>
+    /// <param name="filter">筛选：字段、运算符与值</param>
+    /// <returns>加了条件的查询；字段、运算符或值不支持即 <c>AI_VALIDATION_101</c></returns>
     private static Result<ISugarQueryable<SysKnowledgeDocument>> Apply(ISugarQueryable<SysKnowledgeDocument> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

@@ -38,6 +38,8 @@ public sealed record DictResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="dict">字典</param>
+    /// <returns>网络契约</returns>
     public static DictResponse From(SysDict dict)
     {
         ArgumentNullException.ThrowIfNull(dict);

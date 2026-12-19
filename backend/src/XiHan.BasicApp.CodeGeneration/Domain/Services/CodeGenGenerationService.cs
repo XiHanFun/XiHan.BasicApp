@@ -64,6 +64,7 @@ public sealed class CodeGenGenerationService(
     /// </summary>
     /// <param name="request">生成请求</param>
     /// <param name="context">调用上下文</param>
+    /// <returns>产物的数量、耗时与去处；表配置不存在、渲染、打包或写项目失败为失败</returns>
     public async Task<Result<CodegenGenerateResponse>> GenerateAsync(GenerateCodegenTableRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -74,6 +75,7 @@ public sealed class CodeGenGenerationService(
             return CodeGenTableService.NotFound(request.Id);
         }
 
+        // 先备好历史行：从这里往后成败都会记一条
         var history = Start(table, request.DeliveryType ?? table.DeliveryType, context);
         var rendered = await engine.RenderAsync(table.Id, request.TemplateCodes, context.CancellationToken).ConfigureAwait(false);
         if (!rendered.TryGetValue(out var artifacts))
@@ -81,11 +83,13 @@ public sealed class CodeGenGenerationService(
             return await FailAsync(history, rendered.Error!, started, context).ConfigureAwait(false);
         }
 
+        // 渲染成功：记下产物的数量、大小、文件清单与用到的模板
         history.FileCount = artifacts.Count;
         history.TotalSize = artifacts.Sum(static a => (long)Encoding.UTF8.GetByteCount(a.Content));
         history.GeneratedFiles = JsonOf(artifacts.Select(static a => a.PackagePath));
         history.UsedTemplates = JsonOf(artifacts.Select(static a => a.TemplateCode).OfType<string>().Distinct(StringComparer.Ordinal));
         var written = new CodeGenWriteResult(0, [], []);
+        // 打包：存成临时文件，历史记文件 ID，之后从历史下载；写进项目：按命名空间找到包，历史记写到的根目录
         if (history.DeliveryType == CodeGenDeliveryType.Zip)
         {
             using var package = new MemoryStream(CodeGenPackager.Pack(artifacts));
@@ -111,6 +115,7 @@ public sealed class CodeGenGenerationService(
             history.GenPath = Clip(string.Join("; ", written.Roots), 1000);
         }
 
+        // 交付完才算成功：先记历史，再把表配置的状态改成已生成
         history.GenerationStatus = CodeGenGenerationStatus.Generated;
         history.Duration = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
         var added = await histories.AddAsync(history, context.CancellationToken).ConfigureAwait(false);
@@ -127,7 +132,16 @@ public sealed class CodeGenGenerationService(
             : new CodegenGenerateResponse(history.Id, history.DeliveryType, history.FileCount, history.Duration, history.FileId, written.Written, written.Skipped, written.Roots);
     }
 
-    // 历史的公共部分：批次号、表配置快照与操作人
+    /// <summary>
+    /// 备好一条生成历史
+    /// </summary>
+    /// <remarks>
+    /// 只填公共部分：批次号、表配置快照与操作人，结果由后面的步骤补
+    /// </remarks>
+    /// <param name="table">表配置</param>
+    /// <param name="delivery">这次的交付方式</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>还没落库的历史</returns>
     private SysCodeGenHistory Start(SysCodeGenTable table, CodeGenDeliveryType delivery, InvocationContext context)
     {
         var now = clock.GetUtcNow();
@@ -140,6 +154,7 @@ public sealed class CodeGenGenerationService(
             BatchNumber = $"CG{now:yyyyMMddHHmmssfff}{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
             DeliveryType = delivery,
             GeneratedAt = now,
+            // 表配置以后还会改，这里留下生成当时的样子
             TableSnapshot = JsonSerializer.Serialize(
                 new CodegenTableSnapshot(table.TableName, table.TableComment, table.ClassName, table.Namespace, table.ModuleName, table.BusinessName, table.TemplateType, table.Scope, table.Target, table.EnabledActions),
                 CodeGenerationJsonContext.Default.CodegenTableSnapshot),
@@ -149,7 +164,17 @@ public sealed class CodeGenGenerationService(
         };
     }
 
-    // 失败也记一条历史：调用失败会回滚自己的写入，所以在独立的短事务里写；写不进只丢这条历史，原样返回失败
+    /// <summary>
+    /// 记一条失败的历史，原样返回失败
+    /// </summary>
+    /// <remarks>
+    /// 调用失败会回滚自己的写入，所以在独立的短事务里写；写不进只丢这条历史
+    /// </remarks>
+    /// <param name="history">备好的历史，补上失败状态、耗时与原因</param>
+    /// <param name="error">失败原因</param>
+    /// <param name="started">开始计时的时间戳</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>总是失败，原因就是传入的错误</returns>
     private async Task<Result<CodegenGenerateResponse>> FailAsync(SysCodeGenHistory history, Error error, long started, InvocationContext context)
     {
         history.GenerationStatus = CodeGenGenerationStatus.Failed;
@@ -163,12 +188,23 @@ public sealed class CodeGenGenerationService(
         return error;
     }
 
+    /// <summary>
+    /// 文本列表 → JSON 数组
+    /// </summary>
+    /// <param name="values">文本</param>
+    /// <returns>一项都没有为 <see langword="null"/></returns>
     private static string? JsonOf(IEnumerable<string> values)
     {
         var list = values.ToList();
         return list.Count == 0 ? null : JsonSerializer.Serialize(list, CodeGenerationJsonContext.Default.ListString);
     }
 
+    /// <summary>
+    /// 截到列的长度
+    /// </summary>
+    /// <param name="value">原值</param>
+    /// <param name="max">最多几个字符</param>
+    /// <returns>空白为 <see langword="null"/></returns>
     private static string? Clip(string? value, int max)
         => string.IsNullOrWhiteSpace(value) ? null : value.Length <= max ? value : value[..max];
 }

@@ -66,6 +66,10 @@ public sealed partial class AuditLogWriter : IDisposable
     /// <summary>
     /// 创建
     /// </summary>
+    /// <param name="scopes">作用域工厂，每组日志在自己的作用域里落库</param>
+    /// <param name="options">审计日志选项</param>
+    /// <param name="clock">时间源</param>
+    /// <param name="loggerFactory">日志工厂</param>
     public AuditLogWriter(IServiceScopeFactory scopes, AuditLogOptions options, TimeProvider clock, ILoggerFactory loggerFactory)
     {
         ArgumentNullException.ThrowIfNull(loggerFactory);
@@ -99,11 +103,13 @@ public sealed partial class AuditLogWriter : IDisposable
     public bool Enqueue(AuditLogRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
+        // 写不进只有两种情况：队列满了、已停止接收。丢弃并计数，不让调用等落库
         if (!_queue.Writer.TryWrite(record))
         {
             var dropped = Interlocked.Increment(ref _dropped);
             var now = _clock.GetUtcNow().UtcTicks;
             var last = Interlocked.Read(ref _lastDropWarningTicks);
+            // 丢弃警告限频：窗口内只记一条，并发时只有换上新时间戳的那个线程去记
             if (now - last >= _dropWarningInterval.Ticks && Interlocked.CompareExchange(ref _lastDropWarningTicks, now, last) == last)
             {
                 LogDropped(_logger, dropped);
@@ -112,6 +118,7 @@ public sealed partial class AuditLogWriter : IDisposable
             return false;
         }
 
+        // 攒够一批就叫醒后台循环，不等刷写间隔
         if (_queue.Reader.Count >= _options.BatchSize)
         {
             _wake.Writer.TryWrite(true);
@@ -133,6 +140,7 @@ public sealed partial class AuditLogWriter : IDisposable
         {
             while (await _queue.Reader.WaitToReadAsync(stopping).ConfigureAwait(false))
             {
+                // 不足一批：等满刷写间隔，或被批满信号提前叫醒
                 if (_queue.Reader.Count < _options.BatchSize)
                 {
                     using var waiting = CancellationTokenSource.CreateLinkedTokenSource(stopping);
@@ -143,6 +151,7 @@ public sealed partial class AuditLogWriter : IDisposable
                     stopping.ThrowIfCancellationRequested();
                 }
 
+                // 出了队的日志要写完，不随停止信号中断
                 await FlushAsync(CancellationToken.None).ConfigureAwait(false);
             }
         }
@@ -166,11 +175,13 @@ public sealed partial class AuditLogWriter : IDisposable
     /// <remarks>
     /// 与后台循环互斥
     /// </remarks>
+    /// <param name="cancellationToken">取消令牌，只取消等待互斥，开始刷写后不再中断</param>
     public async Task FlushAsync(CancellationToken cancellationToken)
     {
         await _flushing.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // 把队列取空，每攒够一批落一次库
             var batch = new List<AuditLogRecord>(_options.BatchSize);
             while (_queue.Reader.TryRead(out var record))
             {
@@ -182,6 +193,7 @@ public sealed partial class AuditLogWriter : IDisposable
                 }
             }
 
+            // 剩下不足一批的收尾
             if (batch.Count > 0)
             {
                 await WriteAsync(batch).ConfigureAwait(false);
@@ -202,14 +214,17 @@ public sealed partial class AuditLogWriter : IDisposable
     /// <remarks>
     /// 落库不受调用方取消影响（日志已出队，取消即丢失）
     /// </remarks>
+    /// <param name="batch">已出队的一批日志</param>
     private async Task WriteAsync(IReadOnlyList<AuditLogRecord> batch)
     {
+        // 分组落库：类型不同表不同，租户不同库可能不同
         foreach (var group in batch.GroupBy(static r => (Type: r.GetType(), r.TenantId)))
         {
             var records = group.Key.Type == typeof(SysConditionHit) ? MergeHits(group) : group.ToList();
             try
             {
                 var written = await WriteGroupAsync(group.Key.Type, group.Key.TenantId, records).ConfigureAwait(false);
+                // 按条计数：一组失败只丢这一组、不重试，其他组照常写
                 if (written.IsSuccess)
                 {
                     Interlocked.Add(ref _persisted, records.Count);
@@ -222,6 +237,7 @@ public sealed partial class AuditLogWriter : IDisposable
             }
             catch (Exception exception)
             {
+                // 抛异常与返回失败同样处理，不让它把后台循环带停
                 Interlocked.Add(ref _failed, records.Count);
                 LogWriteFailed(_logger, exception, records.Count, group.Key.Type.Name, group.Key.TenantId);
             }
@@ -234,6 +250,8 @@ public sealed partial class AuditLogWriter : IDisposable
     /// <remarks>
     /// 合并键：来源、策略、动作、时机、是否拦截、地址、方法、路径、用户、UTC 分钟。保留每组第一条的时间与链路
     /// </remarks>
+    /// <param name="records">同一租户的条件命中记录</param>
+    /// <returns>合并后的记录，每个合并键一条</returns>
     private static List<AuditLogRecord> MergeHits(IEnumerable<AuditLogRecord> records)
     {
         var merged = new List<AuditLogRecord>();
@@ -247,6 +265,16 @@ public sealed partial class AuditLogWriter : IDisposable
         return merged;
     }
 
+    /// <summary>
+    /// 把同一类型、同一租户的一组日志落库
+    /// </summary>
+    /// <remarks>
+    /// 一组一个作用域、一个工作单元，要么全写进去，要么全不写
+    /// </remarks>
+    /// <param name="type">日志实体类型</param>
+    /// <param name="tenantId">日志归属的租户，平台一侧为 <see cref="TenantIds.Platform"/></param>
+    /// <param name="records">要写的日志</param>
+    /// <returns>有一条写入失败就整组回滚并返回那个失败；租户的独立库还没就绪也是失败</returns>
     private async Task<Result> WriteGroupAsync(Type type, string tenantId, IReadOnlyList<AuditLogRecord> records)
     {
         await using var scope = _scopes.CreateAsyncScope();
@@ -272,6 +300,7 @@ public sealed partial class AuditLogWriter : IDisposable
             return bound.Error!;
         }
 
+        // 整组放进带这个租户的工作单元，全部成功才提交
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
         await unitOfWork.BeginAsync(new UnitOfWorkOptions { TenantId = tenantId }, CancellationToken.None).ConfigureAwait(false);
         try
@@ -290,6 +319,7 @@ public sealed partial class AuditLogWriter : IDisposable
         }
         catch
         {
+            // 工作单元还开着就先回滚，再把异常抛给上层计失败
             if (unitOfWork.State == UnitOfWorkState.Active)
             {
                 await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
@@ -302,6 +332,10 @@ public sealed partial class AuditLogWriter : IDisposable
     /// <summary>
     /// 按日志类型写入一批
     /// </summary>
+    /// <param name="type">日志实体类型</param>
+    /// <param name="services">本组作用域的服务</param>
+    /// <param name="records">要写的日志，都是这个类型</param>
+    /// <returns>逐条的写入结果</returns>
     private static async Task<IReadOnlyList<Result>> AddAsync(Type type, IServiceProvider services, IReadOnlyList<AuditLogRecord> records) =>
         type switch
         {
@@ -316,16 +350,43 @@ public sealed partial class AuditLogWriter : IDisposable
             _ => throw new InvalidOperationException($"'{type.FullName}' is not an audit log entity."),
         };
 
+    /// <summary>
+    /// 经仓储批量写入一种日志
+    /// </summary>
+    /// <param name="services">本组作用域的服务</param>
+    /// <param name="records">要写的日志，都是 <typeparamref name="TEntity"/></param>
+    /// <returns>逐条的写入结果</returns>
     private static ValueTask<IReadOnlyList<Result>> AddAsync<TEntity>(IServiceProvider services, IReadOnlyList<AuditLogRecord> records)
         where TEntity : AuditLogRecord
         => services.GetRequiredService<IRepository<TEntity, Guid>>().AddRangeAsync(records.Cast<TEntity>().ToList(), CancellationToken.None);
 
+    /// <summary>
+    /// 记队列已满的警告
+    /// </summary>
+    /// <param name="logger">日志记录器</param>
+    /// <param name="dropped">累计丢弃的条数</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "The audit log queue is full; {Dropped} logs have been dropped so far.")]
     private static partial void LogDropped(ILogger logger, long dropped);
 
+    /// <summary>
+    /// 记一组日志落库返回失败
+    /// </summary>
+    /// <param name="logger">日志记录器</param>
+    /// <param name="count">这一组的条数</param>
+    /// <param name="type">日志实体类型名</param>
+    /// <param name="tenantId">日志归属的租户</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "{Count} {Type} records of tenant '{TenantId}' were rejected: {Code}.")]
     private static partial void LogRejected(ILogger logger, int count, string type, string tenantId, string code);
 
+    /// <summary>
+    /// 记一组日志落库时抛出异常
+    /// </summary>
+    /// <param name="logger">日志记录器</param>
+    /// <param name="exception">抛出的异常</param>
+    /// <param name="count">这一组的条数</param>
+    /// <param name="type">日志实体类型名</param>
+    /// <param name="tenantId">日志归属的租户</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Writing {Count} {Type} records of tenant '{TenantId}' failed.")]
     private static partial void LogWriteFailed(ILogger logger, Exception exception, int count, string type, string tenantId);
 }

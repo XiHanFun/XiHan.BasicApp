@@ -56,6 +56,7 @@ public sealed class GetWebhookSubscription(WebhookSubscriptionService service, W
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 不限所属账号，本侧任一订阅都能取
         var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, null, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var subscription) ? await queries.ProjectAsync(subscription, context).ConfigureAwait(false) : found.Error!;
     }
@@ -84,6 +85,7 @@ public sealed class CreateWebhookSubscription(WebhookSubscriptionService service
         ArgumentNullException.ThrowIfNull(context);
         var side = WebhookSubscriptionService.SideOf(context);
         Guid owner;
+        // 指定了所属账号：须是本侧在用的账号；没指定：归调用人
         if (request.UserId is { } userId)
         {
             var checkedOwner = await WebhookOwners.CheckAsync(users, side, userId, context.CancellationToken).ConfigureAwait(false);
@@ -105,6 +107,7 @@ public sealed class CreateWebhookSubscription(WebhookSubscriptionService service
             owner = caller.UserId;
         }
 
+        // 密钥明文只有这一次返回
         var created = await service.CreateAsync(side, owner, request.ToDraft(), request.IsEnabled, context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var pair) ? new WebhookSubscriptionSecretResponse(pair.Subscription.Id, pair.Secret) : created.Error!;
     }
@@ -139,6 +142,7 @@ public sealed class UpdateWebhookSubscription(WebhookSubscriptionService service
             return found.Error!;
         }
 
+        // 换人才核对，原来的账号后来停用了也不妨碍改别的内容
         if (request.UserId is { } userId && userId != subscription.UserId)
         {
             var checkedOwner = await WebhookOwners.CheckAsync(users, side, userId, context.CancellationToken).ConfigureAwait(false);
@@ -180,6 +184,7 @@ public sealed class SetWebhookSubscriptionStatus(WebhookSubscriptionService serv
             return found.Error!;
         }
 
+        // 启用会把连续失败清零；停用后还在等待的投递轮到时取消
         var updated = await service.SetEnabledAsync(subscription, request.IsEnabled, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : await queries.ProjectAsync(subscription, context).ConfigureAwait(false);
     }
@@ -211,6 +216,7 @@ public sealed class ResetWebhookSubscriptionSecret(WebhookSubscriptionService se
             return found.Error!;
         }
 
+        // 旧密钥立即不再用于签名，还在重试的投递改用新密钥
         var reset = await service.ResetSecretAsync(subscription, context.CancellationToken).ConfigureAwait(false);
         return reset.TryGetValue(out var secret) ? new WebhookSubscriptionSecretResponse(subscription.Id, secret) : reset.Error!;
     }
@@ -279,6 +285,11 @@ internal static class WebhookOwners
     /// <remarks>
     /// 别的侧的、停用的、删除的都是同一个校验错误，不区分「不存在」与「不可用」
     /// </remarks>
+    /// <param name="users">用户目录</param>
+    /// <param name="side">一侧：平台或租户 ID</param>
+    /// <param name="userId">要当所属账号的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>可用为成功，否则 <c>OPENPLATFORM_VALIDATION_020</c></returns>
     public static async Task<Result> CheckAsync(IUserDirectory users, string side, Guid userId, CancellationToken cancellationToken)
     {
         var active = await users.ActiveInSideAsync(side, [userId], cancellationToken).ConfigureAwait(false);

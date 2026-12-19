@@ -35,6 +35,7 @@ public sealed class ResetNumberingRule(IRepository<SysNumberingRule, Guid> rules
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
+        // 看不见的当作不存在；看得见却不归自己（租户看平台的）不能重置
         if (!(await rules.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule) || !NumberingRuleService.IsVisible(rule, owner))
         {
             return Error.NotFound(SettingsErrors.NumberingRuleNotFound, SettingsMessages.NumberingRuleNotFound, MessageArguments.Of(("id", request.Id)));
@@ -45,11 +46,13 @@ public sealed class ResetNumberingRule(IRepository<SysNumberingRule, Guid> rules
             return Error.Denied(SettingsErrors.OtherSide, SettingsMessages.OtherSide, MessageArguments.Of(("id", request.Id), ("name", rule.Code)));
         }
 
+        // 平台规则可能有许多租户在用，要把规则编码填对才放行
         if (SettingsScope.IsPlatform(rule.OwnerTenantId) && !string.Equals(request.ConfirmCode?.Trim(), rule.Code, StringComparison.Ordinal))
         {
             return Error.Validation(SettingsErrors.NumberingResetConfirmation, SettingsMessages.NumberingResetConfirmation, MessageArguments.Of(("code", rule.Code)));
         }
 
+        // 下一个值要在流水位数的范围内
         var next = long.Parse(request.NextValue, NumberStyles.None, CultureInfo.InvariantCulture);
         var capacity = NumberingRuleService.CheckCapacity(next, rule.SerialLength);
         if (capacity.IsFailure)
@@ -64,6 +67,7 @@ public sealed class ResetNumberingRule(IRepository<SysNumberingRule, Guid> rules
 
         var local = NumberingFormatter.ToRuleTime(clock.GetUtcNow(), timeZone);
         var ordinal = NumberingFormatter.PeriodOrdinal(local, rule.ResetCycle);
+        // 周期只前进：时钟落后的节点不能把规则重置到旧周期
         if (ordinal < rule.CurrentPeriodOrdinal)
         {
             return Error.Conflict(SettingsErrors.NumberingClockBehind, SettingsMessages.NumberingClockBehind, MessageArguments.Of(("code", rule.Code), ("period", rule.CurrentPeriod)));
@@ -71,11 +75,13 @@ public sealed class ResetNumberingRule(IRepository<SysNumberingRule, Guid> rules
 
         var periodKey = NumberingFormatter.PeriodKey(local, rule.ResetCycle);
         var issued = await service.MaxIssuedAsync(rule.Id, periodKey, context.CancellationToken).ConfigureAwait(false);
+        // 只能向前跳：不大于本周期已发出的最大值就会发出同号
         if (next <= issued)
         {
             return Error.Validation(SettingsErrors.NumberingResetBelowIssued, SettingsMessages.NumberingResetBelowIssued, MessageArguments.Of(("issued", issued)));
         }
 
+        // 周期一并推到当前，下次发号不会因翻转清零；存的是最后发出的值，所以减一
         rule.CurrentPeriod = periodKey;
         rule.CurrentPeriodOrdinal = ordinal;
         rule.CurrentValue = next - 1;

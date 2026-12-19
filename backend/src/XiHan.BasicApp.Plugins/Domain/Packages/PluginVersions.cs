@@ -26,6 +26,7 @@ public static class PluginVersions
         ArgumentNullException.ThrowIfNull(right);
         var (leftCore, leftPre) = Split(left);
         var (rightCore, rightPre) = Split(right);
+        // 先比主、次、修订号，有一段不同就有结果
         var core = leftCore.Zip(rightCore, static (l, r) => l.CompareTo(r)).FirstOrDefault(static c => c != 0);
         if (core != 0)
         {
@@ -43,6 +44,7 @@ public static class PluginVersions
             };
         }
 
+        // 两边都有预发布标识：逐段比，第一段不同的就是结果
         for (var i = 0; i < Math.Min(leftPre.Length, rightPre.Length); i++)
         {
             var compared = CompareIdentifier(leftPre[i], rightPre[i]);
@@ -52,24 +54,35 @@ public static class PluginVersions
             }
         }
 
+        // 前面的段都相同，段数少的在前
         return leftPre.Length.CompareTo(rightPre.Length);
     }
 
     /// <summary>
     /// 拆出三段数字与预发布标识，去掉构建元数据
     /// </summary>
+    /// <param name="version">版本号</param>
+    /// <returns>三段数字，与按点号分开的预发布标识；没有预发布标识为空数组</returns>
     private static (ulong[] Core, string[] PreRelease) Split(string version)
     {
+        // 加号之后是构建元数据，不参与比较；第一个连字符之后是预发布标识
         var withoutBuild = version.Split('+', 2)[0];
         var parts = withoutBuild.Split('-', 2);
         var core = parts[0].Split('.').Select(static n => ulong.Parse(n, NumberStyles.None, CultureInfo.InvariantCulture)).ToArray();
         return (core, parts.Length > 1 ? parts[1].Split('.') : []);
     }
 
+    /// <summary>
+    /// 比较一段预发布标识
+    /// </summary>
+    /// <param name="left">一段标识</param>
+    /// <param name="right">一段标识</param>
+    /// <returns>小于 0 即 <paramref name="left"/> 在前，0 即相同</returns>
     private static int CompareIdentifier(string left, string right)
     {
         var leftNumeric = ulong.TryParse(left, NumberStyles.None, CultureInfo.InvariantCulture, out var l);
         var rightNumeric = ulong.TryParse(right, NumberStyles.None, CultureInfo.InvariantCulture, out var r);
+        // 都是数字按数值比，数字排在字母数字之前，其余按 ASCII 比
         return (leftNumeric, rightNumeric) switch
         {
             (true, true) => l.CompareTo(r),

@@ -32,6 +32,9 @@ public sealed record MigrationResponse(Guid Id, string Database, Guid? RunId, st
     /// <summary>
     /// 从执行记录投影
     /// </summary>
+    /// <param name="row">执行记录</param>
+    /// <param name="database">记录所在的库：平台库为 <c>platform</c>，独立库为租户 ID</param>
+    /// <returns>不带 SQL 原文的响应，只标出有没有</returns>
     public static MigrationResponse From(SysMigrationHistory row, string database)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -49,6 +52,9 @@ public sealed record MigrationDetailResponse(MigrationResponse Migration, string
     /// <summary>
     /// 从执行记录投影
     /// </summary>
+    /// <param name="row">执行记录</param>
+    /// <param name="database">记录所在的库：平台库为 <c>platform</c>，独立库为租户 ID</param>
+    /// <returns>带 SQL 原文的响应</returns>
     public static MigrationDetailResponse From(SysMigrationHistory row, string database)
     {
         ArgumentNullException.ThrowIfNull(row);

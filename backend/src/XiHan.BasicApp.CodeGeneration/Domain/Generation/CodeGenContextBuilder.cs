@@ -40,6 +40,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
     /// </summary>
     /// <param name="tableId">表配置 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>上下文；配置有一处不合规即失败，并说明是哪一列</returns>
     public async Task<Result<CodeGenContext>> BuildAsync(Guid tableId, CancellationToken cancellationToken)
     {
         if (!(await tableService.FindAsync(tableId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var table))
@@ -62,6 +63,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
             return NamesOf(table).Error!;
         }
 
+        // 勾选的操作：没配取缺省集合，只勾导入不勾新建的不合规
         var actions = CodeGenActions.Normalize(table.EnabledActions);
         if (!CodeGenActions.IsValid([.. actions]))
         {
@@ -84,6 +86,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
             PrimaryKey = columns.FirstOrDefault(static c => c.IsPrimaryKey) ?? columns.FirstOrDefault(c => string.Equals(c.ColumnName, table.PrimaryKeyColumn, StringComparison.OrdinalIgnoreCase)),
         };
 
+        // 依次核对选项来源、关联、唯一列，再找出状态列与树的结构列，有一处不对就停
         var checks = ValidateSelectors(columns)
             ?? await ResolveRelationsAsync(table, columns, mappings, cancellationToken).ConfigureAwait(false)
             ?? ValidateUnique(columns)
@@ -94,6 +97,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
             return checks;
         }
 
+        // 主从模式的表是明细表，要找得到它的主表
         if (table.TemplateType == CodeGenTemplateType.MasterDetail)
         {
             var master = await ResolveMasterAsync(table, columns, cancellationToken).ConfigureAwait(false);
@@ -107,6 +111,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
 
         // 以本表为主表的明细表：与本表自己的生成模式无关；外键没配好的跳过（主表照常生成）
         context.DetailTables = await DetailTablesAsync(table, cancellationToken).ConfigureAwait(false);
+        // 枚举与关联目标在别的业务包里的，生成的工程要引用那些包
         context.ReferencedPackages = columns
             .Where(static c => c.IsBusiness)
             .SelectMany(static c => new[] { c.Enum?.Assembly, c.Relation?.EntityAssembly })
@@ -122,8 +127,10 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
     /// 类名的资源名：kebab 写法、末段取复数（如 <c>SalesOrder</c> → <c>sales-orders</c>）
     /// </summary>
     /// <param name="className">类名</param>
+    /// <returns>资源名</returns>
     public static string ResourceOf(string className)
     {
+        // 只把最后一个词变复数，前面的词原样
         var kebab = CodeGenNaming.Kebabize(className);
         var dash = kebab.LastIndexOf('-');
         var (head, last) = dash < 0 ? (string.Empty, kebab) : (kebab[..(dash + 1)], kebab[(dash + 1)..]);
@@ -137,6 +144,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
     /// 业务名，没有即表注释，再没有即类名；都去掉句末标点（<see cref="CodeGenItems.PhraseOf"/>，导入时业务名取的就是表注释）
     /// </remarks>
     /// <param name="table">表配置</param>
+    /// <returns>业务对象名</returns>
     public static string DisplayNameOf(SysCodeGenTable table)
     {
         ArgumentNullException.ThrowIfNull(table);
@@ -150,9 +158,11 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
     /// 命名空间没填按 <c>XiHan.BasicApp.&lt;包名&gt;</c>，包名没填取命名空间末段
     /// </remarks>
     /// <param name="table">表配置</param>
+    /// <returns>命名空间与短名；哪个写法不合规就失败</returns>
     public static Result<(string Namespace, string Module)> NamesOf(SysCodeGenTable table)
     {
         ArgumentNullException.ThrowIfNull(table);
+        // 两个互相推：有一个就能补出另一个，补完再查写法
         var ns = CodeGenDataSourceService.Trimmed(table.Namespace);
         var module = CodeGenDataSourceService.Trimmed(table.ModuleName);
         module ??= ns?[(ns.LastIndexOf('.') + 1)..];
@@ -165,9 +175,23 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         return NamespacePattern().IsMatch(ns) ? (ns, module) : Invalid(CodeGenerationMessages.GenerateNamespaceInvalid, ("namespace", ns));
     }
 
+    /// <summary>
+    /// 生成配置不合规的错误
+    /// </summary>
+    /// <param name="message">消息键</param>
+    /// <param name="arguments">消息参数</param>
+    /// <returns>校验错误</returns>
     private static Error Invalid(string message, params (string Name, object? Value)[] arguments)
         => Error.Validation(CodeGenerationErrors.GenerationInvalid, message, MessageArguments.Of(arguments));
 
+    /// <summary>
+    /// 英文单词的复数
+    /// </summary>
+    /// <remarks>
+    /// 按常见规则变，不认不规则名词
+    /// </remarks>
+    /// <param name="word">小写单词</param>
+    /// <returns>复数</returns>
     private static string Plural(string word)
     {
         if (word.Length == 0)
@@ -175,19 +199,30 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
             return word;
         }
 
+        // 辅音加 y 结尾的变 ies
         if (word.EndsWith('y') && word.Length > 1 && !"aeiou".Contains(word[^2], StringComparison.Ordinal))
         {
             return word[..^1] + "ies";
         }
 
+        // s、x、z、ch、sh 结尾的加 es，其余加 s
         return word.EndsWith('s') || word.EndsWith('x') || word.EndsWith('z') || word.EndsWith("ch", StringComparison.Ordinal) || word.EndsWith("sh", StringComparison.Ordinal)
             ? word + "es"
             : word + "s";
     }
 
-    // 主库的表登记过实体、且不是生成器自己产出的（带 GeneratedCode 的照常重新生成）
+    /// <summary>
+    /// 表对应的手写实体
+    /// </summary>
+    /// <remarks>
+    /// 主库的表登记过实体、且不是生成器自己产出的才算，带 <c>GeneratedCode</c> 的照常重新生成
+    /// </remarks>
+    /// <param name="table">表配置</param>
+    /// <param name="mappings">框架登记的全部实体</param>
+    /// <returns>实体类型，没有为空</returns>
     private static Type? HandWrittenEntity(SysCodeGenTable table, IReadOnlyList<EntityMapping> mappings)
     {
+        // 外部数据源的表不可能由本系统的实体建出
         if (table.DataSourceId is not null)
         {
             return null;
@@ -197,6 +232,11 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         return entity is null || entity.GetCustomAttributes<GeneratedCodeAttribute>(inherit: false).Any(static a => a.Tool == GeneratedCodeTool) ? null : entity;
     }
 
+    /// <summary>
+    /// 把列配置换成生成用的列模型
+    /// </summary>
+    /// <param name="column">列配置</param>
+    /// <returns>列模型；枚举解析得到才带上</returns>
     private CodeGenColumnModel Model(SysCodeGenTableColumn column)
     {
         var model = new CodeGenColumnModel
@@ -240,16 +280,25 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         return model;
     }
 
-    // 系统字典按字典项编码存储，列要是文本、要有字典码；选了枚举的要解析得到、C# 类型就是它
-    // 解析不到即在生成前拦下（占位选项要到页面上才看得出）
+    /// <summary>
+    /// 核对列的选项来源
+    /// </summary>
+    /// <remarks>
+    /// 系统字典按字典项编码存储，列要是文本、要有字典码
+    /// 选了枚举的要解析得到、C# 类型就是它，解析不到即在生成前拦下（占位选项要到页面上才看得出）
+    /// </remarks>
+    /// <param name="columns">全部列</param>
+    /// <returns>第一处不合规的错误，都合规为空</returns>
     private static Error? ValidateSelectors(IReadOnlyList<CodeGenColumnModel> columns)
     {
+        // 选了枚举却没解析出来的
         var unresolved = columns.FirstOrDefault(static c => c.IsBusiness && c.DictSelectorType == CodeGenDictSelectorType.EnumSelector && c.Enum is null);
         if (unresolved is not null)
         {
             return Invalid(CodeGenerationMessages.GenerateEnumUnresolved, ("column", unresolved.ColumnName), ("enum", unresolved.EnumTypeName ?? string.Empty));
         }
 
+        // 用系统字典的：字典码不能空，列类型要是文本
         foreach (var column in columns.Where(static c => c.IsBusiness && c.DictSelectorType == CodeGenDictSelectorType.DictSelector))
         {
             if (string.IsNullOrWhiteSpace(column.DictCode))
@@ -266,10 +315,19 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         return null;
     }
 
+    /// <summary>
+    /// 解析关联列的目标，写到列模型上
+    /// </summary>
+    /// <param name="table">表配置</param>
+    /// <param name="columns">全部列，解析出的关联写在列上</param>
+    /// <param name="mappings">框架登记的全部实体</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>第一处解析不出来的错误，都解析到为空</returns>
     private async Task<Error?> ResolveRelationsAsync(SysCodeGenTable table, IReadOnlyList<CodeGenColumnModel> columns, IReadOnlyList<EntityMapping> mappings, CancellationToken cancellationToken)
     {
         foreach (var column in columns.Where(static c => c.IsBusiness && c.DictSelectorType is CodeGenDictSelectorType.TableSelector or CodeGenDictSelectorType.TreeSelector))
         {
+            // 关联列存的是目标行的主键，主键都是 Guid
             if (column.CSharpType.TrimEnd('?') != nameof(Guid))
             {
                 return Invalid(CodeGenerationMessages.GenerateRelationNotGuid, ("column", column.ColumnName), ("type", column.CSharpType));
@@ -280,6 +338,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
                 return Invalid(CodeGenerationMessages.GenerateRelationTargetInvalid, ("column", column.ColumnName));
             }
 
+            // 目标要是配置过的表，可以是本表自己
             var target = targetId == table.Id ? table : (await tables.FindAsync(targetId, cancellationToken).ConfigureAwait(false)).ValueOr(null!);
             if (target is null)
             {
@@ -289,6 +348,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
             var targetColumns = target.Id == table.Id ? columns : [.. (await tableService.ColumnsOfAsync(target.Id, cancellationToken).ConfigureAwait(false)).Select(Model)];
             var isTree = column.DictSelectorType == CodeGenDictSelectorType.TreeSelector;
             string? parentProperty = null;
+            // 关联树：目标要是树表，并且父级列是 Guid
             if (isTree)
             {
                 var parent = Find(targetColumns, target.TreeParentColumn);
@@ -333,17 +393,33 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         return null;
     }
 
-    // 二进制与布尔列做不了唯一校验
+    /// <summary>
+    /// 核对唯一列的类型
+    /// </summary>
+    /// <remarks>
+    /// 二进制与布尔列做不了唯一校验
+    /// </remarks>
+    /// <param name="columns">全部列</param>
+    /// <returns>第一处不合规的错误，都合规为空</returns>
     private static Error? ValidateUnique(IReadOnlyList<CodeGenColumnModel> columns)
     {
         var column = columns.FirstOrDefault(static c => c.IsBusiness && c.IsUnique && (c.CSharpType.TrimEnd('?') is "bool" or "byte[]"));
         return column is null ? null : Invalid(CodeGenerationMessages.GenerateUniqueUnsupported, ("column", column.ColumnName), ("type", column.CSharpType));
     }
 
-    // 状态列：启停枚举的业务列，有属性名 Status 的取它，否则要恰好一列；行内启停按列表里的值切换，要进列表
-    // 一列也没有时，属性名为 Status、没选枚举的整数列由生成器在实体里出 <类>Status（Active 0、Disabled 1，同各包的状态枚举）；沿用已有实体时实体是手写的，不出
+    /// <summary>
+    /// 找出状态列，写到上下文上
+    /// </summary>
+    /// <remarks>
+    /// 状态列是启停枚举的业务列：有属性名 <c>Status</c> 的取它，否则要恰好一列。行内启停按列表里的值切换，要进列表
+    /// 一列也没有时，属性名为 <c>Status</c>、没选枚举的整数列由生成器在实体里出 <c>&lt;类&gt;Status</c>（<c>Active</c> 0、<c>Disabled</c> 1，同各包的状态枚举）；沿用已有实体时实体是手写的，不出
+    /// </remarks>
+    /// <param name="table">表配置</param>
+    /// <param name="context">生成上下文，找到的状态列写进去</param>
+    /// <returns>没有、有歧义或没进列表的错误，找到为空</returns>
     private static Error? ResolveStatus(SysCodeGenTable table, CodeGenContext context)
     {
+        // 先收启停枚举的列；一列也没有再看能不能把整数的 Status 列改成生成的枚举
         var candidates = context.Columns.Where(static c => c.IsBusiness && c.Enum is { IsActiveDisabled: true }).ToList();
         if (candidates.Count == 0
             && context.ExistingEntity is null
@@ -354,6 +430,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
             candidates.Add(integer);
         }
 
+        // 属性名叫 Status 的优先，否则只有恰好一列才不含糊
         var status = candidates.FirstOrDefault(static c => c.CSharpProperty == "Status") ?? (candidates.Count == 1 ? candidates[0] : null);
         if (status is null)
         {
@@ -371,7 +448,15 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         return null;
     }
 
-    // 树表：父级列要 Guid；名称列承载展开箭头、要进列表
+    /// <summary>
+    /// 找出树表的父级列与名称列，写到上下文上
+    /// </summary>
+    /// <remarks>
+    /// 父级列要 Guid；名称列承载展开箭头、要进列表
+    /// </remarks>
+    /// <param name="table">表配置</param>
+    /// <param name="context">生成上下文，找到的两列写进去</param>
+    /// <returns>第一处不合规的错误，都找到为空</returns>
     private static Error? ResolveTree(SysCodeGenTable table, CodeGenContext context)
     {
         var parent = Find(context.Columns, table.TreeParentColumn);
@@ -391,8 +476,16 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         return null;
     }
 
+    /// <summary>
+    /// 找出明细表的主表
+    /// </summary>
+    /// <param name="table">明细表的配置</param>
+    /// <param name="columns">明细表的全部列</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>主表；主表不在、外键列没配或对不上即失败</returns>
     private async Task<Result<CodeGenRelatedTable>> ResolveMasterAsync(SysCodeGenTable table, IReadOnlyList<CodeGenColumnModel> columns, CancellationToken cancellationToken)
     {
+        // 主表与指向它的外键列缺一不可
         var foreignKey = Find(columns, table.MasterForeignKey);
         var master = table.MasterTableId is { } masterId ? (await tables.FindAsync(masterId, cancellationToken).ConfigureAwait(false)).ValueOr(null!) : null;
         if (master is null || foreignKey is null)
@@ -404,6 +497,12 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         return Related(master, masterColumns, foreignKey);
     }
 
+    /// <summary>
+    /// 以这张表为主表的明细表
+    /// </summary>
+    /// <param name="table">主表的配置</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>明细表，按表名排序，没有为空</returns>
     private async Task<IReadOnlyList<CodeGenRelatedTable>> DetailTablesAsync(SysCodeGenTable table, CancellationToken cancellationToken)
     {
         var tableId = table.Id;
@@ -413,6 +512,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         {
             var detailColumns = (await tableService.ColumnsOfAsync(detail.Id, cancellationToken).ConfigureAwait(false)).Select(Model).ToList();
             var foreignKey = Find(detailColumns, detail.MasterForeignKey);
+            // 明细表自己没配好不该拦住主表，跳过它
             if (foreignKey is not null && NamesOf(detail).IsSuccess)
             {
                 result.Add(Related(detail, detailColumns, foreignKey));
@@ -422,6 +522,13 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         return result;
     }
 
+    /// <summary>
+    /// 主从关系里另一张表的模型
+    /// </summary>
+    /// <param name="table">另一张表的配置</param>
+    /// <param name="columns">另一张表的列</param>
+    /// <param name="foreignKey">明细表里指向主表的外键列</param>
+    /// <returns>模型</returns>
     private static CodeGenRelatedTable Related(SysCodeGenTable table, IReadOnlyList<CodeGenColumnModel> columns, CodeGenColumnModel foreignKey) => new()
     {
         TableId = table.Id,
@@ -435,12 +542,26 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
         Columns = columns,
     };
 
+    /// <summary>
+    /// 按列名找一列，不分大小写
+    /// </summary>
+    /// <param name="columns">在哪些列里找</param>
+    /// <param name="name">列名，为空即没配</param>
+    /// <returns>找到的列，没配或找不到为空</returns>
     private static CodeGenColumnModel? Find(IEnumerable<CodeGenColumnModel> columns, string? name)
         => string.IsNullOrWhiteSpace(name) ? null : columns.FirstOrDefault(c => string.Equals(c.ColumnName, name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// 包名的写法：字母开头的字母与数字
+    /// </summary>
+    /// <returns>正则</returns>
     [GeneratedRegex("^[A-Za-z][A-Za-z0-9]*$")]
     private static partial Regex ModulePattern();
 
+    /// <summary>
+    /// 命名空间的写法：点分的标识符
+    /// </summary>
+    /// <returns>正则</returns>
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$")]
     private static partial Regex NamespacePattern();
 }

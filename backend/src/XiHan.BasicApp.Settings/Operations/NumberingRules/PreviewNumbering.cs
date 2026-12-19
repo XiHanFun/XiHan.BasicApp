@@ -32,6 +32,11 @@ public sealed class PreviewNumbering(TimeProvider clock) : IOperation<PreviewNum
         return ValueTask.FromResult(Preview(request));
     }
 
+    /// <summary>
+    /// 按请求的格式拼出预览号码
+    /// </summary>
+    /// <param name="request">预览请求</param>
+    /// <returns>号码、周期键与日期段；格式不安全、时区无效或区间越出位数即失败</returns>
     private Result<NumberingPreviewResponse> Preview(PreviewNumberingRequest request)
     {
         var timeZoneId = request.TimeZoneId.Trim();
@@ -41,6 +46,7 @@ public sealed class PreviewNumbering(TimeProvider clock) : IOperation<PreviewNum
             return valid.Error!;
         }
 
+        // 请求校验已限定是正整数文本；区间末尾装得下，前面的也就装得下
         var start = long.Parse(request.StartValue, NumberStyles.None, CultureInfo.InvariantCulture);
         var end = start + request.Count - 1;
         var capacity = NumberingRuleService.CheckCapacity(end, request.SerialLength);
@@ -49,6 +55,7 @@ public sealed class PreviewNumbering(TimeProvider clock) : IOperation<PreviewNum
             return capacity.Error!;
         }
 
+        // 时区上面核对过，这里一定解析得出
         NumberingFormatter.TryResolveTimeZone(timeZoneId, out var timeZone);
         var local = NumberingFormatter.ToRuleTime(clock.GetUtcNow(), timeZone!);
         var dateText = NumberingFormatter.DateText(local, request.DateFormat);

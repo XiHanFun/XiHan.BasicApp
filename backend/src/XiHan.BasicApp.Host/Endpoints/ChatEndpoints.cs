@@ -40,6 +40,13 @@ internal static class ChatEndpoints
         return endpoints;
     }
 
+    /// <summary>
+    /// 上传一个聊天附件
+    /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <param name="attachments">附件存取</param>
+    /// <param name="options">文件配置</param>
+    /// <returns>附件，表单里读不出文件或上传失败时是对应的错误</returns>
     private static async Task<IResult> UploadAsync(HttpContext http, IAttachmentFiles attachments, FilesOptions options)
     {
         var context = FileEndpoints.ContextOf(http);
@@ -49,6 +56,7 @@ internal static class ChatEndpoints
             return FileEndpoints.Fail(context, read.Error!);
         }
 
+        // 存进调用方这一侧、来源记成聊天，访问范围由会话界定
         var content = upload.File.OpenReadStream();
         await using (content.ConfigureAwait(false))
         {

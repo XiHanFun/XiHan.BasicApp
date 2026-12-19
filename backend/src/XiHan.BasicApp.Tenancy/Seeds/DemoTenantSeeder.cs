@@ -64,12 +64,14 @@ public sealed class DemoTenantSeeder(
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 演示数据缺省不写，开关打开才往下走
         if (!options.EnableDemoData)
         {
             return Result.Success();
         }
 
         var now = clock.GetUtcNow();
+        // 主演示租户：管理员单独建，名册里其余的人都是它的成员
         var demo = new DemoTenant(DemoRoster.TenantId, "演示租户", EditionSeeder.Enterprise, DemoTenantState.Active, null, null, [], DemoRoster.Remark);
         var admin = Admin("演示管理员", "林思远", DemoRoster.TenantId, now);
         var people = DemoRoster.People.Where(static p => p.UserName != DemoRoster.AdminUserName).Select((p, i) => Person(p, i + 1, DemoRoster.TenantId, now)).ToList();
@@ -79,6 +81,7 @@ public sealed class DemoTenantSeeder(
             return seeded;
         }
 
+        // 另外五个租户，排序号接着主演示租户每个隔 10
         var order = 910;
         foreach (var other in DemoRoster.OtherTenants)
         {
@@ -93,6 +96,7 @@ public sealed class DemoTenantSeeder(
             order += 10;
         }
 
+        // 平台一侧的人在这里只写账号，他们在租户里的运维支持身份最后再写
         var platform = DemoRoster.PlatformStaff
             .Select((p, i) => Simple(p.UserName, p.DisplayName, TenantIds.Platform, p.Gender == "F" ? UserGender.Female : UserGender.Male, StatusOf(p.State), p.LastLoginDaysAgo, i, now))
             .ToList();
@@ -102,9 +106,15 @@ public sealed class DemoTenantSeeder(
             return platformAdded;
         }
 
+        // 成员关系要等用户与租户都写好才能写
         return await EnsureMembersAsync(now, context).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 名册里的状态换成账号状态
+    /// </summary>
+    /// <param name="state">名册里的状态</param>
+    /// <returns>账号状态</returns>
     private static UserStatus StatusOf(DemoPersonState state) => state switch
     {
         DemoPersonState.Disabled => UserStatus.Disabled,
@@ -112,6 +122,17 @@ public sealed class DemoTenantSeeder(
         _ => UserStatus.Active,
     };
 
+    /// <summary>
+    /// 租户的管理员账号
+    /// </summary>
+    /// <remarks>
+    /// 标为系统账号，邮箱与手机都算验证过
+    /// </remarks>
+    /// <param name="displayName">显示名</param>
+    /// <param name="realName">真实姓名，没有为空</param>
+    /// <param name="tenantId">注册地租户</param>
+    /// <param name="now">种子运行的时刻</param>
+    /// <returns>还没写库的用户</returns>
     private SysUser Admin(string displayName, string? realName, string tenantId, DateTimeOffset now) => new()
     {
         Id = ids.NewId(),
@@ -131,6 +152,17 @@ public sealed class DemoTenantSeeder(
         LastLoginIp = _ips[0],
     };
 
+    /// <summary>
+    /// 主演示租户的一名成员
+    /// </summary>
+    /// <remarks>
+    /// 生日、登录时间与登录 IP 由次序推算，各人错开；锁定与停用的在备注里写明原因
+    /// </remarks>
+    /// <param name="person">名册里的人</param>
+    /// <param name="index">在名册里的次序</param>
+    /// <param name="tenantId">注册地租户</param>
+    /// <param name="now">种子运行的时刻</param>
+    /// <returns>还没写库的用户</returns>
     private SysUser Person(DemoPerson person, int index, string tenantId, DateTimeOffset now) => new()
     {
         Id = ids.NewId(),
@@ -156,6 +188,18 @@ public sealed class DemoTenantSeeder(
         },
     };
 
+    /// <summary>
+    /// 只有基本资料的账号
+    /// </summary>
+    /// <param name="userName">登录名</param>
+    /// <param name="displayName">显示名</param>
+    /// <param name="tenantId">注册地租户，平台的人为平台</param>
+    /// <param name="gender">性别</param>
+    /// <param name="status">账号状态，不是正常的邮箱记为没验证</param>
+    /// <param name="lastLoginDaysAgo">最近登录距今的天数，空即从未登录</param>
+    /// <param name="index">在名单里的次序，用来错开登录时间与 IP</param>
+    /// <param name="now">种子运行的时刻</param>
+    /// <returns>还没写库的用户</returns>
     private SysUser Simple(string userName, string displayName, string tenantId, UserGender gender, UserStatus status, int? lastLoginDaysAgo, int index, DateTimeOffset now) => new()
     {
         Id = ids.NewId(),
@@ -172,10 +216,23 @@ public sealed class DemoTenantSeeder(
         LastLoginIp = lastLoginDaysAgo is null ? null : _ips[index % _ips.Length],
     };
 
+    /// <summary>
+    /// 写一个演示租户和它的成员、管理员
+    /// </summary>
+    /// <remarks>
+    /// 租户已在就不改它的资料；成员按登录名补缺；有了所有者就不再碰管理员
+    /// </remarks>
+    /// <param name="seed">名册里的租户</param>
+    /// <param name="order">新建时的排序号</param>
+    /// <param name="admin">管理员账号</param>
+    /// <param name="staff">管理员之外的成员</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>哪一步写入失败就返回那个失败</returns>
     private async Task<Result> EnsureTenantAsync(DemoTenant seed, int order, SysUser admin, IReadOnlyList<SysUser> staff, InvocationContext context)
     {
         var cancellationToken = context.CancellationToken;
         SysTenant tenant;
+        // 租户已在就用现成的；没有才开通，并登记到框架租户目录
         if ((await service.FindByTenantIdAsync(seed.TenantId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var found))
         {
             tenant = found;
@@ -214,12 +271,14 @@ public sealed class DemoTenantSeeder(
             }
         }
 
+        // 补成员账号
         var staffAdded = await AddMissingAsync(seed.TenantId, staff, context).ConfigureAwait(false);
         if (staffAdded.IsFailure)
         {
             return staffAdded;
         }
 
+        // 已有所有者，说明管理员初始化过了
         if (tenant.AdminUserId is not null)
         {
             return Result.Success();
@@ -237,6 +296,7 @@ public sealed class DemoTenantSeeder(
             return Result.Success();
         }
 
+        // 上层包准备内建角色并把管理员指派进去，之后才把他记为所有者
         var ran = false;
         foreach (var initializer in initializers)
         {
@@ -248,6 +308,7 @@ public sealed class DemoTenantSeeder(
             }
         }
 
+        // 没有任何实现，管理员会没有权限，按失败处理
         if (!ran)
         {
             return Error.Unavailable(TenancyErrors.NoInitializer, TenancyMessages.NoInitializer);
@@ -257,11 +318,21 @@ public sealed class DemoTenantSeeder(
         return await tenants.UpdateAsync(tenant, cancellationToken).ConfigureAwait(false);
     }
 
-    // 只写注册地里还没有这个登录名（含已删除）的账号，新账号共用一次算出的密码散列
+    /// <summary>
+    /// 补上注册地里还没有的账号
+    /// </summary>
+    /// <remarks>
+    /// 同一登录名写过（含已删除的）就不再写；新账号共用一次算出的密码散列
+    /// </remarks>
+    /// <param name="homeTenantId">注册地租户</param>
+    /// <param name="candidates">应有的账号</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>哪一行写入失败就返回那个失败</returns>
     private async Task<Result> AddMissingAsync(string homeTenantId, IReadOnlyList<SysUser> candidates, InvocationContext context)
     {
         var cancellationToken = context.CancellationToken;
         var names = candidates.Select(static u => u.UserName).ToList();
+        // 连已删除的一起查，删掉的账号不再长回来
         var existing = EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == homeTenantId && names.Contains(u.UserName))) with { IncludeDeleted = true };
         var taken = (await users.ListAsync(existing, cancellationToken).ConfigureAwait(false)).Select(static u => u.UserName).ToHashSet(StringComparer.Ordinal);
         var fresh = candidates.Where(u => !taken.Contains(u.UserName)).ToList();
@@ -278,10 +349,19 @@ public sealed class DemoTenantSeeder(
             }
         }
 
+        // 密码由种子代设，开了强制改密时登录要先改
         return await accounts.AddInitialPasswordsAsync([.. fresh.Select(static u => u.Id)], DemoRoster.Password, mustChange: true, cancellationToken).ConfigureAwait(false);
     }
 
-    // 运维支持成员只能是平台账号；跨租户的普通成员一个在生效期内、一个已过期
+    /// <summary>
+    /// 写运维支持成员与跨租户的普通成员
+    /// </summary>
+    /// <remarks>
+    /// 运维支持成员只能是平台账号；跨租户的普通成员一个在生效期内、一个已过期
+    /// </remarks>
+    /// <param name="now">种子运行的时刻</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>哪一行写入失败就返回那个失败</returns>
     private async Task<Result> EnsureMembersAsync(DateTimeOffset now, InvocationContext context)
     {
         var cancellationToken = context.CancellationToken;
@@ -292,6 +372,7 @@ public sealed class DemoTenantSeeder(
             ("sample-tech", TenantIds.Platform, "platform.support", TenantMemberType.Support, now.AddDays(-60), null),
             ("retail", TenantIds.Platform, "platform.support", TenantMemberType.Support, now.AddDays(-60), now.AddDays(30)),
         };
+        // 两个到期时间轮流给：一个还没到，一个已经过了
         var crossExpiry = new[] { now.AddDays(90), now.AddDays(-5) };
         for (var i = 0; i < DemoRoster.CrossTenantMembers.Count; i++)
         {
@@ -301,6 +382,7 @@ public sealed class DemoTenantSeeder(
 
         foreach (var row in rows)
         {
+            // 用户或租户不在（运营删掉了）就跳过
             if (!(await accounts.FindByNameAsync(row.HomeTenantId, row.UserName, cancellationToken).ConfigureAwait(false)).TryGetValue(out var user)
                 || !(await service.FindByTenantIdAsync(row.TenantId, cancellationToken).ConfigureAwait(false)).HasValue)
             {
@@ -309,6 +391,7 @@ public sealed class DemoTenantSeeder(
 
             var userId = user.Id;
             var tenantId = row.TenantId;
+            // 已经是成员的不重复写
             var existing = await members.CountAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.UserId == userId)), cancellationToken).ConfigureAwait(false);
             if (existing > 0)
             {

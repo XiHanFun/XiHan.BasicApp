@@ -42539,7 +42539,7 @@
                       "format": "uuid"
                     },
                     "delegateUserName": {
-                      "description": "\u4EE3\u7406\u4EBA\u7684\u663E\u793A\u540D\uFF08\u8D26\u53F7\u5DF2\u5220\u5373\u7A7A\uFF09",
+                      "description": "\u4EE3\u7406\u4EBA\u7684\u663E\u793A\u540D\uFF08\u6CE8\u518C\u5728\u522B\u5904\u3001\u53C8\u4E0D\u518D\u662F\u672C\u4FA7\u6210\u5458\u7684\u4E3A\u7A7A\uFF09",
                       "type": [
                         "string",
                         "null"
@@ -42690,7 +42690,7 @@
                       "format": "uuid"
                     },
                     "delegateUserName": {
-                      "description": "\u4EE3\u7406\u4EBA\u7684\u663E\u793A\u540D\uFF08\u8D26\u53F7\u5DF2\u5220\u5373\u7A7A\uFF09",
+                      "description": "\u4EE3\u7406\u4EBA\u7684\u663E\u793A\u540D\uFF08\u6CE8\u518C\u5728\u522B\u5904\u3001\u53C8\u4E0D\u518D\u662F\u672C\u4FA7\u6210\u5458\u7684\u4E3A\u7A7A\uFF09",
                       "type": [
                         "string",
                         "null"
@@ -88758,7 +88758,7 @@
             "format": "uuid"
           },
           "delegateUserName": {
-            "description": "\u4EE3\u7406\u4EBA\u7684\u663E\u793A\u540D\uFF08\u8D26\u53F7\u5DF2\u5220\u5373\u7A7A\uFF09",
+            "description": "\u4EE3\u7406\u4EBA\u7684\u663E\u793A\u540D\uFF08\u6CE8\u518C\u5728\u522B\u5904\u3001\u53C8\u4E0D\u518D\u662F\u672C\u4FA7\u6210\u5458\u7684\u4E3A\u7A7A\uFF09",
             "type": [
               "string",
               "null"

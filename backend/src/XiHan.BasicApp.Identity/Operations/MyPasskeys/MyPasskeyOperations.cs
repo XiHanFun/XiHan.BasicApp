@@ -83,11 +83,13 @@ public sealed class BeginCreateMyPasskey(IRepository<SysUser, Guid> users, UserA
             return open.Error!;
         }
 
+        // 通行密钥能单独用来登录，添加之前先核对当前密码
         if (!PasswordHasher.Verify(request.CurrentPassword, found.Security.PasswordHash))
         {
             return Error.Denied(IdentityErrors.InvalidCredentials, IdentityMessages.InvalidCredentials);
         }
 
+        // 到了上限就不发起；已登记的列进排除名单，同一个认证器不会登记两次
         var registered = await passkeys.ListAsync(found.User.Id, context.CancellationToken).ConfigureAwait(false);
         if (registered.Count >= PasskeyCeremonies.MaxPerUser)
         {
@@ -138,6 +140,7 @@ public sealed class CreateMyPasskey(IRepository<SysUser, Guid> users, UserAccoun
         }
 
         var user = found.User;
+        // 票据换出挑战即作废，且须是本人发起登记时领的
         if (await passkeys.ConsumeRegistrationAsync(request.Ticket, user.Id, context.CancellationToken).ConfigureAwait(false) is not { } challenge)
         {
             return Error.Validation(IdentityErrors.PasskeyTicketInvalid, IdentityMessages.PasskeyTicketInvalid);
@@ -149,6 +152,7 @@ public sealed class CreateMyPasskey(IRepository<SysUser, Guid> users, UserAccoun
             return verified.Error!;
         }
 
+        // 发起之后可能又登记了别的，上限与重复都再核一次
         var registered = await passkeys.ListAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
         if (registered.Count >= PasskeyCeremonies.MaxPerUser)
         {
@@ -258,6 +262,7 @@ public sealed class DeleteMyPasskeys(IRepository<SysUser, Guid> users, UserAccou
 
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个处理、各记各的结果，真删掉的才通知本人
         foreach (var id in request.Ids.Distinct())
         {
             var owned = await MyPasskeyRows.FindOwnedAsync(rows, found.User.Id, id, context.CancellationToken).ConfigureAwait(false);
@@ -288,6 +293,10 @@ internal static class MyPasskeyRows
     /// <summary>
     /// 取本人的一个通行密钥
     /// </summary>
+    /// <param name="rows">通行密钥仓储</param>
+    /// <param name="userId">本人的用户 ID</param>
+    /// <param name="id">通行密钥 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>通行密钥；不存在或不是本人的即 <c>IDENTITY_NOTFOUND_006</c></returns>
     public static async Task<Result<SysUserPasskey>> FindOwnedAsync(IRepository<SysUserPasskey, Guid> rows, Guid userId, Guid id, CancellationToken cancellationToken)
     {

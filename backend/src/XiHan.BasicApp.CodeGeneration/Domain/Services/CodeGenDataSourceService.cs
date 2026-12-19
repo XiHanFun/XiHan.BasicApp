@@ -132,8 +132,10 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
     /// </remarks>
     /// <param name="except">保留缺省的数据源</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪个写入失败就返回那个失败</returns>
     public async Task<Result> ClearOtherDefaultsAsync(Guid except, CancellationToken cancellationToken)
     {
+        // 找出别的缺省数据源，逐个取消
         var others = await dataSources.ListAsync(EntityQuery.All<SysCodeGenDataSource>().Where(new Specification<SysCodeGenDataSource>(s => s.IsDefault && s.Id != except)), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
@@ -157,12 +159,14 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
     public async Task<Result<DataSourceDefinition>> DefinitionOfAsync(SysCodeGenDataSource source, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
+        // 先得到明文连接串：显式的或拼出来的，口令在这一步解开
         var connection = ConnectionStringOf(source);
         if (!connection.TryGetValue(out var text))
         {
             return connection.Error!;
         }
 
+        // 连接串里的主机过出站地址策略，不允许的不给定义，也就连不上
         var target = await CheckTargetAsync(source, text, cancellationToken).ConfigureAwait(false);
         return target.IsSuccess ? new DataSourceDefinition(RegistryName(source.Id), DatabaseTypeName(source.DatabaseType), text) : target.Error!;
     }
@@ -174,8 +178,13 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
     /// 连接由驱动发起，用不上策略的连接回调，所以这里先按连接串里的主机解析后判（附加参数也能写主机，判的是拼好的连接串）
     /// 驱动会再解析一次，DNS 重绑定的窗口还在；这里防的是把内网地址直接填进来
     /// </remarks>
+    /// <param name="source">数据源</param>
+    /// <param name="connection">拼好的连接串</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>可以连为成功；SQLite 没放开、看不出主机或地址不被允许为失败</returns>
     private async Task<Result> CheckTargetAsync(SysCodeGenDataSource source, string connection, CancellationToken cancellationToken)
     {
+        // SQLite 连的是本机文件，没有主机可核对，由配置开关决定放不放
         if (source.DatabaseType == CodeGenDatabaseType.Sqlite)
         {
             return options.AllowSqliteDataSource ? Result.Success() : Error.Validation(CodeGenerationErrors.SqliteSourceDisabled, CodeGenerationMessages.SqliteSourceDisabled);
@@ -188,9 +197,11 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
         }
         catch (ArgumentException)
         {
+            // 连接串解析不了，看不出要连哪里，按不允许处理
             return Denied(source.Host);
         }
 
+        // 各驱动写主机的键名不同，都取出来核对；一个都没有同样按不允许处理
         var hosts = _hostKeys.Where(builder.ContainsKey).SelectMany(key => HostsIn(Convert.ToString(builder[key], CultureInfo.InvariantCulture))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if (hosts.Count == 0)
         {
@@ -199,6 +210,7 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
 
         foreach (var host in hosts)
         {
+            // 配置里放行的主机不再看地址
             if (outboundOptions.AllowedHosts.Contains(host, StringComparer.OrdinalIgnoreCase))
             {
                 continue;
@@ -211,9 +223,11 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
             }
             catch (SocketException)
             {
+                // 域名解析不了的放过：驱动一样连不上，由它报出原因
                 continue;
             }
 
+            // 一个域名可能解析出几个地址，有一个不允许就拒绝
             if (resolved.Any(address => !outbound.IsAllowed(address)))
             {
                 return Denied(host);
@@ -229,33 +243,44 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
     /// <remarks>
     /// 各驱动的写法：<c>a,b</c>（PostgreSQL 多主机）、<c>host,1433</c> 与 <c>tcp:host\实例</c>（SQL Server）、<c>host:1521/库</c>（Oracle）、<c>[::1]</c>
     /// </remarks>
+    /// <param name="value">主机项的原文</param>
+    /// <returns>主机名或 IP，去掉端口、库名与实例名</returns>
     private static IEnumerable<string> HostsIn(string? value)
     {
         foreach (var part in (value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
+            // 纯数字的一段是 SQL Server 写在逗号后面的端口，不是主机
             if (part.All(char.IsAsciiDigit))
             {
                 continue;
             }
 
             var host = part.StartsWith("tcp:", StringComparison.OrdinalIgnoreCase) ? part[4..] : part;
+            // 本身就是 IP 的直接用，免得 IPv6 被冒号截断
             if (IPAddress.TryParse(host, out _))
             {
                 yield return host;
                 continue;
             }
 
+            // 方括号括住的是 IPv6，取括号里的部分
             if (host.StartsWith('['))
             {
                 yield return host[1..host.IndexOf(']', StringComparison.Ordinal)];
                 continue;
             }
 
+            // 其余截到端口、库名或实例名之前
             var end = host.IndexOfAny([':', '/', '\\']);
             yield return end < 0 ? host : host[..end];
         }
     }
 
+    /// <summary>
+    /// 目标地址不被允许
+    /// </summary>
+    /// <param name="host">主机，写进消息</param>
+    /// <returns>校验类错误</returns>
     private static Error Denied(string host)
         => Error.Validation(CodeGenerationErrors.DataSourceTargetDenied, CodeGenerationMessages.DataSourceTargetDenied, MessageArguments.Of(("host", host)));
 
@@ -267,6 +292,7 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
     /// </remarks>
     /// <param name="id">数据源 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>数据源与它的连接；不存在、已停用、解不开或目标不被允许为失败</returns>
     public async Task<Result<(SysCodeGenDataSource Source, IDataSource Connection)>> ConnectAsync(Guid id, CancellationToken cancellationToken)
     {
         var found = await FindAsync(id, cancellationToken).ConfigureAwait(false);
@@ -275,11 +301,13 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
             return found.Error!;
         }
 
+        // 停用的直接报冲突，不回落到主库
         if (source.Status != CodeGenStatus.Active)
         {
             return Error.Conflict(CodeGenerationErrors.DataSourceDisabled, CodeGenerationMessages.DataSourceDisabled, MessageArguments.Of(("name", source.SourceName)));
         }
 
+        // 每次都按当前配置算定义：与登记过的相同就复用，变了由框架换成新的
         var definition = await DefinitionOfAsync(source, cancellationToken).ConfigureAwait(false);
         if (!definition.TryGetValue(out var defined))
         {
@@ -319,8 +347,14 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
         }
     }
 
+    /// <summary>
+    /// 数据源的明文连接串
+    /// </summary>
+    /// <param name="source">数据源</param>
+    /// <returns>连接串；口令或连接串解不开为失败</returns>
     private Result<string> ConnectionStringOf(SysCodeGenDataSource source)
     {
+        // 有显式连接串就只用它，解不开直接报错，不退回去拼
         if (source.ConnectionString is not null)
         {
             return secrets.TryUnprotect(ConnectionStringPurpose, source.ConnectionString, out var plain)
@@ -329,11 +363,13 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
         }
 
         var password = string.Empty;
+        // 没有显式连接串才拼：先解开口令，解不开同样报错
         if (source.Password is not null && !secrets.TryUnprotect(PasswordPurpose, source.Password, out password))
         {
             return Unreadable(source);
         }
 
+        // 超时没配按 30 秒；各驱动的键名不同，按数据库类型分别拼
         var timeout = source.ConnectionTimeout <= 0 ? 30 : source.ConnectionTimeout;
         var built = source.DatabaseType switch
         {
@@ -344,10 +380,16 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
             CodeGenDatabaseType.Sqlite => $"Data Source={source.DatabaseName};",
             _ => throw new ArgumentOutOfRangeException(nameof(source), source.DatabaseType, null),
         };
+        // 附加参数接在最后，开头多写的分号去掉
         var extra = Trimmed(source.ExtraParams);
         return extra is null ? built : built + extra.TrimStart(';');
     }
 
+    /// <summary>
+    /// 口令或连接串解不开
+    /// </summary>
+    /// <param name="source">数据源，名称写进消息</param>
+    /// <returns>不可用类错误</returns>
     private static Error Unreadable(SysCodeGenDataSource source)
         => Error.Unavailable(CodeGenerationErrors.SecretUnreadable, CodeGenerationMessages.SecretUnreadable, MessageArguments.Of(("name", source.SourceName)));
 }

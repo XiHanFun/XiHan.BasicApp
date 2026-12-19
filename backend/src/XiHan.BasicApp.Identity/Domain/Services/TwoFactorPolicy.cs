@@ -71,6 +71,7 @@ public sealed record TwoFactorPolicy(bool RequiredForAll = false, bool RequiredF
     public static async ValueTask<Result<TwoFactorPolicy>> ReadAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没装 Settings 就没有参数可读，取缺省值
         if (context.Services.GetService<IConfigValueReader>() is not { } reader)
         {
             return Default;
@@ -82,11 +83,13 @@ public sealed record TwoFactorPolicy(bool RequiredForAll = false, bool RequiredF
             return configured.Error!;
         }
 
+        // 参数没建，同样取缺省值
         if (!value.TryGetValue(out var json))
         {
             return Default;
         }
 
+        // 值写错了要报错，不能当缺省值用：那样强制双因素会不声不响地失效
         return Parse(json) is { } parsed
             ? parsed
             : Error.Validation(IdentityErrors.TwoFactorPolicyInvalid, IdentityMessages.TwoFactorPolicyInvalid, MessageArguments.Of(("key", ConfigKey)));
@@ -95,6 +98,7 @@ public sealed record TwoFactorPolicy(bool RequiredForAll = false, bool RequiredF
     /// <summary>
     /// 解析参数值
     /// </summary>
+    /// <param name="json">参数值的 JSON 文本</param>
     /// <returns>不是 JSON、字段类型不对或天数越界为 <see langword="null"/></returns>
     private static TwoFactorPolicy? Parse(string json)
     {
@@ -104,6 +108,7 @@ public sealed record TwoFactorPolicy(bool RequiredForAll = false, bool RequiredF
         }
         catch (JsonException)
         {
+            // 不是 JSON 或字段类型对不上，与天数越界一样算写错
             return null;
         }
     }

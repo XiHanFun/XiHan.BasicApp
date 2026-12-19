@@ -22,8 +22,14 @@ public static partial class TenantIds
     /// <summary>
     /// 判断一个字符串是否符合租户 ID 文法
     /// </summary>
+    /// <param name="tenantId">要判断的字符串</param>
+    /// <returns>合文法为 <see langword="true"/>，为空不算</returns>
     public static bool IsValid(string? tenantId) => tenantId is not null && Pattern().IsMatch(tenantId);
 
+    /// <summary>
+    /// 租户 ID 的文法
+    /// </summary>
+    /// <returns>编译期生成的正则</returns>
     [GeneratedRegex("^[a-z0-9][a-z0-9._-]{0,63}$")]
     private static partial Regex Pattern();
 }

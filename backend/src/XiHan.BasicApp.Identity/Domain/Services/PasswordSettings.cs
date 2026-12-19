@@ -84,6 +84,7 @@ public sealed record PasswordSettings(
     /// <summary>
     /// 取值是否在范围内
     /// </summary>
+    /// <returns>长度、历史深度与有效天数都在范围内为真</returns>
     public bool IsWithinRange() => MinLength is >= MinLengthFloor and <= MinLengthCeiling
         && HistoryDepth is >= 0 and <= EntityQuery.DefaultMaxTake
         && ExpiryDays is >= 0 and <= ExpiryDaysCeiling;
@@ -96,6 +97,7 @@ public sealed record PasswordSettings(
     /// </remarks>
     /// <param name="changedAt">最近一次设密码的时间</param>
     /// <param name="now">现在</param>
+    /// <returns>已过期为真</returns>
     public bool IsExpired(DateTimeOffset? changedAt, DateTimeOffset now)
         => ExpiryDays > 0 && (changedAt is not { } at || at.AddDays(ExpiryDays) <= now);
 
@@ -126,6 +128,7 @@ public sealed record PasswordSettings(
             return Default;
         }
 
+        // 值写坏了要让人看见，不悄悄退回缺省
         return Parse(json) is { } parsed
             ? parsed
             : Error.Validation(IdentityErrors.PasswordSettingsInvalid, IdentityMessages.PasswordSettingsInvalid, MessageArguments.Of(("key", ConfigKey)));
@@ -134,6 +137,7 @@ public sealed record PasswordSettings(
     /// <summary>
     /// 解析参数值
     /// </summary>
+    /// <param name="json">参数值</param>
     /// <returns>不是 JSON、字段类型不对或取值越界为 <see langword="null"/></returns>
     private static PasswordSettings? Parse(string json)
     {

@@ -48,9 +48,16 @@ public sealed record BusinessDay(DateOnly Date, DateTimeOffset Start, DateTimeOf
         return new BusinessDay(date, StartOf(date, zone), StartOf(date.AddDays(1), zone), zone.Id);
     }
 
+    /// <summary>
+    /// 某一天在时区里的起始时刻
+    /// </summary>
+    /// <param name="date">当地日期</param>
+    /// <param name="zone">时区</param>
+    /// <returns>起始时刻，带那一刻当地的偏移</returns>
     private static DateTimeOffset StartOf(DateOnly date, TimeZoneInfo zone)
     {
         var midnight = date.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified);
+        // 夏令时可能正好跳过零点，逐分钟往后找到当地真实存在的第一刻
         while (zone.IsInvalidTime(midnight))
         {
             midnight = midnight.AddMinutes(1);

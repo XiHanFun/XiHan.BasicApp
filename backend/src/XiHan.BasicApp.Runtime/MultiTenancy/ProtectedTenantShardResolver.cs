@@ -27,11 +27,13 @@ public sealed class ProtectedTenantShardResolver(TenantStoreShardResolver inner,
     public async ValueTask<Result<Maybe<TenantShard>>> ResolveAsync(string tenantId, CancellationToken cancellationToken)
     {
         var resolved = await inner.ResolveAsync(tenantId, cancellationToken).ConfigureAwait(false);
+        // 解析失败，或租户没有自己的分片（共库）：没有连接串要解，原样交回
         if (!resolved.TryGetValue(out var shard) || !shard.TryGetValue(out var value))
         {
             return resolved;
         }
 
+        // 解不开（密钥换了、密文被改）即失败，不退回共库
         if (!protector.TryUnprotect(Purpose, value.ConnectionString, out var plaintext))
         {
             return Error.Literal(RuntimeErrors.ShardSecretUnreadable, $"The connection string of tenant '{tenantId}' cannot be decrypted.");

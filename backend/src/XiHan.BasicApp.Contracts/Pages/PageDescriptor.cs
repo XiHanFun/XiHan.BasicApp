@@ -18,17 +18,29 @@ public sealed partial record PageDescriptor
     /// <summary>
     /// 构造页面登记
     /// </summary>
-    /// <exception cref="ArgumentException">页面码不符合 <c>&lt;包&gt;.&lt;页面&gt;</c> 文法、路由不以 <c>/</c> 开头或组件路径不是 kebab-case 时抛出</exception>
+    /// <param name="code">页面码</param>
+    /// <param name="route">路由路径</param>
+    /// <param name="titleKey">标题文案键</param>
+    /// <param name="icon">图标名</param>
+    /// <param name="order">同级排序</param>
+    /// <param name="permission">进入页面所需的权限码；为空即只要求认证</param>
+    /// <param name="children">子页面；不填即没有</param>
+    /// <param name="directory">缺省所属目录的节点编码，只对顶层页面有效；为空即留在顶层</param>
+    /// <param name="affix">是否缺省固定在标签栏</param>
+    /// <param name="badge">缺省徽标；为空即不显示</param>
+    /// <exception cref="ArgumentException">页面码不符合 <c>&lt;包&gt;.&lt;页面&gt;</c> 文法、路由不以 <c>/</c> 开头或不是 kebab-case、权限码不符合三段文法时抛出</exception>
     public PageDescriptor(string code, string route, string titleKey, string? icon = null, int order = 0, string? permission = null, IReadOnlyList<PageDescriptor>? children = null, string? directory = null, bool affix = false, MenuBadge? badge = null)
     {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(route);
         ArgumentException.ThrowIfNullOrWhiteSpace(titleKey);
+        // 登记写错在构造时就抛出：页面码、路由与权限码都要合文法，错的进不了菜单
         if (!CodePattern().IsMatch(code))
         {
             throw new ArgumentException($"Page code '{code}' must be '<package>.<page>' in lowercase.", nameof(code));
         }
 
+        // 组件路径由路由推出来，前端按它精确找页面文件，所以路由限定为 kebab-case
         if (!route.StartsWith('/') || route.Length < 2 || !RoutePattern().IsMatch(route))
         {
             throw new ArgumentException($"Page route '{route}' must start with '/' and be kebab-case segments.", nameof(route));
@@ -118,9 +130,17 @@ public sealed partial record PageDescriptor
     /// </summary>
     public string Component => Route[1..] + "/index";
 
+    /// <summary>
+    /// 页面码的文法：<c>&lt;包&gt;.&lt;页面&gt;</c>，小写
+    /// </summary>
+    /// <returns>编译期生成的正则</returns>
     [GeneratedRegex("^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$")]
     private static partial Regex CodePattern();
 
+    /// <summary>
+    /// 路由的文法：斜杠开头，各段为 kebab-case
+    /// </summary>
+    /// <returns>编译期生成的正则</returns>
     [GeneratedRegex("^(/[a-z0-9]+(-[a-z0-9]+)*)+$")]
     private static partial Regex RoutePattern();
 }

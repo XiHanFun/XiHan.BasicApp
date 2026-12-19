@@ -28,6 +28,7 @@ public sealed class ListWorkflowFormTemplates(WorkflowForms forms) : IOperation<
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 表单模块关着：如实告诉设计器未启用，不报错
         if (!forms.Records().TryGetValue(out var records))
         {
             return new WorkflowFormTemplatesResponse(false, []);

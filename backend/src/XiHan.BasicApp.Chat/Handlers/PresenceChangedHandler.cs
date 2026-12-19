@@ -37,7 +37,9 @@ public sealed class PresenceChangedHandler(ChatStore store, IRealtimePresence pr
             ?? throw new InvalidOperationException($"Message '{delivery.Envelope.Id}' on '{delivery.Topic}' has no data.");
         var side = SideRows.SideOf(context);
         var userId = changed.UserId;
+        // 消息只说「变了」，在线与否以此刻为准
         var online = (await presence.ConnectedUsersAsync(side, [userId], context.CancellationToken).ConfigureAwait(false)).Contains(userId);
+        // 还有别的连接就不算离线；真离线了先收场他占着的通话，收不了就整条重试
         if (!online)
         {
             var ended = await calls.EndForOfflineAsync(context, side, userId).ConfigureAwait(false);
@@ -47,6 +49,7 @@ public sealed class PresenceChangedHandler(ChatStore store, IRealtimePresence pr
             }
         }
 
+        // 再找该知道的人：单聊取对端，群与部门群取会话本身，只推给正开着它的连接
         var joined = await store.Members(side).Where(m => m.UserId == userId).Select(static m => m.ConversationId).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         if (joined.Count == 0)
         {

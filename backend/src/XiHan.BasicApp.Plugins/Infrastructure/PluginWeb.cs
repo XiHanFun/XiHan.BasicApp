@@ -70,13 +70,16 @@ public static class PluginWeb
     public static Result<PluginWebFile> Find(PluginRuntimeCatalog catalog, string name, string version, string path)
     {
         ArgumentNullException.ThrowIfNull(catalog);
+        // 哪一步不合都回同一个「不存在」
         var missing = Error.NotFound(PluginsErrors.WebFileNotFound, PluginsMessages.WebFileNotFound, MessageArguments.Of(("name", name), ("version", version), ("path", path)));
         var plugin = catalog.Loaded.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal));
+        // 插件没加载或没有脚本、版本不是当前加载的、路径不安全、扩展名不提供，都按不存在
         if (plugin?.WebRoot is not { } root || !string.Equals(plugin.Version, version, StringComparison.Ordinal) || !IsSafe(path) || !_contentTypes.TryGetValue(Path.GetExtension(path), out var contentType))
         {
             return missing;
         }
 
+        // 规整成完整路径后再核对一次没有越出前端资源目录
         var directory = Path.GetFullPath(root) + Path.DirectorySeparatorChar;
         var file = Path.GetFullPath(Path.Combine(directory, path));
         return file.StartsWith(directory, StringComparison.Ordinal) && File.Exists(file)
@@ -84,6 +87,14 @@ public static class PluginWeb
             : missing;
     }
 
+    /// <summary>
+    /// 路径是否只由普通的相对段组成
+    /// </summary>
+    /// <remarks>
+    /// 空段、<c>.</c>、<c>..</c>、反斜杠与盘符都可能让路径越出 <c>web/</c>，一律不收
+    /// </remarks>
+    /// <param name="path"><c>web/</c> 之后的路径</param>
+    /// <returns>可以拿去拼本地路径为真</returns>
     private static bool IsSafe(string path)
         => path.Length > 0
             && !path.Contains('\\', StringComparison.Ordinal)

@@ -48,11 +48,13 @@ public sealed class SendVerificationCode(IRepository<SysUser, Guid> users, UserA
         }
 
         var user = resolved.User;
+        // 还没绑定，没有地方可发
         if (Contacts.Current(user, request.Channel) is not { } current)
         {
             return Error.Validation(IdentityErrors.ContactMissing, IdentityMessages.ContactMissing, MessageArguments.Of(("channel", request.Channel)));
         }
 
+        // 随码记下发到哪里，确认时据此发现联系方式换过
         var title = context.Localize(request.Channel == ContactChannel.Email ? IdentityMessages.CodeTitleVerifyEmail : IdentityMessages.CodeTitleVerifyPhone);
         var sent = await contacts.SendAsync(context, request.Channel, current, new CodeRequest(Contacts.VerifyPurpose(request.Channel), user.Id.ToString("N"), current), (Contacts.VerificationTemplate(request.Channel), title), user.Id).ConfigureAwait(false);
         return sent.TryGetValue(out var seconds) ? new CodeSentResponse(seconds) : sent.Error!;
@@ -137,11 +139,13 @@ public sealed class SendChangeContactCode(IRepository<SysUser, Guid> users, User
         }
 
         var (user, security) = resolved;
+        // 换绑之前先验密码：别人借用已登录的浏览器换不走联系方式
         if (!PasswordHasher.Verify(request.Password, security.PasswordHash))
         {
             return Error.Denied(IdentityErrors.InvalidCredentials, IdentityMessages.InvalidCredentials);
         }
 
+        // 新的要合格式、与现在的不同、同一注册地没被别人用，通过才往它发码
         var accepted = await Contacts.AcceptAsync(users, user, request.Channel, request.NewValue, context.CancellationToken).ConfigureAwait(false);
         if (!accepted.TryGetValue(out var value))
         {
@@ -183,18 +187,21 @@ public sealed class ChangeContact(IRepository<SysUser, Guid> users, UserAccountS
         }
 
         var (user, security) = resolved;
+        // 码对即取回第一步记下的新值，不从请求里拿
         var consumed = await codes.ConsumeAsync(Contacts.ChangePurpose(request.Channel), user.Id.ToString("N"), request.Code, context.CancellationToken).ConfigureAwait(false);
         if (!consumed.TryGetValue(out var value))
         {
             return consumed.Error!;
         }
 
+        // 发码之后可能被别人先用了，再核对一次
         var accepted = await Contacts.AcceptAsync(users, user, request.Channel, value, context.CancellationToken).ConfigureAwait(false);
         if (accepted.IsFailure)
         {
             return accepted.Error!;
         }
 
+        // 换上新值；收得到码说明归本人，直接记为已验证
         if (request.Channel == ContactChannel.Email)
         {
             user.Email = value;
@@ -218,34 +225,49 @@ internal static partial class Contacts
     /// <summary>
     /// 验证当前联系方式的码的用途
     /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <returns>用途，邮箱与手机号分开</returns>
     public static string VerifyPurpose(ContactChannel channel) => "contact-verify:" + Name(channel);
 
     /// <summary>
     /// 换绑联系方式的码的用途
     /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <returns>用途，邮箱与手机号分开</returns>
     public static string ChangePurpose(ContactChannel channel) => "contact-change:" + Name(channel);
 
     /// <summary>
     /// 验证类的消息模板编码
     /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <returns>模板编码</returns>
     public static string VerificationTemplate(ContactChannel channel)
         => channel == ContactChannel.Email ? MessageTemplateCodes.EmailVerificationCode : MessageTemplateCodes.SmsVerificationCode;
 
     /// <summary>
     /// 用户当前的邮箱或手机号
     /// </summary>
+    /// <param name="user">用户</param>
+    /// <param name="channel">渠道</param>
+    /// <returns>邮箱或手机号；没绑定为 <see langword="null"/></returns>
     public static string? Current(SysUser user, ContactChannel channel)
         => channel == ContactChannel.Email ? user.Email : user.PhoneNumber;
 
     /// <summary>
     /// 两个联系方式是否相同（邮箱不分大小写）
     /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <param name="left">一个联系方式</param>
+    /// <param name="right">另一个联系方式</param>
+    /// <returns>都有值且相同为真，首尾空白不计</returns>
     public static bool SameAs(ContactChannel channel, string? left, string? right)
         => left is not null && right is not null && string.Equals(left.Trim(), right.Trim(), channel == ContactChannel.Email ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
     /// <summary>
     /// 记为已验证
     /// </summary>
+    /// <param name="user">用户，对应渠道的已验证标记会置真，调用方随后保存</param>
+    /// <param name="channel">渠道</param>
     public static void MarkVerified(SysUser user, ContactChannel channel)
     {
         if (channel == ContactChannel.Email)
@@ -261,16 +283,23 @@ internal static partial class Contacts
     /// <summary>
     /// 核对要换成的联系方式：合格式、与现在的不同、同一注册地租户里没被别人用
     /// </summary>
+    /// <param name="users">用户仓储</param>
+    /// <param name="user">要换绑的用户</param>
+    /// <param name="channel">渠道</param>
+    /// <param name="value">用户给的新值</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>规范化后的值（邮箱转小写、去首尾空白）</returns>
     public static async Task<Result<string>> AcceptAsync(IRepository<SysUser, Guid> users, SysUser user, ContactChannel channel, string value, CancellationToken cancellationToken)
     {
         var normalized = channel == ContactChannel.Email ? value.Trim().ToLowerInvariant() : value.Trim();
         var valid = channel == ContactChannel.Email ? normalized.Length <= 200 && UserEmail.IsValid(normalized) : PhonePattern().IsMatch(normalized);
+        // 格式不对，或与现在的一样，都不用往下查
         if (!valid || SameAs(channel, Current(user, channel), normalized))
         {
             return Error.Validation(IdentityErrors.ContactInvalid, IdentityMessages.ContactInvalid, MessageArguments.Of(("channel", channel)));
         }
 
+        // 只在同一注册地里查重；邮箱不分大小写
         var home = user.HomeTenantId;
         var id = user.Id;
         var taken = channel == ContactChannel.Email
@@ -282,8 +311,20 @@ internal static partial class Contacts
             : normalized;
     }
 
+    /// <summary>
+    /// 渠道在用途里的名称
+    /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <returns><c>email</c> 或 <c>phone</c></returns>
     private static string Name(ContactChannel channel) => channel == ContactChannel.Email ? "email" : "phone";
 
+    /// <summary>
+    /// 手机号的格式
+    /// </summary>
+    /// <remarks>
+    /// 开头可以带加号，之后 5 到 20 位数字
+    /// </remarks>
+    /// <returns>编译期生成的正则</returns>
     [GeneratedRegex(@"^\+?[0-9]{5,20}$", RegexOptions.CultureInvariant)]
     private static partial Regex PhonePattern();
 }

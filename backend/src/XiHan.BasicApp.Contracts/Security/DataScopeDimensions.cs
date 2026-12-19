@@ -30,6 +30,8 @@ public static class DataScopeDimensionCodes
     /// <summary>
     /// 是否内置维度
     /// </summary>
+    /// <param name="code">维度编码</param>
+    /// <returns>是可见用户或可见部门维度为 <see langword="true"/></returns>
     public static bool IsBuiltIn(string code) => code is User or Department;
 }
 
@@ -63,6 +65,7 @@ public interface IDataScopeDimension
     /// </remarks>
     /// <param name="query">关键字、已选的键与条数上限</param>
     /// <param name="context">当前调用</param>
+    /// <returns>符合条件的取值</returns>
     ValueTask<Result<IReadOnlyList<DataScopeDimensionOption>>> SearchAsync(DataScopeDimensionQuery query, InvocationContext context);
 
     /// <summary>
@@ -72,6 +75,7 @@ public interface IDataScopeDimension
     /// 空值即由管理员挑的取值决定；有值时与管理员挑的取交集（没挑过即取它）
     /// </remarks>
     /// <param name="context">当前调用</param>
+    /// <returns>允许的键；空值即不按主体限制</returns>
     ValueTask<Maybe<IReadOnlySet<string>>> RestrictAsync(InvocationContext context) => ValueTask.FromResult(Maybe.None<IReadOnlySet<string>>());
 }
 
@@ -112,6 +116,8 @@ public static partial class DataScopeDimensionServiceCollectionExtensions
     /// 同一个实现只登记一次；编码是否合法、是否重复在列出维度时核对
     /// </remarks>
     /// <typeparam name="TDimension">维度实现</typeparam>
+    /// <param name="services">服务集合</param>
+    /// <returns>服务集合</returns>
     public static IServiceCollection AddDataScopeDimension<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TDimension>(this IServiceCollection services)
         where TDimension : class, IDataScopeDimension
     {
@@ -123,8 +129,17 @@ public static partial class DataScopeDimensionServiceCollectionExtensions
     /// <summary>
     /// 维度编码是否合法
     /// </summary>
+    /// <param name="code">维度编码</param>
+    /// <returns>合文法、不超长且不是内置维度为 <see langword="true"/></returns>
     public static bool IsValidCode(string? code) => code is { Length: > 0 and <= MaxCodeLength } && !DataScopeDimensionCodes.IsBuiltIn(code) && CodePattern().IsMatch(code);
 
+    /// <summary>
+    /// 维度编码的文法
+    /// </summary>
+    /// <remarks>
+    /// 小写字母开头，点与连字符只能夹在字母、数字之间
+    /// </remarks>
+    /// <returns>编译期生成的正则</returns>
     [GeneratedRegex(@"^[a-z][a-z0-9]*([.-][a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
     private static partial Regex CodePattern();
 }

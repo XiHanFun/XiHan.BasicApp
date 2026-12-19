@@ -32,12 +32,16 @@ public static class SecretProtection
     /// <summary>
     /// 登记 Data Protection 与 <see cref="ISecretProtector"/>
     /// </summary>
+    /// <param name="services">服务集合</param>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>同一个服务集合</returns>
     public static IServiceCollection AddSecretProtection(this IServiceCollection services, IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
         var builder = services.AddDataProtection().SetApplicationName(AppInfo.Name);
         var directory = configuration[KeysDirectoryKey];
+        // 配了目录就把密钥环放过去，多个实例共用一套；没配用 ASP.NET Core 的缺省位置
         if (!string.IsNullOrWhiteSpace(directory))
         {
             builder.PersistKeysToFileSystem(new DirectoryInfo(directory));
@@ -61,6 +65,7 @@ public static class SecretProtection
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
             ArgumentNullException.ThrowIfNull(plaintext);
+            // 已经是密文就原样返回，重复保护不会套两层
             return plaintext.StartsWith(CipherPrefix, StringComparison.Ordinal)
                 ? plaintext
                 : CipherPrefix + provider.CreateProtector(purpose).Protect(plaintext);
@@ -72,6 +77,7 @@ public static class SecretProtection
             ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
             ArgumentNullException.ThrowIfNull(ciphertext);
             plaintext = null;
+            // 没有前缀的是明文，不是本保护器写出去的，当作解不开
             if (!ciphertext.StartsWith(CipherPrefix, StringComparison.Ordinal))
             {
                 return false;
@@ -84,6 +90,7 @@ public static class SecretProtection
             }
             catch (CryptographicException)
             {
+                // 密钥环换了、用途不符或密文被改过都解不开，怎么处理由调用方定
                 return false;
             }
         }

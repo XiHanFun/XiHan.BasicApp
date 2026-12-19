@@ -89,6 +89,7 @@ public sealed record ImpersonationSettings(int SessionMinutes = 30, bool NotifyT
             return Default;
         }
 
+        // 不是 JSON 与取值越界同样算写错：拒绝发起，不悄悄退回缺省
         ImpersonationSettings? parsed;
         try
         {

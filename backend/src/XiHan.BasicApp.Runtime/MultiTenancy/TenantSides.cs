@@ -32,6 +32,7 @@ public sealed class TenantSides(ITenantStore tenants)
             return listed.Error!;
         }
 
+        // 平台在最前；配了连接还没初始化的独立库不算，库可能还不存在
         return new List<string>([TenantIds.Platform, .. all.Where(static t => !TenantSchemas.IsPending(t)).Select(static t => t.Id)]);
     }
 

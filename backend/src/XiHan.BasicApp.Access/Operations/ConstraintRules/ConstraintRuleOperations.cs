@@ -55,11 +55,13 @@ public sealed class GetConstraintRule(ConstraintRuleService service, ConstraintR
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在当前一侧里找：别的侧的规则等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(AccessErrors.ConstraintRuleNotFound, AccessMessages.ConstraintRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 补上规则项目标的显示名与此刻是否生效再返回
         return await projection.ToAsync(rule, context).ConfigureAwait(false);
     }
 }
@@ -85,12 +87,14 @@ public sealed class CreateConstraintRule(ConstraintRuleService service, Constrai
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 编码、规则项与条件的校验都在规则服务里，写入后这一侧的规则缓存随之失效
         var created = await service.CreateAsync(RoleService.OwnerOf(context), request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var rule))
         {
             return created.Error!;
         }
 
+        // 按刚写入的规则项投影，响应与详情同一形态
         return await projection.ToAsync(rule, context).ConfigureAwait(false);
     }
 }
@@ -116,11 +120,13 @@ public sealed class UpdateConstraintRule(ConstraintRuleService service, Constrai
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先在当前一侧找到要改的规则，别的侧的等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(AccessErrors.ConstraintRuleNotFound, AccessMessages.ConstraintRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 整体修改：规则项整组替换，启停也以请求里的为准
         var updated = await service.UpdateAsync(rule, request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -152,11 +158,13 @@ public sealed class SetConstraintRuleStatus(ConstraintRuleService service, Const
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先在当前一侧找到要启停的规则，别的侧的等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(AccessErrors.ConstraintRuleNotFound, AccessMessages.ConstraintRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 启用时会重新校验规则项：停用期间目标可能已被停用或删除，这时启用失败
         var updated = await service.SetStatusAsync(rule, request.Status, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -190,6 +198,7 @@ public sealed class DeleteConstraintRules(ConstraintRuleService service) : IOper
         var owner = RoleService.OwnerOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐条删除：找不到的只记这一条失败，其余照常
         foreach (var id in request.Ids.Distinct())
         {
             if (!(await service.FindAsync(id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
@@ -198,6 +207,7 @@ public sealed class DeleteConstraintRules(ConstraintRuleService service) : IOper
                 continue;
             }
 
+            // 连同规则项一起删。写库失败不归到单条：整次调用失败，前面删掉的随事务回滚
             var removed = await service.DeleteAsync(rule, context.CancellationToken).ConfigureAwait(false);
             if (removed.IsFailure)
             {

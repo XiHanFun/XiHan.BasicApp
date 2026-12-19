@@ -62,6 +62,8 @@ public sealed record SchemaOptions
     /// <summary>
     /// 读取配置
     /// </summary>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>结构升级的配置，没写的键取缺省值</returns>
     public static SchemaOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -73,6 +75,7 @@ public sealed record SchemaOptions
             CreateDatabase = Flag(section, "CreateDatabase", options.CreateDatabase),
         };
 
+        // 脚本目录写相对路径时，以应用所在目录为准
         if (section["Directory"] is { Length: > 0 } directory)
         {
             options = options with { Directory = Path.IsPathRooted(directory) ? directory : Path.Combine(AppContext.BaseDirectory, directory) };
@@ -86,6 +89,13 @@ public sealed record SchemaOptions
         return options;
     }
 
+    /// <summary>
+    /// 读一个开关，写错即抛出
+    /// </summary>
+    /// <param name="section">配置节</param>
+    /// <param name="key">配置键</param>
+    /// <param name="fallback">没写时取的值</param>
+    /// <returns>开关的值</returns>
     private static bool Flag(IConfigurationSection section, string key, bool fallback)
         => section[key] is not { Length: > 0 } text
             ? fallback
@@ -93,6 +103,16 @@ public sealed record SchemaOptions
                 ? enabled
                 : throw new ArgumentException($"'{ConfigurationSection}:{key}' must be 'true' or 'false', but was '{text}'.");
 
+    /// <summary>
+    /// 读一个按分钟写的时长，写错即抛出
+    /// </summary>
+    /// <remarks>
+    /// 须是 1 到 1440 的整数
+    /// </remarks>
+    /// <param name="section">配置节</param>
+    /// <param name="key">配置键</param>
+    /// <param name="fallback">没写时取的值</param>
+    /// <returns>时长</returns>
     private static TimeSpan Minutes(IConfigurationSection section, string key, TimeSpan fallback)
         => section[key] is not { Length: > 0 } text
             ? fallback

@@ -71,6 +71,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
+                    // 处理器出错只记日志、稍后回一句提示；这次调用仍按成功结束，出错前写的数据照样提交
                     LogHandlerFailed(logger, exception, bot.Name, update.UpdateId);
                     failed = true;
                 }
@@ -85,10 +86,12 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            // 停机打断的不算处理过：撤掉去重标记，同一条再来时还能处理
             await store.RemoveAsync(key, CancellationToken.None).ConfigureAwait(false);
             throw;
         }
 
+        // 出错时回一条提示：先引用原消息发，没发出去再不引用试一次；文案配成空即不发
         if (failed && update.HasMessage && update.ChatId != 0 && !string.IsNullOrEmpty(options.Texts.InternalErrorReply))
         {
             var quoted = await notifier.SendTextAsync(bot, update.ChatId, options.Texts.InternalErrorReply, update.MessageId == 0 ? null : update.MessageId, cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -99,6 +102,16 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         }
     }
 
+    /// <summary>
+    /// 在一次平台调用里按固定顺序找处理器处理
+    /// </summary>
+    /// <remarks>
+    /// 命中一类即结束，后面的不再看；序号接着 <see cref="DispatchAsync"/> 的前两步
+    /// </remarks>
+    /// <param name="bot">机器人</param>
+    /// <param name="update">Update</param>
+    /// <param name="binding">这个群已生效的绑定，私聊与没绑定的群为空</param>
+    /// <param name="invocation">平台调用的上下文</param>
     private async Task RunAsync(TelegramBot bot, TelegramUpdate update, TelegramChatBinding? binding, InvocationContext invocation)
     {
         var services = invocation.Services;
@@ -158,6 +171,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         // 7. /start 深链（在白名单与管理员检查之前）
         if (command == "/start" && arguments.Count > 0 && arguments[0].Length > 0)
         {
+            // 依次问深链处理器，一个出错只记日志、接着问下一个；都没接手就当普通的 /start
             foreach (var handler in catalog.StartPayloads)
             {
                 try
@@ -180,6 +194,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             : update.Text is { Length: > 0 } text ? catalog.Match(text) : null;
         if (route is { } found)
         {
+            // 命令不在机器人的白名单里，或只给管理员而发的人不是，都回一句提示后结束
             if (!found.Route.IsAllowed(bot.AllowedCommands))
             {
                 await context.ReplyAsync(options.Texts.CommandDisabledReply).ConfigureAwait(false);
@@ -214,6 +229,12 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         }
     }
 
+    /// <summary>
+    /// 依次问处理器，直到有一个接手
+    /// </summary>
+    /// <param name="handlers">按顺序排好的处理器</param>
+    /// <param name="handle">交给处理器处理，接手即返回真</param>
+    /// <returns>有处理器接手为真，都没接手为假</returns>
     private static async Task<bool> FirstAsync<T>(IReadOnlyList<T> handlers, Func<T, Task<bool>> handle)
     {
         foreach (var handler in handlers)
@@ -227,9 +248,17 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         return false;
     }
 
+    /// <summary>
+    /// 应答内联查询
+    /// </summary>
+    /// <remarks>
+    /// 处理器出错只记日志：内联查询没有会话，没处回提示
+    /// </remarks>
+    /// <param name="context">上下文</param>
     private async Task InlineQueryAsync(TelegramContext context)
     {
         var update = context.Update;
+        // 没有处理器认这个查询就不应答
         if (update.InlineQueryId is null || context.Catalog.InlineQueries.FirstOrDefault(h => h.CanHandle(update.InlineQuery)) is not { } handler)
         {
             return;
@@ -246,10 +275,15 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         }
     }
 
+    /// <summary>
+    /// 处理按钮回调，不论结果都应答
+    /// </summary>
+    /// <param name="context">上下文</param>
     private async Task CallbackAsync(TelegramContext context)
     {
         var update = context.Update;
         var data = update.CallbackData ?? string.Empty;
+        // 回调数据写成「action:参数」，按冒号前面的 action 找处理器
         var separator = data.IndexOf(':', StringComparison.Ordinal);
         var action = (separator >= 0 ? data[..separator] : data).Trim();
         var handler = action.Length == 0 ? null : context.Catalog.Callback(action);
@@ -271,6 +305,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         }
         finally
         {
+            // 处理器没自己应答的在这里补上，否则客户端的按钮一直转圈；停机也照发，不跟着取消
             if (!context.CallbackAnswered && update.CallbackQueryId is { } id)
             {
                 await notifier.AnswerCallbackQueryAsync(context.Bot, id, context.CallbackAnswerText, context.CallbackAnswerShowAlert, CancellationToken.None).ConfigureAwait(false);
@@ -278,12 +313,32 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         }
     }
 
+    /// <summary>
+    /// 记下群不在白名单里、Update 被忽略
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="bot">机器人名称</param>
+    /// <param name="chatId">会话</param>
     [LoggerMessage(Level = LogLevel.Debug, Message = "Telegram bot {Bot} ignored chat {ChatId}: not in the group allow-list.")]
     private static partial void LogGroupRejected(ILogger logger, string bot, long chatId);
 
+    /// <summary>
+    /// 记下处理器抛出的异常
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">抛出的异常</param>
+    /// <param name="bot">机器人名称</param>
+    /// <param name="updateId">Update ID</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "A Telegram handler of bot {Bot} failed on update {UpdateId}.")]
     private static partial void LogHandlerFailed(ILogger logger, Exception exception, string bot, long updateId);
 
+    /// <summary>
+    /// 记下处理用的平台调用以失败结束
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="bot">机器人名称</param>
+    /// <param name="updateId">Update ID</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Handling update {UpdateId} of Telegram bot {Bot} failed: {Code}.")]
     private static partial void LogInvocationFailed(ILogger logger, string bot, long updateId, string code);
 }

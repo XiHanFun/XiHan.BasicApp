@@ -51,17 +51,21 @@ public static class ContractsExporter
     /// <remarks>
     /// 写法 <c>contracts export --out &lt;目录&gt;</c>（或 <c>--out=&lt;目录&gt;</c>）
     /// </remarks>
+    /// <param name="args">命令行参数</param>
+    /// <param name="outputDirectory">输出目录，不是这条命令时为空</param>
     /// <returns>是这条命令即为真，不是这条命令返回假</returns>
     /// <exception cref="ArgumentException">是这条命令但缺 <c>--out</c>（用法错误）</exception>
     public static bool TryParse(IReadOnlyList<string> args, [NotNullWhen(true)] out string? outputDirectory)
     {
         ArgumentNullException.ThrowIfNull(args);
         outputDirectory = null;
+        // 前两个参数对不上就不是这条命令，交给后面的启动方式
         if (args.Count < 2 || !string.Equals(args[0], "contracts", StringComparison.Ordinal) || !string.Equals(args[1], "export", StringComparison.Ordinal))
         {
             return false;
         }
 
+        // 两种写法都收；一个 --out 都没有即用法错误
         for (var i = 2; i < args.Count; i++)
         {
             if (string.Equals(args[i], "--out", StringComparison.Ordinal) && i + 1 < args.Count)
@@ -86,11 +90,14 @@ public static class ContractsExporter
     /// <remarks>
     /// 把完整路径打到 stdout
     /// </remarks>
+    /// <param name="app">装配好、没有启动的宿主</param>
+    /// <param name="outputDirectory">输出目录，没有就建</param>
     /// <returns>进程退出码</returns>
     public static int Export(WebApplication app, string outputDirectory)
     {
         ArgumentNullException.ThrowIfNull(app);
         ArgumentException.ThrowIfNullOrWhiteSpace(outputDirectory);
+        // 三份文件每次都整份重写，写完一份打出一份的路径
         var document = Build(app);
         Directory.CreateDirectory(outputDirectory);
         var path = Path.Combine(outputDirectory, FileName);
@@ -114,6 +121,7 @@ public static class ContractsExporter
     /// Hub 与方法名取自各包登记 Hub 时给的清单（<see cref="RealtimeHubContracts.Of"/>）：二开的包登记了 Hub 即一并导出，宿主不另列
     /// </remarks>
     /// <param name="services">宿主的服务</param>
+    /// <returns>清单的 UTF-8 字节</returns>
     public static byte[] BuildRealtime(IServiceProvider services)
     {
         var hubs = RealtimeHubContracts.Of(services);
@@ -150,6 +158,7 @@ public static class ContractsExporter
     /// 格式 <c>{"events":[{"topic":"…","type":"…","package":"identity","description":"…","schema":{…}}, ...]}</c>：取 Contracts 的 <see cref="PublicEvents"/>，按主题排序；
     /// <c>type</c> 是 CloudEvents 的类型（与主题相同），<c>schema</c> 是载荷的 JSON Schema，由发出时用的同一份序列化元数据导出。缩进两格、LF 换行
     /// </remarks>
+    /// <returns>契约的 UTF-8 字节</returns>
     public static byte[] BuildEvents()
     {
         using var buffer = new MemoryStream();
@@ -177,6 +186,12 @@ public static class ContractsExporter
         return buffer.ToArray();
     }
 
+    /// <summary>
+    /// 写一组名称，按字母序排
+    /// </summary>
+    /// <param name="writer">写到哪里</param>
+    /// <param name="property">属性名</param>
+    /// <param name="names">名称</param>
     private static void WriteNames(Utf8JsonWriter writer, string property, IReadOnlyList<string> names)
     {
         writer.WriteStartArray(property);
@@ -194,6 +209,8 @@ public static class ContractsExporter
     /// <remarks>
     /// 标题与版本取 <see cref="AppInfo"/>，端点取宿主全部数据源，摘要按默认区域
     /// </remarks>
+    /// <param name="app">装配好的宿主，启动与否都行</param>
+    /// <returns>文档的 UTF-8 字节</returns>
     public static byte[] Build(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);

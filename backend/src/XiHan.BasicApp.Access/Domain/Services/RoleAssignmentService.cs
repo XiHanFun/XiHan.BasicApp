@@ -21,7 +21,7 @@ namespace XiHan.BasicApp.Access.Domain.Services;
 /// <remarks>
 /// 「给角色指派成员」的规则（同侧、约束规则、权限变更日志、指派缓存失效）集中在这里：
 /// <c>roles.assign</c> 与审批通过后的授予（授权申请）都经它，规则只有一份
-/// 同侧指注册在这一侧的用户，或这个租户的外部成员
+/// 同侧指注册在这一侧的用户，或这个租户的外部成员与运维支持成员
 /// </remarks>
 /// <param name="service">角色域服务</param>
 /// <param name="users">这一侧的用户</param>
@@ -55,6 +55,7 @@ public sealed class RoleAssignmentService(RoleService service, SideUsers users, 
         }
 
         var roleId = role.Id;
+        // 逐个判定要用的先一次取齐：这一侧的用户、已有的指派、当前成员数
         var found = (await users.FindManyWithSupportAsync(request.UserIds, owner, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static u => u.Id);
         var existing = (await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId)), context.CancellationToken).ConfigureAwait(false)).Select(static m => m.UserId).ToHashSet();
         var succeeded = new List<Guid>();
@@ -70,12 +71,15 @@ public sealed class RoleAssignmentService(RoleService service, SideUsers users, 
                 continue;
             }
 
+            // 已有指派的不重复写，也不改它的有效期，直接算成功
             if (!existing.Contains(userId))
             {
+                // 按指派之后的样子判：用户多持有这个角色，角色多出这个成员（这批里前面通过的也数上）
                 var held = await enforcer.HeldRolesAsync(owner, userId, context.CancellationToken).ConfigureAwait(false);
                 held.Add(roleId);
                 var violations = new List<ConstraintViolation>(await enforcer.CheckUserRolesAsync(owner, userId, user.UserName, held, [roleId], context).ConfigureAwait(false));
                 violations.AddRange(await enforcer.CheckRoleMembersAsync(owner, roleId, memberCount + additions.Count + 1, context.CancellationToken).ConfigureAwait(false));
+                // 被约束规则拦下的记失败；其中要求审批的另外挑出来，由调用方转为授权申请
                 if (ConstraintEnforcer.Settle(context, violations, roleId, userId, approvedBy) is { } blocked)
                 {
                     failed.Add(BatchFailure.From(userId, blocked));

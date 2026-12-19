@@ -35,16 +35,19 @@ public sealed class CreateMenu(IRepository<SysMenu, Guid> menus, MenuService ser
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 菜单只在平台侧管理，租户主体（持有 * 的也一样）到这里就拒绝
         if (MenuService.RequirePlatform(context) is { } denied)
         {
             return denied;
         }
 
+        // 页面节点只能来自页面登记，这里只建目录、外链与内嵌
         if (request.Kind == MenuKind.Page)
         {
             return Error.Validation(AccessErrors.MenuPageManaged, AccessMessages.MenuPageManaged);
         }
 
+        // 编码统一加 custom. 前缀，不会与页面码相撞，再核对没被别的节点占用
         var code = MenuService.CustomCode(request.Code.Trim());
         var rows = await service.ListAsync(context.CancellationToken).ConfigureAwait(false);
         if (rows.Any(r => string.Equals(r.Code, code, StringComparison.Ordinal)))
@@ -52,16 +55,19 @@ public sealed class CreateMenu(IRepository<SysMenu, Guid> menus, MenuService ser
             return Error.Conflict(AccessErrors.MenuCodeTaken, AccessMessages.MenuCodeTaken, MessageArguments.Of(("code", code)));
         }
 
+        // 上级只能是目录，留空即放在顶层
         if (MenuService.CheckParent(request.Kind, registeredChild: false, currentParentId: null, request.ParentId, rows) is { } parentError)
         {
             return parentError;
         }
 
+        // 外链与内嵌必须有合规的地址，权限码要么不填、要么在目录里
         if (MenuRules.CheckUrlAndPermission(request.Kind, request.ExternalUrl, request.Permission, catalog) is { } invalid)
         {
             return invalid;
         }
 
+        // 内嵌的路由按编码生成，外部地址只有外链与内嵌才存
         var row = new SysMenu
         {
             Id = ids.NewId(),
@@ -100,6 +106,8 @@ internal static class MenuRules
     /// <summary>
     /// 去掉首尾空白，空白即空
     /// </summary>
+    /// <param name="value">原值</param>
+    /// <returns>去掉首尾空白的值，原值为空或全是空白时为空</returns>
     public static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>
@@ -108,13 +116,20 @@ internal static class MenuRules
     /// <remarks>
     /// 外链与内嵌必须有合规地址、目录不能有地址；权限码可空，非空须在目录里
     /// </remarks>
+    /// <param name="kind">节点种类</param>
+    /// <param name="url">外部地址</param>
+    /// <param name="permission">所需权限码，为空即不要求权限</param>
+    /// <param name="catalog">权限目录</param>
+    /// <returns>不合规时的错误，合规为空</returns>
     public static Error? CheckUrlAndPermission(MenuKind kind, string? url, string? permission, PermissionCatalog catalog)
     {
+        // 外链与内嵌要有 http / https 的绝对地址，目录反过来不能带地址
         if (kind is MenuKind.Link or MenuKind.Embed ? !MenuService.IsValidUrl(url) : !string.IsNullOrWhiteSpace(url))
         {
             return Error.Validation(AccessErrors.MenuUrlInvalid, AccessMessages.MenuUrlInvalid);
         }
 
+        // 填了权限码就要在目录里找得到，写错的当场报出来
         if (!string.IsNullOrWhiteSpace(permission) && catalog.Find(permission.Trim()) is null)
         {
             return Error.Validation(AccessErrors.PermissionUnknown, AccessMessages.PermissionUnknown, MessageArguments.Of(("code", permission.Trim())));

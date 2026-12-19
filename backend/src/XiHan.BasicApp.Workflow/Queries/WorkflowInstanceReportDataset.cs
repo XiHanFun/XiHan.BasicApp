@@ -55,6 +55,7 @@ public sealed class WorkflowInstanceReportDataset(IWorkflowEngine engine, IUserD
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(context);
+        // 报表参数换成实例列表的筛选：发起时间一定有，状态与流程给了才加
         var filters = new List<PageFilter>(query.TimeRange!.Filters("createdAt", inclusiveEnd: true));
         if (query.Texts("status") is { Count: > 0 } statuses)
         {
@@ -69,6 +70,12 @@ public sealed class WorkflowInstanceReportDataset(IWorkflowEngine engine, IUserD
         return ReportDatasetRows.FromPagesAsync(query, WorkflowJsonContext.Default.WorkflowInstanceResponse, page => PageAsync(new PageRequest { Page = page, Filters = filters }, context));
     }
 
+    /// <summary>
+    /// 按实例列表同一口径取一页
+    /// </summary>
+    /// <param name="request">分页请求</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>一页实例与总数；筛选条件不合法或引擎查询失败时失败</returns>
     private async ValueTask<Result<PageResult<WorkflowInstanceResponse>>> PageAsync(PageRequest request, InvocationContext context)
     {
         var mapped = WorkflowQueryMapping.Instances(request);

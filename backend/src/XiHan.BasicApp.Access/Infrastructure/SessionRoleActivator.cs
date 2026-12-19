@@ -47,6 +47,7 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
             Deactivate(row, SessionRoleStatus.Inactive, reason, now);
         }
 
+        // 候选按角色排序逐个尝试：与前面激活的冲突的不激活，只是警告的照样激活
         var ordered = await OrderAsync(tenantId, Parse(heldRoleIds), cancellationToken).ConfigureAwait(false);
         var (activated, dropped, tolerated) = await enforcer.SelectActivationAsync(tenantId, ordered, cancellationToken).ConfigureAwait(false);
         var added = new List<SysSessionRole>();
@@ -55,6 +56,7 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
             Activate(existing, added, sessionId, userId, tenantId, roleId, reason, now);
         }
 
+        // 被规则挡下的也留一行停用，原因写明是哪条规则；只是警告的记一条日志
         foreach (var (roleId, violation) in dropped)
         {
             Deactivate(Upsert(existing, added, sessionId, userId, tenantId, roleId, now), SessionRoleStatus.Inactive, "dsd:" + violation.Rule.Code, now);
@@ -87,6 +89,7 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
             Deactivate(row, SessionRoleStatus.Expired, "not-held", now);
         }
 
+        // 还激活着的排在新角色前面一起核对：有冲突时留下会话正在用的
         var keep = await OrderAsync(tenantId, [.. existing.Where(r => r.Status == SessionRoleStatus.Active).Select(static r => r.RoleId)], cancellationToken).ConfigureAwait(false);
         var known = existing.Select(static r => r.RoleId).ToHashSet();
         var fresh = await OrderAsync(tenantId, [.. held.Where(r => !known.Contains(r))], cancellationToken).ConfigureAwait(false);
@@ -97,6 +100,7 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
             Activate(existing, added, sessionId, userId, tenantId, roleId, ReasonOf(context), now);
         }
 
+        // 被规则挡下的记停用（原来激活着的也可能因规则变了而停掉），只是警告的记一条日志
         foreach (var (roleId, violation) in dropped)
         {
             Deactivate(Upsert(existing, added, sessionId, userId, tenantId, roleId, now), SessionRoleStatus.Inactive, "dsd:" + violation.Rule.Code, now);
@@ -119,6 +123,7 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
         ArgumentNullException.ThrowIfNull(requestedRoleIds);
         ArgumentNullException.ThrowIfNull(context);
         var cancellationToken = context.CancellationToken;
+        // 要激活的须都此刻持有，有一个不是就整个拒绝
         var held = Parse(heldRoleIds).ToHashSet();
         var requested = new List<Guid>();
         foreach (var raw in requestedRoleIds.Distinct(StringComparer.OrdinalIgnoreCase))
@@ -131,6 +136,7 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
             requested.Add(roleId);
         }
 
+        // 这批角色合起来不能违反动态职责分离，被拦下时激活集不变
         var violations = await enforcer.CheckActivationAsync(tenantId, requested, cancellationToken).ConfigureAwait(false);
         if (ConstraintEnforcer.Settle(context, violations, userId: userId) is { } blocked)
         {
@@ -138,12 +144,14 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
         }
 
         var now = clock.GetUtcNow();
+        // 这一侧原来激活着、这次没选的停掉：还持有的记停用，不再持有的记到期
         var existing = (await RowsOfAsync(sessionId, cancellationToken).ConfigureAwait(false)).Where(r => string.Equals(r.OwnerTenantId, tenantId, StringComparison.Ordinal)).ToList();
         foreach (var row in existing.Where(r => r.Status == SessionRoleStatus.Active && !requested.Contains(r.RoleId)))
         {
             Deactivate(row, held.Contains(row.RoleId) ? SessionRoleStatus.Inactive : SessionRoleStatus.Expired, held.Contains(row.RoleId) ? "manual" : "not-held", now);
         }
 
+        // 选中的全部记成激活中，停用过的行就地改回来
         var added = new List<SysSessionRole>();
         var ordered = await OrderAsync(tenantId, requested, cancellationToken).ConfigureAwait(false);
         foreach (var roleId in ordered)
@@ -155,10 +163,25 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
         return Result.Success<IReadOnlyList<string>>([.. ordered.Select(static r => r.ToString("D"))]);
     }
 
+    /// <summary>
+    /// 会话在各侧的角色行
+    /// </summary>
+    /// <param name="sessionId">会话</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>角色行，含已停用与已到期的</returns>
     private async Task<List<SysSessionRole>> RowsOfAsync(Guid sessionId, CancellationToken cancellationToken)
         => [.. await rows.ListAsync(EntityQuery.All<SysSessionRole>().Where(new Specification<SysSessionRole>(r => r.SessionId == sessionId)), cancellationToken).ConfigureAwait(false)];
 
-    // 角色的排序号、再按编码；这一侧找不到的角色排在最后
+    /// <summary>
+    /// 按角色的排序号、再按编码排好
+    /// </summary>
+    /// <remarks>
+    /// 这一侧找不到的角色排在最后
+    /// </remarks>
+    /// <param name="tenantId">会话的一侧</param>
+    /// <param name="roleIds">角色</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>排好的角色 ID，去重</returns>
     private async Task<List<Guid>> OrderAsync(string tenantId, List<Guid> roleIds, CancellationToken cancellationToken)
     {
         if (roleIds.Count == 0)
@@ -172,7 +195,18 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
             .ThenBy(r => found.TryGetValue(r, out var role) ? role.Code : r.ToString("D"), StringComparer.Ordinal)];
     }
 
-    // 被 DSD 停掉或不再持有的另记一条登录日志
+    /// <summary>
+    /// 角色被停掉或不再持有时记一条登录日志
+    /// </summary>
+    /// <remarks>
+    /// 说明里写明原因与角色：被规则挡下的是 <c>dsd:&lt;规则编码&gt;</c>，不再持有的是 <c>not-held</c>。没有变化就不记
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="tenantId">会话的一侧</param>
+    /// <param name="userId">用户</param>
+    /// <param name="sessionId">会话</param>
+    /// <param name="dropped">被动态职责分离挡下的角色与拦下它的违规</param>
+    /// <param name="lapsed">不再持有的角色</param>
     private static void LogChanges(InvocationContext context, string tenantId, Guid userId, Guid sessionId, IReadOnlyList<(Guid RoleId, ConstraintViolation Violation)> dropped, IReadOnlyList<Guid> lapsed)
     {
         if (dropped.Count == 0 && lapsed.Count == 0)
@@ -189,12 +223,33 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
         });
     }
 
+    /// <summary>
+    /// 把文本换成角色 ID
+    /// </summary>
+    /// <param name="roleIds">角色 ID 的文本</param>
+    /// <returns>去重后的角色 ID，不是 ID 的丢掉</returns>
     private static List<Guid> Parse(IEnumerable<string> roleIds)
         => [.. roleIds.Select(static v => Guid.TryParse(v, out var id) ? id : (Guid?)null).OfType<Guid>().Distinct()];
 
+    /// <summary>
+    /// 记在会话角色上的原因：调用的操作 ID
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>操作 ID；调用没落在操作上为 <c>internal</c></returns>
     private static string ReasonOf(InvocationContext context)
         => context.FindOperation().TryGetValue(out var operation) ? operation.Id : "internal";
 
+    /// <summary>
+    /// 把一个角色记成激活中
+    /// </summary>
+    /// <param name="existing">会话已有的行，改动的行就在里面</param>
+    /// <param name="added">这次新建的行，没有现成行时补进来</param>
+    /// <param name="sessionId">会话</param>
+    /// <param name="userId">用户</param>
+    /// <param name="tenantId">会话的一侧</param>
+    /// <param name="roleId">角色</param>
+    /// <param name="reason">激活的原因</param>
+    /// <param name="now">此刻</param>
     private void Activate(List<SysSessionRole> existing, List<SysSessionRole> added, Guid sessionId, Guid userId, string tenantId, Guid roleId, string reason, DateTimeOffset now)
     {
         var row = Upsert(existing, added, sessionId, userId, tenantId, roleId, now);
@@ -204,6 +259,20 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
         row.Reason = reason;
     }
 
+    /// <summary>
+    /// 找到一个角色的行，没有就新建
+    /// </summary>
+    /// <remarks>
+    /// 先找已有的，再找这次新建的：同一会话同一侧同一角色只能有一行
+    /// </remarks>
+    /// <param name="existing">会话已有的行</param>
+    /// <param name="added">这次新建的行，没有现成行时补进来</param>
+    /// <param name="sessionId">会话</param>
+    /// <param name="userId">用户</param>
+    /// <param name="tenantId">会话的一侧</param>
+    /// <param name="roleId">角色</param>
+    /// <param name="now">此刻</param>
+    /// <returns>这个角色的行，状态由调用方接着写</returns>
     private SysSessionRole Upsert(List<SysSessionRole> existing, List<SysSessionRole> added, Guid sessionId, Guid userId, string tenantId, Guid roleId, DateTimeOffset now)
     {
         if (existing.FirstOrDefault(r => r.RoleId == roleId && string.Equals(r.OwnerTenantId, tenantId, StringComparison.Ordinal)) is { } found)
@@ -221,6 +290,13 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
         return row;
     }
 
+    /// <summary>
+    /// 把一行记成停用或到期
+    /// </summary>
+    /// <param name="row">会话角色的行</param>
+    /// <param name="status">停用或到期</param>
+    /// <param name="reason">停用或到期的原因</param>
+    /// <param name="now">此刻</param>
     private static void Deactivate(SysSessionRole row, SessionRoleStatus status, string reason, DateTimeOffset now)
     {
         row.Status = status;
@@ -228,7 +304,15 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
         row.Reason = reason;
     }
 
-    // 已有的行整体写回（状态可能变了），新行一次加入
+    /// <summary>
+    /// 把会话的角色行写回库
+    /// </summary>
+    /// <remarks>
+    /// 已有的行整体写回（状态可能变了），新行一次加入。写入失败直接抛出
+    /// </remarks>
+    /// <param name="existing">会话已有的行</param>
+    /// <param name="added">这次新建的行</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task SaveAsync(IReadOnlyList<SysSessionRole> existing, List<SysSessionRole> added, CancellationToken cancellationToken)
     {
         foreach (var row in existing)

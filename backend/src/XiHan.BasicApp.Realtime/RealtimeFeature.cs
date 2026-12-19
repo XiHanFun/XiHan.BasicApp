@@ -65,6 +65,7 @@ public sealed class RealtimeFeature : IHostedFeature, IDisposable
             new CapabilityRequirement(MessagingCapabilities.Queue, MessagingCapabilities.Version),
             new CapabilityRequirement(RuntimeCapabilities.Runtime, RuntimeCapabilities.Version),
         ];
+        // 跨实例时在线登记存在共享缓存里，宿主没装 Redis 缓存就装配失败
         if (scaleOut)
         {
             requires.Add(new CapabilityRequirement(CachingCapabilities.Distributed, CachingCapabilities.Version));
@@ -160,11 +161,13 @@ public sealed class RealtimeFeature : IHostedFeature, IDisposable
     /// <inheritdoc />
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        // 没有跨实例，就没有心跳与登记要收
         if (_stopping is null || _heartbeat is null || _board is null)
         {
             return;
         }
 
+        // 先停掉心跳再撤登记，免得心跳又把本实例写回名册
         await _stopping.CancelAsync().ConfigureAwait(false);
         await _heartbeat.ConfigureAwait(false);
         await _board.LeaveAsync(cancellationToken).ConfigureAwait(false);
@@ -180,6 +183,11 @@ public sealed class RealtimeFeature : IHostedFeature, IDisposable
         _stopping = null;
     }
 
+    /// <summary>
+    /// 按固定间隔续心跳，直到停机
+    /// </summary>
+    /// <param name="board">在线登记板</param>
+    /// <param name="stopping">停机信号</param>
     private static async Task BeatAsync(PresenceBoard board, CancellationToken stopping)
     {
         using var timer = new PeriodicTimer(PresenceBoard.HeartbeatInterval);

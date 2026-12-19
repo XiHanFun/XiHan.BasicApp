@@ -41,6 +41,7 @@ public sealed class DeleteDictItems(IRepository<SysDictItem, Guid> items, DictSe
         var found = (await items.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static i => i.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项判断：不能删的记进失败、接着看下一项；写库失败才中断整批
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var item) || !SettingsScope.IsVisible(item, owner))
@@ -55,6 +56,7 @@ public sealed class DeleteDictItems(IRepository<SysDictItem, Guid> items, DictSe
                 continue;
             }
 
+            // 内建字典里登记的项由种子维护，删了下次播种又会建回来；运营往里加的项可以删
             var dictCode = await service.CodeOfAsync(item.DictId, context.CancellationToken).ConfigureAwait(false);
             if (dictCode is not null && catalog.IsBuiltInItem(dictCode, item))
             {
@@ -62,6 +64,7 @@ public sealed class DeleteDictItems(IRepository<SysDictItem, Guid> items, DictSe
                 continue;
             }
 
+            // 还有下级就不删，要先删下级
             var itemId = item.Id;
             if (await items.CountAsync(EntityQuery.All<SysDictItem>().Where(new Specification<SysDictItem>(i => i.ParentId == itemId)), context.CancellationToken).ConfigureAwait(false) > 0)
             {
@@ -75,6 +78,7 @@ public sealed class DeleteDictItems(IRepository<SysDictItem, Guid> items, DictSe
                 return removed.Error!;
             }
 
+            // 选项缓存按字典编码存，字典已经不在就没有缓存要清
             if (dictCode is not null)
             {
                 await sets.InvalidateAsync(item.OwnerTenantId, dictCode, context.CancellationToken).ConfigureAwait(false);

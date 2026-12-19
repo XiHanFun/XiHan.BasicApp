@@ -46,6 +46,8 @@ public sealed record OutboundCallLogResponse(
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="log">出站调用日志</param>
+    /// <returns>列表项</returns>
     public static OutboundCallLogResponse From(SysOutboundCallLog log)
     {
         ArgumentNullException.ThrowIfNull(log);
@@ -113,6 +115,8 @@ public sealed record OutboundCallLogDetailResponse(
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="log">出站调用日志</param>
+    /// <returns>详情，比列表项多请求与响应正文</returns>
     public static OutboundCallLogDetailResponse From(SysOutboundCallLog log)
     {
         ArgumentNullException.ThrowIfNull(log);

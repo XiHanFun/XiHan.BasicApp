@@ -18,7 +18,7 @@ namespace XiHan.BasicApp.Tenancy.Seeds;
 /// 四档：免费版（新租户缺省）、基础版、专业版、企业版及各自的白名单
 /// 运营数据只首写：编码已存在的套餐（含运营改过或自建的同码套餐）整个跳过，之后新增的权限进哪些套餐由运营在套餐页授予
 /// 白名单按规则从租户能生效的权限目录里取（Tenancy 不引用后面的包，不能写它们的权限常量）：
-/// 免费版只读（动作 <c>read</c>）；基础版再加身份、组织与设置三包的管理（不含模仿登录）；专业版再加授权包；企业版是创建时的全部
+/// 免费版只读（动作 <c>read</c>）；基础版再加身份、组织、设置与文件四包的管理（不含模仿登录）；专业版再加授权包；企业版是创建时的全部
 /// </remarks>
 /// <param name="editions">套餐仓储</param>
 /// <param name="service">套餐域服务</param>
@@ -56,8 +56,11 @@ public sealed class EditionSeeder(IRepository<SysEdition, Guid> editions, Editio
     {
         ArgumentNullException.ThrowIfNull(context);
         var catalog = service.BuiltInTenantEffective;
+        // 免费版：只读的权限
         bool IsRead(PermissionDescriptor p) => string.Equals(p.Action, "read", StringComparison.Ordinal);
+        // 基础版：再加身份、组织、设置与文件的管理，不含模仿登录
         bool IsBasic(PermissionDescriptor p) => IsRead(p) || ((p.Package is "identity" or "organization" or "settings" or "files") && !string.Equals(p.Resource, "impersonation", StringComparison.Ordinal));
+        // 专业版：再加授权（角色、指派与规则）
         bool IsPro(PermissionDescriptor p) => IsBasic(p) || string.Equals(p.Package, "access", StringComparison.Ordinal);
 
         // 四档的价格、周期与配额（存储按 MB）；企业版不限
@@ -71,6 +74,7 @@ public sealed class EditionSeeder(IRepository<SysEdition, Guid> editions, Editio
 
         foreach (var seed in seeds)
         {
+            // 编码已在就整个跳过，运营改过的不覆盖
             if ((await service.FindByCodeAsync(seed.Code, context.CancellationToken).ConfigureAwait(false)).HasValue)
             {
                 continue;
@@ -83,12 +87,14 @@ public sealed class EditionSeeder(IRepository<SysEdition, Guid> editions, Editio
                 return added;
             }
 
+            // 白名单按档位的规则从租户能生效的权限里挑
             var replaced = await service.ReplacePermissionsAsync(edition.Id, catalog.Where(seed.Includes).Select(static p => p.Code).ToList(), context.CancellationToken).ConfigureAwait(false);
             if (replaced.IsFailure)
             {
                 return replaced;
             }
 
+            // 缺省套餐至多一个，清掉别的缺省标记
             if (edition.IsDefault)
             {
                 var cleared = await service.ClearOtherDefaultsAsync(edition.Id, context.CancellationToken).ConfigureAwait(false);

@@ -22,6 +22,7 @@ public sealed class PluginGrantSource(PluginRuntimeCatalog catalog) : IPermissio
     public ValueTask<Result<IReadOnlyCollection<string>>> GetGrantsAsync(SecurityContext security, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(security);
+        // 别的主体不归这里管，插件没在本节点加载也没有授予，都给空的
         IReadOnlyCollection<string> grants = PluginPrincipal.Is(security.Principal) && security.Principal.Id is { } manifestId && catalog.Find(manifestId).TryGetValue(out var plugin) ? plugin.Callbacks : [];
         return ValueTask.FromResult<Result<IReadOnlyCollection<string>>>(Result.Success(grants));
     }

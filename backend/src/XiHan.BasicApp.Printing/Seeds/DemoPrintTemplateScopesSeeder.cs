@@ -73,6 +73,7 @@ public sealed class DemoPrintTemplateScopesSeeder(SqlSugarUnitOfWork unitOfWork,
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
@@ -80,6 +81,7 @@ public sealed class DemoPrintTemplateScopesSeeder(SqlSugarUnitOfWork unitOfWork,
 
         var cancellationToken = context.CancellationToken;
         var db = unitOfWork.ConnectionFor(typeof(SysPrintTemplate));
+        // 连已删除的一起查：写过的不再写，删掉的也不补回
         var owners = Templates.Select(static t => t.Owner).Distinct().ToList();
         var codes = Templates.Select(static t => t.Code).Distinct().ToList();
         var existing = (await db.Queryable<SysPrintTemplate>().ClearFilter().Where(t => owners.Contains(t.OwnerTenantId) && codes.Contains(t.TemplateCode)).Select(t => new { t.OwnerTenantId, t.TemplateCode }).ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -91,6 +93,7 @@ public sealed class DemoPrintTemplateScopesSeeder(SqlSugarUnitOfWork unitOfWork,
             return Result.Success();
         }
 
+        // 维护人按登录名在各自那一侧找，找不到就留空
         var authors = new Dictionary<(string, string), string>();
         foreach (var owner in pending.Select(static t => t.Owner).Distinct())
         {
@@ -101,6 +104,7 @@ public sealed class DemoPrintTemplateScopesSeeder(SqlSugarUnitOfWork unitOfWork,
         }
 
         var now = clock.GetUtcNow();
+        // 设计与数据源沿用演示目录里的那张；建立时间按天数往前推，停用的那些再补一次修改
         var rows = pending.Select(demo =>
         {
             var source = PrintingDemoCatalog.Templates.Single(t => t.Code == demo.Source);
@@ -125,8 +129,10 @@ public sealed class DemoPrintTemplateScopesSeeder(SqlSugarUnitOfWork unitOfWork,
                 ConcurrencyStamp = Guid.NewGuid().ToString("N"),
             };
         }).ToList();
+        // 直接用连接插入：经仓储建立时间会被写成此刻。先确保已在事务里
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         await db.Insertable(rows).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
+        // 之前可能缓存了「没有」，写入后让这些编码重新解析
         foreach (var row in rows)
         {
             await PrintTemplateResolver.InvalidateAsync(cache, row, cancellationToken).ConfigureAwait(false);

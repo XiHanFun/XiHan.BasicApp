@@ -48,6 +48,8 @@ public sealed record AccessPolicyConditionResponse(int GroupNo, string Attribute
     /// <summary>
     /// 由实体组装
     /// </summary>
+    /// <param name="condition">库里的条件行</param>
+    /// <returns>条件的响应</returns>
     public static AccessPolicyConditionResponse From(SysAccessPolicyCondition condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
@@ -57,6 +59,8 @@ public sealed record AccessPolicyConditionResponse(int GroupNo, string Attribute
     /// <summary>
     /// 由条件定义组装
     /// </summary>
+    /// <param name="condition">条件定义（预置模板里的）</param>
+    /// <returns>条件的响应</returns>
     public static AccessPolicyConditionResponse From(PolicyConditionDefinition condition)
     {
         ArgumentNullException.ThrowIfNull(condition);
@@ -183,6 +187,7 @@ public sealed record SetAccessPolicyActionRequest([Required] Guid Id, AccessPoli
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // 限流必须带额度，别的动作带了额度也报错，免得调用方以为它起作用
         if (Action == AccessPolicyAction.RateLimit && RateLimit is null)
         {
             yield return new ValidationResult(AccessMessages.PolicyRateLimitRequired.L(), [nameof(RateLimit)]);

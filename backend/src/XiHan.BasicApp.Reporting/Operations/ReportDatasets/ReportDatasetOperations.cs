@@ -32,6 +32,7 @@ public sealed class ListReportDatasets(ReportDatasetGate gate) : IOperation<List
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只列这一侧提供、调用方又持有全部权限码的；行数上限取数据集自己的与模块配置里较小的
         var usable = await gate.UsableAsync(context).ConfigureAwait(false);
         return usable.TryGetValue(out var datasets)
             ? new ReportDatasetsResponse([.. datasets.Select(d => ReportDatasetResponse.From(d, gate.MaxRowsOf(d)))])
@@ -61,6 +62,7 @@ public sealed class QueryReportDataset(ReportDatasetGate gate) : IOperation<Quer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 权限、参数与行数上限都由门卫核对，超过上限即报错、不截断
         var page = await gate.QueryAsync(request.DatasetCode.Trim(), request.Parameters, context).ConfigureAwait(false);
         return page.TryGetValue(out var rows) ? new ReportDatasetRowsResponse(rows.Rows, rows.Total) : page.Error!;
     }

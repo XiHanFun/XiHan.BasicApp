@@ -30,10 +30,14 @@ public sealed class RoleQueries(SqlSugarUnitOfWork unitOfWork)
     /// <summary>
     /// 分页列出当前作用侧的角色
     /// </summary>
+    /// <param name="request">分页、关键字、筛选与排序</param>
+    /// <param name="context">调用上下文（定是哪一侧）</param>
+    /// <returns>一页角色与总数。筛选或排序用了不支持的字段时失败</returns>
     public async ValueTask<Result<PageResult<RoleResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 起手就限定在当前一侧：租户看自己的，平台看平台的
         var query = (await TenantScopedQuery.ForAsync<SysRole>(unitOfWork.ConnectionFor(typeof(SysRole)), context).ConfigureAwait(false)).OwnedByCurrentTenant(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
@@ -41,6 +45,7 @@ public sealed class RoleQueries(SqlSugarUnitOfWork unitOfWork)
             query = query.Where(r => r.Code.Contains(keyword) || r.Name.Contains(keyword));
         }
 
+        // 逐个叠加筛选，遇到不支持的就整个失败，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -50,11 +55,13 @@ public sealed class RoleQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
+        // 没指定排序就按运营排的序号，同号再按角色码
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(r => r.Order, OrderByType.Asc).OrderBy(r => r.Code, OrderByType.Asc);
         }
 
+        // 指定了排序就按给出的先后叠加，不支持的字段同样报错
         foreach (var sort in request.Sorts)
         {
             var direction = sort.Descending ? OrderByType.Desc : OrderByType.Asc;
@@ -85,6 +92,8 @@ public sealed class RoleQueries(SqlSugarUnitOfWork unitOfWork)
     /// <remarks>
     /// 按排序号、角色码升序，不分页：一侧的角色由管理员维护，数量有限
     /// </remarks>
+    /// <param name="context">调用上下文（定是哪一侧）</param>
+    /// <returns>启用的角色，停用的不在内</returns>
     public async Task<IReadOnlyList<SysRole>> ActiveAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -95,6 +104,12 @@ public sealed class RoleQueries(SqlSugarUnitOfWork unitOfWork)
             .ToListAsync(context.CancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 叠加一个筛选条件
+    /// </summary>
+    /// <param name="query">已有条件的查询</param>
+    /// <param name="filter">筛选条件</param>
+    /// <returns>加上条件的查询。字段、运算符不支持或状态认不出时失败</returns>
     private static Result<ISugarQueryable<SysRole>> Apply(ISugarQueryable<SysRole> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

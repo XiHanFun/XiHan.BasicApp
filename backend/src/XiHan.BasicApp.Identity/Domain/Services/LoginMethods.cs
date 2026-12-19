@@ -94,22 +94,26 @@ public static class LoginMethods
             return Result.Success<IReadOnlyList<string>>([Password]);
         }
 
+        // 参数写错要让人看见，不当作只开了密码登录
         if (Parse(json) is not { } listed)
         {
             return Error.Validation(IdentityErrors.LoginMethodsInvalid, IdentityMessages.LoginMethodsInvalid, MessageArguments.Of(("key", ConfigKey)));
         }
 
+        // 宿主没配 WebAuthn，列了通行密钥也用不了，不对外列出
         if (context.Services.GetService<WebAuthnCeremonies>() is null)
         {
             listed.Remove(Passkey);
         }
 
+        // 密码登录总在第一个，其余按固定次序，不跟着参数里的先后走
         return Result.Success<IReadOnlyList<string>>([Password, .. new[] { Email, Phone, Passkey }.Where(listed.Contains)]);
     }
 
     /// <summary>
     /// 解析方式名数组
     /// </summary>
+    /// <param name="json">参数值</param>
     /// <returns>方式名；不是字符串数组或有认不出的方式名为 <see langword="null"/></returns>
     private static HashSet<string>? Parse(string json)
     {
@@ -129,6 +133,7 @@ public static class LoginMethods
                     return null;
                 }
 
+                // 方式名不分大小写、忽略首尾空白；有一个认不出就整条算写错
                 var method = item.GetString()!.Trim().ToLowerInvariant();
                 if (method is not (Password or Email or Phone or Passkey))
                 {

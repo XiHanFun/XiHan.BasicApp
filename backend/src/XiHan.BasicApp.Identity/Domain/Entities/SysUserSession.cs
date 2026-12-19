@@ -233,16 +233,20 @@ public sealed class SysUserSession : AppAuditedEntity
     /// <summary>
     /// 当前是否有效：未吊销且未过期
     /// </summary>
+    /// <param name="now">现在</param>
+    /// <returns>有效为真</returns>
     public bool IsActive(DateTimeOffset now) => RevokedAt is null && RefreshExpiresAt > now;
 
     /// <summary>
     /// 当前是否因为要先改密而锁定
     /// </summary>
+    /// <returns>因此锁定着为真</returns>
     public bool IsPasswordChangeRequired() => string.Equals(LockReason, SessionLockReasons.PasswordChangeRequired, StringComparison.Ordinal);
 
     /// <summary>
     /// 当前是否因为要先开启双因素而锁定
     /// </summary>
+    /// <returns>因此锁定着为真</returns>
     public bool IsTwoFactorEnrollmentRequired() => string.Equals(LockReason, SessionLockReasons.TwoFactorEnrollmentRequired, StringComparison.Ordinal);
 
     /// <summary>

@@ -51,6 +51,8 @@ public static class ExternalAccounts
     /// <summary>
     /// 是否外部账号
     /// </summary>
+    /// <param name="security">当前调用的安全上下文</param>
+    /// <returns>令牌里的账号种类是外部账号为 <see langword="true"/></returns>
     public static bool IsExternal(SecurityContext security)
     {
         ArgumentNullException.ThrowIfNull(security);
@@ -60,6 +62,8 @@ public static class ExternalAccounts
     /// <summary>
     /// 外部账号所属的主体
     /// </summary>
+    /// <param name="security">当前调用的安全上下文</param>
+    /// <returns>主体主键；不是外部账号、或令牌里没有合法的主体主键为空值</returns>
     public static Maybe<Guid> PartyOf(SecurityContext security)
     {
         ArgumentNullException.ThrowIfNull(security);

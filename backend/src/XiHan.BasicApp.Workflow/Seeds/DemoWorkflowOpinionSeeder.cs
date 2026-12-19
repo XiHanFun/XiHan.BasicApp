@@ -50,21 +50,30 @@ public sealed class DemoWorkflowOpinionSeeder(ITenantScopeRunner runner, SeedOpt
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就什么也不写，正式环境保持缺省关闭
         if (!options.EnableDemoData)
         {
             return Result.Success();
         }
 
+        // 种子跑在平台一侧，常用意见在租户库：以演示租户另起一次调用写入，失败整段回滚
         return await runner.RunAsync(WorkflowDemoSeeder.DemoTenantId, SeedTenantAsync, context.CancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 给演示租户里还没有常用意见的成员写几条
+    /// </summary>
+    /// <param name="context">演示租户的调用上下文</param>
+    /// <returns>哪条写入失败就返回那个失败</returns>
     private static async ValueTask<Result> SeedTenantAsync(InvocationContext context)
     {
         var people = await DemoWorkflowDriver.PeopleAsync(context).ConfigureAwait(false);
+        // 名单里不在用的账号略过
         var wanted = Opinions.Where(o => people.ContainsKey(o.UserName)).Select(o => (UserId: people[o.UserName], o.Opinions)).ToList();
         var side = SideRows.SideOf(context);
         var users = wanted.Select(static w => w.UserId).ToList();
         var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
+        // 没有排除已删除的行：本人把种子写的意见删光了，重跑也不会再长回来
         var seeded = (await unitOfWork.ConnectionFor(typeof(SysWorkflowOpinion)).Queryable<SysWorkflowOpinion>()
                 .Where(o => o.TenantId == side && users.Contains(o.UserId))
                 .Select(o => o.UserId)
@@ -73,6 +82,7 @@ public sealed class DemoWorkflowOpinionSeeder(ITenantScopeRunner runner, SeedOpt
         var opinions = context.Services.GetRequiredService<WorkflowOpinions>();
         foreach (var (userId, contents) in wanted.Where(w => !seeded.Contains(w.UserId)))
         {
+            // 排序值取 10、20……，照名单里的次序排
             for (var i = 0; i < contents.Count; i++)
             {
                 var created = await opinions.CreateAsync(side, userId, contents[i], (i + 1) * 10, context.CancellationToken).ConfigureAwait(false);

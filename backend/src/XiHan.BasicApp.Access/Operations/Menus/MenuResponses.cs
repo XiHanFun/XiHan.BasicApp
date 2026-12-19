@@ -60,6 +60,9 @@ public sealed record MenuResponse(
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="row">菜单行</param>
+    /// <param name="children">子节点，不给即没有</param>
+    /// <returns>节点的管理视图</returns>
     public static MenuResponse From(SysMenu row, IReadOnlyList<MenuResponse>? children = null)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -76,12 +79,16 @@ public sealed record MenusResponse(IReadOnlyList<MenuResponse> Items)
     /// <summary>
     /// 由全部菜单行建树
     /// </summary>
+    /// <param name="rows">全部菜单行</param>
+    /// <returns>从顶层节点开始的整棵树</returns>
     public static MenusResponse Tree(IReadOnlyList<SysMenu> rows)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        // 按上级分组，顶层节点归在空 Guid 名下，同一组按排序号、再按编码排
         var byParent = rows.GroupBy(static r => r.ParentId ?? Guid.Empty).ToDictionary(static g => g.Key, static g => g.OrderBy(static r => r.Order).ThenBy(static r => r.Code, StringComparer.Ordinal).ToList());
         return new MenusResponse(Children(Guid.Empty));
 
+        // 取一个上级下的子节点，逐层递归到没有子节点为止
         List<MenuResponse> Children(Guid parent)
             => byParent.TryGetValue(parent, out var items) ? items.Select(r => MenuResponse.From(r, Children(r.Id))).ToList() : [];
     }

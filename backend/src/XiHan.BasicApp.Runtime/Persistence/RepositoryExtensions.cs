@@ -34,8 +34,10 @@ public static class RepositoryExtensions
         var all = new List<TEntity>();
         while (true)
         {
+            // 从已取到的行数接着取下一页
             var page = await repository.ListAsync(EntityQuery.All<TEntity>().Where(filter).OrderBy(IdOrder<TEntity>.Key).Page(all.Count, EntityQuery.DefaultMaxTake), cancellationToken).ConfigureAwait(false);
             all.AddRange(page);
+            // 不足一页就是最后一页
             if (page.Count < EntityQuery.DefaultMaxTake)
             {
                 return all;
@@ -53,6 +55,10 @@ public static class RepositoryExtensions
     {
         public static readonly Expression<Func<TEntity, object?>> Key = Build();
 
+        /// <summary>
+        /// 建出取 <c>Id</c> 的表达式
+        /// </summary>
+        /// <returns>排序键</returns>
         private static Expression<Func<TEntity, object?>> Build()
         {
             var entity = Expression.Parameter(typeof(TEntity), "entity");

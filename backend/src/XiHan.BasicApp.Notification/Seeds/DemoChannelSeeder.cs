@@ -165,6 +165,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
             }
         }
 
+        // 群绑定要挂到主体上：先到平台与主演示租户各自的调用里找主体，再回平台一侧写绑定；没有业务包登记主体就不写
         var owners = new List<(string Side, string Kind, TelegramBindingOwnerOption Owner)>();
         foreach (var side in new[] { TenantIds.Platform, DemoRoster.TenantId })
         {
@@ -180,16 +181,25 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
             : await runner.RunAsync(TenantIds.Platform, ctx => WriteBindingsAsync(ctx, owners, now), context.CancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 写各侧的渠道配置、消息模板与 Telegram 机器人
+    /// </summary>
+    /// <param name="context">平台一侧的调用</param>
+    /// <param name="now">此刻</param>
+    /// <param name="fresh">这次新写下的缺省配置与机器人记进这里，后面据此写发送记录</param>
+    /// <returns>演示模板有语法错误即失败</returns>
     private async ValueTask<Result> WriteConfigsAsync(InvocationContext context, DateTimeOffset now, Fresh fresh)
     {
         var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
         var cancellationToken = context.CancellationToken;
+        // 三侧的现有行一次读出，连已删除的一起算：同一侧同编码写过的不再碰
         var owners = new[] { TenantIds.Platform, DemoRoster.TenantId, SampleTenantId };
 
         var emails = await unitOfWork.ConnectionFor(typeof(SysEmailConfig)).Queryable<SysEmailConfig>().Where(c => owners.Contains(c.OwnerTenantId)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var emailRows = new List<SysEmailConfig>();
         foreach (var plan in _emails.Where(p => !emails.Any(c => c.OwnerTenantId == p.Owner && c.Code == p.Code)))
         {
+            // 一侧只有一份缺省：已经有了的，演示的这份写成普通配置
             var isDefault = plan.IsDefault && !emails.Any(c => c.OwnerTenantId == plan.Owner && c.IsDefault && !c.IsDeleted);
             var row = new SysEmailConfig
             {
@@ -212,12 +222,14 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
                 CreatedAt = now.AddDays(-plan.CreatedDaysAgo),
             };
             emailRows.Add(row);
+            // 这次才写下缺省配置的侧，稍后连同账号类发送记录一起首写
             if (isDefault)
             {
                 fresh.EmailDefaults[plan.Owner] = row.Id;
             }
         }
 
+        // 短信配置，规则同邮件配置
         var sms = await unitOfWork.ConnectionFor(typeof(SysSmsConfig)).Queryable<SysSmsConfig>().Where(c => owners.Contains(c.OwnerTenantId)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var smsRows = new List<SysSmsConfig>();
         foreach (var plan in _sms.Where(p => !sms.Any(c => c.OwnerTenantId == p.Owner && c.Code == p.Code)))
@@ -249,6 +261,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
             }
         }
 
+        // 机器人配置，缺省按侧与服务商各一份
         var bots = await unitOfWork.ConnectionFor(typeof(SysBotConfig)).Queryable<SysBotConfig>().Where(c => owners.Contains(c.OwnerTenantId)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var botRows = _bots.Where(p => !bots.Any(c => c.OwnerTenantId == p.Owner && c.Code == p.Code)).Select(plan => new SysBotConfig
         {
@@ -267,6 +280,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
             CreatedAt = now.AddDays(-plan.CreatedDaysAgo),
         }).ToList();
 
+        // 消息模板按侧、渠道与编码首写，先核对语法，有错就不写库
         var templates = await unitOfWork.ConnectionFor(typeof(SysMessageTemplate)).Queryable<SysMessageTemplate>().Where(t => owners.Contains(t.OwnerTenantId)).ToListAsync(cancellationToken).ConfigureAwait(false);
         var templateRows = new List<SysMessageTemplate>();
         foreach (var plan in _templates.Where(p => !templates.Any(t => t.OwnerTenantId == p.Owner && t.Channel == p.Channel && t.Code == p.Code)))
@@ -297,6 +311,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         // 名字是中文，IN 的值走参数：SqlSugar 拼成字面量时不带 N 前缀，SQL Server 的非中文排序规则下匹配不到
         var names = _telegram.Select(static t => t.Name).ToList();
         var known = await unitOfWork.ConnectionFor(typeof(SysTelegramBot)).Queryable<SysTelegramBot>().Where(b => SqlFunc.ContainsArrayUseSqlParameters(names, b.Name)).Select(static b => b.Name).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // Telegram 机器人由平台托管、按名称首写；新写的还要补出站审计
         foreach (var plan in _telegram.Where(p => !known.Contains(p.Name, StringComparer.Ordinal)))
         {
             fresh.TelegramBots.Add(new SysTelegramBot
@@ -321,6 +336,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         await DemoSeedRows.InsertAsync(context, botRows).ConfigureAwait(false);
         await DemoSeedRows.InsertAsync(context, templateRows).ConfigureAwait(false);
         await DemoSeedRows.InsertAsync(context, fresh.TelegramBots).ConfigureAwait(false);
+        // 缓存里连「没有这个模板」都会存，写了模板要逐个失效，后面渲染才取得到
         var entries = context.Services.GetRequiredService<MessageTemplateEntries>();
         foreach (var template in templateRows)
         {
@@ -330,6 +346,13 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         return Result.Success();
     }
 
+    /// <summary>
+    /// 写账号类发送记录与新机器人的出站审计
+    /// </summary>
+    /// <param name="context">平台一侧的调用</param>
+    /// <param name="now">此刻</param>
+    /// <param name="fresh">这次新写下的缺省配置与机器人</param>
+    /// <returns>渲染时取品牌名失败即返回那个失败</returns>
     private async ValueTask<Result> WriteRecordsAsync(InvocationContext context, DateTimeOffset now, Fresh fresh)
     {
         var emails = new List<SysEmail>();
@@ -339,12 +362,14 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
             var users = await DemoSeedRows.UsersAsync(context, side).ConfigureAwait(false);
             foreach (var plan in plans)
             {
+                // 账号不在即跳过这一条
                 if (!users.TryGetValue(plan.UserName, out var user))
                 {
                     continue;
                 }
 
                 var isEmail = plan.Channel == TemplateChannel.Email;
+                // 这一侧的缺省配置不是这次写的（发送记录早已首写），或收件人没留邮箱、手机号，都跳过
                 if ((isEmail ? !fresh.EmailDefaults.ContainsKey(side) || user.Email is null : !fresh.SmsDefaults.ContainsKey(side) || user.PhoneNumber is null))
                 {
                     continue;
@@ -352,6 +377,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
 
                 // 验证码按登录名固定，发完即从记录里清掉，不会被谁拿去用
                 var code = (100000 + (DemoSeedRows.Bucket(plan.Code, plan.UserName) * 8999)).ToString(CultureInfo.InvariantCulture);
+                // 欢迎邮件只要姓名，其余都是验证码类
                 List<KeyValuePair<string, string?>> parameters = plan.Code == MessageTemplateCodes.Welcome
                     ? [new("user_name", user.DisplayName)]
                     : [new("code", code), new("minutes", "10")];
@@ -360,6 +386,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
                     parameters.Add(new("title", title));
                 }
 
+                // 按这一侧的模板渲染，没有可用的模板即跳过这一条
                 var rendered = await DemoSeedRows.RenderAsync(context, side, plan.Channel, plan.Code, parameters).ConfigureAwait(false);
                 if (!rendered.TryGetValue(out var found))
                 {
@@ -373,6 +400,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
 
                 var queuedAt = now.AddDays(-plan.DaysAgo);
                 var businessType = plan.Code == MessageTemplateCodes.Welcome ? "identity.welcome" : MessageBusinessTypes.Verification;
+                // 登录后自己验证或更换联系方式的，发起人是本人；登录验证码与欢迎邮件是系统发的，没有发起人
                 var sender = plan.ByUser ? user.Id : (Guid?)null;
                 if (isEmail)
                 {
@@ -391,7 +419,13 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         return Result.Success();
     }
 
-    // 账号类发送：验证码（登录、验证或更换联系方式）与注册欢迎邮件；主题按真实模板渲染
+    /// <summary>
+    /// 各侧的账号类发送：验证码与注册欢迎邮件
+    /// </summary>
+    /// <remarks>
+    /// 验证码用于登录、验证或更换联系方式；主题按真实模板渲染
+    /// </remarks>
+    /// <returns>每一侧与它的发送计划</returns>
     private static IEnumerable<(string Side, IReadOnlyList<FlowPlan> Plans)> AccountFlows()
     {
         yield return (DemoRoster.TenantId,
@@ -433,12 +467,21 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         ]);
     }
 
-    // 机器人的出站审计：回复命令、发文件、被踢出群与限流各有一些
+    /// <summary>
+    /// 拼出新机器人的出站审计
+    /// </summary>
+    /// <remarks>
+    /// 回复命令、发文件、被踢出群与限流各有一些
+    /// </remarks>
+    /// <param name="bots">这次新写下的机器人</param>
+    /// <param name="now">此刻</param>
+    /// <returns>审计行（未写库）</returns>
     private List<SysTelegramMessage> TelegramAudit(IReadOnlyList<SysTelegramBot> bots, DateTimeOffset now)
     {
         var rows = new List<SysTelegramMessage>();
         foreach (var bot in bots)
         {
+            // 按机器人名挑一组调用，已下线的那个没有
             (string Method, string Type, string Content, bool Success, int? ErrorCode, string? Error, double DaysAgo)[] calls = bot.Name switch
             {
                 OpsBotName =>
@@ -486,8 +529,16 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         return rows;
     }
 
+    /// <summary>
+    /// 收集一侧能绑定 Telegram 群的主体
+    /// </summary>
+    /// <param name="context">这一侧的调用</param>
+    /// <param name="side">一侧</param>
+    /// <param name="owners">找到的主体补进这里</param>
+    /// <returns>哪类主体查询失败就返回那个失败</returns>
     private static async ValueTask<Result> CollectOwnersAsync(InvocationContext context, string side, List<(string Side, string Kind, TelegramBindingOwnerOption Owner)> owners)
     {
+        // 各业务包登记的每类主体取前 5 个
         foreach (var owner in context.Services.GetServices<ITelegramBindingOwner>())
         {
             var found = await owner.SearchAsync(new TelegramBindingOwnerQuery(null, null, 5), context).ConfigureAwait(false);
@@ -502,12 +553,22 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         return Result.Success();
     }
 
-    // 绑定的几种状态轮着来：已生效、等确认、绑定码未用（有效与已过期）
+    /// <summary>
+    /// 给收集到的主体写演示群绑定
+    /// </summary>
+    /// <remarks>
+    /// 绑定的几种状态轮着来：已生效、等确认、绑定码未用（有效与已过期）
+    /// </remarks>
+    /// <param name="context">平台一侧的调用</param>
+    /// <param name="owners">可绑定的主体</param>
+    /// <param name="now">此刻</param>
+    /// <returns>总是成功</returns>
     private async ValueTask<Result> WriteBindingsAsync(InvocationContext context, IReadOnlyList<(string Side, string Kind, TelegramBindingOwnerOption Owner)> owners, DateTimeOffset now)
     {
         var connection = context.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysTelegramChatBinding));
         var bots = await context.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysTelegramBot)).Queryable<SysTelegramBot>()
             .Where(b => b.Name == OpsBotName && !b.IsDeleted).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        // 托管群绑定的演示机器人被删了，没有可绑的
         if (bots.Count == 0)
         {
             return Result.Success();
@@ -519,19 +580,23 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         var index = 0;
         foreach (var (side, kind, owner) in owners)
         {
+            // 写过的主体也占一个序号，别的主体轮到的状态不会因此错位
             var position = index++;
             if (existing.Any(b => b.OwnerTenantId == side && b.OwnerKind == kind && b.OwnerKey == owner.Key))
             {
                 continue;
             }
 
+            // 五个一轮：两个已生效、一个等确认、两个绑定码未用
             var status = (position % 5) switch
             {
                 0 or 1 => TelegramChatBindingStatus.Active,
                 2 => TelegramChatBindingStatus.AwaitingConfirmation,
                 _ => TelegramChatBindingStatus.CodeIssued,
             };
+            // 绑定码 30 分钟有效：一个刚生成 6 分钟、还能用，其余的都在几天前生成
             var created = status == TelegramChatBindingStatus.CodeIssued && position % 5 == 3 ? now.AddMinutes(-6) : now.AddDays(-(4 + (position * 3.5)));
+            // 绑定码还没用过的，没有群、发起人与发起时间
             var requested = status == TelegramChatBindingStatus.CodeIssued ? (DateTimeOffset?)null : created.AddMinutes(12);
             var chatId = status == TelegramChatBindingStatus.CodeIssued ? (long?)null : -1002000000000 - position;
             rows.Add(new SysTelegramChatBinding
@@ -559,26 +624,129 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         return Result.Success();
     }
 
+    /// <summary>
+    /// 这次新写下的配置与机器人
+    /// </summary>
     private sealed class Fresh
     {
+        /// <summary>
+        /// 各侧新写下的缺省邮件配置的 ID，按侧索引
+        /// </summary>
         public Dictionary<string, Guid> EmailDefaults { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// 各侧新写下的缺省短信配置，按侧索引
+        /// </summary>
         public Dictionary<string, SysSmsConfig> SmsDefaults { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// 新写下的 Telegram 机器人
+        /// </summary>
         public List<SysTelegramBot> TelegramBots { get; } = [];
 
+        /// <summary>
+        /// 是否有要连带首写的发送记录或审计
+        /// </summary>
         public bool HasRecords => EmailDefaults.Count > 0 || SmsDefaults.Count > 0 || TelegramBots.Count > 0;
     }
 
+    /// <summary>
+    /// 一份演示邮件配置
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="Code">编码（一侧之内首写的业务键）</param>
+    /// <param name="Name">名称</param>
+    /// <param name="Host">SMTP 主机</param>
+    /// <param name="Port">端口</param>
+    /// <param name="UseSsl">是否加密连接</param>
+    /// <param name="AcceptInvalidCertificate">是否接受无效证书</param>
+    /// <param name="From">发件地址</param>
+    /// <param name="FromName">发件人名称</param>
+    /// <param name="UserName">登录名，空即不认证、也没有密码</param>
+    /// <param name="IsDefault">是否这一侧的缺省</param>
+    /// <param name="IsEnabled">是否启用</param>
+    /// <param name="Order">排序</param>
+    /// <param name="Remark">备注</param>
+    /// <param name="CreatedDaysAgo">创建距今的天数</param>
     private sealed record EmailPlan(string Owner, string Code, string Name, string Host, int Port, bool UseSsl, bool AcceptInvalidCertificate, string From, string? FromName, string? UserName, bool IsDefault, bool IsEnabled, int Order, string? Remark, int CreatedDaysAgo);
 
+    /// <summary>
+    /// 一份演示短信配置
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="Code">编码（一侧之内首写的业务键）</param>
+    /// <param name="Name">名称</param>
+    /// <param name="Provider">服务商</param>
+    /// <param name="AccessKeyId">访问密钥 ID（占位值）</param>
+    /// <param name="SdkAppId">短信应用 ID，只有腾讯云要</param>
+    /// <param name="SignName">短信签名</param>
+    /// <param name="Region">地域</param>
+    /// <param name="TemplateMap">模板编码到服务商模板的映射（JSON），空即调用服务商之前就失败</param>
+    /// <param name="IsDefault">是否这一侧的缺省</param>
+    /// <param name="IsEnabled">是否启用</param>
+    /// <param name="Order">排序</param>
+    /// <param name="Remark">备注</param>
+    /// <param name="CreatedDaysAgo">创建距今的天数</param>
     private sealed record SmsPlan(string Owner, string Code, string Name, SmsProvider Provider, string AccessKeyId, string? SdkAppId, string SignName, string? Region, string? TemplateMap, bool IsDefault, bool IsEnabled, int Order, string? Remark, int CreatedDaysAgo);
 
+    /// <summary>
+    /// 一份演示机器人配置
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="Code">编码（一侧之内首写的业务键）</param>
+    /// <param name="Name">名称</param>
+    /// <param name="Provider">服务商</param>
+    /// <param name="Webhook">Webhook 地址（令牌是占位值）</param>
+    /// <param name="Secret">签名密钥，空即不加签</param>
+    /// <param name="Keyword">安全关键词，发送时放在消息第一行，空即不用</param>
+    /// <param name="IsDefault">是否这一侧这个服务商的缺省</param>
+    /// <param name="IsEnabled">是否启用</param>
+    /// <param name="Order">排序</param>
+    /// <param name="CreatedDaysAgo">创建距今的天数</param>
     private sealed record BotPlan(string Owner, string Code, string Name, BotProvider Provider, string Webhook, string? Secret, string? Keyword, bool IsDefault, bool IsEnabled, int Order, int CreatedDaysAgo);
 
+    /// <summary>
+    /// 一条演示消息模板
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="Code">编码，租户的与平台同编码即覆盖平台的</param>
+    /// <param name="Channel">渠道</param>
+    /// <param name="Name">名称</param>
+    /// <param name="Subject">主题（短信与机器人为空）</param>
+    /// <param name="Content">正文</param>
+    /// <param name="IsHtml">是否 HTML</param>
+    /// <param name="Description">说明，写明可用的变量</param>
+    /// <param name="IsEnabled">是否启用</param>
+    /// <param name="Order">排序</param>
+    /// <param name="Remark">备注</param>
+    /// <param name="CreatedDaysAgo">创建距今的天数</param>
     private sealed record TemplatePlan(string Owner, string Code, TemplateChannel Channel, string Name, string? Subject, string Content, bool IsHtml, string? Description, bool IsEnabled, int Order, string? Remark, int CreatedDaysAgo);
 
+    /// <summary>
+    /// 一个演示 Telegram 机器人
+    /// </summary>
+    /// <param name="Name">名称（首写的业务键）</param>
+    /// <param name="Token">令牌（占位值）</param>
+    /// <param name="AdminUsers">管理员的 Telegram 用户 ID，逗号分隔</param>
+    /// <param name="AllowedGroups">放行的群 ID，逗号分隔，空即拒收群消息</param>
+    /// <param name="Commands">放行的命令，逗号分隔，空即不限</param>
+    /// <param name="FallbackReply">是否对认不出的消息兜底回复</param>
+    /// <param name="BroadcastChats">广播群的 ID，逗号分隔</param>
+    /// <param name="IsEnabled">是否启用</param>
+    /// <param name="Order">排序</param>
+    /// <param name="Remark">备注</param>
+    /// <param name="CreatedDaysAgo">创建距今的天数</param>
     private sealed record TelegramPlan(string Name, string Token, string? AdminUsers, string? AllowedGroups, string? Commands, bool FallbackReply, string? BroadcastChats, bool IsEnabled, int Order, string? Remark, int CreatedDaysAgo);
 
+    /// <summary>
+    /// 一条账号类发送
+    /// </summary>
+    /// <param name="UserName">收件人的登录名</param>
+    /// <param name="Channel">渠道：邮件或短信</param>
+    /// <param name="Code">模板编码</param>
+    /// <param name="Title">验证码的用途标题，登录验证码与欢迎邮件为空</param>
+    /// <param name="ByUser">是否由本人发起</param>
+    /// <param name="DaysAgo">发送距今的天数</param>
+    /// <param name="Send">发送结果</param>
     private sealed record FlowPlan(string UserName, TemplateChannel Channel, string Code, string? Title, bool ByUser, double DaysAgo, DemoSend Send);
 }

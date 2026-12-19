@@ -97,6 +97,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
     /// <returns>按 ID 索引的配置</returns>
     public async Task<IReadOnlyDictionary<Guid, SysStorageConfig>> ManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
+        // 没有要查的就不查库
         if (ids.Count == 0)
         {
             return new Dictionary<Guid, SysStorageConfig>();
@@ -146,11 +147,13 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
             return Error.Validation(FilesErrors.StorageCodeInvalid, FilesMessages.StorageCodeInvalid, MessageArguments.Of(("code", definition.Code)));
         }
 
+        // 缺省配置要接上传，停用的当不了
         if (isDefault && status != StorageConfigStatus.Active)
         {
             return Error.Conflict(FilesErrors.DefaultNeedsActive, FilesMessages.DefaultNeedsActive);
         }
 
+        // 编码在同一侧唯一
         if ((await FindByCodeAsync(owner, code, cancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.Conflict(FilesErrors.StorageCodeTaken, FilesMessages.StorageCodeTaken, MessageArguments.Of(("code", code)));
@@ -169,6 +172,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
             return added.Error!;
         }
 
+        // 每侧至多一条缺省：新的当上之后，把原来的取下
         if (isDefault)
         {
             var cleared = await ClearOtherDefaultsAsync(config, cancellationToken).ConfigureAwait(false);
@@ -195,6 +199,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(definition);
+        // 有一处不合规则就不写库
         var applied = Apply(config, definition);
         return applied.IsFailure ? applied : await configs.UpdateAsync(config, cancellationToken).ConfigureAwait(false);
     }
@@ -212,6 +217,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
     public async Task<Result> SetStatusAsync(SysStorageConfig config, StorageConfigStatus status, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(config);
+        // 缺省配置停用后上传就没有去处，要先换缺省
         if (config.IsDefault && status != StorageConfigStatus.Active)
         {
             return Error.Conflict(FilesErrors.DefaultStorageLocked, FilesMessages.DefaultStorageLocked);
@@ -230,11 +236,13 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
     public async Task<Result> SetDefaultAsync(SysStorageConfig config, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(config);
+        // 缺省配置要接上传，停用的当不了
         if (config.Status != StorageConfigStatus.Active)
         {
             return Error.Conflict(FilesErrors.DefaultNeedsActive, FilesMessages.DefaultNeedsActive);
         }
 
+        // 已经是缺省就不重复写，但仍往下走，保证同侧只剩这一条
         if (!config.IsDefault)
         {
             config.IsDefault = true;
@@ -281,12 +289,24 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
         return removed;
     }
 
+    /// <summary>
+    /// 一侧启用着的缺省配置
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>缺省配置；没有为无值</returns>
     private async Task<Maybe<SysStorageConfig>> DefaultOfAsync(string owner, CancellationToken cancellationToken)
     {
         var rows = await configs.ListAsync(EntityQuery.All<SysStorageConfig>().Where(new Specification<SysStorageConfig>(c => c.OwnerTenantId == owner && c.IsDefault && c.Status == StorageConfigStatus.Active)).Page(0, 1), cancellationToken).ConfigureAwait(false);
         return rows.Count == 0 ? Maybe.None<SysStorageConfig>() : Maybe.Some(rows[0]);
     }
 
+    /// <summary>
+    /// 取下同侧其余配置的缺省标记
+    /// </summary>
+    /// <param name="config">当缺省的配置</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪条配置写入失败就返回那个失败</returns>
     private async Task<Result> ClearOtherDefaultsAsync(SysStorageConfig config, CancellationToken cancellationToken)
     {
         var owner = config.OwnerTenantId;
@@ -305,6 +325,15 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
         return Result.Success();
     }
 
+    /// <summary>
+    /// 核对写入内容并写到配置上
+    /// </summary>
+    /// <remarks>
+    /// 不碰编码、状态与缺省标记，也不写库
+    /// </remarks>
+    /// <param name="config">配置</param>
+    /// <param name="definition">写入内容</param>
+    /// <returns>有一处不合规则就返回那个失败</returns>
     private Result Apply(SysStorageConfig config, StorageConfigDefinition definition)
     {
         var bucket = definition.Bucket.Trim();
@@ -313,6 +342,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
             return Error.Validation(FilesErrors.BucketInvalid, FilesMessages.BucketInvalid, MessageArguments.Of(("bucket", definition.Bucket)));
         }
 
+        // 各种存储共用的设置
         config.Name = definition.Name.Trim();
         config.Type = definition.Type;
         config.Bucket = bucket;
@@ -329,6 +359,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
             return Result.Success();
         }
 
+        // 远程存储要有服务地址，而且是 http 或 https 的绝对地址
         var endpoint = definition.Endpoint?.Trim();
         if (string.IsNullOrEmpty(endpoint))
         {
@@ -340,6 +371,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
             return Error.Validation(FilesErrors.EndpointInvalid, FilesMessages.EndpointInvalid, MessageArguments.Of(("endpoint", endpoint)));
         }
 
+        // 密钥明文留空即沿用已存的，从没存过就必须填
         var accessKeyId = definition.AccessKeyId?.Trim();
         var secret = string.IsNullOrWhiteSpace(definition.SecretAccessKey) ? null : definition.SecretAccessKey.Trim();
         if (string.IsNullOrEmpty(accessKeyId) || (secret is null && config.SecretAccessKey is null))
@@ -351,6 +383,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
         config.Region = string.IsNullOrWhiteSpace(definition.Region) ? null : definition.Region.Trim();
         config.AccessKeyId = accessKeyId;
         config.ConditionalWrites = definition.ConditionalWrites;
+        // 填了新密钥才替换，加密之后再存
         if (secret is not null)
         {
             config.SecretAccessKey = secrets.Protect(StorageInstances.SecretPurpose, secret);

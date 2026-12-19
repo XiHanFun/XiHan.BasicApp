@@ -66,21 +66,25 @@ public sealed class ExportTaskService(SideRows rows, FileService files, ExportJo
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(submission);
         var businessType = submission.BusinessType.Trim();
+        // 只能导出列表操作，而且要是登记过的
         if (!businessType.EndsWith(".list", StringComparison.Ordinal) || !registry.Find(businessType).HasValue)
         {
             return Error.Validation(FilesErrors.ExportTargetInvalid, FilesMessages.ExportTargetInvalid, MessageArguments.Of(("businessType", businessType)));
         }
 
+        // 查询快照可以不带；带了就要是 JSON 对象，后台靠它还原发起人当时的查询
         if (!string.IsNullOrWhiteSpace(submission.QuerySnapshot) && !IsJsonObject(submission.QuerySnapshot))
         {
             return Error.Validation(FilesErrors.ExportQueryInvalid, FilesMessages.ExportQueryInvalid);
         }
 
+        // 一列都没选就没有东西可导
         if (ExportColumn.Parse(submission.FieldsSnapshot).Count == 0)
         {
             return Error.Validation(FilesErrors.ExportColumnsRequired, FilesMessages.ExportColumnsRequired);
         }
 
+        // 后台要以发起人的身份调列表操作，拿不到他的凭据就执行不了
         if (!context.FindCredential().TryGetValue(out var credential) || RequesterOf(context) is not { } requester)
         {
             return Error.Unavailable(FilesErrors.ExportCredentialMissing, FilesMessages.ExportCredentialMissing);
@@ -102,6 +106,7 @@ public sealed class ExportTaskService(SideRows rows, FileService files, ExportJo
             RequesterId = requester,
         };
         await rows.InsertAsync(task, context.CancellationToken).ConfigureAwait(false);
+        // 入队早于本次事务提交，后台读不到任务时会稍等再读。凭据只放在内存的作业里，不写进任务表
         queue.Enqueue(new ExportJob(task.Id, side, task.TaskName, requester, context.TryGetBaggage(BaggageKeys.Locale, out var locale) ? locale : null, credential));
         return task;
     }
@@ -134,11 +139,13 @@ public sealed class ExportTaskService(SideRows rows, FileService files, ExportJo
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(task);
+        // 已经开始执行的停不下来，只有排队中的能取消
         if (task.Status != ExportTaskStatus.Pending)
         {
             return Error.Conflict(FilesErrors.ExportNotPending, FilesMessages.ExportNotPending, MessageArguments.Of(("status", task.Status)));
         }
 
+        // 排队中 → 失败，写明是取消的；后台只领排队中的任务，取到它的作业会直接跳过
         task.Status = ExportTaskStatus.Failed;
         task.ErrorMessage = context.Localize(FilesMessages.ExportCancelled);
         task.FinishedAt = clock.GetUtcNow();
@@ -158,6 +165,7 @@ public sealed class ExportTaskService(SideRows rows, FileService files, ExportJo
         ArgumentNullException.ThrowIfNull(taskIds);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项处理：不存在、不是自己的记为失败，不影响其余的
         foreach (var id in taskIds.Distinct())
         {
             var found = await FindAsync(context, id).ConfigureAwait(false);
@@ -167,12 +175,14 @@ public sealed class ExportTaskService(SideRows rows, FileService files, ExportJo
                 continue;
             }
 
+            // 执行中的还在写结果文件，等它结束再删
             if (task.Status == ExportTaskStatus.Processing)
             {
                 failed.Add(new BatchFailure(id, FilesErrors.ExportNotPending, FilesMessages.ExportNotPending.L(("status", task.Status))));
                 continue;
             }
 
+            // 有结果文件的连文件一起删
             if (task.FileId is { } fileId)
             {
                 await files.DeleteAsync(task.TenantId, [fileId], context.CancellationToken).ConfigureAwait(false);
@@ -185,6 +195,11 @@ public sealed class ExportTaskService(SideRows rows, FileService files, ExportJo
         return new BatchResult(succeeded, failed);
     }
 
+    /// <summary>
+    /// 文本是不是 JSON 对象
+    /// </summary>
+    /// <param name="json">文本</param>
+    /// <returns>是 JSON 对象为 <see langword="true"/>，不是合法的 JSON 也算不是</returns>
     private static bool IsJsonObject(string json)
     {
         try

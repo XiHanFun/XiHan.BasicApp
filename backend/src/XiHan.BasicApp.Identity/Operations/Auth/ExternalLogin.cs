@@ -65,6 +65,7 @@ public sealed class ExternalLogin(
         ArgumentNullException.ThrowIfNull(context);
         var log = new LoginLogEntry(LoginEvent.Login);
         context.AddAuditLog(log);
+        // 票据由第三方登录的回调签发，取出即作废；注册地与第三方身份都以票据里的为准
         var ticket = await ExternalLoginFlow.ConsumeTicketAsync(cache, request.Ticket, ExternalLoginFlow.LoginMode, context.CancellationToken).ConfigureAwait(false);
         if (ticket is null)
         {
@@ -74,6 +75,7 @@ public sealed class ExternalLogin(
         var tenant = ticket.Tenant;
         log.AccountTenantId = tenant;
         log.Detail = "external:" + ticket.ProviderType;
+        // 租户账号：租户要在目录里、启用且没到期
         string? tenantName = null;
         if (!string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal))
         {
@@ -87,6 +89,7 @@ public sealed class ExternalLogin(
             log.TenantId = tenant;
         }
 
+        // 按注册地、提供商与第三方账号找绑定；没绑过就不让登录，不自动建号
         var providerType = ticket.ProviderType;
         var providerKey = ticket.Identity.ProviderKey;
         var rows = await bindings.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(new Specification<SysUserExternalLogin>(b => b.HomeTenantId == tenant && b.Provider == providerType && b.ProviderKey == providerKey)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
@@ -102,6 +105,7 @@ public sealed class ExternalLogin(
             return Error.Denied(IdentityErrors.ExternalLoginNotBound, IdentityMessages.ExternalLoginNotBound, MessageArguments.Of(("provider", ticket.Provider)));
         }
 
+        // 认出账号之后与密码登录一样核对：停用、状态不正常、锁定期内都进不来
         log.UserId = user.Id;
         log.UserName = user.UserName;
         if (user.Status == UserStatus.Disabled)
@@ -137,6 +141,7 @@ public sealed class ExternalLogin(
             return refreshed.Error!;
         }
 
+        // 开了双因素照样要第二步，除非这台设备在信任期内
         var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
         var trusted = false;
         if (security.TwoFactorEnabled)
@@ -150,11 +155,13 @@ public sealed class ExternalLogin(
             if (!step.Trusted)
             {
                 var methods = TwoFactorSettings.UsableAt(user, security);
+                // 开着的方式此刻一种也用不了，没法完成第二步
                 if (methods.Count == 0)
                 {
                     return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
                 }
 
+                // 只发票据、不开会话，日志改记为两步验证挑战
                 var (twoFactorTicket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
                 log.Event = LoginEvent.TwoFactorChallenge;
                 return new LoginResponse(null, new TwoFactorChallengeResponse(twoFactorTicket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt, step.RememberDeviceDays));
@@ -163,9 +170,16 @@ public sealed class ExternalLogin(
             trusted = SecondStep.MarkTrusted(log);
         }
 
+        // 该过的都过了，开会话、签令牌；登录守卫在里面判定
         var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }
 
+    /// <summary>
+    /// 截到列的长度上限
+    /// </summary>
+    /// <param name="value">第三方给的文本</param>
+    /// <param name="max">最多几个字符</param>
+    /// <returns>截过的文本；没有为 <see langword="null"/></returns>
     private static string? Clip(string? value, int max) => value is null || value.Length <= max ? value : value[..max];
 }

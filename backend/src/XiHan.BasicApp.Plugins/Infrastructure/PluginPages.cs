@@ -38,6 +38,7 @@ public sealed class PluginPages(PluginRuntimeCatalog catalog) : IRuntimePageSour
     public bool Replace(IReadOnlyList<PageCatalogSection> installed)
     {
         ArgumentNullException.ThrowIfNull(installed);
+        // 菜单对齐关心的字段都没变就不换，调用方据此省掉一次菜单对齐
         var signature = SignatureOf(installed);
         if (string.Equals(signature, _signature, StringComparison.Ordinal))
         {
@@ -63,6 +64,8 @@ public sealed class PluginPages(PluginRuntimeCatalog catalog) : IRuntimePageSour
     /// <summary>
     /// 比较用的指纹：菜单对齐关心的字段
     /// </summary>
+    /// <param name="sections">已安装插件的页面片段</param>
+    /// <returns>每个页面一行的文本，一样即没有变化</returns>
     private static string SignatureOf(IReadOnlyList<PageCatalogSection> sections)
         => string.Join('\n', sections.SelectMany(static s => s.Pages.Select(p => $"{s.Package}|{p.Code}|{p.Route}|{p.TitleKey}|{p.Icon}|{p.Order}|{p.Permission}")));
 }

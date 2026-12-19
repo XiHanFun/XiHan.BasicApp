@@ -32,6 +32,7 @@ public sealed class ApprovalCompletedRelay(WorkflowBusinessRegistry registry, IM
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
         var data = WorkflowJson.DeserializeEvent(delivery.Envelope.Data.Span);
+        // 子流程、没有单据或结论的，以及没登记成审批业务的流程，都不转发
         if (data.ParentInstanceId is not null
             || string.IsNullOrWhiteSpace(data.CorrelationId)
             || string.IsNullOrWhiteSpace(data.Outcome)
@@ -41,6 +42,7 @@ public sealed class ApprovalCompletedRelay(WorkflowBusinessRegistry registry, IM
         }
 
         var completed = new ApprovalCompleted(data.DefinitionName, data.CorrelationId, WorkflowIds.ToContract(data.InstanceId), data.Outcome, WorkflowIds.UserOf(data.StarterId), clock.GetUtcNow());
+        // 沿用原消息的 ID，重投时订阅方按它去重
         var envelope = new MessageEnvelope
         {
             Id = delivery.Envelope.Id,

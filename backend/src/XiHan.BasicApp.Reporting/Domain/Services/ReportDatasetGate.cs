@@ -29,10 +29,19 @@ namespace XiHan.BasicApp.Reporting.Domain.Services;
 /// <param name="time">时钟</param>
 public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissionChecker permissions, IEnumerable<IBusinessClock> clocks, ReportingOptions options, TimeProvider time)
 {
+    /// <summary>
+    /// 文本参数的最大长度
+    /// </summary>
     private const int MaxTextLength = 200;
 
+    /// <summary>
+    /// 多选参数最多给几个值
+    /// </summary>
     private const int MaxValues = 100;
 
+    /// <summary>
+    /// JSON 的 null，给不出值的字段用它
+    /// </summary>
     private static readonly JsonElement _null = JsonElement.Parse("null");
 
     /// <summary>
@@ -70,6 +79,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
     public async ValueTask<Result<ReportDatasetRegistration>> AccessAsync(string code, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 先看登记过没有，再看这一侧提供不提供、权限码齐不齐
         if (registry.Find(code) is not { } registration)
         {
             return Error.NotFound(ReportingErrors.DatasetNotFound, ReportingMessages.DatasetNotFound, MessageArguments.Of(("dataset", code)));
@@ -94,6 +104,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
             return access.Error!;
         }
 
+        // 按上限取第一页，再看总行数有没有超
         var limit = MaxRowsOf(registration.Definition);
         var page = await FetchAsync(registration, parameters, 0, limit, context).ConfigureAwait(false);
         if (!page.TryGetValue(out var rows))
@@ -101,6 +112,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
             return page.Error!;
         }
 
+        // 超了就报错让人缩小范围，不悄悄截断
         return rows.Total > limit || rows.Rows.Count > limit
             ? Error.Validation(ReportingErrors.TooManyRows, ReportingMessages.TooManyRows, MessageArguments.Of(("dataset", registration.Definition.Code), ("total", rows.Total), ("limit", limit)))
             : rows;
@@ -133,6 +145,12 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
         return definition.MaxRows is { } own ? Math.Min(own, options.MaxRows) : options.MaxRows;
     }
 
+    /// <summary>
+    /// 核对一侧是否提供与权限码是否齐全
+    /// </summary>
+    /// <param name="definition">数据集定义</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>能取为成功；不在这一侧 <c>REPORTING_DENIED_004</c>，缺权限 <c>REPORTING_DENIED_003</c>，判定本身失败原样返回</returns>
     private async ValueTask<Result> CheckAsync(ReportDatasetDefinition definition, InvocationContext context)
     {
         if (!ReportDatasetRegistry.IsOffered(definition, ReportService.IsPlatform(ReportService.SideOf(context))))
@@ -141,6 +159,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
         }
 
         var security = context.GetSecurity();
+        // 声明的权限码要全部持有，缺一个都不给取
         foreach (var permission in definition.Permissions)
         {
             var held = await permissions.HasPermissionAsync(security, permission, context.CancellationToken).ConfigureAwait(false);
@@ -158,6 +177,15 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
         return Result.Success();
     }
 
+    /// <summary>
+    /// 核对参数后取一页明细
+    /// </summary>
+    /// <param name="registration">数据集的登记</param>
+    /// <param name="parameters">参数取值，没给为空</param>
+    /// <param name="offset">跳过的行数</param>
+    /// <param name="limit">这一页的行数</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>套过字段安全的行与总行数；参数不合格 <c>REPORTING_VALIDATION_006</c>，用受保护的字段筛选 <c>REPORTING_DENIED_005</c></returns>
     private async ValueTask<Result<ReportDatasetPage>> FetchAsync(ReportDatasetRegistration registration, IReadOnlyDictionary<string, JsonElement>? parameters, int offset, int limit, InvocationContext context)
     {
         var definition = registration.Definition;
@@ -174,6 +202,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
             return Error.Denied(ReportingErrors.ParameterProtected, ReportingMessages.ParameterProtected, MessageArguments.Of(("dataset", definition.Code), ("parameter", protectedName)));
         }
 
+        // 明细由贡献它的包自己查，取回后再统一收口
         var dataset = (IReportDataset)context.Services.GetRequiredService(registration.Implementation);
         var fetched = await dataset.QueryAsync(query with { Offset = offset, Limit = limit }, context).ConfigureAwait(false);
         if (!fetched.TryGetValue(out var rows))
@@ -187,8 +216,13 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
     /// <summary>
     /// 只留声明的字段并套字段安全：受保护的文本按策略打码，其余类型的受保护字段一律为空
     /// </summary>
+    /// <param name="definition">数据集定义</param>
+    /// <param name="row">数据集返回的一行</param>
+    /// <param name="rules">调用方的字段安全规则</param>
+    /// <returns>按字段名索引的取值，声明了而没给的字段为 JSON 的 null</returns>
     private static Dictionary<string, JsonElement> Project(ReportDatasetDefinition definition, JsonElement row, FieldRules rules)
     {
+        // 返回的行不是对象是数据集写错了，按缺陷抛出
         if (row.ValueKind != JsonValueKind.Object)
         {
             throw new InvalidOperationException($"Report dataset '{definition.Code}' returned a row that is not a JSON object.");
@@ -197,6 +231,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
         var projected = new Dictionary<string, JsonElement>(definition.Fields.Count, StringComparer.Ordinal);
         foreach (var field in definition.Fields)
         {
+            // 只认声明过的字段，数据集多给的不带出去
             var value = row.TryGetProperty(field.Name, out var raw) ? raw : _null;
             if (rules.Find(field.Name) is { IsReadProtected: true } rule)
             {
@@ -211,8 +246,16 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
         return projected;
     }
 
+    /// <summary>
+    /// 核对参数并换成取数条件
+    /// </summary>
+    /// <param name="definition">数据集定义</param>
+    /// <param name="input">调用方给的参数取值</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>取数条件，两个日期已换成起止时刻；不合格 <c>REPORTING_VALIDATION_006</c></returns>
     private async ValueTask<Result<ReportDatasetQuery>> ResolveParametersAsync(ReportDatasetDefinition definition, IReadOnlyDictionary<string, JsonElement> input, InvocationContext context)
     {
+        // 没声明过的参数直接拒绝，不悄悄忽略
         var declared = (definition.Parameters ?? []).ToDictionary(static p => p.Name, StringComparer.Ordinal);
         if (input.Keys.FirstOrDefault(name => !declared.ContainsKey(name)) is { } unknown)
         {
@@ -222,6 +265,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
         var values = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
         foreach (var parameter in declared.Values)
         {
+            // 没给、给了 null 或空数组都算没填：必填的报错，选填的就不带这个条件
             if (!input.TryGetValue(parameter.Name, out var value) || value.ValueKind == JsonValueKind.Null || (value.ValueKind == JsonValueKind.Array && value.GetArrayLength() == 0))
             {
                 if (parameter.Required)
@@ -240,6 +284,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
             values[parameter.Name] = value.Clone();
         }
 
+        // 没声明时间区间的数据集到此为止
         if (definition.TimeRange is not { } range)
         {
             return new ReportDatasetQuery(values, null, 0, 0);
@@ -251,6 +296,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
             return resolved.Error!;
         }
 
+        // 两个日期已经换成起止时刻，不再当普通参数交给数据集
         values.Remove(range.From);
         values.Remove(range.To);
         return new ReportDatasetQuery(values, timeRange, 0, 0);
@@ -259,6 +305,11 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
     /// <summary>
     /// 两个日期参数换成业务时区里的起止时刻：缺的一端按缺省天数补，跨度不超过上限
     /// </summary>
+    /// <param name="definition">数据集定义</param>
+    /// <param name="range">时间区间的声明</param>
+    /// <param name="values">核对过的参数取值</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>起止时刻（起含、止不含）；起晚于止或跨度超过上限 <c>REPORTING_VALIDATION_006</c></returns>
     private async ValueTask<Result<ReportTimeRange>> TimeRangeAsync(ReportDatasetDefinition definition, ReportDatasetTimeRange range, Dictionary<string, JsonElement> values, InvocationContext context)
     {
         var zoned = await TodayAsync(context).ConfigureAwait(false);
@@ -267,6 +318,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
             return zoned.Error!;
         }
 
+        // 都没给取最近几天，只给起到今天为止，只给止从它往前推，都给了就照用
         var query = new ReportDatasetQuery(values, null, 0, 0);
         var given = (From: query.Day(range.From), To: query.Day(range.To));
         var (from, to) = given switch
@@ -281,17 +333,25 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
             return InvalidParameter(definition, range.From, ReportingMessages.TimeRangeReversed);
         }
 
+        // 跨度把首尾两天都算上
         if (to.DayNumber - from.DayNumber + 1 > range.MaxDays)
         {
             return Error.Validation(ReportingErrors.ParameterInvalid, ReportingMessages.TimeRangeTooLong, MessageArguments.Of(("dataset", definition.Code), ("days", range.MaxDays)));
         }
 
+        // 止取次日的起点，结束那天整天都算在内
         return new ReportTimeRange(StartOf(from, today.Zone), StartOf(to.AddDays(1), today.Zone));
     }
 
+    /// <summary>
+    /// 业务时区里的今天
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>日期与业务时区，业务时钟读不出时为那个失败</returns>
     private async ValueTask<Result<(DateOnly Date, TimeZoneInfo Zone)>> TodayAsync(InvocationContext context)
     {
         var now = time.GetUtcNow();
+        // 没装业务时钟就按 UTC 切日
         if (clocks.FirstOrDefault() is not { } clock)
         {
             return (DateOnly.FromDateTime(now.UtcDateTime), TimeZoneInfo.Utc);
@@ -309,12 +369,21 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
     /// <remarks>
     /// 取当天正午所在业务日的起点：夏令时跳过零点时也落在同一个业务日
     /// </remarks>
+    /// <param name="date">日期</param>
+    /// <param name="zone">时区</param>
+    /// <returns>起始时刻</returns>
     private static DateTimeOffset StartOf(DateOnly date, TimeZoneInfo zone)
     {
         var noon = date.ToDateTime(new TimeOnly(12, 0), DateTimeKind.Unspecified);
         return BusinessDay.Of(new DateTimeOffset(noon, zone.GetUtcOffset(noon)), zone).Start;
     }
 
+    /// <summary>
+    /// 取值是否合参数的声明
+    /// </summary>
+    /// <param name="parameter">参数的声明</param>
+    /// <param name="value">取值</param>
+    /// <returns>合格为真</returns>
     private static bool IsValid(ReportDatasetParameter parameter, JsonElement value)
     {
         if (!parameter.Multiple)
@@ -322,11 +391,19 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
             return IsScalar(parameter, value);
         }
 
+        // 多选的要给数组，个数有上限，每个值单独核对
         return value.ValueKind == JsonValueKind.Array && value.GetArrayLength() <= MaxValues && value.EnumerateArray().All(item => IsScalar(parameter, item));
     }
 
+    /// <summary>
+    /// 单个值是否合参数的类型
+    /// </summary>
+    /// <param name="parameter">参数的声明</param>
+    /// <param name="value">单个值</param>
+    /// <returns>合格为真，不认得的类型一律不合格</returns>
     private static bool IsScalar(ReportDatasetParameter parameter, JsonElement value) => parameter.Type switch
     {
+        // 文本不能为空、长度有上限，声明了可选值的只认那几个
         ReportFieldTypes.Text => value.ValueKind == JsonValueKind.String && value.GetString() is { Length: > 0 and <= MaxTextLength } text && (parameter.Options is null || parameter.Options.Contains(text, StringComparer.Ordinal)),
         ReportFieldTypes.Number => value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out _),
         ReportFieldTypes.Boolean => value.ValueKind is JsonValueKind.True or JsonValueKind.False,
@@ -335,6 +412,13 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
         _ => false,
     };
 
+    /// <summary>
+    /// 参数不合格的错误
+    /// </summary>
+    /// <param name="definition">数据集定义</param>
+    /// <param name="parameter">参数名</param>
+    /// <param name="message">指出哪里不合的消息键</param>
+    /// <returns><c>REPORTING_VALIDATION_006</c>，参数里是数据集编码与参数名</returns>
     private static Error InvalidParameter(ReportDatasetDefinition definition, string parameter, string message)
         => Error.Validation(ReportingErrors.ParameterInvalid, message, MessageArguments.Of(("dataset", definition.Code), ("parameter", parameter)));
 }

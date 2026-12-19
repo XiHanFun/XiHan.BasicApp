@@ -28,6 +28,7 @@ public sealed class InboxService(SideRows rows, TimeProvider clock)
     public async Task<Result<SysUserNotification>> FindMineAsync(InvocationContext context, Guid id)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 外部令牌没有对应的用户，按空 ID 找，自然找不到；别人的条目也当不存在
         var me = NotificationService.CallerOf(context) ?? Guid.Empty;
         var found = await rows.FindAsync<SysUserNotification>(SideRows.SideOf(context), id, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var row) && row.UserId == me
@@ -45,6 +46,7 @@ public sealed class InboxService(SideRows rows, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(ids);
+        // 只有未读的要写库；已读的不动，但照样算成功
         var (mine, failed) = await MineAsync(context, ids).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         var changed = mine.Where(static r => r.Status == UserNotificationStatus.Unread).ToList();
@@ -67,6 +69,7 @@ public sealed class InboxService(SideRows rows, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(visibleUnread);
+        // 没有可见的未读就不查库
         if (visibleUnread.Count == 0)
         {
             return 0;
@@ -74,6 +77,7 @@ public sealed class InboxService(SideRows rows, TimeProvider clock)
 
         var me = NotificationService.CallerOf(context) ?? Guid.Empty;
         var wanted = visibleUnread.ToList();
+        // 再按本人与未读过滤一遍：查询之后可能已在别处读掉，也不动别人的
         var unread = await rows.Query<SysUserNotification>(SideRows.SideOf(context))
             .Where(u => u.UserId == me && u.Status == UserNotificationStatus.Unread && wanted.Contains(u.Id))
             .ToListAsync(context.CancellationToken).ConfigureAwait(false);
@@ -116,6 +120,7 @@ public sealed class InboxService(SideRows rows, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(row);
+        // 已经记过的保留第一次的时间
         if (row.PopupShownAt is not null)
         {
             return;
@@ -135,6 +140,7 @@ public sealed class InboxService(SideRows rows, TimeProvider clock)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(ids);
+        // 只删本人的条目，通知本身与别人的收件箱不受影响
         var (mine, failed) = await MineAsync(context, ids).ConfigureAwait(false);
         foreach (var row in mine)
         {
@@ -144,6 +150,14 @@ public sealed class InboxService(SideRows rows, TimeProvider clock)
         return new BatchResult(mine.Select(static r => r.Id).ToList(), failed);
     }
 
+    /// <summary>
+    /// 未读转已读
+    /// </summary>
+    /// <remarks>
+    /// 已读的不动，保留第一次的阅读时间
+    /// </remarks>
+    /// <param name="row">收件箱条目，状态与阅读时间会被改写</param>
+    /// <param name="now">当前时间</param>
     private static void Read(SysUserNotification row, DateTimeOffset now)
     {
         if (row.Status == UserNotificationStatus.Read)
@@ -155,10 +169,17 @@ public sealed class InboxService(SideRows rows, TimeProvider clock)
         row.ReadAt = now;
     }
 
+    /// <summary>
+    /// 把要处理的 ID 分成本人的条目与找不到的
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="ids">收件箱条目 ID，可以有重复</param>
+    /// <returns>本人的条目（按给的顺序）与逐项失败；别人的也算找不到</returns>
     private async Task<(List<SysUserNotification> Mine, List<BatchFailure> Failed)> MineAsync(InvocationContext context, IReadOnlyList<Guid> ids)
     {
         var me = NotificationService.CallerOf(context) ?? Guid.Empty;
         var wanted = ids.Distinct().ToList();
+        // 一次查出本人的，没查到的逐个记成不存在
         var found = (await rows.Query<SysUserNotification>(SideRows.SideOf(context))
             .Where(u => wanted.Contains(u.Id) && u.UserId == me)
             .ToListAsync(context.CancellationToken).ConfigureAwait(false)).ToDictionary(static u => u.Id);

@@ -67,6 +67,7 @@ public sealed class CreateDelegation(DelegationService service, ConstraintEnforc
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先核对操作者有没有资格替这位委托人转出去
         var owner = RoleService.OwnerOf(context);
         var entitled = await EntitledAsync(owner, request, context).ConfigureAwait(false);
         if (!entitled.TryGetValue(out var mayDelegate))
@@ -79,14 +80,17 @@ public sealed class CreateDelegation(DelegationService service, ConstraintEnforc
             return Error.Denied(AccessErrors.DelegationNotEntitled, AccessMessages.DelegationNotEntitled);
         }
 
+        // 写入委托：双方在不在这一侧、委托人是否持有、有效期与重复都在委托服务里校验
         var created = await service.CreateAsync(owner, request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var delegation))
         {
             return created.Error!;
         }
 
+        // 委托角色等于让被委托人多持有一个角色，要过约束规则。委托已经写入，拦下时返回失败、随事务回滚
         if (delegation.RoleId is { } roleId)
         {
+            // 把这次委托的角色并进已持有的角色，按「委托之后」的样子判定
             var held = await enforcer.HeldRolesAsync(delegation.OwnerTenantId, delegation.DelegateeId, context.CancellationToken).ConfigureAwait(false);
             held.Add(roleId);
             var delegatee = await users.FindAsync(delegation.DelegateeId, context.CancellationToken).ConfigureAwait(false);
@@ -101,18 +105,31 @@ public sealed class CreateDelegation(DelegationService service, ConstraintEnforc
         return await DelegationLog.RespondAsync(service, delegation, context).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 操作者能否办这次委托
+    /// </summary>
+    /// <remarks>
+    /// 委托自己手里的不用再核对。代他人委托时操作者自己也要持有同样的权限或角色，或持有 <c>*</c>，否则有委托权限的人能把别人的权限转给自己
+    /// </remarks>
+    /// <param name="owner">所属侧：平台为 <c>platform</c>，否则是租户 ID</param>
+    /// <param name="request">新建委托的请求</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>有资格为真。操作者没有用户身份为假</returns>
     private async Task<Result<bool>> EntitledAsync(string owner, CreateDelegationRequest request, InvocationContext context)
     {
+        // 调用方不是用户（主体 ID 不是用户 ID），谈不上持有什么
         if (!Guid.TryParse(context.GetSecurity().Principal.Id, out var caller))
         {
             return false;
         }
 
+        // 委托自己的：委托人是否真的持有由委托服务校验
         if (caller == request.DelegatorId)
         {
             return true;
         }
 
+        // 代他人委托：持有 * 的直接放行，否则要自己也持有这个权限码或角色
         var holdsAll = await evaluator.HoldsAsync(owner, caller, PermissionGrant.All, null, context.CancellationToken).ConfigureAwait(false);
         if (!holdsAll.TryGetValue(out var all) || all)
         {
@@ -143,11 +160,13 @@ public sealed class RevokeDelegation(DelegationService service) : IOperation<Rev
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在当前一侧里找：别的侧的委托等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var delegation))
         {
             return Error.NotFound(AccessErrors.DelegationNotFound, AccessMessages.DelegationNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 记下撤销人。已撤销或已到期的不能再撤，由委托服务拦下
         var revokedBy = Guid.TryParse(context.GetSecurity().Principal.Id, out var actor) ? actor : (Guid?)null;
         var revoked = await service.RevokeAsync(delegation, revokedBy, context.CancellationToken).ConfigureAwait(false);
         if (revoked.IsFailure)
@@ -155,6 +174,7 @@ public sealed class RevokeDelegation(DelegationService service) : IOperation<Rev
             return revoked.Error!;
         }
 
+        // 撤销只写撤销时间、记录保留，再留一条权限变更日志
         DelegationLog.Record(context, delegation, "revoke");
         return await DelegationLog.RespondAsync(service, delegation, context).ConfigureAwait(false);
     }
@@ -183,6 +203,7 @@ public sealed class DeleteDelegations(DelegationService service) : IOperation<De
         var owner = RoleService.OwnerOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐条删除：找不到的只记这一条失败，其余照常
         foreach (var id in request.Ids.Distinct())
         {
             if (!(await service.FindAsync(id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var delegation))
@@ -191,6 +212,7 @@ public sealed class DeleteDelegations(DelegationService service) : IOperation<De
                 continue;
             }
 
+            // 生效中的委托删掉即失效。写库失败不归到单条：整次调用失败，前面删掉的随事务回滚
             var removed = await service.DeleteAsync(delegation, context.CancellationToken).ConfigureAwait(false);
             if (removed.IsFailure)
             {
@@ -216,6 +238,9 @@ internal static class DelegationLog
     /// <remarks>
     /// 目标用户是被委托人，明细写动作、委托人与目标
     /// </remarks>
+    /// <param name="context">调用上下文（日志登记在它上面）</param>
+    /// <param name="delegation">变动的委托</param>
+    /// <param name="action">动作：<c>create</c>、<c>revoke</c> 或 <c>delete</c></param>
     public static void Record(InvocationContext context, SysPermissionDelegation delegation, string action)
     {
         context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.Delegation)
@@ -230,6 +255,10 @@ internal static class DelegationLog
     /// <summary>
     /// 带显示名的响应
     /// </summary>
+    /// <param name="service">委托服务</param>
+    /// <param name="delegation">委托</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>带用户与角色显示名、按此刻推出状态的响应</returns>
     public static async Task<DelegationResponse> RespondAsync(DelegationService service, SysPermissionDelegation delegation, InvocationContext context)
     {
         var (users, roles) = await service.NamesAsync([delegation], delegation.OwnerTenantId, context.CancellationToken).ConfigureAwait(false);

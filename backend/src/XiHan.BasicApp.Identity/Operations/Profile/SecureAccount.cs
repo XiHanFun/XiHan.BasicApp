@@ -49,16 +49,19 @@ public sealed class SecureAccount(IRepository<SysUser, Guid> users, UserAccountS
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认出本人；模仿者不能替别人处置
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: true).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
             return subject.Error!;
         }
 
+        // 除当前会话外全部下线，连同本人发起、还没结束的模仿会话
         var current = SessionQueries.CurrentSessionOf(context);
         var rows = await MySessions.ActiveAsync(sessions, clock, found.User.Id, context).ConfigureAwait(false);
         var started = await MySessions.ImpersonatingAsync(sessions, clock, found.User.Id, context.CancellationToken).ConfigureAwait(false);
         var targets = rows.Concat(started).Where(s => s.Id != current).DistinctBy(static s => s.Id).ToList();
+        // 没有别的会话时跳过，可信设备照样要取消
         if (targets.Count > 0)
         {
             var revoked = await accounts.RevokeAsync(targets, RevokeReason, null, context.CancellationToken).ConfigureAwait(false);
@@ -68,6 +71,7 @@ public sealed class SecureAccount(IRepository<SysUser, Guid> users, UserAccountS
             }
         }
 
+        // 取消全部可信设备（含这一台），之后在哪台设备登录都要过第二步
         var untrusted = await devices.UntrustAsync(found.User.Id, null, context.CancellationToken).ConfigureAwait(false);
         return untrusted.TryGetValue(out var done) ? new SecureAccountResponse(targets.Count, done.Count) : untrusted.Error!;
     }

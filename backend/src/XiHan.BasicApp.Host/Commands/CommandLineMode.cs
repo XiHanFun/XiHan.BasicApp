@@ -18,6 +18,8 @@ public static class CommandLineMode
     /// <summary>
     /// 第一个参数是命令名（不以 <c>-</c> 开头、不是 <c>contracts</c>）即命令模式
     /// </summary>
+    /// <param name="args">命令行参数</param>
+    /// <returns>是命令模式为真</returns>
     public static bool IsCommand(IReadOnlyList<string> args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -30,6 +32,8 @@ public static class CommandLineMode
     /// <remarks>
     /// 同时登记宿主的消息目录（命令说明与错误文案）
     /// </remarks>
+    /// <param name="services">服务集合</param>
+    /// <returns>同一个服务集合</returns>
     public static IServiceCollection AddBasicAppCommands(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
@@ -40,6 +44,7 @@ public static class CommandLineMode
     /// <summary>
     /// 命令模式的宿主配置：登记命令，并把服务器换成不监听端口的实现
     /// </summary>
+    /// <param name="builder">宿主构建器</param>
     public static void Configure(WebApplicationBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

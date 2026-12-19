@@ -81,6 +81,7 @@ public sealed class AiAssistantService(IRepository<SysAiAssistant, Guid> assista
     /// <param name="cancellationToken">取消令牌</param>
     public async Task<Result> CheckReferencesAsync(string? promptCode, string? providerCode, string? knowledgeProviderCode, IReadOnlyList<string> toolNames, CancellationToken cancellationToken)
     {
+        // 提供商没指定就用缺省的，不用核对；指定了须在目录里，停用的不进目录所以同样不算有
         foreach (var provider in new[] { providerCode, knowledgeProviderCode })
         {
             if (provider is not null && !catalog.Find(provider).HasValue)
@@ -89,6 +90,7 @@ public sealed class AiAssistantService(IRepository<SysAiAssistant, Guid> assista
             }
         }
 
+        // 提示词没指定就用内置的；指定了须存在且启用
         if (promptCode is not null)
         {
             var count = await prompts.CountAsync(EntityQuery.All<SysAiPrompt>().Where(new Specification<SysAiPrompt>(p => p.Code == promptCode && p.Status == AiStatus.Active)), cancellationToken).ConfigureAwait(false);
@@ -98,6 +100,7 @@ public sealed class AiAssistantService(IRepository<SysAiAssistant, Guid> assista
             }
         }
 
+        // 勾选的工具须都在工具目录里
         foreach (var name in toolNames)
         {
             if (!tools.Find(name).HasValue)

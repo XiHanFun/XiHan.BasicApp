@@ -21,6 +21,7 @@ public static class CodeGenTextEscaper
     /// C# 双引号字符串字面量里的内容
     /// </summary>
     /// <param name="value">原文</param>
+    /// <returns>转义后的内容，不含两侧的引号</returns>
     public static string CSharpString(string? value)
     {
         if (string.IsNullOrEmpty(value))
@@ -31,6 +32,7 @@ public static class CodeGenTextEscaper
         var builder = new StringBuilder(value.Length + 8);
         foreach (var ch in value)
         {
+            // 只转义会断开字面量的字符：反斜杠、双引号、换行与制表
             _ = ch switch
             {
                 '\\' => builder.Append("\\\\"),
@@ -87,6 +89,7 @@ public static class CodeGenTextEscaper
     /// <c>@</c>、<c>|</c>、花括号是 vue-i18n 的保留字符，折成字面量插值
     /// </remarks>
     /// <param name="value">原文</param>
+    /// <returns>转义后的内容，不含两侧的引号</returns>
     public static string I18nMessage(string? value)
     {
         if (string.IsNullOrEmpty(value))
@@ -94,6 +97,7 @@ public static class CodeGenTextEscaper
             return string.Empty;
         }
 
+        // 先折成一行：单引号字面量不能跨行
         var collapsed = CollapseNewLines(value);
         var builder = new StringBuilder(collapsed.Length + 16);
         foreach (var ch in collapsed)
@@ -102,6 +106,7 @@ public static class CodeGenTextEscaper
             {
                 '\\' => builder.Append("\\\\"),
                 '\'' => builder.Append("\\'"),
+                // 保留字符写成字面量插值 {'@'}，外层已是单引号字面量，里面的引号再转义一次
                 '@' or '|' or '{' or '}' => builder.Append("{\\'").Append(ch).Append("\\'}"),
                 _ => builder.Append(ch),
             };
@@ -145,6 +150,7 @@ public static class CodeGenTextEscaper
     /// JSON 文本重排为 JavaScript 字面量
     /// </summary>
     /// <param name="json">JSON 文本；空即空数组</param>
+    /// <returns>单引号、合法标识符的键不加引号的写法；不是合法 JSON 时原样返回</returns>
     public static string JsLiteral(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -161,6 +167,7 @@ public static class CodeGenTextEscaper
         }
         catch (JsonException)
         {
+            // 不是合法 JSON：原样写出，不在这里拦
             return json;
         }
     }
@@ -225,7 +232,15 @@ public static class CodeGenTextEscaper
         }
     }
 
-    // 选项数组一项一行（前端 lint 的换行规则：带嵌套对象的数组各项之间要换行）
+    /// <summary>
+    /// 写选项数组，一项一行
+    /// </summary>
+    /// <remarks>
+    /// 照前端 lint 的换行规则：带嵌套对象的数组各项之间要换行
+    /// </remarks>
+    /// <param name="array">选项数组</param>
+    /// <param name="builder">写到这里</param>
+    /// <param name="indent">数组所在行的缩进格数</param>
     private static void WriteOptionList(JsonElement array, StringBuilder builder, int indent)
     {
         var pad = new string(' ', indent);
@@ -237,13 +252,23 @@ public static class CodeGenTextEscaper
             builder.Append(",\n");
         }
 
+        // 收尾的方括号与数组所在行对齐
         builder.Append(pad).Append(']');
     }
 
-    // 属性不到 4 个且都是标量的项写成一行；再多或带嵌套的一个属性一行
+    /// <summary>
+    /// 写一个选项
+    /// </summary>
+    /// <remarks>
+    /// 属性不到 4 个且都是标量的写成一行，再多或带嵌套的一个属性一行
+    /// </remarks>
+    /// <param name="item">选项对象</param>
+    /// <param name="builder">写到这里</param>
+    /// <param name="indent">选项所在行的缩进格数</param>
     private static void WriteOptionItem(JsonElement item, StringBuilder builder, int indent)
     {
         var properties = item.EnumerateObject().ToList();
+        // 短的写成一行就结束，下面是一个属性一行的写法
         if (properties.Count < 4 && properties.TrueForAll(static p => p.Value.ValueKind is not (JsonValueKind.Object or JsonValueKind.Array)))
         {
             WriteJsValue(item, builder);
@@ -262,12 +287,25 @@ public static class CodeGenTextEscaper
         builder.Append(pad).Append('}');
     }
 
+    /// <summary>
+    /// 报错里展示的原文片段
+    /// </summary>
+    /// <param name="value">原文</param>
+    /// <returns>折成一行，太长的截断并加省略号</returns>
     private static string Preview(string value)
     {
         var single = CollapseNewLines(value).Trim();
         return single.Length <= PreviewLength ? single : string.Concat(single.AsSpan(0, PreviewLength), "…");
     }
 
+    /// <summary>
+    /// 把 JSON 值写成 JavaScript 字面量
+    /// </summary>
+    /// <remarks>
+    /// 数组与对象写在一行，逐层递归；字符串用单引号，合法标识符的键不加引号
+    /// </remarks>
+    /// <param name="element">JSON 值</param>
+    /// <param name="builder">写到这里</param>
     private static void WriteJsValue(JsonElement element, StringBuilder builder)
     {
         switch (element.ValueKind)
@@ -316,16 +354,27 @@ public static class CodeGenTextEscaper
                 builder.Append("undefined");
                 break;
             default:
+                // 数字与布尔两边写法相同，照抄原文
                 builder.Append(element.GetRawText());
                 break;
         }
     }
 
+    /// <summary>
+    /// 键能否不加引号
+    /// </summary>
+    /// <param name="name">键名</param>
+    /// <returns>首字符是字母、<c>_</c> 或 <c>$</c>，其余只多出数字时为真</returns>
     private static bool IsJsIdentifier(string name)
         => !string.IsNullOrEmpty(name)
             && (char.IsLetter(name[0]) || name[0] is '_' or '$')
             && name.All(static ch => char.IsLetterOrDigit(ch) || ch is '_' or '$');
 
+    /// <summary>
+    /// 换行折成空格
+    /// </summary>
+    /// <param name="value">原文</param>
+    /// <returns>一行文本，去掉首尾空白</returns>
     private static string CollapseNewLines(string value)
         => value
             .Replace("\r\n", " ", StringComparison.Ordinal)

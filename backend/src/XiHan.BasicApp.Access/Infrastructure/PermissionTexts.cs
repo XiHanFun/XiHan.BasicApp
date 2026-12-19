@@ -54,9 +54,22 @@ public static class PermissionTexts
         return Find("openapi.tags." + permission.Resource.Replace('-', '_') + ".name", context) ?? permission.Resource;
     }
 
+    /// <summary>
+    /// 取一个权限码的某项文案
+    /// </summary>
+    /// <param name="code">权限码</param>
+    /// <param name="part">哪一项：<c>name</c> 或 <c>description</c></param>
+    /// <param name="context">当前调用</param>
+    /// <returns>文案，没有为空</returns>
     private static string? Resolve(string code, string part, InvocationContext context)
         => Find("permissions." + code.Replace('-', '_') + "." + part, context);
 
+    /// <summary>
+    /// 按消息键取调用方区域的文案
+    /// </summary>
+    /// <param name="key">消息键</param>
+    /// <param name="context">当前调用</param>
+    /// <returns>文案；没装本地化或没有这个键为空</returns>
     private static string? Find(string key, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

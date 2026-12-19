@@ -60,6 +60,7 @@ public static class SensitiveData
     /// 按 <c>&amp;</c> 分项、第一个 <c>=</c> 分名与值，名字解码后判定；其余各项原样
     /// </remarks>
     /// <param name="form">不带开头 <c>?</c> 的表单文本</param>
+    /// <returns>打码后的文本；没有要打码的即原文</returns>
     public static string MaskForm(string form)
     {
         ArgumentNullException.ThrowIfNull(form);
@@ -75,9 +76,11 @@ public static class SensitiveData
     /// </summary>
     /// <param name="body">正文</param>
     /// <param name="mediaType">媒体类型（不带参数）</param>
+    /// <returns>打码后的正文；没有要打码的即原文</returns>
     public static string MaskBody(string body, string? mediaType)
     {
         ArgumentNullException.ThrowIfNull(body);
+        // JSON 有字段打了码才重新写出，否则交回原文、不改排版
         if (mediaType is not null && mediaType.Contains("json", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -86,6 +89,7 @@ public static class SensitiveData
             }
             catch (JsonException)
             {
+                // 声明是 JSON 却解析不了，原样记
                 return body;
             }
         }
@@ -96,6 +100,7 @@ public static class SensitiveData
     /// <summary>
     /// 逐层打码 JSON 字段
     /// </summary>
+    /// <param name="node">JSON 节点，命中的字段就地改值</param>
     /// <returns>是否有字段被打码</returns>
     private static bool MaskJson(JsonNode node)
     {
@@ -103,8 +108,10 @@ public static class SensitiveData
         switch (node)
         {
             case JsonObject obj:
+                // 先把字段名取成列表，边遍历边改值才不出错
                 foreach (var name in obj.Select(static p => p.Key).ToList())
                 {
+                    // 名字敏感的单个值换成掩码；值是对象或数组的接着往里看，按里面的字段名判
                     if (IsSensitiveName(name) && obj[name] is not (JsonObject or JsonArray))
                     {
                         obj[name] = Masked;

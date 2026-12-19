@@ -240,15 +240,33 @@ public sealed class DemoAiSeeder(
         return text.Length <= ChunkSize ? 1 : (int)Math.Ceiling((text.Length - ChunkOverlap) / (double)(ChunkSize - ChunkOverlap));
     }
 
+    /// <summary>
+    /// 一个新的并发戳
+    /// </summary>
+    /// <remarks>
+    /// 这里经连接直接插入、不过仓储，并发戳要自己填
+    /// </remarks>
+    /// <returns>随机的 32 位十六进制文本</returns>
     private static string Stamp() => Guid.NewGuid().ToString("N");
 
-    // 一侧的知识文档按标题只首写（含已删除的）
+    /// <summary>
+    /// 按标题首写一侧的知识文档
+    /// </summary>
+    /// <remarks>
+    /// 写过的标题（含已删除的）不再碰：运营改过的保持原样，删掉的也不会再长回来
+    /// </remarks>
+    /// <param name="work">这一侧所用的工作单元</param>
+    /// <param name="side">侧：<c>platform</c> 或租户 ID</param>
+    /// <param name="documents">这一侧的演示文档</param>
+    /// <param name="now">现在的时刻，创建时间从它往前推</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task WriteDocumentsAsync(SqlSugarUnitOfWork work, string side, IReadOnlyList<DemoDocument> documents, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await work.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         var client = work.ConnectionFor(typeof(SysKnowledgeDocument));
         var titles = (await client.Queryable<SysKnowledgeDocument>().Where(d => d.TenantId == side).Select(d => d.Title).ToListAsync(cancellationToken).ConfigureAwait(false))
             .ToHashSet(StringComparer.Ordinal);
+        // 带错误码的写成索引失败、块数为 0，其余按原文长度算出块数、写成已索引
         var rows = documents.Where(d => !titles.Contains(d.Title)).Select((d, index) => new SysKnowledgeDocument
         {
             Id = ids.NewId(),

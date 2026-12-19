@@ -20,5 +20,8 @@ public interface IFieldSecurity
     /// <remarks>
     /// 同一次调用内可缓存
     /// </remarks>
+    /// <param name="entity">实体码</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>有效规则；没登录或没有命中为 <see cref="FieldRules.None"/></returns>
     ValueTask<FieldRules> ResolveAsync(string entity, InvocationContext context);
 }

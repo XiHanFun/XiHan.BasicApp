@@ -39,6 +39,7 @@ public sealed class RoleUserImport(RoleService roles, RoleAssignmentService assi
             return Array.Empty<UserImportIssue>();
         }
 
+        // 导入人没有指派角色的权限：整批拒绝
         var held = await permissions.HasPermissionAsync(context.GetSecurity(), AccessPermissions.RolesAssign, context.CancellationToken).ConfigureAwait(false);
         if (!held.TryGetValue(out var granted))
         {
@@ -56,6 +57,7 @@ public sealed class RoleUserImport(RoleService roles, RoleAssignmentService assi
         var members = new Dictionary<Guid, int>();
         foreach (var line in wanted)
         {
+            // 有角色码在当前一侧不存在：这一行记失败，不再看约束规则
             var missing = line.RoleCodes.Where(c => !found.ContainsKey(c)).ToList();
             if (missing.Count > 0)
             {
@@ -86,6 +88,7 @@ public sealed class RoleUserImport(RoleService roles, RoleAssignmentService assi
                 continue;
             }
 
+            // 通过的行计入成员数，后面的行按它判人数上限
             foreach (var roleId in roleIds)
             {
                 members[roleId] += 1;
@@ -106,6 +109,7 @@ public sealed class RoleUserImport(RoleService roles, RoleAssignmentService assi
             return Result.Success();
         }
 
+        // 校验都已通过，这里还失败的一律按整批失败返回，由事务回滚
         var found = await ResolveAsync(RoleService.OwnerOf(context), wanted, context.CancellationToken).ConfigureAwait(false);
         var names = wanted.ToDictionary(static l => l.UserId, static l => l.UserName);
         foreach (var code in wanted.SelectMany(static l => l.RoleCodes).Distinct(StringComparer.Ordinal))
@@ -115,6 +119,7 @@ public sealed class RoleUserImport(RoleService roles, RoleAssignmentService assi
                 return RoleImportFailed(code, wanted.First(l => l.RoleCodes.Contains(code)).UserName, context.Localize(AccessMessages.RoleNotFound, MessageArguments.Of(("id", code))));
             }
 
+            // 同一个角色的人一次指派，走角色指派的同一套规则与日志
             var userIds = wanted.Where(l => l.RoleCodes.Contains(code)).Select(static l => l.UserId).ToList();
             var assigned = await assignments.AssignAsync(new RoleMembersRequest(role.Id, userIds, null, null), context).ConfigureAwait(false);
             if (!assigned.TryGetValue(out var result))
@@ -122,6 +127,7 @@ public sealed class RoleUserImport(RoleService roles, RoleAssignmentService assi
                 return assigned.Error!;
             }
 
+            // 报出第一个失败的人与原因
             if (result.Batch.Failed.Count > 0)
             {
                 var failure = result.Batch.Failed[0];
@@ -132,11 +138,30 @@ public sealed class RoleUserImport(RoleService roles, RoleAssignmentService assi
         return Result.Success();
     }
 
+    /// <summary>
+    /// 挑出填了角色码的行
+    /// </summary>
+    /// <param name="lines">导入的行</param>
+    /// <returns>要指派角色的行</returns>
     private static List<UserImportLine> Wanted(IReadOnlyList<UserImportLine> lines) => lines.Where(static l => l.RoleCodes.Count > 0).ToList();
 
+    /// <summary>
+    /// 写入时指派角色失败的错误
+    /// </summary>
+    /// <param name="role">角色码</param>
+    /// <param name="userName">登录名</param>
+    /// <param name="reason">失败原因</param>
+    /// <returns>冲突错误</returns>
     private static Error RoleImportFailed(string role, string userName, string reason)
         => Error.Conflict(AccessErrors.RoleImportFailed, AccessMessages.RoleImportFailed, MessageArguments.Of(("role", role), ("userName", userName), ("reason", reason)));
 
+    /// <summary>
+    /// 一次取齐这批行用到的角色
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="wanted">填了角色码的行</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>角色码 → 角色，不存在的不在里面</returns>
     private async Task<Dictionary<string, SysRole>> ResolveAsync(string owner, IReadOnlyList<UserImportLine> wanted, CancellationToken cancellationToken)
     {
         var codes = wanted.SelectMany(static l => l.RoleCodes).Distinct(StringComparer.Ordinal).ToList();

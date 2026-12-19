@@ -33,11 +33,13 @@ public sealed class StorageConfigSeeder(StorageConfigService service) : ISeeder
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 平台已有这条编码就不碰，运营改过的保持原样
         if ((await service.FindByCodeAsync(TenantIds.Platform, LocalDefault, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Result.Success();
         }
 
+        // 建成启用的缺省配置，全新部署即可上传；租户没有自己的缺省配置时也落在这里
         var created = await service.CreateAsync(TenantIds.Platform, new StorageConfigDefinition(LocalDefault, "本地存储", StorageType.Local, null, null, "files", null, null, 10, null), isDefault: true, StorageConfigStatus.Active, context.CancellationToken).ConfigureAwait(false);
         return created.IsFailure ? created.Error! : Result.Success();
     }

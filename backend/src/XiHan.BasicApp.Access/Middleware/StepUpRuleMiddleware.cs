@@ -28,6 +28,7 @@ public sealed class StepUpRuleMiddleware(StepUpRules rules, TimeProvider clock) 
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nextStep);
+        // 不是操作，或是不能配置规则的操作：不查规则
         if (!context.FindOperation().TryGetValue(out var operation) || !StepUpRuleService.IsEligible(operation.Contract))
         {
             await nextStep(context).ConfigureAwait(false);
@@ -35,12 +36,14 @@ public sealed class StepUpRuleMiddleware(StepUpRules rules, TimeProvider clock) 
         }
 
         var configured = await rules.MaxAgeOfAsync(operation.Id, context.CancellationToken).ConfigureAwait(false);
+        // 没配规则，或代码声明的有效期不比规则长（框架已按它判过）：不用再判
         if (configured is not { } maxAge || operation.Contract.StepUpMaxAge is { } declared && declared <= maxAge)
         {
             await nextStep(context).ConfigureAwait(false);
             return;
         }
 
+        // 规则更严：按规则的有效期再看一次上次验证是什么时候
         var verified = StepUpAuthentication.Evaluate(context.GetSecurity().Principal, maxAge, clock.GetUtcNow());
         if (verified.IsFailure)
         {

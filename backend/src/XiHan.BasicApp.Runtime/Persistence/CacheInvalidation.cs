@@ -31,12 +31,14 @@ public static class CacheInvalidation
     public static async ValueTask RemoveAsync(ISharedCache cache, CacheKey key, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(cache);
+        // 在调用里先记下：现在就删的话，提交之前别的读取会把旧数据写回缓存
         if (_current.Value is { } batch)
         {
             batch.Add(cache, key);
             return;
         }
 
+        // 不在调用里，没有工作单元可等，立即删除
         await cache.RemoveAsync(key, cancellationToken).ConfigureAwait(false);
     }
 
@@ -58,6 +60,7 @@ public static class CacheInvalidation
             return;
         }
 
+        // 与删单个键一样：在调用里先记下，否则立即删除
         if (_current.Value is { } batch)
         {
             batch.AddRange(cache, keys);
@@ -95,6 +98,8 @@ public static class CacheInvalidation
         /// <summary>
         /// 记下一个要失效的键
         /// </summary>
+        /// <param name="cache">共享缓存</param>
+        /// <param name="key">缓存键</param>
         public void Add(ISharedCache cache, CacheKey key)
         {
             lock (_gate)
@@ -106,6 +111,8 @@ public static class CacheInvalidation
         /// <summary>
         /// 记下一批要失效的键
         /// </summary>
+        /// <param name="cache">共享缓存</param>
+        /// <param name="keys">缓存键</param>
         public void AddRange(ISharedCache cache, IEnumerable<CacheKey> keys)
         {
             lock (_gate)
@@ -122,8 +129,12 @@ public static class CacheInvalidation
             return FlushAsync();
         }
 
+        /// <summary>
+        /// 从缓存删除记下的全部键
+        /// </summary>
         private async ValueTask FlushAsync()
         {
+            // 锁里只取走去重后的清单并清空，删除在锁外做
             (ISharedCache Cache, CacheKey Key)[] pending;
             lock (_gate)
             {

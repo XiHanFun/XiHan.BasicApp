@@ -144,8 +144,10 @@ public sealed class CodeGenTableService(
     /// </remarks>
     /// <param name="dataSourceId">数据源 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>读库来源；数据源不存在、已停用、解不开或主库的类型不支持为失败</returns>
     public async Task<Result<CodeGenTableSource>> SourceOfAsync(Guid? dataSourceId, CancellationToken cancellationToken)
     {
+        // 没指定数据源就是主库，用应用自己的连接，不需要定义
         if (!dataSourceId.HasValue)
         {
             var primary = PrimaryDatabaseType();
@@ -158,6 +160,7 @@ public sealed class CodeGenTableService(
             return found.Error!;
         }
 
+        // 停用的数据源不能读，不回落到主库
         if (source.Status != CodeGenStatus.Active)
         {
             return Error.Conflict(CodeGenerationErrors.DataSourceDisabled, CodeGenerationMessages.DataSourceDisabled, MessageArguments.Of(("name", source.SourceName)));
@@ -193,6 +196,7 @@ public sealed class CodeGenTableService(
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(tableNames);
+        // 结构一次读完：连不上库是整批失败，单张表读不到只算它自己的
         var read = await reader.GetTablesAsync(source.Definition, tableNames, cancellationToken).ConfigureAwait(false);
         if (!read.TryGetValue(out var schemas))
         {
@@ -200,6 +204,7 @@ public sealed class CodeGenTableService(
         }
 
         var outcomes = new List<(string, Result)>(tableNames.Count);
+        // 逐张导入，一张失败不影响后面的
         for (var i = 0; i < tableNames.Count; i++)
         {
             outcomes.Add((tableNames[i], await ImportOneAsync(source, tableNames[i], schemas[i], author, cancellationToken).ConfigureAwait(false)));
@@ -214,9 +219,11 @@ public sealed class CodeGenTableService(
     /// <param name="table">表配置</param>
     /// <param name="author">作者</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>新增、更新与移除的列；读库或写入失败为失败</returns>
     public async Task<Result<CodeGenSyncResult>> SyncAsync(SysCodeGenTable table, string? author, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(table);
+        // 回到导入时的那个库，读最新结构再推断一遍
         var resolved = await SourceOfAsync(table.DataSourceId, cancellationToken).ConfigureAwait(false);
         if (!resolved.TryGetValue(out var source))
         {
@@ -253,6 +260,7 @@ public sealed class CodeGenTableService(
         var updated = 0;
         foreach (var inferred in suggestion.Columns)
         {
+            // 两边都有的列：合并后真有变化才写库
             if (byName.TryGetValue(inferred.ColumnName, out var current))
             {
                 if (!Merge(current, inferred))
@@ -270,6 +278,7 @@ public sealed class CodeGenTableService(
                 continue;
             }
 
+            // 库里新加的列：按推断补一条列配置
             var addedColumn = await columns.AddAsync(ColumnOf(table.Id, inferred), cancellationToken).ConfigureAwait(false);
             if (addedColumn.IsFailure)
             {
@@ -279,6 +288,7 @@ public sealed class CodeGenTableService(
             added.Add(inferred.ColumnName);
         }
 
+        // 库里已经没有的列：删掉它的列配置
         var removed = new List<string>();
         foreach (var current in existing.Where(c => !latest.Contains(c.ColumnName)))
         {
@@ -299,9 +309,11 @@ public sealed class CodeGenTableService(
     /// </summary>
     /// <param name="table">表配置</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪个删除失败就返回那个失败</returns>
     public async Task<Result> RemoveAsync(SysCodeGenTable table, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(table);
+        // 先删列配置，再删表配置
         foreach (var column in await ColumnsOfAsync(table.Id, cancellationToken).ConfigureAwait(false))
         {
             var removed = await columns.RemoveAsync(column, cancellationToken).ConfigureAwait(false);
@@ -314,6 +326,15 @@ public sealed class CodeGenTableService(
         return await tables.RemoveAsync(table, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 导入一张表
+    /// </summary>
+    /// <param name="source">读库来源</param>
+    /// <param name="tableName">请求里的表名，报错时用</param>
+    /// <param name="read">这张表的读取结果</param>
+    /// <param name="author">作者</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>读不到、已导入过、没有列或写入失败为失败</returns>
     private async Task<Result> ImportOneAsync(CodeGenTableSource source, string tableName, Result<TableSchema> read, string? author, CancellationToken cancellationToken)
     {
         if (!read.TryGetValue(out var schema))
@@ -321,6 +342,7 @@ public sealed class CodeGenTableService(
             return read.Error!;
         }
 
+        // 表名在全部表配置里唯一，导入过的不再导
         if (await TableNameTakenAsync(schema.Table.Name, null, cancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(CodeGenerationErrors.TableAlreadyImported, CodeGenerationMessages.TableAlreadyImported, MessageArguments.Of(("table", schema.Table.Name)));
@@ -374,6 +396,12 @@ public sealed class CodeGenTableService(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 由列的推断建出列配置
+    /// </summary>
+    /// <param name="tableId">表配置 ID</param>
+    /// <param name="column">列的推断</param>
+    /// <returns>还没落库的列配置</returns>
     private SysCodeGenTableColumn ColumnOf(Guid tableId, CodeGenColumnSuggestion column) => new()
     {
         Id = ids.NewId(),
@@ -401,6 +429,10 @@ public sealed class CodeGenTableService(
         Order = column.Order,
     };
 
+    /// <summary>
+    /// 主库的数据库类型
+    /// </summary>
+    /// <returns>数据库类型；代码生成不支持的为失败</returns>
     private Result<CodeGenDatabaseType> PrimaryDatabaseType() => unitOfWork.ConnectionFor(typeof(SysCodeGenTable)).CurrentConnectionConfig.DbType switch
     {
         DbType.PostgreSQL => CodeGenDatabaseType.PostgreSql,
@@ -411,6 +443,12 @@ public sealed class CodeGenTableService(
         var other => Error.Unavailable(CodeGenerationErrors.DatabaseUnsupported, CodeGenerationMessages.DatabaseUnsupported, MessageArguments.Of(("type", other.ToString()))),
     };
 
+    /// <summary>
+    /// 没被人工改过的表字段才跟随推断
+    /// </summary>
+    /// <param name="table">表配置</param>
+    /// <param name="field">字段名</param>
+    /// <param name="apply">把推断值写进表配置</param>
     private static void SyncField(SysCodeGenTable table, string field, Action apply)
     {
         if (!CodeGenModifiedFields.Contains(table.UserModifiedFields, field))
@@ -419,6 +457,12 @@ public sealed class CodeGenTableService(
         }
     }
 
+    /// <summary>
+    /// 把重新推断的结果并进列配置
+    /// </summary>
+    /// <param name="current">现有的列配置，就地修改</param>
+    /// <param name="inferred">重新推断的结果</param>
+    /// <returns>有改动、需要写库为真</returns>
     private static bool Merge(SysCodeGenTableColumn current, CodeGenColumnSuggestion inferred)
     {
         var modified = CodeGenModifiedFields.Parse(current.UserModifiedFields);
@@ -441,6 +485,13 @@ public sealed class CodeGenTableService(
         return changed;
     }
 
+    /// <summary>
+    /// 值变了才写
+    /// </summary>
+    /// <param name="current">现值</param>
+    /// <param name="value">新值</param>
+    /// <param name="apply">写入新值</param>
+    /// <returns>变了为真</returns>
     private static bool Set<T>(T current, T value, Action<T> apply)
     {
         if (EqualityComparer<T>.Default.Equals(current, value))

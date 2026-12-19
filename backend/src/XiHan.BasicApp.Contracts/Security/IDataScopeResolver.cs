@@ -20,5 +20,7 @@ public interface IDataScopeResolver
     /// <remarks>
     /// 同一次调用内可缓存
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <returns>数据范围判定</returns>
     ValueTask<DataScopeDecision> ResolveAsync(InvocationContext context);
 }

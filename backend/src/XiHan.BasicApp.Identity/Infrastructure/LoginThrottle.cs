@@ -35,6 +35,7 @@ public sealed class LoginThrottle(ISharedCache cache, IdentityOptions options, T
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(account);
         var (window, retryAfter) = CurrentWindow();
+        // 先看这个账号在这个地址上失败了几次，再看这个地址跨账号累计的次数
         if (await CountAsync(AccountKey(window, account, address), cancellationToken).ConfigureAwait(false) >= options.LoginThrottleAccountLimit)
         {
             return Throttled(retryAfter);
@@ -67,6 +68,10 @@ public sealed class LoginThrottle(ISharedCache cache, IdentityOptions options, T
         }
     }
 
+    /// <summary>
+    /// 当前所在的固定窗口
+    /// </summary>
+    /// <returns>窗口序号，以及还有几秒进入下一个窗口</returns>
     private (long Window, int RetryAfter) CurrentWindow()
     {
         var seconds = Math.Max(1, (long)options.LoginThrottleWindow.TotalSeconds);
@@ -75,22 +80,54 @@ public sealed class LoginThrottle(ISharedCache cache, IdentityOptions options, T
         return (window, (int)(((window + 1) * seconds) - now));
     }
 
+    /// <summary>
+    /// 读一个计数
+    /// </summary>
+    /// <param name="key">缓存键</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>计数；还没有或读不懂为 0</returns>
     private async Task<int> CountAsync(CacheKey key, CancellationToken cancellationToken)
         => (await cache.GetAsync<string>(key, cancellationToken).ConfigureAwait(false)).TryGetValue(out var raw) && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : 0;
 
+    /// <summary>
+    /// 给一个计数加一
+    /// </summary>
+    /// <param name="key">缓存键</param>
+    /// <param name="entry">计数的过期时间</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task IncrementAsync(CacheKey key, CacheEntryOptions entry, CancellationToken cancellationToken)
     {
         var next = await CountAsync(key, cancellationToken).ConfigureAwait(false) + 1;
         await cache.SetAsync(key, next.ToString(CultureInfo.InvariantCulture), entry, cancellationToken).ConfigureAwait(false);
     }
 
-    // 账号键里有用户输入：散列后再进缓存键，长度与字符都受控
+    /// <summary>
+    /// 账号计数的缓存键
+    /// </summary>
+    /// <remarks>
+    /// 账号键里有用户输入：散列后再进缓存键，长度与字符都受控
+    /// </remarks>
+    /// <param name="window">窗口序号</param>
+    /// <param name="account">账号键</param>
+    /// <param name="address">远端地址；没有为 <see langword="null"/></param>
+    /// <returns>缓存键</returns>
     private static CacheKey AccountKey(long window, string account, string? address)
         => new(string.Create(CultureInfo.InvariantCulture, $"identity:throttle:account:{window}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(account + "\n" + address)))}"));
 
+    /// <summary>
+    /// 地址计数的缓存键
+    /// </summary>
+    /// <param name="window">窗口序号</param>
+    /// <param name="address">远端地址</param>
+    /// <returns>缓存键</returns>
     private static CacheKey AddressKey(long window, string address)
         => new(string.Create(CultureInfo.InvariantCulture, $"identity:throttle:address:{window}:{address}"));
 
+    /// <summary>
+    /// 超限的错误
+    /// </summary>
+    /// <param name="retryAfter">几秒之后可以再试</param>
+    /// <returns>错误，带着 <c>retryAfter</c></returns>
     private static Error Throttled(int retryAfter)
         => Error.Unavailable(IdentityErrors.LoginThrottled, IdentityMessages.LoginThrottled, MessageArguments.Of(("retryAfter", retryAfter)));
 }

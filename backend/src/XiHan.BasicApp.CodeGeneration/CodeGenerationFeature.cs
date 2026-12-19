@@ -62,8 +62,10 @@ public sealed class CodeGenerationFeature : IFeature
     public void Configure(FeatureContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 文案与由实体生成的仓储，后面的服务都要用
         context.Services.AddMessageCatalog(CodeGenerationMessages.Catalog);
         context.Services.AddGeneratedRepositories();
+        // 选项与枚举目录全程一份，其余服务各管数据源、表配置、模板、生成、历史与零代码运行时，按调用创建
         context.Services.AddSingleton(static services => CodeGenerationOptions.FromConfiguration(services.GetRequiredService<IConfiguration>()));
         context.Services.AddScoped<CodeGenDataSourceService>();
         context.Services.AddScoped<CodegenDatasourceQueries>();
@@ -79,9 +81,11 @@ public sealed class CodeGenerationFeature : IFeature
         context.Services.AddScoped<CodeGenGenerationService>();
         context.Services.AddScoped<CodegenHistoryQueries>();
         context.Services.AddScoped<CodeGenRuntimeService>();
+        // 内置模板总要写，后两份是演示数据，打开演示开关才写
         context.Services.AddSeeder<CodeGenTemplateSeeder>();
         context.Services.AddSeeder<DemoCodeGenSeeder>();
         context.Services.AddSeeder<DemoCodeGenHistorySeeder>();
+        // 权限目录与页面登记：角色授权、菜单种子都由它们派生
         context.Services.AddPermissionCatalog("codegeneration", CodeGenerationPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         CodeGenerationFieldSecurity.Register(context.Services);
@@ -91,6 +95,7 @@ public sealed class CodeGenerationFeature : IFeature
             context.AddPermission(permission.ToDefinition());
         }
 
+        // 操作最后登记，它们引用的权限码已经在上面登记过
         context.AddGeneratedOperations();
     }
 }

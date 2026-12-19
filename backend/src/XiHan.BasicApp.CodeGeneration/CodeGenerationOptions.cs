@@ -63,6 +63,7 @@ public sealed class CodeGenerationOptions
     /// 从配置读取
     /// </summary>
     /// <param name="configuration">配置</param>
+    /// <returns>选项；开关写成 true、false 之外的值即抛出</returns>
     public static CodeGenerationOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -71,10 +72,12 @@ public sealed class CodeGenerationOptions
         var sqlite = section[nameof(AllowSqliteDataSource)];
         return new CodeGenerationOptions
         {
+            // 两个开关没配即关，配了就必须写对，不把写错的当成关
             AllowSqliteDataSource = sqlite is not null && (bool.TryParse(sqlite, out var allowed) ? allowed : throw new ArgumentException($"'{Section}:{nameof(AllowSqliteDataSource)}' must be 'true' or 'false', but was '{sqlite}'.")),
             EnableGenerateToProject = enabled is not null && (bool.TryParse(enabled, out var value) ? value : throw new ArgumentException($"'{Section}:{nameof(EnableGenerateToProject)}' must be 'true' or 'false', but was '{enabled}'.")),
             BackendRootPath = section[nameof(BackendRootPath)] is { Length: > 0 } backend ? backend : null,
             FrontendRootPath = section[nameof(FrontendRootPath)] is { Length: > 0 } frontend ? frontend : null,
+            // 没配用缺省前缀，配成空串即一个都不去
             TablePrefixes = section[nameof(TablePrefixes)] is { } prefixes
                 ? [.. prefixes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)]
                 : ["sys_"],

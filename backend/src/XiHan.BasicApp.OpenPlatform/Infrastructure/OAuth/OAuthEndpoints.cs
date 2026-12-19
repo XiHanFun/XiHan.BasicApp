@@ -56,11 +56,21 @@ public static class OAuthEndpoints
         return endpoints;
     }
 
+    /// <summary>
+    /// 绕过内核管道，也不进接口文档
+    /// </summary>
+    /// <remarks>
+    /// 客户端的 Basic 认证与不透明令牌不是本系统的凭据，不能交给管道去认证
+    /// </remarks>
+    /// <param name="builder">端点</param>
     private static void Bypass(IEndpointConventionBuilder builder) => PipelineBypassMetadata.BypassXiHanPipeline(builder.ExcludeFromDescription());
 
     /// <summary>
     /// 签发者
     /// </summary>
+    /// <param name="http">当前请求</param>
+    /// <param name="options">开放平台配置</param>
+    /// <returns>签发者，不带结尾斜杠</returns>
     public static string IssuerOf(HttpContext http, OpenPlatformOptions options)
     {
         ArgumentNullException.ThrowIfNull(http);
@@ -68,15 +78,31 @@ public static class OAuthEndpoints
         return options.Issuer ?? $"{http.Request.Scheme}://{http.Request.Host}{http.Request.PathBase}{Prefix}";
     }
 
+    /// <summary>
+    /// 授权端点：带着查询串跳到前端的同意页
+    /// </summary>
+    /// <remarks>
+    /// 这里不校验，参数由同意页原样送回时再核对
+    /// </remarks>
+    /// <param name="http">当前请求</param>
+    /// <param name="options">开放平台配置</param>
+    /// <returns>重定向</returns>
     private static IResult Authorize(HttpContext http, OpenPlatformOptions options)
     {
         var page = options.ConsentPageUrl;
+        // 去掉开头的问号；同意页地址自己带了参数就接在后面
         var query = http.Request.QueryString.HasValue ? http.Request.QueryString.Value![1..] : string.Empty;
         return Results.Redirect(query.Length == 0 ? page : page + (page.Contains('?', StringComparison.Ordinal) ? "&" : "?") + query);
     }
 
+    /// <summary>
+    /// 令牌端点：授权码兑换与刷新令牌
+    /// </summary>
+    /// <param name="http">当前请求</param>
+    /// <param name="options">开放平台配置</param>
     private static async Task TokenAsync(HttpContext http, OpenPlatformOptions options)
     {
+        // 协议规定用表单提交，别的格式不解析
         if (!http.Request.HasFormContentType)
         {
             await WriteErrorAsync(http, StatusCodes.Status400BadRequest, OAuthErrors.InvalidRequest, "The request must be application/x-www-form-urlencoded.").ConfigureAwait(false);
@@ -93,6 +119,7 @@ public static class OAuthEndpoints
             await http.RequestServices.GetRequiredService<OAuthSigningKeys>().KeysAsync(http.RequestAborted).ConfigureAwait(false);
         }
 
+        // 先认证客户端，再按 grant_type 兑换授权码或刷新令牌，都在同一次平台调用里
         var outcome = await RunAsync(http, async (services, ct) =>
         {
             var service = services.GetRequiredService<OAuthTokenService>();
@@ -110,6 +137,7 @@ public static class OAuthEndpoints
             };
         }).ConfigureAwait(false);
 
+        // 调用本身失败（异常、提交失败）：回 500，不把内部原因告诉客户端
         if (!outcome.Ok)
         {
             await WriteErrorAsync(http, StatusCodes.Status500InternalServerError, "server_error", "Internal server error.").ConfigureAwait(false);
@@ -117,6 +145,7 @@ public static class OAuthEndpoints
         }
 
         var (status, result) = outcome.Value;
+        // 没换到令牌：回协议规定的错误，客户端认证失败还要带上质询头
         if (result.Tokens is not { } issued)
         {
             if (result.Error == OAuthErrors.InvalidClient)
@@ -128,6 +157,7 @@ public static class OAuthEndpoints
             return;
         }
 
+        // 换到了：刷新令牌与 id_token 有才写
         await WriteJsonAsync(http, StatusCodes.Status200OK, writer =>
         {
             writer.WriteString("access_token", issued.AccessToken);
@@ -146,6 +176,10 @@ public static class OAuthEndpoints
         }).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 撤销端点（RFC 7009）
+    /// </summary>
+    /// <param name="http">当前请求</param>
     private static async Task RevokeAsync(HttpContext http)
     {
         if (!http.Request.HasFormContentType)
@@ -160,6 +194,7 @@ public static class OAuthEndpoints
         {
             var service = services.GetRequiredService<OAuthTokenService>();
             var app = await service.AuthenticateClientAsync(clientId, clientSecret, ct).ConfigureAwait(false);
+            // 返回 false 代表客户端认证失败，与撤销成功区分开
             if (app is null)
             {
                 return false;
@@ -169,6 +204,7 @@ public static class OAuthEndpoints
             return true;
         }).ConfigureAwait(false);
 
+        // 只有客户端认证失败才报错；令牌不认识或不归它也回 200，不透露令牌是否存在
         if (outcome is { Ok: true, Value: false })
         {
             http.Response.Headers.WWWAuthenticate = basic ? "Basic realm=\"oauth2\"" : "Basic";
@@ -180,8 +216,13 @@ public static class OAuthEndpoints
         NoStore(http);
     }
 
+    /// <summary>
+    /// userinfo 端点：凭访问令牌取身份声明
+    /// </summary>
+    /// <param name="http">当前请求</param>
     private static async Task UserInfoAsync(HttpContext http)
     {
+        // 令牌先从 Bearer 头取，没有再看表单
         string? token = null;
         if (AuthenticationHeaderValue.TryParse(http.Request.Headers.Authorization.ToString(), out var header) && string.Equals(header.Scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
         {
@@ -193,6 +234,7 @@ public static class OAuthEndpoints
         }
 
         var outcome = await RunAsync(http, async (services, ct) => await services.GetRequiredService<OAuthTokenService>().UserInfoAsync(token, ct).ConfigureAwait(false)).ConfigureAwait(false);
+        // 令牌无效、应用停用或用户不正常都没有声明，一律按令牌无效回 401（读取本身失败也走这里）
         if (outcome.Value is not { } claims)
         {
             http.Response.Headers.WWWAuthenticate = "Bearer error=\"invalid_token\"";
@@ -209,6 +251,11 @@ public static class OAuthEndpoints
         }).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 发现文档：各端点地址与支持的能力
+    /// </summary>
+    /// <param name="http">当前请求</param>
+    /// <param name="options">开放平台配置</param>
     private static Task Discovery(HttpContext http, OpenPlatformOptions options)
     {
         var issuer = IssuerOf(http, options);
@@ -232,6 +279,13 @@ public static class OAuthEndpoints
         }, cache: true);
     }
 
+    /// <summary>
+    /// 公布全部在用的签名公钥
+    /// </summary>
+    /// <remarks>
+    /// 含已生成、还没接替签名的，依赖方提前拿到
+    /// </remarks>
+    /// <param name="http">当前请求</param>
     private static async Task JwksAsync(HttpContext http)
     {
         var keys = await http.RequestServices.GetRequiredService<OAuthSigningKeys>().KeysAsync(http.RequestAborted).ConfigureAwait(false);
@@ -240,6 +294,7 @@ public static class OAuthEndpoints
             writer.WriteStartArray("keys");
             foreach (var key in keys)
             {
+                // 只导出公钥
                 var parameters = key.Rsa.ExportParameters(includePrivateParameters: false);
                 writer.WriteStartObject();
                 writer.WriteString("kty", "RSA");
@@ -261,6 +316,9 @@ public static class OAuthEndpoints
     /// <remarks>
     /// 调用失败（异常、提交失败）时 <c>Ok</c> 为否
     /// </remarks>
+    /// <param name="http">当前请求</param>
+    /// <param name="work">读写，用的是这次调用的服务与取消令牌</param>
+    /// <returns>调用是否成功，与读写的返回值</returns>
     private static async Task<(bool Ok, T? Value)> RunAsync<T>(HttpContext http, Func<IServiceProvider, CancellationToken, Task<T>> work)
     {
         var app = http.RequestServices.GetRequiredService<App>();
@@ -269,6 +327,7 @@ public static class OAuthEndpoints
         var outcome = await app.InvokeAsync(context, async invocation =>
         {
             result = await work(invocation.Services, invocation.CancellationToken).ConfigureAwait(false);
+            // OAuth 出错也按调用成功提交：重放时做的整族吊销要留下来，回滚了就白吊销
             invocation.SetOutcome(Result.Success());
         }).ConfigureAwait(false);
         return outcome.IsSuccess ? (true, result) : (false, default);
@@ -280,6 +339,9 @@ public static class OAuthEndpoints
     /// <remarks>
     /// <c>Authorization: Basic</c>（用户名与密码各自 form-url 解码，RFC 6749 §2.3.1）优先，其次表单
     /// </remarks>
+    /// <param name="request">当前请求</param>
+    /// <param name="form">表单</param>
+    /// <returns>ClientId、密钥（没给为空），与是否用了 Basic 头</returns>
     private static (string? ClientId, string? ClientSecret, bool Basic) ClientCredentials(HttpRequest request, IFormCollection form)
     {
         if (AuthenticationHeaderValue.TryParse(request.Headers.Authorization.ToString(), out var header)
@@ -287,6 +349,7 @@ public static class OAuthEndpoints
         {
             try
             {
+                // 按第一个冒号分开两段再各自解码，密钥里可以有编码过的冒号
                 var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(encoded));
                 var colon = decoded.IndexOf(':', StringComparison.Ordinal);
                 if (colon > 0)
@@ -296,6 +359,7 @@ public static class OAuthEndpoints
             }
             catch (FormatException)
             {
+                // 头不是合法的 Base64：按认证失败处理，不退回表单
                 return (null, null, true);
             }
         }
@@ -303,14 +367,33 @@ public static class OAuthEndpoints
         return (Blank(form["client_id"].ToString()), Blank(form["client_secret"].ToString()), false);
     }
 
+    /// <summary>
+    /// 空串即空
+    /// </summary>
+    /// <param name="value">原文</param>
+    /// <returns>原文，空串为空</returns>
     private static string? Blank(string value) => value.Length == 0 ? null : value;
 
+    /// <summary>
+    /// 不许缓存这次响应
+    /// </summary>
+    /// <remarks>
+    /// 响应里有令牌或用户信息，不能留在中间缓存里
+    /// </remarks>
+    /// <param name="http">当前请求</param>
     private static void NoStore(HttpContext http)
     {
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers.Pragma = "no-cache";
     }
 
+    /// <summary>
+    /// 写一份 OAuth 错误
+    /// </summary>
+    /// <param name="http">当前请求</param>
+    /// <param name="status">HTTP 状态码</param>
+    /// <param name="error">OAuth 错误码</param>
+    /// <param name="description">说明，为空即不写</param>
     private static Task WriteErrorAsync(HttpContext http, int status, string error, string? description)
         => WriteJsonAsync(http, status, writer =>
         {
@@ -321,6 +404,12 @@ public static class OAuthEndpoints
             }
         });
 
+    /// <summary>
+    /// 写一个字符串数组
+    /// </summary>
+    /// <param name="writer">写入器</param>
+    /// <param name="name">字段名</param>
+    /// <param name="values">各项</param>
     private static void Array(Utf8JsonWriter writer, string name, IEnumerable<string> values)
     {
         writer.WriteStartArray(name);
@@ -332,8 +421,16 @@ public static class OAuthEndpoints
         writer.WriteEndArray();
     }
 
+    /// <summary>
+    /// 写一份 JSON 对象响应
+    /// </summary>
+    /// <param name="http">当前请求</param>
+    /// <param name="status">HTTP 状态码</param>
+    /// <param name="body">写对象里的字段</param>
+    /// <param name="cache">是否允许公共缓存，只有发现文档与 JWKS 允许</param>
     private static async Task WriteJsonAsync(HttpContext http, int status, Action<Utf8JsonWriter> body, bool cache = false)
     {
+        // 先在内存里写完整份再发：写到一半出错不会发出半截响应
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
         {

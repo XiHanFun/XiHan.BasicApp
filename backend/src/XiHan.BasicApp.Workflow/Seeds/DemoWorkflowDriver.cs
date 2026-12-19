@@ -70,6 +70,7 @@ internal sealed class DemoWorkflowDriver
         _people = people ?? throw new ArgumentNullException(nameof(people));
         CorrelationId = scenario.CorrelationId;
         _hoursAgo = scenario.HoursAgo;
+        // 引擎、待办、记录与表单都走演示时钟，写出来的时间才拨得动；定义只读，用容器里的就行
         _clock = new DemoWorkflowClock(context);
         _engine = _clock.Engine();
         _tasks = _clock.Tasks(_engine);
@@ -95,8 +96,17 @@ internal sealed class DemoWorkflowDriver
     /// </summary>
     public bool Skipped { get; private set; }
 
+    /// <summary>
+    /// 后面的步骤是否都不用再执行
+    /// </summary>
+    /// <remarks>
+    /// 出过错、整段跳过，或发起了却没拿到实例
+    /// </remarks>
     private bool Stopped => Error is not null || Skipped || (_instance is null && _started);
 
+    /// <summary>
+    /// 这次调用的取消令牌
+    /// </summary>
     private CancellationToken CancellationToken => _context.CancellationToken;
 
     /// <summary>
@@ -148,6 +158,7 @@ internal sealed class DemoWorkflowDriver
         ArgumentNullException.ThrowIfNull(scenario);
         var driver = new DemoWorkflowDriver(context, people, scenario);
         await scenario.RunAsync(driver).ConfigureAwait(false);
+        // 正常走完时，步数要与写好的时刻一一对上；对不上是演示数据写错了，直接抛出
         if (!driver.Stopped && driver._step != scenario.HoursAgo.Count)
         {
             throw new InvalidOperationException($"The demo workflow '{scenario.CorrelationId}' has {scenario.HoursAgo.Count} times but took {driver._step} steps.");
@@ -180,6 +191,7 @@ internal sealed class DemoWorkflowDriver
             CorrelationId = CorrelationId,
             StarterId = User(starter),
         }, CancellationToken).ConfigureAwait(false);
+        // 发起失败只记下错误，之后的步骤自然不再执行
         if (Check(started, out var instance))
         {
             _instance = instance;
@@ -203,6 +215,7 @@ internal sealed class DemoWorkflowDriver
             return;
         }
 
+        // 表单模块关着，填不了表，整段跳过
         if (!_forms.Records().TryGetValue(out var records))
         {
             Skipped = true;
@@ -216,12 +229,14 @@ internal sealed class DemoWorkflowDriver
             return;
         }
 
+        // 流程没绑定表单，或发起人不在可发起范围里，发起中心本来就发起不了，跳过
         if (!bound.TryGetValue(out var binding) || !await _forms.AllowsAsync(starters, _people[starter], _context).ConfigureAwait(false))
         {
             Skipped = true;
             return;
         }
 
+        // 按开始节点的字段权限校验并补全表单数据
         var access = WorkflowFormDocument.StartNode(definition) is { } start ? WorkflowFormDocument.AccessOf(start) : new FormAccess(FormFieldAccess.Write, new Dictionary<string, FormFieldAccess>());
         if (!Check(await records.FindPublishedAsync(binding.Template, binding.Version, _context).ConfigureAwait(false), out var form)
             || !Check(access, out var fields)
@@ -244,12 +259,14 @@ internal sealed class DemoWorkflowDriver
             return;
         }
 
+        // 发起即故障（如首个审批节点找不到人）按失败算，与发起中心一致
         if (instance.Status == WorkflowInstanceStatus.Faulted)
         {
             Error = Error.Conflict(WorkflowErrors.StartFaulted, WorkflowMessages.StartFaulted, MessageArguments.Of(("reason", instance.Fault?.Localize() ?? string.Empty)));
             return;
         }
 
+        // 实例有了 ID，单据才能挂上去
         _instance = instance;
         Check(await records.CreateRecordAsync(new FormRecordDraft(WorkflowIds.ToContract(instance.Id), definition.Name.Value, form, instance.Title, prepared, _people[starter]), _context).ConfigureAwait(false));
     }
@@ -288,6 +305,7 @@ internal sealed class DemoWorkflowDriver
         }
 
         var transferred = await _tasks.TransferAsync([new UserTaskTransfer(own.Task.Id, User(user)) { TargetAssigneeId = User(target), Comment = comment }], CancellationToken).ConfigureAwait(false);
+        // 引擎办成了才写审批记录，归办理人、目标是接手人
         if (Check(transferred[0]))
         {
             await _records.AppendAsync(_side, own.Snapshot, [_people[user]], WorkflowTaskRecordAction.Transferred, null, comment, [_people[target]], CancellationToken).ConfigureAwait(false);
@@ -308,6 +326,7 @@ internal sealed class DemoWorkflowDriver
         }
 
         var added = await _tasks.AddAssigneesAsync([new UserTaskAddition(own.Task.Id, User(user)) { AssigneeIds = [.. targets.Select(User)], Comment = comment }], CancellationToken).ConfigureAwait(false);
+        // 引擎办成了才写审批记录，归办理人、目标是加上的人
         if (Check(added[0]))
         {
             await _records.AppendAsync(_side, own.Snapshot, [_people[user]], WorkflowTaskRecordAction.AddedAssignees, null, comment, [.. targets.Select(t => _people[t])], CancellationToken).ConfigureAwait(false);
@@ -349,6 +368,7 @@ internal sealed class DemoWorkflowDriver
             return;
         }
 
+        // 退回给发起人的待办先把改动写回单据；别的待办由引擎拒绝，不碰单据
         var values = variables is null ? Maybe.None<JsonObject>() : Maybe.Some(variables);
         var formed = own.Task.Resubmit ? await _forms.CompletingAsync(own, definition, UserTaskOutcomes.Resubmitted, values, _context).ConfigureAwait(false) : values;
         if (!Check(formed, out var submitted))
@@ -376,6 +396,7 @@ internal sealed class DemoWorkflowDriver
             return;
         }
 
+        // 实例里现有的待办每条都催一次，各写一条催办记录
         var instance = _instance!;
         var urged = await _tasks.UrgeAsync([.. pending.Select(t => new UserTaskUrge(t.Id, User(user)) { Comment = comment })], CancellationToken).ConfigureAwait(false);
         for (var i = 0; i < pending.Count; i++)
@@ -437,6 +458,7 @@ internal sealed class DemoWorkflowDriver
         }
 
         var canceled = await _engine.CancelAsync([_instance!.Id], reason, CancellationToken).ConfigureAwait(false);
+        // 取消成了再通知审批业务中止，与审批中心的撤回一致
         if (Check(canceled[0], out var after))
         {
             _instance = after;
@@ -457,6 +479,7 @@ internal sealed class DemoWorkflowDriver
             return;
         }
 
+        // 改派走的是转办，操作者记为原受理人，与管理员改派的操作一致
         var transferred = await _tasks.TransferAsync([new UserTaskTransfer(own.Task.Id, own.Task.AssigneeId) { TargetAssigneeId = User(target), Comment = reason }], CancellationToken).ConfigureAwait(false);
         if (Check(transferred[0]))
         {
@@ -472,6 +495,7 @@ internal sealed class DemoWorkflowDriver
     /// <param name="reason">跳转原因</param>
     public async Task JumpAsync(string actor, string target, string reason)
     {
+        // 先取出跳转之前的待办：跳转后它们都作废了，要给每个受理人各记一条
         if (!Advance() || !Check(await PendingAsync().ConfigureAwait(false), out var pending))
         {
             return;
@@ -524,6 +548,7 @@ internal sealed class DemoWorkflowDriver
         }
 
         var terminated = await _engine.TerminateAsync([_instance!.Id], reason, CancellationToken).ConfigureAwait(false);
+        // 终止同取消，也要通知审批业务中止
         if (Check(terminated[0], out var after))
         {
             _instance = after;
@@ -531,6 +556,14 @@ internal sealed class DemoWorkflowDriver
         }
     }
 
+    /// <summary>
+    /// 办理一条待办
+    /// </summary>
+    /// <param name="user">办理人登录名</param>
+    /// <param name="outcome">结论</param>
+    /// <param name="comment">审批意见</param>
+    /// <param name="values">填写的表单字段，没填时为空</param>
+    /// <param name="node">节点；为空时取办理人的第一条待办</param>
     private async Task CompleteAsync(string user, string outcome, string? comment, JsonObject? values, string? node)
     {
         if (await OwnAsync(user, node).ConfigureAwait(false) is not { } own || !Check(await _catalog.FindAsync(own.Instance.DefinitionId, CancellationToken).ConfigureAwait(false), out var definition))
@@ -538,6 +571,7 @@ internal sealed class DemoWorkflowDriver
             return;
         }
 
+        // 绑定了表单的先写回单据，改动的字段再随办理交给引擎
         var formed = await _forms.CompletingAsync(own, definition, outcome, values is null ? Maybe.None<JsonObject>() : Maybe.Some(values), _context).ConfigureAwait(false);
         if (!Check(formed, out var submitted))
         {
@@ -563,6 +597,7 @@ internal sealed class DemoWorkflowDriver
             return false;
         }
 
+        // 步数比写好的时刻多，是演示数据写错了，直接抛出
         if (_step == _hoursAgo.Count)
         {
             throw new InvalidOperationException($"The demo workflow '{CorrelationId}' has more steps than times.");
@@ -572,6 +607,12 @@ internal sealed class DemoWorkflowDriver
         return true;
     }
 
+    /// <summary>
+    /// 进到下一步并取要发起的已发布定义
+    /// </summary>
+    /// <param name="name">流程名</param>
+    /// <param name="version">版本；为空时取最新发布的</param>
+    /// <returns>已经停下、查询失败或没有发布时为空</returns>
     private async Task<WorkflowDefinition?> PublishedAsync(string name, int? version)
     {
         if (!Advance())
@@ -579,12 +620,14 @@ internal sealed class DemoWorkflowDriver
             return null;
         }
 
+        // 从这里起没拿到实例就算停下
         _started = true;
         if (!Check(await _catalog.FindPublishedAsync(new WorkflowName(name), version, CancellationToken).ConfigureAwait(false), out var found))
         {
             return null;
         }
 
+        // 定义没建或没发布不算错，整段跳过
         if (!found.TryGetValue(out var definition))
         {
             Skipped = true;
@@ -594,9 +637,19 @@ internal sealed class DemoWorkflowDriver
         return definition;
     }
 
+    /// <summary>
+    /// 实例现在的全部待办
+    /// </summary>
+    /// <returns>待办；查询失败时是那个失败</returns>
     private Task<Result<IReadOnlyList<UserTask>>> PendingAsync()
         => PendingTasks.OfInstanceAsync(_tasks, _instance!.Id, CancellationToken);
 
+    /// <summary>
+    /// 进到下一步并取某人的一条待办
+    /// </summary>
+    /// <param name="user">办理人登录名</param>
+    /// <param name="node">节点；为空时取第一条</param>
+    /// <returns>已经停下或没有这条待办时为空</returns>
     private async Task<WorkflowOwnTask?> OwnAsync(string user, string? node = null)
     {
         if (!Advance() || !Check(await PendingAsync().ConfigureAwait(false), out var pending))
@@ -606,6 +659,7 @@ internal sealed class DemoWorkflowDriver
 
         var instance = _instance!;
         var me = User(user);
+        // 该有的待办没有，是流程没照演示的步骤走，记为失败
         if (pending.FirstOrDefault(t => string.Equals(t.AssigneeId, me, StringComparison.Ordinal) && (node is null || string.Equals(t.NodeId, node, StringComparison.Ordinal))) is not { } task)
         {
             Error = Error.NotFound(WorkflowErrors.TaskNotFound, WorkflowMessages.TaskNotFound, MessageArguments.Of(("id", $"{CorrelationId}:{user}:{node}")));
@@ -616,8 +670,18 @@ internal sealed class DemoWorkflowDriver
         return new WorkflowOwnTask(new WorkflowCaller(_side, _people[user]), task, instance, snapshot);
     }
 
+    /// <summary>
+    /// 登录名换成引擎里的用户标识
+    /// </summary>
+    /// <param name="userName">登录名</param>
+    /// <returns>引擎里的用户标识</returns>
     private string User(string userName) => WorkflowIds.ToEngineUser(_people[userName]);
 
+    /// <summary>
+    /// 看这一步成没成，没成就记下错误
+    /// </summary>
+    /// <param name="result">这一步的结果</param>
+    /// <returns>成功为真</returns>
     private bool Check(Result result)
     {
         if (result.IsFailure)
@@ -628,6 +692,12 @@ internal sealed class DemoWorkflowDriver
         return result.IsSuccess;
     }
 
+    /// <summary>
+    /// 看这一步成没成，没成就记下错误
+    /// </summary>
+    /// <param name="result">这一步的结果</param>
+    /// <param name="value">成功时的值</param>
+    /// <returns>成功为真</returns>
     private bool Check<T>(Result<T> result, [MaybeNullWhen(false)] out T value)
     {
         if (result.TryGetValue(out value))

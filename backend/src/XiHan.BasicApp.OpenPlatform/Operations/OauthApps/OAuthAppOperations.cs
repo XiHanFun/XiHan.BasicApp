@@ -72,6 +72,7 @@ public sealed class CreateOAuthApp(OAuthAppService service) : IOperation<CreateO
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 归属人传空，即平台建的应用；机密客户端的密钥明文只有这一次返回，公开客户端为空
         var created = await service.CreateAsync(request.ClientId, request.ClientType, request.ToDraft(), null, null, context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var pair) ? new OAuthAppSecretResponse(pair.App.Id, pair.App.ClientId, pair.App.ClientType, pair.Secret) : created.Error!;
     }
@@ -103,6 +104,7 @@ public sealed class UpdateOAuthApp(OAuthAppService service) : IOperation<UpdateO
             return found.Error!;
         }
 
+        // 整体覆盖内容与启停，ClientId、客户端类型与密钥留着原来的
         var updated = await service.UpdateAsync(app, request.ToDraft(), context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : OAuthAppResponse.From(app);
     }
@@ -134,6 +136,7 @@ public sealed class ResetOAuthAppSecret(OAuthAppService service) : IOperation<OA
             return found.Error!;
         }
 
+        // 公开客户端没有密钥，在这里被拒；重置成功旧密钥立即失效
         var reset = await service.ResetSecretAsync(app, context.CancellationToken).ConfigureAwait(false);
         return reset.TryGetValue(out var secret) ? new OAuthAppSecretResponse(app.Id, app.ClientId, app.ClientType, secret) : reset.Error!;
     }

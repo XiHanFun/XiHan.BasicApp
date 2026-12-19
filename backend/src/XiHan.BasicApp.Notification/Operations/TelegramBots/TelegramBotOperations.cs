@@ -106,6 +106,7 @@ public sealed class UpdateTelegramBot(TelegramBotService service) : IOperation<U
             return found.Error!;
         }
 
+        // 令牌留空即保留；改动由机器人托管在下个刷新周期换上
         var updated = await service.UpdateAsync(bot, request.ToDraft(), context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : TelegramBotResponse.From(bot);
     }

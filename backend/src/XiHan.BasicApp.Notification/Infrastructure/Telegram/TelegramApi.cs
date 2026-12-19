@@ -43,9 +43,12 @@ public sealed class TelegramHttp(OutboundAddressPolicy outbound) : ITelegramHttp
     {
         ArgumentNullException.ThrowIfNull(network);
         var proxy = string.IsNullOrWhiteSpace(network.ProxyUrl) ? null : network.ProxyUrl.Trim();
+        // 代理与超时都相同的共用一个客户端，设置变了才新建
         return _clients.GetOrAdd((proxy, network.EffectiveTimeout), key =>
         {
+            // 客户端一直留着，连接每 5 分钟换新，域名换了地址才跟得上
             var handler = new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+            // 配了代理：地址里的账号密码拆出来单独给，代理地址只留主机与端口；没配即直连，连接过出站地址策略
             if (key.Proxy is not null && Uri.TryCreate(key.Proxy, UriKind.Absolute, out var proxyUri))
             {
                 var web = new WebProxy(new Uri(proxyUri.GetLeftPart(UriPartial.Authority)));
@@ -127,6 +130,7 @@ public sealed class TelegramApi(ITelegramHttp http)
         ArgumentNullException.ThrowIfNull(network);
         ArgumentException.ThrowIfNullOrEmpty(token);
         ArgumentNullException.ThrowIfNull(payload);
+        // 令牌就在请求地址里，往外给的失败说明都要先抹掉它
         var uri = new Uri($"{network.EffectiveBaseUrl}/bot{token}/{method}");
         try
         {
@@ -139,17 +143,20 @@ public sealed class TelegramApi(ITelegramHttp http)
             }
             catch (JsonException)
             {
+                // 应答不是 JSON，多半是代理或网关的错误页，按 HTTP 状态码算失败
                 return new TelegramApiResult(false, default, (int)response.StatusCode, Scrub(body, token), null);
             }
 
             using (json)
             {
                 var root = json.RootElement;
+                // 成功：result 复制一份，文档释放之后还能读
                 if (root.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True)
                 {
                     return new TelegramApiResult(true, root.TryGetProperty("result", out var result) ? result.Clone() : default, null, null, null);
                 }
 
+                // 失败：没给 error_code 就用 HTTP 状态码；429 还带着要等多少秒
                 var code = root.TryGetProperty("error_code", out var c) && c.TryGetInt32(out var value) ? value : (int)response.StatusCode;
                 var description = root.TryGetProperty("description", out var d) ? d.GetString() : body;
                 int? retryAfter = root.TryGetProperty("parameters", out var parameters) && parameters.TryGetProperty("retry_after", out var after) && after.TryGetInt32(out var seconds) ? seconds : null;
@@ -164,5 +171,11 @@ public sealed class TelegramApi(ITelegramHttp http)
         }
     }
 
+    /// <summary>
+    /// 抹掉文字里的机器人令牌
+    /// </summary>
+    /// <param name="text">原文</param>
+    /// <param name="token">机器人令牌</param>
+    /// <returns>令牌换成 <c>***</c> 的文字；原文为空即为空</returns>
     private static string? Scrub(string? text, string token) => text?.Replace(token, "***", StringComparison.Ordinal);
 }

@@ -80,12 +80,14 @@ public sealed class ReplayInboundWebhooks(WebhookReplayer replayer) : IOperation
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 一次挑得太多、存储读不出时整次失败，一条也没重放
         var replayed = await replayer.ReplayAsync(request.Ids.Select(static id => id.ToString("N")).ToList(), context.CancellationToken).ConfigureAwait(false);
         if (!replayed.TryGetValue(out var results))
         {
             return replayed.Error!;
         }
 
+        // 其余逐条有结果，一条失败不影响别的，拆成成功与失败两组返回
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         foreach (var result in results)

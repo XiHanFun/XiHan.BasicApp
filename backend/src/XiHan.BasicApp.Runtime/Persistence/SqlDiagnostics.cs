@@ -25,6 +25,12 @@ public sealed partial class SqlDiagnostics(DatabaseOptions options, ILogger? log
     private static readonly AsyncLocal<bool> _errorsExpected = new();
     private static ILogger _shared = NullLogger.Instance;
 
+    /// <summary>
+    /// 实际写入的日志
+    /// </summary>
+    /// <remarks>
+    /// 没有指定即进程共用的
+    /// </remarks>
     private ILogger Logger => logger ?? Volatile.Read(ref _shared);
 
     /// <summary>
@@ -94,10 +100,16 @@ public sealed partial class SqlDiagnostics(DatabaseOptions options, ILogger? log
         }
     }
 
+    /// <summary>
+    /// 一条 SQL 执行完后按开关记日志
+    /// </summary>
+    /// <param name="sql">执行的语句</param>
     private void Executed(string sql)
     {
+        // 开始时间由执行前的事件记在异步本地值里
         var elapsed = Stopwatch.GetElapsedTime(_startedAt.Value).TotalMilliseconds;
         var text = Trim(sql);
+        // 每条 SQL 与慢 SQL 是两个独立的开关，都开着时慢的会各记一条
         if (options.LogSql)
         {
             LogSqlExecuted(Logger, elapsed, text);
@@ -109,20 +121,48 @@ public sealed partial class SqlDiagnostics(DatabaseOptions options, ILogger? log
         }
     }
 
+    /// <summary>
+    /// 截断过长的语句
+    /// </summary>
+    /// <param name="sql">语句，没有为空</param>
+    /// <returns>至多 <see cref="MaxSqlLength"/> 个字符；没有语句为空串</returns>
     private static string Trim(string? sql)
         => sql is null ? string.Empty : sql.Length <= MaxSqlLength ? sql : sql[..MaxSqlLength];
 
+    /// <summary>
+    /// 一段预期会出错的范围
+    /// </summary>
+    /// <param name="previous">进入之前是否已在这样的范围里</param>
     private sealed class ExpectedErrors(bool previous) : IDisposable
     {
+        /// <inheritdoc />
         public void Dispose() => _errorsExpected.Value = previous;
     }
 
+    /// <summary>
+    /// 记一条执行过的 SQL
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="elapsedMilliseconds">耗时（毫秒）</param>
+    /// <param name="sql">语句</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "SQL executed in {ElapsedMilliseconds:F1} ms: {Sql}")]
     private static partial void LogSqlExecuted(ILogger logger, double elapsedMilliseconds, string sql);
 
+    /// <summary>
+    /// 记一条慢 SQL
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="elapsedMilliseconds">耗时（毫秒）</param>
+    /// <param name="sql">语句</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Slow SQL took {ElapsedMilliseconds:F1} ms: {Sql}")]
     private static partial void LogSlowSqlExecuted(ILogger logger, double elapsedMilliseconds, string sql);
 
+    /// <summary>
+    /// 记一条执行失败的 SQL
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
+    /// <param name="sql">语句</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "SQL failed: {Sql}")]
     private static partial void LogSqlFailed(ILogger logger, Exception exception, string sql);
 }

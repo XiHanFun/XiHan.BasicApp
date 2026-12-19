@@ -184,11 +184,13 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就什么都不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
         }
 
+        // 平台与演示租户各起一次独立的调用，哪一侧失败就停下报出来
         foreach (var side in new[] { TenantIds.Platform, DemoRoster.TenantId })
         {
             var seeded = await runner.RunAsync(side, SeedSideAsync, context.CancellationToken).ConfigureAwait(false);
@@ -201,6 +203,11 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         return Result.Success();
     }
 
+    /// <summary>
+    /// 写一侧的演示导出任务与导入记录
+    /// </summary>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <returns>写入失败时返回那个失败</returns>
     private static async ValueTask<Result> SeedSideAsync(InvocationContext context)
     {
         var side = SideRows.SideOf(context);
@@ -210,6 +217,17 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         return exported.IsFailure ? exported : await SeedImportsAsync(context, side, users, now).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 写一侧的演示导出任务
+    /// </summary>
+    /// <remarks>
+    /// 按发起人与任务名称判断写没写过，写过（含已删除的）就不碰
+    /// </remarks>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <param name="side">侧</param>
+    /// <param name="users">登录名到用户 ID</param>
+    /// <param name="now">种子开始的时刻，各任务的时间由它往前推</param>
+    /// <returns>结果文件存不进时返回那个失败</returns>
     private static async Task<Result> SeedExportsAsync(InvocationContext context, string side, Dictionary<string, Guid> users, DateTimeOffset now)
     {
         var plan = ExportTasks.TryGetValue(side, out var listed) ? listed : [];
@@ -225,6 +243,7 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         var tasks = new List<SysExportTask>();
         foreach (var demo in plan)
         {
+            // 发起人的账号已被删掉，或这条任务写过了，都跳过
             if (!users.TryGetValue(demo.Requester, out var requester) || written.Contains((requester, demo.TaskName)))
             {
                 continue;
@@ -239,6 +258,7 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
             tasks.Add(built);
         }
 
+        // 直接用连接写库，先开事务，跟这次调用一起提交
         if (tasks.Count > 0)
         {
             await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -248,13 +268,24 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         return Result.Success();
     }
 
+    /// <summary>
+    /// 把一条演示任务拼成任务行，成功的连同结果文件
+    /// </summary>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <param name="demo">演示任务</param>
+    /// <param name="id">任务 ID</param>
+    /// <param name="requester">发起人的用户 ID</param>
+    /// <param name="now">种子开始的时刻</param>
+    /// <returns>还没入库的任务行；结果文件存不进时返回那个失败</returns>
     private static async Task<Result<SysExportTask>> BuildAsync(InvocationContext context, DemoExportTask demo, Guid id, Guid requester, DateTimeOffset now)
     {
         var at = now.AddHours(-demo.HoursAgo);
         var rows = demo.Rows?.Invoke();
         var total = rows?.Count ?? demo.Total;
+        // 排队中的与排队时就取消的从没开始执行，没有开始时间；完成时间按行数估一个耗时
         var started = demo.Status == ExportTaskStatus.Pending || demo.Error == "已取消" ? (DateTimeOffset?)null : at.AddSeconds(2);
         var finished = demo.Status is ExportTaskStatus.Success or ExportTaskStatus.Failed ? (started ?? at).AddSeconds(3 + (total / 400)) : (DateTimeOffset?)null;
+        // 成功的处理完全部行，执行中与失败的停在中途
         var processed = demo.Status switch
         {
             ExportTaskStatus.Success => total,
@@ -284,6 +315,7 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
             ModifiedAt = finished,
             ConcurrencyStamp = Guid.NewGuid().ToString("N"),
         };
+        // 没成功的没有结果文件，到这里就够了
         if (demo.Status != ExportTaskStatus.Success)
         {
             return task;
@@ -307,18 +339,31 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
             return saved.Error!;
         }
 
+        // 结果文件的时间跟着完成时间走；一天以前的算发起人下载过一次
         await DemoFilesSeeder.BackdateAsync(context, file.Id, finished.Value, demo.HoursAgo > 24 ? 1 : 0, demo.HoursAgo > 24 ? finished.Value.AddHours(1) : null, FileStatus.Normal).ConfigureAwait(false);
         task.FileId = file.Id;
         task.FileSize = file.Size;
         return task;
     }
 
+    /// <summary>
+    /// 写一侧的演示导入记录
+    /// </summary>
+    /// <remarks>
+    /// 按导入人、页面码与文件名判断写没写过，写过就不碰；只有记录，没有源文件与结果文件
+    /// </remarks>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <param name="side">侧</param>
+    /// <param name="users">登录名到用户 ID</param>
+    /// <param name="now">种子开始的时刻，各记录的时间由它往前推</param>
+    /// <returns>总是成功，写库出错即抛出</returns>
     private static async Task<Result> SeedImportsAsync(InvocationContext context, string side, Dictionary<string, Guid> users, DateTimeOffset now)
     {
         var plan = ImportHistories.TryGetValue(side, out var listed) ? listed : [];
         var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
         var ids = context.Services.GetRequiredService<IIdGenerator<Guid>>();
         var cancellationToken = context.CancellationToken;
+        // 文件名也是中文，IN 的值同样走参数
         var names = plan.Select(static h => h.FileName).Distinct().ToList();
         var db = unitOfWork.ConnectionFor(typeof(SysImportHistory));
         var written = (await db.Queryable<SysImportHistory>().ClearFilter().Where(h => h.TenantId == side && SqlFunc.ContainsArrayUseSqlParameters(names, h.FileName)).Select(h => new { h.UserId, h.PageCode, h.FileName }).ToListAsync(cancellationToken).ConfigureAwait(false))
@@ -327,11 +372,13 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         var histories = new List<SysImportHistory>();
         foreach (var demo in plan)
         {
+            // 导入人的账号已被删掉，或这条记录写过了，都跳过
             if (!users.TryGetValue(demo.User, out var user) || written.Contains((user, demo.PageCode, demo.FileName)))
             {
                 continue;
             }
 
+            // 一行可能有几条错误，按行号去重才是失败的行数
             var failed = demo.Errors.Select(static e => e.Row).Distinct().Count();
             histories.Add(new SysImportHistory
             {
@@ -360,8 +407,18 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         return Result.Success();
     }
 
+    /// <summary>
+    /// 没有筛选的查询快照
+    /// </summary>
+    /// <param name="index">页码</param>
+    /// <returns>分页请求 JSON</returns>
     private static string Page(int index) => $$"""{"page":{"index":{{index}},"size":20},"filters":[],"keyword":null,"sorts":[]}""";
 
+    /// <summary>
+    /// 带筛选条件的查询快照
+    /// </summary>
+    /// <param name="filters">筛选条件：字段、操作符与值</param>
+    /// <returns>分页请求 JSON</returns>
     private static string Search(params (string Field, string Operator, string Value)[] filters)
     {
         var conditions = new JsonArray();
@@ -379,6 +436,11 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         }.ToJsonString();
     }
 
+    /// <summary>
+    /// 名册里的人，列与 <c>_userColumns</c> 对应
+    /// </summary>
+    /// <param name="predicate">要哪些人</param>
+    /// <returns>登录名、姓名、主部门、岗位与状态</returns>
     private static IReadOnlyList<string[]> Roster(Func<DemoPerson, bool> predicate)
     {
         var departments = DemoRoster.Departments.ToDictionary(static d => d.Code, static d => d.Name, StringComparer.Ordinal);
@@ -386,8 +448,16 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         return [.. DemoRoster.People.Where(predicate).Select(p => new[] { p.UserName, p.RealName, departments.GetValueOrDefault(p.Department, p.Department), positions.GetValueOrDefault(p.Position, p.Position), _personStates[p.State.ToString()] })];
     }
 
+    /// <summary>
+    /// 名册里的岗位
+    /// </summary>
+    /// <returns>编码、名称与状态</returns>
     private static IReadOnlyList<string[]> Positions() => [.. DemoRoster.Positions.Select(static p => new[] { p.Code, p.Name, p.Active ? "启用" : "停用" })];
 
+    /// <summary>
+    /// 演示租户的角色与数据范围
+    /// </summary>
+    /// <returns>编码、名称与数据范围</returns>
     private static IReadOnlyList<string[]> Roles() =>
     [
         [DemoRoster.EmployeeRole, "普通员工", "仅本人"],
@@ -399,17 +469,29 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         [DemoRoster.InternRole, "实习生", "仅本人"],
     ];
 
+    /// <summary>
+    /// 演示租户与名册里的其他租户
+    /// </summary>
+    /// <returns>租户编码、名称、套餐与状态</returns>
     private static IReadOnlyList<string[]> Tenants() =>
     [
         [DemoRoster.TenantId, "演示租户", "enterprise", "Active"],
         .. DemoRoster.OtherTenants.Select(static t => new[] { t.TenantId, t.Name, t.Edition, t.State.ToString() }),
     ];
 
+    /// <summary>
+    /// 操作日志的示例行，列与 <c>_logColumns</c> 对应
+    /// </summary>
+    /// <remarks>
+    /// 内容由序号算出，每次生成的都一样
+    /// </remarks>
+    /// <returns>发生时间、操作人、操作、结果与耗时</returns>
     private static IReadOnlyList<string[]> OperationLogs()
     {
         string[] operations = ["users.update", "roles.update", "files.upload", "notifications.create", "workflow-instances.start", "users.reset-password", "departments.update", "reports.publish"];
         var people = DemoRoster.People.Where(static p => p.State == DemoPersonState.Active).Take(10).ToList();
         var start = new DateTimeOffset(2026, 12, 3, 9, 12, 0, TimeSpan.FromHours(8));
+        // 16 行：时间依次往后排，操作人与操作轮着取，每 7 行有一行失败
         return [.. Enumerable.Range(0, 16).Select(i => new[]
         {
             start.AddMinutes(i * 197).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
@@ -420,6 +502,10 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         })];
     }
 
+    /// <summary>
+    /// 演示文件里带「财务」标签的
+    /// </summary>
+    /// <returns>文件名、标签与上传时间</returns>
     private static IReadOnlyList<string[]> FinanceFiles() =>
     [
         .. DemoFilesSeeder.Files[DemoRoster.TenantId]
@@ -427,6 +513,10 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
             .Select(static f => new[] { f.Name, f.Tags!, $"{Math.Round(f.DaysAgo)} 天前" }),
     ];
 
+    /// <summary>
+    /// 第四季度权限变更的示例行
+    /// </summary>
+    /// <returns>变更时间、操作人与变更内容</returns>
     private static IReadOnlyList<string[]> PermissionChanges() =>
     [
         ["2026-10-09 10:21", "superadmin", "演示租户：新增角色「审计员」，数据范围全部"],

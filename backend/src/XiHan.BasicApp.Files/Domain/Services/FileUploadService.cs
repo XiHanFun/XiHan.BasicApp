@@ -91,6 +91,7 @@ public sealed partial class FileUploadService(
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(definition);
         var name = FileService.NameOf(definition.OriginalName);
+        // 名字、大小、类型与配额都在发起时先核对，不合规则的不用传完才被拒
         if (name is null || definition.Size <= 0)
         {
             return Error.Validation(FilesErrors.FileEmpty, FilesMessages.FileEmpty);
@@ -115,6 +116,7 @@ public sealed partial class FileUploadService(
             return allowed.Error!;
         }
 
+        // 选好上传目标，它的存储还要支持分片上传
         var target = await configs.UploadTargetAsync(side, cancellationToken).ConfigureAwait(false);
         if (!target.TryGetValue(out var config))
         {
@@ -132,6 +134,7 @@ public sealed partial class FileUploadService(
             return Error.Unavailable(FilesErrors.MultipartUnsupported, FilesMessages.MultipartUnsupported, MessageArguments.Of(("code", config.Code)));
         }
 
+        // 文件 ID 在发起时就定下：对象键末尾用它，完成后得到的文件也用它
         var fileId = ids.NewId();
         var now = clock.GetUtcNow();
         var key = $"{side}/{now:yyyy}/{now:MM}/{now:dd}/{fileId:N}{FileKinds.ExtensionOf(name)}";
@@ -142,14 +145,17 @@ public sealed partial class FileUploadService(
             Metadata = new Dictionary<string, string>(StringComparer.Ordinal) { ["file-id"] = fileId.ToString("N") },
             Overwrite = StorageInstances.UploadOverwrites(config),
         };
+        // 在存储里开一次分片上传，续传、完成与放弃都凭它给的上传标识
         var started = await multipart.StartAsync(new ContainerName(config.Bucket), new BlobKey(key), put, cancellationToken).ConfigureAwait(false);
         if (!started.TryGetValue(out var opened))
         {
             return started.Error!;
         }
 
+        // 分片编号有上限，文件太大时放大每一片，让片数不超出
         var partSize = Math.Max(options.UploadPartBytes, (definition.Size + BlobMultipart.MaxPartNumber - 1) / BlobMultipart.MaxPartNumber);
         var details = definition.Details;
+        // 记一条上传中的记录，带上时限，过了时限由作业记为过期
         var upload = new SysFileUpload
         {
             Id = ids.NewId(),
@@ -218,6 +224,7 @@ public sealed partial class FileUploadService(
     public async Task<Result<IReadOnlyList<BlobPart>>> UploadedPartsAsync(SysFileUpload upload, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(upload);
+        // 已经结束或过了时限的没有可续传的分片
         if (StatusOf(upload) != FileUploadStatus.Uploading)
         {
             return Result.Success<IReadOnlyList<BlobPart>>([]);
@@ -252,6 +259,7 @@ public sealed partial class FileUploadService(
             return active.Error!;
         }
 
+        // 去重并排序，看首尾两个就知道有没有越界的编号
         var numbers = partNumbers.Distinct().Order().ToList();
         if (numbers.Count is 0 or > MaxSignedParts || numbers[0] < 1 || numbers[^1] > upload.PartCount)
         {
@@ -267,6 +275,7 @@ public sealed partial class FileUploadService(
         var signer = stores.SignerOf(target.Config, target.Store);
         var multipart = MultipartOf(upload);
         var signed = new List<SignedPart>(numbers.Count);
+        // 一片一个地址，客户端拿它直接传到存储，不经应用转发
         foreach (var number in numbers)
         {
             var url = await signer.SignAsync(new ContainerName(upload.Bucket), new BlobKey(upload.Key), BlobUrlRequest.ForPart(multipart, number, options.LinkLifetime), cancellationToken).ConfigureAwait(false);
@@ -297,6 +306,7 @@ public sealed partial class FileUploadService(
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(upload);
         var cancellationToken = context.CancellationToken;
+        // 只有上传中、没过时限的能完成
         var active = EnsureActive(upload);
         if (active.IsFailure)
         {
@@ -309,6 +319,7 @@ public sealed partial class FileUploadService(
             return located.Error!;
         }
 
+        // 以存储列出的分片为准，不听客户端报的
         var multipart = MultipartOf(upload);
         var listed = await target.Multipart.ListPartsAsync(multipart, cancellationToken).ConfigureAwait(false);
         if (!listed.TryGetValue(out var uploaded))
@@ -316,6 +327,7 @@ public sealed partial class FileUploadService(
             return listed.Error!;
         }
 
+        // 缺片或总大小对不上都还能补传，状态不动，补齐后再来完成
         var parts = uploaded.Where(p => p.PartNumber <= upload.PartCount).OrderBy(static p => p.PartNumber).ToList();
         var present = parts.Select(static p => p.PartNumber).ToHashSet();
         var missing = Enumerable.Range(1, upload.PartCount).Where(n => !present.Contains(n)).ToList();
@@ -330,18 +342,21 @@ public sealed partial class FileUploadService(
             return Error.Conflict(FilesErrors.UploadSizeMismatch, FilesMessages.UploadSizeMismatch, MessageArguments.Of(("actual", total), ("expected", upload.Size)));
         }
 
+        // 上传期间用量可能已经变了，拼之前再核对一次配额
         var allowed = await files.EnsureQuotaAsync(context, upload.TenantId, upload.Size).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
             return allowed.Error!;
         }
 
+        // 拼成一个对象；到这一步存储里的分片上传就结束了，之后不能再补传
         var completed = await target.Multipart.CompleteAsync(multipart, parts, cancellationToken).ConfigureAwait(false);
         if (completed.IsFailure)
         {
             return completed.Error!;
         }
 
+        // 回读整个对象，算散列与真实大小，顺带留下开头用来核对类型
         var opened = await target.Store.GetAsync(new ContainerName(upload.Bucket), new BlobKey(upload.Key), cancellationToken).ConfigureAwait(false);
         if (!opened.TryGetValue(out var blob))
         {
@@ -374,6 +389,7 @@ public sealed partial class FileUploadService(
             return accepted.Error!;
         }
 
+        // 都核对过了：落成文件，上传中 → 已完成，并指向得到的文件
         var file = await files.AdoptAsync(upload, target.Store, hash, cancellationToken).ConfigureAwait(false);
         upload.FileId = file.Id;
         End(upload, FileUploadStatus.Completed);
@@ -393,6 +409,7 @@ public sealed partial class FileUploadService(
     public async Task<Result<SysFileUpload>> AbortAsync(SysFileUpload upload, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(upload);
+        // 看的是记录上的状态：过了时限、作业还没处理到的照样能放弃
         if (upload.Status != FileUploadStatus.Uploading)
         {
             return Error.Conflict(FilesErrors.UploadNotActive, FilesMessages.UploadNotActive, MessageArguments.Of(("status", upload.Status)));
@@ -404,6 +421,7 @@ public sealed partial class FileUploadService(
             return located.Error!;
         }
 
+        // 先丢掉存储里的分片，成功了才记为已放弃
         var aborted = await target.Multipart.AbortAsync(MultipartOf(upload), cancellationToken).ConfigureAwait(false);
         if (aborted.IsFailure)
         {
@@ -427,6 +445,7 @@ public sealed partial class FileUploadService(
     public async Task<int> ExpireAsync(string side, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
+        // 只取过了时限、仍记着上传中的，一次一批
         var due = await rows.Query<SysFileUpload>(side).Where(u => u.Status == FileUploadStatus.Uploading && u.ExpiresAt < now).Take(ExpireBatchSize).ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var upload in due)
         {
@@ -437,6 +456,7 @@ public sealed partial class FileUploadService(
                 error = (await target.Multipart.AbortAsync(MultipartOf(upload), cancellationToken).ConfigureAwait(false)).Error;
             }
 
+            // 存储里放弃不了也照样记为过期，不然它会一直留在待处理的里面
             if (error is not null)
             {
                 LogNotAborted(logger, upload.Id, error.Code);
@@ -455,6 +475,9 @@ public sealed partial class FileUploadService(
     /// <remarks>
     /// 这次调用以失败结束，自己的写入随之回滚；不另记，上传会一直显示上传中，到期才被过期作业收掉。记不进只记警告
     /// </remarks>
+    /// <param name="upload">分片上传；记上之后它的状态跟着更新</param>
+    /// <param name="code">失败原因的错误码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task FailAsync(SysFileUpload upload, string code, CancellationToken cancellationToken)
     {
         var id = upload.Id;
@@ -465,10 +488,12 @@ public sealed partial class FileUploadService(
             await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
             await unitOfWork.ConnectionFor(typeof(SysFileUpload)).Updateable<SysFileUpload>()
                 .SetColumns(u => new SysFileUpload { Status = FileUploadStatus.Failed, EndedAt = now, FailureCode = code })
+                // 只改还在上传中的，已经有了结果的不覆盖
                 .Where(u => u.Id == id && u.Status == FileUploadStatus.Uploading)
                 .ExecuteCommandAsync(ct).ConfigureAwait(false);
             return Result.Success();
         }, cancellationToken).ConfigureAwait(false);
+        // 记不上不影响这次给客户端的回答
         if (failed.IsFailure)
         {
             LogFailureNotRecorded(logger, id, failed.Error!.Code);
@@ -480,6 +505,11 @@ public sealed partial class FileUploadService(
         upload.FailureCode = code;
     }
 
+    /// <summary>
+    /// 确认这次上传还在进行
+    /// </summary>
+    /// <param name="upload">分片上传</param>
+    /// <returns>上传中且没过时限为成功</returns>
     private Result EnsureActive(SysFileUpload upload)
     {
         var status = StatusOf(upload);
@@ -488,19 +518,36 @@ public sealed partial class FileUploadService(
             : Error.Conflict(FilesErrors.UploadNotActive, FilesMessages.UploadNotActive, MessageArguments.Of(("status", status)));
     }
 
+    /// <summary>
+    /// 结束这次上传，记下状态与时间
+    /// </summary>
+    /// <param name="upload">分片上传</param>
+    /// <param name="status">结束时的状态</param>
     private void End(SysFileUpload upload, FileUploadStatus status)
     {
         upload.Status = status;
         upload.EndedAt = clock.GetUtcNow();
     }
 
+    /// <summary>
+    /// 由记录还原出存储认得的分片上传
+    /// </summary>
+    /// <remarks>
+    /// 是否覆盖写入要与发起时一致，存储按它决定合成时要不要条件写入
+    /// </remarks>
+    /// <param name="upload">分片上传</param>
+    /// <returns>存储里的分片上传</returns>
     private static BlobMultipartUpload MultipartOf(SysFileUpload upload) => new(new ContainerName(upload.Bucket), new BlobKey(upload.Key), upload.UploadId) { Overwrite = upload.Overwrite };
 
     /// <summary>
     /// 上传的存储配置、对象存储与它的分片上传接口
     /// </summary>
+    /// <param name="upload">分片上传</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>上传所在的存储；配置取不到、存储不可用或不支持分片上传为失败</returns>
     private async Task<Result<Located>> LocateAsync(SysFileUpload upload, CancellationToken cancellationToken)
     {
+        // 上传期间存储配置可能已经被删掉
         if (!(await configs.FindForSideAsync(upload.StorageConfigId, upload.TenantId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var config))
         {
             return Error.NotFound(FilesErrors.StorageConfigNotFound, FilesMessages.StorageConfigNotFound, MessageArguments.Of(("id", upload.StorageConfigId)));
@@ -517,11 +564,29 @@ public sealed partial class FileUploadService(
             : Error.Unavailable(FilesErrors.MultipartUnsupported, FilesMessages.MultipartUnsupported, MessageArguments.Of(("code", config.Code)));
     }
 
+    /// <summary>
+    /// 上传所在的存储
+    /// </summary>
+    /// <param name="Config">存储配置</param>
+    /// <param name="Store">配置对应的对象存储</param>
+    /// <param name="Multipart">它的分片上传接口</param>
     private sealed record Located(SysStorageConfig Config, IBlobStore Store, IBlobMultipartStore Multipart);
 
+    /// <summary>
+    /// 记警告：过期的上传没能在存储里放弃
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="uploadId">分片上传 ID</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "The expired upload {UploadId} was not aborted in storage ({Code}); it is marked expired.")]
     private static partial void LogNotAborted(ILogger logger, Guid uploadId, string code);
 
+    /// <summary>
+    /// 记警告：失败的上传没能记为失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="uploadId">分片上传 ID</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "The failed upload {UploadId} could not be marked failed ({Code}); it stays uploading until it expires.")]
     private static partial void LogFailureNotRecorded(ILogger logger, Guid uploadId, string code);
 }

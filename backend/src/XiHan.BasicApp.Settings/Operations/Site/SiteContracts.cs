@@ -61,11 +61,15 @@ public sealed record SiteAssetResponse(Guid Id, string Url)
     /// <summary>
     /// 匿名读站点图片的地址
     /// </summary>
+    /// <param name="id">文件 ID</param>
+    /// <returns>站内相对路径</returns>
     public static string UrlOf(Guid id) => $"/api/site/assets/{id:D}";
 
     /// <summary>
     /// 由文件 ID 构造
     /// </summary>
+    /// <param name="id">文件 ID，没设图片为空</param>
+    /// <returns>图片；没设为 <c>null</c></returns>
     public static SiteAssetResponse? From(Guid? id) => id is { } value ? new SiteAssetResponse(value, UrlOf(value)) : null;
 }
 
@@ -97,6 +101,8 @@ public sealed record SiteProfileResponse(
     /// <summary>
     /// 由设置构造
     /// </summary>
+    /// <param name="settings">站点设置</param>
+    /// <returns>网络契约</returns>
     public static SiteProfileResponse From(SiteSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);

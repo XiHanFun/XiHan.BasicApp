@@ -46,6 +46,9 @@ public sealed class ChatMessageService(
     IIdGenerator<Guid> ids,
     TimeProvider clock)
 {
+    /// <summary>
+    /// 核对附件时最多看多少条命中文本的消息
+    /// </summary>
     private const int MaxAttachmentCandidates = 200;
 
     /// <summary>
@@ -60,11 +63,18 @@ public sealed class ChatMessageService(
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     });
 
+    /// <summary>
+    /// 附件文件的存取，没装 Files 为空
+    /// </summary>
     private readonly IAttachmentFiles? _files = attachments.FirstOrDefault();
 
     /// <summary>
     /// 发一条消息
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="request">会话与消息的内容</param>
+    /// <returns>发出的消息，有一项核对不过就返回那个失败</returns>
     public async Task<Result<ChatMessageItem>> SendAsync(InvocationContext context, ChatCaller caller, SendChatMessageRequest request)
     {
         var found = await store.ConversationAsync(caller.Side, request.ConversationId, context.CancellationToken).ConfigureAwait(false);
@@ -73,6 +83,7 @@ public sealed class ChatMessageService(
             return found.Error!;
         }
 
+        // 先看人：不是成员、被禁言的不能发
         var current = await store.MembersAsync(caller.Side, request.ConversationId, context.CancellationToken).ConfigureAwait(false);
         var sender = current.FirstOrDefault(m => m.UserId == caller.UserId);
         if (sender is null)
@@ -99,6 +110,7 @@ public sealed class ChatMessageService(
             }
         }
 
+        // 再看内容：敏感词、这种类型对正文与附件的要求、提及的人、被回复的消息
         var allowed = await policy.EnsureAllowedAsync(context, request.Content).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
@@ -123,6 +135,7 @@ public sealed class ChatMessageService(
             return reply.Error!;
         }
 
+        // 都过了才追加，发送人的名字存快照
         var users = await store.UsersAsync([caller.UserId], context.CancellationToken).ConfigureAwait(false);
         var appended = await AppendAsync(context, caller.Side, request.ConversationId, new SysChatMessage
         {
@@ -142,6 +155,7 @@ public sealed class ChatMessageService(
             return appended.Error!;
         }
 
+        // 推给全体成员，包括发送人自己：他的其他端也要同步
         var item = ChatStore.ItemOf(sent.Message);
         await push.MessageAsync(caller.Side, item, sent.Conversation, [.. current.Select(static m => m.UserId)], context.CancellationToken).ConfigureAwait(false);
         return item;
@@ -154,10 +168,15 @@ public sealed class ChatMessageService(
     /// 调用方须是这些消息所在会话的成员；系统提示、通话记录与已撤回的不能转发；目标会话不存在、不是成员或被禁言的逐项失败
     /// 逐条转发按原来的先后一条条追加；合并转发追加一条聊天记录，里面是这些消息当时的样子
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="request">要转发的消息、目标会话与是否合并</param>
+    /// <returns>逐个目标会话的成功与失败；消息本身不能转发即整体失败</returns>
     public async Task<Result<BatchResult>> ForwardAsync(InvocationContext context, ChatCaller caller, ForwardChatMessageRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
         var cancellationToken = context.CancellationToken;
+        // 先核对来源：消息都在、来自同一个会话、调用方是那里的成员、没有不能转发的
         var messageIds = request.MessageIds.Distinct().ToList();
         var originals = await store.Messages(caller.Side).Where(m => messageIds.Contains(m.Id)).ToListAsync(cancellationToken).ConfigureAwait(false);
         if (originals.Count != messageIds.Count)
@@ -194,6 +213,7 @@ public sealed class ChatMessageService(
             }
         }
 
+        // 定下要追加什么：合并转发是一条聊天记录；逐条转发原样复制，助手回复改成文本
         List<(ChatMessageType Type, string? Content, IReadOnlyList<ChatMessageAttachment> Files)> outgoing;
         if (request.Merge)
         {
@@ -213,6 +233,7 @@ public sealed class ChatMessageService(
         var users = await store.UsersAsync([caller.UserId], cancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个目标会话追加：不存在、不是成员、被禁言的记失败，不影响其余会话
         foreach (var conversationId in request.ConversationIds.Distinct())
         {
             if ((await store.ConversationAsync(caller.Side, conversationId, cancellationToken).ConfigureAwait(false)).IsFailure)
@@ -262,6 +283,11 @@ public sealed class ChatMessageService(
     /// 标题由前端按会话类型写：单聊带两个人的名字（先说话的在前），助手会话带里面消息的发送人，群带群名
     /// 附件取里面所有消息的附件（套着的聊天记录连它里面的一起）：目标会话的成员凭这条消息换得到每一个的下载地址
     /// </remarks>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">这些消息所在的会话</param>
+    /// <param name="originals">要合并的消息，已按序号排好</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>聊天记录的 JSON 与里面的全部附件，正文太长为失败</returns>
     private async Task<Result<(string Content, IReadOnlyList<ChatMessageAttachment> Files)>> RecordOfAsync(string side, Guid conversationId, List<SysChatMessage> originals, CancellationToken cancellationToken)
     {
         var found = await store.ConversationAsync(side, conversationId, cancellationToken).ConfigureAwait(false);
@@ -270,12 +296,14 @@ public sealed class ChatMessageService(
             return found.Error!;
         }
 
+        // 标题要用的名字按会话类型取，群与部门群用群名，这里留空
         IReadOnlyList<string> participants = [];
         if (source.Type == ChatConversationType.Single)
         {
             // 两个人按在这组消息里说话的先后排，没说话的那个在后：标题读起来与里面的第一行对得上
             var memberIds = await store.MemberIdsAsync(side, conversationId, cancellationToken).ConfigureAwait(false);
             var users = await store.UsersAsync(memberIds, cancellationToken).ConfigureAwait(false);
+            // 这个人在这组消息里第一次说话的位置，没说过话的排最后
             int FirstSpokeAt(Guid id) => originals.FindIndex(m => m.SenderUserId == id) is var index and >= 0 ? index : int.MaxValue;
             participants = [.. memberIds.OrderBy(FirstSpokeAt).Select(id => users.GetValueOrDefault(id)?.UserName).Where(static name => !string.IsNullOrWhiteSpace(name)).Select(static name => name!)];
         }
@@ -287,6 +315,7 @@ public sealed class ChatMessageService(
         List<ChatRecordItem> items = [.. originals.Select(static m => new ChatRecordItem(m.SenderUserId, m.SenderName, m.CreatedAt, m.Type, m.Content, ChatAttachmentsJson.Deserialize(m.Attachments)))];
         var grouped = source.Type is ChatConversationType.Group or ChatConversationType.Department;
         var content = JsonSerializer.Serialize(new ChatRecord(source.Type, grouped ? source.Name : null, participants, items), _recordJson.ChatRecord);
+        // 太长只能拒绝：JSON 截断了就读不出来
         if (content.Length > ChatRules.MaxRecordLength)
         {
             return Error.Validation(ChatErrors.RecordTooLarge, ChatMessages.RecordTooLarge);
@@ -298,6 +327,10 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 撤回（本人、限时内）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="messageId">要撤回的消息</param>
+    /// <returns>不是本人发的、已经撤回、是通话记录或过了时限为失败</returns>
     public async Task<Result> RecallAsync(InvocationContext context, ChatCaller caller, Guid messageId)
     {
         var found = await store.RequireMessageAsync(caller.Side, messageId, context.CancellationToken).ConfigureAwait(false);
@@ -328,6 +361,7 @@ public sealed class ChatMessageService(
             return Error.Validation(ChatErrors.RecallExpired, ChatMessages.RecallExpired, MessageArguments.Of(("minutes", ChatRules.RecallWindowMinutes)));
         }
 
+        // 只清正文、保留行与附件：时间线与引用它的回复不断开
         message.IsRecalled = true;
         message.RecalledAt = now;
         message.Content = null;
@@ -348,6 +382,11 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 编辑（本人的文本、限时内、没被禁言）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="messageId">要编辑的消息</param>
+    /// <param name="content">新的正文</param>
+    /// <returns>编辑后的消息，不能编辑或新正文不合要求为失败</returns>
     public async Task<Result<ChatMessageItem>> EditAsync(InvocationContext context, ChatCaller caller, Guid messageId, string content)
     {
         var found = await store.RequireMessageAsync(caller.Side, messageId, context.CancellationToken).ConfigureAwait(false);
@@ -356,6 +395,7 @@ public sealed class ChatMessageService(
             return found.Error!;
         }
 
+        // 先看这条能不能改：自己发的、没撤回、是文本、还在时限内
         if (message.SenderUserId != caller.UserId)
         {
             return Error.Denied(ChatErrors.NotSender, ChatMessages.NotSender);
@@ -377,6 +417,7 @@ public sealed class ChatMessageService(
             return Error.Validation(ChatErrors.EditExpired, ChatMessages.EditExpired, MessageArguments.Of(("minutes", ChatRules.EditWindowMinutes)));
         }
 
+        // 再看人：已经退出或被禁言的，不能借编辑继续说话
         var member = await store.RequireMemberAsync(caller.Side, message.ConversationId, caller.UserId, context.CancellationToken).ConfigureAwait(false);
         if (!member.TryGetValue(out var editor))
         {
@@ -388,6 +429,7 @@ public sealed class ChatMessageService(
             return Error.Denied(ChatErrors.Silenced, ChatMessages.Silenced);
         }
 
+        // 新正文照发送时的要求核对长度与敏感词
         var text = content.Trim();
         if (text.Length is 0 or > ChatRules.MaxContentLength)
         {
@@ -400,6 +442,7 @@ public sealed class ChatMessageService(
             return allowed.Error!;
         }
 
+        // 直接覆盖正文、记编辑时间；它是会话最后一条时，会话预览跟着刷新
         message.Content = text;
         message.EditedAt = now;
         await store.UpdateMessageAsync(message, context.CancellationToken).ConfigureAwait(false);
@@ -417,6 +460,11 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 表情回应的开关（同一消息、同一用户、同一表情再点即取消）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="messageId">消息</param>
+    /// <param name="emoji">表情</param>
+    /// <returns>加上为真，取消为假；消息已撤回或调用方不是成员为失败</returns>
     public async Task<Result<ChatReactionResponse>> ReactAsync(InvocationContext context, ChatCaller caller, Guid messageId, string emoji)
     {
         var normalized = emoji.Trim();
@@ -444,6 +492,7 @@ public sealed class ChatMessageService(
 
         var users = await store.UsersAsync([caller.UserId], context.CancellationToken).ConfigureAwait(false);
         var userName = users.GetValueOrDefault(caller.UserId)?.UserName;
+        // 这个人对这条消息已经有同一个表情就删掉，没有就加上
         var existing = (await store.Reactions(caller.Side).Where(r => r.MessageId == messageId && r.UserId == caller.UserId && r.Emoji == normalized).Take(1).ToListAsync(context.CancellationToken).ConfigureAwait(false)).FirstOrDefault();
         if (existing is not null)
         {
@@ -463,6 +512,11 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 置顶或取消置顶一条消息
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="messageId">消息</param>
+    /// <param name="pin">置顶为真，取消为假</param>
+    /// <returns>不是成员、没有权限、要置顶的已撤回或置顶已满为失败</returns>
     public async Task<Result> PinAsync(InvocationContext context, ChatCaller caller, Guid messageId, bool pin)
     {
         var found = await store.RequireMessageAsync(caller.Side, messageId, context.CancellationToken).ConfigureAwait(false);
@@ -483,16 +537,19 @@ public sealed class ChatMessageService(
             return member.Error!;
         }
 
+        // 单聊双方都能置顶，其余会话只有群主与管理员
         if (owner.Type != ChatConversationType.Single && pinner.Role is not (ChatMemberRole.Owner or ChatMemberRole.Admin))
         {
             return Error.Denied(ChatErrors.ManagerRequired, ChatMessages.ManagerRequired);
         }
 
+        // 已撤回的不能再置顶，但之前置顶的可以取消
         if (pin && message.IsRecalled)
         {
             return Error.Validation(ChatErrors.Recalled, ChatMessages.Recalled);
         }
 
+        // 已经是这个状态就不写库；新置顶的先核对没到上限
         if (pin != message.IsPinned)
         {
             if (pin && await store.Messages(caller.Side).Where(m => m.ConversationId == owner.Id && m.IsPinned).CountAsync(context.CancellationToken).ConfigureAwait(false) >= ChatRules.MaxPinnedMessages)
@@ -514,6 +571,11 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 标记已读：未读清零、已读位前移（不回退），已读位推给全体成员
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="upToMessageId">读到哪条，为空即读到最新</param>
+    /// <returns>更新后的已读位，不是成员或消息不在这个会话里为失败</returns>
     public async Task<Result<ChatReadPosition>> MarkReadAsync(InvocationContext context, ChatCaller caller, Guid conversationId, Guid? upToMessageId)
     {
         var member = await store.RequireMemberAsync(caller.Side, conversationId, caller.UserId, context.CancellationToken).ConfigureAwait(false);
@@ -522,6 +584,7 @@ public sealed class ChatMessageService(
             return member.Error!;
         }
 
+        // 定下读到哪：给了消息就到那条，没给就到会话的最后一条
         Guid? targetId;
         long targetSeq;
         if (upToMessageId is { } upTo)
@@ -545,6 +608,7 @@ public sealed class ChatMessageService(
             (targetId, targetSeq) = (conversation.LastMessageId, conversation.LastSeq);
         }
 
+        // 未读总是清零，已读位只往前走：晚到的请求不能把它拉回去
         reader.UnreadCount = 0;
         reader.LastReadAt = clock.GetUtcNow();
         if (targetSeq > reader.LastReadSeq)
@@ -565,8 +629,18 @@ public sealed class ChatMessageService(
     /// <remarks>
     /// 发送人为空即中性的时间线提示；带操作人即公告这类有归属的提示。给了 <paramref name="memberCount"/> 就一并重算会话的成员数
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="content">正文，超长截断</param>
+    /// <param name="preview">会话列表里的预览，超长截断</param>
+    /// <param name="senderUserId">发送人，中性的提示为空</param>
+    /// <param name="senderName">发送人的名字</param>
+    /// <param name="memberCount">新的成员数，为空即不改</param>
+    /// <returns>落库的消息与更新后的会话，会话不存在或已解散为失败</returns>
     public async Task<Result<ChatAppended>> AppendSystemAsync(InvocationContext context, string side, Guid conversationId, string content, string preview, Guid? senderUserId, string? senderName, int? memberCount = null)
     {
+        // 取序号即锁住会话行、读回最新的会话，下面整行更新不会盖掉同时发出的消息
         var allocated = await store.NextSeqAsync(side, conversationId, context.CancellationToken).ConfigureAwait(false);
         if (!allocated.TryGetValue(out var next))
         {
@@ -585,6 +659,7 @@ public sealed class ChatMessageService(
             Content = ChatRules.Truncate(content, ChatRules.MaxContentLength),
         };
         await store.Rows.AppendAsync(message, context.CancellationToken).ConfigureAwait(false);
+        // 刷新会话的最后一条消息与预览
         var conversation = next.Conversation;
         conversation.LastMessageId = message.Id;
         conversation.LastMessageAt = message.CreatedAt;
@@ -604,8 +679,16 @@ public sealed class ChatMessageService(
     /// <remarks>
     /// 助手不是成员：不核对成员、不算未读；超长截断而不是拒绝：模型已经生成完，丢掉整条代价更大
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">助手会话</param>
+    /// <param name="assistantId">助手，记作发送人</param>
+    /// <param name="assistantName">助手的名字</param>
+    /// <param name="content">回复的全文</param>
+    /// <returns>落库的消息与更新后的会话，会话不存在或已解散为失败</returns>
     public async Task<Result<ChatAppended>> AppendAssistantAsync(InvocationContext context, string side, Guid conversationId, Guid assistantId, string assistantName, string content)
     {
+        // 取序号即锁住会话行、读回最新的会话
         var allocated = await store.NextSeqAsync(side, conversationId, context.CancellationToken).ConfigureAwait(false);
         if (!allocated.TryGetValue(out var next))
         {
@@ -625,6 +708,7 @@ public sealed class ChatMessageService(
             Content = text,
         };
         await store.Rows.AppendAsync(message, context.CancellationToken).ConfigureAwait(false);
+        // 刷新会话的最后一条消息与预览
         var conversation = next.Conversation;
         conversation.LastMessageId = message.Id;
         conversation.LastMessageAt = message.CreatedAt;
@@ -639,8 +723,18 @@ public sealed class ChatMessageService(
     /// <remarks>
     /// 发送人是发起人，正文是通话记录的 JSON；<paramref name="missedUserIds"/> 里的人各记一条未读（他们没接到这通电话）
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">通话所在的会话</param>
+    /// <param name="initiatorUserId">通话的发起人，记作发送人</param>
+    /// <param name="initiatorName">发起人的名字</param>
+    /// <param name="content">通话记录的 JSON</param>
+    /// <param name="preview">会话列表里的预览</param>
+    /// <param name="missedUserIds">没接到这通电话的人</param>
+    /// <returns>落库的消息与更新后的会话，会话不存在或已解散为失败</returns>
     public async Task<Result<ChatAppended>> AppendCallAsync(InvocationContext context, string side, Guid conversationId, Guid initiatorUserId, string? initiatorName, string content, string preview, IReadOnlyCollection<Guid> missedUserIds)
     {
+        // 取序号即锁住会话行、读回最新的会话
         var allocated = await store.NextSeqAsync(side, conversationId, context.CancellationToken).ConfigureAwait(false);
         if (!allocated.TryGetValue(out var next))
         {
@@ -659,6 +753,7 @@ public sealed class ChatMessageService(
             Content = content,
         };
         await store.Rows.AppendAsync(message, context.CancellationToken).ConfigureAwait(false);
+        // 刷新会话的最后一条消息与预览，未读只给没接到的人加
         var conversation = next.Conversation;
         conversation.LastMessageId = message.Id;
         conversation.LastMessageAt = message.CreatedAt;
@@ -672,8 +767,12 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 秒传一个聊天附件
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="request">文件的散列、大小与名字</param>
+    /// <returns>命中即新附件，没命中时附件为空、前端再走普通上传</returns>
     public async Task<Result<ChatAttachmentUploadResponse>> FastUploadAsync(InvocationContext context, FastUploadChatAttachmentRequest request)
     {
+        // 没装 Files 就没有可复用的文件，按没命中处理
         if (_files is null)
         {
             return new ChatAttachmentUploadResponse(null);
@@ -694,6 +793,11 @@ public sealed class ChatMessageService(
     /// <remarks>
     /// 文本匹配只用来缩小范围：附件 JSON 里有上传方给的文件名，写上别人的文件 ID 也能命中，要解析出来逐条比。命中文本的消息只有这么多，超过上限的不再看
     /// </remarks>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="fileId">文件</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>是附件为真</returns>
     private async Task<bool> IsAttachedAsync(string side, Guid conversationId, Guid fileId, CancellationToken cancellationToken)
     {
         var marker = fileId.ToString();
@@ -713,6 +817,10 @@ public sealed class ChatMessageService(
     /// <remarks>
     /// 附件须出现在这个会话的消息里、是会话现在的头像，或是调用方自己在聊天里上传、还没发出的文件（发送前的预览）
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="request">会话、文件与是否以附件下载</param>
+    /// <returns>限时的下载地址，不是成员或文件不属于这个会话为失败</returns>
     public async Task<Result<ChatAttachmentUrlResponse>> PresignAsync(InvocationContext context, ChatCaller caller, PresignChatAttachmentRequest request)
     {
         var member = await store.RequireMemberAsync(caller.Side, request.ConversationId, caller.UserId, context.CancellationToken).ConfigureAwait(false);
@@ -726,10 +834,12 @@ public sealed class ChatMessageService(
             return AttachmentNotFound(request.FileId);
         }
 
+        // 先看文件是不是会话现在的头像，或者某条消息的附件
         var marker = request.FileId.ToString();
         var conversationId = request.ConversationId;
         var referenced = await store.Conversations(caller.Side).Where(c => c.Id == conversationId && c.Avatar == marker).AnyAsync(context.CancellationToken).ConfigureAwait(false)
             || await IsAttachedAsync(caller.Side, conversationId, request.FileId, context.CancellationToken).ConfigureAwait(false);
+        // 都不是的，只放行调用方自己在聊天里上传的
         if (!referenced)
         {
             var own = await _files.FindAsync(context, [request.FileId]).ConfigureAwait(false);
@@ -749,8 +859,14 @@ public sealed class ChatMessageService(
     /// <remarks>
     /// 给的是文件主键时须是调用方自己在聊天里上传的（会话成员凭会话换得到它的地址），没变的照旧；直链与清空不核对
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="current">会话现在的头像</param>
+    /// <param name="avatar">要换成的头像：文件主键、直链，清空为空</param>
+    /// <returns>文件不存在或不是调用方自己在聊天里上传的为失败</returns>
     internal async Task<Result> EnsureAvatarAsync(InvocationContext context, ChatCaller caller, string? current, string? avatar)
     {
+        // 清空、没变与直链都不用核对，只有换成另一个文件时才往下走
         if (avatar is null || string.Equals(avatar, current, StringComparison.Ordinal) || !Guid.TryParse(avatar, out var fileId))
         {
             return Result.Success();
@@ -760,8 +876,19 @@ public sealed class ChatMessageService(
         return owned.IsFailure ? owned.Error! : Result.Success();
     }
 
+    /// <summary>
+    /// 附件不存在的错误
+    /// </summary>
+    /// <param name="fileId">文件</param>
+    /// <returns>错误</returns>
     private static Error AttachmentNotFound(Guid fileId) => Error.NotFound(ChatErrors.AttachmentNotFound, ChatMessages.AttachmentNotFound, MessageArguments.Of(("id", fileId)));
 
+    /// <summary>
+    /// 文件是不是调用方自己在聊天里上传的
+    /// </summary>
+    /// <param name="file">文件</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <returns>来源是聊天、上传人是本人为真</returns>
     private static bool IsOwnChatFile(AttachmentFile file, ChatCaller caller)
         => string.Equals(file.Source, ChatRules.AttachmentSource, StringComparison.Ordinal) && Guid.TryParse(file.UploadedBy, out var uploader) && uploader == caller.UserId;
 
@@ -771,8 +898,18 @@ public sealed class ChatMessageService(
     /// <remarks>
     /// 取序号、落消息、刷新会话的最后消息、其余成员未读加一、发送人的已读位前移
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="message">要追加的消息，主键、会话与序号由这里填</param>
+    /// <param name="content">生成会话预览用的正文</param>
+    /// <param name="files">生成会话预览用的附件</param>
+    /// <param name="senderUserId">发送人</param>
+    /// <param name="sender">发送人的成员行，已读位由这里前移</param>
+    /// <returns>落库的消息与更新后的会话，会话不存在或已解散为失败</returns>
     private async Task<Result<ChatAppended>> AppendAsync(InvocationContext context, string side, Guid conversationId, SysChatMessage message, string? content, IReadOnlyList<ChatMessageAttachment> files, Guid senderUserId, SysChatConversationMember sender)
     {
+        // 取序号即锁住会话行，同一会话的发送因此排成先后
         var allocated = await store.NextSeqAsync(side, conversationId, context.CancellationToken).ConfigureAwait(false);
         if (!allocated.TryGetValue(out var next))
         {
@@ -784,11 +921,13 @@ public sealed class ChatMessageService(
         message.ConversationId = conversationId;
         message.Seq = next.Seq;
         await store.Rows.AppendAsync(message, context.CancellationToken).ConfigureAwait(false);
+        // 刷新会话的最后一条消息与预览
         var conversation = next.Conversation;
         conversation.LastMessageId = message.Id;
         conversation.LastMessageAt = message.CreatedAt;
         conversation.LastMessagePreview = texts.Preview(context, message.Type, content, files);
         await store.Rows.UpdateAsync(conversation, context.CancellationToken).ConfigureAwait(false);
+        // 其余成员未读加一；自己发的算已读，已读位跟到这条
         await store.IncrementUnreadAsync(side, conversationId, senderUserId, context.CancellationToken).ConfigureAwait(false);
         sender.LastReadMessageId = message.Id;
         sender.LastReadSeq = message.Seq;
@@ -800,6 +939,11 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 被撤回或编辑的是最后一条时刷新会话预览
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="message">被撤回或编辑的消息</param>
+    /// <param name="preview">新的预览，超长截断</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>会话不存在或已解散为失败</returns>
     private async Task<Result> RefreshPreviewAsync(string side, SysChatMessage message, string preview, CancellationToken cancellationToken)
     {
         var found = await store.ConversationAsync(side, message.ConversationId, cancellationToken).ConfigureAwait(false);
@@ -808,6 +952,7 @@ public sealed class ChatMessageService(
             return found.Error!;
         }
 
+        // 预览只跟着最后一条消息，改的是更早的就不用动
         if (conversation.LastMessageId != message.Id)
         {
             return Result.Success();
@@ -821,6 +966,10 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 按消息类型核对正文与附件，附件以文件记录为准
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="request">发送的请求</param>
+    /// <returns>要落库的正文与附件，不合这种类型的要求为失败</returns>
     private async Task<Result<(string? Content, IReadOnlyList<ChatMessageAttachment> Attachments)>> PayloadOfAsync(InvocationContext context, ChatCaller caller, SendChatMessageRequest request)
     {
         var requested = request.Attachments ?? [];
@@ -843,6 +992,7 @@ public sealed class ChatMessageService(
                 // 语音没有正文：说明文字要么没有，要么该走文本消息
                 var voice = await OwnAttachmentsAsync(context, caller, requested).ConfigureAwait(false);
                 return voice.TryGetValue(out var voiceFiles) ? (null, voiceFiles) : voice.Error!;
+            // 图片与文件至少一个附件，正文是可有可无的说明
             case ChatMessageType.Image:
             case ChatMessageType.File:
                 if (requested.Count == 0)
@@ -852,6 +1002,7 @@ public sealed class ChatMessageService(
 
                 var files = await OwnAttachmentsAsync(context, caller, requested).ConfigureAwait(false);
                 return files.TryGetValue(out var owned) ? (ChatRules.Optional(request.Content, ChatRules.MaxContentLength), owned) : files.Error!;
+            // 其余类型只由服务端追加，客户端不能直接发
             default:
                 return Error.Validation(ChatErrors.TypeNotSendable, ChatMessages.TypeNotSendable);
         }
@@ -860,8 +1011,13 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 核对附件是调用方自己在聊天里上传的文件（方案 H2），文件名与大小取文件记录
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="requested">请求里的附件，至少一个</param>
+    /// <returns>照文件记录写好的附件，有一个不存在或不是自己的就整体失败</returns>
     private async Task<Result<IReadOnlyList<ChatMessageAttachment>>> OwnAttachmentsAsync(InvocationContext context, ChatCaller caller, IReadOnlyList<ChatMessageAttachment> requested)
     {
+        // 没装 Files 就没有附件文件，按找不到处理
         if (_files is null)
         {
             return AttachmentNotFound(requested[0].FileId);
@@ -881,6 +1037,7 @@ public sealed class ChatMessageService(
                 return Error.Denied(ChatErrors.AttachmentNotOwned, ChatMessages.AttachmentNotOwned, MessageArguments.Of(("id", attachment.FileId), ("name", file.Name)));
             }
 
+            // 文件名与大小取文件记录，只有语音时长文件记录里没有，取请求里的
             checkedFiles.Add(new ChatMessageAttachment(file.Id, file.Name, file.Size, attachment.DurationSeconds));
         }
 
@@ -890,6 +1047,9 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 核对提及：都是成员、不超过上限
     /// </summary>
+    /// <param name="mentionedUserIds">请求里提及的用户，没有提及为空</param>
+    /// <param name="current">会话现在的成员</param>
+    /// <returns>去掉空值与重复之后的用户，超过上限或有人不是成员为失败</returns>
     private static Result<IReadOnlyList<Guid>> MentionsOf(IReadOnlyList<Guid>? mentionedUserIds, IReadOnlyList<SysChatConversationMember> current)
     {
         var mentioned = (mentionedUserIds ?? []).Where(static id => id != Guid.Empty).Distinct().ToList();
@@ -905,6 +1065,11 @@ public sealed class ChatMessageService(
     /// <summary>
     /// 回复快照「发送人: 内容」（被回复的须在本会话、未撤回）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="replyToMessageId">被回复的消息，不是回复为空</param>
+    /// <param name="conversationId">正在发消息的会话</param>
+    /// <returns>快照，不是回复时没有值，被回复的消息不合要求为失败</returns>
     private async Task<Result<Maybe<string>>> ReplyPreviewAsync(InvocationContext context, string side, Guid? replyToMessageId, Guid conversationId)
     {
         if (replyToMessageId is not { } replyTo)
@@ -918,6 +1083,7 @@ public sealed class ChatMessageService(
             return Error.Validation(ChatErrors.ReplyInvalid, ChatMessages.ReplyInvalid);
         }
 
+        // 存的是此刻的内容，原消息之后撤回或编辑都不影响它
         var body = texts.Preview(context, original.Type, original.Content, ChatAttachmentsJson.Deserialize(original.Attachments));
         return Maybe.Some(ChatRules.Truncate($"{original.SenderName}: {body}", ChatRules.MaxReplyPreviewLength));
     }

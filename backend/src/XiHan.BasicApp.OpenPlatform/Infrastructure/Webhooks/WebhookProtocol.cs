@@ -63,6 +63,7 @@ public static class WebhookProtocol
     /// <summary>
     /// 新的签名密钥：256 位随机数的十六进制
     /// </summary>
+    /// <returns>密钥明文</returns>
     public static string NewSecret() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 
     /// <summary>
@@ -83,6 +84,7 @@ public static class WebhookProtocol
             writer.WriteString("type", eventType);
             writer.WriteString("time", occurredAt.ToUniversalTime());
             writer.WritePropertyName("data");
+            // 事件没带数据写 null，带了就把那段 JSON 原样嵌进去
             if (data.IsEmpty)
             {
                 writer.WriteNullValue();
@@ -110,6 +112,7 @@ public static class WebhookProtocol
     public static Guid IdAt(DateTimeOffset at, string? seed = null)
     {
         var random = seed is null ? RandomNumberGenerator.GetBytes(10) : SHA256.HashData(Encoding.UTF8.GetBytes(seed))[..10];
+        // 按 UUID v7 的布局拼：毫秒时间戳、版本号 7、变体位，其余是随机的或由种子派生的
         var text = new StringBuilder(32)
             .Append((at.ToUnixTimeMilliseconds() & 0xFFFF_FFFF_FFFF).ToString("x12", CultureInfo.InvariantCulture))
             .Append('7')
@@ -126,6 +129,8 @@ public static class WebhookProtocol
     /// <remarks>
     /// 不是 v7 的主键无值
     /// </remarks>
+    /// <param name="id">主键</param>
+    /// <returns>时刻（UTC）；不是 v7 的主键为空</returns>
     public static DateTime? TimeOf(Guid id)
     {
         var text = id.ToString("N");
@@ -137,5 +142,8 @@ public static class WebhookProtocol
     /// <summary>
     /// 截到指定长度
     /// </summary>
+    /// <param name="value">原值</param>
+    /// <param name="length">最多保留的字符数</param>
+    /// <returns>截断后的值；原值为空照样为空</returns>
     public static string? Clip(string? value, int length) => value is null || value.Length <= length ? value : value[..length];
 }

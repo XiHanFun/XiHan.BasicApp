@@ -98,6 +98,13 @@ public static partial class TelegramBindingOwnerServiceCollectionExtensions
     /// <returns>是否合法</returns>
     public static bool IsValidKind(string? kind) => kind is { Length: > 0 and <= MaxKindLength } && KindPattern().IsMatch(kind);
 
+    /// <summary>
+    /// 主体类型的文法
+    /// </summary>
+    /// <remarks>
+    /// 小写字母开头，点与连字符只能夹在字母、数字之间
+    /// </remarks>
+    /// <returns>编译期生成的正则</returns>
     [GeneratedRegex(@"^[a-z][a-z0-9]*([.-][a-z0-9]+)*\z", RegexOptions.CultureInvariant)]
     private static partial Regex KindPattern();
 }

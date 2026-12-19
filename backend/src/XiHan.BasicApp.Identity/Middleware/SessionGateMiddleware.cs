@@ -25,6 +25,7 @@ public sealed class SessionGateMiddleware : IPipelineMiddleware
     /// <summary>
     /// 构造中间件
     /// </summary>
+    /// <param name="gate">会话门禁</param>
     public SessionGateMiddleware(SessionGate gate)
     {
         _gate = gate ?? throw new ArgumentNullException(nameof(gate));
@@ -35,10 +36,12 @@ public sealed class SessionGateMiddleware : IPipelineMiddleware
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nextStep);
+        // 令牌带着会话才核对：匿名调用与别处签发的令牌没有会话，直接往下走
         var principal = context.GetSecurity().Principal;
         if (principal.IsAuthenticated && principal.ClaimValues(IdentityClaims.Session).FirstOrDefault() is { } sid && Guid.TryParse(sid, out var sessionId))
         {
             var checkedSession = await _gate.ValidateAsync(sessionId, context.CancellationToken).ConfigureAwait(false);
+            // 会话失效，或锁定着又不是解锁要用的操作，到这里就结束
             if (checkedSession.IsFailure && !AllowedWhileLocked(checkedSession.Error!, context))
             {
                 context.SetOutcome(checkedSession);
@@ -63,13 +66,21 @@ public sealed class SessionGateMiddleware : IPipelineMiddleware
         Operations.Profile.EnableTwoFactor.Id,
     };
 
+    /// <summary>
+    /// 锁定中的会话能不能照样调用这个操作
+    /// </summary>
+    /// <param name="error">门禁返回的错误</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>能放行为真</returns>
     private static bool AllowedWhileLocked(Error error, InvocationContext context)
     {
+        // 不是锁定（已吊销、过期、用户停用）一律不放行；认不出是哪个操作的也不放行
         if (!string.Equals(error.Code, IdentityErrors.SessionLocked, StringComparison.Ordinal) || !context.FindOperation().TryGetValue(out var operation))
         {
             return false;
         }
 
+        // 解锁与注销在哪种锁下都放行；改密与开启双因素只在对应的那把锁下放行，它们正是解开这把锁的办法
         return operation.Id is Operations.Auth.Unlock.Id or Operations.Auth.Logout.Id
             || (string.Equals(operation.Id, Operations.Profile.ChangePassword.Id, StringComparison.Ordinal) && SessionGate.IsPasswordChangeLock(error))
             || (_enrollmentOperations.Contains(operation.Id) && SessionGate.IsTwoFactorEnrollmentLock(error));

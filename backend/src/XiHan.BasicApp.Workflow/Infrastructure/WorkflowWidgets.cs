@@ -35,16 +35,19 @@ public sealed class WorkflowWidgets(IWorkflowTaskService tasks) : IWorkbenchWidg
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(context);
+        // 只提供这一个小组件，别的键不该走到这里，直接抛出
         if (!string.Equals(key, Todo, StringComparison.Ordinal))
         {
             throw new ArgumentOutOfRangeException(nameof(key), key, null);
         }
 
+        // 不是本系统的用户没有待办，显示 0
         if (WorkflowCaller.Of(context).EngineUser is not { } me)
         {
             return new WorkbenchWidgetData(Value: 0, Items: []);
         }
 
+        // 条目只取最近到达的几条，数字用同一次查询带回的总数
         var queried = await tasks.QueryAsync(new UserTaskQuery { AssigneeId = me, Sorts = [new UserTaskSort(UserTaskSortField.CreatedAt, Descending: true)], Take = TodoLimit }, context.CancellationToken).ConfigureAwait(false);
         if (!queried.TryGetValue(out var page))
         {

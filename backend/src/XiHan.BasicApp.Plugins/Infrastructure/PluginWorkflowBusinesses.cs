@@ -123,9 +123,14 @@ public sealed class PluginWorkflowBusinesses(PluginRuntimeCatalog catalog, Plugi
         /// <summary>
         /// 调一个可选的回调操作，没写即通过
         /// </summary>
+        /// <param name="operation">回调操作的 ID，插件没写为空</param>
+        /// <param name="request">造请求的委托，有操作可调时才执行</param>
+        /// <param name="context">调用上下文</param>
+        /// <returns>插件的操作失败就返回那个失败</returns>
         private async ValueTask<Result> CallAsync(string? operation, Func<JsonObject> request, InvocationContext context)
         {
             ArgumentNullException.ThrowIfNull(context);
+            // 插件没写这个回调就是不关心这一步，直接放行
             if (operation is null)
             {
                 return Result.Success();
@@ -135,6 +140,11 @@ public sealed class PluginWorkflowBusinesses(PluginRuntimeCatalog catalog, Plugi
             return response.IsSuccess ? Result.Success() : response.Error!;
         }
 
+        /// <summary>
+        /// 单据数据不是 JSON 对象的错误
+        /// </summary>
+        /// <param name="businessId">单据 ID</param>
+        /// <returns><c>PLUGINS_UNAVAILABLE_106</c>，参数里是业务码与单据 ID</returns>
         private Error Unreadable(string businessId)
             => Error.Unavailable(PluginsErrors.ApprovalDataUnreadable, PluginsMessages.ApprovalDataUnreadable, MessageArguments.Of(("code", business.Extension.Code), ("id", businessId)));
     }

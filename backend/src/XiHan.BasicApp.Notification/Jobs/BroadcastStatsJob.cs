@@ -51,6 +51,7 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
         var cancellationToken = context.CancellationToken;
         var since = clock.GetUtcNow().AddDays(-WindowDays);
         List<CopyRef> copies = [];
+        // 先在平台一侧列出窗口内已送达的投递
         var listed = await runner.RunAsync(TenantIds.Platform, async ctx =>
         {
             copies = await ctx.Services.GetRequiredService<SideRows>().Query<SysNotificationTenantDelivery>(SideRows.SideOf(ctx))
@@ -65,6 +66,7 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
         }
 
         var failures = 0;
+        // 按租户归拢，每个租户只进一次，把它的几条副本一起数完
         foreach (var tenant in copies.Where(static c => c.CopyId.HasValue).GroupBy(static c => c.TargetTenantId, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -80,11 +82,13 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
             }, cancellationToken).ConfigureAwait(false);
             if (ran.IsFailure)
             {
+                // 这个租户进不去，跳过它接着数下一个
                 failures++;
                 LogTenantFailed(logger, tenant.Key, ran.Error!.Code);
                 continue;
             }
 
+            // 数完一家就回平台写一家
             var recorded = await runner.RunAsync(TenantIds.Platform, ctx => RecordAsync(ctx, counted), cancellationToken).ConfigureAwait(false);
             if (recorded.IsFailure)
             {
@@ -93,6 +97,7 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
             }
         }
 
+        // 各家的人数都写好之后，再汇总回每条通知
         var notifications = copies.Select(static c => c.NotificationId).Distinct().ToList();
         if (notifications.Count > 0)
         {
@@ -120,12 +125,16 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
     /// <summary>
     /// 在租户里数一条副本的接收、已读与确认人数
     /// </summary>
+    /// <param name="context">目标租户里的调用</param>
+    /// <param name="copyId">副本 ID</param>
+    /// <returns>接收、已读与确认人数</returns>
     private static async Task<Counts> CountAsync(InvocationContext context, Guid copyId)
     {
         var inbox = context.Services.GetRequiredService<SideRows>().Query<SysUserNotification>(SideRows.SideOf(context)).Where(u => u.NotificationId == copyId);
         var sentinel = DateTimeOffset.UnixEpoch;
         var total = await inbox.Clone().CountAsync(context.CancellationToken).ConfigureAwait(false);
         var read = await inbox.Clone().Where(u => u.Status == UserNotificationStatus.Read).CountAsync(context.CancellationToken).ConfigureAwait(false);
+        // 可空的确认时间换成哨兵值再比较，先数没确认的，再从总数里减出已确认的
         var unconfirmed = await inbox.Clone().Where(u => SqlFunc.IsNull(u.ConfirmedAt, sentinel) == sentinel).CountAsync(context.CancellationToken).ConfigureAwait(false);
         return new Counts(total, read, total - unconfirmed);
     }
@@ -133,10 +142,14 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
     /// <summary>
     /// 回平台一侧把一个租户的统计写到投递上
     /// </summary>
+    /// <param name="context">平台一侧的调用</param>
+    /// <param name="counted">各条投递数到的人数，按投递 ID 索引</param>
+    /// <returns>写回即成功</returns>
     private async ValueTask<Result> RecordAsync(InvocationContext context, IReadOnlyDictionary<Guid, Counts> counted)
     {
         var rows = context.Services.GetRequiredService<SideRows>();
         var ids = counted.Keys.ToList();
+        // 统计期间转成撤回的不再更新，只写仍是已送达的
         var deliveries = await rows.Query<SysNotificationTenantDelivery>(SideRows.SideOf(context))
             .Where(d => ids.Contains(d.Id) && d.Status == NotificationTenantDeliveryStatus.Delivered)
             .ToListAsync(context.CancellationToken).ConfigureAwait(false);
@@ -154,12 +167,30 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
         return Result.Success();
     }
 
+    /// <summary>
+    /// 记下这一轮统计了多少条投递
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="copies">统计的投递条数</param>
+    /// <param name="failures">失败的处数</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Tenant broadcast stats counted {Copies} deliveries with {Failures} failures.")]
     private static partial void LogCounted(ILogger logger, int copies, int failures);
 
+    /// <summary>
+    /// 记下在一个租户里统计失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="tenantId">租户</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Counting tenant broadcasts in tenant '{TenantId}' failed: {Code}.")]
     private static partial void LogTenantFailed(ILogger logger, string tenantId, string code);
 
+    /// <summary>
+    /// 记下统计结果没写回平台
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="tenantId">租户，汇总回通知时为平台</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 3, Level = LogLevel.Error, Message = "Recording tenant broadcast stats for '{TenantId}' failed: {Code}.")]
     private static partial void LogRecordFailed(ILogger logger, string tenantId, string code);
 
@@ -168,12 +199,24 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
     /// </summary>
     private sealed class CopyRef
     {
+        /// <summary>
+        /// 投递 ID
+        /// </summary>
         public Guid Id { get; set; }
 
+        /// <summary>
+        /// 平台那条通知的 ID
+        /// </summary>
         public Guid NotificationId { get; set; }
 
+        /// <summary>
+        /// 目标租户
+        /// </summary>
         public string TargetTenantId { get; set; } = string.Empty;
 
+        /// <summary>
+        /// 租户里那条副本的 ID
+        /// </summary>
         public Guid? CopyId { get; set; }
     }
 

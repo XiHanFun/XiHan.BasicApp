@@ -88,6 +88,7 @@ public sealed class SideRows(SqlSugarUnitOfWork unitOfWork, TimeProvider clock)
             return;
         }
 
+        // 不经仓储写库：事务要自己先开，时间与并发戳也要自己填
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         foreach (var row in rows)
@@ -133,6 +134,7 @@ public sealed class SideRows(SqlSugarUnitOfWork unitOfWork, TimeProvider clock)
             return;
         }
 
+        // 不经仓储写库：事务要自己先开，修改时间与新的并发戳也要自己填
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         foreach (var row in rows)

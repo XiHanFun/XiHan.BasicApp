@@ -15,5 +15,9 @@ public interface IUserRoleResolver
     /// <summary>
     /// 用户在 <paramref name="tenantId"/>（<see langword="null"/> 即平台侧）生效的角色 ID
     /// </summary>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="tenantId">租户 ID；为空即平台侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>角色 ID；没有生效的角色为空列表</returns>
     Task<IReadOnlyList<string>> ResolveAsync(Guid userId, string? tenantId, CancellationToken cancellationToken);
 }

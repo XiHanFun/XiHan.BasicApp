@@ -41,6 +41,7 @@ public sealed class ChangePassword(IRepository<SysUser, Guid> users, IRepository
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 改密成败都记登录日志
         context.AddAuditLog(new LoginLogEntry(LoginEvent.ChangePassword));
         var principal = context.GetSecurity().Principal;
         if (!Guid.TryParse(principal.Id, out var userId) || !(await users.FindAsync(userId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user))
@@ -54,6 +55,7 @@ public sealed class ChangePassword(IRepository<SysUser, Guid> users, IRepository
             return securityResult.Error!;
         }
 
+        // 先核对当前密码，再按策略与历史校验并写入新密码，安全戳随之换新
         if (!PasswordHasher.Verify(request.CurrentPassword, security.PasswordHash))
         {
             return Error.Denied(IdentityErrors.InvalidCredentials, IdentityMessages.InvalidCredentials);
@@ -65,6 +67,7 @@ public sealed class ChangePassword(IRepository<SysUser, Guid> users, IRepository
             return set.Error!;
         }
 
+        // 其他会话全部下线；当前这个改记新安全戳，照常可用
         var sid = principal.ClaimValues(IdentityClaims.Session).FirstOrDefault();
         var current = sid is not null && Guid.TryParse(sid, out var sessionId) ? sessionId : (Guid?)null;
         var revoked = await accounts.EndStaleSessionsAsync(security, "password-changed", context.CancellationToken, keep: current).ConfigureAwait(false);
@@ -73,6 +76,7 @@ public sealed class ChangePassword(IRepository<SysUser, Guid> users, IRepository
             return revoked.Error!;
         }
 
+        // 当前会话正因强制改密锁着：改完解开；账号还被要求开双因素而没开的，接着换成那把锁
         if (current is { } id && (await sessions.FindAsync(id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var session) && session.IsPasswordChangeRequired())
         {
             var enroll = false;
@@ -93,6 +97,7 @@ public sealed class ChangePassword(IRepository<SysUser, Guid> users, IRepository
                 return released.Error!;
             }
 
+            // 锁定状态变了，让门禁的缓存失效才会马上生效
             await gate.InvalidateAsync(id, context.CancellationToken).ConfigureAwait(false);
         }
 

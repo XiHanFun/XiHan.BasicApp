@@ -231,16 +231,23 @@ public static class DemoRoster
     /// <remarks>
     /// 用保留域名 <c>example.com</c>，不会发到真实邮箱
     /// </remarks>
+    /// <param name="userName">登录名</param>
+    /// <param name="tenantId">成员所在的租户；不填即主演示租户</param>
+    /// <returns>邮箱</returns>
     public static string EmailOf(string userName, string tenantId = TenantId) => $"{userName}@{tenantId}.example.com";
 
     /// <summary>
     /// 演示手机号：按名册里的次序编的虚构号码
     /// </summary>
+    /// <param name="index">在名册里的次序</param>
+    /// <returns>手机号</returns>
     public static string PhoneOf(int index) => $"1380013{index:D4}";
 
     /// <summary>
     /// 按登录名找主演示租户的成员
     /// </summary>
+    /// <param name="userName">登录名</param>
+    /// <returns>成员；名册里没有为 <see langword="null"/></returns>
     public static DemoPerson? Find(string userName) => People.FirstOrDefault(p => string.Equals(p.UserName, userName, StringComparison.Ordinal));
 }
 

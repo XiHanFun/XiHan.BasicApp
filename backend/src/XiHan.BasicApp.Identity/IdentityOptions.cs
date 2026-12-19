@@ -183,12 +183,15 @@ public sealed record IdentityOptions
     /// <summary>
     /// 从配置读取身份包配置
     /// </summary>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>读到的配置；没写的项取缺省值</returns>
     /// <exception cref="ArgumentException">配置里有不合法的值时抛出（装配错误）</exception>
     public static IdentityOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(ConfigurationSection);
         var options = new IdentityOptions();
+        // 逐项读：写了才盖掉缺省值，写错了直接抛出、启动中断
         if (ReadPositive(section, "AccessTokenMinutes") is { } accessMinutes)
         {
             options = options with { AccessTokenLifetime = TimeSpan.FromMinutes(accessMinutes) };
@@ -294,6 +297,7 @@ public sealed record IdentityOptions
             options = options with { VerificationCodeLockout = TimeSpan.FromMinutes(codeLockout) };
         }
 
+        // 签发方要拼进认证器链接的「签发方:账号」，所以里面不能再有冒号
         if (section["TotpIssuer"] is { } issuer)
         {
             options = options with { TotpIssuer = !string.IsNullOrWhiteSpace(issuer) && !issuer.Contains(':', StringComparison.Ordinal) ? issuer.Trim() : throw new ArgumentException($"'{ConfigurationSection}:TotpIssuer' must be non-blank and must not contain ':', but was '{issuer}'.") };
@@ -310,13 +314,21 @@ public sealed record IdentityOptions
     /// </remarks>
     /// <param name="issuedAt">会话的签发时间</param>
     /// <param name="now">现在</param>
+    /// <returns>续用后的过期时间</returns>
     public DateTimeOffset RefreshExpiryOf(DateTimeOffset issuedAt, DateTimeOffset now)
     {
+        // 顺延的时间与登录起算的上限，取早的那个
         var slid = now + RefreshTokenLifetime;
         var cap = issuedAt + SessionMaxLifetime;
         return slid < cap ? slid : cap;
     }
 
+    /// <summary>
+    /// 读一个布尔配置项
+    /// </summary>
+    /// <param name="section">配置节</param>
+    /// <param name="key">配置键</param>
+    /// <returns>没写为 <see langword="null"/>；写了但不是 <c>true</c> 或 <c>false</c> 则抛出</returns>
     private static bool? ReadBoolean(IConfiguration section, string key)
     {
         var raw = section[key];
@@ -328,6 +340,12 @@ public sealed record IdentityOptions
         return bool.TryParse(raw, out var value) ? value : throw new ArgumentException($"'{ConfigurationSection}:{key}' must be 'true' or 'false', but was '{raw}'.");
     }
 
+    /// <summary>
+    /// 读一个正数配置项
+    /// </summary>
+    /// <param name="section">配置节</param>
+    /// <param name="key">配置键</param>
+    /// <returns>没写为 <see langword="null"/>；写了但不是正数则抛出</returns>
     private static double? ReadPositive(IConfiguration section, string key)
     {
         var raw = section[key];

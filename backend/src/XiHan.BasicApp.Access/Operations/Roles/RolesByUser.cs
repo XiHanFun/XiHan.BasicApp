@@ -34,12 +34,14 @@ public sealed class RolesByUser(IRepository<SysUserRole, Guid> members, RoleServ
         ArgumentNullException.ThrowIfNull(context);
         var owner = RoleService.OwnerOf(context);
         var userId = request.UserId;
+        // 取用户在当前一侧的全部指派，已到期的也在内：页面拿它回显、算增减
         var assignments = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == userId && m.OwnerTenantId == owner)), context.CancellationToken).ConfigureAwait(false);
         if (assignments.Count == 0)
         {
             return new RolesByUserResponse([]);
         }
 
+        // 再换成角色，按排序号、角色码排
         var found = await service.FindManyAsync(assignments.Select(static a => a.RoleId).Distinct().ToList(), owner, context.CancellationToken).ConfigureAwait(false);
         return new RolesByUserResponse(found.OrderBy(static r => r.Order).ThenBy(static r => r.Code, StringComparer.Ordinal).Select(RoleResponse.From).ToList());
     }

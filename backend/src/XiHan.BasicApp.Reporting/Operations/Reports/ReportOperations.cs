@@ -65,16 +65,19 @@ public sealed class GetReport(IRepository<SysReport, Guid> reports) : IOperation
             return ReportService.NotFound(request.Id);
         }
 
+        // 自己一侧的报表，什么状态都能看
         if (string.Equals(report.OwnerTenantId, side, StringComparison.Ordinal))
         {
             return ReportDetailResponse.From(report);
         }
 
+        // 不是自己一侧的，只有全局报表可能给看，别的租户的当作不存在
         if (!ReportService.IsPlatform(report.OwnerTenantId))
         {
             return ReportService.NotFound(request.Id);
         }
 
+        // 全局报表启用且向租户开放才给看，否则明说没有开放
         return report is { Status: ReportStatus.Active, AllowTenantUse: true }
             ? ReportDetailResponse.From(report)
             : Error.Denied(ReportingErrors.GlobalNotOpen, ReportingMessages.GlobalNotOpen, MessageArguments.Of(("code", report.ReportCode)));
@@ -186,6 +189,7 @@ public sealed class UpdateReport(IRepository<SysReport, Guid> reports, ReportSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先过权限与归属：平台一侧还要全局管理权限，别的一侧的报表当作不存在
         var writable = await service.EnsureWritableAsync(context).ConfigureAwait(false);
         if (writable.IsFailure)
         {
@@ -198,12 +202,14 @@ public sealed class UpdateReport(IRepository<SysReport, Guid> reports, ReportSer
             return found.Error!;
         }
 
+        // 分类没改就照旧（停用了也行），改了须是启用的项
         var category = await service.CategoryOfAsync(request.CategoryCode, report.CategoryCode, context.CancellationToken).ConfigureAwait(false);
         if (!category.TryGetValue(out var categoryCode))
         {
             return category.Error!;
         }
 
+        // 「向租户开放」只对全局报表有意义，租户报表恒为否
         var open = ReportService.IsPlatform(report.OwnerTenantId) && request.AllowTenantUse;
         var definition = validator.Validate(request.DraftJson, report.OwnerTenantId, open);
         if (!definition.TryGetValue(out var info))
@@ -211,6 +217,7 @@ public sealed class UpdateReport(IRepository<SysReport, Guid> reports, ReportSer
             return definition.Error!;
         }
 
+        // 上面核对的是草稿；一开放，租户看到的是最新发布的那一版，它同样不能用只在平台一侧的数据集
         if (open)
         {
             var published = versions.EnsureOpenable(report);
@@ -220,6 +227,7 @@ public sealed class UpdateReport(IRepository<SysReport, Guid> reports, ReportSer
             }
         }
 
+        // 草稿变了才重算「有改动」，改回与最新版本一样即清掉
         if (!string.Equals(report.DraftJson, request.DraftJson, StringComparison.Ordinal))
         {
             report.DraftDirty = await versions.DiffersFromPublishedAsync(report, request.DraftJson, context.CancellationToken).ConfigureAwait(false);
@@ -241,6 +249,7 @@ public sealed class UpdateReport(IRepository<SysReport, Guid> reports, ReportSer
             return updated.Error!;
         }
 
+        // 名称、分类、是否开放都在解析缓存里，写完即失效
         await ReportResolver.InvalidateAsync(cache, report, context.CancellationToken).ConfigureAwait(false);
         return ReportDetailResponse.From(report);
     }
@@ -268,6 +277,7 @@ public sealed class SetReportStatus(IRepository<SysReport, Guid> reports, Report
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 平台一侧还要全局管理权限，别的一侧的报表当作不存在
         var writable = await service.EnsureWritableAsync(context).ConfigureAwait(false);
         if (writable.IsFailure)
         {
@@ -280,6 +290,7 @@ public sealed class SetReportStatus(IRepository<SysReport, Guid> reports, Report
             return found.Error!;
         }
 
+        // 启用与停用可以来回切；没写备注就留着原来的
         report.ConcurrencyStamp = request.ConcurrencyStamp;
         report.Status = request.Status;
         report.Remark = ReportService.Trimmed(request.Remark) ?? report.Remark;
@@ -289,6 +300,7 @@ public sealed class SetReportStatus(IRepository<SysReport, Guid> reports, Report
             return updated.Error!;
         }
 
+        // 停用的不再可查看，启用的重新可查看，解析缓存都要失效
         await ReportResolver.InvalidateAsync(cache, report, context.CancellationToken).ConfigureAwait(false);
         return ReportDetailResponse.From(report);
     }
@@ -329,12 +341,14 @@ public sealed class DeleteReports(IRepository<SysReport, Guid> reports, ReportSe
         var failed = new List<BatchFailure>();
         foreach (var id in request.Ids.Distinct())
         {
+            // 找不到或属于别的一侧：这一条记失败，其余照常
             if (!found.TryGetValue(id, out var report) || !string.Equals(report.OwnerTenantId, side, StringComparison.Ordinal))
             {
                 failed.Add(new BatchFailure(id, ReportingErrors.ReportNotFound, ReportingMessages.ReportNotFound.L(("id", id))));
                 continue;
             }
 
+            // 启用中的不能删，要先停用
             if (report.Status != ReportStatus.Disabled)
             {
                 failed.Add(new BatchFailure(id, ReportingErrors.ReportEnabled, ReportingMessages.ReportEnabled.L(("name", report.ReportName))));
@@ -342,6 +356,7 @@ public sealed class DeleteReports(IRepository<SysReport, Guid> reports, ReportSe
             }
 
             var removed = await reports.RemoveAsync(report, context.CancellationToken).ConfigureAwait(false);
+            // 删除本身失败就整批失败，前面删掉的随事务回滚
             if (removed.IsFailure)
             {
                 return removed.Error!;

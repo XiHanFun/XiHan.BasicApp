@@ -69,11 +69,14 @@ public sealed record AccessOptions
     /// 从配置读取授权包的配置
     /// </summary>
     /// <exception cref="ArgumentException">不合法的值是装配错误，直接抛出</exception>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>授权包的配置；没写的键取缺省值</returns>
     public static AccessOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(ConfigurationSection);
         var options = new AccessOptions();
+        // 没写的键保留缺省；写了却认不出的直接抛出，让应用启动不了，免得安全开关悄悄按缺省跑
         if (section["PermissionConditionMode"] is { } mode)
         {
             options = options with
@@ -102,6 +105,11 @@ public sealed record AccessOptions
         return options;
     }
 
+    /// <summary>
+    /// 按 ID 取时区
+    /// </summary>
+    /// <param name="id">系统时区 ID</param>
+    /// <returns>时区；系统里没有这个 ID 即抛出</returns>
     private static TimeZoneInfo Resolve(string id)
         => TimeZoneInfo.TryFindSystemTimeZoneById(id, out var zone)
             ? zone

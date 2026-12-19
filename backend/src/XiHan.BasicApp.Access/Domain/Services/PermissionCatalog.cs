@@ -23,6 +23,8 @@ public sealed class PermissionCatalog(RegisteredPermissions registered)
     /// <summary>
     /// 按权限码取描述
     /// </summary>
+    /// <param name="code">权限码</param>
+    /// <returns>权限描述；目录里没有为空</returns>
     public PermissionDescriptor? Find(string code) => registered.Find(code);
 
     /// <summary>
@@ -31,6 +33,8 @@ public sealed class PermissionCatalog(RegisteredPermissions registered)
     /// <remarks>
     /// 平台侧取 Platform / Both，租户侧取 Tenant / Both
     /// </remarks>
+    /// <param name="platformSide">为真取平台侧，为假取租户侧</param>
+    /// <returns>这一侧可见的权限描述</returns>
     public IReadOnlyList<PermissionDescriptor> ForSide(bool platformSide) => All.Where(p => AllowsSide(p, platformSide)).ToList();
 
     /// <summary>
@@ -39,11 +43,17 @@ public sealed class PermissionCatalog(RegisteredPermissions registered)
     /// <remarks>
     /// 目录里没有的权限码（没有登记作用侧）不拦
     /// </remarks>
+    /// <param name="code">权限码</param>
+    /// <param name="platformSide">为真按平台侧判，为假按租户侧判</param>
+    /// <returns>属于该侧，或目录里没有为真</returns>
     public bool AllowsSide(string code, bool platformSide) => Find(code) is not { } permission || AllowsSide(permission, platformSide);
 
     /// <summary>
     /// 权限是否属于该侧
     /// </summary>
+    /// <param name="permission">权限描述</param>
+    /// <param name="platformSide">为真按平台侧判，为假按租户侧判</param>
+    /// <returns>属于该侧为真</returns>
     public static bool AllowsSide(PermissionDescriptor permission, bool platformSide)
     {
         ArgumentNullException.ThrowIfNull(permission);

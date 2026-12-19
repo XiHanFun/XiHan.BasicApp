@@ -71,6 +71,10 @@ public sealed class PermissionConditionService(
     /// <summary>
     /// 按 ID 取这一侧的子句
     /// </summary>
+    /// <param name="id">子句 ID</param>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>条件子句；不存在或属于别的侧为空</returns>
     public async Task<Maybe<SysPermissionCondition>> FindAsync(Guid id, string owner, CancellationToken cancellationToken)
     {
         var found = await conditions.FindAsync(id, cancellationToken).ConfigureAwait(false);
@@ -80,12 +84,22 @@ public sealed class PermissionConditionService(
     /// <summary>
     /// 主体上的全部子句（含停用的）
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="kind">主体类别（角色或用户）</param>
+    /// <param name="subjectId">主体 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>条件子句，授予与拒绝上的都有</returns>
     public ValueTask<IReadOnlyList<SysPermissionCondition>> ListAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
         => conditions.ListAsync(EntityQuery.All<SysPermissionCondition>().Where(new Specification<SysPermissionCondition>(c => c.OwnerTenantId == owner && c.SubjectKind == kind && c.SubjectId == subjectId)), cancellationToken);
 
     /// <summary>
     /// 主体此刻的授权绑定：授予（框架授予存储，含有效期）与拒绝（规则行）
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="kind">主体类别（角色或用户）</param>
+    /// <param name="subjectId">主体 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>绑定，授予在前、拒绝在后；主体不可用即失败</returns>
     public async Task<Result<IReadOnlyList<(string Permission, PermissionAction Action, DateTimeOffset? EffectiveAt, DateTimeOffset? ExpiresAt)>>> BindingsAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
     {
         var subject = await CheckSubjectAsync(owner, kind, subjectId, cancellationToken).ConfigureAwait(false);
@@ -94,6 +108,7 @@ public sealed class PermissionConditionService(
             return subject.Error!;
         }
 
+        // 授予取自框架授予存储，按主体是角色还是用户分别读
         var listed = role.TryGetValue(out var found)
             ? await roleGrants.ListAsync(found, cancellationToken).ConfigureAwait(false)
             : await userGrants.ListAsync(subjectId, owner, cancellationToken).ConfigureAwait(false);
@@ -101,6 +116,7 @@ public sealed class PermissionConditionService(
         {
             return listed.Error!;
         }
+        // 授予的有效期记在规则行上，没有规则行就是长期有效；拒绝本身就是规则行
         var ruleRows = await rules.ListAsync(owner, kind, subjectId, cancellationToken).ConfigureAwait(false);
         var grantRules = ruleRows.Where(static r => r.Action == PermissionAction.Grant).ToDictionary(static r => r.Permission, StringComparer.Ordinal);
         IReadOnlyList<(string, PermissionAction, DateTimeOffset?, DateTimeOffset?)> bindings =
@@ -114,10 +130,16 @@ public sealed class PermissionConditionService(
     /// <summary>
     /// 在绑定上新建一条子句
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="binding">要挂条件的授权绑定</param>
+    /// <param name="definition">子句的内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>新建的子句；绑定不存在、校验不过或写入失败即失败</returns>
     public async Task<Result<SysPermissionCondition>> CreateAsync(string owner, ConditionBinding binding, ConditionClauseDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(binding);
         ArgumentNullException.ThrowIfNull(definition);
+        // 子句只能挂在确实存在的授予或拒绝上
         var bound = await CheckBindingAsync(owner, binding, cancellationToken).ConfigureAwait(false);
         if (bound.IsFailure)
         {
@@ -133,6 +155,7 @@ public sealed class PermissionConditionService(
             Permission = binding.Permission,
             Action = binding.Action,
         };
+        // 绑定先填到实体上：组数与条数按绑定数
         var applied = await ApplyAsync(condition, definition, cancellationToken).ConfigureAwait(false);
         if (applied.IsFailure)
         {
@@ -155,10 +178,15 @@ public sealed class PermissionConditionService(
     /// <remarks>
     /// 启用时重新校验绑定
     /// </remarks>
+    /// <param name="condition">要修改的子句，校验通过后新内容写到它上面</param>
+    /// <param name="definition">子句的新内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>校验不过或写入失败即失败</returns>
     public async Task<Result> UpdateAsync(SysPermissionCondition condition, ConditionClauseDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(condition);
         ArgumentNullException.ThrowIfNull(definition);
+        // 改完要启用的，绑定得还在；改完是停用的不查
         if (definition.Status == ConditionStatus.Active)
         {
             var bound = await CheckBindingAsync(condition.OwnerTenantId, new ConditionBinding(condition.SubjectKind, condition.SubjectId, condition.Permission, condition.Action), cancellationToken).ConfigureAwait(false);
@@ -187,6 +215,9 @@ public sealed class PermissionConditionService(
     /// <summary>
     /// 删除一条子句
     /// </summary>
+    /// <param name="condition">要删除的子句</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>写入失败即失败</returns>
     public async Task<Result> DeleteAsync(SysPermissionCondition condition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(condition);
@@ -206,8 +237,16 @@ public sealed class PermissionConditionService(
     /// <remarks>
     /// <paramref name="permissions"/> 为空即主体上的全部，<paramref name="action"/> 为空即授予与拒绝两侧
     /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="kind">主体类别（角色或用户）</param>
+    /// <param name="subjectId">主体 ID</param>
+    /// <param name="permissions">绑定的权限码；为空即全部</param>
+    /// <param name="action">授予或拒绝；为空即两侧都删</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一行删除失败就返回那个失败</returns>
     public async Task<Result> RemoveBindingsAsync(string owner, GrantSubjectKind kind, Guid subjectId, IReadOnlyCollection<string>? permissions, PermissionAction? action, CancellationToken cancellationToken)
     {
+        // 权限码与动作两个条件，没给的就不按它筛
         var rows = (await ListAsync(owner, kind, subjectId, cancellationToken).ConfigureAwait(false))
             .Where(c => (permissions is null || permissions.Contains(c.Permission)) && (action is null || c.Action == action))
             .ToList();
@@ -228,10 +267,19 @@ public sealed class PermissionConditionService(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 校验子句的内容并写到实体上
+    /// </summary>
+    /// <param name="condition">要写的子句，绑定已经填好</param>
+    /// <param name="definition">子句的内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>编译不过，或组数、条数超限即失败</returns>
     private async Task<Result> ApplyAsync(SysPermissionCondition condition, ConditionClauseDefinition definition, CancellationToken cancellationToken)
     {
         var attribute = definition.AttributeName.Trim();
+        // 判断有没有值的运算符用不到条件值，填了也不存
         var value = definition.Operator is ConditionOperator.IsNull or ConditionOperator.IsNotNull ? null : definition.Value?.Trim();
+        // 拿这一条单独编译一遍：属性、运算符与值对不上就返回引擎的错误
         var compiled = compiler.Compile(new ConditionSet([new ConditionGroup([new ConditionClause(attribute, definition.Operator, value, definition.IsNegated)])]));
         if (compiled.Errors.Count > 0)
         {
@@ -262,6 +310,13 @@ public sealed class PermissionConditionService(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 核对授权绑定确实存在
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="binding">授权绑定</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>权限码不在目录里、主体不可用或没有这个绑定即失败</returns>
     private async Task<Result> CheckBindingAsync(string owner, ConditionBinding binding, CancellationToken cancellationToken)
     {
         var descriptor = catalog.Find(binding.Permission);
@@ -270,6 +325,7 @@ public sealed class PermissionConditionService(
             return Error.Validation(AccessErrors.PermissionUnknown, AccessMessages.PermissionUnknown, MessageArguments.Of(("code", binding.Permission)));
         }
 
+        // 主体此刻的授予与拒绝里，要有权限码与动作都相同的一条
         var bindings = await BindingsAsync(owner, binding.Kind, binding.SubjectId, cancellationToken).ConfigureAwait(false);
         if (!bindings.TryGetValue(out var current))
         {
@@ -281,7 +337,17 @@ public sealed class PermissionConditionService(
             : Error.Validation(AccessErrors.ConditionBindingMissing, AccessMessages.ConditionBindingMissing, MessageArguments.Of(("permission", binding.Permission), ("action", binding.Action.ToString())));
     }
 
-    // 角色须在这一侧、启用、不是内置角色；用户须在这一侧。返回角色（用户主体时没有）
+    /// <summary>
+    /// 核对主体在这一侧且能挂条件
+    /// </summary>
+    /// <remarks>
+    /// 角色须在这一侧、启用、不是内置角色；用户须在这一侧
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="kind">主体类别（角色或用户）</param>
+    /// <param name="subjectId">主体 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>主体是角色时返回角色，是用户时为空；不可用即失败</returns>
     private async Task<Result<Maybe<SysRole>>> CheckSubjectAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
     {
         if (kind == GrantSubjectKind.Role)

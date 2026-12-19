@@ -25,5 +25,6 @@ public abstract class AppAggregateRoot : AppAuditedEntity, IAggregateRoot<Guid>
     /// <summary>
     /// 记录一条待派发的领域事件
     /// </summary>
+    /// <param name="domainEvent">领域事件</param>
     protected void Raise(IDomainEvent domainEvent) => _events.Add(domainEvent);
 }

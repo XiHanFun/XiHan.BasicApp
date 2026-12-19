@@ -32,6 +32,7 @@ public sealed class PrintDataSourceRegistry
         ArgumentNullException.ThrowIfNull(registrations);
         ArgumentNullException.ThrowIfNull(runtime);
         _runtime = [.. runtime];
+        // 逐个校验后收下，有一个不合规就抛出、让启动失败
         foreach (var registration in registrations)
         {
             Register(registration.Definition);
@@ -56,6 +57,7 @@ public sealed class PrintDataSourceRegistry
             return null;
         }
 
+        // 启动时登记的优先，没有再找运行期贡献的
         var trimmed = code.Trim();
         return _sources.GetValueOrDefault(trimmed) ?? Runtime().FirstOrDefault(d => string.Equals(d.Code, trimmed, StringComparison.Ordinal));
     }
@@ -66,16 +68,26 @@ public sealed class PrintDataSourceRegistry
     /// <param name="code">数据源编码</param>
     public bool IsRegistered(string? code) => Find(code) is not null;
 
+    /// <summary>
+    /// 运行期贡献的全部数据源
+    /// </summary>
+    /// <returns>每次现取，跟着插件的加载与卸载变</returns>
     private IEnumerable<PrintDataSourceDefinition> Runtime() => _runtime.SelectMany(static r => r.PrintDataSources);
 
+    /// <summary>
+    /// 校验并收下一个登记
+    /// </summary>
+    /// <param name="definition">数据源定义</param>
     private void Register(PrintDataSourceDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        // 写错的字段契约在启动时就拦下，不留到打印
         if (PrintDataSourceRules.Problem(definition) is { } problem)
         {
             throw new ArgumentException(problem, nameof(definition));
         }
 
+        // 同一编码登记了两次，后来的不能静默覆盖已有的
         if (!_sources.TryAdd(definition.Code, definition))
         {
             throw new InvalidOperationException($"Print data source '{definition.Code}' is registered more than once.");

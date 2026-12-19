@@ -49,6 +49,7 @@ public sealed class TenantRoleInitializer(
             return ensured.Error!;
         }
 
+        // 指派缓存随即失效，下次判定就看得到新角色
         await assignments.InvalidateAsync(tenantId, adminUserId, context.CancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
@@ -64,11 +65,13 @@ public sealed class TenantRoleInitializer(
             return ensured.Error!;
         }
 
+        // 本来就是管理员的没有新的指派，不记日志
         if (outcome.Assigned)
         {
             context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.RoleAssign) { RoleId = outcome.Role.Id, RoleName = outcome.Role.Name, TargetUserId = ownerId, TargetTenantId = tenantId });
         }
 
+        // 两人的指派缓存都失效，判定与下次续签立即看到
         await assignments.InvalidateAsync(tenantId, ownerId, context.CancellationToken).ConfigureAwait(false);
         await assignments.InvalidateAsync(tenantId, previousOwnerId, context.CancellationToken).ConfigureAwait(false);
         return Result.Success();
@@ -80,6 +83,7 @@ public sealed class TenantRoleInitializer(
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         ArgumentNullException.ThrowIfNull(context);
         var rows = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == userId && m.OwnerTenantId == tenantId)), context.CancellationToken).ConfigureAwait(false);
+        // 在这个租户里没有角色，不用解除
         if (rows.Count == 0)
         {
             return Result.Success();
@@ -93,6 +97,7 @@ public sealed class TenantRoleInitializer(
             }
         }
 
+        // 每解除一个角色记一条日志，带上角色名；角色已删的没有名字
         var held = (await service.FindManyAsync(rows.Select(static m => m.RoleId).Distinct().ToList(), tenantId, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static r => r.Id);
         foreach (var row in rows)
         {
@@ -106,10 +111,14 @@ public sealed class TenantRoleInitializer(
     /// <summary>
     /// 备好租户的 <c>admin</c> 角色并把用户指派进去
     /// </summary>
+    /// <param name="tenantId">租户</param>
+    /// <param name="adminUserId">要成为管理员的用户</param>
+    /// <param name="context">调用上下文</param>
     /// <returns>角色，以及这次是否新加了指派</returns>
     private async Task<Result<(SysRole Role, bool Assigned)>> EnsureAdminAsync(string tenantId, Guid adminUserId, InvocationContext context)
     {
         SysRole admin;
+        // 第一步，角色：有就复用，没有就建
         if ((await service.FindByCodeAsync(tenantId, PlatformRoleSeeder.AdminRoleCode, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var found))
         {
             admin = found;
@@ -124,6 +133,7 @@ public sealed class TenantRoleInitializer(
             }
         }
 
+        // 第二步，授予：缺 * 才补
         var listed = await grants.ListAsync(admin, context.CancellationToken).ConfigureAwait(false);
         if (!listed.TryGetValue(out var current))
         {
@@ -141,6 +151,7 @@ public sealed class TenantRoleInitializer(
             }
         }
 
+        // 第三步，指派：已经在里面就不重复加
         var roleId = admin.Id;
         var assigned = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == adminUserId && m.RoleId == roleId)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
         if (assigned.Count > 0)

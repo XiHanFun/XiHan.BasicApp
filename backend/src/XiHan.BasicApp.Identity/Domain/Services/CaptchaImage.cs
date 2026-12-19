@@ -40,6 +40,7 @@ public static class CaptchaImage
     /// <summary>
     /// 把验证码画成 data URI
     /// </summary>
+    /// <param name="code">验证码，只含数字</param>
     /// <returns><c>data:image/svg+xml;base64,</c> 链接，前端直接放进 <c>img</c></returns>
     public static string ToDataUri(string code) => "data:image/svg+xml;base64," + Convert.ToBase64String(Encoding.UTF8.GetBytes(Render(code)));
 
@@ -47,6 +48,8 @@ public static class CaptchaImage
     /// 画成 SVG 文本
     /// </summary>
     /// <exception cref="ArgumentException">码里有数字以外的字符</exception>
+    /// <param name="code">验证码，只含数字</param>
+    /// <returns>SVG 文本</returns>
     public static string Render(string code)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
@@ -58,11 +61,13 @@ public static class CaptchaImage
         var random = new Random(RandomNumberGenerator.GetInt32(int.MaxValue));
         var elements = new List<string>();
         var span = (Width - 12.0) / code.Length;
+        // 先画字符：每个数字占一格，从左到右
         for (var index = 0; index < code.Length; index++)
         {
             elements.Add(Glyph(_glyphs[code[index] - '0'], 6 + (index * span), span, random));
         }
 
+        // 再添 3 条干扰曲线与 18 个噪点
         for (var curve = 0; curve < 3; curve++)
         {
             elements.Add(NoiseCurve(random));
@@ -91,8 +96,14 @@ public static class CaptchaImage
     /// <remarks>
     /// 骨架经随机缩放、倾斜、旋转与逐点抖动落到它的格子里
     /// </remarks>
+    /// <param name="strokes">数字的骨架，10×16 格子里的一笔或几笔</param>
+    /// <param name="left">这一格的左边</param>
+    /// <param name="span">一格的宽度</param>
+    /// <param name="random">随机数</param>
+    /// <returns>一条路径的 SVG 元素</returns>
     private static string Glyph((double X, double Y)[][] strokes, double left, double span, Random random)
     {
+        // 每个数字各取一组随机的缩放、倾斜、旋转、偏移、颜色与粗细
         var scale = 1.3 + (random.NextDouble() * 0.25);
         var skew = (random.NextDouble() - 0.5) * 0.5;
         var angle = (random.NextDouble() - 0.5) * 0.75;
@@ -104,6 +115,7 @@ public static class CaptchaImage
         var path = new StringBuilder(512);
         foreach (var stroke in strokes)
         {
+            // 骨架以格子中心为原点逐点抖动，倾斜、旋转之后再移到画面上的位置
             var points = stroke.Select(p =>
             {
                 var x = (p.X - 5 + ((random.NextDouble() - 0.5) * 1.2)) * scale;
@@ -123,8 +135,11 @@ public static class CaptchaImage
     /// <remarks>
     /// 粗细与配色和字符的笔画相同，不能按样式滤掉
     /// </remarks>
+    /// <param name="random">随机数</param>
+    /// <returns>一条路径的 SVG 元素</returns>
     private static string NoiseCurve(Random random)
     {
+        // 给定横坐标，取一个高度随机的点
         (double X, double Y) Point(double x) => (x, 6 + (random.NextDouble() * (Height - 12)));
         var points = new[] { Point(random.NextDouble() * 20), Point(30 + (random.NextDouble() * 20)), Point(70 + (random.NextDouble() * 20)), Point(100 + (random.NextDouble() * 20)) };
         var path = new StringBuilder(128);
@@ -135,9 +150,12 @@ public static class CaptchaImage
     /// <summary>
     /// 折线按中点连成二次曲线
     /// </summary>
+    /// <param name="path">写到哪里</param>
+    /// <param name="points">折线的点，至少两个</param>
     private static void AppendSmooth(StringBuilder path, (double X, double Y)[] points)
     {
         path.Append(CultureInfo.InvariantCulture, $"M{N(points[0].X)} {N(points[0].Y)}");
+        // 拐点作控制点，相邻拐点的中点作端点，连起来就没有折角
         for (var i = 1; i < points.Length - 1; i++)
         {
             var (midX, midY) = ((points[i].X + points[i + 1].X) / 2, (points[i].Y + points[i + 1].Y) / 2);
@@ -147,7 +165,17 @@ public static class CaptchaImage
         path.Append(CultureInfo.InvariantCulture, $"L{N(points[^1].X)} {N(points[^1].Y)}");
     }
 
+    /// <summary>
+    /// 随机取一个颜色
+    /// </summary>
+    /// <param name="random">随机数</param>
+    /// <returns>调色板里的一个颜色</returns>
     private static string Color(Random random) => _palette[random.Next(_palette.Length)];
 
+    /// <summary>
+    /// 坐标写成文本
+    /// </summary>
+    /// <param name="value">数值</param>
+    /// <returns>最多一位小数，小数点不随区域设置变</returns>
     private static string N(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
 }

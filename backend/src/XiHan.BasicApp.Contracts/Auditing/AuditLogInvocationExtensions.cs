@@ -23,10 +23,13 @@ public static class AuditLogInvocationExtensions
     /// <remarks>
     /// 同一次调用可以登记多条（批量操作逐个目标一条）
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="entry">日志</param>
     public static void AddAuditLog(this InvocationContext context, AuditLogEntry entry)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(entry);
+        // 这次调用第一次登记时建出列表放进上下文，之后都往同一个列表里加
         if (!context.Find(_entriesKey).TryGetValue(out var entries))
         {
             entries = [];
@@ -39,6 +42,7 @@ public static class AuditLogInvocationExtensions
     /// <summary>
     /// 取本次调用登记的日志
     /// </summary>
+    /// <param name="context">调用上下文</param>
     /// <returns>按登记顺序排列的日志；没有为空</returns>
     public static IReadOnlyList<AuditLogEntry> GetAuditLogs(this InvocationContext context)
     {

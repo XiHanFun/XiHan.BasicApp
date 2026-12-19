@@ -36,6 +36,7 @@ public sealed class GetPosition(IRepository<SysPosition, Guid> positions) : IOpe
             return scope.Error!;
         }
 
+        // 只找得到本租户的岗位，别的租户的同样按不存在处理
         return (await positions.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var position)
             ? PositionResponse.From(position)
             : Error.NotFound(OrganizationErrors.PositionNotFound, OrganizationMessages.PositionNotFound, MessageArguments.Of(("id", request.Id)));

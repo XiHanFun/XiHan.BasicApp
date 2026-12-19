@@ -38,6 +38,8 @@ public sealed class ListConditionAttributes(IConditionAttributeRegistry registry
     /// <summary>
     /// 登记表投影成目录（访问策略的 <c>policies.attributes</c> 共用）
     /// </summary>
+    /// <param name="registry">条件属性登记表</param>
+    /// <returns>属性目录，带可用的运算符与认证前能否取得</returns>
     public static ConditionAttributesResponse Of(IConditionAttributeRegistry registry)
     {
         ArgumentNullException.ThrowIfNull(registry);
@@ -68,12 +70,14 @@ public sealed class ListPermissionConditions(PermissionConditionService service)
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = RoleService.OwnerOf(context);
+        // 先取主体此刻的授予与拒绝。主体不在这一侧，或角色是内置的、停用的，到这里就失败
         var bindings = await service.BindingsAsync(owner, request.SubjectKind, request.SubjectId, context.CancellationToken).ConfigureAwait(false);
         if (!bindings.TryGetValue(out var current))
         {
             return bindings.Error!;
         }
 
+        // 再取挂在它们上面的条件子句，停用的也列出来
         var rows = await service.ListAsync(owner, request.SubjectKind, request.SubjectId, context.CancellationToken).ConfigureAwait(false);
         return new PermissionConditionsResponse(
             request.SubjectKind,
@@ -103,6 +107,7 @@ public sealed class CreatePermissionCondition(PermissionConditionService service
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 条件只能挂在主体确实有的授予或拒绝上，没有这个绑定由条件服务拦下
         var binding = new ConditionBinding(request.SubjectKind, request.SubjectId, request.Permission.Trim(), request.Action);
         var created = await service.CreateAsync(RoleService.OwnerOf(context), binding, request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var condition))
@@ -110,6 +115,7 @@ public sealed class CreatePermissionCondition(PermissionConditionService service
             return created.Error!;
         }
 
+        // 条件改变授权何时算数，按权限变更留一条日志
         ConditionLog.Record(context, condition, "create");
         return PermissionConditionResponse.From(condition);
     }
@@ -135,11 +141,13 @@ public sealed class UpdatePermissionCondition(PermissionConditionService service
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在当前一侧里找：别的侧的子句等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var condition))
         {
             return Error.NotFound(AccessErrors.ConditionNotFound, AccessMessages.ConditionNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 只改子句内容，挂在哪个授权上不变。启用时重新核对那个授权还在不在
         var updated = await service.UpdateAsync(condition, request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -174,6 +182,7 @@ public sealed class DeletePermissionConditions(PermissionConditionService servic
         var owner = RoleService.OwnerOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐条删除：找不到的只记这一条失败，其余照常
         foreach (var id in request.Ids.Distinct())
         {
             if (!(await service.FindAsync(id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var condition))
@@ -182,6 +191,7 @@ public sealed class DeletePermissionConditions(PermissionConditionService servic
                 continue;
             }
 
+            // 写库失败不归到单条：整次调用失败，前面删掉的随事务回滚
             var removed = await service.DeleteAsync(condition, context.CancellationToken).ConfigureAwait(false);
             if (removed.IsFailure)
             {
@@ -207,8 +217,12 @@ internal static class ConditionLog
     /// <summary>
     /// 记一条
     /// </summary>
+    /// <param name="context">调用上下文（日志登记在它上面）</param>
+    /// <param name="condition">变动的条件子句</param>
+    /// <param name="action">动作：<c>create</c>、<c>update</c> 或 <c>delete</c></param>
     public static void Record(InvocationContext context, SysPermissionCondition condition, string action)
     {
+        // 主体是角色就记角色，是用户就记目标用户，明细写动作与子句的内容
         context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.ConditionChange)
         {
             RoleId = condition.SubjectKind == GrantSubjectKind.Role ? condition.SubjectId : null,

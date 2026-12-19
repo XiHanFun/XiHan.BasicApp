@@ -32,6 +32,7 @@ public sealed class UpdateNumberingRule(IRepository<SysNumberingRule, Guid> rule
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
+        // 看不见的当作不存在；看得见却不归自己（租户看平台的）只能读
         if (!(await rules.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule) || !NumberingRuleService.IsVisible(rule, owner))
         {
             return Error.NotFound(SettingsErrors.NumberingRuleNotFound, SettingsMessages.NumberingRuleNotFound, MessageArguments.Of(("id", request.Id)));
@@ -45,6 +46,7 @@ public sealed class UpdateNumberingRule(IRepository<SysNumberingRule, Guid> rule
         var prefix = string.IsNullOrEmpty(request.Prefix) ? null : request.Prefix;
         var separator = request.Separator ?? string.Empty;
         var timeZoneId = request.TimeZoneId.Trim();
+        // 影响号码样子与周期的字段有没有变，变了才走下面的核对
         var formatChanged = !string.Equals(prefix, rule.Prefix, StringComparison.Ordinal)
             || !string.Equals(separator, rule.Separator, StringComparison.Ordinal)
             || request.DateFormat != rule.DateFormat
@@ -53,6 +55,7 @@ public sealed class UpdateNumberingRule(IRepository<SysNumberingRule, Guid> rule
             || !string.Equals(timeZoneId, rule.TimeZoneId, StringComparison.Ordinal);
         if (formatChanged)
         {
+            // 发过号格式就冻结，只能改名称、状态、发号方式这些
             if (rule.HasAllocated)
             {
                 return Error.Conflict(SettingsErrors.NumberingRuleFrozen, SettingsMessages.NumberingRuleFrozen, MessageArguments.Of(("code", rule.Code)));
@@ -64,12 +67,14 @@ public sealed class UpdateNumberingRule(IRepository<SysNumberingRule, Guid> rule
                 return valid.Error!;
             }
 
+            // 没发过号也可能已被重置推到一个大数，新位数要装得下它
             var capacity = NumberingRuleService.CheckCapacity(rule.CurrentValue, request.SerialLength);
             if (capacity.IsFailure)
             {
                 return capacity.Error!;
             }
 
+            // 周期的算法变了，旧序号不能再拿来比先后：清掉基线，下次发号重新起算
             if (request.ResetCycle != rule.ResetCycle || !string.Equals(timeZoneId, rule.TimeZoneId, StringComparison.Ordinal))
             {
                 rule.CurrentPeriod = string.Empty;

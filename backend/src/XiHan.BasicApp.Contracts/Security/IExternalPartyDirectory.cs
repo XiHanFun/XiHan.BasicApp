@@ -14,6 +14,8 @@ public interface IExternalPartyDirectory
     /// <summary>
     /// 查一个外部主体
     /// </summary>
+    /// <param name="partyId">外部主体主键</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>不存在（或已删除）为 <see langword="null"/></returns>
     ValueTask<ExternalPartyInfo?> FindAsync(Guid partyId, CancellationToken cancellationToken);
 }

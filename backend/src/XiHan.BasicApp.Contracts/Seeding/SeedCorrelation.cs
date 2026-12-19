@@ -21,6 +21,8 @@ public static class SeedCorrelation
     /// <summary>
     /// 一个种子的关联 ID
     /// </summary>
+    /// <param name="seederName">种子名</param>
+    /// <returns>带本进程标记的关联 ID</returns>
     public static string For(string seederName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(seederName);
@@ -30,9 +32,12 @@ public static class SeedCorrelation
     /// <summary>
     /// 这次调用是否由本进程的种子引起
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>由本进程的种子引起为 <see langword="true"/></returns>
     public static bool IsSeeding(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 前缀认出是种子，末尾的进程标记排除外部调用方冒充的
         return context.TryGetBaggage(BaggageKeys.Correlation, out var correlation)
             && correlation.StartsWith(Prefix, StringComparison.Ordinal)
             && correlation.EndsWith(_process, StringComparison.Ordinal);

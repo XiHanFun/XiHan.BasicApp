@@ -20,6 +20,8 @@ public static class RealtimeEndpoints
     /// 绕过内核管道（长连接不受 <c>xihan-deadline</c> 约束，内核停止后不被 503 打断），由框架的认证方案 <c>XiHan</c> 与 ASP.NET Core 授权把关
     /// 宿主须在 <c>UseXiHan()</c> 之前 <c>UseAuthentication()</c> / <c>UseAuthorization()</c>
     /// </remarks>
+    /// <param name="endpoints">端点路由</param>
+    /// <returns>传进来的端点路由</returns>
     public static IEndpointRouteBuilder MapRealtimeHubs(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);

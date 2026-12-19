@@ -41,6 +41,9 @@ public sealed record DictItemResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="item">字典项</param>
+    /// <param name="depth">层级，顶层为 0</param>
+    /// <returns>网络契约</returns>
     public static DictItemResponse From(SysDictItem item, int depth)
     {
         ArgumentNullException.ThrowIfNull(item);

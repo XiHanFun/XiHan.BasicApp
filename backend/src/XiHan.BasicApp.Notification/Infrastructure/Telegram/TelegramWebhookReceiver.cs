@@ -48,6 +48,7 @@ public sealed class TelegramWebhookReceiver(TelegramRuntime runtime, TelegramBot
     {
         ArgumentNullException.ThrowIfNull(webhook);
         var secret = runtime.Settings.SecretToken;
+        // fail-closed：没配密钥、没带请求头或对不上，都不通过
         var verified = !string.IsNullOrEmpty(secret) && webhook.Header(SecretHeader).TryGetValue(out var provided) && Matches(provided, secret);
         return ValueTask.FromResult(verified
             ? Result.Success()
@@ -66,6 +67,7 @@ public sealed class TelegramWebhookReceiver(TelegramRuntime runtime, TelegramBot
         }
         catch (JsonException)
         {
+            // JSON 坏了与内容不是 Update 一样处理：记成处理失败
             update = null;
         }
 
@@ -75,11 +77,13 @@ public sealed class TelegramWebhookReceiver(TelegramRuntime runtime, TelegramBot
         }
 
         var name = Uri.UnescapeDataString(webhook.Subpath);
+        // 总开关关着或这个机器人没在运行：也记成处理失败，恢复后可以重放
         if (!runtime.IsRunning || runtime.Find(name) is not { } bot)
         {
             return ValueTask.FromResult<Result<WebhookDispatch>>(Error.Unavailable(NotificationErrors.TelegramBotNotRunning, NotificationMessages.TelegramBotNotRunning, MessageArguments.Of(("bot", name))));
         }
 
+        // 放到后台处理、马上应答，不调用任何操作；业务键用来在入站报文里找到这条 Update
         manager.QueueDispatch(bot, update);
         return ValueTask.FromResult(Result.Success(WebhookDispatch.Ignore with { BusinessKey = $"{bot.Name}:{update.UpdateId}" }));
     }
@@ -96,6 +100,15 @@ public sealed class TelegramWebhookReceiver(TelegramRuntime runtime, TelegramBot
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>
+    /// 定长比较两个密钥
+    /// </summary>
+    /// <remarks>
+    /// 长度相同时，耗时与内容无关，不能靠计时逐位猜出密钥
+    /// </remarks>
+    /// <param name="provided">请求头里带的</param>
+    /// <param name="expected">设置里配的</param>
+    /// <returns>完全一致为真</returns>
     private static bool Matches(string provided, string expected)
     {
         var left = Encoding.UTF8.GetBytes(provided);

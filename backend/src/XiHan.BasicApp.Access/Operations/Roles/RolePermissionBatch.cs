@@ -20,6 +20,14 @@ internal static class RolePermissionBatch
     /// <summary>
     /// 执行一批
     /// </summary>
+    /// <param name="request">角色与一批权限码</param>
+    /// <param name="context">调用上下文</param>
+    /// <param name="service">角色域服务</param>
+    /// <param name="catalog">权限目录</param>
+    /// <param name="change">权限变更日志记成哪种变更</param>
+    /// <param name="apply">真正写入的做法：给角色与通过校验的权限码，返回逐项结果</param>
+    /// <param name="screen">写入之前再筛一道（约束规则），返回拦下的权限码与原因，不给即不筛</param>
+    /// <returns>逐个权限码的结果。角色不在这一侧时整体失败</returns>
     public static async ValueTask<Result<PermissionBatchResult>> RunAsync(
         RolePermissionsRequest request,
         InvocationContext context,
@@ -38,6 +46,7 @@ internal static class RolePermissionBatch
         var platformSide = RoleService.IsPlatform(owner);
         var accepted = new List<string>();
         var failed = new List<PermissionFailure>();
+        // 逐个校验：要在目录里，且作用侧与角色的一侧相符。不合格的记失败，其余照常
         foreach (var code in request.Permissions.Select(static p => p.Trim()).Distinct(StringComparer.Ordinal))
         {
             var descriptor = catalog.Find(code);
@@ -55,6 +64,7 @@ internal static class RolePermissionBatch
             }
         }
 
+        // 授予时再过约束规则，被拦下的从待写入里去掉、连同原因记进失败
         if (screen is not null && accepted.Count > 0)
         {
             var blocked = await screen(role, accepted, context.CancellationToken).ConfigureAwait(false);
@@ -62,6 +72,7 @@ internal static class RolePermissionBatch
             accepted.RemoveAll(code => blocked.Any(item => string.Equals(item.Permission, code, StringComparison.Ordinal)));
         }
 
+        // 剩下的一次交给调用方写入，按逐项结果归到成功或失败
         var succeeded = new List<string>(accepted.Count);
         if (accepted.Count > 0)
         {
@@ -78,6 +89,7 @@ internal static class RolePermissionBatch
             }
         }
 
+        // 有真正生效的才记一条权限变更日志，只列成功的权限码
         if (succeeded.Count > 0)
         {
             context.AddAuditLog(new PermissionChangeLogEntry(change) { RoleId = role.Id, RoleName = role.Name, PermissionCodes = succeeded });

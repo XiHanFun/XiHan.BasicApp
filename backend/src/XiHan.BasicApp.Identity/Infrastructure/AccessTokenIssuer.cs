@@ -29,6 +29,9 @@ public sealed class AccessTokenIssuer
     /// <summary>
     /// 构造签发器
     /// </summary>
+    /// <param name="jwt">框架的 JWT 配置（密钥、签发者与受众）</param>
+    /// <param name="options">身份配置（令牌有效期）</param>
+    /// <param name="clock">时间源</param>
     public AccessTokenIssuer(JwtOptions jwt, IdentityOptions options, TimeProvider clock)
     {
         _jwt = jwt ?? throw new ArgumentNullException(nameof(jwt));
@@ -46,6 +49,7 @@ public sealed class AccessTokenIssuer
     /// <param name="user">用户（模仿会话是被模仿的人）</param>
     /// <param name="session">会话：取当前租户、模仿者、到期时间与最近一次认证时间</param>
     /// <param name="roles">角色（进 <c>role</c> 声明）</param>
+    /// <returns>令牌与它的到期时间</returns>
     public IssuedToken Issue(SysUser user, SysUserSession session, IReadOnlyList<string> roles)
     {
         ArgumentNullException.ThrowIfNull(user);

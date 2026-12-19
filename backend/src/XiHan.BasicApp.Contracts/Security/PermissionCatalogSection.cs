@@ -27,11 +27,16 @@ public static class PermissionCatalogServiceCollectionExtensions
     /// <remarks>
     /// 同一容器里可以登记多个包，按 <see cref="PermissionCatalogSection"/> 枚举取回；汇总的 <see cref="RegisteredPermissions"/> 随第一个片段登记
     /// </remarks>
+    /// <param name="services">服务集合</param>
+    /// <param name="package">包名</param>
+    /// <param name="permissions">该包的全部权限描述</param>
+    /// <returns>服务集合</returns>
     public static IServiceCollection AddPermissionCatalog(this IServiceCollection services, string package, IReadOnlyList<PermissionDescriptor> permissions)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(package);
         ArgumentNullException.ThrowIfNull(permissions);
+        // 权限码的首段写成别的包是登记写错，启动时就抛出
         foreach (var permission in permissions)
         {
             if (!string.Equals(permission.Package, package, StringComparison.Ordinal))
@@ -41,6 +46,7 @@ public static class PermissionCatalogServiceCollectionExtensions
         }
 
         services.AddSingleton(new PermissionCatalogSection(package, permissions));
+        // 汇总只登记一次，各包的片段都由它取
         services.TryAddSingleton<RegisteredPermissions>();
         return services;
     }

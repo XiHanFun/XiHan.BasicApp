@@ -118,11 +118,13 @@ public sealed partial class FileService(
         ArgumentNullException.ThrowIfNull(details);
         ArgumentNullException.ThrowIfNull(rule);
         var name = NameOf(fileName);
+        // 去掉路径与空白后没剩下名字，按空文件拒绝
         if (name is null)
         {
             return Error.Validation(FilesErrors.FileEmpty, FilesMessages.FileEmpty);
         }
 
+        // 先看扩展名：不收的类型不用读内容就能拒绝
         var target = side ?? SideRows.SideOf(context);
         var named = types.CheckName(context, rule, target, name);
         if (named.IsFailure)
@@ -133,6 +135,7 @@ public sealed partial class FileService(
         var type = TypeOf(rule, contentType, name);
         var cancellationToken = context.CancellationToken;
         var temp = Path.Combine(Path.GetTempPath(), "xihan-upload-" + Guid.NewGuid().ToString("N"));
+        // 内容落到临时文件，边写边算散列、数字节，超过上限即停
         try
         {
             var spooled = await SpoolAsync(content, temp, options.MaxUploadBytes, cancellationToken).ConfigureAwait(false);
@@ -141,28 +144,33 @@ public sealed partial class FileService(
                 return spooled.Error!;
             }
 
+            // 扩展名能随便改，落盘之后再按文件头核对内容真的是这一类
             var matched = types.CheckContent(context, rule, target, name, await HeadOfAsync(temp, cancellationToken).ConfigureAwait(false));
             if (matched.IsFailure)
             {
                 return matched.Error!;
             }
 
+            // 读完才知道真实大小，按它核对存储配额
             var allowed = await EnsureQuotaAsync(context, target, written.Size).ConfigureAwait(false);
             if (allowed.IsFailure)
             {
                 return allowed.Error!;
             }
 
+            // 同一侧已有相同内容就共用那个对象，不再写一份；内容刚核对过，不限定签名
             var reused = await ReuseAsync(target, written.Hash, written.Size, name, type, details, source ?? SourceUpload, sameKindAs: null, cancellationToken).ConfigureAwait(false);
             if (reused.TryGetValue(out var copy))
             {
                 return copy;
             }
 
+            // 没有可共用的，写进上传目标配置
             return await StoreAsync(target, temp, written.Size, written.Hash, name, type, details, source ?? SourceUpload, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
+            // 成功、被拒还是抛异常，临时文件都要清掉
             if (File.Exists(temp))
             {
                 File.Delete(temp);
@@ -223,6 +231,7 @@ public sealed partial class FileService(
             return allowed.Error!;
         }
 
+        // 秒传看不到内容，要核对类型的只认与新扩展名同一种签名的文件
         var sameKindAs = rule.Extensions is null ? null : FileKinds.ExtensionOf(name);
         return Result.Success(await ReuseAsync(side, normalized, size, name, TypeOf(rule, contentType, name), details, source ?? SourceFastUpload, sameKindAs, context.CancellationToken).ConfigureAwait(false));
     }
@@ -240,6 +249,7 @@ public sealed partial class FileService(
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(file);
+        // 「已登录」与「公开」的不看文件权限：文件已按调用方能取的范围查出来，登录即可
         if (file.AccessLevel != FileAccessLevel.Authorized)
         {
             return Result.Success();
@@ -270,6 +280,7 @@ public sealed partial class FileService(
     {
         ArgumentNullException.ThrowIfNull(file);
         var span = lifetime ?? options.LinkLifetime;
+        // 地址签出后谁拿到都能用，有效期限制在一分钟到配置的上限之间
         if (span < TimeSpan.FromMinutes(1) || span > options.MaxLinkLifetime)
         {
             return Error.Validation(FilesErrors.LinkLifetimeInvalid, FilesMessages.LinkLifetimeInvalid, MessageArguments.Of(("min", 60), ("max", (long)options.MaxLinkLifetime.TotalSeconds)));
@@ -281,6 +292,7 @@ public sealed partial class FileService(
             return located.Error!;
         }
 
+        // 内联打开可能跑脚本的类型一律改为附件下载，不看调用方怎么要
         var request = BlobUrlRequest.ForDownload(span, download || !FileKinds.IsInlineSafe(file.ContentType) ? DownloadNameOf(file.OriginalName) : null);
         var signed = await stores.SignerOf(target.Config, target.Store).SignAsync(new ContainerName(target.Storage.Bucket), new BlobKey(target.Storage.Key), request, cancellationToken).ConfigureAwait(false);
         if (!signed.TryGetValue(out var url))
@@ -288,6 +300,7 @@ public sealed partial class FileService(
             return signed.Error!;
         }
 
+        // 之后经地址的读取不经过应用、数不到，所以签出时就记一次
         await CountDownloadAsync(file, cancellationToken).ConfigureAwait(false);
         return (url.Url.OriginalString, url.ExpiresAt);
     }
@@ -312,6 +325,7 @@ public sealed partial class FileService(
             return located.Error!;
         }
 
+        // 给了范围只读那一段，否则读整个内容
         var opened = range is null
             ? await target.Store.GetAsync(new ContainerName(target.Storage.Bucket), new BlobKey(target.Storage.Key), cancellationToken).ConfigureAwait(false)
             : await target.Store.GetAsync(new ContainerName(target.Storage.Bucket), new BlobKey(target.Storage.Key), range, cancellationToken).ConfigureAwait(false);
@@ -320,6 +334,7 @@ public sealed partial class FileService(
             return opened.Error!;
         }
 
+        // 拖动、续传取的是后面的片段，不重复计数，只有从头读才记一次
         if (range is null || range.Offset == 0)
         {
             await CountDownloadAsync(file, cancellationToken).ConfigureAwait(false);
@@ -356,6 +371,7 @@ public sealed partial class FileService(
     public async Task<Result<BatchResult>> SetStatusAsync(string side, IReadOnlyList<Guid> fileIds, FileStatus status, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(fileIds);
+        // 能手工切换的只有正常与已归档，已损坏只由副本校验得出
         if (status is not (FileStatus.Normal or FileStatus.Archived))
         {
             return Error.Validation(FilesErrors.FileStatusInvalid, FilesMessages.FileStatusInvalid, MessageArguments.Of(("status", status)));
@@ -363,6 +379,7 @@ public sealed partial class FileService(
 
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项处理：查不到、已损坏的记为失败，不影响其余的
         foreach (var id in fileIds.Distinct())
         {
             if (!(await rows.FindAsync<SysFile>(side, id, cancellationToken).ConfigureAwait(false)).TryGetValue(out var file))
@@ -377,6 +394,7 @@ public sealed partial class FileService(
                 continue;
             }
 
+            // 已经是目标状态也算成功，只是不重复写库
             if (file.Status != status)
             {
                 file.Status = status;
@@ -404,6 +422,7 @@ public sealed partial class FileService(
         ArgumentNullException.ThrowIfNull(fileIds);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项处理：查不到的记为失败，不影响其余的
         foreach (var id in fileIds.Distinct())
         {
             if (!(await rows.FindAsync<SysFile>(side, id, cancellationToken).ConfigureAwait(false)).TryGetValue(out var file))
@@ -412,6 +431,7 @@ public sealed partial class FileService(
                 continue;
             }
 
+            // 先把文件与它的副本都软删除
             var copies = await rows.Query<SysFileStorage>(side).Where(s => s.FileId == id).ToListAsync(cancellationToken).ConfigureAwait(false);
             foreach (var copy in copies)
             {
@@ -419,6 +439,7 @@ public sealed partial class FileService(
             }
 
             await rows.SoftDeleteAsync(file, cancellationToken).ConfigureAwait(false);
+            // 记录删完再清对象：这时查引用已不含这个文件自己的副本，剩下的都是别的文件在用
             foreach (var copy in copies)
             {
                 await RemoveObjectIfUnusedAsync(side, copy, cancellationToken).ConfigureAwait(false);
@@ -444,6 +465,7 @@ public sealed partial class FileService(
     public async Task<int> PurgeExpiredAsync(string side, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
+        // 只取标了临时且已到期的，先到期的先删；一次一批，余下的由作业接着删
         var due = await rows.Query<SysFile>(side)
             .Where(f => f.IsTemporary && f.ExpiresAt.HasValue && f.ExpiresAt.Value <= now)
             .OrderBy(f => f.ExpiresAt)
@@ -502,11 +524,13 @@ public sealed partial class FileService(
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(storage);
+        // 停用、校验没过或从没校验过的副本不能当主副本，读出来的内容没有保证
         if (storage.Status != FileStorageStatus.Normal || storage.VerifiedAt is null)
         {
             return Error.Conflict(FilesErrors.FileStorageNotUsable, FilesMessages.FileStorageNotUsable);
         }
 
+        // 一个文件只有一个主副本：目标置上、其余取下，本来就对的不重复写
         foreach (var other in await StoragesOfAsync(file, cancellationToken).ConfigureAwait(false))
         {
             var isTarget = other.Id == storage.Id;
@@ -517,7 +541,9 @@ public sealed partial class FileService(
             }
         }
 
+        // 上面改的是重新读出来的行，调用方手上这一条也跟着更新
         storage.IsPrimary = true;
+        // 已损坏 → 正常：主副本换成了校验过的，文件又能读了
         if (file.Status == FileStatus.Corrupted)
         {
             file.Status = FileStatus.Normal;
@@ -550,6 +576,7 @@ public sealed partial class FileService(
 
         string? problem;
         var opened = await blobs.GetAsync(new ContainerName(storage.Bucket), new BlobKey(storage.Key), cancellationToken).ConfigureAwait(false);
+        // 读得到就比对散列，对象不存在算校验没过；存储本身出错说明不了内容好坏，不改状态、原样返回
         if (opened.TryGetValue(out var blob))
         {
             await using (blob.ConfigureAwait(false))
@@ -567,10 +594,12 @@ public sealed partial class FileService(
             return opened.Error!;
         }
 
+        // 结论记到副本上：没过的写明原因
         storage.Status = problem is null ? FileStorageStatus.Normal : FileStorageStatus.VerificationFailed;
         storage.VerifiedAt = clock.GetUtcNow();
         storage.Remark = problem;
         await rows.UpdateAsync(storage, cancellationToken).ConfigureAwait(false);
+        // 主副本决定文件能不能读：没过 → 已损坏，通过 → 只把已损坏的恢复正常，已归档的保持归档
         if (storage.IsPrimary)
         {
             var status = problem is null ? (file.Status == FileStatus.Corrupted ? FileStatus.Normal : file.Status) : FileStatus.Corrupted;
@@ -597,16 +626,19 @@ public sealed partial class FileService(
     public async Task<Result> SetStorageStatusAsync(SysFileStorage storage, FileStorageStatus status, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(storage);
+        // 能手工切换的只有启用与停用，校验失败只由校验得出
         if (status is not (FileStorageStatus.Normal or FileStorageStatus.Unavailable))
         {
             return Error.Validation(FilesErrors.FileStorageStatusInvalid, FilesMessages.FileStorageStatusInvalid, MessageArguments.Of(("status", status)));
         }
 
+        // 主副本停用了文件就读不出来，要先换主副本
         if (status == FileStorageStatus.Unavailable && storage.IsPrimary)
         {
             return Error.Conflict(FilesErrors.FileStorageNotUsable, FilesMessages.PrimaryStorageLocked);
         }
 
+        // 校验没过的不能直接启用，重新校验通过才回到正常
         if (status == FileStorageStatus.Normal && storage.Status == FileStorageStatus.VerificationFailed)
         {
             return Error.Conflict(FilesErrors.FileStorageNotUsable, FilesMessages.FileStorageNotUsable);
@@ -635,6 +667,7 @@ public sealed partial class FileService(
     public async Task<Result<(SysFileStorage Storage, SysStorageConfig Config)>> CopyAsync(SysFile file, Guid storageConfigId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(file);
+        // 目标要是这一侧能用的配置、处于启用，并且还没放过这个文件
         if (!(await configs.FindForSideAsync(storageConfigId, file.TenantId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var config))
         {
             return Error.NotFound(FilesErrors.StorageConfigNotFound, FilesMessages.StorageConfigNotFound, MessageArguments.Of(("id", storageConfigId)));
@@ -650,6 +683,7 @@ public sealed partial class FileService(
             return Error.Conflict(FilesErrors.StorageCopyExists, FilesMessages.StorageCopyExists, MessageArguments.Of(("name", config.Name)));
         }
 
+        // 从主副本读，写到目标配置的对象存储
         var located = await LocateAsync(file, cancellationToken).ConfigureAwait(false);
         if (!located.TryGetValue(out var source))
         {
@@ -663,6 +697,7 @@ public sealed partial class FileService(
         }
 
         var temp = Path.Combine(Path.GetTempPath(), "xihan-copy-" + Guid.NewGuid().ToString("N"));
+        // 先落到临时文件再写目标，中间好核对；已经收下的文件不再受上传上限限制
         try
         {
             var opened = await source.Store.GetAsync(new ContainerName(source.Storage.Bucket), new BlobKey(source.Storage.Key), cancellationToken).ConfigureAwait(false);
@@ -677,12 +712,14 @@ public sealed partial class FileService(
                 spooled = await SpoolAsync(blob.Content, temp, long.MaxValue, cancellationToken).ConfigureAwait(false);
             }
 
+            // 读出的内容与文件记录不符就不复制，免得把坏内容带到新副本
             if (!spooled.TryGetValue(out var read) || read.Size != file.Size || !string.Equals(read.Hash, file.Hash, StringComparison.Ordinal))
             {
                 return Error.Conflict(FilesErrors.CopySourceMismatch, FilesMessages.CopySourceMismatch);
             }
 
             var now = clock.GetUtcNow();
+            // 对象键按侧与日期分目录，末尾是文件 ID
             var key = $"{file.TenantId}/{now:yyyy}/{now:MM}/{now:dd}/{file.Id:N}{file.Extension}";
             var put = new BlobPutOptions
             {
@@ -700,6 +737,7 @@ public sealed partial class FileService(
                 }
             }
 
+            // 对象写成功才记副本：内容刚核对过，算已校验；主副本仍是原来那个
             var copy = new SysFileStorage
             {
                 Id = ids.NewId(),
@@ -718,6 +756,7 @@ public sealed partial class FileService(
         }
         finally
         {
+            // 成败都要清掉临时文件
             if (File.Exists(temp))
             {
                 File.Delete(temp);
@@ -734,6 +773,7 @@ public sealed partial class FileService(
     public async Task<Result<IBlobStore>> StoreOfAsync(SysFileStorage storage, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(storage);
+        // 配置已经删掉、或不归这一侧与平台的，都算找不到
         if (!(await configs.FindForSideAsync(storage.StorageConfigId, storage.TenantId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var config))
         {
             return Error.NotFound(FilesErrors.StorageConfigNotFound, FilesMessages.StorageConfigNotFound, MessageArguments.Of(("id", storage.StorageConfigId)));
@@ -745,8 +785,12 @@ public sealed partial class FileService(
     /// <summary>
     /// 正常文件的主副本、它的配置与对象存储
     /// </summary>
+    /// <param name="file">文件</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>能读的主副本；文件不是正常状态、没有主副本或它的配置取不到为失败</returns>
     private async Task<Result<Located>> LocateAsync(SysFile file, CancellationToken cancellationToken)
     {
+        // 已归档、已损坏的文件不给读
         if (file.Status != FileStatus.Normal || !(await PrimaryOfAsync(file, cancellationToken).ConfigureAwait(false)).TryGetValue(out var storage))
         {
             return Error.Conflict(FilesErrors.FileUnavailable, FilesMessages.FileUnavailable, MessageArguments.Of(("status", file.Status)));
@@ -767,10 +811,13 @@ public sealed partial class FileService(
     /// <remarks>
     /// 计数失败只记警告，不影响下载本身
     /// </remarks>
+    /// <param name="file">文件；记上之后它的下载次数与时间跟着更新</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task CountDownloadAsync(SysFile file, CancellationToken cancellationToken)
     {
         var fileId = file.Id;
         var now = clock.GetUtcNow();
+        // 不放在调用自己的事务里：那个事务要到下载结束才提交，会一直占着这一行
         var counted = await StoreScope.WriteAsync(scopes, async (services, ct) =>
         {
             var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
@@ -784,6 +831,7 @@ public sealed partial class FileService(
             return;
         }
 
+        // 库里已经加过，手上这条跟着对齐
         file.DownloadCount++;
         file.LastDownloadedAt = now;
     }
@@ -803,6 +851,7 @@ public sealed partial class FileService(
     internal async Task<SysFile> AdoptAsync(SysFileUpload upload, IBlobStore store, string hash, CancellationToken cancellationToken)
     {
         var details = new FileDetails(upload.AccessLevel, upload.IsTemporary, upload.FileExpiresAt, upload.Tags, upload.Remark);
+        // 同一侧已有相同内容就共用它的对象，刚拼好的这份多余，删掉
         var reused = await ReuseAsync(upload.TenantId, hash, upload.Size, upload.OriginalName, upload.ContentType, details, SourceUpload, sameKindAs: null, cancellationToken).ConfigureAwait(false);
         if (reused.TryGetValue(out var copy))
         {
@@ -815,6 +864,7 @@ public sealed partial class FileService(
             return copy;
         }
 
+        // 没有可共用的：拼好的对象直接当主副本，文件 ID 用发起时定下、对象键里已经带着的那个
         var file = NewFile(upload.TenantId, upload.OriginalName, upload.ContentType, upload.Size, hash, details, SourceUpload, upload.FileId);
         await rows.InsertAsync(file, cancellationToken).ConfigureAwait(false);
         await rows.InsertAsync(new SysFileStorage
@@ -839,8 +889,13 @@ public sealed partial class FileService(
     /// <remarks>
     /// 只约束租户主体的调用；没装 Tenancy 即不限
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="side">文件要存到的侧</param>
+    /// <param name="bytes">要新增的字节数</param>
+    /// <returns>放得下为成功，超出配额返回那个失败</returns>
     internal async Task<Result> EnsureQuotaAsync(InvocationContext context, string side, long bytes)
     {
+        // 没装 Tenancy 时一个配额都没登记，循环不执行即不限
         foreach (var quota in quotas)
         {
             var allowed = await quota.EnsureStorageAsync(context, side, bytes).ConfigureAwait(false);
@@ -859,6 +914,8 @@ public sealed partial class FileService(
     /// <remarks>
     /// 去掉路径与首尾空白，过长的截掉主名、保留扩展名；为空时为 <see langword="null"/>
     /// </remarks>
+    /// <param name="fileName">上传方给的文件名</param>
+    /// <returns>规范后的文件名；没有名字为 <see langword="null"/></returns>
     internal static string? NameOf(string? fileName)
     {
         var name = Path.GetFileName(fileName?.Trim() ?? string.Empty);
@@ -883,6 +940,8 @@ public sealed partial class FileService(
     /// <remarks>
     /// 签名地址的文件名按 UTF-8 计长、不超过 <see cref="BlobUrlRequest.MaxDownloadFileNameBytes"/> 字节，原始文件名按字符存：超出的截掉主名、保留扩展名，不拆开代理对
     /// </remarks>
+    /// <param name="originalName">原始文件名</param>
+    /// <returns>不超过字节上限的文件名</returns>
     internal static string DownloadNameOf(string originalName)
     {
         if (Encoding.UTF8.GetByteCount(originalName) <= BlobUrlRequest.MaxDownloadFileNameBytes)
@@ -896,6 +955,7 @@ public sealed partial class FileService(
         var extension = originalName[split..];
         var budget = BlobUrlRequest.MaxDownloadFileNameBytes - extension.Length;
         var length = 0;
+        // 按完整字符累加字节数，装不下就停，不会切出半个字符
         foreach (var rune in stem.EnumerateRunes())
         {
             budget -= rune.Utf8SequenceLength;
@@ -913,6 +973,9 @@ public sealed partial class FileService(
     /// <summary>
     /// 读完内容，算 SHA-256 与长度
     /// </summary>
+    /// <param name="content">内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>SHA-256（小写十六进制）与长度</returns>
     internal static async Task<(string Hash, long Length)> DigestAsync(Stream content, CancellationToken cancellationToken)
     {
         var (hash, length, _) = await DigestAsync(content, [], cancellationToken).ConfigureAwait(false);
@@ -922,6 +985,9 @@ public sealed partial class FileService(
     /// <summary>
     /// 读完内容，算 SHA-256 与长度，顺带把开头留在 <paramref name="head"/> 里
     /// </summary>
+    /// <param name="content">内容</param>
+    /// <param name="head">放开头的缓冲区，它多长就至多留多长；空数组即不留</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>SHA-256、长度与留下的开头的长度</returns>
     internal static async Task<(string Hash, long Length, int HeadLength)> DigestAsync(Stream content, byte[] head, CancellationToken cancellationToken)
     {
@@ -932,9 +998,11 @@ public sealed partial class FileService(
         try
         {
             int read;
+            // 一段一段读，大文件不整个放进内存
             while ((read = await content.ReadAsync(buffer.AsMemory(0, BufferSize), cancellationToken).ConfigureAwait(false)) > 0)
             {
                 hasher.AppendData(buffer, 0, read);
+                // 一次不一定读满，开头没装满就接着装
                 if (kept < head.Length)
                 {
                     var take = Math.Min(read, head.Length - kept);
@@ -956,12 +1024,19 @@ public sealed partial class FileService(
     /// <summary>
     /// 核对过类型的上传按扩展名定内容类型，系统自己写的照上传方给的
     /// </summary>
+    /// <param name="rule">类型规则</param>
+    /// <param name="declared">上传方给的内容类型</param>
+    /// <param name="name">规范过的文件名</param>
+    /// <returns>内容类型；系统自己写的没给就是空</returns>
     private static string? TypeOf(FileTypeRule rule, string? declared, string name)
         => rule.Extensions is null ? declared : FileKinds.CheckedContentTypeOf(declared, name);
 
     /// <summary>
     /// 临时文件的开头（核对文件头用）
     /// </summary>
+    /// <param name="path">临时文件的路径</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>至多前 <see cref="FileSignatures.HeadLength"/> 字节，不够长的是全部内容</returns>
     private static async Task<byte[]> HeadOfAsync(string path, CancellationToken cancellationToken)
     {
         var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, BufferSize, FileOptions.Asynchronous);
@@ -973,6 +1048,11 @@ public sealed partial class FileService(
         }
     }
 
+    /// <summary>
+    /// 把附加信息写到文件上
+    /// </summary>
+    /// <param name="file">文件</param>
+    /// <param name="details">附加信息</param>
     private static void Apply(SysFile file, FileDetails details)
     {
         file.AccessLevel = details.AccessLevel;
@@ -982,6 +1062,14 @@ public sealed partial class FileService(
         file.Remark = string.IsNullOrWhiteSpace(details.Remark) ? null : details.Remark.Trim();
     }
 
+    /// <summary>
+    /// 规范标签
+    /// </summary>
+    /// <remarks>
+    /// 中英文逗号都认，去掉空白与重复的，再用英文逗号连起来
+    /// </remarks>
+    /// <param name="tags">标签原文</param>
+    /// <returns>规范后的标签；一个也没有为 <see langword="null"/></returns>
     private static string? Normalize(string? tags)
     {
         if (string.IsNullOrWhiteSpace(tags))
@@ -994,6 +1082,14 @@ public sealed partial class FileService(
         return joined.Length == 0 ? null : joined;
     }
 
+    /// <summary>
+    /// 内容写到临时文件，边写边算 SHA-256
+    /// </summary>
+    /// <param name="content">内容</param>
+    /// <param name="path">临时文件的路径（还不存在）</param>
+    /// <param name="maxBytes">大小上限（字节）</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>大小与 SHA-256；超过上限或没有内容为失败</returns>
     private static async Task<Result<(long Size, string Hash)>> SpoolAsync(Stream content, string path, long maxBytes, CancellationToken cancellationToken)
     {
         using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -1008,6 +1104,7 @@ public sealed partial class FileService(
                 while ((read = await content.ReadAsync(buffer.AsMemory(0, BufferSize), cancellationToken).ConfigureAwait(false)) > 0)
                 {
                     size += read;
+                    // 一超过上限就停，不等读完；写了一半的文件由调用方清掉
                     if (size > maxBytes)
                     {
                         return Error.Validation(FilesErrors.FileTooLarge, FilesMessages.FileTooLarge, MessageArguments.Of(("max", maxBytes)));
@@ -1023,6 +1120,7 @@ public sealed partial class FileService(
             ArrayPool<byte>.Shared.Return(buffer);
         }
 
+        // 一个字节都没有的当空文件拒绝
         if (size == 0)
         {
             return Error.Validation(FilesErrors.FileEmpty, FilesMessages.FileEmpty);
@@ -1038,8 +1136,19 @@ public sealed partial class FileService(
     /// 同一侧有内容相同的正常文件（主副本正常）就复制出一条新记录与一个指向同一对象的主副本
     /// 给了 <paramref name="sameKindAs"/>（秒传，看不到内容）时只认与它同一种签名的文件
     /// </remarks>
+    /// <param name="side">侧</param>
+    /// <param name="hash">SHA-256</param>
+    /// <param name="size">大小</param>
+    /// <param name="name">新文件的名字</param>
+    /// <param name="contentType">新文件的内容类型</param>
+    /// <param name="details">附加信息</param>
+    /// <param name="origin">新文件的来源</param>
+    /// <param name="sameKindAs">新文件的扩展名，只共用与它同一种签名的文件；为空即不限</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>新文件；没有可共用的为无值</returns>
     private async Task<Maybe<SysFile>> ReuseAsync(string side, string hash, long size, string name, string? contentType, FileDetails details, string origin, string? sameKindAs, CancellationToken cancellationToken)
     {
+        // 多取几个候选：排在前面的主副本可能停用或校验没过，逐个试到能用的
         var candidates = await rows.Query<SysFile>(side).Where(f => f.Hash == hash && f.Size == size && f.Status == FileStatus.Normal).Take(5).ToListAsync(cancellationToken).ConfigureAwait(false);
         foreach (var candidate in candidates)
         {
@@ -1053,6 +1162,7 @@ public sealed partial class FileService(
                 continue;
             }
 
+            // 新文件自成一条记录，共用的只是对象；校验时间沿用那个对象原来的
             var file = NewFile(side, name, contentType, size, hash, details, origin);
             await rows.InsertAsync(file, cancellationToken).ConfigureAwait(false);
             await rows.InsertAsync(new SysFileStorage
@@ -1074,8 +1184,22 @@ public sealed partial class FileService(
         return Maybe.None<SysFile>();
     }
 
+    /// <summary>
+    /// 写进上传目标配置，记下文件与主副本
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="temp">已经落好内容的临时文件</param>
+    /// <param name="size">大小</param>
+    /// <param name="hash">SHA-256</param>
+    /// <param name="name">文件名</param>
+    /// <param name="contentType">内容类型</param>
+    /// <param name="details">附加信息</param>
+    /// <param name="origin">来源</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>新文件；没有可用的存储配置或写不进存储为失败</returns>
     private async Task<Result<SysFile>> StoreAsync(string side, string temp, long size, string hash, string name, string? contentType, FileDetails details, string origin, CancellationToken cancellationToken)
     {
+        // 上传目标是这一侧的缺省配置，租户没有就落到平台的
         var target = await configs.UploadTargetAsync(side, cancellationToken).ConfigureAwait(false);
         if (!target.TryGetValue(out var config))
         {
@@ -1088,6 +1212,7 @@ public sealed partial class FileService(
             return store.Error!;
         }
 
+        // 对象键按侧与日期分目录，末尾是新文件的 ID，不会重复
         var file = NewFile(side, name, contentType, size, hash, details, origin);
         var now = clock.GetUtcNow();
         var key = $"{side}/{now:yyyy}/{now:MM}/{now:dd}/{file.Id:N}{file.Extension}";
@@ -1107,6 +1232,7 @@ public sealed partial class FileService(
             }
         }
 
+        // 对象写成功才记文件与主副本；内容刚算过散列，算已校验
         await rows.InsertAsync(file, cancellationToken).ConfigureAwait(false);
         await rows.InsertAsync(new SysFileStorage
         {
@@ -1124,6 +1250,18 @@ public sealed partial class FileService(
         return file;
     }
 
+    /// <summary>
+    /// 拼出一条正常状态的文件记录，还没写库
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="name">文件名</param>
+    /// <param name="contentType">内容类型；没有或不合法按扩展名推</param>
+    /// <param name="size">大小</param>
+    /// <param name="hash">SHA-256</param>
+    /// <param name="details">附加信息</param>
+    /// <param name="source">来源</param>
+    /// <param name="fileId">文件 ID；为空即新取一个（分片上传发起时就定下了）</param>
+    /// <returns>文件记录</returns>
     private SysFile NewFile(string side, string name, string? contentType, long size, string hash, FileDetails details, string source, Guid? fileId = null)
     {
         var extension = FileKinds.ExtensionOf(name);
@@ -1147,6 +1285,12 @@ public sealed partial class FileService(
         return file;
     }
 
+    /// <summary>
+    /// 文件的主副本
+    /// </summary>
+    /// <param name="file">文件</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>主副本；没有为无值</returns>
     private async Task<Maybe<SysFileStorage>> PrimaryOfAsync(SysFile file, CancellationToken cancellationToken)
     {
         var fileId = file.Id;
@@ -1154,12 +1298,22 @@ public sealed partial class FileService(
         return primary.Count == 0 ? Maybe.None<SysFileStorage>() : Maybe.Some(primary[0]);
     }
 
+    /// <summary>
+    /// 没有别的副本在用这个对象就删掉它
+    /// </summary>
+    /// <remarks>
+    /// 删不掉只记警告，不影响已经删除的记录
+    /// </remarks>
+    /// <param name="side">侧</param>
+    /// <param name="copy">已经软删除的副本</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task RemoveObjectIfUnusedAsync(string side, SysFileStorage copy, CancellationToken cancellationToken)
     {
         var configId = copy.StorageConfigId;
         var bucket = copy.Bucket;
         var key = copy.Key;
         var others = await rows.Query<SysFileStorage>(side).Where(s => s.StorageConfigId == configId && s.Bucket == bucket && s.Key == key).CountAsync(cancellationToken).ConfigureAwait(false);
+        // 相同内容的文件共用一个对象，还有副本指着它就留下
         if (others > 0)
         {
             return;
@@ -1173,20 +1327,49 @@ public sealed partial class FileService(
             error = removed.Error;
         }
 
+        // 配置取不到、存储删不掉都走到这里：对象留着只占空间，记下来由人处理
         if (error is not null)
         {
             LogObjectNotRemoved(logger, copy.Id, copy.Bucket, copy.Key, error.Code);
         }
     }
 
+    /// <summary>
+    /// 能读的主副本
+    /// </summary>
+    /// <param name="Storage">主副本</param>
+    /// <param name="Config">主副本所在的存储配置</param>
+    /// <param name="Store">配置对应的对象存储</param>
     private sealed record Located(SysFileStorage Storage, SysStorageConfig Config, IBlobStore Store);
 
+    /// <summary>
+    /// 记警告：与已有内容重复的拼合对象没删掉
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="uploadId">分片上传 ID</param>
+    /// <param name="bucket">桶名</param>
+    /// <param name="key">对象键</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "The object {Bucket}/{Key} assembled by upload {UploadId} duplicates stored content and was not removed ({Code}).")]
     private static partial void LogDuplicateNotRemoved(ILogger logger, Guid uploadId, string bucket, string key, string code);
 
+    /// <summary>
+    /// 记警告：这次下载没计上数
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="fileId">文件 ID</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "The download of file {FileId} was not counted ({Code}).")]
     private static partial void LogDownloadNotCounted(ILogger logger, Guid fileId, string code);
 
+    /// <summary>
+    /// 记警告：副本的对象没删掉，记录已删除
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="storageId">副本 ID</param>
+    /// <param name="bucket">桶名</param>
+    /// <param name="key">对象键</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "The object {Bucket}/{Key} of file copy {StorageId} was not removed ({Code}); the records are deleted.")]
     private static partial void LogObjectNotRemoved(ILogger logger, Guid storageId, string bucket, string key, string code);
 }

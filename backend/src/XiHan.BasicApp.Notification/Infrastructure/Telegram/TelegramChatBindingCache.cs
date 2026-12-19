@@ -62,8 +62,24 @@ public sealed class TelegramChatBindingCache(ISharedCache cache, IServiceScopeFa
     public async Task InvalidateAsync(Guid botId, long chatId, CancellationToken cancellationToken)
         => await CacheInvalidation.RemoveAsync(cache, KeyOf(botId, chatId), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 一个群的缓存键
+    /// </summary>
+    /// <param name="botId">机器人 ID</param>
+    /// <param name="chatId">群的 chat ID</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(Guid botId, long chatId) => new(string.Create(CultureInfo.InvariantCulture, $"notification:telegram:binding:{botId:N}:{chatId}"));
 
+    /// <summary>
+    /// 缓存未命中时从库里取一个群已生效的绑定
+    /// </summary>
+    /// <remarks>
+    /// 读主库：绑定决定这个群能不能用机器人，从库落后会把解绑前的旧数据放进缓存
+    /// </remarks>
+    /// <param name="botId">机器人 ID</param>
+    /// <param name="chatId">群的 chat ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>绑定的 JSON；没有已生效的为空串</returns>
     private async ValueTask<string> LoadAsync(Guid botId, long chatId, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {

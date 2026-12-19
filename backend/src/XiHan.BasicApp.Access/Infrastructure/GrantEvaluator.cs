@@ -26,6 +26,8 @@ public sealed record GrantSource(GrantSubjectKind Kind, Guid SubjectId, IReadOnl
     /// <remarks>
     /// 同码或 <c>*</c> 上在有效期内的 Deny
     /// </remarks>
+    /// <param name="permission">权限码</param>
+    /// <param name="now">判定时刻</param>
     /// <returns>绑定的权限码</returns>
     public IEnumerable<string> DenyBindings(string permission, DateTimeOffset now)
     {
@@ -44,6 +46,8 @@ public sealed record GrantSource(GrantSubjectKind Kind, Guid SubjectId, IReadOnl
     /// <remarks>
     /// 同码或 <c>*</c> 的授予，有 Grant 规则行时还要在它的有效期内
     /// </remarks>
+    /// <param name="permission">权限码</param>
+    /// <param name="now">判定时刻</param>
     /// <returns>绑定的权限码</returns>
     public IEnumerable<string> GrantBindings(string permission, DateTimeOffset now)
     {
@@ -59,6 +63,8 @@ public sealed record GrantSource(GrantSubjectKind Kind, Guid SubjectId, IReadOnl
     /// <summary>
     /// 取一个绑定上启用的条件子句
     /// </summary>
+    /// <param name="binding">绑定的权限码（可能是 <c>*</c>）</param>
+    /// <param name="action">授予或拒绝</param>
     /// <returns>启用的条件子句；没有即无条件</returns>
     public IReadOnlyList<ConditionClauseView> ConditionsOf(string binding, PermissionAction action)
         => Conditions.Count == 0 ? [] : [.. Conditions.Where(c => c.Action == action && string.Equals(c.Permission, binding, StringComparison.Ordinal))];
@@ -69,26 +75,50 @@ public sealed record GrantSource(GrantSubjectKind Kind, Guid SubjectId, IReadOnl
     /// <remarks>
     /// 条件生效时只算无条件的拒绝（有条件的由调用时按请求判定），条件不生效时有条件的拒绝也算
     /// </remarks>
+    /// <param name="permission">权限码</param>
+    /// <param name="now">判定时刻</param>
+    /// <param name="conditionsApply">权限条件是否生效</param>
+    /// <returns>有算数的拒绝为真</returns>
     public bool DeniesAt(string permission, DateTimeOffset now, bool conditionsApply)
         => DenyBindings(permission, now).Any(b => !conditionsApply || ConditionsOf(b, PermissionAction.Deny).Count == 0);
 
     /// <summary>
     /// 某一时刻是否授予权限码（有条件的授予也算：调用时再按请求判定）
     /// </summary>
+    /// <param name="permission">权限码</param>
+    /// <param name="now">判定时刻</param>
+    /// <returns>有一处授予为真</returns>
     public bool GrantsAt(string permission, DateTimeOffset now) => GrantBindings(permission, now).Any();
 
     /// <summary>
     /// 某一时刻这个来源在权限码上有没有挂条件的绑定
     /// </summary>
+    /// <param name="permission">权限码</param>
+    /// <param name="now">判定时刻</param>
+    /// <returns>有一处算数的授予或拒绝挂着条件为真</returns>
     public bool HasConditions(string permission, DateTimeOffset now)
         => Conditions.Count > 0
             && (DenyBindings(permission, now).Any(b => ConditionsOf(b, PermissionAction.Deny).Count > 0)
                 || GrantBindings(permission, now).Any(b => ConditionsOf(b, PermissionAction.Grant).Count > 0));
 
+    /// <summary>
+    /// 绑定的权限码是否管到这个权限码
+    /// </summary>
+    /// <param name="binding">绑定的权限码</param>
+    /// <param name="permission">权限码</param>
+    /// <returns>同码，或绑定是 <c>*</c> 为真</returns>
     private static bool Covers(string binding, string permission)
         => string.Equals(binding, permission, StringComparison.Ordinal) || string.Equals(binding, PermissionGrant.All, StringComparison.Ordinal);
 
-    // 没有规则行的授予就是普通授予；有 Grant 规则行时看它的有效期
+    /// <summary>
+    /// 授予此刻是否在有效期内
+    /// </summary>
+    /// <remarks>
+    /// 没有规则行的授予就是普通授予，长期有效。有 Grant 规则行时看它的有效期
+    /// </remarks>
+    /// <param name="permission">授予的权限码（可能是 <c>*</c>）</param>
+    /// <param name="now">判定时刻</param>
+    /// <returns>在有效期内为真</returns>
     private bool InWindow(string permission, DateTimeOffset now)
     {
         foreach (var rule in Rules)
@@ -119,6 +149,10 @@ public sealed record RoleChain(Guid RoleId, IReadOnlyList<GrantSource> Members)
     /// <remarks>
     /// 有条件的授予算给出；条件生效时有条件的拒绝不算拿走
     /// </remarks>
+    /// <param name="permission">权限码</param>
+    /// <param name="now">判定时刻</param>
+    /// <param name="conditionsApply">权限条件是否生效</param>
+    /// <returns>链上有授予、且没有一处算数的拒绝为真</returns>
     public bool Allows(string permission, DateTimeOffset now, bool conditionsApply)
         => !Members.Any(m => m.DeniesAt(permission, now, conditionsApply)) && Members.Any(m => m.GrantsAt(permission, now));
 }
@@ -142,14 +176,18 @@ public sealed record GrantView(DateTimeOffset Now, GrantSource User, IReadOnlyLi
     /// <summary>
     /// 是否持有权限码
     /// </summary>
+    /// <param name="permission">权限码</param>
+    /// <returns>持有为真</returns>
     public bool Allows(string permission)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(permission);
+        // 用户本身的拒绝压过全部授予
         if (User.DeniesAt(permission, Now, ConditionsApply))
         {
             return false;
         }
 
+        // 有一条路径给出即持有：用户本身、受委托的权限码、持有的角色链、受委托的角色链
         return User.GrantsAt(permission, Now)
             || Delegated.Contains(permission)
             || Roles.Any(c => c.Allows(permission, Now, ConditionsApply))
@@ -159,6 +197,8 @@ public sealed record GrantView(DateTimeOffset Now, GrantSource User, IReadOnlyLi
     /// <summary>
     /// 持有的权限码上有没有要按请求判定的条件（条件不生效时一律没有）
     /// </summary>
+    /// <param name="permission">权限码</param>
+    /// <returns>有一处挂着条件为真</returns>
     public bool RequiresConditions(string permission)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(permission);
@@ -173,9 +213,11 @@ public sealed record GrantView(DateTimeOffset Now, GrantSource User, IReadOnlyLi
     /// <remarks>
     /// 上级角色与委托给出的权限码（交给框架的 <see cref="IPermissionGrantSource"/>，命中后仍由 <see cref="Allows"/> 精确判定）
     /// </remarks>
+    /// <returns>权限码（可含 <c>*</c>）</returns>
     public IReadOnlyCollection<string> ExtraGrants()
     {
         var extra = new HashSet<string>(Delegated, StringComparer.Ordinal);
+        // 持有的角色本身框架已按令牌声明读过，只补它的上级
         foreach (var chain in Roles)
         {
             foreach (var member in chain.Members.Skip(1))
@@ -184,6 +226,7 @@ public sealed record GrantView(DateTimeOffset Now, GrantSource User, IReadOnlyLi
             }
         }
 
+        // 受委托的角色不在令牌里，整条链都要补
         foreach (var chain in DelegatedRoles)
         {
             foreach (var member in chain.Members)
@@ -221,6 +264,8 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
     /// <remarks>
     /// 框架授予存储读不到时把它的失败原样返回（框架按 <c>SECURITY_UNAVAILABLE_001</c> 给出 503），不当作没有授予
     /// </remarks>
+    /// <param name="security">主体的安全上下文</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>授予全貌；不是本应用用户时为空</returns>
     public async Task<Result<Maybe<GrantView>>> ViewAsync(SecurityContext security, CancellationToken cancellationToken)
     {
@@ -256,17 +301,30 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
     /// <param name="userId">用户</param>
     /// <param name="now">判定时刻（试算可以给别的时刻）</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>授予全貌；授予存储读不到时是它的失败</returns>
     public async Task<Result<GrantView>> ViewOfAsync(string owner, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
+        // 授予存储里平台侧的租户为空
         var tenant = string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal) ? null : owner;
         var holding = await HoldingAsync(owner, userId, now, cancellationToken).ConfigureAwait(false);
         return await BuildAsync(owner, tenant, userId, [.. holding], now, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 按算数的角色组装授予全貌
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="tenant">授予存储里的租户，平台侧为空</param>
+    /// <param name="userId">用户</param>
+    /// <param name="held">算数的角色</param>
+    /// <param name="now">判定时刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>授予全貌；授予存储读不到时是它的失败</returns>
     private async Task<Result<GrantView>> BuildAsync(string owner, string? tenant, Guid userId, List<Guid> held, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var context = new ViewBuilder(store, rules, conditions, owner, tenant, now, await hierarchy.GraphOfAsync(owner, cancellationToken).ConfigureAwait(false));
+        // 依次读用户本身、持有角色的链、受委托的部分，哪一步读不到都不给残缺的全貌
         var user = await context.SourceAsync(GrantSubjectKind.User, userId, cancellationToken).ConfigureAwait(false);
         if (!user.TryGetValue(out var own))
         {
@@ -291,6 +349,11 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
     /// <summary>
     /// 此刻持有的角色（有效指派且角色启用）
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="userId">用户</param>
+    /// <param name="now">判定时刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>角色 ID</returns>
     private async Task<HashSet<Guid>> HoldingAsync(string owner, Guid userId, DateTimeOffset now, CancellationToken cancellationToken)
         => (await assignments.OfAsync(owner, userId, cancellationToken).ConfigureAwait(false)).Where(a => a.HoldsAt(now)).Select(static a => a.RoleId).ToHashSet();
 
@@ -300,6 +363,10 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
     /// <remarks>
     /// 在有效期内，且委托人此刻仍持有所委托的权限码（按委托人的指派判定，不再顺着委托人的委托传下去）或角色
     /// </remarks>
+    /// <param name="context">这次组装的上下文</param>
+    /// <param name="userId">被委托人</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>委托带来的授予，没有委托为空的一份</returns>
     private async Task<Result<DelegatedGrants>> DelegatedAsync(ViewBuilder context, Guid userId, CancellationToken cancellationToken)
     {
         var active = (await delegations.OfAsync(context.Owner, userId, cancellationToken).ConfigureAwait(false)).Where(d => d.IsEffectiveAt(context.Now)).ToList();
@@ -310,12 +377,14 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
 
         var permissions = new HashSet<string>(StringComparer.Ordinal);
         var roleIds = new List<Guid>();
+        // 按委托人分组：同一委托人的指派与授予只读一次
         foreach (var group in active.GroupBy(static d => d.DelegatorId))
         {
             var holding = await HoldingAsync(context.Owner, group.Key, context.Now, cancellationToken).ConfigureAwait(false);
             GrantView? delegator = null;
             foreach (var delegation in group)
             {
+                // 委托的是角色：委托人此刻还持有它才算
                 if (delegation.RoleId is { } roleId)
                 {
                     if (holding.Contains(roleId))
@@ -325,6 +394,7 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
                 }
                 else if (delegation.Permission is { } permission)
                 {
+                    // 委托的是权限码：第一次用到才组装委托人自己的授予
                     if (delegator is null)
                     {
                         var own = await OwnViewAsync(context, group.Key, holding, cancellationToken).ConfigureAwait(false);
@@ -334,6 +404,7 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
                         }
                     }
 
+                    // 委托人自己已经没有的权限码，委托出去也不算
                     if (delegator.Allows(permission))
                     {
                         permissions.Add(permission);
@@ -342,6 +413,7 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
             }
         }
 
+        // 委托来的角色同样带上它们的上级
         var chains = await context.ChainsAsync(roleIds.Distinct().ToList(), cancellationToken).ConfigureAwait(false);
         return chains.Map(roles => new DelegatedGrants(permissions, roles));
     }
@@ -357,11 +429,13 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
     /// <param name="permission">权限码（与 <paramref name="roleId"/> 二选一）</param>
     /// <param name="roleId">角色</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>持有为真；权限码与角色都没给为假</returns>
     public async Task<Result<bool>> HoldsAsync(string owner, Guid userId, string? permission, Guid? roleId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
         var now = clock.GetUtcNow();
         var holding = await HoldingAsync(owner, userId, now, cancellationToken).ConfigureAwait(false);
+        // 问的是角色：看有效指派就够
         if (roleId is { } role)
         {
             return holding.Contains(role);
@@ -372,6 +446,7 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
             return false;
         }
 
+        // 问的是权限码：要连同本人的授予与角色链一起判
         var tenant = string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal) ? null : owner;
         var context = new ViewBuilder(store, rules, conditions, owner, tenant, now, await hierarchy.GraphOfAsync(owner, cancellationToken).ConfigureAwait(false));
         var own = await OwnViewAsync(context, userId, holding, cancellationToken).ConfigureAwait(false);
@@ -400,6 +475,11 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
     /// <summary>
     /// 用户自己的授予（本身与持有角色的链），不含委托：委托不再顺着委托人的委托传下去
     /// </summary>
+    /// <param name="context">这次组装的上下文</param>
+    /// <param name="userId">用户</param>
+    /// <param name="holding">持有的角色</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>授予全貌，委托的部分为空</returns>
     private static async Task<Result<GrantView>> OwnViewAsync(ViewBuilder context, Guid userId, HashSet<Guid> holding, CancellationToken cancellationToken)
     {
         var user = await context.SourceAsync(GrantSubjectKind.User, userId, cancellationToken).ConfigureAwait(false);
@@ -422,12 +502,32 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
     /// <summary>
     /// 一次组装的上下文：同一侧、同一时刻、同一份继承图
     /// </summary>
+    /// <param name="store">框架授予存储</param>
+    /// <param name="rules">授予规则</param>
+    /// <param name="conditions">权限条件</param>
+    /// <param name="owner">所属侧</param>
+    /// <param name="tenant">授予存储里的租户，平台侧为空</param>
+    /// <param name="now">判定时刻</param>
+    /// <param name="graph">这一侧的角色继承图</param>
     private sealed class ViewBuilder(IPermissionGrantStore store, PermissionRules rules, PermissionConditions conditions, string owner, string? tenant, DateTimeOffset now, RoleGraph graph)
     {
+        /// <summary>
+        /// 所属侧
+        /// </summary>
         public string Owner => owner;
 
+        /// <summary>
+        /// 判定时刻
+        /// </summary>
         public DateTimeOffset Now => now;
 
+        /// <summary>
+        /// 读一个主体的授予、规则与条件
+        /// </summary>
+        /// <param name="kind">用户或角色</param>
+        /// <param name="subjectId">主体 ID</param>
+        /// <param name="cancellationToken">取消令牌</param>
+        /// <returns>授予来源；授予存储读不到时是它的失败</returns>
         public async Task<Result<GrantSource>> SourceAsync(GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
         {
             var subject = kind == GrantSubjectKind.User ? GrantSubject.ForUser(subjectId.ToString("D")) : GrantSubject.ForRole(subjectId.ToString("D"));
@@ -445,6 +545,12 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
                 await conditions.OfAsync(owner, kind, subjectId, cancellationToken).ConfigureAwait(false));
         }
 
+        /// <summary>
+        /// 把一批角色各自展开成角色链
+        /// </summary>
+        /// <param name="roleIds">角色</param>
+        /// <param name="cancellationToken">取消令牌</param>
+        /// <returns>与入参同序的角色链；授予存储读不到时是它的失败</returns>
         public async Task<Result<IReadOnlyList<RoleChain>>> ChainsAsync(List<Guid> roleIds, CancellationToken cancellationToken)
         {
             var chains = new List<RoleChain>(roleIds.Count);
@@ -456,6 +562,7 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
                     return own.Error!;
                 }
 
+                // 链首是角色自己，其后是此刻传得到授予的上级
                 var members = new List<GrantSource> { source };
                 foreach (var (ancestor, _) in graph.EffectiveAncestorsOf(roleId))
                 {

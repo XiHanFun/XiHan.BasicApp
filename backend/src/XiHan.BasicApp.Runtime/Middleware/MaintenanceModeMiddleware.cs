@@ -23,15 +23,18 @@ public sealed class MaintenanceModeMiddleware(RequestDelegate next, MaintenanceM
     /// <summary>
     /// 处理请求
     /// </summary>
+    /// <param name="context">HTTP 上下文</param>
     public async Task InvokeAsync(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 不在维护模式，或请求的是健康检查与 /.well-known/：照常放行
         if (!state.IsActive || _allowed.Any(prefix => context.Request.Path.StartsWithSegments(prefix.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)))
         {
             await next(context).ConfigureAwait(false);
             return;
         }
 
+        // 维护模式：回 503 的问题详情，请客户端隔三个轮询周期再试
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         context.Response.Headers.RetryAfter = ((int)MaintenanceModeState.PollInterval.TotalSeconds * 3).ToString(CultureInfo.InvariantCulture);
         context.Response.ContentType = "application/problem+json";

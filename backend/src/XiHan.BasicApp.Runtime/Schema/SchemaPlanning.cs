@@ -25,15 +25,18 @@ internal static class SchemaPlanning
     /// <param name="groups">实体按落点分到各自的连接上</param>
     /// <param name="versions">脚本目录里的版本（已按这个库的类型取了脚本）</param>
     /// <param name="tenant">是否租户独立库</param>
+    /// <returns>这个库的升级预览</returns>
     public static SchemaPlan Plan(string database, ISqlSugarClient ledger, IEnumerable<IGrouping<ISqlSugarClient, Type>> groups, IReadOnlyList<SchemaVersionScripts> versions, bool tenant)
     {
         var provider = DatabaseProviders.NameOf(ledger.CurrentConnectionConfig.DbType);
         var target = SchemaScripts.Current(versions);
+        // 台账表或台账行还没有，就当新库看
         var versionTable = ledger.EntityMaintenance.GetEntityInfo<SysVersion>().DbTableName;
         var row = ledger.DbMaintenance.IsAnyTable(versionTable, false) ? ledger.Queryable<SysVersion>().First(v => v.Id == SysVersion.RowId) : null;
         var from = row?.DbVersion;
 
         var scripts = new List<SchemaPlanScript>();
+        // 已有库才列脚本：比台账新的版本，从低到高；新库不跑脚本
         if (from is not null && Version.TryParse(from, out var current))
         {
             foreach (var version in versions.Where(v => v.Version > current))
@@ -46,6 +49,7 @@ internal static class SchemaPlanning
             }
         }
 
+        // 再按落点逐个连接比对，找出缺的表、列与索引
         var tables = new List<SchemaPlanTable>();
         var indexes = new List<SchemaPlanIndex>();
         foreach (var group in groups)
@@ -53,10 +57,18 @@ internal static class SchemaPlanning
             Compare(group.Key, group, tables, indexes);
         }
 
+        // 升级时会不会建表补列，条件与 SchemaMigration 一致
         var syncDue = row is null || from is null || scripts.Count > 0 || !string.Equals(row.AppVersion, AppInfo.Version, StringComparison.Ordinal);
         return new SchemaPlan(database, provider, from, SchemaScripts.NameOf(target), syncDue, scripts, tables, indexes);
     }
 
+    /// <summary>
+    /// 比对一个连接上缺的表、列与索引
+    /// </summary>
+    /// <param name="client">连接</param>
+    /// <param name="types">落在这个连接上的实体类型</param>
+    /// <param name="tables">要建或要补列的表，比对结果加进来</param>
+    /// <param name="indexes">要建的索引，比对结果加进来</param>
     private static void Compare(ISqlSugarClient client, IEnumerable<Type> types, List<SchemaPlanTable> tables, List<SchemaPlanIndex> indexes)
     {
         var existing = client.DbMaintenance.GetTableInfoList(false).Select(static t => t.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -66,6 +78,7 @@ internal static class SchemaPlanning
             var table = entity.DbTableName;
             var columns = entity.Columns.Where(static c => !c.IsIgnore).ToList();
             var isNew = !existing.Contains(table);
+            // 新表列出全部列；已有的表只列缺的列，类型不一致的不列（升级也不改列）
             if (isNew)
             {
                 tables.Add(new SchemaPlanTable(table, true, [.. columns.Select(c => Describe(client, c))]));
@@ -99,10 +112,14 @@ internal static class SchemaPlanning
     /// <remarks>
     /// 实体或约定给了类型即用它（<c>[LongText]</c> 的候选取这个库认的那个），没给即按属性类型取这个库的缺省类型名
     /// </remarks>
+    /// <param name="client">连接</param>
+    /// <param name="column">列的映射</param>
+    /// <returns>列名、类型与可空</returns>
     private static SchemaPlanColumn Describe(ISqlSugarClient client, EntityColumnInfo column)
     {
         var bind = client.Ado.DbBind;
         var dataType = column.DataType;
+        // 没给类型按属性类型取，枚举取它的底层整数类型
         if (string.IsNullOrEmpty(dataType))
         {
             var type = Nullable.GetUnderlyingType(column.PropertyInfo.PropertyType) ?? column.PropertyInfo.PropertyType;
@@ -110,6 +127,7 @@ internal static class SchemaPlanning
         }
         else if (dataType.Contains(',', StringComparison.Ordinal))
         {
+            // 一个候选都不认识时照原文列出
             dataType = dataType.Split(',').FirstOrDefault(candidate => bind.MappingTypes.Any(m => m.Key.Equals(candidate, StringComparison.OrdinalIgnoreCase))) ?? dataType;
         }
 

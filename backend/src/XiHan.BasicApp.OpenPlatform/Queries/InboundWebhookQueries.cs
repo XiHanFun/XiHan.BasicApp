@@ -25,11 +25,17 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
 {
     private const string FieldReceivedAt = "receivedAt";
 
+    /// <summary>
+    /// 只限定了结束时间时扫描的起点，早于任何月表
+    /// </summary>
     private static readonly DateTime _earliest = new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
     /// <summary>
     /// 分页列出
     /// </summary>
+    /// <param name="request">分页请求（关键字、筛选、排序）</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>一页报文；筛选或排序不支持为失败</returns>
     public async ValueTask<Result<PageResult<InboundWebhookResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -43,9 +49,11 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
 
         DateTime? from = null;
         DateTime? to = null;
+        // 逐条套上筛选，不认识的字段、运算符或取值直接报错，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var value = filter.Value?.Trim() ?? string.Empty;
+            // 接收时间除了过滤行，还攒出起止范围，用来限定扫哪几张月表
             if (string.Equals(filter.Field, FieldReceivedAt, StringComparison.Ordinal))
             {
                 if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) || filter.Operator is not ("ge" or "gt" or "le" or "lt"))
@@ -77,6 +85,7 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
                 continue;
             }
 
+            // 别的字段只认下面这几种组合
             ISugarQueryable<SysInboundWebhook>? filtered = (filter.Field, filter.Operator) switch
             {
                 ("kind", "eq") => query.Where(e => e.Kind == value),
@@ -96,6 +105,7 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
             query = filtered;
         }
 
+        // 起止颠倒不会有结果，不用查库
         if (from is { } begin && to is { } end && begin > end)
         {
             return new PageResult<InboundWebhookResponse>([], 0, request.Page);
@@ -126,6 +136,7 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
             ErrorMessage = e.ErrorMessage,
             ErrorDetails = e.ErrorDetails,
         });
+        // 没指定排序按接收时间倒序，时刻相同再按主键，翻页才不会重复或漏掉
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(e => e.ReceivedAt, OrderByType.Desc).OrderBy(e => e.Id, OrderByType.Desc);
@@ -161,10 +172,14 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
     /// <remarks>
     /// 主键里带着接收时刻，只查所在的月表
     /// </remarks>
+    /// <param name="id">报文 ID</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>详情；不存在为 <c>OPENPLATFORM_NOTFOUND_004</c></returns>
     public async ValueTask<Result<InboundWebhookDetailResponse>> GetAsync(Guid id, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var query = Client.Queryable<SysInboundWebhook>().Where(e => e.Id == id);
+        // 前后放宽一秒：有的库时间精度不到毫秒，存下的值与主键里的时刻差不过一秒；主键里没有时刻的扫全部月表
         query = InboundWebhookCodec.ReceivedAtOf(id) is { } at ? query.SplitTable(at.AddSeconds(-1), at.AddSeconds(1)) : query.SplitTable();
         var rows = await query.Take(1).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         return rows.Count == 0
@@ -172,6 +187,9 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
             : InboundWebhookDetailResponse.From(rows[0]);
     }
 
+    /// <summary>
+    /// 入站报文表所在的连接
+    /// </summary>
     private ISqlSugarClient Client => unitOfWork.ConnectionFor(typeof(SysInboundWebhook));
 
     /// <summary>
@@ -180,6 +198,8 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
     /// <remarks>
     /// 有一个不认识即为空
     /// </remarks>
+    /// <param name="value">逗号分隔的状态名，不区分大小写</param>
+    /// <returns>各个状态；有不认识的或一个都没写为空</returns>
     private static List<InboundWebhookStatus>? StatusesOf(string value)
     {
         var statuses = new List<InboundWebhookStatus>();
@@ -196,10 +216,27 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
         return statuses.Count == 0 ? null : statuses;
     }
 
+    /// <summary>
+    /// 筛选不支持的错误
+    /// </summary>
+    /// <param name="filter">筛选条件</param>
+    /// <returns><c>OPENPLATFORM_VALIDATION_013</c></returns>
     private static Error Unsupported(PageFilter filter)
         => Error.Validation(OpenPlatformErrors.QueryUnsupported, OpenPlatformMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator)));
 
+    /// <summary>
+    /// 两个下界里较晚的
+    /// </summary>
+    /// <param name="current">已有的下界，还没有为空</param>
+    /// <param name="value">新的下界</param>
+    /// <returns>较晚的那个</returns>
     private static DateTime Later(DateTime? current, DateTime value) => current is { } c && c > value ? c : value;
 
+    /// <summary>
+    /// 两个上界里较早的
+    /// </summary>
+    /// <param name="current">已有的上界，还没有为空</param>
+    /// <param name="value">新的上界</param>
+    /// <returns>较早的那个</returns>
     private static DateTime Earlier(DateTime? current, DateTime value) => current is { } c && c < value ? c : value;
 }

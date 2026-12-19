@@ -65,6 +65,7 @@ internal sealed class SessionGuard : Interceptor
     /// <summary>
     /// 核对令牌，不符即以 <c>Unauthenticated</c> 拒绝
     /// </summary>
+    /// <param name="context">调用上下文，令牌从请求头里取</param>
     private void Require(ServerCallContext context)
     {
         // 两个值里一个对一个错也不放行，所以先数个数；没有令牌的环境（直接运行插件）一律拒绝

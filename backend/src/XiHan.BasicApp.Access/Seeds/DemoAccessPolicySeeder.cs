@@ -41,6 +41,7 @@ public sealed class DemoAccessPolicySeeder(AccessPolicyService service, IReposit
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就什么都不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
@@ -49,12 +50,14 @@ public sealed class DemoAccessPolicySeeder(AccessPolicyService service, IReposit
         const string tenant = DemoRoster.TenantId;
         foreach (var (code, templateCode) in _demoPolicies)
         {
+            // 连已删除的一起数：写过就不再碰，运营删掉的也不会再长回来
             var written = EntityQuery.All<SysAccessPolicy>().Where(new Specification<SysAccessPolicy>(p => p.OwnerTenantId == tenant && p.Code == code)) with { IncludeDeleted = true };
             if (await policies.CountAsync(written, context.CancellationToken).ConfigureAwait(false) > 0)
             {
                 continue;
             }
 
+            // 内容取自同名模板，模板不在是代码写错了，直接抛出。新建的策略启用、只记录，不拦访客
             var template = AccessPolicyTemplates.Find(templateCode) ?? throw new InvalidOperationException($"The access policy template '{templateCode}' does not exist.");
             var created = await service.CreateAsync(tenant, new AccessPolicyDefinition(code, template.Name, template.Description, template.Priority, null, null, template.Code, "演示：只记录，命中记录页可见", template.Conditions), context.CancellationToken).ConfigureAwait(false);
             if (created.IsFailure)

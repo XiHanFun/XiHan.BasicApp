@@ -33,6 +33,7 @@ public sealed class UpdateMenu(IRepository<SysMenu, Guid> menus, MenuService ser
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 菜单只在平台侧管理，租户主体到这里就拒绝
         if (MenuService.RequirePlatform(context) is { } denied)
         {
             return denied;
@@ -44,7 +45,9 @@ public sealed class UpdateMenu(IRepository<SysMenu, Guid> menus, MenuService ser
         }
 
         var rows = await service.ListAsync(context.CancellationToken).ConfigureAwait(false);
+        // 标题留空即不覆盖，有文案键的节点按语言取标题
         var title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title.Trim();
+        // 页面节点：外部地址与权限归页面登记，请求里给了就报错，能改的只有展示
         if (row.Kind == MenuKind.Page)
         {
             if (!string.IsNullOrWhiteSpace(request.ExternalUrl) || !string.IsNullOrWhiteSpace(request.Permission))
@@ -52,21 +55,25 @@ public sealed class UpdateMenu(IRepository<SysMenu, Guid> menus, MenuService ser
                 return Error.Validation(AccessErrors.MenuPageManaged, AccessMessages.MenuPageManaged);
             }
 
+            // 登记里有父页面的子页面钉在父页面下，不能挪走
             var registeredChild = service.FindRegistered(row.Code)?.ParentCode is not null;
             if (MenuService.CheckParent(row.Kind, registeredChild, row.ParentId, request.ParentId, rows) is { } parentError)
             {
                 return parentError;
             }
 
+            // 标为已定制，此后菜单对齐不再覆盖展示字段
             row.IsCustomized = true;
         }
         else
         {
+            // 运营节点：没有文案键的必须有标题，内置节点带文案键、可以留空
             if (title is null && string.IsNullOrEmpty(row.TitleKey))
             {
                 return Error.Validation(AccessErrors.MenuTitleRequired, AccessMessages.MenuTitleRequired);
             }
 
+            // 上级、地址与权限的规则同新建，目录另外不能挂到自己或自己的下级目录下
             if (MenuService.CheckParent(row.Kind, registeredChild: false, row.ParentId, request.ParentId, rows, row.Id) is { } parentError)
             {
                 return parentError;
@@ -81,6 +88,7 @@ public sealed class UpdateMenu(IRepository<SysMenu, Guid> menus, MenuService ser
             row.ExternalUrl = row.Kind is MenuKind.Link or MenuKind.Embed ? request.ExternalUrl!.Trim() : null;
         }
 
+        // 各类节点都能改的展示字段
         row.Title = title;
         row.Icon = string.IsNullOrWhiteSpace(request.Icon) ? null : request.Icon.Trim();
         row.Order = request.Order;

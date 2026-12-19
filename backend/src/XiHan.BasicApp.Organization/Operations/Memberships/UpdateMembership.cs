@@ -42,17 +42,20 @@ public sealed class UpdateMembership(IRepository<SysUserDepartment, Guid> member
             return Error.NotFound(OrganizationErrors.MembershipNotFound, OrganizationMessages.MembershipNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 填了岗位就要存在，没填即不再有岗位
         if (request.PositionId is { } positionId && !(await positions.FindAsync(positionId, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.NotFound(OrganizationErrors.PositionNotFound, OrganizationMessages.PositionNotFound, MessageArguments.Of(("id", positionId)));
         }
 
+        // 按请求整份覆盖，没填的可选项就是清空；用户与部门不在这里改
         membership.PositionId = request.PositionId;
         membership.EmployeeNumber = string.IsNullOrWhiteSpace(request.EmployeeNumber) ? null : request.EmployeeNumber.Trim();
         membership.JobGrade = string.IsNullOrWhiteSpace(request.JobGrade) ? null : request.JobGrade.Trim();
         membership.HiredAt = request.HiredAt;
         membership.Order = request.Order;
         membership.Remark = string.IsNullOrWhiteSpace(request.Remark) ? null : request.Remark.Trim();
+        // 只能设成主部门：同时取消别的归属的主标记；已是主部门的不因没勾选而取消，要换就去把另一条设为主部门
         if (request.IsPrimary && !membership.IsPrimary)
         {
             var made = await service.MakePrimaryAsync(membership, context.CancellationToken).ConfigureAwait(false);

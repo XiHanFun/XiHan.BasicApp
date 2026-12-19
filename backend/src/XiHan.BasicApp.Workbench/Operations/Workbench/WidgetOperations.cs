@@ -34,10 +34,14 @@ public sealed record WorkbenchWidgetResponse(string Key, WorkbenchWidgetKind Kin
     /// <summary>
     /// 由登记的小组件给出，运行期小组件的文案按调用方区域翻译
     /// </summary>
+    /// <param name="widget">登记的小组件</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>小组件的响应</returns>
     public static WorkbenchWidgetResponse From(WorkbenchWidget widget, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(widget);
         ArgumentNullException.ThrowIfNull(context);
+        // 运行期小组件前端不认得，带上翻译好的展示信息；内置小组件只给键与形态
         return widget.Display is { } display
             ? new WorkbenchWidgetResponse(widget.Key, widget.Kind, context.Localize(display.TitleKey), display.DescriptionKey is { } description ? context.Localize(description) : null, display.Icon, display.Span)
             : new WorkbenchWidgetResponse(widget.Key, widget.Kind);
@@ -74,12 +78,15 @@ public sealed class WidgetCatalog(IEnumerable<IWorkbenchWidgetProvider> provider
     /// <remarks>
     /// 权限判定本身失败（授予存储读不到）时整个列表失败，不把部件悄悄隐藏掉
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <returns>看得到的小组件，按键排序</returns>
     public async ValueTask<Result<IReadOnlyList<WorkbenchWidget>>> VisibleAsync(InvocationContext context)
     {
         var security = context.GetSecurity();
         var visible = new List<WorkbenchWidget>();
         foreach (var widget in providers.SelectMany(static p => p.Widgets))
         {
+            // 没声明权限的登录就能看；声明了的，没有权限就不列出来
             if (widget.Permission is not null)
             {
                 var granted = await permissions.HasPermissionAsync(security, widget.Permission, context.CancellationToken).ConfigureAwait(false);
@@ -103,15 +110,20 @@ public sealed class WidgetCatalog(IEnumerable<IWorkbenchWidgetProvider> provider
     /// <summary>
     /// 按键找到小组件与登记它的提供者，并核对权限
     /// </summary>
+    /// <param name="key">小组件的键</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>登记它的提供者；没有这个键、或没有权限即失败</returns>
     public async ValueTask<Result<IWorkbenchWidgetProvider>> ResolveAsync(string key, InvocationContext context)
     {
         foreach (var provider in providers)
         {
+            // 不是这个包登记的，接着看下一个包
             if (provider.Widgets.FirstOrDefault(w => string.Equals(w.Key, key, StringComparison.Ordinal)) is not { } widget)
             {
                 continue;
             }
 
+            // 取数时再核一遍权限：列表里看不见不等于调不到
             if (widget.Permission is not null)
             {
                 var granted = await permissions.HasPermissionAsync(context.GetSecurity(), widget.Permission, context.CancellationToken).ConfigureAwait(false);
@@ -185,6 +197,7 @@ public sealed class GetWidgetData(WidgetCatalog catalog) : IOperation<WorkbenchW
             return resolved.Error!;
         }
 
+        // 键与权限都核过，交给登记它的包取当前一侧的数据
         return await provider.GetAsync(request.Key, new WorkbenchWidgetQuery(request.Days, TimeSpan.FromMinutes(request.Offset)), context).ConfigureAwait(false);
     }
 }

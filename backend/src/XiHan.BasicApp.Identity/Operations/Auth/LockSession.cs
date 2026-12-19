@@ -64,6 +64,7 @@ public sealed class LockSession(IRepository<SysUserSession, Guid> sessions, Sess
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 没设密码就不锁：空密码锁了也等于没锁
         if (string.IsNullOrWhiteSpace(request.Password))
         {
             return Error.Validation(IdentityErrors.LockPasswordRequired, IdentityMessages.LockPasswordRequired);
@@ -75,6 +76,7 @@ public sealed class LockSession(IRepository<SysUserSession, Guid> sessions, Sess
             return found.Error!;
         }
 
+        // 会话转入锁屏：记下原因、时间与锁屏密码的散列，解锁失败次数从零算起
         var now = clock.GetUtcNow();
         session.LockReason = SessionLockReasons.ScreenLock;
         session.LockedAt = now;
@@ -86,6 +88,7 @@ public sealed class LockSession(IRepository<SysUserSession, Guid> sessions, Sess
             return updated.Error!;
         }
 
+        // 门禁缓存着「有效」的判定，让它失效，锁定才会马上生效
         await gate.InvalidateAsync(session.Id, context.CancellationToken).ConfigureAwait(false);
         return new LockResponse(SessionLockReasons.ScreenLock, now);
     }
@@ -122,11 +125,13 @@ public sealed class Unlock(IRepository<SysUserSession, Guid> sessions, SessionGa
             return found.Error!;
         }
 
+        // 本来就没锁，不用解
         if (session.LockReason is not { } reason)
         {
             return new UnlockResponse(false);
         }
 
+        // 强制改密与强制双因素各有自己的解法，锁屏密码开不了
         if (!string.Equals(reason, SessionLockReasons.ScreenLock, StringComparison.Ordinal))
         {
             return Error.Conflict(IdentityErrors.LockReasonUnsupported, IdentityMessages.LockReasonUnsupported, MessageArguments.Of(("reason", reason)));
@@ -140,6 +145,7 @@ public sealed class Unlock(IRepository<SysUserSession, Guid> sessions, SessionGa
             return Error.Denied(IdentityErrors.SessionInvalid, IdentityMessages.SessionInvalid);
         }
 
+        // 密码不对：计一次，用完次数就吊销会话
         if (string.IsNullOrEmpty(request.Password) || !PasswordHasher.Verify(request.Password, session.LockPasswordHash))
         {
             var attempts = session.UnlockFailedAttempts + 1;
@@ -149,6 +155,7 @@ public sealed class Unlock(IRepository<SysUserSession, Guid> sessions, SessionGa
                 return Error.Denied(IdentityErrors.UnlockExhausted, IdentityMessages.UnlockExhausted);
             }
 
+            // 本次调用以失败结束、会整体回滚，次数另起一个工作单元提交才留得住
             await StoreScope.WriteAsync(scopes, async (services, ct) =>
             {
                 var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
@@ -161,6 +168,7 @@ public sealed class Unlock(IRepository<SysUserSession, Guid> sessions, SessionGa
             return Error.Denied(IdentityErrors.UnlockPasswordWrong, IdentityMessages.UnlockPasswordWrong, MessageArguments.Of(("remaining", SessionLockReasons.MaxUnlockAttempts - attempts)));
         }
 
+        // 密码对上：会话回到没锁的状态，再让门禁的缓存失效
         session.LockReason = null;
         session.LockedAt = null;
         session.LockPasswordHash = null;
@@ -178,6 +186,9 @@ public sealed class Unlock(IRepository<SysUserSession, Guid> sessions, SessionGa
     /// <summary>
     /// 吊销并清掉锁屏态（否则留下一个既锁屏又失效的会话），在调用之外提交
     /// </summary>
+    /// <param name="sessionId">会话</param>
+    /// <param name="reason">吊销原因（落库）</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task RevokeAsync(Guid sessionId, string reason, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -206,6 +217,9 @@ internal static class CurrentSessions
     /// <remarks>
     /// 令牌不带会话即 <c>IDENTITY_VALIDATION</c> 的无会话，会话不在或已失效即 <c>IDENTITY_DENIED_001</c>
     /// </remarks>
+    /// <param name="sessions">会话仓储</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>当前会话；取不到时是对应的错误</returns>
     public static async ValueTask<Result<SysUserSession>> FindAsync(IRepository<SysUserSession, Guid> sessions, InvocationContext context)
     {
         var sid = context.GetSecurity().Principal.ClaimValues(IdentityClaims.Session).FirstOrDefault();
@@ -214,6 +228,7 @@ internal static class CurrentSessions
             return Error.Validation(IdentityErrors.NoSession, IdentityMessages.NoSession);
         }
 
+        // 这里只看有没有被吊销；过期的会话在门禁那里就已经拒绝
         var found = await sessions.FindAsync(sessionId, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var session) && session.RevokedAt is null
             ? session

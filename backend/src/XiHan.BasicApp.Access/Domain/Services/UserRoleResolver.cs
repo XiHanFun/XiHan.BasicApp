@@ -25,6 +25,7 @@ public sealed class UserRoleResolver(IRepository<SysUserRole, Guid> userRoles, I
     /// <inheritdoc />
     public async Task<IReadOnlyList<string>> ResolveAsync(Guid userId, string? tenantId, CancellationToken cancellationToken)
     {
+        // 没有租户即平台一侧，只看这一侧此刻在有效期内的指派
         var owner = tenantId ?? TenantIds.Platform;
         var now = clock.GetUtcNow();
         var assignments = (await userRoles.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(a => a.UserId == userId && a.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false))
@@ -35,6 +36,7 @@ public sealed class UserRoleResolver(IRepository<SysUserRole, Guid> userRoles, I
             return [];
         }
 
+        // 停用的角色不给；结果按排序号、再按编码排
         var found = await roles.FindManyAsync(assignments.Select(static a => a.RoleId).Distinct().ToList(), cancellationToken).ConfigureAwait(false);
         return found.Where(r => r.Status == RoleStatus.Active).OrderBy(static r => r.Order).ThenBy(static r => r.Code, StringComparer.Ordinal).Select(static r => r.Id.ToString("D")).ToList();
     }

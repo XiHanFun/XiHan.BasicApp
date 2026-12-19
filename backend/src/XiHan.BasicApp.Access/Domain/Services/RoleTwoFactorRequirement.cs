@@ -20,6 +20,7 @@ public sealed class RoleTwoFactorRequirement(IRepository<SysRole, Guid> roles) :
     public async ValueTask<bool> RequiresAsync(IReadOnlyList<string> roleIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(roleIds);
+        // 认不出的角色 ID 略过；一个角色都没有就没有要求
         var ids = roleIds.Select(static id => Guid.TryParse(id, out var parsed) ? parsed : Guid.Empty).Where(static id => id != Guid.Empty).Distinct().ToList();
         if (ids.Count == 0)
         {
@@ -27,6 +28,7 @@ public sealed class RoleTwoFactorRequirement(IRepository<SysRole, Guid> roles) :
         }
 
         var found = await roles.FindManyAsync(ids, cancellationToken).ConfigureAwait(false);
+        // 有一个启用的角色勾了就算要求；停用的角色不算
         return found.Any(static r => r.RequireTwoFactor && r.Status == RoleStatus.Active);
     }
 }

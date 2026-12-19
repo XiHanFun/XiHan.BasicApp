@@ -24,17 +24,21 @@ public readonly record struct AuditCaller(string TenantId, Guid? UserId, string?
     /// <summary>
     /// 从调用上下文取调用方：匿名调用只有归属的一侧
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>归属的一侧与主体；匿名调用的用户、登录名与会话都为空</returns>
     public static AuditCaller From(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var security = context.GetSecurity();
         var tenant = security.Tenant?.Id ?? TenantIds.Platform;
         var principal = security.Principal;
+        // 匿名调用没有主体信息，只记归属的一侧
         if (!principal.IsAuthenticated)
         {
             return new AuditCaller(tenant, null, null, null);
         }
 
+        // 主体标识或会话声明不是 GUID 时，那一列留空
         return new AuditCaller(
             tenant,
             Guid.TryParse(principal.Id, out var userId) ? userId : null,
@@ -45,6 +49,7 @@ public readonly record struct AuditCaller(string TenantId, Guid? UserId, string?
     /// <summary>
     /// 把调用方写进一条日志的公共列（不含时间与 trace-id）
     /// </summary>
+    /// <param name="record">要写入的日志</param>
     public void Stamp(AuditLogRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);

@@ -35,14 +35,17 @@ public sealed class OutboundCallLoggingHandler(string client, IServiceProvider s
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // 没装 Auditing 就没人收日志，原样放行
         if (services.GetService<IOutboundCallLog>() is not { } log)
         {
             return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
         }
 
+        // 处理器不在调用的服务作用域里，当前调用从异步本地值取
         var invocation = AmbientInvocation.Current;
         var started = (services.GetService<TimeProvider>() ?? TimeProvider.System).GetUtcNow();
         var watch = Stopwatch.StartNew();
+        // 请求正文要在发出之前读：先缓冲下来，之后照样能发
         var requestBody = await ReadAsync(request.Content, buffer: true, cancellationToken).ConfigureAwait(false);
         HttpResponseMessage? response = null;
         Exception? failure = null;
@@ -58,6 +61,7 @@ public sealed class OutboundCallLoggingHandler(string client, IServiceProvider s
         }
         finally
         {
+            // 成功与抛出都记一条：没有响应时状态码为空，异常写进 Error；调用方可能已经取消，摘要不跟着取消
             watch.Stop();
             var responseBody = response is null ? null : await ReadAsync(response.Content, buffer: false, CancellationToken.None).ConfigureAwait(false);
             var uri = request.RequestUri;
@@ -81,9 +85,12 @@ public sealed class OutboundCallLoggingHandler(string client, IServiceProvider s
     /// <summary>
     /// 地址的查询串打码
     /// </summary>
+    /// <param name="uri">请求地址</param>
+    /// <returns>打码后的地址</returns>
     internal static string MaskUrl(Uri uri)
     {
         ArgumentNullException.ThrowIfNull(uri);
+        // 相对地址取不了查询串，原样返回
         if (!uri.IsAbsoluteUri)
         {
             return uri.OriginalString;
@@ -125,8 +132,14 @@ public sealed class OutboundCallLoggingHandler(string client, IServiceProvider s
         }
     }
 
+    /// <summary>
+    /// 是不是能当摘要读的文本类正文
+    /// </summary>
+    /// <param name="mediaType">媒体类型，没写为空</param>
+    /// <returns>能读为真</returns>
     private static bool IsText(string? mediaType)
         => mediaType is not null
+           // 事件流要等流结束才读得完，不读
            && !mediaType.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase)
            && (mediaType.StartsWith("text/", StringComparison.OrdinalIgnoreCase)
                || mediaType.Contains("json", StringComparison.OrdinalIgnoreCase)
@@ -145,6 +158,8 @@ public static class OutboundCallHttpClientBuilderExtensions
     /// <remarks>
     /// 记在 Auditing 的出站调用日志里（审计 → 出站调用日志），日志的「客户端」列即这个 <c>HttpClient</c> 的名字；轮询类的调用（如 Telegram 的长轮询）别挂，免得日志被刷满
     /// </remarks>
+    /// <param name="builder">具名 <c>HttpClient</c> 的构建器</param>
+    /// <returns>同一构建器</returns>
     public static IHttpClientBuilder AddOutboundCallLog(this IHttpClientBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);

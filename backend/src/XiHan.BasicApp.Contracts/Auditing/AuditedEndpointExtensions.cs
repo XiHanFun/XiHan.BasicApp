@@ -37,6 +37,7 @@ public static class AuditedEndpointExtensions
     public static void SetAuditedEndpointStatus(this InvocationContext context, int statusCode)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没登记过端点身份就没有可写的地方，跳过
         if (context.Find(_endpointKey).TryGetValue(out var endpoint))
         {
             endpoint.StatusCode = statusCode;

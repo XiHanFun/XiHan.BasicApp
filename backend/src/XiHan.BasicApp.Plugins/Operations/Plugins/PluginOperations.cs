@@ -119,6 +119,7 @@ public sealed class InstallPlugin(PluginService service, PluginChanges changes) 
             return installed.Error!;
         }
 
+        // 只做标记，提交之后才对齐：装好的插件还停用着，这次对齐只让它的页面进菜单
         changes.Request();
         return await service.DetailAsync(plugin, context.CancellationToken).ConfigureAwait(false);
     }
@@ -158,6 +159,7 @@ public sealed class UpgradePlugin(IRepository<SysPlugin, Guid> plugins, PluginSe
             return upgraded.Error!;
         }
 
+        // 提交之后各节点对齐，启用着的插件换成新版本重新加载
         changes.Request();
         return await service.DetailAsync(plugin, context.CancellationToken).ConfigureAwait(false);
     }
@@ -197,6 +199,7 @@ public sealed class RollbackPlugin(IRepository<SysPlugin, Guid> plugins, PluginS
             return switched.Error!;
         }
 
+        // 提交之后各节点对齐，启用着的插件换成这个版本重新加载
         changes.Request();
         return await service.DetailAsync(plugin, context.CancellationToken).ConfigureAwait(false);
     }
@@ -282,6 +285,7 @@ public sealed class DeletePlugins(IRepository<SysPlugin, Guid> plugins, PluginSe
         var found = (await plugins.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项卸载：不存在的记进失败，别的照常；写入出错则整批回滚
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var plugin))
@@ -290,6 +294,7 @@ public sealed class DeletePlugins(IRepository<SysPlugin, Guid> plugins, PluginSe
                 continue;
             }
 
+            // 先清掉各处对它的权限码的引用（角色与用户的授予、委托、套餐、菜单等），再卸载插件本身
             var codes = await service.PermissionsOfAsync(plugin.Id, context.CancellationToken).ConfigureAwait(false);
             foreach (var store in references)
             {
@@ -309,6 +314,7 @@ public sealed class DeletePlugins(IRepository<SysPlugin, Guid> plugins, PluginSe
             succeeded.Add(id);
         }
 
+        // 提交之后各节点对齐：加载着的随之卸下，它的页面从菜单里去掉
         if (succeeded.Count > 0)
         {
             changes.Request();
@@ -346,6 +352,7 @@ public sealed class PreviewPluginDelete(IRepository<SysPlugin, Guid> plugins, Pl
             return PluginService.NotFound(request.Id);
         }
 
+        // 与真正卸载时清的是同一批：全部版本贡献过的权限码在各处的引用
         var codes = await service.PermissionsOfAsync(plugin.Id, context.CancellationToken).ConfigureAwait(false);
         var found = new List<PermissionReferenceResponse>();
         foreach (var store in references)
@@ -439,6 +446,7 @@ public sealed class GetPluginStatus(IRepository<SysPlugin, Guid> plugins, Plugin
             return PluginService.NotFound(request.Id);
         }
 
+        // 都是本节点此刻的情况：加载着的版本、插件宿主报告的状态；错误先取对齐时记下的，没有再取宿主的
         var loaded = reconciler.Loaded.GetValueOrDefault(plugin.ManifestId);
         var status = reconciler.HostStatusOf(plugin.ManifestId, plugin.Isolation);
         var error = reconciler.Failures.TryGetValue(plugin.Id, out var failure) ? failure.Error.Code : status?.Error?.Code;
@@ -454,6 +462,12 @@ internal static class PluginSwitch
     /// <summary>
     /// 逐项改启用状态，有一项成功即标记对齐
     /// </summary>
+    /// <param name="plugins">插件仓储</param>
+    /// <param name="changes">本次调用的插件改动，有一项成功就标记对齐</param>
+    /// <param name="ids">插件 ID</param>
+    /// <param name="enabled">启用为真，停用为假</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>逐项的结果；写入出错则整批回滚，返回那个错误</returns>
     public static async ValueTask<Result<BatchResult>> SetAsync(IRepository<SysPlugin, Guid> plugins, PluginChanges changes, IReadOnlyList<Guid> ids, bool enabled, CancellationToken cancellationToken)
     {
         var found = (await plugins.FindManyAsync(ids, cancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
@@ -461,12 +475,14 @@ internal static class PluginSwitch
         var failed = new List<BatchFailure>();
         foreach (var id in ids.Distinct())
         {
+            // 不存在的记进失败，别的照常
             if (!found.TryGetValue(id, out var plugin))
             {
                 failed.Add(BatchFailure.From(id, PluginService.NotFound(id)));
                 continue;
             }
 
+            // 已经是这个状态的不写库，但照样算成功、照样对齐：重复启用就是让它再加载一次
             if (plugin.IsEnabled != enabled)
             {
                 plugin.IsEnabled = enabled;

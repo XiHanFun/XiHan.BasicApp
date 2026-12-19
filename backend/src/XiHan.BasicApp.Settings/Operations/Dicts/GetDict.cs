@@ -28,6 +28,7 @@ public sealed class GetDict(DictService service) : IOperation<GetDictRequest, Di
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 别的租户的字典与不存在的同样回答，不透露有没有
         var found = await service.FindVisibleAsync(request.Id, SettingsScope.OwnerOf(context), context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var dict)
             ? DictResponse.From(dict)

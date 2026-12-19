@@ -30,7 +30,9 @@ public sealed class AssignRole(RoleAssignmentService assignments, ConstraintAppr
     public async ValueTask<Result<BatchResult>> HandleAsync(RoleMembersRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // 逐人过约束规则后写指派，规则集中在指派服务里，审批通过后的指派也走它
         var assigned = await assignments.AssignAsync(request, context).ConfigureAwait(false);
+        // 触犯需审批规则的成员还没指派，替他们发起授权申请，结果里换成「已转审批」
         return assigned.TryGetValue(out var result) ? await approvals.RouteAsync(request, result, context).ConfigureAwait(false) : assigned.Error!;
     }
 }

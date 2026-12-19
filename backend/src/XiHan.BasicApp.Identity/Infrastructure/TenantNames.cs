@@ -17,6 +17,9 @@ public static class TenantNames
     /// <summary>
     /// 取 <paramref name="tenantId"/> 的显示名
     /// </summary>
+    /// <param name="tenants">框架租户目录</param>
+    /// <param name="tenantId">租户；平台为 <see langword="null"/></param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>显示名；平台（<see langword="null"/>）、目录里没有或没起显示名即无值，目录读不到即失败</returns>
     public static async ValueTask<Result<Maybe<string>>> ResolveAsync(ITenantStore tenants, string? tenantId, CancellationToken cancellationToken)
     {

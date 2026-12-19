@@ -66,6 +66,8 @@ public sealed class NotificationWidgets(InboxQueries inbox, SqlSugarUnitOfWork u
     /// <remarks>
     /// 系统投递的待办与账号安全提醒不算；条目的标识是收件箱这一条的 ID，类别是通知类型，时间是发布时间
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <returns>公告条目，没有公告为空列表</returns>
     private async Task<Result<WorkbenchWidgetData>> AnnouncementsAsync(InvocationContext context)
     {
         var items = await inbox.AnnouncementsAsync(context, AnnouncementLimit).ConfigureAwait(false);
@@ -80,6 +82,9 @@ public sealed class NotificationWidgets(InboxQueries inbox, SqlSugarUnitOfWork u
     /// <remarks>
     /// 类目是 <c>email</c> 与 <c>sms</c>（没有短信发件记录的权限时只有邮件），序列是成功、失败、待发（含发送中）与取消
     /// </remarks>
+    /// <param name="query">小组件的查询，给出统计区间</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>各渠道各状态的条数；短信权限判定不出来即返回那个失败</returns>
     private async Task<Result<WorkbenchWidgetData>> DeliveriesAsync(WorkbenchWidgetQuery query, InvocationContext context)
     {
         var owner = SideRows.SideOf(context);
@@ -109,6 +114,7 @@ public sealed class NotificationWidgets(InboxQueries inbox, SqlSugarUnitOfWork u
                 .ToListAsync(context.CancellationToken).ConfigureAwait(false));
         }
 
+        // 把几种状态的条数加起来，待发那一列要合计排队中与发送中
         static long Of(List<StatusCount> rows, params MessageSendStatus[] statuses) => rows.Where(r => statuses.Contains(r.Status)).Sum(static r => r.Count);
         return new WorkbenchWidgetData(Series: new WorkbenchSeries(channels,
         [
@@ -124,8 +130,14 @@ public sealed class NotificationWidgets(InboxQueries inbox, SqlSugarUnitOfWork u
     /// </summary>
     private sealed class StatusCount
     {
+        /// <summary>
+        /// 发送状态
+        /// </summary>
         public MessageSendStatus Status { get; set; }
 
+        /// <summary>
+        /// 条数
+        /// </summary>
         public long Count { get; set; }
     }
 }

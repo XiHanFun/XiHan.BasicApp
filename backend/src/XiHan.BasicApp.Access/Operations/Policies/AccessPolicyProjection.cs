@@ -19,6 +19,9 @@ public sealed class AccessPolicyProjection(AccessPolicyService service, AccessPo
     /// <summary>
     /// 投影一条
     /// </summary>
+    /// <param name="policy">访问策略</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>这条策略的响应</returns>
     public async Task<AccessPolicyResponse> ToAsync(SysAccessPolicy policy, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(policy);
@@ -28,6 +31,9 @@ public sealed class AccessPolicyProjection(AccessPolicyService service, AccessPo
     /// <summary>
     /// 投影一批（同一侧）
     /// </summary>
+    /// <param name="policies">同一侧的一批策略，所属侧以第一条为准</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>与入参同序的响应，没有策略时为空</returns>
     public async Task<IReadOnlyList<AccessPolicyResponse>> ToAsync(IReadOnlyList<SysAccessPolicy> policies, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(policies);
@@ -38,10 +44,12 @@ public sealed class AccessPolicyProjection(AccessPolicyService service, AccessPo
 
         var owner = policies[0].OwnerTenantId;
         var platform = string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal);
+        // 条件一次批量取回，不逐条查库
         var conditions = await service.ConditionsOfAsync(owner, [.. policies.Select(static p => p.Id)], cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         return [.. policies.Select(p =>
         {
+            // 把条件编译一遍，从引用的属性推出认证前还是认证后求值
             var rows = conditions[p.Id].ToList();
             var definitions = rows.Select(static c => new PolicyConditionDefinition(c.GroupNo, c.AttributeName, c.Operator, c.IsNegated, c.Value, c.Description)).ToList();
             var compiled = evaluator.Compile(AccessPolicyService.ViewOf(p.Id, p.Code, p.Name, p.Action, p.Priority, p.EffectiveAt, p.ExpiresAt, definitions));

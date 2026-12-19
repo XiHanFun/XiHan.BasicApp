@@ -31,6 +31,7 @@ public sealed class ListReportDatasetRows(ReportDatasetGate gate) : IOperation<L
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 走分页取数：本来就一页一页取，不核对一次取数的行数上限
         var page = await gate.PageAsync(request.DatasetCode.Trim(), request.Parameters, request.Page.Skip, request.Page.Size, context).ConfigureAwait(false);
         return page.TryGetValue(out var rows) ? new PageResult<IReadOnlyDictionary<string, JsonElement>>(rows.Rows, rows.Total, request.Page) : page.Error!;
     }

@@ -62,6 +62,7 @@ public sealed class BeginPasskeyLogin(PasskeyCeremonies passkeys) : IOperation<B
             return open.Error!;
         }
 
+        // 挑战记在一次性票据上，登录时凭票据换出来核对
         var (ticket, options) = await passkeys.BeginAuthenticationAsync(ceremonies, context.CancellationToken).ConfigureAwait(false);
         return new BeginPasskeyLoginResponse(ticket, options);
     }
@@ -119,11 +120,13 @@ public sealed class LoginByPasskey(
             return open.Error!;
         }
 
+        // 票据换出挑战即作废，一次挑战只能用来登录一次
         if (await passkeys.ConsumeAuthenticationAsync(request.Ticket, context.CancellationToken).ConfigureAwait(false) is not { } challenge)
         {
             return Error.Validation(IdentityErrors.PasskeyTicketInvalid, IdentityMessages.PasskeyTicketInvalid);
         }
 
+        // 按凭据 ID 找登记的通行密钥与它的主人；没登记过或主人已删除都计入登录守卫的失败
         var address = SessionClient.AddressOf(context);
         var passkey = await passkeys.FindAsync(request.Credential.Id, context.CancellationToken).ConfigureAwait(false);
         var user = passkey is null ? null : (await users.FindAsync(passkey.UserId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var owner) ? owner : null;
@@ -133,6 +136,7 @@ public sealed class LoginByPasskey(
             return Error.Denied(IdentityErrors.PasskeyNotRegistered, IdentityMessages.PasskeyNotRegistered);
         }
 
+        // 从凭据认出了人，登录进他的注册地；节流与密码登录用同一个账号键
         var tenant = user.HomeTenantId;
         log.AccountTenantId = tenant;
         log.UserId = user.Id;
@@ -144,6 +148,7 @@ public sealed class LoginByPasskey(
             return allowed.Error!;
         }
 
+        // 租户账号：租户要在目录里、启用且没到期
         string? tenantName = null;
         if (!string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal))
         {
@@ -166,6 +171,7 @@ public sealed class LoginByPasskey(
             return verified.Error!;
         }
 
+        // 断言通过之后与密码登录一样核对：停用、状态不正常、锁定期内都进不来
         if (user.Status == UserStatus.Disabled)
         {
             return Error.Denied(IdentityErrors.AccountDisabled, IdentityMessages.AccountDisabled);
@@ -188,6 +194,7 @@ public sealed class LoginByPasskey(
             return Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.LockedOut, MessageArguments.Of(("seconds", (int)Math.Ceiling((lockoutEnd - now).TotalSeconds))));
         }
 
+        // 记下新的签名计数：下次的要比它大，没变大说明认证器可能被复制（不计数的认证器恒为 0，不比）
         passkey.SignCount = assertion.SignCount;
         passkey.BackedUp = assertion.BackedUp;
         passkey.LastUsedAt = now;
@@ -197,6 +204,7 @@ public sealed class LoginByPasskey(
             return used.Error!;
         }
 
+        // 认证器做过用户验证（指纹、面容或设备密码）就顶替第二步；没做而账号开了双因素，照样要第二步
         var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
         var trusted = false;
         if (security.TwoFactorEnabled && !assertion.UserVerified)
@@ -210,11 +218,13 @@ public sealed class LoginByPasskey(
             if (!step.Trusted)
             {
                 var methods = TwoFactorSettings.UsableAt(user, security);
+                // 开着的方式此刻一种也用不了，没法完成第二步
                 if (methods.Count == 0)
                 {
                     return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
                 }
 
+                // 只发票据、不开会话，日志改记为两步验证挑战
                 var (twoFactorTicket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
                 log.Event = LoginEvent.TwoFactorChallenge;
                 return new LoginResponse(null, new TwoFactorChallengeResponse(twoFactorTicket, methods, TwoFactorSettings.PreselectedOf(methods), CodeSent: false, expiresAt, step.RememberDeviceDays));
@@ -223,6 +233,7 @@ public sealed class LoginByPasskey(
             trusted = SecondStep.MarkTrusted(log);
         }
 
+        // 该过的都过了，开会话、签令牌；登录守卫在里面判定
         var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }

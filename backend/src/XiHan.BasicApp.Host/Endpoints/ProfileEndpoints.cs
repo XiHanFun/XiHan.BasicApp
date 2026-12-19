@@ -55,20 +55,30 @@ internal static class ProfileEndpoints
         return endpoints;
     }
 
+    /// <summary>
+    /// 换上本人新传的头像
+    /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <param name="files">文件服务</param>
+    /// <param name="avatars">头像服务</param>
+    /// <returns>本人的资料，图片不合要求或上传失败时是对应的错误</returns>
     private static async Task<IResult> UploadAvatarAsync(HttpContext http, FileService files, ProfileAvatars avatars)
     {
         var context = ContextOf(http);
+        // 先认出本人，再收文件
         var caller = await avatars.CallerAsync(context).ConfigureAwait(false);
         if (!caller.TryGetValue(out var found))
         {
             return Fail(context, caller.Error!);
         }
 
+        // 头像很小，开始读请求体之前先把上限收紧
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
         {
             limit.MaxRequestBodySize = MaxAvatarBytes + FormOverhead;
         }
 
+        // 不是表单、超过上限、没有文件、空文件与不认识的图片，都说成头像不合要求
         if (!http.Request.HasFormContentType)
         {
             return Fail(context, Invalid());
@@ -90,6 +100,7 @@ internal static class ProfileEndpoints
             return Fail(context, Invalid());
         }
 
+        // 按文件头认类型，扩展名与上传方给的内容类型都不采信
         if (await SniffAsync(file, http.RequestAborted).ConfigureAwait(false) is not { } extension)
         {
             return Fail(context, Invalid());
@@ -98,6 +109,7 @@ internal static class ProfileEndpoints
         var content = file.OpenReadStream();
         await using (content.ConfigureAwait(false))
         {
+            // 存成平台侧的公开文件，用认出的扩展名起名
             var details = new FileDetails(FileAccessLevel.Public, IsTemporary: false, ExpiresAt: null, Tags: "avatar", Remark: null);
             var uploaded = await files.UploadAsync(context, content, "avatar" + extension, contentType: null, details, _rule, TenantIds.Platform).ConfigureAwait(false);
             if (!uploaded.TryGetValue(out var created))
@@ -105,6 +117,7 @@ internal static class ProfileEndpoints
                 return Fail(context, uploaded.Error!);
             }
 
+            // 记到账号上，顺带回收换下的旧头像
             var set = await avatars.SetAsync(found.User, created.Id, http.RequestAborted).ConfigureAwait(false);
             return set.IsFailure
                 ? Fail(context, set.Error!)
@@ -118,6 +131,8 @@ internal static class ProfileEndpoints
     /// <remarks>
     /// 只认 PNG 与 JPEG（<see cref="FileSignatures"/>），不信扩展名与上传方给的内容类型
     /// </remarks>
+    /// <param name="file">上传的文件</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>认出的扩展名；都不是为 <see langword="null"/></returns>
     private static async Task<string?> SniffAsync(IFormFile file, CancellationToken cancellationToken)
     {
@@ -130,11 +145,18 @@ internal static class ProfileEndpoints
         }
     }
 
+    /// <summary>
+    /// 头像不合要求的错误
+    /// </summary>
+    /// <returns>带大小上限的校验错误</returns>
     private static Error Invalid() => Error.Validation(IdentityErrors.AvatarInvalid, IdentityMessages.AvatarInvalid, MessageArguments.Of(("max", MaxAvatarBytes / 1024 / 1024)));
 
     /// <summary>
     /// 失败：结果交给框架按 Problem Details 写出（响应还没开始写）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="error">失败原因</param>
+    /// <returns>空结果，响应由框架写出</returns>
     private static IResult Fail(InvocationContext context, Error error)
     {
         context.SetOutcome(error);
@@ -144,6 +166,8 @@ internal static class ProfileEndpoints
     /// <summary>
     /// 端点的调用上下文（端点在框架管道里执行，一定有）
     /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <returns>调用上下文</returns>
     private static InvocationContext ContextOf(HttpContext http)
         => http.FindXiHanContext().TryGetValue(out var context) ? context : throw new InvalidOperationException("The profile endpoints must run inside the XiHan pipeline.");
 }

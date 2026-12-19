@@ -51,6 +51,7 @@ public sealed class UserDevices(IRepository<SysUserDevice, Guid> devices, Device
     /// </remarks>
     /// <param name="userId">用户 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>本次请求的设备与账号登记过的全部设备</returns>
     public async Task<DeviceLookup> LookupAsync(Guid userId, CancellationToken cancellationToken)
     {
         var rows = await ListAsync(userId, cancellationToken).ConfigureAwait(false);
@@ -77,6 +78,7 @@ public sealed class UserDevices(IRepository<SysUserDevice, Guid> devices, Device
             return policy.Error!;
         }
 
+        // 没带设备 Cookie 不可能是可信设备；带了就看它还在不在信任期内
         if (CurrentHash is not null)
         {
             var lookup = await LookupAsync(security.UserId, context.CancellationToken).ConfigureAwait(false);
@@ -102,12 +104,14 @@ public sealed class UserDevices(IRepository<SysUserDevice, Guid> devices, Device
     /// <param name="security">账号安全（取安全戳）</param>
     /// <param name="rememberDays">信任的天数；0 即不改这台设备的信任</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪台设备写入失败就返回那个失败</returns>
     public async Task<Result> RecordAsync(Guid userId, DeviceLookup lookup, SysUserSession session, SysUserSecurity security, int rememberDays, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(lookup);
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(security);
         var now = clock.GetUtcNow();
+        // 浏览器已有 Cookie 就沿用（它可能登录过别的账号），没有才发新的；这个账号没登记过它就新建一行
         var token = cookie.Incoming ?? RefreshTokens.Generate();
         var device = lookup.Current ?? new SysUserDevice { Id = ids.NewId(), UserId = userId, TokenHash = RefreshTokens.Hash(token) };
         device.Browser = session.Browser;
@@ -116,6 +120,7 @@ public sealed class UserDevices(IRepository<SysUserDevice, Guid> devices, Device
         device.IpAddress = session.IpAddress;
         device.Location = session.Location;
         device.LastSeenAt = now;
+        // 本人勾了记住：从现在起信任这么多天，连同当前的安全戳，改密之后信任自动作废
         if (rememberDays > 0)
         {
             device.TrustedAt = now;
@@ -131,8 +136,10 @@ public sealed class UserDevices(IRepository<SysUserDevice, Guid> devices, Device
             return saved.Error!;
         }
 
+        // 每次登录都写回 Cookie，常用的设备不会过期
         cookie.Issue(token);
         var others = lookup.All.Where(d => d.Id != device.Id).ToList();
+        // 这台设备占一个名额，其余按最近登录留够上限，更早的删掉
         foreach (var stale in others.OrderByDescending(static d => d.LastSeenAt).Skip(MaxDevices - 1))
         {
             var removed = await devices.RemoveAsync(stale, cancellationToken).ConfigureAwait(false);
@@ -144,6 +151,7 @@ public sealed class UserDevices(IRepository<SysUserDevice, Guid> devices, Device
             others.Remove(stale);
         }
 
+        // 这次多信任了一台，再看信任的台数：超出的取消最早的信任，设备本身留着
         if (rememberDays > 0)
         {
             foreach (var oldest in others.Where(static d => d.TrustedAt.HasValue).OrderByDescending(static d => d.TrustedAt).Skip(MaxTrusted - 1).ToList())
@@ -167,6 +175,7 @@ public sealed class UserDevices(IRepository<SysUserDevice, Guid> devices, Device
     /// <param name="security">账号安全（取当前的安全戳）</param>
     /// <param name="days">系统参数里记住设备的天数</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>信任中的设备，最近信任的在前</returns>
     public async Task<IReadOnlyList<SysUserDevice>> TrustedOfAsync(Guid userId, SysUserSecurity security, int days, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -207,6 +216,12 @@ public sealed class UserDevices(IRepository<SysUserDevice, Guid> devices, Device
         return targets;
     }
 
+    /// <summary>
+    /// 账号登记过的全部设备
+    /// </summary>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>设备行，不分先后</returns>
     private ValueTask<IReadOnlyList<SysUserDevice>> ListAsync(Guid userId, CancellationToken cancellationToken)
         => devices.ListAsync(EntityQuery.All<SysUserDevice>().Where(new Specification<SysUserDevice>(d => d.UserId == userId)), cancellationToken);
 }
@@ -231,6 +246,7 @@ public sealed record SecondStep(bool Trusted, int RememberDeviceDays)
     public static bool MarkTrusted(LoginLogEntry log)
     {
         ArgumentNullException.ThrowIfNull(log);
+        // 说明里已经有内容（如第三方登录的提供商）就接在后面，不覆盖
         log.Detail = log.Detail is { Length: > 0 } detail ? detail + "," + TrustedDeviceDetail : TrustedDeviceDetail;
         return true;
     }

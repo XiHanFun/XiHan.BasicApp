@@ -59,11 +59,14 @@ public static class CodeGenPhrases
     /// <param name="key">用语键</param>
     /// <param name="locale">区域</param>
     /// <param name="values">生成时的参数（如 <c>name</c>、<c>label</c>）</param>
+    /// <returns>代入后的用语</returns>
     public static string Text(string key, string locale, params (string Name, string Value)[] values)
     {
         ArgumentNullException.ThrowIfNull(values);
+        // 各区域的写法按 Locales 的顺序排，不认得的区域用第一个（英文）
         var index = Locales.ToList().IndexOf(locale);
         var text = _phrases[key][index < 0 ? 0 : index];
+        // 只代入百分号的占位，花括号的留给运行时
         foreach (var (name, value) in values)
         {
             text = text.Replace($"%{name}%", value, StringComparison.Ordinal);
@@ -81,5 +84,6 @@ public static class CodeGenPhrases
     /// 一句用语的全部区域写法（用例用）
     /// </summary>
     /// <param name="key">用语键</param>
+    /// <returns>写法，顺序同 <see cref="Locales"/></returns>
     public static IReadOnlyList<string> All(string key) => _phrases[key];
 }

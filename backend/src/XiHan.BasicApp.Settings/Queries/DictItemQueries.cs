@@ -37,17 +37,22 @@ public sealed class DictItemQueries(SqlSugarUnitOfWork unitOfWork, DictService s
     /// <summary>
     /// 分页列出字典项
     /// </summary>
+    /// <param name="request">关键字、筛选、排序与页码</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>一页字典项，带层级；筛选或排序不支持即 <c>SETTINGS_VALIDATION_001</c></returns>
     public async ValueTask<Result<PageResult<DictItemResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var query = (await TenantScopedQuery.ForAsync<SysDictItem>(unitOfWork.ConnectionFor(typeof(SysDictItem)), context).ConfigureAwait(false)).OwnedByCurrentTenantOrPlatform(context);
+        // 关键字命中编码、名称或附加值
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
             query = query.Where(i => i.Code.Contains(keyword) || i.Name.Contains(keyword) || (i.Value != null && i.Value.Contains(keyword)));
         }
 
+        // 筛选逐个叠加，有一个不支持就整个请求失败，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -57,6 +62,7 @@ public sealed class DictItemQueries(SqlSugarUnitOfWork unitOfWork, DictService s
             }
         }
 
+        // 没指定排序用缺省的；指定了按给的先后依次排
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(i => i.Order, OrderByType.Asc).OrderBy(i => i.Code, OrderByType.Asc);
@@ -74,6 +80,7 @@ public sealed class DictItemQueries(SqlSugarUnitOfWork unitOfWork, DictService s
                 FieldCreatedAt => query.OrderBy(i => i.CreatedAt, direction),
                 _ => null,
             };
+            // 不支持的排序字段
             if (sorted is null)
             {
                 return Error.Validation(SettingsErrors.QueryUnsupported, SettingsMessages.SortUnsupported, MessageArguments.Of(("field", sort.Field)));
@@ -84,6 +91,7 @@ public sealed class DictItemQueries(SqlSugarUnitOfWork unitOfWork, DictService s
 
         var total = new RefAsync<int>();
         var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        // 层级要看整本字典：这一页涉及的字典各取一次全部项，同一本不重复取
         var depths = new Dictionary<Guid, IReadOnlyList<SysDictItem>>();
         var items = new List<DictItemResponse>(rows.Count);
         foreach (var row in rows)
@@ -100,6 +108,12 @@ public sealed class DictItemQueries(SqlSugarUnitOfWork unitOfWork, DictService s
         return new PageResult<DictItemResponse>(items, total.Value, request.Page);
     }
 
+    /// <summary>
+    /// 在查询上叠加一个筛选
+    /// </summary>
+    /// <param name="query">查询</param>
+    /// <param name="filter">筛选：字段、运算符与值</param>
+    /// <returns>加了条件的查询；字段、运算符或值不支持即 <c>SETTINGS_VALIDATION_001</c></returns>
     private static Result<ISugarQueryable<SysDictItem>> Apply(ISugarQueryable<SysDictItem> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

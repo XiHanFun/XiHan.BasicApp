@@ -55,6 +55,8 @@ public sealed record DataScopeDecision(bool Unrestricted, IReadOnlySet<Guid> Use
     /// <summary>
     /// 某个用户是否在范围内
     /// </summary>
+    /// <param name="userId">用户主键</param>
+    /// <returns>不受限或在可见用户里为 <see langword="true"/></returns>
     public bool Allows(Guid userId) => Unrestricted || UserIds.Contains(userId);
 
     /// <summary>
@@ -64,16 +66,19 @@ public sealed record DataScopeDecision(bool Unrestricted, IReadOnlySet<Guid> Use
     /// 不受限为空值；内置维度 <see cref="DataScopeDimensionCodes.User"/> 与 <see cref="DataScopeDimensionCodes.Department"/> 取用户与部门主键（<c>D</c> 格式）
     /// </remarks>
     /// <param name="dimension">维度编码</param>
+    /// <returns>允许的键；空值即不受限</returns>
     public Maybe<IReadOnlySet<string>> KeysOf(string dimension)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dimension);
         switch (dimension)
         {
+            // 内置维度由可见的用户与部门得出，不受限时两个都没有限制
             case DataScopeDimensionCodes.User:
                 return Unrestricted ? Maybe.None<IReadOnlySet<string>>() : Maybe.Some<IReadOnlySet<string>>(Format(UserIds));
             case DataScopeDimensionCodes.Department:
                 return Unrestricted ? Maybe.None<IReadOnlySet<string>>() : Maybe.Some<IReadOnlySet<string>>(Format(DepartmentIds));
             default:
+                // 业务维度：列出来的只看给定的键；没列出来的通常不受限，缺省收紧时一行都看不到
                 if (Dimensions.TryGetValue(dimension, out var keys))
                 {
                     return Maybe.Some(keys);
@@ -83,5 +88,10 @@ public sealed record DataScopeDecision(bool Unrestricted, IReadOnlySet<Guid> Use
         }
     }
 
+    /// <summary>
+    /// 主键写成维度的键
+    /// </summary>
+    /// <param name="ids">用户或部门主键</param>
+    /// <returns>按 <c>D</c> 格式写出的键</returns>
     private static HashSet<string> Format(IReadOnlySet<Guid> ids) => ids.Select(static id => id.ToString("D", CultureInfo.InvariantCulture)).ToHashSet(StringComparer.Ordinal);
 }

@@ -36,6 +36,7 @@ internal static partial class SchemaLock
         {
             var now = clock.GetUtcNow();
             var expired = now - expiry;
+            // 条件更新即抢锁：没有节点持锁，或持锁的已过期（视为那个节点已退出）才改得动
             var taken = await client.Updateable<SysVersion>()
                 .SetColumns(v => new SysVersion { IsUpgrading = true, UpgradeNode = node, UpgradeStartedAt = now })
                 .Where(v => v.Id == SysVersion.RowId && (!v.IsUpgrading || v.UpgradeStartedAt == null || v.UpgradeStartedAt < expired))
@@ -45,6 +46,7 @@ internal static partial class SchemaLock
                 return Result.Success();
             }
 
+            // 没抢到：等够了就放弃（不等的这里立即返回），否则隔一会儿再抢
             if (clock.GetUtcNow() >= deadline)
             {
                 return Error.Literal(RuntimeErrors.SchemaUpgradeLocked, wait == TimeSpan.Zero
@@ -70,6 +72,10 @@ internal static partial class SchemaLock
             .Where(v => v.Id == SysVersion.RowId && v.IsUpgrading && v.UpgradeNode == node)
             .ExecuteCommandAsync(cancellationToken).ConfigureAwait(false) > 0;
 
+    /// <summary>
+    /// 记正在等别的节点升级完
+    /// </summary>
+    /// <param name="logger">日志</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Another node is upgrading the database schema; waiting.")]
     private static partial void LogWaiting(ILogger logger);
 }

@@ -36,6 +36,7 @@ public sealed class WorkflowBusinessRegistry
     {
         ArgumentNullException.ThrowIfNull(handlers);
         ArgumentNullException.ThrowIfNull(runtime);
+        // 启动时登记的：业务码不合文法或重复都是代码写错，直接抛出让启动失败
         foreach (var handler in handlers)
         {
             var code = handler.Descriptor.Code;
@@ -50,6 +51,7 @@ public sealed class WorkflowBusinessRegistry
             }
         }
 
+        // 运行期贡献的：不合文法、或与已有重复的跳过，不能让插件拖垮整个登记表
         foreach (var handler in runtime.SelectMany(static source => source.Businesses))
         {
             if (WorkflowName.IsValid(handler.Descriptor.Code))
@@ -85,6 +87,7 @@ public sealed class WorkflowBusinessRegistry
     {
         ArgumentNullException.ThrowIfNull(task);
         var instance = task.Instance;
+        // 子流程、没关联单据或没登记业务的流程，都不归业务管
         return instance.ParentInstanceId is null && instance.CorrelationId is { Length: > 0 } businessId && Find(instance.DefinitionName.Value) is { } handler
             ? handler.OnTaskCompletingAsync(new WorkflowBusinessTask(handler.Descriptor.Code, businessId, task.Snapshot.InstanceId, task.Snapshot.TaskId, task.Snapshot.NodeId, outcome, task.Caller.UserId!.Value), context)
             : ValueTask.FromResult(Result.Success());
@@ -122,6 +125,7 @@ public static class WorkflowDefinitionGuard
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(business);
         var allowed = WorkflowBusinessRegistry.OutcomesOf(business);
+        // 业务靠带结论的结束节点回写：终止节点不回写，不许有；结束节点要写业务允许的结论
         foreach (var node in definition.Nodes)
         {
             if (node.ActivityType.Value == ActivityTypes.Terminate)

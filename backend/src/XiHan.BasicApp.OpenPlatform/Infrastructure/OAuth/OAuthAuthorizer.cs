@@ -78,6 +78,7 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
     public async Task<OAuthAuthorizeCheck> CheckAsync(OAuthAuthorizeInput input, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
+        // 客户端与回调地址没对上之前都不能跳回应用：应用传空，错误只在同意页上显示
         if (string.IsNullOrWhiteSpace(input.ClientId))
         {
             return Fail(null, OAuthErrors.InvalidRequest, "client_id is required.");
@@ -94,6 +95,7 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
             return Fail(null, OAuthErrors.InvalidRequest, "redirect_uri is not registered for this client.");
         }
 
+        // 从这里起回调地址已可信，出错带着错误跳回应用
         if (!string.Equals(input.ResponseType, "code", StringComparison.Ordinal))
         {
             return Fail(app, OAuthErrors.UnsupportedResponseType, "Only response_type=code is supported.");
@@ -104,6 +106,7 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
             return Fail(app, OAuthErrors.UnauthorizedClient, "The client is not allowed to use the authorization code flow.");
         }
 
+        // PKCE：公开客户端没有密钥，必须带；机密客户端可以不带，带了就要合规
         if (string.IsNullOrEmpty(input.CodeChallenge))
         {
             if (app.ClientType == OAuthClientType.Public)
@@ -116,6 +119,7 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
             return Fail(app, OAuthErrors.InvalidRequest, "Invalid code_challenge or code_challenge_method (S256 or plain).");
         }
 
+        // 授予的范围是请求与登记的交集，没写即登记的全部；openid 必须在内
         var registered = OAuthAppService.Split(app.Scopes);
         var requested = OAuthAppService.Split(input.Scope).Select(static s => s.ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToList();
         var granted = requested.Count == 0 ? registered.ToList() : requested.Where(s => registered.Contains(s, StringComparer.Ordinal)).ToList();
@@ -142,11 +146,13 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
             return false;
         }
 
+        // 应用设了跳过同意页，不用问
         if (app.SkipConsent)
         {
             return true;
         }
 
+        // 同意过的范围盖得住这次要的就不再弹；多要了一项也要重新同意
         var consent = await FindConsentAsync(userId, app.ClientId, cancellationToken).ConfigureAwait(false);
         var agreed = OAuthAppService.Split(consent?.Scopes);
         return consent is not null && check.Scopes.All(s => agreed.Contains(s, StringComparer.Ordinal));
@@ -166,6 +172,7 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
         ArgumentNullException.ThrowIfNull(check);
         var app = check.App!;
         var now = clock.GetUtcNow();
+        // 授权码只存散列，明文只出现在回调地址里；回调地址、范围与 PKCE 一并记下，兑换时核对
         var code = OAuthProtocol.NewToken();
         var row = new SysOAuthCode
         {
@@ -186,6 +193,7 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
             return added.Error!;
         }
 
+        // 同意记录一人一应用一行：没有就建，有就把这次的范围并进去
         var consent = await FindConsentAsync(userId, app.ClientId, cancellationToken).ConfigureAwait(false);
         if (consent is null)
         {
@@ -223,18 +231,36 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
     public static string ErrorRedirect(string redirectUri, string error, string? description, string? state)
         => Redirect(redirectUri, ("error", error), ("error_description", description), ("state", state));
 
+    /// <summary>
+    /// 按 ClientId 找启用中的应用
+    /// </summary>
+    /// <param name="clientId">ClientId</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>应用；不存在或停用为空</returns>
     private async Task<SysOAuthApp?> FindAppAsync(string clientId, CancellationToken cancellationToken)
     {
         var rows = await apps.ListAsync(EntityQuery.All<SysOAuthApp>().Where(new Specification<SysOAuthApp>(a => a.ClientId == clientId && a.IsEnabled)).Page(0, 1), cancellationToken).ConfigureAwait(false);
         return rows.Count == 0 ? null : rows[0];
     }
 
+    /// <summary>
+    /// 用户对一个应用的同意记录
+    /// </summary>
+    /// <param name="userId">用户</param>
+    /// <param name="clientId">ClientId</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>同意记录；没同意过或已撤销为空</returns>
     private async Task<SysOAuthConsent?> FindConsentAsync(Guid userId, string clientId, CancellationToken cancellationToken)
     {
         var rows = await consents.ListAsync(EntityQuery.All<SysOAuthConsent>().Where(new Specification<SysOAuthConsent>(c => c.UserId == userId && c.ClientId == clientId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
         return rows.Count == 0 ? null : rows[0];
     }
 
+    /// <summary>
+    /// 认出 PKCE 方法
+    /// </summary>
+    /// <param name="method">请求里写的方法</param>
+    /// <returns>没写即 plain，不认识为空</returns>
     private static string? MethodOf(string? method)
         => string.IsNullOrEmpty(method) ? OAuthProtocol.Plain : method switch
         {
@@ -243,14 +269,34 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
             _ => null,
         };
 
+    /// <summary>
+    /// 在回调地址上拼查询参数
+    /// </summary>
+    /// <param name="redirectUri">登记过的回调地址</param>
+    /// <param name="parameters">参数，值为空的不拼</param>
+    /// <returns>完整地址</returns>
     private static string Redirect(string redirectUri, params (string Key, string? Value)[] parameters)
     {
         var values = parameters.Where(static p => !string.IsNullOrEmpty(p.Value)).ToDictionary(static p => p.Key, static p => (string?)p.Value);
         return QueryHelpers.AddQueryString(redirectUri, values);
     }
 
+    /// <summary>
+    /// 没通过校验的结果
+    /// </summary>
+    /// <param name="app">应用；为空即不能跳回应用</param>
+    /// <param name="error">OAuth 错误码</param>
+    /// <param name="description">错误说明</param>
+    /// <returns>校验结果</returns>
     private static OAuthAuthorizeCheck Fail(SysOAuthApp? app, string error, string description) => new(app, [], error, description);
 
+    /// <summary>
+    /// code_challenge 的写法
+    /// </summary>
+    /// <remarks>
+    /// 43 到 128 个不用转义的 URL 字符，RFC 7636 §4.2
+    /// </remarks>
+    /// <returns>正则</returns>
     [GeneratedRegex("^[A-Za-z0-9._~-]{43,128}$")]
     private static partial Regex ChallengePattern();
 }
@@ -273,23 +319,32 @@ public static class OAuthProtocol
     /// <summary>
     /// 新的不透明令牌（256 位随机数，Base64Url）
     /// </summary>
+    /// <returns>令牌明文</returns>
     public static string NewToken() => Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
 
     /// <summary>
     /// 令牌与授权码的 SHA-256（小写十六进制）
     /// </summary>
+    /// <param name="value">明文</param>
+    /// <returns>散列</returns>
     public static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     /// <summary>
     /// PKCE 核对（恒定时间）
     /// </summary>
+    /// <param name="challenge">授权时记下的 code_challenge</param>
+    /// <param name="method">授权时记下的方法</param>
+    /// <param name="verifier">兑换时带来的 code_verifier</param>
+    /// <returns>对得上为真</returns>
     public static bool VerifyPkce(string challenge, string? method, string? verifier)
     {
+        // 长度不合 RFC 7636 的直接不认
         if (string.IsNullOrEmpty(verifier) || verifier.Length is < 43 or > 128)
         {
             return false;
         }
 
+        // S256 先算散列再比，plain 直接比原文
         var expected = method == S256 ? Base64UrlEncode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))) : verifier;
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(expected), Encoding.ASCII.GetBytes(challenge));
     }
@@ -297,6 +352,9 @@ public static class OAuthProtocol
     /// <summary>
     /// 客户端密钥核对（散列恒定时间比较）
     /// </summary>
+    /// <param name="hash">库里的散列，公开客户端为空</param>
+    /// <param name="secret">请求带来的密钥</param>
+    /// <returns>对得上为真；缺任意一边都不通过</returns>
     public static bool VerifySecret(string? hash, string? secret)
         => hash is not null && secret is not null
             && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(OAuthAppService.HashSecret(secret)), Encoding.ASCII.GetBytes(hash));
@@ -304,6 +362,8 @@ public static class OAuthProtocol
     /// <summary>
     /// Base64Url（不补等号）
     /// </summary>
+    /// <param name="bytes">字节</param>
+    /// <returns>编码后的文本</returns>
     public static string Base64UrlEncode(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
 

@@ -86,6 +86,7 @@ public sealed class FilesOptions
         var defaults = new FilesOptions();
         var root = section[nameof(LocalRootPath)] is { Length: > 0 } configured ? configured : defaults.LocalRootPath;
         var rules = section.GetSection("Upload");
+        // 上传白名单：通用一份，业务附件按来源各一份；没配或配成空的来源不记，用的时候按通用的来
         var allowed = ValuesOf(rules.GetSection(nameof(AllowedExtensions)));
         var attachments = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
         foreach (var source in rules.GetSection(nameof(AttachmentExtensions)).GetChildren())
@@ -97,6 +98,7 @@ public sealed class FilesOptions
             }
         }
 
+        // 数字与时长没配或写得不合法就用缺省值，分片大小再低也不低于存储要求的下限
         return new FilesOptions
         {
             LocalRootPath = Path.GetFullPath(root, environment?.ContentRootPath ?? Directory.GetCurrentDirectory()),
@@ -110,6 +112,11 @@ public sealed class FilesOptions
         };
     }
 
+    /// <summary>
+    /// 读配置里的一组文本，去掉空的
+    /// </summary>
+    /// <param name="section">配置节</param>
+    /// <returns>各项的值；没配为空列表</returns>
     private static List<string> ValuesOf(IConfigurationSection section)
         => [.. section.GetChildren().Select(static child => child.Value).Where(static value => !string.IsNullOrWhiteSpace(value)).Select(static value => value!)];
 }

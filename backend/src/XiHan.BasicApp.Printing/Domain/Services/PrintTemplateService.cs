@@ -58,11 +58,13 @@ public sealed class PrintTemplateService(IRepository<SysPrintTemplate, Guid> tem
     public async ValueTask<Result> EnsureWritableAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 租户写的是自己的模板，操作的权限码已经判过
         if (!IsPlatform(SideOf(context)))
         {
             return Result.Success();
         }
 
+        // 全局模板会被各租户用到，另要全局管理权限
         var held = await permissions.HasPermissionAsync(context.GetSecurity(), PrintingPermissions.PrintTemplatesGlobalManage, context.CancellationToken).ConfigureAwait(false);
         if (!held.TryGetValue(out var granted))
         {
@@ -81,6 +83,7 @@ public sealed class PrintTemplateService(IRepository<SysPrintTemplate, Guid> tem
     /// <returns>找到的模板，别的一侧的或不存在即 <c>PRINTING_NOTFOUND_001</c></returns>
     public async ValueTask<Result<SysPrintTemplate>> FindOwnedAsync(Guid id, string side, CancellationToken cancellationToken)
     {
+        // 别的一侧的模板当作不存在，不说它其实在
         if (!(await templates.FindAsync(id, cancellationToken).ConfigureAwait(false)).TryGetValue(out var template) || !string.Equals(template.OwnerTenantId, side, StringComparison.Ordinal))
         {
             return NotFound(id);
@@ -105,11 +108,13 @@ public sealed class PrintTemplateService(IRepository<SysPrintTemplate, Guid> tem
     /// <returns>空白即 <see langword="null"/>（自由模板），没登记即 <c>PRINTING_VALIDATION_003</c></returns>
     public Result<Maybe<string>> DataSourceOf(string? code)
     {
+        // 没绑数据源的是自由模板
         if (string.IsNullOrWhiteSpace(code))
         {
             return Maybe.None<string>();
         }
 
+        // 绑了就得是登记过的，否则打印时对不上字段
         var trimmed = code.Trim();
         return dataSources.IsRegistered(trimmed)
             ? Maybe.Some(trimmed)
@@ -128,6 +133,7 @@ public sealed class PrintTemplateService(IRepository<SysPrintTemplate, Guid> tem
         {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
+            // 依次核对根、格式版本与页面，哪一处不合就按那一处报
             if (root.ValueKind != JsonValueKind.Object)
             {
                 return Invalid(PrintingMessages.TemplateJsonRoot);
@@ -143,6 +149,7 @@ public sealed class PrintTemplateService(IRepository<SysPrintTemplate, Guid> tem
                 return Invalid(PrintingMessages.TemplateJsonPages);
             }
 
+            // 页序从 1 数，报错时指得出是第几页
             var index = 0;
             foreach (var page in pages.EnumerateArray())
             {
@@ -173,5 +180,10 @@ public sealed class PrintTemplateService(IRepository<SysPrintTemplate, Guid> tem
     /// <param name="value">原值</param>
     public static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    /// <summary>
+    /// 模板 JSON 不合格的错误
+    /// </summary>
+    /// <param name="message">指出哪里不合的消息键</param>
+    /// <returns><c>PRINTING_VALIDATION_002</c></returns>
     private static Error Invalid(string message) => Error.Validation(PrintingErrors.TemplateJsonInvalid, message);
 }

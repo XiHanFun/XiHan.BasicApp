@@ -122,6 +122,9 @@ internal static class CrmCatalog
     /// <summary>
     /// 一种区域的模板
     /// </summary>
+    /// <param name="locale">区域，如 <c>zh-CN</c></param>
+    /// <param name="templates">消息键到模板</param>
+    /// <returns>这个区域的全部模板</returns>
     private static LocaleTemplates Locale(string locale, Dictionary<string, string> templates)
     {
         var result = new LocaleTemplates { Locale = locale };

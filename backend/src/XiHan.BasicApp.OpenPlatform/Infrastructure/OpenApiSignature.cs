@@ -104,13 +104,17 @@ public static class OpenApiSignature
     /// <summary>
     /// 规范查询串
     /// </summary>
+    /// <param name="query">请求的查询参数</param>
+    /// <returns>规范查询串；没有参数为空串</returns>
     public static string CanonicalQuery(IQueryCollection query)
     {
         ArgumentNullException.ThrowIfNull(query);
         var pairs = new List<string>();
+        // 键与同键的值都排序，参数书写的先后不影响签名
         foreach (var key in query.Keys.Order(StringComparer.Ordinal))
         {
             var values = query[key].Select(static v => v ?? string.Empty).Order(StringComparer.Ordinal).ToList();
+            // 只有键没有值的也要参与签名
             if (values.Count == 0)
             {
                 pairs.Add(Uri.EscapeDataString(key) + "=");
@@ -126,12 +130,20 @@ public static class OpenApiSignature
     /// <summary>
     /// 规范串
     /// </summary>
+    /// <param name="method">请求方法</param>
+    /// <param name="path">请求路径</param>
+    /// <param name="canonicalQuery">规范查询串</param>
+    /// <param name="contentSign">内容签名</param>
+    /// <param name="timestamp"><c>X-Timestamp</c> 原文</param>
+    /// <param name="nonce"><c>X-Nonce</c></param>
+    /// <returns>各段用换行拼成的串</returns>
     public static string CanonicalString(string method, string path, string canonicalQuery, string contentSign, string timestamp, string nonce)
         => string.Join('\n', method.ToUpperInvariant(), path, canonicalQuery, contentSign, timestamp, nonce);
 
     /// <summary>
     /// 规整内容签名算法
     /// </summary>
+    /// <param name="value">请求头的值；不带即 SHA256</param>
     /// <returns>规整后的算法；不认识的为 <see langword="null"/></returns>
     public static string? NormalizeContentAlgorithm(string? value)
         => string.IsNullOrWhiteSpace(value) ? Sha256
@@ -145,12 +157,19 @@ public static class OpenApiSignature
     /// <summary>
     /// 内容签名（小写十六进制）
     /// </summary>
+    /// <param name="body">请求体或响应体的明文</param>
+    /// <param name="algorithm">规整后的算法</param>
+    /// <returns>小写十六进制的散列</returns>
     public static string ContentHash(ReadOnlySpan<byte> body, string algorithm)
         => Convert.ToHexStringLower(algorithm == Sha512 ? SHA512.HashData(body) : SHA256.HashData(body));
 
     /// <summary>
     /// 按凭证的算法算签名
     /// </summary>
+    /// <param name="secret">凭证密钥</param>
+    /// <param name="canonical">规范串</param>
+    /// <param name="algorithm">凭证的签名算法；不是 HMAC-SHA512 的都按 HMAC-SHA256</param>
+    /// <returns>签名字节</returns>
     public static byte[] Sign(string secret, string canonical, string algorithm)
     {
         var key = Encoding.UTF8.GetBytes(secret);
@@ -169,6 +188,7 @@ public static class OpenApiSignature
     /// <param name="nonce">请求的 <c>X-Nonce</c></param>
     /// <param name="body">响应体明文（UTF-8 JSON）</param>
     /// <param name="algorithm">凭证的签名算法</param>
+    /// <returns>响应的签名</returns>
     public static string SignResponse(string secret, string timestamp, string nonce, ReadOnlySpan<byte> body, string algorithm)
         => Convert.ToHexStringLower(Sign(secret, string.Join('\n', timestamp, nonce, Encoding.UTF8.GetString(body)), algorithm));
 
@@ -178,11 +198,15 @@ public static class OpenApiSignature
     /// <remarks>
     /// 签名写十六进制（不区分大小写）或 Base64，恒定时间比较
     /// </remarks>
+    /// <param name="presented">请求带来的签名</param>
+    /// <param name="expected">算出的签名字节</param>
+    /// <returns>一致为真</returns>
     public static bool Matches(string presented, byte[] expected)
     {
         ArgumentNullException.ThrowIfNull(expected);
         var text = presented.Trim();
         byte[]? bytes = null;
+        // 长度正好是字节数的两倍，先当十六进制解
         if (text.Length == expected.Length * 2)
         {
             try
@@ -195,6 +219,7 @@ public static class OpenApiSignature
             }
         }
 
+        // 不是十六进制就当 Base64 解；还是解不开按空签名去比，结果一定不一致
         if (bytes is null)
         {
             var buffer = new byte[expected.Length + 3];
@@ -207,12 +232,16 @@ public static class OpenApiSignature
     /// <summary>
     /// 内容签名是否一致（十六进制不区分大小写，恒定时间比较）
     /// </summary>
+    /// <param name="presented">请求带来的内容签名</param>
+    /// <param name="expected">算出的内容签名（小写十六进制）</param>
+    /// <returns>一致为真</returns>
     public static bool ContentMatches(string presented, string expected)
         => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(presented.Trim().ToLowerInvariant()), Encoding.ASCII.GetBytes(expected));
 
     /// <summary>
     /// 规整加密算法
     /// </summary>
+    /// <param name="value">请求头的值</param>
     /// <returns>不带或 <c>NONE</c> 即不加密（<see cref="None"/>），<c>AES</c> / <c>AES-CBC</c> 即 <see cref="AesCbc"/>，其余为 <see langword="null"/></returns>
     public static string? NormalizeEncryption(string? value)
         => string.IsNullOrWhiteSpace(value) ? None
@@ -226,17 +255,25 @@ public static class OpenApiSignature
     /// <summary>
     /// 是否要求加密响应
     /// </summary>
+    /// <param name="value">请求头的值</param>
+    /// <returns>值为 1、true 或 yes（不区分大小写）为真</returns>
     public static bool IsTruthy(string? value)
         => value?.Trim().ToUpperInvariant() is "1" or "TRUE" or "YES";
 
     /// <summary>
     /// 随机串导出的缺省 IV
     /// </summary>
+    /// <param name="nonce">请求的随机串</param>
+    /// <returns>16 字节的 IV</returns>
     public static byte[] DefaultIv(string nonce) => SHA256.HashData(Encoding.UTF8.GetBytes(nonce))[..16];
 
     /// <summary>
     /// 解密
     /// </summary>
+    /// <param name="secret">凭证密钥</param>
+    /// <param name="cipher">密文</param>
+    /// <param name="iv">16 字节的 IV</param>
+    /// <returns>明文</returns>
     public static byte[] Decrypt(string secret, byte[] cipher, byte[] iv)
     {
         using var aes = Aes.Create();
@@ -247,6 +284,10 @@ public static class OpenApiSignature
     /// <summary>
     /// 加密
     /// </summary>
+    /// <param name="secret">凭证密钥</param>
+    /// <param name="plain">明文</param>
+    /// <param name="iv">16 字节的 IV</param>
+    /// <returns>密文</returns>
     public static byte[] Encrypt(string secret, byte[] plain, byte[] iv)
     {
         using var aes = Aes.Create();
@@ -254,6 +295,14 @@ public static class OpenApiSignature
         return aes.EncryptCbc(plain, iv, PaddingMode.PKCS7);
     }
 
+    /// <summary>
+    /// 由凭证密钥得出 AES 密钥
+    /// </summary>
+    /// <remarks>
+    /// 正好 16、24、32 字节的直接用，其余长度取 SHA256 凑成 32 字节
+    /// </remarks>
+    /// <param name="secret">凭证密钥</param>
+    /// <returns>AES 密钥</returns>
     private static byte[] KeyOf(string secret)
     {
         var bytes = Encoding.UTF8.GetBytes(secret);

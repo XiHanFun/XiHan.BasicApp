@@ -31,6 +31,7 @@ public sealed class ReportDatasetRegistry
         ArgumentNullException.ThrowIfNull(permissions);
         ArgumentNullException.ThrowIfNull(fieldSecurity);
         var entities = fieldSecurity.SelectMany(static s => s.Entities).Select(static e => e.Code).ToHashSet(StringComparer.Ordinal);
+        // 逐个校验后收下，有一个不合规就抛出、让启动失败
         foreach (var registration in registrations)
         {
             Register(registration, permissions, entities);
@@ -61,10 +62,17 @@ public sealed class ReportDatasetRegistry
         return definition.Scope == PermissionScope.Both || definition.Scope == (platform ? PermissionScope.Platform : PermissionScope.Tenant);
     }
 
+    /// <summary>
+    /// 校验并收下一个登记
+    /// </summary>
+    /// <param name="registration">数据集的登记</param>
+    /// <param name="permissions">已登记的权限码</param>
+    /// <param name="entities">已登记的字段安全实体编码</param>
     private void Register(ReportDatasetRegistration registration, RegisteredPermissions permissions, HashSet<string> entities)
     {
         ArgumentNullException.ThrowIfNull(registration);
         var definition = registration.Definition;
+        // 依次核对定义本身、实现类型、权限码与字段安全实体，写错的都在启动时拦下
         if (ReportDatasetRules.Problem(definition) is { } problem)
         {
             throw new ArgumentException(problem, nameof(registration));
@@ -79,6 +87,7 @@ public sealed class ReportDatasetRegistry
         {
             var permission = permissions.Find(code)
                 ?? throw new ArgumentException($"Report dataset '{definition.Code}' requires permission '{code}', which is not registered.", nameof(registration));
+            // 数据集在哪一侧提供，权限码就要在哪一侧有，否则那一侧谁也取不了
             if (permission.Scope != PermissionScope.Both && permission.Scope != definition.Scope)
             {
                 throw new ArgumentException($"Report dataset '{definition.Code}' is offered on {definition.Scope}, but permission '{code}' only exists on {permission.Scope}.", nameof(registration));
@@ -90,6 +99,7 @@ public sealed class ReportDatasetRegistry
             throw new ArgumentException($"Report dataset '{definition.Code}' applies field security entity '{entity}', which is not registered.", nameof(registration));
         }
 
+        // 同一编码登记了两次，后来的不能静默覆盖已有的
         if (!_datasets.TryAdd(definition.Code, registration))
         {
             throw new InvalidOperationException($"Report dataset '{definition.Code}' is registered more than once.");

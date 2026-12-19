@@ -30,6 +30,7 @@ public sealed class GetConfig(IRepository<SysConfig, Guid> configs) : IOperation
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
+        // 别的租户的参数与不存在的同样回答，不透露有没有
         if (!(await configs.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var config) || !SettingsScope.IsVisible(config, owner))
         {
             return Error.NotFound(SettingsErrors.ConfigNotFound, SettingsMessages.ConfigNotFound, MessageArguments.Of(("id", request.Id)));

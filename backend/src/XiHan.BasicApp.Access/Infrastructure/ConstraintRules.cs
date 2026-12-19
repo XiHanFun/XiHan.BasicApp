@@ -39,6 +39,8 @@ public sealed record ConstraintRuleView(Guid Id, string Code, string Name, Const
     /// <summary>
     /// 某一时刻是否在有效期内
     /// </summary>
+    /// <param name="now">判定时刻</param>
+    /// <returns>已到生效时间且未到失效时间为真，哪一端为空即那一端不限</returns>
     public bool IsEffectiveAt(DateTimeOffset now) => (EffectiveAt is null || EffectiveAt <= now) && (ExpiresAt is null || ExpiresAt > now);
 
     /// <summary>
@@ -65,8 +67,12 @@ public sealed class ConstraintRules(ISharedCache cache, IServiceScopeFactory sco
     /// <summary>
     /// 一侧启用的规则
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按优先级与编码排好的规则，没有即空列表</returns>
     public async Task<IReadOnlyList<ConstraintRuleView>> OfAsync(string owner, CancellationToken cancellationToken)
     {
+        // 缓存没命中才查库；空文本表示这一侧没有启用的规则
         var raw = await cache.GetOrCreateAsync(KeyOf(owner), ct => LoadAsync(owner, ct), CacheEntryOptions.Expires(_timeToLive), cancellationToken).ConfigureAwait(false);
         return raw.Length == 0 ? [] : JsonSerializer.Deserialize(raw, AccessJsonContext.Default.ListConstraintRuleView) ?? [];
     }
@@ -77,6 +83,8 @@ public sealed class ConstraintRules(ISharedCache cache, IServiceScopeFactory sco
     /// <remarks>
     /// 调用里推到工作单元结束之后再删除（<see cref="CacheInvalidation"/>），提交前的旧数据不会被回填进缓存
     /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task InvalidateAsync(string owner, CancellationToken cancellationToken)
         => await CacheInvalidation.RemoveAsync(cache, KeyOf(owner), cancellationToken).ConfigureAwait(false);
 
@@ -86,22 +94,40 @@ public sealed class ConstraintRules(ISharedCache cache, IServiceScopeFactory sco
     /// <remarks>
     /// 为空即没有
     /// </remarks>
+    /// <param name="json">条件的 JSON 文本</param>
+    /// <returns>条件，没有即空列表</returns>
     public static List<PolicyClauseView> ConditionsOf(string? json)
         => string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize(json, AccessJsonContext.Default.ListPolicyClauseView) ?? [];
 
+    /// <summary>
+    /// 一侧的缓存键
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string owner) => new($"access:constraints:{owner}");
 
+    /// <summary>
+    /// 从主库读一侧启用的规则与规则项
+    /// </summary>
+    /// <remarks>
+    /// 缓存没命中时调用。结果决定角色能不能指派、激活，配了从库也读主库
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>规则的 JSON 文本，没有规则为空文本</returns>
     private async ValueTask<string> LoadAsync(string owner, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var rules = await services.GetRequiredService<IRepository<SysConstraintRule, Guid>>()
                 .ListAsync(EntityQuery.All<SysConstraintRule>().Where(new Specification<SysConstraintRule>(r => r.OwnerTenantId == owner && r.Status == ConstraintRuleStatus.Active)), ct)
                 .ConfigureAwait(false);
+            // 没有规则也以空文本进缓存，不必每次都查库
             if (rules.Count == 0)
             {
                 return string.Empty;
             }
 
+            // 一次取齐这些规则的规则项，按规则分组
             var ids = rules.Select(static r => r.Id).ToList();
             var items = (await services.GetRequiredService<IRepository<SysConstraintRuleItem, Guid>>()
                     .ListAsync(EntityQuery.All<SysConstraintRuleItem>().Where(new Specification<SysConstraintRuleItem>(i => i.OwnerTenantId == owner && ids.Contains(i.RuleId))), ct)

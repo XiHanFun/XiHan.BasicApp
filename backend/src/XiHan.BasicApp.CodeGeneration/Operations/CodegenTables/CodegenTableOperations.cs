@@ -118,6 +118,7 @@ public sealed class ListCodegenDbTables(CodeGenTableService service) : IOperatio
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 没给数据源就列主库的表
         var resolved = await service.SourceOfAsync(request.DataSourceId, context.CancellationToken).ConfigureAwait(false);
         if (!resolved.TryGetValue(out var source))
         {
@@ -161,6 +162,7 @@ public sealed class ImportCodegenTables(CodeGenTableService service) : IOperatio
             return resolved.Error!;
         }
 
+        // 去掉空名与重复，同一张表只导一次
         var names = request.TableNames.Where(static n => !string.IsNullOrWhiteSpace(n)).Select(static n => n.Trim()).Distinct(StringComparer.Ordinal).ToList();
         var imported = await service.ImportAsync(source, names, context.GetSecurity().Principal.ClaimValues(IdentityClaims.UserName).FirstOrDefault(), context.CancellationToken).ConfigureAwait(false);
         if (!imported.TryGetValue(out var outcomes))
@@ -170,6 +172,7 @@ public sealed class ImportCodegenTables(CodeGenTableService service) : IOperatio
 
         var succeeded = new List<string>();
         var failed = new List<CodegenImportFailure>();
+        // 逐张给出结果：失败的带上本地化后的原因，成功的照常保留
         foreach (var (tableName, outcome) in outcomes)
         {
             if (outcome.IsSuccess)
@@ -242,11 +245,13 @@ public sealed class UpdateCodegenTable(IRepository<SysCodeGenTable, Guid> tables
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 「通用」只给模板用，表配置要落到单表、树表或主从
         if (request.TemplateType == CodeGenTemplateType.Universal)
         {
             return Error.Validation(CodeGenerationErrors.TemplateTypeUniversal, CodeGenerationMessages.TemplateTypeUniversal);
         }
 
+        // 操作之间有依赖：导入是逐行调新建，只勾导入不让存
         var actions = CodeGenActions.Normalize(request.EnabledActions);
         if (!CodeGenActions.IsValid(actions))
         {
@@ -265,6 +270,7 @@ public sealed class UpdateCodegenTable(IRepository<SysCodeGenTable, Guid> tables
             return Error.Validation(CodeGenerationErrors.TableRenameRejected, CodeGenerationMessages.TableRenameRejected);
         }
 
+        // 记下改之前的值，下面改完再比对
         var before = CodeGenModifiedFields.Snapshot(table, CodeGenTableService.TrackedTableFields);
         table.ConcurrencyStamp = request.ConcurrencyStamp;
         table.TableComment = CodeGenDataSourceService.Trimmed(request.TableComment);
@@ -289,6 +295,7 @@ public sealed class UpdateCodegenTable(IRepository<SysCodeGenTable, Guid> tables
         table.Options = CodeGenDataSourceService.Trimmed(request.Options);
         table.Status = request.Status;
         table.Remark = CodeGenDataSourceService.Trimmed(request.Remark);
+        // 变了的字段记为人工改过，同步结构时不再覆盖
         table.UserModifiedFields = CodeGenModifiedFields.Merge(table.UserModifiedFields, table, before);
         var updated = await tables.UpdateAsync(table, context.CancellationToken).ConfigureAwait(false);
         return updated.IsSuccess ? CodegenTableResponse.From(table) : updated.Error!;
@@ -322,6 +329,7 @@ public sealed class SetCodegenTableStatus(IRepository<SysCodeGenTable, Guid> tab
             return found.Error!;
         }
 
+        // 带上读到的并发戳：与当前行不同即由仓储报冲突
         table.ConcurrencyStamp = request.ConcurrencyStamp;
         table.Status = request.Status;
         table.Remark = CodeGenDataSourceService.Trimmed(request.Remark) ?? table.Remark;
@@ -354,6 +362,7 @@ public sealed class DeleteCodegenTables(IRepository<SysCodeGenTable, Guid> table
         var found = (await tables.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个删：找不到的记进失败列表，不影响其余；写库失败则整个调用失败并回滚
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var table))

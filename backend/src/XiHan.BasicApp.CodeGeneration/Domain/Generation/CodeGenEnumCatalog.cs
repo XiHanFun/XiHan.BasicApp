@@ -59,16 +59,22 @@ public sealed class CodeGenEnumCatalog
             return false;
         }
 
+        // 先按全名找，再按短名找；索引第一次用到时才建
         var key = enumTypeName.Trim();
         var (byFullName, byShortName) = _index.Value;
         return byFullName.TryGetValue(key, out facts!) || byShortName.TryGetValue(key, out facts!);
     }
 
+    /// <summary>
+    /// 建出全名与短名两份索引
+    /// </summary>
+    /// <returns>全名索引与短名索引</returns>
     private static (IReadOnlyDictionary<string, CodeGenEnumFacts>, IReadOnlyDictionary<string, CodeGenEnumFacts>) Build()
     {
         var types = LoadAssemblies().SelectMany(LoadableEnums).Distinct().ToList();
         var byFullName = types.ToDictionary(static t => t.FullName!, Facts, StringComparer.Ordinal);
         var byShortName = new Dictionary<string, CodeGenEnumFacts>(StringComparer.Ordinal);
+        // 短名只收不含糊的：重名时 BasicApp 下恰好一个才收，否则只能按全名解析
         foreach (var group in types.GroupBy(static t => t.Name, StringComparer.Ordinal))
         {
             var candidates = group.Count() == 1 ? group.ToList() : group.Where(static t => t.Namespace!.StartsWith(AppPrefix, StringComparison.Ordinal)).ToList();
@@ -81,9 +87,19 @@ public sealed class CodeGenEnumCatalog
         return (byFullName, byShortName);
     }
 
+    /// <summary>
+    /// 枚举类型的事实
+    /// </summary>
+    /// <param name="type">枚举类型</param>
+    /// <returns>事实</returns>
     private static CodeGenEnumFacts Facts(Type type)
         => new(type.Name, type.Namespace!, type.Assembly.GetName().Name!, Enum.GetNames(type));
 
+    /// <summary>
+    /// 程序集里装载得了的公开枚举
+    /// </summary>
+    /// <param name="assembly">程序集</param>
+    /// <returns>枚举类型，不含嵌套在别的类型里的</returns>
     private static IEnumerable<Type> LoadableEnums(Assembly assembly)
     {
         Type?[] types;
@@ -91,6 +107,7 @@ public sealed class CodeGenEnumCatalog
         {
             types = assembly.GetTypes();
         }
+        // 有的类型缺依赖装不进来，装得进来的照常用
         catch (ReflectionTypeLoadException exception)
         {
             types = exception.Types;
@@ -99,15 +116,20 @@ public sealed class CodeGenEnumCatalog
         return types.Where(static t => t is { IsEnum: true, IsPublic: true, IsNested: false, FullName: not null, Namespace: not null }).Select(static t => t!);
     }
 
-    // 已装载的 XiHan 程序集与它们引用的 XiHan 程序集
+    /// <summary>
+    /// 已装载的 XiHan 程序集，连同它们引用的
+    /// </summary>
+    /// <returns>程序集，每个名字只出现一次</returns>
     private static List<Assembly> LoadAssemblies()
     {
         var visited = new HashSet<string>(StringComparer.Ordinal);
         var result = new List<Assembly>();
+        // 从已装载的程序集出发，顺着引用往外找
         var pending = new Queue<Assembly>(AppDomain.CurrentDomain.GetAssemblies());
         while (pending.TryDequeue(out var assembly))
         {
             var name = assembly.GetName().Name;
+            // 动态生成的、不是 XiHan 的与看过的跳过
             if (assembly.IsDynamic || name is null || !name.StartsWith("XiHan", StringComparison.Ordinal) || !visited.Add(name))
             {
                 continue;
@@ -116,6 +138,7 @@ public sealed class CodeGenEnumCatalog
             result.Add(assembly);
             foreach (var reference in assembly.GetReferencedAssemblies())
             {
+                // 引用的程序集用到才装载，没看过的先装进来再看它的引用
                 if (reference.Name is not null && reference.Name.StartsWith("XiHan", StringComparison.Ordinal) && !visited.Contains(reference.Name))
                 {
                     try

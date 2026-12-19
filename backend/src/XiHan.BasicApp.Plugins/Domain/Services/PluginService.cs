@@ -56,10 +56,12 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <param name="fileId">文件 ID</param>
     /// <param name="pluginId">要升级的插件；新装为空</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>核对结果：签名结论、必须与可选的授予，升级时带上与当前版本的对照</returns>
     public async Task<Result<PluginInspection>> InspectAsync(Guid fileId, Guid? pluginId, CancellationToken cancellationToken)
     {
         SysPlugin? target = null;
         IReadOnlyList<SysPluginVersion> uploaded = [];
+        // 给了插件 ID 是升级，先取出插件和它传过的全部版本；没给是新装
         if (pluginId is { } id)
         {
             if (!(await plugins.FindAsync(id, cancellationToken).ConfigureAwait(false)).TryGetValue(out target))
@@ -72,6 +74,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
 
         var current = target is null ? null : uploaded.First(v => v.Id == target.CurrentVersionId);
         var currentManifest = current is null ? null : ManifestReader.Read(current.ManifestJson).ValueOrThrow();
+        // 升级时，当前版本登记的操作与权限码本来就是它自己的，查登记冲突时放过
         var owned = currentManifest is null
             ? new HashSet<string>(StringComparer.Ordinal)
             : currentManifest.Contributes.Operations.Concat(currentManifest.Contributes.Permissions).ToHashSet(StringComparer.Ordinal);
@@ -82,6 +85,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
             return found.Error!;
         }
 
+        // 超过大小上限的不去读内容
         if (file.Size > options.MaxPackageBytes)
         {
             return Error.Validation(PluginsErrors.PackageInvalid, PluginsMessages.PackageTooLarge, MessageArguments.Of(("max", options.MaxPackageSizeMegabytes)));
@@ -102,6 +106,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
                 await content.Content.CopyToAsync(temporary, BufferSize, cancellationToken).ConfigureAwait(false);
             }
 
+            // 先读出两份清单与签名，再核对内容、签名以及和已登记的有没有冲突
             var read = await PluginPackage.ReadAsync(temporary, options.MaxPackageBytes, cancellationToken).ConfigureAwait(false);
             if (!read.TryGetValue(out var package))
             {
@@ -114,12 +119,14 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
                 return inspected.Error!;
             }
 
+            // 升级：与当前版本对照，已批准的授予一并带上供重新批准
             if (target is not null)
             {
                 var approved = await GrantsOfAsync(target.Id, cancellationToken).ConfigureAwait(false);
                 return UpgradeOf(target, current!, currentManifest!, uploaded, [.. approved.Select(static g => g.GrantValue).Order(StringComparer.Ordinal)], inspection);
             }
 
+            // 新装：清单 ID 或短名已经被装过的插件占了就是冲突
             var manifestId = package.Manifest.Id;
             var name = package.Descriptor.Name;
             var taken = await plugins.ListAsync(EntityQuery.All<SysPlugin>().Where(new Specification<SysPlugin>(p => p.ManifestId == manifestId || p.Name == name)).Page(0, 1), cancellationToken).ConfigureAwait(false);
@@ -137,15 +144,18 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// </remarks>
     /// <param name="request">安装请求</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>装好的插件；核对不过或写入失败为那个失败</returns>
     public async Task<Result<SysPlugin>> InstallAsync(InstallPluginRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // 不信之前看到的核对结果，从头再核对一遍包
         var inspected = await InspectAsync(request.FileId, null, cancellationToken).ConfigureAwait(false);
         if (!inspected.TryGetValue(out var inspection))
         {
             return inspected.Error!;
         }
 
+        // 批准的授予要含全部必须项，不认得的不收
         var approved = NormalizeGrants(request.Grants, inspection.RequiredGrants, inspection.OptionalGrants);
         if (!approved.TryGetValue(out var granted))
         {
@@ -153,6 +163,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
         }
 
         var package = inspection.Package;
+        // 装好是停用状态，要另外启用才会加载
         var plugin = new SysPlugin
         {
             Id = ids.NewId(),
@@ -163,6 +174,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
         };
         var version = NewVersion(plugin.Id, request.FileId, inspection);
         Switch(plugin, version, package.Manifest, package.Descriptor);
+        // 插件、版本、授予依次写入，同在一个工作单元里，哪一步失败整个安装回滚
         var addedPlugin = await plugins.AddAsync(plugin, cancellationToken).ConfigureAwait(false);
         if (addedPlugin.IsFailure)
         {
@@ -188,10 +200,12 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <param name="plugin">插件</param>
     /// <param name="request">升级请求</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>核对不过、并发戳过期或写入失败就返回那个失败</returns>
     public async Task<Result> UpgradeAsync(SysPlugin plugin, UpgradePluginRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plugin);
         ArgumentNullException.ThrowIfNull(request);
+        // 从头核对一遍新包，并按新版本申请的授予核对批准的这组
         var inspected = await InspectAsync(request.FileId, plugin.Id, cancellationToken).ConfigureAwait(false);
         if (!inspected.TryGetValue(out var inspection))
         {
@@ -205,6 +219,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
         }
 
         var version = NewVersion(plugin.Id, request.FileId, inspection);
+        // 当前版本指到新版本，旧版本的行留着供回退；期间别人改过插件就由仓储报冲突
         plugin.ConcurrencyStamp = request.ConcurrencyStamp;
         Switch(plugin, version, inspection.Package.Manifest, inspection.Package.Descriptor);
         var updated = await plugins.UpdateAsync(plugin, cancellationToken).ConfigureAwait(false);
@@ -213,6 +228,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
             return updated;
         }
 
+        // 再记下新版本，授予整组换成新批准的
         var added = await versions.AddAsync(version, cancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added : await ReplaceGrantsAsync(plugin.Id, granted, cancellationToken).ConfigureAwait(false);
     }
@@ -227,10 +243,12 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <param name="plugin">插件</param>
     /// <param name="request">回退请求</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>版本不对、不受信任、授予不全、并发戳过期或写入失败就返回那个失败</returns>
     public async Task<Result> RollbackAsync(SysPlugin plugin, RollbackPluginRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plugin);
         ArgumentNullException.ThrowIfNull(request);
+        // 只能换回这个插件自己传过的、并且不是当前的版本
         if (!(await versions.FindAsync(request.VersionId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var version) || version.PluginId != plugin.Id)
         {
             return Error.NotFound(PluginsErrors.VersionNotFound, PluginsMessages.VersionNotFound, MessageArguments.Of(("id", request.VersionId)));
@@ -241,6 +259,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
             return Error.Conflict(PluginsErrors.VersionCurrent, PluginsMessages.VersionCurrent, MessageArguments.Of(("version", version.Version)));
         }
 
+        // 上传之后受信任的发布者可能改过，按此刻的配置再判一次
         var manifest = ManifestReader.Read(version.ManifestJson).ValueOrThrow();
         var descriptor = DescriptorOf(version);
         var trusted = trust.Recheck(descriptor.Publisher, new PluginSigner(version.SignatureStatus, version.SignerKey));
@@ -249,12 +268,14 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
             return trusted;
         }
 
+        // 授予按那个版本申请的重新核对，不沿用现在这组
         var approved = NormalizeGrants(request.Grants, PluginInspector.RequiredGrantsOf(manifest, descriptor), [PluginInspector.DataScopeAll]);
         if (!approved.TryGetValue(out var granted))
         {
             return approved.Error!;
         }
 
+        // 当前版本指回那个版本，授予整组替换；期间别人改过插件就由仓储报冲突
         plugin.ConcurrencyStamp = request.ConcurrencyStamp;
         Switch(plugin, version, manifest, descriptor);
         var updated = await plugins.UpdateAsync(plugin, cancellationToken).ConfigureAwait(false);
@@ -267,15 +288,24 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <remarks>
     /// 不是同一插件或版本不对即失败
     /// </remarks>
+    /// <param name="plugin">要升级的插件</param>
+    /// <param name="current">插件的当前版本</param>
+    /// <param name="currentManifest">当前版本的框架清单</param>
+    /// <param name="uploaded">传过的全部版本</param>
+    /// <param name="approved">当前已批准的授予</param>
+    /// <param name="inspection">新包的核对结果</param>
+    /// <returns>带上对照的核对结果；不是同一插件 <c>PLUGINS_VALIDATION_110</c>，传过 <c>PLUGINS_CONFLICT_104</c>，不比当前新 <c>PLUGINS_CONFLICT_103</c></returns>
     private static Result<PluginInspection> UpgradeOf(SysPlugin plugin, SysPluginVersion current, Manifest currentManifest, IReadOnlyList<SysPluginVersion> uploaded, IReadOnlyList<string> approved, PluginInspection inspection)
     {
         var package = inspection.Package;
         var version = package.Manifest.Version;
+        // 清单 ID 与短名都一样才算同一个插件
         if (!string.Equals(package.Manifest.Id, plugin.ManifestId, StringComparison.Ordinal) || !string.Equals(package.Descriptor.Name, plugin.Name, StringComparison.Ordinal))
         {
             return Error.Validation(PluginsErrors.UpgradeMismatch, PluginsMessages.UpgradeOtherPlugin, MessageArguments.Of(("id", package.Manifest.Id), ("name", package.Descriptor.Name), ("expected", plugin.ManifestId)));
         }
 
+        // 传过的版本号不再收，哪怕它比当前新（回退之后会这样）
         if (uploaded.Any(v => string.Equals(v.Version, version, StringComparison.Ordinal)))
         {
             return Error.Conflict(PluginsErrors.VersionUploaded, PluginsMessages.VersionUploaded, MessageArguments.Of(("version", version)));
@@ -286,6 +316,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
             return Error.Conflict(PluginsErrors.VersionNotNewer, PluginsMessages.VersionNotNewer, MessageArguments.Of(("version", version), ("current", plugin.Version)));
         }
 
+        // 操作、权限码与页面各比一遍，列出新增的与去掉的
         var currentPages = DescriptorOf(current).Pages.Select(static p => p.Code).ToList();
         var nextPages = package.Descriptor.Pages.Select(static p => p.Code).ToList();
         return inspection with
@@ -306,12 +337,19 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <summary>
     /// 在 <paramref name="next"/> 里、不在 <paramref name="previous"/> 里的，按序数排序
     /// </summary>
+    /// <param name="next">新的一组</param>
+    /// <param name="previous">原来的一组</param>
+    /// <returns>多出来的项；两组对调就是去掉的项</returns>
     private static IReadOnlyList<string> Added(IEnumerable<string> next, IEnumerable<string> previous)
         => [.. next.Except(previous, StringComparer.Ordinal).Order(StringComparer.Ordinal)];
 
     /// <summary>
     /// 核对通过的包记成插件的一个版本
     /// </summary>
+    /// <param name="pluginId">插件 ID</param>
+    /// <param name="fileId">包文件 ID</param>
+    /// <param name="inspection">核对结果</param>
+    /// <returns>还没写库的版本</returns>
     private SysPluginVersion NewVersion(Guid pluginId, Guid fileId, PluginInspection inspection) => new()
     {
         Id = ids.NewId(),
@@ -332,6 +370,10 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <remarks>
     /// 列表要的版本号、发布者与隔离级别从它抄过来
     /// </remarks>
+    /// <param name="plugin">插件，这几个字段就地改掉</param>
+    /// <param name="version">换成哪个版本</param>
+    /// <param name="manifest">那个版本的框架清单</param>
+    /// <param name="descriptor">那个版本的旁挂清单</param>
     private static void Switch(SysPlugin plugin, SysPluginVersion version, Manifest manifest, PluginDescriptor descriptor)
     {
         plugin.CurrentVersionId = version.Id;
@@ -346,6 +388,8 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <remarks>
     /// 上传时核对过，读不出说明库里的数据被改坏了，按缺陷抛出
     /// </remarks>
+    /// <param name="version">插件版本</param>
+    /// <returns>旁挂清单</returns>
     private static PluginDescriptor DescriptorOf(SysPluginVersion version)
         => System.Text.Json.JsonSerializer.Deserialize(version.DescriptorJson, PluginsJsonContext.Default.PluginDescriptor)
             ?? throw new InvalidOperationException($"The descriptor of plugin version '{version.Id}' is empty.");
@@ -359,17 +403,20 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <param name="approved">批准的授予</param>
     /// <param name="required">必须项</param>
     /// <param name="optional">可选项</param>
+    /// <returns>去重、排序后的授予</returns>
     public static Result<IReadOnlyList<string>> NormalizeGrants(IReadOnlyList<string> approved, IReadOnlyList<string> required, IReadOnlyList<string> optional)
     {
         ArgumentNullException.ThrowIfNull(approved);
         ArgumentNullException.ThrowIfNull(required);
         ArgumentNullException.ThrowIfNull(optional);
         var set = approved.Select(static g => g.Trim()).ToHashSet(StringComparer.Ordinal);
+        // 必须项与可选项里都没有的不认得，直接拒绝
         if (set.FirstOrDefault(g => !required.Contains(g, StringComparer.Ordinal) && !optional.Contains(g, StringComparer.Ordinal)) is { } unknown)
         {
             return Error.Validation(PluginsErrors.GrantInvalid, PluginsMessages.GrantInvalid, MessageArguments.Of(("grant", unknown)));
         }
 
+        // 必须项要么全批准，要么不装，缺的一次全列出来
         var missing = required.Where(g => !set.Contains(g)).ToList();
         return missing.Count > 0
             ? Error.Denied(PluginsErrors.GrantsMissing, PluginsMessages.GrantsMissing, MessageArguments.Of(("grants", string.Join(", ", missing))))
@@ -382,9 +429,11 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <param name="pluginId">插件 ID</param>
     /// <param name="granted">核对过的授予</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一项写入失败就返回那个失败</returns>
     public async Task<Result> ReplaceGrantsAsync(Guid pluginId, IReadOnlyList<string> granted, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(granted);
+        // 旧的全部删掉再写新的；授予不留历史，变更看操作日志
         var current = await GrantsOfAsync(pluginId, cancellationToken).ConfigureAwait(false);
         foreach (var result in await grants.RemoveRangeAsync(current, cancellationToken).ConfigureAwait(false))
         {
@@ -469,9 +518,11 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// </remarks>
     /// <param name="plugin">插件</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一步失败就返回那个失败</returns>
     public async Task<Result> UninstallAsync(SysPlugin plugin, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(plugin);
+        // 先清授予，再删全部版本，最后删插件本身
         var cleared = await ReplaceGrantsAsync(plugin.Id, [], cancellationToken).ConfigureAwait(false);
         if (cleared.IsFailure)
         {

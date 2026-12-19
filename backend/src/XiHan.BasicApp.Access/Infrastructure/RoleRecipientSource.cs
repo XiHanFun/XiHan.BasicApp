@@ -34,6 +34,7 @@ public sealed class RoleRecipientSource(SqlSugarUnitOfWork unitOfWork, TimeProvi
             return [];
         }
 
+        // 停用的角色不产生接收人
         var side = context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
         var active = await unitOfWork.ConnectionFor(typeof(SysRole)).Queryable<SysRole>()
             .Where(r => ids.Contains(r.Id) && r.Status == RoleStatus.Active)
@@ -44,6 +45,7 @@ public sealed class RoleRecipientSource(SqlSugarUnitOfWork unitOfWork, TimeProvi
             return [];
         }
 
+        // 只认当前一侧的指派，到期与还没生效的不算
         var assignments = await unitOfWork.ConnectionFor(typeof(SysUserRole)).Queryable<SysUserRole>()
             .Where(a => a.OwnerTenantId == side && active.Contains(a.RoleId))
             .ToListAsync(context.CancellationToken).ConfigureAwait(false);

@@ -39,11 +39,13 @@ public sealed class TwoFactorEnforcement(UserAccountService accounts, IEnumerabl
             return policy.Error!;
         }
 
+        // 全员要求：不用再看是谁
         if (configured.RequiredForAll)
         {
             return true;
         }
 
+        // 参数对外部账号有要求：先认出他是不是外部账号，员工不受这一段约束
         if ((configured.RequiredForExternal || configured.RequiredCategories is { Count: > 0 })
             && (await users.FindAsync(userId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user)
             && user.ExternalPartyId is { } partyId)
@@ -53,17 +55,20 @@ public sealed class TwoFactorEnforcement(UserAccountService accounts, IEnumerabl
                 return true;
             }
 
+            // 没要求全部外部账号，就看他所属主体的类别在不在名单里
             if (await parties.FindAsync(partyId, context.CancellationToken).ConfigureAwait(false) is { } party && configured.RequiredCategories!.Contains(party.Category, StringComparer.Ordinal))
             {
                 return true;
             }
         }
 
+        // 参数没要求到他，再看角色；没装 Access 就没有角色上的要求
         if (_requirements.Length == 0)
         {
             return false;
         }
 
+        // 持有的角色里有一个要求开启就算要求
         var held = roles ?? await accounts.RolesOfAsync(userId, tenantId, context.CancellationToken).ConfigureAwait(false);
         foreach (var requirement in _requirements)
         {

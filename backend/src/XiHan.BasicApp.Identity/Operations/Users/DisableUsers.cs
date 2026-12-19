@@ -38,6 +38,7 @@ public sealed class DisableUsers(IRepository<SysUser, Guid> users, UserAccountSe
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 不能停用自己、系统内置账号与租户的所有者，逐项记为失败，其余照常
         var (targets, failed) = await UserBatch.ResolveAsync(users, request.Ids, context, rejectSelf: true).ConfigureAwait(false);
         UserBatch.ExcludeSystemAccounts(targets, failed);
         await UserBatch.ExcludeOwnersAsync(targets, failed, memberships, context.CancellationToken).ConfigureAwait(false);
@@ -46,6 +47,7 @@ public sealed class DisableUsers(IRepository<SysUser, Guid> users, UserAccountSe
             return new BatchResult([], failed);
         }
 
+        // 状态改为停用，并下线全部会话。吊销失败不归到单条：整次调用失败，随事务回滚
         foreach (var user in targets)
         {
             user.ChangeStatus(UserStatus.Disabled, clock.GetUtcNow());
@@ -56,6 +58,7 @@ public sealed class DisableUsers(IRepository<SysUser, Guid> users, UserAccountSe
             }
         }
 
+        // 写入停用状态，写成了的再取消可信设备、提醒本人
         var outcomes = await users.UpdateRangeAsync(targets, context.CancellationToken).ConfigureAwait(false);
         var result = UserBatch.Combine(targets, outcomes, failed);
         foreach (var user in targets.Where(u => result.Succeeded.Contains(u.Id)))
@@ -95,17 +98,20 @@ public sealed class EnableUsers(IRepository<SysUser, Guid> users, TimeProvider c
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 按现在的状态分三类：停用的要启用，正常的算已启用，锁定的要走解锁、记为失败
         var (targets, failed) = await UserBatch.ResolveAsync(users, request.Ids, context, rejectSelf: false).ConfigureAwait(false);
         var disabled = targets.Where(static u => u.Status == UserStatus.Disabled).ToList();
         var untouched = targets.Where(static u => u.Status == UserStatus.Active).Select(static u => u.Id).ToList();
         var locked = targets.Where(static u => u.Status == UserStatus.Locked)
             .Select(static u => new BatchFailure(u.Id, IdentityErrors.UserLocked, IdentityMessages.UserLocked.L(("name", u.UserName))))
             .ToList();
+        // 停用 → 正常
         foreach (var user in disabled)
         {
             user.ChangeStatus(UserStatus.Active, clock.GetUtcNow());
         }
 
+        // 没有要启用的就不写库，本来就正常的并进成功里
         var outcomes = disabled.Count == 0 ? [] : await users.UpdateRangeAsync(disabled, context.CancellationToken).ConfigureAwait(false);
         var result = UserBatch.Combine(disabled, outcomes, [.. failed, .. locked]);
         return result with { Succeeded = [.. result.Succeeded, .. untouched] };

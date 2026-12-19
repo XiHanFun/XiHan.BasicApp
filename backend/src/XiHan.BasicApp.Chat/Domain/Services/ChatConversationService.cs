@@ -45,6 +45,10 @@ public sealed class ChatConversationService(
     /// <summary>
     /// 打开单聊，没有即建
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="peerUserId">对方</param>
+    /// <returns>会话与是否新建，对方是自己、不存在或不在这一侧为失败</returns>
     public async Task<Result<ChatConversationOpenResponse>> OpenSingleAsync(InvocationContext context, ChatCaller caller, Guid peerUserId)
     {
         if (peerUserId == caller.UserId)
@@ -52,6 +56,7 @@ public sealed class ChatConversationService(
             return Error.Validation(ChatErrors.SelfConversation, ChatMessages.SelfConversation);
         }
 
+        // 同一对用户只有一个单聊：先按唯一键找，有就直接打开
         var pairKey = ChatRules.PairKeyOf(caller.UserId, peerUserId);
         var existing = await store.Conversations(caller.Side).Where(c => c.PairKey == pairKey).Take(1).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         if (existing.Count > 0)
@@ -59,6 +64,7 @@ public sealed class ChatConversationService(
             return OpenedOf(existing[0], created: false);
         }
 
+        // 没有才建：两个人都得属于这一侧，否则对方看不到这个会话
         var people = await store.RequireUsersInSideAsync(caller.Side, [caller.UserId, peerUserId], context.CancellationToken).ConfigureAwait(false);
         if (people.IsFailure)
         {
@@ -77,9 +83,13 @@ public sealed class ChatConversationService(
     /// <remarks>
     /// 只有本人一个成员
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="assistant">助手</param>
     /// <returns>会话与是否新建</returns>
     public async Task<Result<(SysChatConversation Conversation, bool Created)>> OpenAssistantAsync(InvocationContext context, ChatCaller caller, ChatAssistantInfo assistant)
     {
+        // 一个用户对一个助手只有一个会话，有就直接打开
         var pairKey = ChatRules.AssistantPairKeyOf(assistant.Id, caller.UserId);
         var existing = await store.Conversations(caller.Side).Where(c => c.PairKey == pairKey).Take(1).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         if (existing.Count > 0)
@@ -87,6 +97,7 @@ public sealed class ChatConversationService(
             return (existing[0], false);
         }
 
+        // 名字与头像存的是建会话时的样子
         var conversation = new SysChatConversation { Id = ids.NewId(), TenantId = caller.Side, Type = ChatConversationType.Assistant, Name = assistant.Name, Avatar = assistant.Avatar, AssistantId = assistant.Id, PairKey = pairKey, MemberCount = 1 };
         await store.Rows.InsertAsync(conversation, context.CancellationToken).ConfigureAwait(false);
         await AddMemberRowsAsync(caller.Side, conversation.Id, [caller.UserId], ownerUserId: null, context.CancellationToken).ConfigureAwait(false);
@@ -96,8 +107,14 @@ public sealed class ChatConversationService(
     /// <summary>
     /// 建群：发起人为群主，追加建群提示
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="name">群名</param>
+    /// <param name="memberUserIds">邀请的成员，发起人不用写进来</param>
+    /// <returns>新群，不到两个人或有人不在这一侧为失败</returns>
     public async Task<Result<ChatConversationOpenResponse>> CreateGroupAsync(InvocationContext context, ChatCaller caller, string name, IReadOnlyList<Guid> memberUserIds)
     {
+        // 发起人自动算进去，去掉空值与重复的之后至少要两个人
         var memberIds = memberUserIds.Where(static id => id != Guid.Empty).Append(caller.UserId).Distinct().ToList();
         if (memberIds.Count < 2)
         {
@@ -110,6 +127,7 @@ public sealed class ChatConversationService(
             return people.Error!;
         }
 
+        // 写会话与成员行，再追加一条建群提示
         var conversation = new SysChatConversation { Id = ids.NewId(), TenantId = caller.Side, Type = ChatConversationType.Group, Name = name.Trim(), OwnerUserId = caller.UserId, MemberCount = memberIds.Count };
         await store.Rows.InsertAsync(conversation, context.CancellationToken).ConfigureAwait(false);
         await AddMemberRowsAsync(caller.Side, conversation.Id, memberIds, caller.UserId, context.CancellationToken).ConfigureAwait(false);
@@ -120,6 +138,7 @@ public sealed class ChatConversationService(
             return system.Error!;
         }
 
+        // 先推会话变更，再推建群提示，都在提交之后发出
         await push.ChangedAsync(caller.Side, conversation.Id, ChatRealtimeMethods.ChangeTypes.Created, memberIds, context.CancellationToken).ConfigureAwait(false);
         await push.MessageAsync(caller.Side, ChatStore.ItemOf(appended.Message), appended.Conversation, memberIds, context.CancellationToken).ConfigureAwait(false);
         return OpenedOf(appended.Conversation, created: true);
@@ -131,6 +150,10 @@ public sealed class ChatConversationService(
     /// <remarks>
     /// 只有本部门的成员能进；离开部门的成员保留会话历史、不在这里移除（移除随部门归属事件）
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="departmentId">部门</param>
+    /// <returns>部门群与是否新建，部门不存在或调用方不在部门里为失败</returns>
     public async Task<Result<ChatConversationOpenResponse>> OpenDepartmentAsync(InvocationContext context, ChatCaller caller, Guid departmentId)
     {
         if (!(await departments.FindAsync(departmentId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var department))
@@ -138,12 +161,14 @@ public sealed class ChatConversationService(
             return Error.NotFound(ChatErrors.DepartmentNotFound, ChatMessages.DepartmentNotFound, MessageArguments.Of(("id", departmentId)));
         }
 
+        // 部门现有的成员有两个用处：判断调用方能不能进，以及补齐群成员
         var departmentUsers = (await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false)).Where(m => m.DepartmentId == departmentId).Select(static m => m.UserId).ToListAsync(context.CancellationToken).ConfigureAwait(false)).Distinct().ToList();
         if (!departmentUsers.Contains(caller.UserId))
         {
             return Error.Denied(ChatErrors.NotInDepartment, ChatMessages.NotInDepartment);
         }
 
+        // 还没有部门群就建一个，名称随部门
         var conversation = await DepartmentConversationAsync(caller.Side, departmentId, context.CancellationToken).ConfigureAwait(false);
         var created = conversation is null;
         if (conversation is null)
@@ -152,6 +177,7 @@ public sealed class ChatConversationService(
             await store.Rows.InsertAsync(conversation, context.CancellationToken).ConfigureAwait(false);
         }
 
+        // 只补还不在群里的部门成员
         var existing = (await store.MemberIdsAsync(caller.Side, conversation.Id, context.CancellationToken).ConfigureAwait(false)).ToHashSet();
         var missing = departmentUsers.Where(id => !existing.Contains(id)).ToList();
         if (missing.Count > 0)
@@ -165,6 +191,7 @@ public sealed class ChatConversationService(
             await AddMemberRowsAsync(caller.Side, conversation.Id, missing, ownerUserId: null, context.CancellationToken).ConfigureAwait(false);
         }
 
+        // 新建或补过人才更新成员数，平常打开不写库
         if (created || missing.Count > 0)
         {
             conversation.MemberCount = existing.Count + missing.Count;
@@ -177,6 +204,10 @@ public sealed class ChatConversationService(
     /// <summary>
     /// 加群成员（群主或管理员，只在群聊）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="userIds">要加的用户</param>
     /// <returns>请求里的用户都在群里时成功（已在群里的也算成功）</returns>
     public async Task<Result<BatchResult>> AddMembersAsync(InvocationContext context, ChatCaller caller, Guid conversationId, IReadOnlyList<Guid> userIds)
     {
@@ -189,18 +220,21 @@ public sealed class ChatConversationService(
         var existing = (await store.MemberIdsAsync(caller.Side, conversationId, context.CancellationToken).ConfigureAwait(false)).ToHashSet();
         var requested = userIds.Where(static id => id != Guid.Empty).Distinct().ToList();
         var missing = requested.Where(id => !existing.Contains(id)).ToList();
+        // 要加的人都已经在群里：照样成功，只推一次变更，不写提示
         if (missing.Count == 0)
         {
             await push.ChangedAsync(caller.Side, conversationId, ChatRealtimeMethods.ChangeTypes.MemberAdded, existing, context.CancellationToken).ConfigureAwait(false);
             return new BatchResult(requested, []);
         }
 
+        // 新成员须属于这一侧；操作人一起查出来，提示里要写他的名字
         var people = await store.RequireUsersInSideAsync(caller.Side, [.. missing, caller.UserId], context.CancellationToken).ConfigureAwait(false);
         if (!people.TryGetValue(out var users))
         {
             return people.Error!;
         }
 
+        // 写成员行，再写邀请提示、更新成员数，推给原有成员与新成员
         await AddMemberRowsAsync(caller.Side, conversationId, missing, ownerUserId: null, context.CancellationToken).ConfigureAwait(false);
         var text = texts.Render(context, ChatMessages.SystemMembersInvited, ("operator", users[caller.UserId].UserName), ("names", texts.Names(context, [.. missing.Select(id => users[id].UserName)])));
         var recipients = existing.Concat(missing).ToList();
@@ -214,6 +248,11 @@ public sealed class ChatConversationService(
     /// <remarks>
     /// 不是成员、群主、自己（自己用退群）逐项失败；移出的人一并写一条系统提示，剩下的成员收到会话变更与提示，被移出的人只收会话变更
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="userIds">要移出的用户</param>
+    /// <returns>移出的与逐项失败的，一个都没移出也是成功；会话不能治理为失败</returns>
     public async Task<Result<BatchResult>> RemoveMembersAsync(InvocationContext context, ChatCaller caller, Guid conversationId, IReadOnlyList<Guid> userIds)
     {
         var governed = await GroupForManagerAsync(context, caller, conversationId).ConfigureAwait(false);
@@ -225,6 +264,7 @@ public sealed class ChatConversationService(
         var current = (await store.MembersAsync(caller.Side, conversationId, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static m => m.UserId);
         var removed = new List<SysChatConversationMember>();
         var failed = new List<BatchFailure>();
+        // 逐个判断：自己要走退群，不是成员的与群主移不了，记失败，不影响其余的人
         foreach (var userId in userIds.Distinct())
         {
             if (userId == caller.UserId)
@@ -245,6 +285,7 @@ public sealed class ChatConversationService(
             }
         }
 
+        // 没有人被移出，不写提示也不推送
         if (removed.Count == 0)
         {
             return new BatchResult([], failed);
@@ -255,6 +296,7 @@ public sealed class ChatConversationService(
             await store.Rows.SoftDeleteAsync(member, context.CancellationToken).ConfigureAwait(false);
         }
 
+        // 一次移出几个人只写一条提示，推给留下的成员
         var users = await store.UsersAsync([caller.UserId, .. removed.Select(static m => m.UserId)], context.CancellationToken).ConfigureAwait(false);
         var text = texts.Render(context, ChatMessages.SystemMembersRemoved, ("operator", users.GetValueOrDefault(caller.UserId)?.UserName), ("names", texts.Names(context, [.. removed.Select(m => users.GetValueOrDefault(m.UserId)?.UserName)])));
         var removedIds = removed.Select(static m => m.UserId).ToList();
@@ -265,6 +307,7 @@ public sealed class ChatConversationService(
             return announced.Error!;
         }
 
+        // 被移出的人另推一种变更，端上据此把会话拿掉
         await push.ChangedAsync(caller.Side, conversationId, ChatRealtimeMethods.ChangeTypes.Removed, removedIds, context.CancellationToken).ConfigureAwait(false);
         return new BatchResult(removedIds, failed);
     }
@@ -272,6 +315,10 @@ public sealed class ChatConversationService(
     /// <summary>
     /// 退群（只在群聊，群主须先转让）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <returns>不是群聊、调用方是群主或不是成员为失败</returns>
     public async Task<Result> LeaveAsync(InvocationContext context, ChatCaller caller, Guid conversationId)
     {
         var found = await store.ConversationAsync(caller.Side, conversationId, context.CancellationToken).ConfigureAwait(false);
@@ -280,6 +327,7 @@ public sealed class ChatConversationService(
             return found.Error!;
         }
 
+        // 只有群聊能退；群主要先转让，群里不能没有群主
         if (conversation.Type != ChatConversationType.Group)
         {
             return Error.Validation(ChatErrors.GroupOnly, ChatMessages.GroupOnly);
@@ -296,6 +344,7 @@ public sealed class ChatConversationService(
             return member.Error!;
         }
 
+        // 软删除自己的成员行，下面取到的成员就只剩留下的人
         await store.Rows.SoftDeleteAsync(leaving, context.CancellationToken).ConfigureAwait(false);
         var users = await store.UsersAsync([caller.UserId], context.CancellationToken).ConfigureAwait(false);
         var text = texts.Render(context, ChatMessages.SystemMemberLeft, ("name", users.GetValueOrDefault(caller.UserId)?.UserName));
@@ -306,6 +355,7 @@ public sealed class ChatConversationService(
             return announced.Error!;
         }
 
+        // 本人的各端另推「已退群」，把会话拿掉
         await push.ChangedAsync(caller.Side, conversationId, ChatRealtimeMethods.ChangeTypes.Left, [caller.UserId], context.CancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
@@ -316,6 +366,10 @@ public sealed class ChatConversationService(
     /// <remarks>
     /// 群主或管理员；部门群不能改名，公告变了追加以操作人身份发出的公告
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="request">要改的内容：没给的字段不改，公告、描述与头像给空白即清空</param>
+    /// <returns>单聊、调用方不是群主或管理员、改部门群的名称、头像不合要求为失败</returns>
     public async Task<Result> UpdateInfoAsync(InvocationContext context, ChatCaller caller, UpdateConversationInfoRequest request)
     {
         var found = await store.LockedConversationAsync(caller.Side, request.ConversationId, context.CancellationToken).ConfigureAwait(false);
@@ -335,6 +389,7 @@ public sealed class ChatConversationService(
             return manager.Error!;
         }
 
+        // 名称空白即不改；部门群的名称随部门，不能改
         if (!string.IsNullOrWhiteSpace(request.ConversationName))
         {
             if (conversation.Type == ChatConversationType.Department)
@@ -345,6 +400,7 @@ public sealed class ChatConversationService(
             conversation.Name = request.ConversationName.Trim();
         }
 
+        // 记下公告变没变，变了才另发一条公告消息
         var announcementChanged = false;
         if (request.Announcement is not null)
         {
@@ -367,6 +423,7 @@ public sealed class ChatConversationService(
                 avatar = avatarFileId.ToString();
             }
 
+            // 换成文件头像时，文件须是调用方自己在聊天里上传的
             var checkedAvatar = await messages.EnsureAvatarAsync(context, caller, conversation.Avatar, avatar).ConfigureAwait(false);
             if (checkedAvatar.IsFailure)
             {
@@ -376,6 +433,7 @@ public sealed class ChatConversationService(
             conversation.Avatar = avatar;
         }
 
+        // 先存会话、推会话变更；公告换了新内容再发公告消息，清空的不发
         await store.Rows.UpdateAsync(conversation, context.CancellationToken).ConfigureAwait(false);
         var recipients = await store.MemberIdsAsync(caller.Side, conversation.Id, context.CancellationToken).ConfigureAwait(false);
         await push.ChangedAsync(caller.Side, conversation.Id, ChatRealtimeMethods.ChangeTypes.InfoChanged, recipients, context.CancellationToken).ConfigureAwait(false);
@@ -402,6 +460,11 @@ public sealed class ChatConversationService(
     /// <remarks>
     /// 只在群聊、只有群主；旧群主降为普通成员
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="newOwnerUserId">新群主</param>
+    /// <returns>不是群聊、调用方不是群主、转给自己或新群主不是成员为失败</returns>
     public async Task<Result> TransferOwnerAsync(InvocationContext context, ChatCaller caller, Guid conversationId, Guid newOwnerUserId)
     {
         var found = await store.LockedConversationAsync(caller.Side, conversationId, context.CancellationToken).ConfigureAwait(false);
@@ -425,6 +488,7 @@ public sealed class ChatConversationService(
             return Error.Validation(ChatErrors.SelfTarget, ChatMessages.SelfTarget);
         }
 
+        // 两个人都得还是成员
         var oldOwner = await store.RequireMemberAsync(caller.Side, conversationId, caller.UserId, context.CancellationToken).ConfigureAwait(false);
         var newOwner = await store.RequireMemberAsync(caller.Side, conversationId, newOwnerUserId, context.CancellationToken).ConfigureAwait(false);
         if (!oldOwner.TryGetValue(out var from) || !newOwner.TryGetValue(out var to))
@@ -432,6 +496,7 @@ public sealed class ChatConversationService(
             return oldOwner.IsFailure ? oldOwner.Error! : newOwner.Error!;
         }
 
+        // 两个人的角色与会话行上的群主一起改，三处始终一致
         from.Role = ChatMemberRole.Member;
         to.Role = ChatMemberRole.Owner;
         await store.Rows.UpdateRangeAsync([from, to], context.CancellationToken).ConfigureAwait(false);
@@ -451,6 +516,10 @@ public sealed class ChatConversationService(
     /// 只在群聊、只有群主。里面还没结束的通话先结束，追加一条解散提示，再把会话与全部成员行一起软删除：
     /// 谁的会话列表里都不再有它，消息留着（保留清理照常），聊天审计照样看得到；解散提示不推给成员，他们收到的是会话变更
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <returns>不是群聊或调用方不是群主为失败</returns>
     public async Task<Result> DissolveAsync(InvocationContext context, ChatCaller caller, Guid conversationId)
     {
         var cancellationToken = context.CancellationToken;
@@ -470,12 +539,14 @@ public sealed class ChatConversationService(
             return Error.Denied(ChatErrors.OwnerRequired, ChatMessages.OwnerRequired);
         }
 
+        // 先收场没结束的通话：会话删掉之后就追加不了通话记录了
         var ended = await calls.EndForConversationAsync(context, caller.Side, conversationId).ConfigureAwait(false);
         if (ended.IsFailure)
         {
             return ended.Error!;
         }
 
+        // 解散提示同样要赶在删除之前写，留给聊天审计看
         var users = await store.UsersAsync([caller.UserId], cancellationToken).ConfigureAwait(false);
         var text = texts.Render(context, ChatMessages.SystemGroupDissolved, ("name", users.GetValueOrDefault(caller.UserId)?.UserName));
         var system = await messages.AppendSystemAsync(context, caller.Side, conversationId, text, text, senderUserId: null, senderName: null).ConfigureAwait(false);
@@ -484,6 +555,7 @@ public sealed class ChatConversationService(
             return system.Error!;
         }
 
+        // 拿追加提示之后的会话行去删：删除是整行更新，用先前读的那份会把消息序号写回去
         var members = await store.DissolveAsync(appended.Conversation, cancellationToken).ConfigureAwait(false);
         await push.ChangedAsync(caller.Side, conversationId, ChatRealtimeMethods.ChangeTypes.Dissolved, [.. members.Select(static m => m.UserId)], cancellationToken).ConfigureAwait(false);
         return Result.Success();
@@ -495,6 +567,12 @@ public sealed class ChatConversationService(
     /// <remarks>
     /// 群聊与部门群的群主或管理员；群主与管理员不能禁言
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="userIds">要禁言或解除的成员</param>
+    /// <param name="isSilenced">禁言为真，解除为假</param>
+    /// <returns>成功的与逐项失败的；单聊或调用方不是群主、管理员为失败</returns>
     public async Task<Result<BatchResult>> SilenceAsync(InvocationContext context, ChatCaller caller, Guid conversationId, IReadOnlyList<Guid> userIds, bool isSilenced)
     {
         var found = await store.ConversationAsync(caller.Side, conversationId, context.CancellationToken).ConfigureAwait(false);
@@ -519,6 +597,7 @@ public sealed class ChatConversationService(
         var changed = new List<SysChatConversationMember>();
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个判断：不是成员的、群主与管理员记失败；本来就是这个状态的算成功，不用写库
         foreach (var userId in userIds.Distinct())
         {
             if (!byUser.TryGetValue(userId, out var target))
@@ -542,6 +621,7 @@ public sealed class ChatConversationService(
         }
 
         await store.Rows.UpdateRangeAsync(changed, context.CancellationToken).ConfigureAwait(false);
+        // 全都失败就没有变化可推
         if (succeeded.Count > 0)
         {
             await push.ChangedAsync(caller.Side, conversationId, ChatRealtimeMethods.ChangeTypes.MemberSilenced, [.. current.Select(static m => m.UserId)], context.CancellationToken).ConfigureAwait(false);
@@ -553,6 +633,12 @@ public sealed class ChatConversationService(
     /// <summary>
     /// 设管理员或取消（只在群聊、只有群主，在管理员与普通成员之间切换）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="userId">要改的成员</param>
+    /// <param name="role">管理员或普通成员</param>
+    /// <returns>改后的成员，不是群聊、调用方不是群主、目标是自己或不是成员为失败</returns>
     public async Task<Result<ChatMemberItem>> SetRoleAsync(InvocationContext context, ChatCaller caller, Guid conversationId, Guid userId, ChatMemberRole role)
     {
         var found = await store.ConversationAsync(caller.Side, conversationId, context.CancellationToken).ConfigureAwait(false);
@@ -571,6 +657,7 @@ public sealed class ChatConversationService(
             return Error.Denied(ChatErrors.OwnerRequired, ChatMessages.OwnerRequired);
         }
 
+        // 群主不能改自己，也不能把别人设成群主：换群主只能走转让
         if (userId == caller.UserId)
         {
             return Error.Validation(ChatErrors.SelfTarget, ChatMessages.SelfTarget);
@@ -592,6 +679,7 @@ public sealed class ChatConversationService(
             return Error.Denied(ChatErrors.OwnerRoleLocked, ChatMessages.OwnerRoleLocked);
         }
 
+        // 本来就是这个角色就不写库
         if (target.Role != role)
         {
             target.Role = role;
@@ -609,6 +697,12 @@ public sealed class ChatConversationService(
     /// <summary>
     /// 会话置顶或免打扰（个人设置，只推本人的其他端）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="isPinned">置顶开关，为空即不改</param>
+    /// <param name="isMuted">免打扰开关，为空即不改</param>
+    /// <returns>这次改的那一项现在的值，不是成员为失败</returns>
     public async Task<Result<ChatToggleResponse>> SetPersonalAsync(InvocationContext context, ChatCaller caller, Guid conversationId, bool? isPinned, bool? isMuted)
     {
         var member = await store.RequireMemberAsync(caller.Side, conversationId, caller.UserId, context.CancellationToken).ConfigureAwait(false);
@@ -617,6 +711,7 @@ public sealed class ChatConversationService(
             return member.Error!;
         }
 
+        // 置顶与免打扰共用这里，一次只给一个，没给的保持原样
         mine.IsPinned = isPinned ?? mine.IsPinned;
         mine.IsMuted = isMuted ?? mine.IsMuted;
         await store.Rows.UpdateAsync(mine, context.CancellationToken).ConfigureAwait(false);
@@ -630,6 +725,11 @@ public sealed class ChatConversationService(
     /// <remarks>
     /// 隐藏记下此刻会话的最大消息序号，之后来了新消息会话自己回到列表；置顶、免打扰与未读都不动
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="isHidden">隐藏为真，重新显示为假</param>
+    /// <returns>现在是否隐藏，不是成员为失败</returns>
     public async Task<Result<ChatToggleResponse>> SetHiddenAsync(InvocationContext context, ChatCaller caller, Guid conversationId, bool isHidden)
     {
         var member = await store.RequireMemberAsync(caller.Side, conversationId, caller.UserId, context.CancellationToken).ConfigureAwait(false);
@@ -638,6 +738,7 @@ public sealed class ChatConversationService(
             return member.Error!;
         }
 
+        // 重新显示即清掉记下的序号，隐藏才去取会话此刻的最大序号
         long? hiddenUpTo = null;
         if (isHidden)
         {
@@ -659,8 +760,13 @@ public sealed class ChatConversationService(
     /// <summary>
     /// 部门对应的部门群
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="departmentId">部门</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>部门群，还没建过为空</returns>
     public async Task<SysChatConversation?> DepartmentConversationAsync(string side, Guid departmentId, CancellationToken cancellationToken)
     {
+        // 取最早建的：两个人同时首次打开可能各建一个，之后都进同一个
         var found = await store.Conversations(side).Where(c => c.DepartmentId == departmentId && c.Type == ChatConversationType.Department).OrderBy(c => c.CreatedAt).Take(1).ToListAsync(cancellationToken).ConfigureAwait(false);
         return found.Count == 0 ? null : found[0];
     }
@@ -668,6 +774,11 @@ public sealed class ChatConversationService(
     /// <summary>
     /// 加成员行
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="userIds">要加的用户，须还不是成员</param>
+    /// <param name="ownerUserId">其中的群主，没有群主的会话为空</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public Task AddMemberRowsAsync(string side, Guid conversationId, IReadOnlyCollection<Guid> userIds, Guid? ownerUserId, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -686,6 +797,10 @@ public sealed class ChatConversationService(
     /// <summary>
     /// 重算会话的成员数
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>更新后的会话，不存在或已解散为失败</returns>
     public async Task<Result<SysChatConversation>> RecountAsync(string side, Guid conversationId, CancellationToken cancellationToken)
     {
         var found = await store.ConversationAsync(side, conversationId, cancellationToken).ConfigureAwait(false);
@@ -699,11 +814,21 @@ public sealed class ChatConversationService(
         return conversation;
     }
 
+    /// <summary>
+    /// 打开会话的响应
+    /// </summary>
+    /// <param name="conversation">会话</param>
+    /// <param name="created">这次新建的为真</param>
+    /// <returns>响应</returns>
     private static ChatConversationOpenResponse OpenedOf(SysChatConversation conversation, bool created) => new(conversation.Id, conversation.Type, conversation.Name, created);
 
     /// <summary>
     /// 群聊里的治理：会话存在、是群聊、调用方是群主或管理员
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <returns>会话，三项有一项不满足为失败</returns>
     private async Task<Result<SysChatConversation>> GroupForManagerAsync(InvocationContext context, ChatCaller caller, Guid conversationId)
     {
         var found = await store.ConversationAsync(caller.Side, conversationId, context.CancellationToken).ConfigureAwait(false);
@@ -724,6 +849,14 @@ public sealed class ChatConversationService(
     /// <summary>
     /// 治理之后：写中性的系统提示（可同时重算成员数），推会话变更与提示给接收人
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="caller">调用方与所在的一侧</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="text">系统提示，同时作会话预览</param>
+    /// <param name="changeType">会话变更的种类</param>
+    /// <param name="recipients">收件的用户</param>
+    /// <param name="memberCount">新的成员数，为空即不改</param>
+    /// <returns>提示写不进去为失败</returns>
     private async Task<Result> AnnounceAsync(InvocationContext context, ChatCaller caller, Guid conversationId, string text, string changeType, IReadOnlyCollection<Guid> recipients, int? memberCount)
     {
         var system = await messages.AppendSystemAsync(context, caller.Side, conversationId, text, text, senderUserId: null, senderName: null, memberCount).ConfigureAwait(false);

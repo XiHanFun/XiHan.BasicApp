@@ -61,6 +61,7 @@ public sealed class CodeGenTemplateSeeder(IRepository<SysCodeGenTemplate, Guid> 
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 按编码找出库里已有的那几份
         var codes = BuiltInTemplates.All.Select(static t => t.Code).ToList();
         var query = EntityQuery.All<SysCodeGenTemplate>().Where(new Specification<SysCodeGenTemplate>(t => codes.Contains(t.TemplateCode)));
         var existing = (await templates.ListAsync(query, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.TemplateCode, StringComparer.Ordinal);
@@ -68,6 +69,7 @@ public sealed class CodeGenTemplateSeeder(IRepository<SysCodeGenTemplate, Guid> 
         {
             var content = ContentOf(builtIn);
             var order = (index + 1) * 10;
+            // 已有：与程序里带的有出入才更新，免得每次启动都写一遍
             if (existing.TryGetValue(builtIn.Code, out var template))
             {
                 if (template.IsBuiltIn && template.TemplateContent == content && template.TemplatePath == ResourcePathOf(builtIn) && template.TemplateName == builtIn.Name && template.TemplateGroup == builtIn.Group
@@ -87,6 +89,7 @@ public sealed class CodeGenTemplateSeeder(IRepository<SysCodeGenTemplate, Guid> 
                 continue;
             }
 
+            // 没有：新建，缺省启用
             var created = new SysCodeGenTemplate { Id = ids.NewId(), TemplateCode = builtIn.Code, Status = CodeGenStatus.Active };
             Apply(created, builtIn, content, order);
             var added = await templates.AddAsync(created, context.CancellationToken).ConfigureAwait(false);
@@ -99,6 +102,16 @@ public sealed class CodeGenTemplateSeeder(IRepository<SysCodeGenTemplate, Guid> 
         return Result.Success();
     }
 
+    /// <summary>
+    /// 把内置模板的定义写到模板行上
+    /// </summary>
+    /// <remarks>
+    /// 启停归运维，不在这里写
+    /// </remarks>
+    /// <param name="template">模板行，就地修改</param>
+    /// <param name="builtIn">内置模板的定义</param>
+    /// <param name="content">模板正文</param>
+    /// <param name="order">排序号</param>
     private static void Apply(SysCodeGenTemplate template, BuiltInTemplate builtIn, string content, int order)
     {
         template.TemplateName = builtIn.Name;

@@ -72,6 +72,7 @@ public sealed class GetSubscription(TenantService service, TenantQuotas quotas, 
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var tenantId = context.GetSecurity().Tenant?.Id;
+        // 平台主体没有订阅可看
         if (tenantId is null)
         {
             return Error.Denied(TenancyErrors.SubscriptionTenantOnly, TenancyMessages.SubscriptionTenantOnly);
@@ -82,6 +83,7 @@ public sealed class GetSubscription(TenantService service, TenantQuotas quotas, 
             return Error.NotFound(TenancyErrors.TenantNotFound, TenancyMessages.TenantNotFound, MessageArguments.Of(("id", tenantId)));
         }
 
+        // 有效上限（租户自己的，没有取套餐的）与用量
         var view = (await quotas.ViewsAsync([tenant], context.CancellationToken).ConfigureAwait(false))[0];
         var edition = view.Edition;
         return new SubscriptionResponse(

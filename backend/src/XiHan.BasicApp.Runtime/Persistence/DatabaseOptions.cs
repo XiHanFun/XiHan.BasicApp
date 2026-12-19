@@ -70,12 +70,15 @@ public sealed record DatabaseOptions
     /// <summary>
     /// 读取配置
     /// </summary>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>平台库的从库与 SQL 日志配置</returns>
     /// <exception cref="ArgumentException">配置写错，启动即失败</exception>
     public static DatabaseOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(ConfigurationSection);
         var replicas = new List<DatabaseReplica>();
+        // 逐个读从库：连接串必填，权重可以不写，写了就得是正整数
         foreach (var child in section.GetSection(nameof(Replicas)).GetChildren())
         {
             if (string.IsNullOrWhiteSpace(child["ConnectionString"]))
@@ -92,6 +95,7 @@ public sealed record DatabaseOptions
             replicas.Add(new DatabaseReplica(child["ConnectionString"]!, hitRate));
         }
 
+        // 慢 SQL 阈值缺省 1000 毫秒，写了就得是正整数
         var threshold = 1000;
         if (section[nameof(SlowSqlThresholdMilliseconds)] is { Length: > 0 } thresholdText && (!int.TryParse(thresholdText, NumberStyles.None, CultureInfo.InvariantCulture, out threshold) || threshold <= 0))
         {
@@ -108,8 +112,16 @@ public sealed record DatabaseOptions
         };
     }
 
+    /// <summary>
+    /// 读一个开关
+    /// </summary>
+    /// <param name="section">配置节</param>
+    /// <param name="key">配置键</param>
+    /// <param name="defaultValue">没写时取的值</param>
+    /// <returns>开关的值</returns>
     private static bool Switch(IConfigurationSection section, string key, bool defaultValue)
     {
+        // 没写取缺省；写错直接抛出，不悄悄当作关
         if (section[key] is not { Length: > 0 } raw)
         {
             return defaultValue;

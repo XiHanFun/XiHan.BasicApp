@@ -39,11 +39,13 @@ public sealed record ReportingOptions
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var raw = configuration.GetSection(ConfigurationSection)[nameof(MaxRows)];
+        // 没配就用缺省上限
         if (raw is null)
         {
             return new ReportingOptions();
         }
 
+        // 配了就得是范围内的整数，写错直接抛出，不退回缺省
         return int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var rows) && rows is >= 1 and <= MaxRowsLimit
             ? new ReportingOptions { MaxRows = rows }
             : throw new ArgumentException($"'{ConfigurationSection}:{nameof(MaxRows)}' must be an integer between 1 and {MaxRowsLimit}.");

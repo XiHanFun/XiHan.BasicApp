@@ -24,12 +24,14 @@ public sealed class InboxDelivery(NotificationService notifications, IMessageSen
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(message);
+        // 去掉空 ID 与重复，没有人可发就不建通知
         var recipients = message.UserIds.Where(static id => id != Guid.Empty).Distinct().ToList();
         if (recipients.Count == 0)
         {
             return 0;
         }
 
+        // 站内必发；要求一并发邮件、短信的，通道可用才加上，不可用不算失败
         var security = message.Kind == InboxMessageKind.Security;
         var channels = MessageChannels.InApp;
         if (message.AlsoEmail && await sender.CanSendAsync(context, MessageKind.Email, NotificationService.EmailTemplate).ConfigureAwait(false))
@@ -66,6 +68,7 @@ public sealed class InboxDelivery(NotificationService notifications, IMessageSen
             ExpiresAt: null,
             Remark: null,
             channels);
+        // 建一条系统投递并当场发布；账号安全不看站内偏好
         var created = await notifications.CreateAsync(context, draft, system: true).ConfigureAwait(false);
         return created.TryGetValue(out var notification)
             ? await notifications.PublishAsync(context, notification, ignorePreferences: security).ConfigureAwait(false)

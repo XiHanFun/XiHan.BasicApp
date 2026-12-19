@@ -84,6 +84,7 @@ public sealed class MessageSender(
         ArgumentNullException.ThrowIfNull(context);
         var owner = SideRows.SideOf(context);
         var channel = kind == MessageKind.Email ? TemplateChannel.Email : TemplateChannel.Sms;
+        // 渠道配置与模板两样都要有，各自都是本侧优先、没有看平台
         var configured = kind == MessageKind.Email
             ? await configs.ResolveEmailAsync(owner, context.CancellationToken).ConfigureAwait(false) is not null
             : await configs.ResolveSmsAsync(owner, context.CancellationToken).ConfigureAwait(false) is not null;
@@ -97,6 +98,7 @@ public sealed class MessageSender(
         ArgumentNullException.ThrowIfNull(message);
         var owner = SideRows.SideOf(context);
         var channel = message.Kind == MessageKind.Email ? TemplateChannel.Email : TemplateChannel.Sms;
+        // 先核对发得出去：模板与渠道配置缺一样就直接失败，不留一条发不出去的记录
         var template = await templates.ResolveAsync(owner, channel, message.TemplateCode, context.CancellationToken).ConfigureAwait(false);
         if (template is null)
         {
@@ -111,6 +113,7 @@ public sealed class MessageSender(
             return Error.Unavailable(NotificationErrors.ChannelUnavailable, NotificationMessages.ChannelUnavailable, MessageArguments.Of(("kind", message.Kind.ToString())));
         }
 
+        // 调用方没给品牌名就补上这一侧的系统名，再用补全的参数渲染正文
         var completed = await brand.CompleteAsync(message.Parameters, owner, context.CancellationToken).ConfigureAwait(false);
         if (!completed.TryGetValue(out var parameters))
         {
@@ -122,8 +125,10 @@ public sealed class MessageSender(
             return Invalid(contentError);
         }
 
+        // 发起人取调用方的用户 ID，不是本应用用户时留空
         var sender = Guid.TryParse(context.GetSecurity().Principal.Id, out var caller) ? caller : (Guid?)null;
         var id = ids.NewId();
+        // 写一条排队中的记录，跟业务数据在同一个工作单元里提交或回滚
         Result added;
         if (message.Kind == MessageKind.Email)
         {
@@ -150,6 +155,7 @@ public sealed class MessageSender(
         }
         else
         {
+            // 短信由服务商按自己的模板填参数，只存调用方给的那些，补上的品牌名不算
             var providerParameters = new JsonObject();
             foreach (var (name, value) in message.Parameters)
             {
@@ -177,11 +183,23 @@ public sealed class MessageSender(
             return added.Error!;
         }
 
+        // 唤醒发送循环；这时记录可能还没提交，取不到就等它下一轮
         signal.Pulse();
         return id;
     }
 
+    /// <summary>
+    /// 模板渲染不出来的错误
+    /// </summary>
+    /// <param name="detail">渲染器给的细节，没有为空</param>
+    /// <returns>校验失败</returns>
     private static Error Invalid(string? detail) => Error.Validation(NotificationErrors.TemplateInvalid, NotificationMessages.TemplateInvalid, MessageArguments.Of(("detail", detail ?? string.Empty)));
 
+    /// <summary>
+    /// 截到列放得下的长度
+    /// </summary>
+    /// <param name="value">原文</param>
+    /// <param name="max">最多保留的字符数</param>
+    /// <returns>没超长原样返回，超长只留前面的部分</returns>
     private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
 }

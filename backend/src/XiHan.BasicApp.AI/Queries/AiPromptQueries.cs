@@ -38,12 +38,14 @@ public sealed class AiPromptQueries(SqlSugarUnitOfWork unitOfWork)
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var query = await TenantScopedQuery.ForAsync<SysAiPrompt>(unitOfWork.ConnectionFor(typeof(SysAiPrompt)), context).ConfigureAwait(false);
+        // 关键字命中编码或名称
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
             query = query.Where(p => p.Code.Contains(keyword) || p.Name.Contains(keyword));
         }
 
+        // 筛选逐个叠加，有一个不支持就整个请求失败，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -53,6 +55,7 @@ public sealed class AiPromptQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
+        // 没指定排序用缺省的；指定了按给的先后依次排
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(p => p.Order, OrderByType.Asc).OrderBy(p => p.Name, OrderByType.Asc);
@@ -71,6 +74,7 @@ public sealed class AiPromptQueries(SqlSugarUnitOfWork unitOfWork)
                 FieldCreatedAt => query.OrderBy(p => p.CreatedAt, direction),
                 _ => null,
             };
+            // 不支持的排序字段
             if (sorted is null)
             {
                 return Error.Validation(AIErrors.QueryUnsupported, AIMessages.SortUnsupported, MessageArguments.Of(("field", sort.Field)));
@@ -84,6 +88,12 @@ public sealed class AiPromptQueries(SqlSugarUnitOfWork unitOfWork)
         return new PageResult<AiPromptResponse>(rows.Select(AiPromptResponse.From).ToList(), total.Value, request.Page);
     }
 
+    /// <summary>
+    /// 在查询上叠加一个筛选
+    /// </summary>
+    /// <param name="query">查询</param>
+    /// <param name="filter">筛选：字段、运算符与值</param>
+    /// <returns>加了条件的查询；字段、运算符或值不支持即 <c>AI_VALIDATION_101</c></returns>
     private static Result<ISugarQueryable<SysAiPrompt>> Apply(ISugarQueryable<SysAiPrompt> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

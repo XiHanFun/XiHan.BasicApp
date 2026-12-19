@@ -36,6 +36,7 @@ public sealed class ExportTaskQueries(SideRows rows)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只列本人的任务；没有登录用户时用空 ID，一条也查不到
         var requester = ExportTaskService.RequesterOf(context) ?? Guid.Empty;
         var query = rows.Query<SysExportTask>(SideRows.SideOf(context)).Where(t => t.RequesterId == requester);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
@@ -44,6 +45,7 @@ public sealed class ExportTaskQueries(SideRows rows)
             query = query.Where(t => t.TaskName.Contains(keyword) || t.BusinessType.Contains(keyword));
         }
 
+        // 筛选逐个叠加；字段、操作符或值有一样不认识就拒绝，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var value = filter.Value ?? string.Empty;
@@ -62,6 +64,7 @@ public sealed class ExportTaskQueries(SideRows rows)
             query = filtered;
         }
 
+        // 没指定排序时最近提交的在前；指定了就照先后逐个叠加
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(t => t.CreatedAt, OrderByType.Desc);

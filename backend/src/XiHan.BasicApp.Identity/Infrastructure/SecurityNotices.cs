@@ -241,13 +241,16 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
         ArgumentNullException.ThrowIfNull(device);
         ArgumentNullException.ThrowIfNull(others);
         (string Name, object? Value)[] arguments = [("client", ClientOf(session))];
+        // 投到别的设备所在的各侧；别处都没登录着，就投到新会话这一侧
         IEnumerable<string?> sides = others.Count == 0 ? [session.ActiveTenantId] : others.Select(static s => s.ActiveTenantId);
+        // 新设备登录最要紧，先判断；冷却期里不重复发这一条，往下按普通的登录提醒
         if (device.IsNewDevice && await AlertAsync(user.Id, "new-device", context).ConfigureAwait(false) is { } fresh)
         {
             await DeliverToSidesAsync(user.Id, sides, IdentityMessages.NewDeviceNoticeTitle, IdentityMessages.NewDeviceNoticeContent, arguments, NotMeLink, LoginElsewhereBusinessType, session.Id, context, fresh.Email).ConfigureAwait(false);
             return;
         }
 
+        // 登录过的设备换了地点：两次的地点都知道且不同才算异地
         if (device.Current is { Location: { Length: > 0 } previous } && session.Location is { Length: > 0 } location && !string.Equals(previous, location, StringComparison.Ordinal)
             && await AlertAsync(user.Id, "new-location", context).ConfigureAwait(false) is not null)
         {
@@ -255,12 +258,14 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
             return;
         }
 
+        // 别处没登录着，只给新会话这一侧记一条登录成功
         if (others.Count == 0)
         {
             await DeliverAsync(user.Id, session.ActiveTenantId, IdentityMessages.LoginNoticeTitle, IdentityMessages.LoginNoticeContent, arguments, NotMeLink, LoginBusinessType, session.Id, context).ConfigureAwait(false);
             return;
         }
 
+        // 别的设备上还登录着，告诉它们有一次新的登录
         await DeliverToSidesAsync(user.Id, sides, IdentityMessages.LoginElsewhereNoticeTitle, IdentityMessages.LoginElsewhereNoticeContent, arguments, NotMeLink, LoginElsewhereBusinessType, session.Id, context).ConfigureAwait(false);
     }
 
@@ -488,6 +493,7 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
         ArgumentNullException.ThrowIfNull(user);
         if (await AlertAsync(user.Id, category: null, context).ConfigureAwait(false) is { } settings)
         {
+            // 注册地是平台的投到平台一侧，否则投到注册地租户
             var home = string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal) ? null : user.HomeTenantId;
             await DeliverAsync(user.Id, home, IdentityMessages.PasswordRecoveredNoticeTitle, IdentityMessages.PasswordRecoveredNoticeContent, [("client", ClientOf(context))], NotMeLink, PasswordRecoveredBusinessType, user.Id, context, settings.Email).ConfigureAwait(false);
         }
@@ -563,21 +569,41 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
     public Task ApiCredentialDeletedAsync(SysUserApiCredential credential, InvocationContext context)
         => ApiCredentialAsync(credential, IdentityMessages.ApiCredentialDeletedNoticeTitle, IdentityMessages.ApiCredentialDeletedNoticeContent, context);
 
-    // 浏览器、系统、IP 与地点，都认不出时按收件人的语言写「未知设备」
+    /// <summary>
+    /// 登录端的一行描述
+    /// </summary>
+    /// <remarks>
+    /// 浏览器、系统、IP 与地点，都认不出时按收件人的语言写「未知设备」
+    /// </remarks>
+    /// <param name="session">会话</param>
+    /// <returns>描述文本，或「未知设备」的消息键</returns>
     private static object ClientOf(SysUserSession session)
     {
         var client = string.Join(" · ", new[] { session.Browser, session.Os, session.IpAddress, session.Location }.Where(static part => !string.IsNullOrWhiteSpace(part)));
         return client.Length == 0 ? new Phrase(IdentityMessages.UnknownClient) : client;
     }
 
-    // 没有会话的调用（登录失败、找回密码）：按这次请求的地址与 User-Agent 解析
+    /// <summary>
+    /// 没有会话的调用从哪个端来
+    /// </summary>
+    /// <remarks>
+    /// 登录失败、找回密码这些调用没有会话：按这次请求的地址与 User-Agent 解析
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <returns>描述文本，或「未知设备」的消息键</returns>
     private static object ClientOf(InvocationContext context)
     {
+        // 借一个不落库的会话来解析，描述的写法就与有会话时一致
         var probe = new SysUserSession { IpAddress = SessionClient.AddressOf(context), ClientInfo = SessionClient.AgentOf(context) };
         SessionClient.Describe(probe, context);
         return ClientOf(probe);
     }
 
+    /// <summary>
+    /// 双因素方式的名称
+    /// </summary>
+    /// <param name="method">方式</param>
+    /// <returns>消息键，按收件人的语言译出</returns>
     private static string TwoFactorMethodKey(TwoFactorMethod method) => method switch
     {
         TwoFactorMethod.Email => IdentityMessages.TwoFactorMethodEmail,
@@ -586,9 +612,19 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
         _ => IdentityMessages.TwoFactorMethodTotp,
     };
 
-    // 提醒发不发：读参数（读不出即不发、记日志），category 不为空的是被动触发的，冷却期内不发、发了即开始冷却
+    /// <summary>
+    /// 判断一条安全提醒发不发
+    /// </summary>
+    /// <remarks>
+    /// 读参数（读不出即不发、记日志）；<paramref name="category"/> 不为空的是被动触发的，冷却期内不发、发了即开始冷却
+    /// </remarks>
+    /// <param name="userId">收件人</param>
+    /// <param name="category">被动触发的类别；本人或管理员主动做的事为 <see langword="null"/></param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>要发时是提醒的参数（看带不带邮件）；不发为 <see langword="null"/></returns>
     private async Task<SecurityAlertSettings?> AlertAsync(Guid userId, string? category, InvocationContext context)
     {
+        // 没装 Notification，没有地方可投
         if (!deliveries.Any())
         {
             return null;
@@ -601,11 +637,13 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
             return null;
         }
 
+        // 主动做的事每次都发；冷却设为 0 时被动触发的也每次都发
         if (category is null || settings.CooldownMinutes == 0)
         {
             return settings;
         }
 
+        // 冷却记在共享缓存里，按账号与类别各记各的：还没过期就不发，过期了才发并重新计时
         var key = new CacheKey($"identity:alert:{userId:N}:{category}");
         if ((await cache.GetAsync<string>(key, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
@@ -616,20 +654,56 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
         return settings;
     }
 
+    /// <summary>
+    /// 投一条开放接口凭证的变动通知
+    /// </summary>
+    /// <param name="credential">凭证</param>
+    /// <param name="titleKey">标题的消息键</param>
+    /// <param name="contentKey">正文的消息键</param>
+    /// <param name="context">调用上下文</param>
     private Task ApiCredentialAsync(SysUserApiCredential credential, string titleKey, string contentKey, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(credential);
         return DeliverHereAsync(credential.UserId, titleKey, contentKey, [("name", credential.Name), ("appKey", credential.AppKey)], ApiCredentialBusinessType, credential.Id, context);
     }
 
-    // 本人或管理员在当前上下文里做的事：通知落在同一侧、随调用的事务提交
+    /// <summary>
+    /// 投到调用所在的这一侧
+    /// </summary>
+    /// <remarks>
+    /// 本人或管理员在当前上下文里做的事：通知落在同一侧、随调用的事务提交
+    /// </remarks>
+    /// <param name="userId">收件人</param>
+    /// <param name="titleKey">标题的消息键</param>
+    /// <param name="contentKey">正文的消息键</param>
+    /// <param name="arguments">正文的参数</param>
+    /// <param name="businessType">业务类型</param>
+    /// <param name="businessId">业务 ID</param>
+    /// <param name="context">调用上下文</param>
+    /// <param name="email">是否一并发邮件</param>
+    /// <param name="link">收件人点开跳去的前端路由</param>
     private Task DeliverHereAsync(Guid userId, string titleKey, string contentKey, (string Name, object? Value)[] arguments, string businessType, Guid businessId, InvocationContext context, bool email = false, string link = ProfileLink)
     {
         ArgumentNullException.ThrowIfNull(context);
         return DeliverAsync(userId, context.GetSecurity().Tenant?.Id, titleKey, contentKey, arguments, link, businessType, businessId, context, email);
     }
 
-    // 每侧一条，邮件只随第一条发；调用所在的一侧排最后：它随调用的事务写入，之后再起的别侧调用在 SQLite 上会等这把写锁
+    /// <summary>
+    /// 同一条通知投到几侧
+    /// </summary>
+    /// <remarks>
+    /// 每侧一条，邮件只随第一条发；调用所在的一侧排最后：它随调用的事务写入，之后再起的别侧调用在 SQLite 上会等这把写锁
+    /// </remarks>
+    /// <param name="userId">收件人</param>
+    /// <param name="sides">要投的各侧，平台为 <see langword="null"/>；重复的只投一次</param>
+    /// <param name="titleKey">标题的消息键</param>
+    /// <param name="contentKey">正文的消息键</param>
+    /// <param name="arguments">正文的参数</param>
+    /// <param name="link">收件人点开跳去的前端路由</param>
+    /// <param name="businessType">业务类型</param>
+    /// <param name="businessId">业务 ID</param>
+    /// <param name="context">调用上下文</param>
+    /// <param name="email">是否一并发邮件</param>
     private async Task DeliverToSidesAsync(Guid userId, IEnumerable<string?> sides, string titleKey, string contentKey, (string Name, object? Value)[] arguments, string link, string businessType, Guid businessId, InvocationContext context, bool email = false)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -641,7 +715,23 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
         }
     }
 
-    // detached：另起一次调用独立提交（失败的调用会回滚），不论是不是同一侧
+    /// <summary>
+    /// 按收件人的语言写好通知，投到一侧
+    /// </summary>
+    /// <remarks>
+    /// 投递失败只记日志，不挡业务
+    /// </remarks>
+    /// <param name="userId">收件人</param>
+    /// <param name="tenant">通知落在哪一侧；平台为 <see langword="null"/></param>
+    /// <param name="titleKey">标题的消息键</param>
+    /// <param name="contentKey">正文的消息键</param>
+    /// <param name="arguments">正文的参数</param>
+    /// <param name="link">收件人点开跳去的前端路由；为空即没有链接</param>
+    /// <param name="businessType">业务类型</param>
+    /// <param name="businessId">业务 ID</param>
+    /// <param name="context">调用上下文</param>
+    /// <param name="email">是否一并发邮件</param>
+    /// <param name="detached">为真时另起一次调用独立提交（失败的调用会回滚），不论是不是同一侧</param>
     private async Task DeliverAsync(Guid userId, string? tenant, string titleKey, string contentKey, (string Name, object? Value)[] arguments, string? link, string businessType, Guid businessId, InvocationContext context, bool email = false, bool detached = false)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -650,9 +740,11 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
             return;
         }
 
+        // 用收件人自己的界面语言，没存过就用发起这次调用的区域
         var preferred = await locales.PreferredAsync([userId], context.CancellationToken).ConfigureAwait(false);
         var locale = preferred.TryGetValue(userId, out var stored) ? localizer.Options.Negotiate([stored]) : localizer.Options.Resolve(context);
         var message = new InboxMessage([userId], Render(locale, titleKey, []), Render(locale, contentKey, arguments), link, businessType, businessId.ToString("D"), InboxMessageKind.Security, email);
+        // 就投在调用这一侧：随调用的事务写入；投到别的侧或要独立提交：另起一次那一侧的调用
         var delivered = !detached && string.Equals(context.GetSecurity().Tenant?.Id, tenant, StringComparison.Ordinal)
             ? await DeliverToAsync(deliveries, context, message).ConfigureAwait(false)
             : await runner.RunAsync(tenant ?? TenantIds.Platform, ctx => new ValueTask<Result>(DeliverToAsync(ctx.Services.GetServices<IInboxDelivery>(), ctx, message)), context.CancellationToken).ConfigureAwait(false);
@@ -662,6 +754,13 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
         }
     }
 
+    /// <summary>
+    /// 把站内信交给每个投递
+    /// </summary>
+    /// <param name="targets">站内投递</param>
+    /// <param name="context">通知所在一侧的调用上下文</param>
+    /// <param name="message">站内信</param>
+    /// <returns>哪个投递失败就返回那个失败，后面的不再投</returns>
     private static async Task<Result> DeliverToAsync(IEnumerable<IInboxDelivery> targets, InvocationContext context, InboxMessage message)
     {
         foreach (var delivery in targets)
@@ -676,7 +775,16 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
         return Result.Success();
     }
 
-    // 键都在 10 种区域里，取不到是缺陷，直接抛出；参数是 Phrase 的先按同一区域译出
+    /// <summary>
+    /// 按区域写出一条文案
+    /// </summary>
+    /// <remarks>
+    /// 键都在 10 种区域里，取不到是缺陷，直接抛出；参数是 <c>Phrase</c> 的先按同一区域译出
+    /// </remarks>
+    /// <param name="locale">区域</param>
+    /// <param name="key">消息键</param>
+    /// <param name="arguments">文案的参数</param>
+    /// <returns>文案</returns>
     private string Render(string locale, string key, (string Name, object? Value)[] arguments)
     {
         var values = arguments.ToDictionary(static a => a.Name, a => a.Value is Phrase phrase ? Render(locale, phrase.Key, []) : a.Value, StringComparer.Ordinal);
@@ -685,13 +793,29 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
             : throw new InvalidOperationException($"Identity text '{key}' is missing for locale '{locale}'.");
     }
 
+    /// <summary>
+    /// 记下一条通知没投到
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="businessType">业务类型</param>
+    /// <param name="code">错误码</param>
+    /// <param name="userId">收件人</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "The {BusinessType} notice was not delivered ({Code}) to {UserId}; the caller goes on.")]
     private static partial void LogNotDelivered(ILogger logger, string businessType, string code, Guid userId);
 
+    /// <summary>
+    /// 记下安全提醒的参数读不出
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">错误码</param>
+    /// <param name="userId">没收到提醒的收件人</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "The security alert settings could not be read ({Code}); no alert was sent to {UserId}.")]
     private static partial void LogSettingsInvalid(ILogger logger, string code, Guid userId);
 
-    // 要按收件人的语言译出的参数
+    /// <summary>
+    /// 要按收件人的语言译出的参数
+    /// </summary>
+    /// <param name="Key">消息键</param>
     private sealed record Phrase(string Key);
 }
 

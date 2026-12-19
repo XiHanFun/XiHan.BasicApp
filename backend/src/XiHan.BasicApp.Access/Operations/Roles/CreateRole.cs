@@ -35,11 +35,13 @@ public sealed class CreateRole(IRepository<SysRole, Guid> roles, RoleService ser
         ArgumentNullException.ThrowIfNull(context);
         var owner = RoleService.OwnerOf(context);
         var code = request.Code.Trim();
+        // 角色码在这一侧内唯一，别的侧用了同样的码不碍事
         if ((await service.FindByCodeAsync(owner, code, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.Conflict(AccessErrors.RoleCodeTaken, AccessMessages.RoleCodeTaken, MessageArguments.Of(("code", code)));
         }
 
+        // 没指定数据范围时，平台角色取全部，租户角色从只看自己起步
         var role = new SysRole
         {
             Id = ids.NewId(),
@@ -51,6 +53,7 @@ public sealed class CreateRole(IRepository<SysRole, Guid> roles, RoleService ser
             DataScope = request.DataScope ?? (RoleService.IsPlatform(owner) ? DataScope.All : DataScope.SelfOnly),
             RequireTwoFactor = request.RequireTwoFactor,
         };
+        // 平台角色只能是全部。新建时不收部门，选自定义范围会因没有部门而不通过，要先建再改
         var validated = await scopes.ValidateAsync(role, role.DataScope, [], context.CancellationToken).ConfigureAwait(false);
         if (validated.IsFailure)
         {

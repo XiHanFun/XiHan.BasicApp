@@ -40,6 +40,7 @@ public sealed class UpdatePosition(IRepository<SysPosition, Guid> positions) : I
             return Error.NotFound(OrganizationErrors.PositionNotFound, OrganizationMessages.PositionNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 按请求整份覆盖，说明没填就是清空；编码建好后不再改
         position.Name = request.Name.Trim();
         position.Order = request.Order;
         position.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();

@@ -45,11 +45,13 @@ public sealed class OAuthSigningKeyService(IRepository<SysOAuthSigningKey, Guid>
     {
         var active = await ActiveAsync(cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
+        // 上一次轮换的新密钥还没接替签名，不再叠一把
         if (active.FirstOrDefault(k => k.SignsFrom > now) is { } pending)
         {
             return Error.Conflict(OpenPlatformErrors.SigningKeyRotationPending, OpenPlatformMessages.SigningKeyRotationPending, MessageArguments.Of(("keyId", pending.KeyId)));
         }
 
+        // 有密钥在签名：新密钥先公布，等各实例与依赖方都拿到公钥再接替；一把都没有就立即签
         var row = signing.NewKey(OAuthSigningKeys.SigningOf(active, now) is null ? null : now + OAuthSigningKeys.RotationLead);
         var added = await keys.AddAsync(row, cancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
@@ -57,6 +59,7 @@ public sealed class OAuthSigningKeyService(IRepository<SysOAuthSigningKey, Guid>
             return added.Error!;
         }
 
+        // 本实例下次用到时重读，把新公钥公布出去
         signing.Invalidate();
         return row;
     }
@@ -78,17 +81,20 @@ public sealed class OAuthSigningKeyService(IRepository<SysOAuthSigningKey, Guid>
             return Error.NotFound(OpenPlatformErrors.SigningKeyNotFound, OpenPlatformMessages.SigningKeyNotFound, MessageArguments.Of(("id", id)));
         }
 
+        // 重复停用不算错
         if (!key.IsActive)
         {
             return key;
         }
 
+        // 正在签名的不能停，先轮换、等新密钥接替
         var now = clock.GetUtcNow();
         if (OAuthSigningKeys.SigningOf(await ActiveAsync(cancellationToken).ConfigureAwait(false), now)?.Id == key.Id)
         {
             return Error.Conflict(OpenPlatformErrors.SigningKeyInUse, OpenPlatformMessages.SigningKeyInUse, MessageArguments.Of(("keyId", key.KeyId)));
         }
 
+        // 在用 → 停用：不再公布公钥，它签过的 id_token 也就验不过了
         key.IsActive = false;
         key.RetiredAt = now;
         var updated = await keys.UpdateAsync(key, cancellationToken).ConfigureAwait(false);
@@ -101,6 +107,11 @@ public sealed class OAuthSigningKeyService(IRepository<SysOAuthSigningKey, Guid>
         return key;
     }
 
+    /// <summary>
+    /// 全部在用的密钥
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>含已公布、还没接替签名的</returns>
     private async Task<IReadOnlyList<SysOAuthSigningKey>> ActiveAsync(CancellationToken cancellationToken)
         => await keys.ListAsync(EntityQuery.All<SysOAuthSigningKey>().Where(new Specification<SysOAuthSigningKey>(static k => k.IsActive)), cancellationToken).ConfigureAwait(false);
 }

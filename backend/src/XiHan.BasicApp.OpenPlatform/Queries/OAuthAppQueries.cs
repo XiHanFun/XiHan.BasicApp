@@ -37,6 +37,7 @@ public sealed class OAuthAppQueries(SqlSugarUnitOfWork unitOfWork)
             query = query.Where(a => a.AppName.Contains(keyword) || a.ClientId.Contains(keyword) || (a.AppDescription != null && a.AppDescription.Contains(keyword)) || (a.Homepage != null && a.Homepage.Contains(keyword)) || (a.Remark != null && a.Remark.Contains(keyword)));
         }
 
+        // 逐条套上筛选，不认识的字段、运算符或取值直接报错，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var value = filter.Value ?? string.Empty;
@@ -57,6 +58,7 @@ public sealed class OAuthAppQueries(SqlSugarUnitOfWork unitOfWork)
             query = filtered;
         }
 
+        // 没指定排序：启用的在前，再按创建时间倒序、名称；指定了就只按指定的，不支持的字段同样报错
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(a => a.IsEnabled, OrderByType.Desc).OrderBy(a => a.CreatedAt, OrderByType.Desc).OrderBy(a => a.AppName);
@@ -86,6 +88,11 @@ public sealed class OAuthAppQueries(SqlSugarUnitOfWork unitOfWork)
         return new PageResult<OAuthAppResponse>([.. rows.Select(OAuthAppResponse.From)], total.Value, request.Page);
     }
 
+    /// <summary>
+    /// 解析逗号分隔的枚举名
+    /// </summary>
+    /// <param name="value">逗号分隔的枚举名，不区分大小写</param>
+    /// <returns>各个取值；有不认识的或一个都没写为空</returns>
     private static List<T>? EnumsOf<T>(string value)
         where T : struct, Enum
     {

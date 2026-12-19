@@ -56,8 +56,10 @@ public sealed class Logout(IRepository<SysUserSession, Guid> sessions, UserAccou
         }
 
         var now = clock.GetUtcNow();
+        // 已经吊销过的不再断开、提醒与写库，只做后面的收尾
         if (session.RevokedAt is null)
         {
+            // 先断开这台设备的实时连接再提醒，不然它自己也会弹出「其他设备退出登录」
             foreach (var push in pushes)
             {
                 await push.DisconnectAsync([sessionId], context.CancellationToken).ConfigureAwait(false);
@@ -70,6 +72,7 @@ public sealed class Logout(IRepository<SysUserSession, Guid> sessions, UserAccou
                 await notices.LogoutAsync(session, others, context).ConfigureAwait(false);
             }
 
+            // 吊销之后这个会话的访问令牌与刷新令牌都不再可用
             session.RevokedAt = now;
             session.RevokeReason = "logout";
             var updated = await sessions.UpdateAsync(session, context.CancellationToken).ConfigureAwait(false);
@@ -79,6 +82,7 @@ public sealed class Logout(IRepository<SysUserSession, Guid> sessions, UserAccou
             }
         }
 
+        // 门禁缓存着「有效」的判定，让它失效；从这个会话发起的模仿会话一并吊销：发起人走了，被模仿身份的令牌不能继续用
         await gate.InvalidateAsync(sessionId, context.CancellationToken).ConfigureAwait(false);
         var impersonations = await sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.ImpersonatorSessionId == sessionId && !s.RevokedAt.HasValue)), context.CancellationToken).ConfigureAwait(false);
         foreach (var impersonation in impersonations)
@@ -95,6 +99,7 @@ public sealed class Logout(IRepository<SysUserSession, Guid> sessions, UserAccou
             }
         }
 
+        // 模仿会话在门禁里的缓存同样要失效
         foreach (var impersonation in impersonations)
         {
             await gate.InvalidateAsync(impersonation.Id, context.CancellationToken).ConfigureAwait(false);

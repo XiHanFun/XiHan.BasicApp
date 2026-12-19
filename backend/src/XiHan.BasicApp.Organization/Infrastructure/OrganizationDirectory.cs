@@ -26,6 +26,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
             return [];
         }
 
+        // 成员一次查齐，再照传入的部门顺序、部门内的排序号拼起来；在几个部门任职的只留第一次出现
         var ids = departments.Select(static d => d.Id).ToList();
         var memberships = await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false))
             .Where(m => ids.Contains(m.DepartmentId))
@@ -54,6 +55,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
             return [];
         }
 
+        // 只认启用的岗位，停用的与不存在的编码当作没有人任职
         var positions = await (await TenantScopedQuery.ForAsync<SysPosition>(context).ConfigureAwait(false))
             .Where(p => codes.Contains(p.Code) && p.Status == OrganizationStatus.Active)
             .ToListAsync(context.CancellationToken)
@@ -63,6 +65,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
             return [];
         }
 
+        // 先取这些岗位上的任职，再看任职所在的部门是否启用
         var positionIds = positions.Select(static p => (Guid?)p.Id).ToList();
         var memberships = await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false))
             .Where(m => positionIds.Contains(m.PositionId))
@@ -77,6 +80,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
                 .Select(static d => d.Id)
                 .ToListAsync(context.CancellationToken)
                 .ConfigureAwait(false)).ToHashSet();
+        // 照传入的岗位顺序拼，停用部门里的任职不算，一个人只出现一次
         return codes
             .SelectMany(code => positions.Where(p => p.Code == code))
             .SelectMany(p => memberships.Where(m => m.PositionId == p.Id && active.Contains(m.DepartmentId)).Select(static m => m.UserId))
@@ -92,6 +96,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
             .Where(m => m.UserId == userId)
             .ToListAsync(context.CancellationToken)
             .ConfigureAwait(false);
+        // 从主部门起步；没标主部门的取最早加入的那个
         var start = memberships.OrderByDescending(static m => m.IsPrimary).ThenBy(static m => m.CreatedAt).FirstOrDefault();
         if (start is null)
         {
@@ -132,6 +137,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
             return new Dictionary<Guid, string>();
         }
 
+        // 停用的部门也取名称，这里只是展示
         var departmentIds = memberships.Select(static m => m.DepartmentId).Distinct().ToList();
         var names = (await (await TenantScopedQuery.ForAsync<SysDepartment>(context).ConfigureAwait(false))
                 .Where(d => departmentIds.Contains(d.Id))
@@ -139,6 +145,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
                 .ConfigureAwait(false))
             .ToDictionary(static d => d.Id, static d => d.Name);
         var primary = new Dictionary<Guid, string>();
+        // 每人取主部门的名称，没标主部门的取最早加入的；部门已不存在的不进结果
         foreach (var group in memberships.GroupBy(static m => m.UserId))
         {
             if (names.TryGetValue(group.OrderByDescending(static m => m.IsPrimary).ThenBy(static m => m.CreatedAt).First().DepartmentId, out var name))
@@ -175,6 +182,12 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
         return rows.Select(static p => new PositionOption(p.Id, p.Code, p.Name)).ToList();
     }
 
+    /// <summary>
+    /// 按编码取启用的部门
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="departmentCodes">部门编码；空白的忽略，重复的只算一次</param>
+    /// <returns>照传入的编码顺序；停用的与不存在的不在结果里</returns>
     private static async Task<List<SysDepartment>> ActiveDepartmentsAsync(InvocationContext context, IReadOnlyCollection<string> departmentCodes)
     {
         ArgumentNullException.ThrowIfNull(departmentCodes);
@@ -188,6 +201,7 @@ public sealed class OrganizationDirectory : IOrganizationDirectory
             .Where(d => codes.Contains(d.Code) && d.Status == OrganizationStatus.Active)
             .ToListAsync(context.CancellationToken)
             .ConfigureAwait(false);
+        // 查回来的行没有固定顺序，照传入的编码重排
         return codes.SelectMany(code => rows.Where(d => d.Code == code)).ToList();
     }
 }

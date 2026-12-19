@@ -178,9 +178,15 @@ public sealed class DemoNotificationSeeder(ITenantScopeRunner runner, SeedOption
         return await WriteIfMissingAsync(context, guide).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 写演示租户的两条定向通知草稿
+    /// </summary>
+    /// <param name="context">演示租户里的调用</param>
+    /// <returns>哪条写入失败就返回那个失败</returns>
     private static async ValueTask<Result> SeedTenantAsync(InvocationContext context)
     {
         var departments = await context.Services.GetRequiredService<IOrganizationDirectory>().DepartmentsAsync(context).ConfigureAwait(false);
+        // 按部门定向的一条；部门不在（运营改了）即跳过
         if (departments.FirstOrDefault(static d => d.Code == DemoDepartmentCode) is { } department)
         {
             var draft = new NotificationDraft(
@@ -211,6 +217,7 @@ public sealed class DemoNotificationSeeder(ITenantScopeRunner runner, SeedOption
         }
 
         var roles = await context.Services.GetRequiredService<IRoleMemberDirectory>().RolesAsync(context).ConfigureAwait(false);
+        // 按角色定向的一条；角色不在同样跳过
         if (roles.FirstOrDefault(static r => r.Code == DemoRoleCode) is { } role)
         {
             var draft = new NotificationDraft(
@@ -243,7 +250,15 @@ public sealed class DemoNotificationSeeder(ITenantScopeRunner runner, SeedOption
         return Result.Success();
     }
 
-    // 平台一侧的行也落在这张表，框架仓储要求调用带租户，所以直接用工作单元的连接按侧查；连同删掉的一起算
+    /// <summary>
+    /// 标题没写过就写成一条草稿
+    /// </summary>
+    /// <remarks>
+    /// 平台一侧的行也落在这张表，框架仓储要求调用带租户，所以直接用工作单元的连接按侧查；连同删掉的一起算
+    /// </remarks>
+    /// <param name="context">要写入那一侧的调用</param>
+    /// <param name="draft">草稿内容</param>
+    /// <returns>写过即成功，不再写；新建失败返回那个失败</returns>
     private static async Task<Result> WriteIfMissingAsync(InvocationContext context, NotificationDraft draft)
     {
         var side = SideRows.SideOf(context);
@@ -252,6 +267,7 @@ public sealed class DemoNotificationSeeder(ITenantScopeRunner runner, SeedOption
             .Where(n => n.TenantId == side && n.Title == title)
             .CountAsync(context.CancellationToken)
             .ConfigureAwait(false);
+        // 写过就不再碰，删掉的也不补回来
         if (written > 0)
         {
             return Result.Success();

@@ -28,18 +28,21 @@ public sealed partial class BindCommandHandler(TelegramOptions options, ILogger<
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(arguments);
+        // 绑定的是群：不在群里发的只回一句提示
         if (context.Update.ChatType is not ("group" or "supergroup"))
         {
             await context.ReplyAsync(options.Texts.BindGroupOnlyReply).ConfigureAwait(false);
             return;
         }
 
+        // 没带绑定码，回一条用法说明
         if (arguments.Count == 0)
         {
             await context.ReplyAsync(options.Texts.BindUsageReply).ConfigureAwait(false);
             return;
         }
 
+        // 在独立工作单元里核对绑定码、记下请求，提交之后才回复；码中间带空格会被切成几段，先拼回来
         var outcome = TelegramBindRequestOutcome.CodeInvalid;
         var written = await StoreScope.WriteAsync(context.Invocation.Services.GetRequiredService<IServiceScopeFactory>(), async (services, ct) =>
         {
@@ -52,6 +55,7 @@ public sealed partial class BindCommandHandler(TelegramOptions options, ILogger<
             outcome = value;
             return Result.Success();
         }, context.CancellationToken).ConfigureAwait(false);
+        // 写库失败与码不对不是一回事：细节进日志，群里只回一句出错提示
         if (written.IsFailure)
         {
             LogBindFailed(logger, context.Bot.Name, context.Update.ChatId, written.Error!.Code);
@@ -59,6 +63,7 @@ public sealed partial class BindCommandHandler(TelegramOptions options, ILogger<
             return;
         }
 
+        // 按核对结果回复：已记下等管理员确认、这个群已被占用，其余是码不对、用过或过期
         await context.ReplyAsync(outcome switch
         {
             TelegramBindRequestOutcome.Requested => options.Texts.BindRequestedReply,
@@ -67,6 +72,13 @@ public sealed partial class BindCommandHandler(TelegramOptions options, ILogger<
         }).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 记下绑定请求没写进库
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="bot">机器人名称</param>
+    /// <param name="chatId">群的 chat ID</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Telegram bot {Bot} failed to record the binding request of chat {ChatId}: {Code}.")]
     private static partial void LogBindFailed(ILogger logger, string bot, long chatId, string code);
 }

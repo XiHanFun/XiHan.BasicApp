@@ -32,9 +32,11 @@ public sealed record MyTrustedDeviceResponse(Guid Id, string? Device, string? Br
     /// <param name="device">信任中的设备</param>
     /// <param name="days">系统参数里记住设备的天数</param>
     /// <param name="currentHash">本次请求的设备 Cookie 散列</param>
+    /// <returns>给本人看的可信设备</returns>
     public static MyTrustedDeviceResponse From(SysUserDevice device, int days, string? currentHash)
     {
         ArgumentNullException.ThrowIfNull(device);
+        // 到期取记下的与按现在的天数算的两者里早的：系统参数调短后，先前的信任随之提前到期
         var trustedAt = device.TrustedAt!.Value;
         var byDays = trustedAt.AddDays(days);
         var until = device.TrustedUntil is { } stored && stored < byDays ? stored : byDays;

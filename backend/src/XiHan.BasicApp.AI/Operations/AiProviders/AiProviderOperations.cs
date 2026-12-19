@@ -88,6 +88,7 @@ public sealed class CreateAiProvider(IRepository<SysAiProvider, Guid> providers,
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var code = request.Code.Trim();
+        // 先查一遍占用，给出说得清的错误；两个请求同时建同一编码由唯一索引兜住
         if (await service.CodeTakenAsync(code, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(AIErrors.ProviderCodeTaken, AIMessages.ProviderCodeTaken, MessageArguments.Of(("code", code)));
@@ -111,6 +112,7 @@ public sealed class CreateAiProvider(IRepository<SysAiProvider, Guid> providers,
             Order = request.Order,
             Remark = AiProviderService.Trimmed(request.Remark),
         };
+        // 缺省最多一个：这一个要当，别的就取消
         if (provider.IsDefault)
         {
             var cleared = await service.ClearOtherDefaultsAsync(provider.Id, context.CancellationToken).ConfigureAwait(false);
@@ -126,6 +128,7 @@ public sealed class CreateAiProvider(IRepository<SysAiProvider, Guid> providers,
             return added.Error!;
         }
 
+        // 记下改过，事务提交之后重载提供商目录，新的调用才看得到它
         service.Changed();
         return AiProviderResponse.From(provider);
     }
@@ -227,8 +230,10 @@ public sealed class SetAiProviderStatus(IRepository<SysAiProvider, Guid> provide
             return found.Error!;
         }
 
+        // 带上读到的并发戳：与当前行不同即由仓储报冲突
         provider.ConcurrencyStamp = request.ConcurrencyStamp;
         provider.Status = request.Status;
+        // 备注没给就保留原来的
         provider.Remark = AiProviderService.Trimmed(request.Remark) ?? provider.Remark;
         var updated = await providers.UpdateAsync(provider, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
@@ -236,6 +241,7 @@ public sealed class SetAiProviderStatus(IRepository<SysAiProvider, Guid> provide
             return updated.Error!;
         }
 
+        // 事务提交之后重载提供商目录：停用的退出目录，启用的进来
         service.Changed();
         return AiProviderResponse.From(provider);
     }
@@ -268,11 +274,13 @@ public sealed class SetDefaultAiProvider(IRepository<SysAiProvider, Guid> provid
             return found.Error!;
         }
 
+        // 停用的不在提供商目录里，不能当缺省
         if (provider.Status != AiStatus.Active)
         {
             return Error.Conflict(AIErrors.ProviderDisabled, AIMessages.ProviderDisabled, MessageArguments.Of(("code", provider.Code)));
         }
 
+        // 先取消别的再标记这一个；本来就是缺省的不重复写
         var cleared = await service.ClearOtherDefaultsAsync(provider.Id, context.CancellationToken).ConfigureAwait(false);
         if (cleared.IsFailure)
         {
@@ -317,6 +325,7 @@ public sealed class DeleteAiProviders(IRepository<SysAiProvider, Guid> providers
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var found = (await providers.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
+        // 先查这批里哪些还被助手或知识文档引用；有一侧的库查不了就整个失败，不冒险删
         var referenced = await references.FindAsync(found.Values.Select(static p => p.Code).ToList(), context.CancellationToken).ConfigureAwait(false);
         if (!referenced.TryGetValue(out var inUse))
         {
@@ -325,6 +334,7 @@ public sealed class DeleteAiProviders(IRepository<SysAiProvider, Guid> providers
 
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项删除：找不到的与在用的记进失败，不影响其余；写库出错才让整个调用失败，已删的一并回滚
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var provider))
@@ -348,6 +358,7 @@ public sealed class DeleteAiProviders(IRepository<SysAiProvider, Guid> providers
             succeeded.Add(id);
         }
 
+        // 真删了才需要重载提供商目录
         if (succeeded.Count > 0)
         {
             service.Changed();
@@ -398,12 +409,14 @@ public sealed class TestAiProvider(AiProviderService service, IEnumerable<IChatC
             return found.Error!;
         }
 
+        // 按库里的配置现建，不经提供商目录，停用的也能测
         var built = service.OptionsOf(provider);
         if (!built.TryGetValue(out var options))
         {
             return built.Error!;
         }
 
+        // 同一种协议登记了多个工厂时取最后一个，与提供商目录的取法一致
         var chatFactory = chatFactories.LastOrDefault(f => string.Equals(f.Kind, options.Kind, StringComparison.OrdinalIgnoreCase));
         var embeddingFactory = embeddingFactories.LastOrDefault(f => string.Equals(f.Kind, options.Kind, StringComparison.OrdinalIgnoreCase));
         if (chatFactory is null || embeddingFactory is null)
@@ -411,6 +424,7 @@ public sealed class TestAiProvider(AiProviderService service, IEnumerable<IChatC
             return Error.Unavailable(AIErrors.ProviderKindUnavailable, AIMessages.ProviderKindUnavailable);
         }
 
+        // 聊天必测，配了嵌入模型再测嵌入，两项都通才算通
         var chat = await ProbeChatAsync(chatFactory, options, context).ConfigureAwait(false);
         var embedding = string.IsNullOrWhiteSpace(options.EmbeddingModel) ? null : await ProbeEmbeddingAsync(embeddingFactory, options, context).ConfigureAwait(false);
         return new AiProviderTestResponse(chat.Success && (embedding?.Success ?? true), chat, embedding);
@@ -419,16 +433,22 @@ public sealed class TestAiProvider(AiProviderService service, IEnumerable<IChatC
     /// <summary>
     /// 聊天模型发一句 <c>ping</c>
     /// </summary>
+    /// <param name="factory">聊天客户端工厂</param>
+    /// <param name="options">提供商的配置</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>探测结果；不通也正常返回，原因写在里面</returns>
     private async Task<AiProviderProbe> ProbeChatAsync(IChatClientFactory factory, AIProviderOptions options, InvocationContext context)
     {
         var model = options.ChatModel ?? string.Empty;
         var started = clock.GetTimestamp();
         var created = factory.Create(options);
+        // 客户端都建不出来也算不通，不让调用失败
         if (!created.TryGetValue(out var client))
         {
             return new AiProviderProbe(false, context.Localize(created.Error!), Elapsed(started), model, null);
         }
 
+        // 超时取提供商的设置，调用方取消时也一起停
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
         timeout.CancelAfter(options.Timeout);
         try
@@ -438,6 +458,7 @@ public sealed class TestAiProvider(AiProviderService service, IEnumerable<IChatC
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !context.CancellationToken.IsCancellationRequested)
         {
+            // 超时与提供商报的错都算不通；只有调用方自己取消才往外抛
             return new AiProviderProbe(false, exception.Message, Elapsed(started), model, null);
         }
         finally
@@ -449,16 +470,22 @@ public sealed class TestAiProvider(AiProviderService service, IEnumerable<IChatC
     /// <summary>
     /// 嵌入模型嵌入一次 <c>ping</c>
     /// </summary>
+    /// <param name="factory">嵌入生成器工厂</param>
+    /// <param name="options">提供商的配置</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>探测结果，通了带向量维度；不通也正常返回，原因写在里面</returns>
     private async Task<AiProviderProbe> ProbeEmbeddingAsync(IEmbeddingGeneratorFactory factory, AIProviderOptions options, InvocationContext context)
     {
         var model = options.EmbeddingModel ?? string.Empty;
         var started = clock.GetTimestamp();
         var created = factory.Create(options);
+        // 生成器都建不出来也算不通，不让调用失败
         if (!created.TryGetValue(out var generator))
         {
             return new AiProviderProbe(false, context.Localize(created.Error!), Elapsed(started), model, null);
         }
 
+        // 超时取提供商的设置，调用方取消时也一起停
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
         timeout.CancelAfter(options.Timeout);
         try
@@ -468,6 +495,7 @@ public sealed class TestAiProvider(AiProviderService service, IEnumerable<IChatC
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !context.CancellationToken.IsCancellationRequested)
         {
+            // 超时与提供商报的错都算不通；只有调用方自己取消才往外抛
             return new AiProviderProbe(false, exception.Message, Elapsed(started), model, null);
         }
         finally
@@ -476,5 +504,10 @@ public sealed class TestAiProvider(AiProviderService service, IEnumerable<IChatC
         }
     }
 
+    /// <summary>
+    /// 从计时起点到现在的毫秒数
+    /// </summary>
+    /// <param name="started">计时起点，时钟的时间戳</param>
+    /// <returns>毫秒数</returns>
     private long Elapsed(long started) => (long)clock.GetElapsedTime(started).TotalMilliseconds;
 }

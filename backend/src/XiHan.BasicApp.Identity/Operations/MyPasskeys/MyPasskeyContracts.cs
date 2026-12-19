@@ -28,6 +28,7 @@ public sealed record MyPasskeyResponse(Guid Id, string Name, bool BackupEligible
     /// 从实体投影
     /// </summary>
     /// <param name="passkey">通行密钥</param>
+    /// <returns>给本人看的通行密钥</returns>
     public static MyPasskeyResponse From(SysUserPasskey passkey)
     {
         ArgumentNullException.ThrowIfNull(passkey);

@@ -72,6 +72,11 @@ public sealed partial class MaintenanceModeState(IServiceScopeFactory scopes, Sc
         }
     }
 
+    /// <summary>
+    /// 读台账，看有没有节点正在升级
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>有没过期的升级锁为真；台账还没建或读不到为假</returns>
     private async Task<bool> ReadAsync(CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -92,6 +97,11 @@ public sealed partial class MaintenanceModeState(IServiceScopeFactory scopes, Sc
         }
     }
 
+    /// <summary>
+    /// 记读台账出了意外
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Reading the schema version ledger for maintenance mode failed; trying again at the next poll.")]
     private static partial void LogReadFailed(ILogger logger, Exception exception);
 }

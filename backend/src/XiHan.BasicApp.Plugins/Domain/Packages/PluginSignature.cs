@@ -29,6 +29,9 @@ public static class PluginSignature
     /// </summary>
     public const string Algorithm = "ecdsa-p256-sha256";
 
+    /// <summary>
+    /// 读条目内容的缓冲区大小（字节）
+    /// </summary>
     private const int BufferSize = 81920;
 
     /// <summary>
@@ -77,11 +80,13 @@ public static class PluginSignature
     /// </remarks>
     /// <param name="archive">插件包</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>内容清单，每个文件一行；没有文件为空串</returns>
     public static async Task<string> ContentListAsync(ZipArchive archive, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(archive);
         var lines = new StringBuilder();
         var buffer = new byte[BufferSize];
+        // 目录条目与签名文件自己不算；按路径序数排序，签名方与核对方算出来才是同一份
         foreach (var entry in archive.Entries.Where(static e => !e.FullName.EndsWith('/') && e.FullName != Entry).OrderBy(static e => e.FullName, StringComparer.Ordinal))
         {
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -107,6 +112,7 @@ public static class PluginSignature
     /// <param name="contentList">包的内容清单</param>
     /// <param name="signature">签名（DER）</param>
     /// <param name="publicKey">发布者的公钥</param>
+    /// <returns>签名对得上为真</returns>
     public static bool Verify(string contentList, ReadOnlySpan<byte> signature, ECDsa publicKey)
     {
         ArgumentNullException.ThrowIfNull(contentList);
@@ -130,6 +136,7 @@ public static class PluginSignature
         ArgumentNullException.ThrowIfNull(package);
         ArgumentNullException.ThrowIfNull(privateKey);
         string contentList;
+        // 先按只读打开算出内容清单，包里原有的签名文件不算在内
         package.Position = 0;
         using (var archive = new ZipArchive(package, ZipArchiveMode.Read, leaveOpen: true))
         {
@@ -137,6 +144,7 @@ public static class PluginSignature
             contentList = await ContentListAsync(archive, cancellationToken).ConfigureAwait(false);
         }
 
+        // 签的是内容清单；签名文件里带上公钥指纹，核对时按它找公钥
         var keyId = KeyIdOf(privateKey.ExportSubjectPublicKeyInfo());
         var document = new PluginSignatureDocument
         {
@@ -144,6 +152,7 @@ public static class PluginSignature
             Key = keyId,
             Signature = Convert.ToBase64String(privateKey.SignData(Encoding.UTF8.GetBytes(contentList), HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence)),
         };
+        // 再按可改打开，换掉原有的签名文件
         package.Position = 0;
         using (var archive = new ZipArchive(package, ZipArchiveMode.Update, leaveOpen: true))
         {
@@ -161,12 +170,15 @@ public static class PluginSignature
     /// <summary>
     /// 旁挂清单要写了发布者
     /// </summary>
+    /// <param name="archive">插件包</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private static async Task RequirePublisherAsync(ZipArchive archive, CancellationToken cancellationToken)
     {
         var entry = archive.GetEntry(PluginPackage.DescriptorEntry) ?? throw new InvalidDataException($"The package has no {PluginPackage.DescriptorEntry}.");
         var content = await entry.OpenAsync(cancellationToken).ConfigureAwait(false);
         await using (content.ConfigureAwait(false))
         {
+            // 只看有没有写发布者，旁挂清单的其余内容安装时再核对
             using var descriptor = await JsonDocument.ParseAsync(content, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (!descriptor.RootElement.TryGetProperty("publisher", out var publisher) || publisher.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(publisher.GetString()))
             {

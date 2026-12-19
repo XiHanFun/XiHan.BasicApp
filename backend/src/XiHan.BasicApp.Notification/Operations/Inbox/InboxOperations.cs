@@ -168,12 +168,14 @@ public sealed class ConfirmInbox(InboxService service) : IOperation<InboxIdReque
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只能确认本人的条目，别人的当作不存在
         var found = await service.FindMineAsync(context, request.Id).ConfigureAwait(false);
         if (!found.TryGetValue(out var row))
         {
             return found.Error!;
         }
 
+        // 确认同时标已读；重复确认照样成功，保留第一次的确认时间
         await service.ConfirmAsync(context, row).ConfigureAwait(false);
         return new InboxCountResponse(1);
     }
@@ -199,12 +201,14 @@ public sealed class MarkInboxPopupShown(InboxService service) : IOperation<Inbox
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只能动本人的条目，别人的当作不存在
         var found = await service.FindMineAsync(context, request.Id).ConfigureAwait(false);
         if (!found.TryGetValue(out var row))
         {
             return found.Error!;
         }
 
+        // 记下之后不再弹出；已经记过的照样成功
         await service.MarkPopupShownAsync(context, row).ConfigureAwait(false);
         return new InboxCountResponse(1);
     }

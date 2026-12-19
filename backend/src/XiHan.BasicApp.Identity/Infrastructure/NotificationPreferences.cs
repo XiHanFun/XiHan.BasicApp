@@ -25,12 +25,17 @@ public sealed class NotificationPreferences(SqlSugarUnitOfWork unitOfWork) : INo
 
         var rows = (await unitOfWork.ConnectionFor(typeof(SysUserNotificationPreference)).Queryable<SysUserNotificationPreference>().Where(p => ids.Contains(p.UserId)).ToListAsync(cancellationToken).ConfigureAwait(false))
             .ToDictionary(static p => p.UserId);
+        // 没存过偏好的人按缺省全收；存过的要渠道与类别都开着
         return ids.Where(id => !rows.TryGetValue(id, out var preference) || Accepts(preference, channel, topic)).ToHashSet();
     }
 
     /// <summary>
     /// 一行偏好是否收：渠道与类别都开着
     /// </summary>
+    /// <param name="preference">偏好行</param>
+    /// <param name="channel">渠道</param>
+    /// <param name="topic">类别</param>
+    /// <returns>收为真</returns>
     public static bool Accepts(SysUserNotificationPreference preference, NotificationPreferenceChannel channel, NotificationPreferenceTopic topic)
     {
         ArgumentNullException.ThrowIfNull(preference);

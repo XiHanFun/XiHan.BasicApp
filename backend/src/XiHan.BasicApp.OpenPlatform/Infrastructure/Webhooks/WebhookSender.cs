@@ -101,6 +101,7 @@ public sealed partial class WebhookSender(
         var client = unitOfWork.ConnectionFor(typeof(SysWebhookSubscription));
         var subscriptionId = row.SubscriptionId;
         var subscriptions = await client.Queryable<SysWebhookSubscription>().Where(s => s.Id == subscriptionId).Take(1).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // 排队期间订阅被删除或停用（含自动停用）：这条投递转 Canceled，不发也不再排期
         if (subscriptions.Count == 0 || subscriptions[0].IsDeleted || subscriptions[0].Status != WebhookSubscriptionStatus.Enabled)
         {
             row.Status = WebhookDeliveryStatus.Canceled;
@@ -111,6 +112,7 @@ public sealed partial class WebhookSender(
 
         var subscription = subscriptions[0];
         var now = clock.GetUtcNow();
+        // 签名密钥解不开就签不了名，不发请求，直接算这次失败
         var outcome = secrets.TryUnprotect(WebhookSubscriptionService.SecretPurpose, subscription.SigningSecret, out var secret)
             ? await SendAsync(row, secret, subscription.SuccessText, now, cancellationToken).ConfigureAwait(false)
             : new Outcome(WebhookDeliveryFailure.Secret, null, null, null, "The signing secret could not be unprotected.");
@@ -119,6 +121,7 @@ public sealed partial class WebhookSender(
             LogSecretUnreadable(logger, subscription.Id);
         }
 
+        // 不论成败，这次尝试的结果都记到投递上
         row.Attempts = attempt;
         row.LastAttemptAt = now;
         row.ResponseStatus = outcome.Status;
@@ -126,6 +129,7 @@ public sealed partial class WebhookSender(
         row.ResponseBody = outcome.Body;
         row.Failure = outcome.Failure;
         row.ErrorMessage = WebhookProtocol.Clip(outcome.Error, 1024);
+        // 成功：转 Succeeded，到此结束，订阅的连续失败清零
         if (outcome.Failure is null)
         {
             row.Status = WebhookDeliveryStatus.Succeeded;
@@ -134,12 +138,14 @@ public sealed partial class WebhookSender(
         }
         else
         {
+            // 失败：订阅的连续失败加一，到了阈值就自动停用并通知所属账号
             var disabled = await CountFailureAsync(subscription, now, cancellationToken).ConfigureAwait(false);
             if (disabled)
             {
                 await NotifyAutoDisabledAsync(subscription, context).ConfigureAwait(false);
             }
 
+            // 还有重试次数：保持 Pending，按退避间隔排下一次；订阅刚停用或次数用完：转 Failed，不再试
             if (!disabled && attempt <= options.RetryDelays.Count)
             {
                 row.Status = WebhookDeliveryStatus.Pending;
@@ -167,6 +173,12 @@ public sealed partial class WebhookSender(
     /// <remarks>
     /// 超时管到读完响应体：对方迟迟不发完响应体也按超时算，不拖住这次投递
     /// </remarks>
+    /// <param name="row">投递，请求体与地址取自它</param>
+    /// <param name="secret">签名密钥明文</param>
+    /// <param name="successText">成功判定的约定文本；为空即只看状态码</param>
+    /// <param name="now">发出的时刻，签名带的时间戳取它</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>这次尝试的结果</returns>
     private async Task<Outcome> SendAsync(SysWebhookDelivery row, string secret, string? successText, DateTimeOffset now, CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -192,6 +204,7 @@ public sealed partial class WebhookSender(
             var elapsed = (int)watch.ElapsedMilliseconds;
             var status = (int)response.StatusCode;
             var clipped = WebhookProtocol.Clip(text, MaxResponseChars);
+            // 先看状态码是不是 2xx，再看响应里有没有约定文本
             WebhookDeliveryFailure? failure = status is < 200 or > 299 ? WebhookDeliveryFailure.Status
                 : successText is not null && !text.Contains(successText, StringComparison.Ordinal) ? WebhookDeliveryFailure.Text
                 : null;
@@ -199,6 +212,7 @@ public sealed partial class WebhookSender(
         }
         catch (HttpRequestException exception) when (Denied(exception))
         {
+            // 没拿到响应的分三种记下：被出站策略拦下、连不上、超时；本次调用自己被取消的照常往外抛
             return new Outcome(WebhookDeliveryFailure.Blocked, null, (int)watch.ElapsedMilliseconds, null, exception.Message);
         }
         catch (HttpRequestException exception)
@@ -217,6 +231,8 @@ public sealed partial class WebhookSender(
     /// <remarks>
     /// 只在不为零时写，平常的成功不碰订阅行
     /// </remarks>
+    /// <param name="subscriptionId">订阅 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task ResetFailuresAsync(Guid subscriptionId, CancellationToken cancellationToken)
     {
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
@@ -231,6 +247,9 @@ public sealed partial class WebhookSender(
     /// <summary>
     /// 失败：连续失败加一，达到阈值即自动停用
     /// </summary>
+    /// <param name="subscription">订阅，阈值取自它</param>
+    /// <param name="now">此刻，自动停用时记为停用时间</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>这一次让订阅自动停用了即真</returns>
     private async Task<bool> CountFailureAsync(SysWebhookSubscription subscription, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -238,6 +257,7 @@ public sealed partial class WebhookSender(
         var client = unitOfWork.ConnectionFor(typeof(SysWebhookSubscription));
         var id = subscription.Id;
         var stamp = Guid.NewGuid().ToString("N");
+        // 在库里直接加一，几条投递同时失败也不会互相盖掉；加完读回最新值再与阈值比
         await client.Updateable<SysWebhookSubscription>()
             .SetColumns(s => s.ConsecutiveFailures == s.ConsecutiveFailures + 1)
             .SetColumns(s => s.ConcurrencyStamp == stamp)
@@ -249,6 +269,7 @@ public sealed partial class WebhookSender(
             return false;
         }
 
+        // 只有把 Enabled 改成 AutoDisabled 的那一次算数，同时越过阈值的几条投递只有一条发通知
         var disabled = await client.Updateable<SysWebhookSubscription>()
             .SetColumns(s => s.Status == WebhookSubscriptionStatus.AutoDisabled)
             .SetColumns(s => s.AutoDisabledAt == now)
@@ -268,13 +289,17 @@ public sealed partial class WebhookSender(
     /// <remarks>
     /// 投在这次调用所在的一侧（尝试消息排期时带着订阅那一侧的租户），文案按收件人的界面语言
     /// </remarks>
+    /// <param name="subscription">刚被自动停用的订阅</param>
+    /// <param name="context">投递这条消息的调用</param>
     private async Task NotifyAutoDisabledAsync(SysWebhookSubscription subscription, InvocationContext context)
     {
+        // 没装站内通知，不发
         if (!deliveries.Any())
         {
             return;
         }
 
+        // 收件人存过界面语言就用它，没存过取这次调用的区域
         var preferred = await locales.PreferredAsync([subscription.UserId], context.CancellationToken).ConfigureAwait(false);
         var locale = preferred.TryGetValue(subscription.UserId, out var stored) ? localizer.Options.Negotiate([stored]) : localizer.Options.Resolve(context);
         var arguments = new Dictionary<string, object?>(StringComparer.Ordinal)
@@ -293,6 +318,7 @@ public sealed partial class WebhookSender(
         foreach (var delivery in deliveries)
         {
             var delivered = await delivery.DeliverAsync(context, message).ConfigureAwait(false);
+            // 通知没发出去不影响停用，只记日志
             if (delivered.IsFailure)
             {
                 LogNotDelivered(logger, subscription.Id, delivered.Error!.Code);
@@ -300,7 +326,16 @@ public sealed partial class WebhookSender(
         }
     }
 
-    // 键都在 10 种区域里，取不到是缺陷，直接抛出
+    /// <summary>
+    /// 按区域取通知的文案
+    /// </summary>
+    /// <remarks>
+    /// 键都在 10 种区域里，取不到是缺陷，直接抛出
+    /// </remarks>
+    /// <param name="locale">区域</param>
+    /// <param name="key">消息键</param>
+    /// <param name="arguments">消息参数</param>
+    /// <returns>文案</returns>
     private string Render(string locale, string key, IReadOnlyDictionary<string, object?> arguments)
         => localizer.Resolve(key, locale, arguments).TryGetValue(out var text)
             ? text.Text
@@ -309,11 +344,15 @@ public sealed partial class WebhookSender(
     /// <summary>
     /// 读响应体（至多 <see cref="MaxReadBytes"/> 字节，按 UTF-8）
     /// </summary>
+    /// <param name="content">响应内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>响应体文本；超出上限的部分没有读</returns>
     private static async Task<string> ReadAsync(HttpContent content, CancellationToken cancellationToken)
     {
         await using var stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
         var buffer = new byte[MaxReadBytes];
         var read = 0;
+        // 一次读取不一定读满，读到上限或对方发完为止
         while (read < buffer.Length)
         {
             var count = await stream.ReadAsync(buffer.AsMemory(read), cancellationToken).ConfigureAwait(false);
@@ -331,8 +370,11 @@ public sealed partial class WebhookSender(
     /// <summary>
     /// 是否被出站地址策略拦下
     /// </summary>
+    /// <param name="exception">发送时的异常</param>
+    /// <returns>被策略拦下为真</returns>
     private static bool Denied(Exception exception)
     {
+        // 拒绝是在连接回调里抛的，外面包着 HttpClient 的异常，逐层往里找
         for (var current = exception; current is not null; current = current.InnerException)
         {
             if (current is OutboundAddressDeniedException)
@@ -344,12 +386,29 @@ public sealed partial class WebhookSender(
         return false;
     }
 
+    /// <summary>
+    /// 记错误：签名密钥解不开，重置之前都投不出去
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="subscriptionId">订阅 ID</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "The signing secret of webhook subscription {SubscriptionId} could not be unprotected; its deliveries fail until the secret is reset.")]
     private static partial void LogSecretUnreadable(ILogger logger, Guid subscriptionId);
 
+    /// <summary>
+    /// 记警告：订阅因连续失败自动停用
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="subscriptionId">订阅 ID</param>
+    /// <param name="failures">连续失败的次数</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Webhook subscription {SubscriptionId} was disabled after {Failures} consecutive failures.")]
     private static partial void LogAutoDisabled(ILogger logger, Guid subscriptionId, int failures);
 
+    /// <summary>
+    /// 记警告：自动停用的通知没发出去
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="subscriptionId">订阅 ID</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "The auto-disable notice of webhook subscription {SubscriptionId} was not delivered ({Code}).")]
     private static partial void LogNotDelivered(ILogger logger, Guid subscriptionId, string code);
 

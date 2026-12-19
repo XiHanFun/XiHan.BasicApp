@@ -51,6 +51,7 @@ public sealed class NotificationOptions
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(Section);
         var defaults = new NotificationOptions();
+        // 没写、格式不对或取值不合理（轮询间隔为 0、次数不是正数等）的项都用缺省值
         return new NotificationOptions
         {
             DispatchInterval = TimeSpan.TryParse(section[nameof(DispatchInterval)], out var interval) && interval > TimeSpan.Zero ? interval : defaults.DispatchInterval,

@@ -75,6 +75,7 @@ public sealed class VerifyTwoFactor(
         // 第二步成功才是真正的登录：日志记为登录（失败带错误码），认出票据之前没有账号信息
         var log = new LoginLogEntry(LoginEvent.Login);
         context.AddAuditLog(log);
+        // 凭票据认出是谁；票据不存在、过期或已作废，或账号已删除，都要重新登录
         var found = await tickets.FindAsync(request.Ticket, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var ticket) || !(await users.FindAsync(ticket.UserId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user))
         {
@@ -106,6 +107,7 @@ public sealed class VerifyTwoFactor(
             return allowed.Error!;
         }
 
+        // 签发票据之后情况可能变了：账号状态、租户与锁定期重新核对，哪样不过就连票据一起作废
         if (user.Status != UserStatus.Active)
         {
             await tickets.RevokeAsync(request.Ticket, context.CancellationToken).ConfigureAwait(false);
@@ -138,11 +140,13 @@ public sealed class VerifyTwoFactor(
             return Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.LockedOut, MessageArguments.Of(("seconds", (int)Math.Ceiling((lockoutEnd - now).TotalSeconds))));
         }
 
+        // 方式要是票据允许的，且账号此刻仍能用
         if (!ticket.Allows(request.Method) || !TwoFactorSettings.UsableAt(user, security).Contains(request.Method))
         {
             return Error.Validation(IdentityErrors.TwoFactorMethodUnavailable, IdentityMessages.TwoFactorMethodUnavailable, MessageArguments.Of(("method", request.Method.ToString())));
         }
 
+        // 分三类核对：恢复码对上即用掉，邮箱与短信核对并作废收到的码，认证器按时间步验码、用过的那一步不再认
         long? step = null;
         bool passed;
         if (request.Method == TwoFactorMethod.RecoveryCode)
@@ -170,6 +174,7 @@ public sealed class VerifyTwoFactor(
             var lockedOut = await attempts.RecordFailureAsync(security.Id, context.CancellationToken).ConfigureAwait(false);
             await throttle.RecordFailureAsync(account, address, context.CancellationToken).ConfigureAwait(false);
             await guards.RecordFailureAsync(context).ConfigureAwait(false);
+            // 这一次让账号进了锁定：票据一并作废、提醒本人
             if (lockedOut)
             {
                 await tickets.RevokeAsync(request.Ticket, context.CancellationToken).ConfigureAwait(false);
@@ -190,11 +195,13 @@ public sealed class VerifyTwoFactor(
                 : Error.Denied(IdentityErrors.TwoFactorCodeInvalid, IdentityMessages.TwoFactorCodeInvalid);
         }
 
+        // 记下认证器用过的这一步，随登录一起保存，同一个码不能再用第二次
         if (step is not null)
         {
             security.TwoFactorLastStep = step;
         }
 
+        // 本人勾了记住这台设备：信任几天取系统参数，0 即不记住
         var rememberDays = 0;
         if (request.RememberDevice)
         {
@@ -207,6 +214,7 @@ public sealed class VerifyTwoFactor(
             rememberDays = read.RememberDeviceDays;
         }
 
+        // 票据用完即作废，再开会话、签令牌
         await tickets.RevokeAsync(request.Ticket, context.CancellationToken).ConfigureAwait(false);
         int? recoveryCodesLeft = request.Method == TwoFactorMethod.RecoveryCode ? RecoveryCodes.RemainingOf(security) : null;
         return await logins.StartAsync(user, security, ticket.TenantId, tenantName, log, context, ticket.ByPassword, rememberDays: rememberDays, recoveryCodesLeft: recoveryCodesLeft).ConfigureAwait(false);

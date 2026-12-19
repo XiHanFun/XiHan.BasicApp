@@ -43,17 +43,20 @@ public sealed class CreateTenant(IRepository<SysTenant, Guid> tenants, TenantSer
         }
 
         var tenantId = request.TenantId.Trim();
+        // platform 留给平台一侧，别的租户正在用的 ID 也不能重复
         if (string.Equals(tenantId, TenantIds.Platform, StringComparison.OrdinalIgnoreCase) || (await service.FindByTenantIdAsync(tenantId, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.Conflict(TenancyErrors.TenantIdTaken, TenancyMessages.TenantIdTaken, MessageArguments.Of(("tenantId", tenantId)));
         }
 
+        // 域名先规范化再判重，一个域名只能绑一个租户
         var domain = TenantDomains.Normalize(request.Domain);
         if (domain is not null && await domains.IsTakenAsync(domain, null, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(TenancyErrors.DomainTaken, TenancyMessages.DomainTaken, MessageArguments.Of(("domain", domain)));
         }
 
+        // 定套餐：指定的要存在且启用；没指定用缺省套餐，连缺省都没有就要求调用方指定
         Guid editionId;
         if (request.EditionId is { } requested)
         {
@@ -91,6 +94,7 @@ public sealed class CreateTenant(IRepository<SysTenant, Guid> tenants, TenantSer
             UserLimit = request.UserLimit,
             StorageLimitMb = request.StorageLimitMb,
         };
+        // 记下「开通了租户」的领域事件，随这次保存一起走
         tenant.RecordCreated(clock.GetUtcNow());
         var added = await tenants.AddAsync(tenant, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
@@ -98,6 +102,7 @@ public sealed class CreateTenant(IRepository<SysTenant, Guid> tenants, TenantSer
             return added.Error!;
         }
 
+        // 再登记到框架租户目录，登录与租户解析都认它
         var synced = await service.SyncDirectoryAsync(tenant, context.CancellationToken).ConfigureAwait(false);
         return synced.IsFailure ? synced.Error! : TenantResponse.From(tenant);
     }

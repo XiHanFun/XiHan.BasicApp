@@ -39,10 +39,12 @@ public sealed class CodegenTableQueries(SqlSugarUnitOfWork unitOfWork)
     /// </summary>
     /// <param name="request">分页请求</param>
     /// <param name="context">调用上下文</param>
+    /// <returns>一页表配置；筛选或排序不支持为失败</returns>
     public async ValueTask<Result<PageResult<CodegenTableResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 起手只看没删的，再叠上关键字
         var query = await TenantScopedQuery.ForAsync<SysCodeGenTable>(unitOfWork.ConnectionFor(typeof(SysCodeGenTable)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
@@ -50,6 +52,7 @@ public sealed class CodegenTableQueries(SqlSugarUnitOfWork unitOfWork)
             query = query.Where(t => t.TableName.Contains(keyword) || t.ClassName.Contains(keyword) || (t.TableComment != null && t.TableComment.Contains(keyword)));
         }
 
+        // 逐个套用筛选，遇到不支持的就报错，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -59,6 +62,7 @@ public sealed class CodegenTableQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
+        // 没指定排序就最近建的在前；指定的只接受下面列出的字段
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(t => t.CreatedAt, OrderByType.Desc);
@@ -108,6 +112,12 @@ public sealed class CodegenTableQueries(SqlSugarUnitOfWork unitOfWork)
         return [.. rows.Select(CodegenTableResponse.From)];
     }
 
+    /// <summary>
+    /// 套用一个筛选条件
+    /// </summary>
+    /// <param name="query">查询</param>
+    /// <param name="filter">筛选条件</param>
+    /// <returns>加上条件的查询；字段、运算符或值不支持为失败</returns>
     private static Result<ISugarQueryable<SysCodeGenTable>> Apply(ISugarQueryable<SysCodeGenTable> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

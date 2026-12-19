@@ -30,6 +30,7 @@ public sealed class RoleMemberDirectory(SqlSugarUnitOfWork unitOfWork, TimeProvi
             return [];
         }
 
+        // 先按编码找当前一侧启用的角色，再取这些角色的指派
         var owner = RoleService.OwnerOf(context);
         var roles = await unitOfWork.ConnectionFor(typeof(SysRole)).Queryable<SysRole>()
             .Where(r => r.OwnerTenantId == owner && codes.Contains(r.Code) && r.Status == RoleStatus.Active && !r.IsDeleted)
@@ -46,6 +47,7 @@ public sealed class RoleMemberDirectory(SqlSugarUnitOfWork unitOfWork, TimeProvi
             .ToListAsync(context.CancellationToken)
             .ConfigureAwait(false);
         var now = clock.GetUtcNow();
+        // 按给出的编码先后排，到期与还没生效的指派不算，一个人只出现一次
         return codes
             .SelectMany(code => roles.Where(r => r.Code == code))
             .SelectMany(r => assignments.Where(a => a.RoleId == r.Id && a.IsEffectiveAt(now)).Select(static a => a.UserId))
@@ -78,6 +80,7 @@ public sealed class RoleMemberDirectory(SqlSugarUnitOfWork unitOfWork, TimeProvi
             return new Dictionary<Guid, IReadOnlyList<string>>();
         }
 
+        // 先取这批用户此刻有效的指派，再取其中启用的角色
         var owner = RoleService.OwnerOf(context);
         var now = clock.GetUtcNow();
         var assignments = (await unitOfWork.ConnectionFor(typeof(SysUserRole)).Queryable<SysUserRole>()
@@ -97,6 +100,7 @@ public sealed class RoleMemberDirectory(SqlSugarUnitOfWork unitOfWork, TimeProvi
                 .ToListAsync(context.CancellationToken)
                 .ConfigureAwait(false))
             .ToDictionary(static r => r.Id);
+        // 停用的角色不列；每人的角色按排序号与编码排，同名的只留一个
         return assignments
             .Where(a => roles.ContainsKey(a.RoleId))
             .GroupBy(static a => a.UserId)

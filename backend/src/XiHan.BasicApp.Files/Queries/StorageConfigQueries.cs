@@ -39,6 +39,7 @@ public sealed class StorageConfigQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 平台与租户的配置在同一张表里，按属主只留当前一侧的
         var query = (await TenantScopedQuery.ForAsync<SysStorageConfig>(unitOfWork.ConnectionFor(typeof(SysStorageConfig)), context).ConfigureAwait(false)).OwnedByCurrentTenant(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
@@ -46,6 +47,7 @@ public sealed class StorageConfigQueries(SqlSugarUnitOfWork unitOfWork)
             query = query.Where(c => c.Code.Contains(keyword) || c.Name.Contains(keyword) || c.Bucket.Contains(keyword) || (c.Remark != null && c.Remark.Contains(keyword)));
         }
 
+        // 筛选逐个叠加；字段、操作符或值有一样不认识就拒绝，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var value = filter.Value ?? string.Empty;
@@ -64,6 +66,7 @@ public sealed class StorageConfigQueries(SqlSugarUnitOfWork unitOfWork)
             query = filtered;
         }
 
+        // 没指定排序时缺省配置排最前，其余按排序号、再按最近创建；指定了就照先后逐个叠加
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(c => c.IsDefault, OrderByType.Desc).OrderBy(c => c.Order, OrderByType.Asc).OrderBy(c => c.CreatedAt, OrderByType.Desc);

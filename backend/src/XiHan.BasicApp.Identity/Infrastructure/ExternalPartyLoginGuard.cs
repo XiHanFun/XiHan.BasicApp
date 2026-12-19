@@ -24,6 +24,7 @@ public sealed class ExternalPartyLoginGuard(IRepository<SysUser, Guid> users, IE
     {
         ArgumentNullException.ThrowIfNull(attempt);
         ArgumentNullException.ThrowIfNull(context);
+        // 不是外部账号，这道守卫不管
         if (!(await users.FindAsync(attempt.UserId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user) || user.ExternalPartyId is not { } partyId)
         {
             return Result.Success();
@@ -41,18 +42,22 @@ public sealed class ExternalPartyLoginGuard(IRepository<SysUser, Guid> users, IE
     /// <param name="party">所属主体；不存在为 <see langword="null"/></param>
     /// <param name="userId">账号</param>
     /// <param name="side">要进入的一侧（平台为 <c>TenantIds.Platform</c>）</param>
+    /// <returns>能用为成功，否则带着原因失败</returns>
     public static Result Check(ExternalPartyInfo? party, Guid userId, string side)
     {
+        // 主体不在了或已停用，它下面的账号都不能用
         if (party is null || !party.IsActive)
         {
             return Error.Denied(IdentityErrors.ExternalPartyDisabled, IdentityMessages.ExternalPartyDisabled);
         }
 
+        // 外部账号只能进主体所属的那一侧
         if (!string.Equals(party.OwnerTenantId, side, StringComparison.Ordinal))
         {
             return Error.Denied(IdentityErrors.ExternalAccountWrongSide, IdentityMessages.ExternalAccountWrongSide);
         }
 
+        // 子账号跟着主账号走：主账号停用，子账号也不能用
         return party.MasterUserId is { } master && master != userId && !party.MasterActive
             ? Error.Denied(IdentityErrors.ExternalMasterDisabled, IdentityMessages.ExternalMasterDisabled)
             : Result.Success();

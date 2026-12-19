@@ -44,6 +44,7 @@ public sealed class ReportResolver(IRepository<SysReport, Guid> reports, IReposi
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
+        // 平台一侧只有全局报表：不认 Tenant 作用域，也不看是否向租户开放
         if (ReportService.IsPlatform(side))
         {
             if (scope == ReportScope.Tenant)
@@ -55,6 +56,7 @@ public sealed class ReportResolver(IRepository<SysReport, Guid> reports, IReposi
             return global is null ? NoUsable(code, scope) : (global, ReportScope.Global);
         }
 
+        // 租户一侧先取自己的：Tenant 找不到就到此为止，Auto 再往下找全局的
         if (scope != ReportScope.Global)
         {
             var own = await FindAsync(side, code, cancellationToken).ConfigureAwait(false);
@@ -69,6 +71,7 @@ public sealed class ReportResolver(IRepository<SysReport, Guid> reports, IReposi
             }
         }
 
+        // 全局报表要向租户开放才给，没开放的与不存在同样处理
         var shared = await FindAsync(TenantIds.Platform, code, cancellationToken).ConfigureAwait(false);
         return shared is { AllowTenantUse: true } ? (shared, ReportScope.Global) : NoUsable(code, scope);
     }
@@ -85,8 +88,20 @@ public sealed class ReportResolver(IRepository<SysReport, Guid> reports, IReposi
         return CacheInvalidation.RemoveAsync(cache, KeyOf(report.OwnerTenantId, report.ReportCode), cancellationToken);
     }
 
+    /// <summary>
+    /// 某一侧某编码在缓存里的键
+    /// </summary>
+    /// <param name="side">侧（租户 ID，平台为 <c>platform</c>）</param>
+    /// <param name="code">报表编码</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string side, string code) => new($"reporting:reports:{side}:{code}");
 
+    /// <summary>
+    /// 没有可查看的报表的错误
+    /// </summary>
+    /// <param name="code">报表编码</param>
+    /// <param name="scope">请求的作用域</param>
+    /// <returns><c>REPORTING_NOTFOUND_002</c></returns>
     private static Error NoUsable(string code, ReportScope scope)
         => Error.NotFound(ReportingErrors.NoUsableReport, ReportingMessages.NoUsableReport, MessageArguments.Of(("code", code), ("scope", scope.ToString())));
 
@@ -96,17 +111,32 @@ public sealed class ReportResolver(IRepository<SysReport, Guid> reports, IReposi
     /// <remarks>
     /// 缓存值是报表的 JSON，没有即空串
     /// </remarks>
+    /// <param name="side">侧</param>
+    /// <param name="code">报表编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>可查看的报表；没有为 <see langword="null"/></returns>
     private async ValueTask<CachedReport?> FindAsync(string side, string code, CancellationToken cancellationToken)
     {
         var raw = await cache.GetOrCreateAsync(KeyOf(side, code), ct => LoadAsync(side, code, ct), CacheEntryOptions.Expires(CacheTimeToLive), cancellationToken).ConfigureAwait(false);
         return raw.Length == 0 ? null : JsonSerializer.Deserialize(raw, ReportingJsonContext.Default.CachedReport);
     }
 
+    /// <summary>
+    /// 读库取可查看的报表，写成缓存值
+    /// </summary>
+    /// <remarks>
+    /// 只认启用且发布过的报表，定义取它最新发布的那一版
+    /// </remarks>
+    /// <param name="side">侧</param>
+    /// <param name="code">报表编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>报表的 JSON；没有为空串</returns>
     private async ValueTask<string> LoadAsync(string side, string code, CancellationToken cancellationToken)
     {
         var rows = await reports.ListAsync(
             EntityQuery.All<SysReport>().Where(new Specification<SysReport>(r => r.OwnerTenantId == side && r.ReportCode == code && r.Status == ReportStatus.Active && r.PublishedVersion > 0)).Page(0, 1),
             cancellationToken).ConfigureAwait(false);
+        // 没有也交回空串让它进缓存，下次不再读库
         if (rows.Count == 0)
         {
             return string.Empty;
@@ -115,6 +145,7 @@ public sealed class ReportResolver(IRepository<SysReport, Guid> reports, IReposi
         var report = rows[0];
         var published = report.PublishedVersion;
         var reportId = report.Id;
+        // 报表行上的版本号必然对得上一行版本（发布时两行一起写），对不上是数据坏了，直接抛出
         var snapshot = await versions.ListAsync(
             EntityQuery.All<SysReportVersion>().Where(new Specification<SysReportVersion>(v => v.ReportId == reportId && v.Version == published)).Page(0, 1),
             cancellationToken).ConfigureAwait(false);

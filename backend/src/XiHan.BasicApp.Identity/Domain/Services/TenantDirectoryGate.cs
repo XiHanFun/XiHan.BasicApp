@@ -24,6 +24,7 @@ internal static class TenantDirectoryGate
     /// <param name="tenantId">租户 ID</param>
     /// <param name="now">当前时刻</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>目录里的租户，不在目录、已停用或已到期时是对应的错误</returns>
     public static async ValueTask<Result<TenantInfo>> CheckAsync(ITenantStore tenants, string tenantId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var directory = await tenants.FindAsync(tenantId, cancellationToken).ConfigureAwait(false);
@@ -37,6 +38,7 @@ internal static class TenantDirectoryGate
             return Error.Denied(IdentityErrors.TenantUnavailable, IdentityMessages.TenantUnavailable, MessageArguments.Of(("tenantId", tenantId)));
         }
 
+        // 先看到期再看启停：到期作业会顺带停用租户，这时仍要回答是到期了
         if (TenantDirectoryProperties.ExpiresAtOf(info.Properties) is { } expiresAt && expiresAt <= now)
         {
             return Error.Denied(IdentityErrors.TenantExpired, IdentityMessages.TenantExpired, MessageArguments.Of(("tenantId", tenantId)));

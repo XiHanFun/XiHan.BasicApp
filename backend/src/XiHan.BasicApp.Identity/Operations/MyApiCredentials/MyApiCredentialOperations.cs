@@ -77,6 +77,7 @@ public sealed class CreateMyApiCredential(IRepository<SysUser, Guid> users, User
             return subject.Error!;
         }
 
+        // 没起名就用当前语言的缺省名；到了每人的上限在下面建的时候拒绝
         var name = string.IsNullOrWhiteSpace(request.Name) ? context.Localize(IdentityMessages.ApiCredentialDefaultName) : request.Name.Trim();
         var created = await service.CreateAsync(found.User.Id, name, context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var pair))
@@ -84,6 +85,7 @@ public sealed class CreateMyApiCredential(IRepository<SysUser, Guid> users, User
             return created.Error!;
         }
 
+        // 通知本人后返回密钥明文，库里只存密文，之后再也取不回
         await notices.ApiCredentialCreatedAsync(pair.Credential, context).ConfigureAwait(false);
         return new ApiCredentialSecretResponse(pair.Credential.Id, pair.Credential.AppKey, pair.Secret);
     }
@@ -117,6 +119,7 @@ public sealed class UpdateMyApiCredential(IRepository<SysUser, Guid> users, User
             return subject.Error!;
         }
 
+        // 别人的凭证与不存在的是同一个回答
         var owned = await service.FindOwnedAsync(found.User.Id, request.Id, context.CancellationToken).ConfigureAwait(false);
         if (!owned.TryGetValue(out var credential))
         {
@@ -164,6 +167,7 @@ public sealed class RotateMyApiCredentialSecret(IRepository<SysUser, Guid> users
             return owned.Error!;
         }
 
+        // 新密钥盖掉原来的，用原密钥签名的调用立即验不过
         var rotated = await service.RotateAsync(credential, context.CancellationToken).ConfigureAwait(false);
         if (!rotated.TryGetValue(out var secret))
         {
@@ -205,6 +209,7 @@ public sealed class DeleteMyApiCredentials(IRepository<SysUser, Guid> users, Use
             return subject.Error!;
         }
 
+        // 先留下删除前的凭证：删完发通知要带上它们的名称与 AppKey
         var owned = (await service.ListAsync(found.User.Id, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static c => c.Id);
         var deleted = await service.DeleteAsync(found.User.Id, request.Ids, context.CancellationToken).ConfigureAwait(false);
         foreach (var id in deleted.Succeeded)
@@ -273,6 +278,7 @@ public sealed class UpdateMyApiSettings(IRepository<SysUser, Guid> users, UserAc
             return subject.Error!;
         }
 
+        // 先核对再写到账号安全行上，有一项不对就不保存；存下即作用于本人全部凭证
         var applied = ApiCredentialService.ApplySettings(found.Security, request.SignatureAlgorithm, request.IpAllowList);
         if (applied.IsFailure)
         {

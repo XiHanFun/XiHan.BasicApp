@@ -44,12 +44,14 @@ public sealed class ConfigCatalogSeeder(IRepository<SysConfig, Guid> configs, Co
         foreach (var descriptor in sections.SelectMany(static s => s.Configs))
         {
             var key = descriptor.Key;
+            // 登记本身写错了（缺省值不合数据类型），播种时就报出来
             if (!ConfigValues.Matches(descriptor.DataType, descriptor.DefaultValue))
             {
                 return Mismatch($"{key} defaultValue", descriptor.DataType);
             }
 
             var found = await configs.ListAsync(EntityQuery.All<SysConfig>().Where(new Specification<SysConfig>(c => c.OwnerTenantId == platform && c.Key == key)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
+            // 平台还没有这个键：建成内建参数，值留空，生效的是缺省值
             if (found.Count == 0)
             {
                 var config = new SysConfig
@@ -72,6 +74,7 @@ public sealed class ConfigCatalogSeeder(IRepository<SysConfig, Guid> configs, Co
                 continue;
             }
 
+            // 已经有了，也可能是运营先手建的：值解不开或不合登记的类型就报错，不替人改值
             var existing = found[0];
             var plaintext = values.PlaintextOf(existing);
             if (!plaintext.TryGetValue(out var value))
@@ -85,11 +88,13 @@ public sealed class ConfigCatalogSeeder(IRepository<SysConfig, Guid> configs, Co
                 return Mismatch(key, descriptor.DataType);
             }
 
+            // 与登记完全一致，不写库
             if (existing.IsBuiltIn && existing.IsEncrypted == descriptor.IsEncrypted && IsAligned(existing, descriptor))
             {
                 continue;
             }
 
+            // 收为内建；加密与否变了就地加密或解密现值，再对齐登记的字段
             existing.IsBuiltIn = true;
             if (existing.IsEncrypted != descriptor.IsEncrypted)
             {
@@ -110,9 +115,24 @@ public sealed class ConfigCatalogSeeder(IRepository<SysConfig, Guid> configs, Co
         return Result.Success();
     }
 
+    /// <summary>
+    /// 值不符合数据类型的错误
+    /// </summary>
+    /// <param name="field">哪里不符：参数键，缺省值不符的后面带 <c>defaultValue</c></param>
+    /// <param name="type">登记的数据类型</param>
+    /// <returns><c>SETTINGS_VALIDATION_002</c></returns>
     private static Error Mismatch(string field, ConfigDataType type)
         => Error.Validation(SettingsErrors.ValueTypeMismatch, SettingsMessages.ValueTypeMismatch, MessageArguments.Of(("field", field), ("type", type.ToString())));
 
+    /// <summary>
+    /// 每次对齐的字段是否已与登记一致
+    /// </summary>
+    /// <remarks>
+    /// 值、状态与排序号归运营，不参与比较
+    /// </remarks>
+    /// <param name="config">现有的参数</param>
+    /// <param name="descriptor">登记的元数据</param>
+    /// <returns>一致、不用写库为真</returns>
     private static bool IsAligned(SysConfig config, ConfigDescriptor descriptor)
         => config.Name == descriptor.Name
             && config.Group == descriptor.Group
@@ -121,6 +141,11 @@ public sealed class ConfigCatalogSeeder(IRepository<SysConfig, Guid> configs, Co
             && config.AllowTenantOverride == descriptor.AllowTenantOverride
             && config.Description == descriptor.Description;
 
+    /// <summary>
+    /// 把登记的元数据写到参数上
+    /// </summary>
+    /// <param name="config">要写的参数</param>
+    /// <param name="descriptor">登记的元数据</param>
     private static void Align(SysConfig config, ConfigDescriptor descriptor)
     {
         config.Name = descriptor.Name;

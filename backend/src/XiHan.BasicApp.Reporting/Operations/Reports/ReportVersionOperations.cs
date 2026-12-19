@@ -37,6 +37,7 @@ public sealed class PublishReport(IRepository<SysReport, Guid> reports, IReposit
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 平台一侧还要全局管理权限，别的一侧的报表当作不存在
         var writable = await service.EnsureWritableAsync(context).ConfigureAwait(false);
         if (writable.IsFailure)
         {
@@ -49,17 +50,20 @@ public sealed class PublishReport(IRepository<SysReport, Guid> reports, IReposit
             return found.Error!;
         }
 
+        // 草稿与最新版本一样就没有可发布的，没发布过的第一次总能发
         if (!report.DraftDirty && report.PublishedVersion > 0)
         {
             return Error.Conflict(ReportingErrors.NothingToPublish, ReportingMessages.NothingToPublish, MessageArguments.Of(("name", report.ReportName)));
         }
 
+        // 保存草稿之后数据集的登记可能变了（改了字段、关了模块），发布前再核对一遍
         var definition = validator.Validate(report.DraftJson, report.OwnerTenantId, report.AllowTenantUse);
         if (!definition.TryGetValue(out var info))
         {
             return definition.Error!;
         }
 
+        // 把草稿原样冻成新版本，版本号接着最新的加一
         var version = new SysReportVersion
         {
             Id = ids.NewId(),
@@ -88,6 +92,7 @@ public sealed class PublishReport(IRepository<SysReport, Guid> reports, IReposit
             return updated.Error!;
         }
 
+        // 解析缓存里还是上一版，失效后才按新版本查看
         await ReportResolver.InvalidateAsync(cache, report, context.CancellationToken).ConfigureAwait(false);
         return ReportDetailResponse.From(report);
     }
@@ -120,6 +125,7 @@ public sealed class ListReportVersions(ReportService service, ReportVersionServi
             return found.Error!;
         }
 
+        // 最新发布的那一版另标出来
         var rows = await versions.ListAsync(report, context.CancellationToken).ConfigureAwait(false);
         return new ReportVersionsResponse([.. rows.Select(v => new ReportVersionResponse(v.Id, v.Version, v.Note, v.Version == report.PublishedVersion, v.CreatedAt, v.CreatedBy))]);
     }

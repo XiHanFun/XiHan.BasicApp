@@ -35,7 +35,7 @@ namespace XiHan.BasicApp.Access.Seeds;
 /// 待审批的经审批业务服务发起流程（演示租户管理员在审批中心能办），审批模块关掉即不写待审批的；通过的申请已按申请生效（限时指派或直授）
 /// 成员直授与拒绝带生效窗口与理由，财务角色另有一项限时授予；授权条件挂在财务、审计员、销售角色与一位成员的直授上；三位成员有数据范围覆盖
 /// 常用演示账号（各租户管理员、<c>manager</c>、<c>lead</c>、<c>hr</c>）不作被委托人、申请人或条件与拒绝的对象
-/// 运营数据只首写：按侧判定，这一侧计划里的委托有任何一条已在（含已删除的）即整侧跳过，写过的不动、删掉的不补
+/// 运营数据只首写：按侧判定，这一侧计划里的委托人名下已有任何委托（含手工建的与已删除的）即整侧跳过，写过的不动、删掉的不补
 /// </remarks>
 /// <param name="runner">按租户发起调用的运行器</param>
 /// <param name="options">种子配置</param>
@@ -120,16 +120,24 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
         return demo.IsFailure ? demo : await SeedSideAsync(Platform, context).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 写入一侧的演示授权
+    /// </summary>
+    /// <param name="owner">所属侧：平台或演示租户</param>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <returns>哪一批写入失败就返回那个失败，这一侧写过时直接成功</returns>
     private async Task<Result> SeedSideAsync(string owner, InvocationContext context)
     {
         var services = context.Services;
         var cancellationToken = context.CancellationToken;
         var now = clock.GetUtcNow();
+        // 取这一侧的用户与角色，按登录名与编码索引，各批计划都照它们找人找角色
         var users = (await services.GetRequiredService<IRepository<SysUser, Guid>>().ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == owner)), cancellationToken).ConfigureAwait(false))
             .ToDictionary(static u => u.UserName, StringComparer.Ordinal);
         var roles = (await services.GetRequiredService<IRepository<SysRole, Guid>>().ListAsync(EntityQuery.All<SysRole>().Where(new Specification<SysRole>(r => r.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false))
             .ToDictionary(static r => r.Code, StringComparer.Ordinal);
         var delegations = services.GetRequiredService<IRepository<SysPermissionDelegation, Guid>>();
+        // 首写判定：计划里的委托人名下已有委托（含已删除的）就是写过，整侧跳过
         var delegators = _delegations.Where(d => d.Owner == owner).Select(d => users.GetValueOrDefault(d.Delegator)?.Id).OfType<Guid>().Distinct().ToList();
         if (delegators.Count > 0 && await delegations.CountAsync(EntityQuery.All<SysPermissionDelegation>().Where(new Specification<SysPermissionDelegation>(d => d.OwnerTenantId == owner && delegators.Contains(d.DelegatorId))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false) > 0)
         {
@@ -138,8 +146,10 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
 
         var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
         var catalog = services.GetRequiredService<PermissionCatalog>();
+        // 权限码能不能在这一侧用：在目录里且作用侧相符。所属模块关掉的不在目录里，引用它的计划跟着跳过
         bool Available(string code) => catalog.Find(code) is { } descriptor && PermissionCatalog.AllowsSide(descriptor, owner == Platform);
 
+        // 先写委托与授权申请，带回已通过的申请，接着写授予时要用
         var delegated = await WriteDelegationsAsync(owner, services, unitOfWork, users, roles, Available, now, cancellationToken).ConfigureAwait(false);
         if (delegated.IsFailure)
         {
@@ -152,28 +162,44 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
             return requested.ToResult();
         }
 
+        // 再写直授、拒绝与限时授予，通过的权限码申请也在这里落成直授
         var granted = await WriteGrantsAsync(owner, services, users, roles, approvals, Available, now, cancellationToken).ConfigureAwait(false);
         if (granted.IsFailure)
         {
             return granted;
         }
 
+        // 条件挂在授予上，所以排在授予之后。最后是数据范围覆盖，只有租户侧有
         var conditioned = await WriteConditionsAsync(owner, services, users, roles, Available, cancellationToken).ConfigureAwait(false);
         return conditioned.IsFailure || owner == Platform ? conditioned : await WriteDataScopesAsync(owner, context, users).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 写入这一侧的演示委托
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="services">当前作用域的服务</param>
+    /// <param name="unitOfWork">当前工作单元（回填时间用）</param>
+    /// <param name="users">这一侧的用户，按登录名索引</param>
+    /// <param name="roles">这一侧的角色，按编码索引</param>
+    /// <param name="available">权限码能不能在这一侧用</param>
+    /// <param name="now">当前时间，计划里的天数都从它推算</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一条写入失败就返回那个失败</returns>
     private static async Task<Result> WriteDelegationsAsync(string owner, IServiceProvider services, SqlSugarUnitOfWork unitOfWork, Dictionary<string, SysUser> users, Dictionary<string, SysRole> roles, Func<string, bool> available, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var ids = services.GetRequiredService<IIdGenerator<Guid>>();
         var rows = new List<(SysPermissionDelegation Row, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)>();
         foreach (var plan in _delegations.Where(d => d.Owner == owner))
         {
+            // 委托人或被委托人已不在，这一条写不了，跳过
             if (!users.TryGetValue(plan.Delegator, out var delegator) || !users.TryGetValue(plan.Delegatee, out var delegatee))
             {
                 continue;
             }
 
             Guid? roleId = null;
+            // 委托角色的要角色还在，委托权限码的要在这一侧能用，否则跳过
             if (plan.RoleCode is { } code)
             {
                 if (!roles.TryGetValue(code, out var role))
@@ -188,6 +214,7 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
                 continue;
             }
 
+            // 创建与撤销的时间随行带着，写入之后再回填
             var revokedAt = plan.RevokedDaysAgo is { } days ? now.AddDays(-days) : (DateTimeOffset?)null;
             rows.Add((new SysPermissionDelegation
             {
@@ -210,6 +237,7 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
             return Result.Success();
         }
 
+        // 委托服务只收还没到期的，演示要有已过期与已收回的，所以直接写仓储
         foreach (var outcome in await services.GetRequiredService<IRepository<SysPermissionDelegation, Guid>>().AddRangeAsync([.. rows.Select(static r => r.Row)], cancellationToken).ConfigureAwait(false))
         {
             if (outcome.IsFailure)
@@ -218,7 +246,9 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
             }
         }
 
+        // 仓储把创建时间写成此刻，改回计划里的时间
         await DemoTimeline.BackdateAuditedAsync<SysPermissionDelegation>(unitOfWork, [.. rows.Select(static r => (r.Row.Id, r.CreatedAt, r.ModifiedAt))], cancellationToken).ConfigureAwait(false);
+        // 没经委托服务，被委托人的委托缓存要自己失效
         var cache = services.GetRequiredService<Delegations>();
         foreach (var delegatee in rows.Select(static r => r.Row.DelegateeId).Distinct())
         {
@@ -228,7 +258,20 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
         return Result.Success();
     }
 
-    // 终态的申请直接写；待审批的先写单据、再经审批业务服务发起流程并回填实例（与提交申请同一做法）
+    /// <summary>
+    /// 写入这一侧的演示授权申请
+    /// </summary>
+    /// <remarks>
+    /// 终态的申请直接写；待审批的先写单据、再经审批业务服务发起流程并回填实例（与提交申请同一做法）
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <param name="unitOfWork">当前工作单元</param>
+    /// <param name="users">这一侧的用户，按登录名索引</param>
+    /// <param name="roles">这一侧的角色，按编码索引</param>
+    /// <param name="available">权限码能不能在这一侧用</param>
+    /// <param name="now">当前时间，计划里的时间都从它推算</param>
+    /// <returns>已通过的申请 ID，按申请人的登录名索引。发起流程失败时返回那个失败</returns>
     private static async Task<Result<Dictionary<string, Guid>>> WriteRequestsAsync(string owner, InvocationContext context, SqlSugarUnitOfWork unitOfWork, Dictionary<string, SysUser> users, Dictionary<string, SysRole> roles, Func<string, bool> available, DateTimeOffset now)
     {
         var cancellationToken = context.CancellationToken;
@@ -239,11 +282,13 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
         var pending = new List<(SysPermissionRequest Row, RequestPlan Plan, SysRole? Role)>();
         foreach (var plan in _requests.Where(r => r.Owner == owner))
         {
+            // 申请人已不在就跳过。没装审批模块时也不写待审批的：没有流程，永远等不到结论
             if (!users.TryGetValue(plan.UserName, out var user) || (plan.Status == PermissionRequestStatus.Pending && workflow is null))
             {
                 continue;
             }
 
+            // 申请角色的要角色还在，申请权限码的要在这一侧能用，否则跳过
             SysRole? role = null;
             if (plan.RoleCode is { } code && !roles.TryGetValue(code, out role))
             {
@@ -272,6 +317,7 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
                 ConcurrencyStamp = Guid.NewGuid().ToString("N"),
             };
             rows.Add(row);
+            // 待审批的留到单据落库后发起流程，已通过的记下 ID 给授予引用
             if (plan.Status == PermissionRequestStatus.Pending)
             {
                 pending.Add((row, plan, role));
@@ -287,11 +333,13 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
             return approved;
         }
 
+        // 直接用连接插入：时间按计划给，经仓储会被写成此刻。先确保已在事务里
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         var client = unitOfWork.ConnectionFor(typeof(SysPermissionRequest));
         await client.Insertable(rows).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
         foreach (var (row, plan, role) in pending)
         {
+            // 流程变量与正常提交申请时一样，流程定义按它们路由
             var variables = new JsonObject
             {
                 ["requestUserId"] = row.RequestUserId.ToString(),
@@ -307,6 +355,7 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
                 return started.Error!;
             }
 
+            // 把流程实例回填到单据上，两边对得起来
             row.WorkflowInstanceId = instance.InstanceId;
             await client.Updateable<SysPermissionRequest>()
                 .SetColumns(r => new SysPermissionRequest { WorkflowInstanceId = instance.InstanceId })
@@ -317,10 +366,25 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
         return approved;
     }
 
-    // 通过的申请按申请生效：角色走限时指派（名册种子已写），单项权限走直授
+    /// <summary>
+    /// 写入直授、拒绝与限时授予
+    /// </summary>
+    /// <remarks>
+    /// 通过的申请按申请生效：角色走限时指派（名册种子已写），单项权限走直授
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="services">当前作用域的服务</param>
+    /// <param name="users">这一侧的用户，按登录名索引</param>
+    /// <param name="roles">这一侧的角色，按编码索引</param>
+    /// <param name="approvals">已通过的申请 ID，按申请人的登录名索引</param>
+    /// <param name="available">权限码能不能在这一侧用</param>
+    /// <param name="now">当前时间，计划里的天数都从它推算</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一条写入失败就返回那个失败</returns>
     private static async Task<Result> WriteGrantsAsync(string owner, IServiceProvider services, Dictionary<string, SysUser> users, Dictionary<string, SysRole> roles, Dictionary<string, Guid> approvals, Func<string, bool> available, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var plans = _grants.Where(g => g.Owner == owner).ToList();
+        // 已通过的权限码申请补成一条直授，原因里写明是哪张申请
         foreach (var request in _requests.Where(r => r.Owner == owner && r.Status == PermissionRequestStatus.Approved && r.Permission is not null))
         {
             if (approvals.TryGetValue(request.UserName, out var requestId))
@@ -336,6 +400,7 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
         {
             IReadOnlyList<PermissionOutcome> outcomes;
             Guid subjectId;
+            // 角色都是授予；用户授予就写授予，拒绝则先撤掉同码的授予。主体已不在就跳过
             if (plan.Kind == GrantSubjectKind.Role)
             {
                 if (!roles.TryGetValue(plan.Subject, out var role))
@@ -359,11 +424,13 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
                     : await userGrants.RevokeAsync(user.Id, owner, [plan.Permission], cancellationToken).ConfigureAwait(false);
             }
 
+            // 只有授予看结果：拒绝时撤的授予本来就可能没有
             if (plan.Action == PermissionAction.Grant && outcomes.FirstOrDefault(static o => o.Outcome.IsFailure) is { } failed)
             {
                 return failed.Outcome;
             }
 
+            // 有效期与原因写在规则行上，拒绝本身也是一条规则
             var written = await rules.SetAsync(owner, plan.Kind, subjectId, [plan.Permission], plan.Action, plan.EffectiveDays is { } from ? now.AddDays(from) : null, plan.ExpiresDays is { } to ? now.AddDays(to) : null, plan.Reason, cancellationToken).ConfigureAwait(false);
             if (written.IsFailure)
             {
@@ -374,17 +441,29 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
         return Result.Success();
     }
 
+    /// <summary>
+    /// 给授予挂上演示条件
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="services">当前作用域的服务</param>
+    /// <param name="users">这一侧的用户，按登录名索引</param>
+    /// <param name="roles">这一侧的角色，按编码索引</param>
+    /// <param name="available">权限码能不能在这一侧用</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一条写入失败就返回那个失败</returns>
     private static async Task<Result> WriteConditionsAsync(string owner, IServiceProvider services, Dictionary<string, SysUser> users, Dictionary<string, SysRole> roles, Func<string, bool> available, CancellationToken cancellationToken)
     {
         var service = services.GetRequiredService<PermissionConditionService>();
         foreach (var plan in _conditions.Where(c => c.Owner == owner && available(c.Permission)))
         {
+            // 角色按编码、用户按登录名找，已不在就跳过
             Guid? subjectId = plan.Kind == GrantSubjectKind.Role ? roles.GetValueOrDefault(plan.Subject)?.Id : users.GetValueOrDefault(plan.Subject)?.Id;
             if (subjectId is not { } id)
             {
                 continue;
             }
 
+            // 经条件服务写：它会核对主体确实有这个授予，再编译条件
             var created = await service.CreateAsync(owner, new ConditionBinding(plan.Kind, id, plan.Permission, PermissionAction.Grant), new ConditionClauseDefinition(0, plan.Attribute, plan.Operator, plan.IsNegated, plan.Value, plan.Description, plan.Status), cancellationToken).ConfigureAwait(false);
             if (created.IsFailure)
             {
@@ -395,6 +474,13 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
         return Result.Success();
     }
 
+    /// <summary>
+    /// 写入成员的演示数据范围覆盖
+    /// </summary>
+    /// <param name="owner">所属侧（演示租户）</param>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <param name="users">这一侧的用户，按登录名索引</param>
+    /// <returns>哪一条写入失败就返回那个失败</returns>
     private static async Task<Result> WriteDataScopesAsync(string owner, InvocationContext context, Dictionary<string, SysUser> users)
     {
         var departments = (await (await TenantScopedQuery.ForAsync<SysDepartment>(context).ConfigureAwait(false)).ToListAsync(context.CancellationToken).ConfigureAwait(false))
@@ -402,6 +488,7 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
         var service = context.Services.GetRequiredService<UserDataScopeService>();
         foreach (var (userName, scope, custom) in _dataScopes)
         {
+            // 成员已不在，或自定义范围里有部门已不在，这一条跳过
             if (!users.TryGetValue(userName, out var user) || custom.Any(c => !departments.ContainsKey(c.Department)))
             {
                 continue;
@@ -417,11 +504,64 @@ public sealed class DemoAccessGrantsSeeder(ITenantScopeRunner runner, SeedOption
         return Result.Success();
     }
 
+    /// <summary>
+    /// 一条演示委托的计划
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="Delegator">委托人的登录名</param>
+    /// <param name="Delegatee">被委托人的登录名</param>
+    /// <param name="Permission">委托的权限码（与角色二选一）</param>
+    /// <param name="RoleCode">委托的角色码</param>
+    /// <param name="CreatedDaysAgo">几天前创建</param>
+    /// <param name="EffectiveDays">几天后生效，负数是已经过去，为空即创建即生效</param>
+    /// <param name="ExpiresDays">几天后到期，负数是已过期</param>
+    /// <param name="RevokedDaysAgo">几天前撤销，为空即没撤销</param>
+    /// <param name="RevokedBy">撤销人的登录名</param>
+    /// <param name="Reason">委托原因</param>
     private sealed record DelegationPlan(string Owner, string Delegator, string Delegatee, string? Permission, string? RoleCode, int CreatedDaysAgo, int? EffectiveDays, int ExpiresDays, int? RevokedDaysAgo, string? RevokedBy, string Reason);
 
+    /// <summary>
+    /// 一条演示授权申请的计划
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="UserName">申请人的登录名</param>
+    /// <param name="RoleCode">申请的角色码（与权限码二选一）</param>
+    /// <param name="Permission">申请的权限码</param>
+    /// <param name="TargetName">申请对象的显示名，写进审批标题</param>
+    /// <param name="Status">申请状态</param>
+    /// <param name="CreatedHoursAgo">几小时前提交</param>
+    /// <param name="DecidedHoursAgo">几小时前有结果，待审批的为空</param>
+    /// <param name="EffectiveDays">期望几天后生效，负数是已经过去，为空即通过后立即生效</param>
+    /// <param name="ExpiresDays">期望几天后到期，负数是已过期，为空即长期有效</param>
+    /// <param name="Reason">申请原因</param>
+    /// <param name="Remark">处理结果的说明</param>
     private sealed record RequestPlan(string Owner, string UserName, string? RoleCode, string? Permission, string TargetName, PermissionRequestStatus Status, int CreatedHoursAgo, int? DecidedHoursAgo, int? EffectiveDays, int? ExpiresDays, string Reason, string? Remark);
 
+    /// <summary>
+    /// 一条演示授予或拒绝的计划
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="Kind">主体是角色还是用户</param>
+    /// <param name="Subject">角色码或登录名</param>
+    /// <param name="Permission">权限码</param>
+    /// <param name="Action">授予还是拒绝</param>
+    /// <param name="EffectiveDays">几天后生效，负数是已经过去，为空即立即生效</param>
+    /// <param name="ExpiresDays">几天后到期，为空即长期有效</param>
+    /// <param name="Reason">原因</param>
     private sealed record GrantPlan(string Owner, GrantSubjectKind Kind, string Subject, string Permission, PermissionAction Action, int? EffectiveDays, int? ExpiresDays, string Reason);
 
+    /// <summary>
+    /// 一条演示授权条件的计划
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="Kind">主体是角色还是用户</param>
+    /// <param name="Subject">角色码或登录名</param>
+    /// <param name="Permission">条件挂在哪个权限码的授予上</param>
+    /// <param name="Attribute">属性名</param>
+    /// <param name="Operator">运算符</param>
+    /// <param name="IsNegated">是否取反</param>
+    /// <param name="Value">条件值</param>
+    /// <param name="Description">说明</param>
+    /// <param name="Status">启停状态</param>
     private sealed record ConditionPlan(string Owner, GrantSubjectKind Kind, string Subject, string Permission, string Attribute, ConditionOperator Operator, bool IsNegated, string? Value, string Description, ConditionStatus Status);
 }

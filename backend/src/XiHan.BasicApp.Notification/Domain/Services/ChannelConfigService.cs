@@ -113,6 +113,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
     /// <returns>配置；都没有为 <see langword="null"/></returns>
     public async Task<SysEmailConfig?> ResolveEmailAsync(string owner, CancellationToken cancellationToken)
     {
+        // 本侧与平台的缺省一起取出来，本侧有就用本侧的，没有才用平台的
         var platform = TenantIds.Platform;
         var rows = await emails.ListAsync(EntityQuery.All<SysEmailConfig>().Where(new Specification<SysEmailConfig>(c => (c.OwnerTenantId == owner || c.OwnerTenantId == platform) && c.IsDefault && c.IsEnabled)), cancellationToken).ConfigureAwait(false);
         return rows.FirstOrDefault(c => string.Equals(c.OwnerTenantId, owner, StringComparison.Ordinal)) ?? (rows.Count > 0 ? rows[0] : null);
@@ -129,6 +130,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
     /// <returns>配置；都没有为 <see langword="null"/></returns>
     public async Task<SysSmsConfig?> ResolveSmsAsync(string owner, CancellationToken cancellationToken)
     {
+        // 本侧与平台的缺省一起取出来，本侧有就用本侧的，没有才用平台的
         var platform = TenantIds.Platform;
         var rows = await sms.ListAsync(EntityQuery.All<SysSmsConfig>().Where(new Specification<SysSmsConfig>(c => (c.OwnerTenantId == owner || c.OwnerTenantId == platform) && c.IsDefault && c.IsEnabled)), cancellationToken).ConfigureAwait(false);
         return rows.FirstOrDefault(c => string.Equals(c.OwnerTenantId, owner, StringComparison.Ordinal)) ?? (rows.Count > 0 ? rows[0] : null);
@@ -151,6 +153,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
             return valid.Error!;
         }
 
+        // 取本侧全部配置：核对编码没被占用，再看有没有缺省，没有就由这条顶上
         var existing = await emails.ListAsync(EntityQuery.All<SysEmailConfig>().Where(new Specification<SysEmailConfig>(c => c.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false);
         if (existing.Any(c => string.Equals(c.Code, code, StringComparison.Ordinal)))
         {
@@ -159,6 +162,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
 
         var config = new SysEmailConfig { Id = ids.NewId(), OwnerTenantId = owner, Code = code, IsDefault = !existing.Any(static c => c.IsDefault) };
         ApplyEmail(config, draft);
+        // 缺省的必须启用，草稿没开也强制开
         config.IsEnabled = config.IsEnabled || config.IsDefault;
         var added = await emails.AddAsync(config, cancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : config;
@@ -184,6 +188,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
             return valid;
         }
 
+        // 缺省配置被发送用着，不能停用，先把别的设为缺省
         if (config.IsDefault && !draft.IsEnabled)
         {
             return DefaultLocked(config.Code);
@@ -208,6 +213,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
     public async Task<Result> SetDefaultEmailAsync(SysEmailConfig config, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(config);
+        // 停用的不能当缺省
         if (!config.IsEnabled)
         {
             return DefaultLocked(config.Code);
@@ -215,6 +221,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
 
         var owner = config.OwnerTenantId;
         var id = config.Id;
+        // 每侧只留一个缺省：撤掉原来的，与新的一起写
         var others = await emails.ListAsync(EntityQuery.All<SysEmailConfig>().Where(new Specification<SysEmailConfig>(c => c.OwnerTenantId == owner && c.IsDefault && c.Id != id)), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
@@ -250,6 +257,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
         var failed = new List<BatchFailure>();
         foreach (var id in configIds.Distinct())
         {
+            // 逐项处理、各自记结果：不在本侧的当不存在，缺省的不让删，其余删除
             var found = await FindEmailAsync(owner, id, cancellationToken).ConfigureAwait(false);
             if (!found.TryGetValue(out var config))
             {
@@ -289,6 +297,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
             return valid.Error!;
         }
 
+        // 取本侧全部配置：核对编码没被占用，再看有没有缺省，没有就由这条顶上
         var existing = await sms.ListAsync(EntityQuery.All<SysSmsConfig>().Where(new Specification<SysSmsConfig>(c => c.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false);
         if (existing.Any(c => string.Equals(c.Code, code, StringComparison.Ordinal)))
         {
@@ -297,6 +306,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
 
         var config = new SysSmsConfig { Id = ids.NewId(), OwnerTenantId = owner, Code = code, IsDefault = !existing.Any(static c => c.IsDefault) };
         ApplySms(config, draft);
+        // 缺省的必须启用，草稿没开也强制开
         config.IsEnabled = config.IsEnabled || config.IsDefault;
         var added = await sms.AddAsync(config, cancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : config;
@@ -322,6 +332,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
             return valid;
         }
 
+        // 缺省配置被发送用着，不能停用，先把别的设为缺省
         if (config.IsDefault && !draft.IsEnabled)
         {
             return DefaultLocked(config.Code);
@@ -340,6 +351,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
     public async Task<Result> SetDefaultSmsAsync(SysSmsConfig config, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(config);
+        // 停用的不能当缺省
         if (!config.IsEnabled)
         {
             return DefaultLocked(config.Code);
@@ -347,6 +359,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
 
         var owner = config.OwnerTenantId;
         var id = config.Id;
+        // 每侧只留一个缺省：撤掉原来的，与新的一起写
         var others = await sms.ListAsync(EntityQuery.All<SysSmsConfig>().Where(new Specification<SysSmsConfig>(c => c.OwnerTenantId == owner && c.IsDefault && c.Id != id)), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
@@ -382,6 +395,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
         var failed = new List<BatchFailure>();
         foreach (var id in configIds.Distinct())
         {
+            // 逐项处理、各自记结果：不在本侧的当不存在，缺省的不让删，其余删除
             var found = await FindSmsAsync(owner, id, cancellationToken).ConfigureAwait(false);
             if (!found.TryGetValue(out var config))
             {
@@ -442,9 +456,15 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
     {
         ArgumentNullException.ThrowIfNull(config);
         var map = ParseTemplateMap(config.TemplateMap);
+        // 映射坏了、没有这个编码或填了空白，都算没映射
         return map is not null && map.TryGetValue(templateCode, out var id) && !string.IsNullOrWhiteSpace(id) ? id : null;
     }
 
+    /// <summary>
+    /// 解析模板映射的 JSON
+    /// </summary>
+    /// <param name="json">本应用的模板编码到服务商模板 ID 的 JSON 对象</param>
+    /// <returns>映射；没填为空映射，JSON 写坏了为空</returns>
     private static Dictionary<string, string>? ParseTemplateMap(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
@@ -452,6 +472,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
             return [];
         }
 
+        // 写坏了返回空而不抛出：保存时当校验失败，发送时当没映射
         try
         {
             return JsonSerializer.Deserialize(json, NotificationJsonContext.Default.DictionaryStringString);
@@ -462,27 +483,61 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
         }
     }
 
+    /// <summary>
+    /// 核对发件地址
+    /// </summary>
+    /// <param name="draft">邮件配置内容</param>
+    /// <returns>合格为成功，否则是地址无效的错误</returns>
     private static Result ValidateEmail(EmailConfigDraft draft)
         // MimeKit 认只有本地部分的地址（「nope」），发件地址要有域名、不带显示名（显示名另填）
         => MailboxAddress.TryParse(draft.FromEmail, out var mailbox) && !string.IsNullOrEmpty(mailbox.Domain) && string.IsNullOrEmpty(mailbox.Name)
             ? Result.Success()
             : Error.Validation(NotificationErrors.EmailAddressInvalid, NotificationMessages.EmailAddressInvalid, MessageArguments.Of(("address", draft.FromEmail)));
 
+    /// <summary>
+    /// 核对模板映射能解析
+    /// </summary>
+    /// <param name="draft">短信配置内容</param>
+    /// <returns>合格为成功，否则是映射无效的错误</returns>
     private static Result ValidateSms(SmsConfigDraft draft)
         => ParseTemplateMap(draft.TemplateMap) is null
             ? Error.Validation(NotificationErrors.TemplateMapInvalid, NotificationMessages.TemplateMapInvalid)
             : Result.Success();
 
+    /// <summary>
+    /// 编码已被占用的错误
+    /// </summary>
+    /// <param name="code">编码</param>
+    /// <returns>冲突的错误</returns>
     private static Error CodeTaken(string code) => Error.Conflict(NotificationErrors.ConfigCodeTaken, NotificationMessages.ConfigCodeTaken, MessageArguments.Of(("code", code)));
 
+    /// <summary>
+    /// 缺省配置被锁定的错误
+    /// </summary>
+    /// <param name="code">编码</param>
+    /// <returns>冲突的错误</returns>
     private static Error DefaultLocked(string code) => Error.Conflict(NotificationErrors.DefaultConfigLocked, NotificationMessages.DefaultConfigLocked, MessageArguments.Of(("code", code)));
 
+    /// <summary>
+    /// 邮件发往的服务器是否变了或变得更不安全
+    /// </summary>
+    /// <remarks>
+    /// 为真时留空的密码不能沿用，免得把密码送给别的服务器或明文送出
+    /// </remarks>
+    /// <param name="config">现有配置</param>
+    /// <param name="draft">新内容</param>
+    /// <returns>换了主机或端口、关掉加密、改成接受无效证书为真</returns>
     private static bool EmailTargetChanged(SysEmailConfig config, EmailConfigDraft draft)
         => !string.Equals(config.SmtpHost, draft.SmtpHost.Trim(), StringComparison.OrdinalIgnoreCase)
             || config.SmtpPort != draft.SmtpPort
             || (config.UseSsl && !draft.UseSsl)
             || (!config.AcceptInvalidCertificate && draft.AcceptInvalidCertificate);
 
+    /// <summary>
+    /// 把草稿写到邮件配置上
+    /// </summary>
+    /// <param name="config">配置，内容会被改写</param>
+    /// <param name="draft">内容</param>
     private void ApplyEmail(SysEmailConfig config, EmailConfigDraft draft)
     {
         config.Name = draft.Name.Trim();
@@ -493,6 +548,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
         config.FromEmail = draft.FromEmail.Trim();
         config.FromName = string.IsNullOrWhiteSpace(draft.FromName) ? null : draft.FromName.Trim();
         config.UserName = string.IsNullOrWhiteSpace(draft.UserName) ? null : draft.UserName.Trim();
+        // 密码留空表示不改
         if (!string.IsNullOrEmpty(draft.Password))
         {
             config.Password = secrets.Protect(EmailSecretPurpose, draft.Password);
@@ -503,11 +559,17 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
         config.Remark = string.IsNullOrWhiteSpace(draft.Remark) ? null : draft.Remark.Trim();
     }
 
+    /// <summary>
+    /// 把草稿写到短信配置上
+    /// </summary>
+    /// <param name="config">配置，内容会被改写</param>
+    /// <param name="draft">内容</param>
     private void ApplySms(SysSmsConfig config, SmsConfigDraft draft)
     {
         config.Name = draft.Name.Trim();
         config.Provider = draft.Provider;
         config.AccessKeyId = draft.AccessKeyId.Trim();
+        // 访问密钥留空表示不改
         if (!string.IsNullOrEmpty(draft.AccessKeySecret))
         {
             config.AccessKeySecret = secrets.Protect(SmsSecretPurpose, draft.AccessKeySecret);

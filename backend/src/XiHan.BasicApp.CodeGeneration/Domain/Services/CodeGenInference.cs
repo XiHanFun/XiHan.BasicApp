@@ -240,15 +240,18 @@ public sealed class CodeGenInference(IEntityCatalog catalog, CodeGenerationOptio
     /// <param name="isPrimaryDatabase">是否主库的表（只有主库的表才沿用已有实体）</param>
     /// <param name="author">作者（调用方的名字）</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>推断出的表与列配置，还没落库</returns>
     public async Task<CodeGenTableSuggestion> InferAsync(TableSchema schema, CodeGenDatabaseType database, bool isPrimaryDatabase, string? author, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(schema);
+        // 主库的表登记过实体就沿用：类名、命名空间、包名与属性名都取实体的
         var entity = isPrimaryDatabase
             ? (await catalog.ListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(m => string.Equals(m.Table, schema.Table.Name, StringComparison.OrdinalIgnoreCase))
             : null;
         var properties = entity is null
             ? new Dictionary<string, EntityColumnMapping>(StringComparer.OrdinalIgnoreCase)
             : entity.Columns.ToDictionary(static c => c.Column, StringComparer.OrdinalIgnoreCase);
+        // 没有实体：类名由表名去掉前缀得出，命名空间与包名留空，生成前由人填
         var className = entity?.EntityType.Name ?? CodeGenNaming.Pascalize(CodeGenNaming.StripPrefix(schema.Table.Name, options.TablePrefixes));
         var (root, module) = entity is null ? (null, null) : NamespaceOf(entity.EntityType);
         var business = BusinessNameOf(schema.Table.Comment, className);
@@ -264,14 +267,25 @@ public sealed class CodeGenInference(IEntityCatalog catalog, CodeGenerationOptio
             FromRegisteredEntity = entity is not null,
             Columns = [.. schema.Columns.Select((column, index) => InferColumn(column, index, database, properties))],
         };
+        // 列都有了再看像不像树表
         ApplyTree(suggestion, schema);
         return suggestion;
     }
 
+    /// <summary>
+    /// 推断一列
+    /// </summary>
+    /// <param name="column">读库结构得到的列</param>
+    /// <param name="index">列的次序，作排序号</param>
+    /// <param name="database">数据库类型</param>
+    /// <param name="properties">已有实体的属性，按列名索引；没有实体为空集合</param>
+    /// <returns>列的推断</returns>
     private static CodeGenColumnSuggestion InferColumn(ColumnInfo column, int index, CodeGenDatabaseType database, Dictionary<string, EntityColumnMapping> properties)
     {
+        // 类型、控件与查询方式先按库里的类型给缺省，后面再按列名与枚举修正
         var mapped = CodeGenTypeMapping.Map(database, column);
         var isBase = IsBaseColumn(column.Name);
+        // 基类的列与主键不归人填，不进列表与表单，也不作查询条件
         var editable = !isBase && !column.IsPrimaryKey;
         var suggestion = new CodeGenColumnSuggestion
         {
@@ -297,7 +311,7 @@ public sealed class CodeGenInference(IEntityCatalog catalog, CodeGenerationOptio
             Order = index,
         };
 
-        // 字符类的列按列名语义推控件（数值、布尔、时间由类型决定）；判据是 C# 类型，long 的 TypeScript 也是字符串
+        // 字符类的列按列名语义推控件（数值、布尔、时间由类型决定）；判据是 C# 类型，时间与 Guid 的 TypeScript 也是字符串
         if (string.Equals(mapped.CSharpType.TrimEnd('?'), "string", StringComparison.Ordinal) && SemanticHtmlOf(column.Name, column.Length) is { } html)
         {
             suggestion.HtmlType = html;
@@ -317,8 +331,15 @@ public sealed class CodeGenInference(IEntityCatalog catalog, CodeGenerationOptio
         return suggestion;
     }
 
+    /// <summary>
+    /// 按列名语义推表单控件
+    /// </summary>
+    /// <param name="columnName">列名</param>
+    /// <param name="length">列的长度，没有长度为空</param>
+    /// <returns>看不出语义为空，沿用按类型给的控件</returns>
     private static CodeGenHtmlType? SemanticHtmlOf(string columnName, int? length)
     {
+        // 列名里含某组关键字就用那组的控件，排在前面的组优先
         foreach (var (keywords, html) in _semantics)
         {
             if (keywords.Any(keyword => columnName.Contains(keyword, StringComparison.OrdinalIgnoreCase)))
@@ -331,6 +352,11 @@ public sealed class CodeGenInference(IEntityCatalog catalog, CodeGenerationOptio
         return length is > 500 ? CodeGenHtmlType.Textarea : null;
     }
 
+    /// <summary>
+    /// 有父级列与名称列时推为树表
+    /// </summary>
+    /// <param name="suggestion">表的推断，推为树表时改它的生成模式、父级列与名称列</param>
+    /// <param name="schema">读库结构得到的表</param>
     private static void ApplyTree(CodeGenTableSuggestion suggestion, TableSchema schema)
     {
         var parent = schema.Columns.FirstOrDefault(c => !c.IsPrimaryKey && Matches(c.Name, _treeParentCandidates, suggestion.ClassName + "ParentId"));
@@ -346,12 +372,24 @@ public sealed class CodeGenInference(IEntityCatalog catalog, CodeGenerationOptio
         suggestion.TreeNameColumn = name.Name;
     }
 
+    /// <summary>
+    /// 列名是否在候选名里
+    /// </summary>
+    /// <param name="columnName">列名，比对时去掉下划线、不分大小写</param>
+    /// <param name="candidates">通用的候选名</param>
+    /// <param name="classSpecific">带类名前缀的写法，如 <c>DepartmentParentId</c></param>
+    /// <returns>有一个对得上为真</returns>
     private static bool Matches(string columnName, string[] candidates, string classSpecific)
     {
         var normalized = columnName.Replace("_", string.Empty, StringComparison.Ordinal);
         return candidates.Any(c => string.Equals(normalized, c, StringComparison.OrdinalIgnoreCase)) || string.Equals(normalized, classSpecific, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// 由已有实体得出包的命名空间与包名
+    /// </summary>
+    /// <param name="entityType">实体类型</param>
+    /// <returns>命名空间与它的最后一段；实体没有命名空间时都为空</returns>
     private static (string? Root, string? Module) NamespaceOf(Type entityType)
     {
         var ns = entityType.Namespace;
@@ -360,12 +398,19 @@ public sealed class CodeGenInference(IEntityCatalog catalog, CodeGenerationOptio
             return (null, null);
         }
 
+        // 实体放在包的 .Domain 之下，截到它之前就是包的根命名空间，末段即包名
         var domain = ns.IndexOf(".Domain", StringComparison.Ordinal);
         var root = domain > 0 ? ns[..domain] : ns;
         var dot = root.LastIndexOf('.');
         return (root, dot >= 0 && dot < root.Length - 1 ? root[(dot + 1)..] : root);
     }
 
+    /// <summary>
+    /// 由表注释得出业务名
+    /// </summary>
+    /// <param name="comment">表注释</param>
+    /// <param name="className">类名，没有可用的注释时用它</param>
+    /// <returns>业务名</returns>
     private static string BusinessNameOf(string? comment, string className)
     {
         if (string.IsNullOrWhiteSpace(comment))
@@ -374,6 +419,7 @@ public sealed class CodeGenInference(IEntityCatalog catalog, CodeGenerationOptio
         }
 
         var trimmed = comment.Trim();
+        // 「客户表」取「客户」，界面上说的是对象不是表
         if (trimmed.EndsWith('表'))
         {
             trimmed = trimmed[..^1];

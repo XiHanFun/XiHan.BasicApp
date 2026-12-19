@@ -21,6 +21,9 @@ public static class FieldSecurityQuery
     /// <remarks>
     /// 有 <see cref="IFieldSecurity"/> 就问它，没有即 <see cref="FieldRules.None"/>
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="entity">字段安全的实体编码</param>
+    /// <returns>字段规则</returns>
     public static ValueTask<FieldRules> ResolveAsync(InvocationContext context, string entity)
     {
         ArgumentNullException.ThrowIfNull(context);

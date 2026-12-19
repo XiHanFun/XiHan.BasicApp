@@ -148,16 +148,19 @@ public sealed class DemoConfigSeeder(
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没开演示数据就什么都不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
         }
 
         var cancellationToken = context.CancellationToken;
+        // 连已删除的一起查：写过一次就不再写，运营删掉的不会长回来
         var keys = Configs.Select(static c => c.Key).Concat(BuiltInOverrides.Select(static o => o.Key)).Append(SiteSettings.ConfigKey).Distinct(StringComparer.Ordinal).ToList();
         var existing = await configs.ListAsync(EntityQuery.All<SysConfig>().Where(new Specification<SysConfig>(c => keys.Contains(c.Key))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false);
         var written = existing.Select(static c => (c.OwnerTenantId, c.Key)).ToHashSet();
         var rows = new List<SysConfig>();
+        // 先攒演示参数，再攒租户对内建参数的覆盖，最后一次写入
         foreach (var seed in Configs.Where(c => !written.Contains((c.Owner, c.Key))))
         {
             var row = RowOf(seed);
@@ -169,6 +172,7 @@ public sealed class DemoConfigSeeder(
             rows.Add(config);
         }
 
+        // 覆盖行的名称、分组与类型照内建参数的登记来
         var descriptors = sections.SelectMany(static s => s.Configs).ToDictionary(static d => d.Key, StringComparer.Ordinal);
         foreach (var (owner, key, value, description) in BuiltInOverrides.Where(o => !written.Contains((o.Owner, o.Key))))
         {
@@ -197,12 +201,14 @@ public sealed class DemoConfigSeeder(
                 }
             }
 
+            // 写入之前可能缓存过「这一侧没有这个键」，逐个失效
             foreach (var row in rows)
             {
                 await entries.InvalidateAsync(row.OwnerTenantId, row.Key, cancellationToken).ConfigureAwait(false);
             }
         }
 
+        // 租户的站点设置走它自己的保存流程，同样只在没写过时写
         foreach (var (owner, settings) in Sites.Where(s => !written.Contains((s.Owner, SiteSettings.ConfigKey))))
         {
             var saved = await sites.SaveAsync(owner, settings, cancellationToken).ConfigureAwait(false);
@@ -215,7 +221,14 @@ public sealed class DemoConfigSeeder(
         return Result.Success();
     }
 
-    // 值按数据类型与登记的要求核对一遍：演示数据写错了在种子里就报出来，不留给读取时
+    /// <summary>
+    /// 核对一条演示参数并拼成要插入的行
+    /// </summary>
+    /// <remarks>
+    /// 值按数据类型与登记的要求核对一遍：演示数据写错了在种子里就报出来，不留给读取时
+    /// </remarks>
+    /// <param name="seed">演示参数，值是明文</param>
+    /// <returns>要插入的行；值不合规即失败</returns>
     private Result<SysConfig> RowOf(DemoConfig seed)
     {
         var valid = ConfigValues.Validate(seed.DataType, seed.Value, seed.DefaultValue);

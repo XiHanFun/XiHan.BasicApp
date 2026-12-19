@@ -49,11 +49,13 @@ public sealed partial class FileUploadExpiryJob(TenantSides sides, IServiceScope
             return listedSides.Error!;
         }
 
+        // 逐侧处理：一侧出错记下来接着下一侧，取消则整个停下
         foreach (var side in sideIds)
         {
             try
             {
                 int batch;
+                // 取满一批说明可能还有，接着取；处理过的不再是上传中，不会重复取到
                 do
                 {
                     batch = await InScopeAsync(side, cancellationToken).ConfigureAwait(false);
@@ -68,6 +70,7 @@ public sealed partial class FileUploadExpiryJob(TenantSides sides, IServiceScope
             }
         }
 
+        // 有一侧失败，这次运行就算失败，作业页看得出来
         LogExpired(logger, expired, failures);
         return TenantSides.Outcome(Name, failures);
     }
@@ -78,6 +81,9 @@ public sealed partial class FileUploadExpiryJob(TenantSides sides, IServiceScope
     /// <remarks>
     /// 成功即提交，抛出即回滚
     /// </remarks>
+    /// <param name="side">侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>这一批记为过期的条数</returns>
     private async Task<int> InScopeAsync(string side, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -93,6 +99,7 @@ public sealed partial class FileUploadExpiryJob(TenantSides sides, IServiceScope
         }
         catch
         {
+            // 提交失败时工作单元可能已经结束，还开着才回滚
             if (unitOfWork.State == UnitOfWorkState.Active)
             {
                 await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
@@ -102,9 +109,21 @@ public sealed partial class FileUploadExpiryJob(TenantSides sides, IServiceScope
         }
     }
 
+    /// <summary>
+    /// 记一条信息：这次处理了多少条、几侧失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="expired">记为过期的条数</param>
+    /// <param name="failures">失败的侧数</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "File upload expiry marked {Expired} uploads expired with {Failures} failures.")]
     private static partial void LogExpired(ILogger logger, int expired, int failures);
 
+    /// <summary>
+    /// 记一条错误：一侧处理失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
+    /// <param name="side">侧</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "File upload expiry failed for side '{Side}'.")]
     private static partial void LogExpireFailed(ILogger logger, Exception exception, string side);
 }

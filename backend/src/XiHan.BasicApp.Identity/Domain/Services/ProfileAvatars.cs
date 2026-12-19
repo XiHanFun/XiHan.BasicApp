@@ -30,6 +30,7 @@ public sealed class ProfileAvatars(IRepository<SysUser, Guid> users, UserAccount
     /// 头像端点上传之前先认人。模仿会话不拒绝
     /// </remarks>
     /// <param name="context">调用上下文</param>
+    /// <returns>账号与账号安全，认不出本人时是对应的错误</returns>
     public Task<Result<(SysUser User, SysUserSecurity Security)>> CallerAsync(InvocationContext context)
         => ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: false);
 
@@ -39,10 +40,12 @@ public sealed class ProfileAvatars(IRepository<SysUser, Guid> users, UserAccount
     /// <param name="user">用户</param>
     /// <param name="fileId">新头像文件</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>账号没保存成即失败</returns>
     public async Task<Result> SetAsync(SysUser user, Guid? fileId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(user);
         var previous = user.AvatarFileId;
+        // 没换就不写库，更不能把正在用的文件回收掉
         if (previous == fileId)
         {
             return Result.Success();
@@ -55,6 +58,7 @@ public sealed class ProfileAvatars(IRepository<SysUser, Guid> users, UserAccount
             return updated;
         }
 
+        // 账号已经指到新头像，旧文件没人用了才回收
         if (previous is { } old && _files is not null)
         {
             await _files.ReleaseAsync(old, cancellationToken).ConfigureAwait(false);

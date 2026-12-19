@@ -51,15 +51,18 @@ public sealed record HostProviders
     /// 从配置与绑定判定要装配哪些分布式 Provider
     /// </summary>
     /// <param name="configuration">宿主配置（调用方改完配置之后）</param>
+    /// <returns>各 Provider 装不装</returns>
     public static HostProviders FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         // 与 AddXiHan 解析绑定用同一个解析器：配置节与 Service Binding 目录都算
         var bindings = BindingResolver.Resolve(configuration);
         var queue = bindings.TryGetValue(RabbitMQMessagingFeature.ConnectionBinding, out var bound) && !string.IsNullOrWhiteSpace(bound.Value) ? bound : null;
+        // queue 绑定按类型分：cache:distributed 是 Redis Streams，其余是 RabbitMQ；显式的配置节各认各的
         var redisQueue = queue is not null && string.Equals(queue.Type, RedisQueueBindingType, StringComparison.Ordinal);
         var redisMessaging = redisQueue || !string.IsNullOrWhiteSpace(configuration[$"{RedisMessagingOptions.ConfigurationSection}:Configuration"]);
         var rabbitMQ = (queue is not null && !redisQueue) || !string.IsNullOrWhiteSpace(configuration[$"{RabbitMQMessagingOptions.ConfigurationSection}:Configuration"]);
+        // 消息代理只能有一个，两个都配了不替部署方挑
         if (redisMessaging && rabbitMQ)
         {
             throw new ArgumentException($"Only one message broker can be configured, but both RabbitMQ and Redis Streams are: a 'queue' binding of type '{RedisQueueBindingType}' or {RedisMessagingOptions.ConfigurationSection}:Configuration selects Redis, any other 'queue' binding or {RabbitMQMessagingOptions.ConfigurationSection}:Configuration selects RabbitMQ.");
@@ -88,6 +91,11 @@ public sealed record HostProviders
     /// <remarks>
     /// 显式配置节的 <c>Configuration</c> 或同名绑定的值，任一不是空白即算配了
     /// </remarks>
+    /// <param name="configuration">宿主配置</param>
+    /// <param name="section">Provider 的配置节</param>
+    /// <param name="bindings">平台给的绑定，按绑定名索引</param>
+    /// <param name="binding">绑定名</param>
+    /// <returns>配了为真</returns>
     private static bool Configured(IConfiguration configuration, string section, IReadOnlyDictionary<string, BindingValue> bindings, string binding)
         => !string.IsNullOrWhiteSpace(configuration[$"{section}:Configuration"])
            || (bindings.TryGetValue(binding, out var value) && !string.IsNullOrWhiteSpace(value.Value));

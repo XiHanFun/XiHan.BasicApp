@@ -48,6 +48,8 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     /// <summary>
     /// 调用所在的一侧
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>租户调用是租户 ID，平台是 <c>platform</c></returns>
     public static string SideOf(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -57,6 +59,8 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     /// <summary>
     /// 拆开存下的事件类型
     /// </summary>
+    /// <param name="subscription">订阅</param>
+    /// <returns>各事件类型，按主题排序</returns>
     public static IReadOnlyList<string> EventTypesOf(SysWebhookSubscription subscription)
     {
         ArgumentNullException.ThrowIfNull(subscription);
@@ -84,6 +88,10 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     /// <summary>
     /// 本侧一个账号的全部订阅（按创建先后）
     /// </summary>
+    /// <param name="side">一侧</param>
+    /// <param name="userId">所属账号</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>订阅</returns>
     public async Task<IReadOnlyList<SysWebhookSubscription>> ListOwnedAsync(string side, Guid userId, CancellationToken cancellationToken)
     {
         var rows = await subscriptions.ListAsync(EntityQuery.All<SysWebhookSubscription>().Where(new Specification<SysWebhookSubscription>(s => s.OwnerTenantId == side && s.UserId == userId)), cancellationToken).ConfigureAwait(false);
@@ -102,6 +110,7 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     public async Task<Result<(SysWebhookSubscription Subscription, string Secret)>> CreateAsync(string side, Guid userId, WebhookSubscriptionDraft draft, bool enabled, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(draft);
+        // 签名密钥的明文只随返回值给这一次，库里存密文：推送时还要解开来签名
         var secret = WebhookProtocol.NewSecret();
         var subscription = new SysWebhookSubscription
         {
@@ -124,6 +133,11 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     /// <summary>
     /// 修改订阅（整体覆盖内容，状态与密钥不变）
     /// </summary>
+    /// <param name="subscription">订阅</param>
+    /// <param name="draft">内容</param>
+    /// <param name="userId">改挂到的账号；为空即归属不变</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>内容不合规或写入失败即失败</returns>
     public async Task<Result> UpdateAsync(SysWebhookSubscription subscription, WebhookSubscriptionDraft draft, Guid? userId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(subscription);
@@ -133,6 +147,7 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
             return applied;
         }
 
+        // 给了账号才改归属：账号改自己的订阅时不给
         if (userId is { } owner)
         {
             subscription.UserId = owner;
@@ -147,9 +162,14 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     /// <remarks>
     /// 启用即把连续失败清零，自动停用的也由此恢复
     /// </remarks>
+    /// <param name="subscription">订阅</param>
+    /// <param name="enabled">启用为真，停用为假</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>写入失败即失败</returns>
     public async Task<Result> SetEnabledAsync(SysWebhookSubscription subscription, bool enabled, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(subscription);
+        // 启用：连失败计数与自动停用的痕迹一起清掉，从头计数；停用只改状态
         if (enabled)
         {
             subscription.Status = WebhookSubscriptionStatus.Enabled;
@@ -170,6 +190,8 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     /// <remarks>
     /// 旧密钥立即不再用于签名：还在重试的投递下一次按新密钥签
     /// </remarks>
+    /// <param name="subscription">订阅</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>新密钥明文（只此一次）</returns>
     public async Task<Result<string>> ResetSecretAsync(SysWebhookSubscription subscription, CancellationToken cancellationToken)
     {
@@ -186,11 +208,17 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     /// <remarks>
     /// 还在等待的投递轮到时取消；<paramref name="ownerUserId"/> 不为空时只删这个账号的，别人的逐项 <c>OPENPLATFORM_NOTFOUND_005</c>
     /// </remarks>
+    /// <param name="side">一侧</param>
+    /// <param name="subscriptionIds">订阅 ID</param>
+    /// <param name="ownerUserId">只删这个账号的；为空即本侧任一</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>逐项结果</returns>
     public async Task<BatchResult> DeleteAsync(string side, IReadOnlyList<Guid> subscriptionIds, Guid? ownerUserId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(subscriptionIds);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个删除，一个失败不影响其余
         foreach (var id in subscriptionIds.Distinct())
         {
             var found = await FindAsync(side, id, ownerUserId, cancellationToken).ConfigureAwait(false);
@@ -214,21 +242,28 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     /// <summary>
     /// 订阅不存在
     /// </summary>
+    /// <param name="id">订阅 ID</param>
+    /// <returns><c>OPENPLATFORM_NOTFOUND_005</c></returns>
     public static Error NotFound(Guid id)
         => Error.NotFound(OpenPlatformErrors.WebhookSubscriptionNotFound, OpenPlatformMessages.WebhookSubscriptionNotFound, MessageArguments.Of(("id", id)));
 
     /// <summary>
     /// 核对并写入内容
     /// </summary>
+    /// <param name="subscription">订阅，全部核对通过才改动</param>
+    /// <param name="draft">内容</param>
+    /// <returns>哪一项不合规就返回那一项的错误</returns>
     private Result Apply(SysWebhookSubscription subscription, WebhookSubscriptionDraft draft)
     {
         ArgumentNullException.ThrowIfNull(draft);
+        // 先核对推送地址，写法不对或落在不许访问的网段即拒绝
         var url = urls.Check(draft.Url);
         if (!url.TryGetValue(out var uri))
         {
             return url.Error!;
         }
 
+        // 事件类型去重排序后存：至少订一个，且都得是对外公开的事件
         var eventTypes = draft.EventTypes.Select(static t => t?.Trim() ?? string.Empty).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         if (eventTypes.Count == 0)
         {
@@ -240,6 +275,7 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
             return Error.Validation(OpenPlatformErrors.WebhookEventTypeUnsupported, OpenPlatformMessages.WebhookEventTypeUnsupported, MessageArguments.Of(("value", unsupported)));
         }
 
+        // 全部核对通过，整体覆盖到订阅上
         subscription.Name = draft.Name.Trim();
         subscription.Url = uri.AbsoluteUri;
         subscription.EventTypes = string.Join(' ', eventTypes);

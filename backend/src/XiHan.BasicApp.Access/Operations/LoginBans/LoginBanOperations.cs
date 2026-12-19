@@ -75,8 +75,10 @@ public sealed class ListLoginBans(Infrastructure.LoginBans bans, TimeProvider cl
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 参数写错时按缺省值展示，错误原因随响应带回，封禁名单照样看得到
         var configured = await LoginDefense.SettingsAsync(context).ConfigureAwait(false);
         var settings = configured.TryGetValue(out var current) ? current : LoginAutoBanSettings.Default;
+        // 剩余秒数向上取整、至少 1 秒，不让还封着的地址显示成 0
         var now = clock.GetUtcNow();
         var items = (await bans.ListAsync(context.CancellationToken).ConfigureAwait(false))
             .Select(b => new LoginBanResponse(b.Ip, b.Until, (int)Math.Max(1, Math.Ceiling((b.Until - now).TotalSeconds))))
@@ -107,14 +109,17 @@ public sealed class LiftLoginBan(Infrastructure.LoginBans bans) : IOperation<Lif
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先确认是个合法的 IP，写错的直接报校验失败
         var ip = request.Ip.Trim();
         if (!IPAddress.TryParse(ip, out _))
         {
             return Error.Validation(AccessErrors.TrialIpInvalid, AccessMessages.TrialIpInvalid, MessageArguments.Of(("ip", ip)));
         }
 
+        // 解封连同这一窗口的失败计数一起清，计数的键带窗口长度，所以要读参数（读不出按缺省）
         var configured = await LoginDefense.SettingsAsync(context).ConfigureAwait(false);
         var lifted = await bans.LiftAsync(ip, configured.TryGetValue(out var current) ? current : LoginAutoBanSettings.Default, context.CancellationToken).ConfigureAwait(false);
+        // 地址此刻没封着（到点自动解封了也算）
         if (!lifted)
         {
             return Error.NotFound(AccessErrors.LoginBanNotFound, AccessMessages.LoginBanNotFound, MessageArguments.Of(("ip", ip)));

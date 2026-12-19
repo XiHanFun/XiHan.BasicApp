@@ -61,6 +61,7 @@ public sealed class AiChatAssistants(
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(turns);
+        // 助手删了或停用了就不再应答，已有会话也一样
         var found = await service.FindActiveAsync(assistantId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var assistant))
         {
@@ -73,14 +74,17 @@ public sealed class AiChatAssistants(
             return system.Error!;
         }
 
+        // 系统提示词在最前，后面依次是历史与本轮提问
         var messages = new List<ChatMessage> { new(ChatRole.System, prompt) };
         messages.AddRange(turns.Select(static turn => new ChatMessage(turn.Role == ChatAssistantRole.Assistant ? ChatRole.Assistant : ChatRole.User, turn.Text)));
+        // 开了知识库的先检索，把命中的片段并进本轮提问
         var augmented = await AugmentAsync(assistant, messages, context).ConfigureAwait(false);
         if (augmented.IsFailure)
         {
             return augmented.Error!;
         }
 
+        // 用助手指定的提供商与勾选的工具流式生成
         var stream = await chat.StreamAsync(
             new AIChatRequest
             {
@@ -93,13 +97,25 @@ public sealed class AiChatAssistants(
         return stream.TryGetValue(out var updates) ? Result.Success(TextsOf(updates, context.CancellationToken)) : stream.Error!;
     }
 
+    /// <summary>
+    /// 投影成聊天用的助手信息
+    /// </summary>
+    /// <param name="assistant">助手</param>
+    /// <returns>助手信息，不带提示词与提供商</returns>
     private static ChatAssistantInfo InfoOf(SysAiAssistant assistant)
         => new(assistant.Id, assistant.Code, assistant.Name, assistant.Avatar, assistant.Description, assistant.Greeting, assistant.IsDefault, assistant.HistoryRounds);
 
+    /// <summary>
+    /// 从流式更新里取出文本
+    /// </summary>
+    /// <param name="updates">模型的流式更新</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按到达顺序的文本片段</returns>
     private static async IAsyncEnumerable<string> TextsOf(IAsyncEnumerable<ChatResponseUpdate> updates, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         await foreach (var update in updates.WithCancellation(cancellationToken).ConfigureAwait(false))
         {
+            // 工具调用、用量等更新不带文本，跳过
             if (!string.IsNullOrEmpty(update.Text))
             {
                 yield return update.Text;
@@ -113,13 +129,18 @@ public sealed class AiChatAssistants(
     /// <remarks>
     /// 提示词正文原样使用；没配用缺省的，引用的提示词没了或停用了即失败
     /// </remarks>
+    /// <param name="assistant">助手</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>提示词正文</returns>
     private async Task<Result<string>> SystemPromptAsync(SysAiAssistant assistant, InvocationContext context)
     {
+        // 没配提示词：用消息目录里的缺省提示词，按调用方的区域取
         if (assistant.PromptCode is not { } code)
         {
             return context.Localize(AIMessages.AssistantDefaultSystemPrompt);
         }
 
+        // 配了就只认启用中的：停用或删掉了即回复失败，不悄悄换成缺省的
         var rows = await prompts.ListAsync(EntityQuery.All<SysAiPrompt>().Where(new Specification<SysAiPrompt>(p => p.Code == code && p.Status == AiStatus.Active)), context.CancellationToken).ConfigureAwait(false);
         return rows.Count > 0
             ? rows[0].Content
@@ -132,9 +153,14 @@ public sealed class AiChatAssistants(
     /// <remarks>
     /// 没有命中保留原问题
     /// </remarks>
+    /// <param name="assistant">助手</param>
+    /// <param name="messages">要发给模型的消息；命中时最后一条用户消息换成带片段的</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>检索失败即返回那个失败</returns>
     private async Task<Result> AugmentAsync(SysAiAssistant assistant, List<ChatMessage> messages, InvocationContext context)
     {
         var last = messages.FindLastIndex(static message => message.Role == ChatRole.User);
+        // 没开知识库，或没有用户提问可检索：原样发给模型
         if (!assistant.EnableKnowledge || last < 0)
         {
             return Result.Success();
@@ -142,6 +168,7 @@ public sealed class AiChatAssistants(
 
         var question = messages[last].Text;
         var retrieved = await knowledge.RetrieveAsync(question, assistant.KnowledgeTopK, assistant.KnowledgeProviderCode, context).ConfigureAwait(false);
+        // 检索失败整个回复就失败，不退化成没有依据的纯模型回答
         if (!retrieved.TryGetValue(out var chunks))
         {
             return retrieved.Error!;

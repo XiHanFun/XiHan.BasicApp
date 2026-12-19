@@ -45,6 +45,7 @@ public sealed class FileQueries(SideRows rows)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先按数据范围收窄，受限的主体只看得到可见的人上传的
         var query = rows.Query<SysFile>(SideRows.SideOf(context))
             .ApplyDataScopeByCreator(await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false), static f => f.CreatedBy);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
@@ -53,6 +54,7 @@ public sealed class FileQueries(SideRows rows)
             query = query.Where(f => f.OriginalName.Contains(keyword) || f.Name.Contains(keyword) || (f.Extension != null && f.Extension.Contains(keyword)) || f.ContentType.Contains(keyword) || (f.Tags != null && f.Tags.Contains(keyword)));
         }
 
+        // 筛选逐个叠加，有一个不支持就拒绝，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -62,6 +64,7 @@ public sealed class FileQueries(SideRows rows)
             }
         }
 
+        // 没指定排序时最近上传的在前；指定了就照先后逐个叠加
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(f => f.CreatedAt, OrderByType.Desc);
@@ -93,9 +96,16 @@ public sealed class FileQueries(SideRows rows)
         return new PageResult<FileResponse>([.. page.Select(FileResponse.From)], total.Value, request.Page);
     }
 
+    /// <summary>
+    /// 把一个筛选条件套到查询上
+    /// </summary>
+    /// <param name="query">查询</param>
+    /// <param name="filter">筛选条件</param>
+    /// <returns>加了条件的查询；字段、操作符或值不认识时为 <c>FILES_VALIDATION</c></returns>
     private static Result<ISugarQueryable<SysFile>> Apply(ISugarQueryable<SysFile> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;
+        // 扩展名入库时是小写，按小写比
         var lowered = value.ToLowerInvariant();
         return (filter.Field, filter.Operator) switch
         {
@@ -114,6 +124,11 @@ public sealed class FileQueries(SideRows rows)
         };
     }
 
+    /// <summary>
+    /// 筛选值换成时刻，没写时差的当 UTC
+    /// </summary>
+    /// <param name="value">筛选值</param>
+    /// <returns>时刻；认不出为空，按不支持的筛选拒绝</returns>
     private static DateTimeOffset? TimeOf(string value)
         => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
 }

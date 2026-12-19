@@ -37,8 +37,11 @@ internal sealed partial class PresenceAnnouncer(RealtimePresenceOptions options,
     /// <summary>
     /// 用户在这一侧的第一条连接到了
     /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="userId">用户</param>
     public Task ArrivedAsync(string side, Guid userId)
     {
+        // 还在宽限里的那次离开作废，上线照发
         _leaving.TryRemove((side, userId), out _);
         return PublishAsync(side, userId);
     }
@@ -46,22 +49,37 @@ internal sealed partial class PresenceAnnouncer(RealtimePresenceOptions options,
     /// <summary>
     /// 用户在这一侧的最后一条连接断了
     /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="userId">用户</param>
     public void Left(string side, Guid userId)
     {
+        // 每次离开领一个新票号：宽限里回来又走的，前一次的票号就对不上了
         var ticket = Interlocked.Increment(ref _tickets);
         _leaving[(side, userId)] = ticket;
         _ = ConfirmAsync(side, userId, ticket);
     }
 
+    /// <summary>
+    /// 宽限过后还没回来就发布离线
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="userId">用户</param>
+    /// <param name="ticket">这一次离开的票号</param>
     private async Task ConfirmAsync(string side, Guid userId, long ticket)
     {
         await Task.Delay(options.OfflineGrace, clock).ConfigureAwait(false);
+        // 票号还在且没变，说明宽限里没有回来过
         if (_leaving.TryRemove(new KeyValuePair<(string Side, Guid UserId), long>((side, userId), ticket)))
         {
             await PublishAsync(side, userId).ConfigureAwait(false);
         }
     }
 
+    /// <summary>
+    /// 发布一个用户在某一侧的在线状态变了
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="userId">用户</param>
     private async Task PublishAsync(string side, Guid userId)
     {
         try
@@ -73,6 +91,7 @@ internal sealed partial class PresenceAnnouncer(RealtimePresenceOptions options,
                 Type = Topics.RealtimePresenceChanged,
                 Data = JsonSerializer.SerializeToUtf8Bytes(new PresenceChanged(userId), RealtimeJsonContext.Default.PresenceChanged),
             };
+            // 租户一侧在信封上带租户，平台一侧不带
             if (!string.Equals(side, TenantIds.Platform, StringComparison.Ordinal))
             {
                 envelope = envelope.WithExtension(EnvelopeExtensions.Tenant, side);
@@ -93,6 +112,12 @@ internal sealed partial class PresenceAnnouncer(RealtimePresenceOptions options,
         }
     }
 
+    /// <summary>
+    /// 记下上线或离线没发布出去
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="reason">错误码，或异常的类型名</param>
+    /// <param name="exception">抛出的异常，发布返回失败时为空</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Publishing the realtime presence change failed ({Reason}); readers still get the current presence.")]
     private static partial void LogPublishFailed(ILogger logger, string reason, Exception? exception);
 }

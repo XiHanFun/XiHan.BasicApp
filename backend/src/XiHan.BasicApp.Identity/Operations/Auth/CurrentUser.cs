@@ -35,11 +35,13 @@ public sealed class CurrentUser(IRepository<SysUser, Guid> users, ITenantStore t
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var security = context.GetSecurity();
+        // 令牌里的主体不是账号，或账号已经删除：按用户不存在回答
         if (!Guid.TryParse(security.Principal.Id, out var userId) || !(await users.FindAsync(userId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user))
         {
             return Error.NotFound(IdentityErrors.UserNotFound, IdentityMessages.UserNotFound, MessageArguments.Of(("id", security.Principal.Id)));
         }
 
+        // 当前租户的显示名从租户目录取：平台或没起名的为空，目录读不到就失败
         var sid = security.Principal.ClaimValues(IdentityClaims.Session).FirstOrDefault();
         var resolvedName = await TenantNames.ResolveAsync(tenants, security.Tenant?.Id, context.CancellationToken).ConfigureAwait(false);
         if (!resolvedName.TryGetValue(out var tenantName))
@@ -47,6 +49,7 @@ public sealed class CurrentUser(IRepository<SysUser, Guid> users, ITenantStore t
             return resolvedName.Error!;
         }
 
+        // 令牌带着模仿发起人：查出他的登录名给前端标示，普通登录为空
         string? impersonator = null;
         if (security.Principal.ClaimValues(IdentityClaims.Actor).FirstOrDefault() is { } act && Guid.TryParse(act, out var actorId) && (await users.FindAsync(actorId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var actor))
         {

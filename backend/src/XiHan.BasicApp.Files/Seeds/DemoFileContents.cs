@@ -49,6 +49,7 @@ internal static class DemoFileContents
             await sink.CompleteAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        // 写入端收尾并释放之后，文件结构才写全
         return output.ToArray();
     }
 
@@ -86,6 +87,7 @@ internal static class DemoFileContents
     /// <returns>内容</returns>
     public static byte[] Pdf(string title, params string[] lines)
     {
+        // 页面的绘图指令：20 号字的标题、一条蓝色横线、11 号字的正文逐行往下排
         var stream = new StringBuilder();
         stream.Append("BT /F1 20 Tf 72 770 Td (").Append(Escape(title)).Append(") Tj ET\n");
         stream.Append("0.2 0.4 0.8 RG 2 w 72 755 m 523 755 l S\n");
@@ -97,6 +99,7 @@ internal static class DemoFileContents
 
         stream.Append("ET\n");
         var content = stream.ToString();
+        // 一份最小的 PDF 要五个对象：目录、页树、页面、绘图指令、字体，编号从 1 起
         var objects = new[]
         {
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -107,12 +110,14 @@ internal static class DemoFileContents
         };
         var pdf = new StringBuilder("%PDF-1.4\n");
         var offsets = new List<int>();
+        // 逐个写出对象，记下各自的起始字节位置
         for (var i = 0; i < objects.Length; i++)
         {
             offsets.Add(Encoding.ASCII.GetByteCount(pdf.ToString()));
             pdf.Append(CultureInfo.InvariantCulture, $"{i + 1} 0 obj\n{objects[i]}\nendobj\n");
         }
 
+        // 交叉引用表：阅读器按这里的字节位置找对象，每行的宽度是固定的；0 号是规定的空闲项
         var xref = Encoding.ASCII.GetByteCount(pdf.ToString());
         pdf.Append(CultureInfo.InvariantCulture, $"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
         foreach (var offset in offsets)
@@ -120,6 +125,7 @@ internal static class DemoFileContents
             pdf.Append(CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");
         }
 
+        // 文件尾指出根对象与交叉引用表的位置
         pdf.Append(CultureInfo.InvariantCulture, $"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
         return Encoding.ASCII.GetBytes(pdf.ToString());
     }
@@ -134,6 +140,7 @@ internal static class DemoFileContents
     /// <returns>内容</returns>
     public static byte[] Png(int width, int height, int background, params (int X, int Y, int W, int H, int Rgb)[] blocks)
     {
+        // 每个像素三个字节（RGB），每行开头还有一个过滤方式字节，留 0 即不过滤
         var stride = (width * 3) + 1;
         var raw = new byte[stride * height];
         for (var y = 0; y < height; y++)
@@ -141,6 +148,7 @@ internal static class DemoFileContents
             for (var x = 0; x < width; x++)
             {
                 var color = background;
+                // 色块重叠时后面的盖住前面的
                 foreach (var block in blocks)
                 {
                     if (x >= block.X && x < block.X + block.W && y >= block.Y && y < block.Y + block.H)
@@ -157,17 +165,20 @@ internal static class DemoFileContents
         }
 
         using var compressed = new MemoryStream();
+        // 像素数据按 PNG 的规定用 zlib 压缩
         using (var zlib = new ZLibStream(compressed, CompressionLevel.Optimal, leaveOpen: true))
         {
             zlib.Write(raw);
         }
 
+        // 文件头块：宽、高、每通道 8 位、颜色类型 2（真彩色），其余三项用缺省的 0
         var header = new byte[13];
         BinaryPrimitives.WriteInt32BigEndian(header, width);
         BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4), height);
         header[8] = 8;
         header[9] = 2;
         using var png = new MemoryStream();
+        // 固定的 8 字节签名，后面依次是文件头、像素数据与结束三个块
         png.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
         Chunk(png, "IHDR", header);
         Chunk(png, "IDAT", compressed.ToArray());
@@ -228,13 +239,28 @@ internal static class DemoFileContents
         return bytes;
     }
 
+    /// <summary>
+    /// 转义 PDF 字符串里的反斜杠与括号
+    /// </summary>
+    /// <param name="text">文本，只能是 ASCII</param>
+    /// <returns>转义后的文本</returns>
     private static string Escape(string text) => text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("(", "\\(", StringComparison.Ordinal).Replace(")", "\\)", StringComparison.Ordinal);
 
+    /// <summary>
+    /// 写一个 PNG 数据块
+    /// </summary>
+    /// <remarks>
+    /// 数据块依次是长度、类型、数据与校验和，整数都是大端
+    /// </remarks>
+    /// <param name="png">输出流</param>
+    /// <param name="type">块类型，四个 ASCII 字母</param>
+    /// <param name="data">块数据</param>
     private static void Chunk(Stream png, string type, byte[] data)
     {
         Span<byte> number = stackalloc byte[4];
         BinaryPrimitives.WriteInt32BigEndian(number, data.Length);
         png.Write(number);
+        // 校验和连类型一起算、不含长度，所以先把类型与数据拼在一起
         var typed = new byte[4 + data.Length];
         Encoding.ASCII.GetBytes(type).CopyTo(typed, 0);
         data.CopyTo(typed, 4);
@@ -243,9 +269,15 @@ internal static class DemoFileContents
         png.Write(number);
     }
 
+    /// <summary>
+    /// PNG 用的 CRC-32 校验和
+    /// </summary>
+    /// <param name="data">要校验的数据</param>
+    /// <returns>校验和</returns>
     private static uint Crc(byte[] data)
     {
         var crc = 0xFFFFFFFFu;
+        // 查表法：每个字节查一次，不必逐位算
         foreach (var b in data)
         {
             crc = _crcTable[(crc ^ b) & 0xFF] ^ (crc >> 8);
@@ -254,12 +286,17 @@ internal static class DemoFileContents
         return crc ^ 0xFFFFFFFFu;
     }
 
+    /// <summary>
+    /// 预先算好每个字节值对应的 CRC 余数
+    /// </summary>
+    /// <returns>256 项的查找表</returns>
     private static uint[] BuildCrcTable()
     {
         var table = new uint[256];
         for (var n = 0u; n < 256; n++)
         {
             var c = n;
+            // 逐位算 8 次，多项式是反转写法的 0xEDB88320
             for (var k = 0; k < 8; k++)
             {
                 c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;

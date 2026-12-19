@@ -35,6 +35,12 @@ internal static class AccountClosure
     /// <summary>
     /// 校验并返回当前用户与账号安全
     /// </summary>
+    /// <param name="request">请求（带当前密码）</param>
+    /// <param name="users">用户仓储</param>
+    /// <param name="accounts">账号域服务</param>
+    /// <param name="memberships">成员关系（Tenancy 实现）</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>用户与账号安全；哪条校验不过就返回那条的错误</returns>
     public static async Task<Result<(SysUser User, SysUserSecurity Security)>> ResolveAsync(
         CloseAccountRequest request,
         IRepository<SysUser, Guid> users,
@@ -49,16 +55,19 @@ internal static class AccountClosure
         }
 
         var (user, security) = found;
+        // 要当前密码：别人借用已登录的浏览器关不掉账号
         if (!PasswordHasher.Verify(request.Password, security.PasswordHash))
         {
             return Error.Denied(IdentityErrors.InvalidCredentials, IdentityMessages.InvalidCredentials);
         }
 
+        // 系统内置账号不能自助关闭
         if (user.IsSystemAccount)
         {
             return Error.Conflict(IdentityErrors.SystemAccount, IdentityMessages.SystemAccount);
         }
 
+        // 还是某个租户的所有者：先转移所有权，免得租户没有所有者
         foreach (var resolver in memberships)
         {
             if ((await resolver.OwnersAmongAsync([user.Id], context.CancellationToken).ConfigureAwait(false)).Contains(user.Id))
@@ -103,6 +112,7 @@ public sealed class DeactivateAccount(IRepository<SysUser, Guid> users, IReposit
         }
 
         var (user, security) = found;
+        // 账号转为停用、安全戳换新，已签发的令牌不再认；管理员可以重新启用
         user.ChangeStatus(UserStatus.Disabled, clock.GetUtcNow());
         security.SecurityStamp = UserAccountService.NewStamp();
         var updated = await users.UpdateAsync(user, context.CancellationToken).ConfigureAwait(false);
@@ -117,6 +127,7 @@ public sealed class DeactivateAccount(IRepository<SysUser, Guid> users, IReposit
             return stamped.Error!;
         }
 
+        // 会话也一并吊销，登录着的端收到下线通知
         var revoked = await accounts.RevokeSessionsAsync(user.Id, "self-deactivated", context.CancellationToken).ConfigureAwait(false);
         return revoked.IsFailure ? revoked.Error! : new AccountClosedResponse(user.Id);
     }
@@ -153,6 +164,7 @@ public sealed class DeleteAccount(IRepository<SysUser, Guid> users, IRepository<
         }
 
         var (user, security) = found;
+        // 先吊销会话，再删账号安全与账号；都是软删除，之后登录按账号不存在回答
         var revoked = await accounts.RevokeSessionsAsync(user.Id, "self-deleted", context.CancellationToken).ConfigureAwait(false);
         if (revoked.IsFailure)
         {

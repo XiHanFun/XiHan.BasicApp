@@ -41,6 +41,7 @@ public sealed class UpdateEdition(IRepository<SysEdition, Guid> editions, Editio
             return Error.NotFound(TenancyErrors.EditionNotFound, TenancyMessages.EditionNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 免费的套餐不能标价；缺省套餐要分配给新租户，不能是停用的
         if (request.IsFree && request.Price is > 0)
         {
             return Error.Validation(TenancyErrors.FreeEditionPriced, TenancyMessages.FreeEditionPriced);
@@ -51,6 +52,7 @@ public sealed class UpdateEdition(IRepository<SysEdition, Guid> editions, Editio
             return Error.Conflict(TenancyErrors.EditionDefaultDisabled, TenancyMessages.EditionDefaultDisabled, MessageArguments.Of(("code", edition.Code)));
         }
 
+        // 资料整体覆盖，编码不在请求里、改不了
         edition.Name = request.Name.Trim();
         edition.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         edition.IsDefault = request.IsDefault;
@@ -67,6 +69,7 @@ public sealed class UpdateEdition(IRepository<SysEdition, Guid> editions, Editio
             return updated.Error!;
         }
 
+        // 缺省套餐至多一个，清掉别的缺省标记
         if (edition.IsDefault)
         {
             var cleared = await service.ClearOtherDefaultsAsync(edition.Id, context.CancellationToken).ConfigureAwait(false);

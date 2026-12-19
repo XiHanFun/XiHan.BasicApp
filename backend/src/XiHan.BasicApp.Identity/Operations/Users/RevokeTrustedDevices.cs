@@ -33,9 +33,11 @@ public sealed class RevokeTrustedDevices(IRepository<SysUser, Guid> users, UserD
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 不能对自己和系统内置账号做，逐项记为失败，其余照常
         var (targets, failed) = await UserBatch.ResolveAsync(users, request.Ids, context, rejectSelf: true).ConfigureAwait(false);
         UserBatch.ExcludeSystemAccounts(targets, failed);
         var succeeded = new List<Guid>(targets.Count);
+        // 逐个用户取消全部可信设备，某个用户写入失败只记他这一条
         foreach (var user in targets)
         {
             var untrusted = await devices.UntrustAsync(user.Id, null, context.CancellationToken).ConfigureAwait(false);
@@ -45,6 +47,7 @@ public sealed class RevokeTrustedDevices(IRepository<SysUser, Guid> users, UserD
                 continue;
             }
 
+            // 真取消了才提醒本人，本来就没有可信设备的也算成功
             if (done.Count > 0)
             {
                 await notices.AdminActionAsync(user, AdminAction.TrustedDevicesRevoked, context).ConfigureAwait(false);

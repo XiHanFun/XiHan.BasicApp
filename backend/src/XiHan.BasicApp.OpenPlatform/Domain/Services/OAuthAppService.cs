@@ -155,12 +155,14 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
     public async Task<Result<(SysOAuthApp App, string? Secret)>> CreateAsync(string? clientId, OAuthClientType clientType, OAuthAppDraft draft, Guid? ownerUserId, string? ownerUserName, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(draft);
+        // ClientId 没填就生成 128 位随机数，填了的核对写法
         var id = string.IsNullOrWhiteSpace(clientId) ? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16)) : clientId.Trim();
         if (!ClientIdPattern().IsMatch(id))
         {
             return Error.Validation(OpenPlatformErrors.ClientIdInvalid, OpenPlatformMessages.ClientIdInvalid, MessageArguments.Of(("value", id)));
         }
 
+        // 客户端只凭 ClientId 认应用，不能重复
         if (await apps.CountAsync(EntityQuery.All<SysOAuthApp>().Where(new Specification<SysOAuthApp>(a => a.ClientId == id)), cancellationToken).ConfigureAwait(false) > 0)
         {
             return Error.Conflict(OpenPlatformErrors.ClientIdTaken, OpenPlatformMessages.ClientIdTaken, MessageArguments.Of(("clientId", id)));
@@ -173,6 +175,7 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
             return applied.Error!;
         }
 
+        // 只有机密客户端有密钥：库里只存散列，明文随返回值给这一次
         string? secret = null;
         if (clientType == OAuthClientType.Confidential)
         {
@@ -213,11 +216,13 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
     public async Task<Result<string>> ResetSecretAsync(SysOAuthApp app, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(app);
+        // 公开客户端守不住密钥、本来就没有，无从重置
         if (app.ClientType == OAuthClientType.Public)
         {
             return Error.Conflict(OpenPlatformErrors.PublicClientHasNoSecret, OpenPlatformMessages.PublicClientHasNoSecret);
         }
 
+        // 散列一覆盖，原来的密钥立即不能用
         var secret = NewSecret();
         app.ClientSecretHash = HashSecret(secret);
         var updated = await apps.UpdateAsync(app, cancellationToken).ConfigureAwait(false);
@@ -239,6 +244,7 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
         ArgumentNullException.ThrowIfNull(appIds);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个删除，一个失败不影响其余；限定了归属人时，别人的应用当作不存在
         foreach (var id in appIds.Distinct())
         {
             var found = ownerUserId is { } owner ? await FindOwnedAsync(owner, id, cancellationToken).ConfigureAwait(false) : await FindAsync(id, cancellationToken).ConfigureAwait(false);
@@ -274,8 +280,15 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
     public static IReadOnlyList<string> Split(string? value)
         => string.IsNullOrWhiteSpace(value) ? [] : value.Split([' ', '\n', '\r', '\t', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    /// <summary>
+    /// 核对内容并写到应用上
+    /// </summary>
+    /// <param name="app">应用，全部核对通过才改动</param>
+    /// <param name="draft">内容</param>
+    /// <returns>哪一项不合规就返回那一项的错误</returns>
     private static Result Apply(SysOAuthApp app, OAuthAppDraft draft)
     {
+        // 授权类型：都得是支持的，且必须开着授权码模式（刷新令牌由它兑换而来，不能单独开）
         var grants = Normalize(draft.GrantTypes, ignoreCase: true);
         if (grants.FirstOrDefault(g => !SupportedGrantTypes.Contains(g, StringComparer.Ordinal)) is { } unsupportedGrant)
         {
@@ -287,6 +300,7 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
             return Error.Validation(OpenPlatformErrors.GrantTypeUnsupported, OpenPlatformMessages.GrantTypeUnsupported, MessageArguments.Of(("value", string.Join(' ', grants))));
         }
 
+        // 授权范围：都得是支持的，且必须含 openid
         var scopes = Normalize(draft.Scopes, ignoreCase: true);
         if (scopes.FirstOrDefault(s => !SupportedScopes.Contains(s, StringComparer.Ordinal)) is { } unsupportedScope)
         {
@@ -298,6 +312,7 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
             return Error.Validation(OpenPlatformErrors.ScopeUnsupported, OpenPlatformMessages.ScopeUnsupported, MessageArguments.Of(("value", string.Join(' ', scopes))));
         }
 
+        // 回调地址：至少一条、不超过上限，逐条核对；授权时按原文逐字比，所以不改大小写
         var redirects = Normalize(draft.RedirectUris, ignoreCase: false);
         if (redirects.Count == 0 || redirects.Count > MaxRedirectUris)
         {
@@ -309,11 +324,13 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
             return Error.Validation(OpenPlatformErrors.RedirectUriInvalid, OpenPlatformMessages.RedirectUriInvalid, MessageArguments.Of(("value", invalidRedirect)));
         }
 
+        // 主页与 Logo 可以不填，填了就得是网页地址
         if (!IsWebUrl(draft.Homepage) || !IsWebUrl(draft.Logo))
         {
             return Error.Validation(OpenPlatformErrors.UrlInvalid, OpenPlatformMessages.UrlInvalid, MessageArguments.Of(("value", IsWebUrl(draft.Homepage) ? draft.Logo : draft.Homepage)));
         }
 
+        // 全部核对通过，整体覆盖到应用上
         app.AppName = draft.AppName.Trim();
         app.AppDescription = Blank(draft.AppDescription);
         app.AppType = draft.AppType;
@@ -331,6 +348,15 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
         return Result.Success();
     }
 
+    /// <summary>
+    /// 规整一个列表：拆开、去重，需要时转小写
+    /// </summary>
+    /// <remarks>
+    /// 一项里写了多个（空白或逗号分隔）的也拆开
+    /// </remarks>
+    /// <param name="values">原列表，空即没有</param>
+    /// <param name="ignoreCase">不区分大小写，统一转成小写</param>
+    /// <returns>去重后的各项，保持先后</returns>
     private static List<string> Normalize(IReadOnlyList<string>? values, bool ignoreCase)
     {
         var result = new List<string>();
@@ -355,6 +381,8 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
     /// <remarks>
     /// 须是绝对地址、不带片段与凭据；http 只认本机回环，<c>javascript</c> / <c>data</c> / <c>file</c> 不收，其余协议（含原生应用的自定义协议）照收
     /// </remarks>
+    /// <param name="value">地址</param>
+    /// <returns>能用为真</returns>
     private static bool IsRedirectUri(string value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Fragment.Length > 0 || uri.UserInfo.Length > 0 || value.Length > 500)
@@ -362,6 +390,7 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
             return false;
         }
 
+        // 授权码就带在回调地址上，所以明文的 http 只放行本机回环
         return uri.Scheme.ToLowerInvariant() switch
         {
             "https" => true,
@@ -371,16 +400,42 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
         };
     }
 
+    /// <summary>
+    /// 主页与 Logo 的地址是否合规
+    /// </summary>
+    /// <param name="value">地址</param>
+    /// <returns>没填，或是 http / https 的绝对地址为真</returns>
     private static bool IsWebUrl(string? value)
         => string.IsNullOrWhiteSpace(value)
             || (Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp));
 
+    /// <summary>
+    /// 去掉首尾空白，空白即空
+    /// </summary>
+    /// <param name="value">原文</param>
+    /// <returns>规整后的文本</returns>
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    /// <summary>
+    /// 新的客户端密钥：256 位随机数的十六进制
+    /// </summary>
+    /// <returns>密钥明文</returns>
     private static string NewSecret() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 
+    /// <summary>
+    /// 应用不存在
+    /// </summary>
+    /// <param name="id">应用 ID</param>
+    /// <returns>错误</returns>
     private static Error NotFound(Guid id) => Error.NotFound(OpenPlatformErrors.OAuthAppNotFound, OpenPlatformMessages.OAuthAppNotFound, MessageArguments.Of(("id", id)));
 
+    /// <summary>
+    /// ClientId 的写法
+    /// </summary>
+    /// <remarks>
+    /// 3 到 100 个字母、数字、点、下划线或连字符
+    /// </remarks>
+    /// <returns>正则</returns>
     [GeneratedRegex("^[A-Za-z0-9._-]{3,100}$")]
     private static partial Regex ClientIdPattern();
 }

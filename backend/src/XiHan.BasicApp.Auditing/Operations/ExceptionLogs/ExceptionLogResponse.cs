@@ -51,6 +51,8 @@ public sealed record ExceptionLogResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="log">异常日志</param>
+    /// <returns>列表项</returns>
     public static ExceptionLogResponse From(SysExceptionLog log)
     {
         ArgumentNullException.ThrowIfNull(log);
@@ -125,6 +127,8 @@ public sealed record ExceptionLogDetailResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="log">异常日志</param>
+    /// <returns>详情，比列表项多堆栈</returns>
     public static ExceptionLogDetailResponse From(SysExceptionLog log)
     {
         ArgumentNullException.ThrowIfNull(log);

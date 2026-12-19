@@ -50,12 +50,16 @@ public sealed class ExternalLoginOptions
     /// <summary>
     /// 按名称取启用的提供商
     /// </summary>
+    /// <param name="name">提供商名称，不分大小写</param>
+    /// <returns>提供商的配置；总开关关着或没有这个名称为 <see langword="null"/></returns>
     public ExternalProviderConfig? Find(string? name)
         => Enabled ? Providers.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) : null;
 
     /// <summary>
     /// 从配置读取：只留启用、填了 ClientId 且类型认识的
     /// </summary>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>读到的配置；能用的提供商一个也没有时列表为空</returns>
     /// <exception cref="ArgumentException">微软的 Audience 或 GitLab 的 BaseUrl 写得不对时抛出（装配错误）</exception>
     public static ExternalLoginOptions FromConfiguration(IConfiguration configuration)
     {
@@ -64,13 +68,16 @@ public sealed class ExternalLoginOptions
         var providers = new List<ExternalProviderConfig>();
         foreach (var child in section.GetSection("Providers").GetChildren())
         {
+            // 没写类型就拿名称当类型认
             var name = child["Name"]?.Trim();
             var type = ExternalProviderTypes.Normalize(child["Provider"] ?? name);
+            // 没名称、类型不认识、没启用或没填 ClientId 的都不登记
             if (string.IsNullOrEmpty(name) || type is null || !child.GetValue("Enabled", true) || string.IsNullOrWhiteSpace(child["ClientId"]))
             {
                 continue;
             }
 
+            // 名称进路由，同名的只留第一个
             if (providers.Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)))
             {
                 continue;
@@ -103,7 +110,15 @@ public sealed class ExternalLoginOptions
         };
     }
 
-    // 微软账号的范围只认三种：common、organizations、consumers；具体某个组织的目录属企业单点登录
+    /// <summary>
+    /// 读微软登录收哪类账号
+    /// </summary>
+    /// <remarks>
+    /// 微软账号的范围只认三种：<c>common</c>、<c>organizations</c>、<c>consumers</c>；具体某个组织的目录属企业单点登录
+    /// </remarks>
+    /// <param name="child">提供商的配置节</param>
+    /// <param name="name">提供商名称（写进错误说明）</param>
+    /// <returns>没写为 <c>common</c>；写了别的值则抛出</returns>
     private static string AudienceOf(IConfigurationSection child, string name)
     {
         var raw = child["Audience"];
@@ -118,7 +133,15 @@ public sealed class ExternalLoginOptions
             : throw new ArgumentException($"'{Section}:Providers' entry '{name}': Audience must be 'common', 'organizations' or 'consumers', but was '{raw}'.");
     }
 
-    // GitLab 缺省 gitlab.com，自建的写实例地址（http 或 https 的绝对地址，不带路径以外的部分）
+    /// <summary>
+    /// 读 GitLab 实例的地址
+    /// </summary>
+    /// <remarks>
+    /// GitLab 缺省 gitlab.com，自建的写实例地址（http 或 https 的绝对地址，不带路径以外的部分）
+    /// </remarks>
+    /// <param name="child">提供商的配置节</param>
+    /// <param name="name">提供商名称（写进错误说明）</param>
+    /// <returns>实例地址，去掉末尾的斜杠；写得不对则抛出</returns>
     private static string BaseUrlOf(IConfigurationSection child, string name)
     {
         var raw = child["BaseUrl"];
@@ -239,6 +262,7 @@ public static class ExternalProviderTypes
     /// <summary>
     /// 规整成类型
     /// </summary>
+    /// <param name="value">配置里写的类型或别名，不分大小写</param>
     /// <returns>规整后的类型；不认识的为空</returns>
     public static string? Normalize(string? value)
         => value?.Trim().ToLowerInvariant() switch

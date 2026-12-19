@@ -14,6 +14,8 @@ internal static class UserEmail
     /// <summary>
     /// 是否形如 local@domain：恰好一个 <c>@</c>，前后都不为空
     /// </summary>
+    /// <param name="email">邮箱</param>
+    /// <returns>形如 local@domain 为真</returns>
     public static bool IsValid(string email)
     {
         ArgumentNullException.ThrowIfNull(email);

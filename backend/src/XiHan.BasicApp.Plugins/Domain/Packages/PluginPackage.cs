@@ -49,6 +49,15 @@ public sealed class PluginPackage
     /// <summary>
     /// 创建读出的包
     /// </summary>
+    /// <param name="manifest">框架清单</param>
+    /// <param name="manifestJson">框架清单原文</param>
+    /// <param name="descriptor">旁挂清单</param>
+    /// <param name="descriptorJson">旁挂清单原文</param>
+    /// <param name="entries">全部文件条目的路径</param>
+    /// <param name="documents">前端文件的原文，按条目路径索引</param>
+    /// <param name="signature">发布者签名；没有签名文件为空</param>
+    /// <param name="sha256">包的 SHA-256</param>
+    /// <param name="size">包的字节数</param>
     private PluginPackage(Manifest manifest, string manifestJson, PluginDescriptor descriptor, string descriptorJson, IReadOnlySet<string> entries, IReadOnlyDictionary<string, string> documents, PluginPackageSignature? signature, string sha256, long size)
     {
         Signature = signature;
@@ -120,15 +129,18 @@ public sealed class PluginPackage
     /// <param name="stream">包内容，可定位</param>
     /// <param name="maxBytes">包的大小上限（字节）；解压后的总大小上限是它的 4 倍</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>读出的包；第一处不过的错误</returns>
     public static async Task<Result<PluginPackage>> ReadAsync(Stream stream, long maxBytes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(stream);
+        // 先要整个读一遍算散列，再回到开头按 zip 读，流必须能定位；不能定位是调用方的错，直接抛出
         if (!stream.CanSeek)
         {
             throw new ArgumentException("The package stream must be seekable.", nameof(stream));
         }
 
         var megabytes = maxBytes / (1024 * 1024);
+        // 包本身超过上限的，内容一点不读
         if (stream.Length > maxBytes)
         {
             return TooLarge(megabytes);
@@ -154,6 +166,7 @@ public sealed class PluginPackage
                 return TooLarge(megabytes);
             }
 
+            // 逐条核对路径安全与解压后的总大小（不超过上限的 4 倍），防路径穿越与解压炸弹；重名的条目也不收
             var entries = new HashSet<string>(StringComparer.Ordinal);
             long expanded = 0;
             foreach (var entry in archive.Entries)
@@ -176,6 +189,7 @@ public sealed class PluginPackage
                 }
             }
 
+            // 两份清单依次读出，缺一份或读不出就不是能用的插件包
             var manifestText = await ReadTextAsync(archive, ManifestEntry, cancellationToken).ConfigureAwait(false);
             if (!manifestText.TryGetValue(out var manifestJson))
             {
@@ -194,6 +208,7 @@ public sealed class PluginPackage
                 return descriptorText.Error!;
             }
 
+            // 旁挂清单有不认得的成员或类型不对都当读不出，错误带上出错的位置
             PluginDescriptor? descriptor;
             try
             {
@@ -222,6 +237,7 @@ public sealed class PluginPackage
                 documents[path] = content;
             }
 
+            // 没有签名文件的包签名为空，放不放行由信任判定决定
             PluginPackageSignature? signature = null;
             if (entries.Contains(PluginSignature.Entry))
             {
@@ -242,6 +258,9 @@ public sealed class PluginPackage
     /// <remarks>
     /// 算法要是 <see cref="PluginSignature.Algorithm"/>，公钥指纹是 64 位小写十六进制，签名是 Base64；不认得的字段同样当读不出
     /// </remarks>
+    /// <param name="archive">插件包</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>签名与按现在的内容算出的内容清单；签名文件读不出的错误</returns>
     private static async Task<Result<PluginPackageSignature>> ReadSignatureAsync(ZipArchive archive, CancellationToken cancellationToken)
     {
         var text = await ReadTextAsync(archive, PluginSignature.Entry, cancellationToken).ConfigureAwait(false);
@@ -260,6 +279,7 @@ public sealed class PluginPackage
             document = null;
         }
 
+        // Base64 解码后一定比原文短，按原文长度备缓冲就够
         var value = new byte[document?.Signature.Length ?? 0];
         if (document is null
             || !string.Equals(document.Algorithm, PluginSignature.Algorithm, StringComparison.Ordinal)
@@ -271,6 +291,7 @@ public sealed class PluginPackage
             return Error.Validation(PluginsErrors.SignatureInvalid, PluginsMessages.SignatureUnreadable);
         }
 
+        // 内容清单按包现在的内容重新算，签名对不对得上由信任判定核对
         var contentList = await PluginSignature.ContentListAsync(archive, cancellationToken).ConfigureAwait(false);
         return new PluginPackageSignature(document.Key, value.AsMemory(0, written), contentList);
     }
@@ -281,13 +302,17 @@ public sealed class PluginPackage
     /// <remarks>
     /// 只收相对的正斜杠路径，不许空段、<c>.</c>、<c>..</c>、反斜杠与盘符
     /// </remarks>
+    /// <param name="path">条目路径</param>
+    /// <returns>安全为真</returns>
     private static bool IsSafe(string path)
     {
+        // 绝对路径、反斜杠与盘符都可能落到插件目录之外
         if (path.Length == 0 || path.StartsWith('/') || path.Contains('\\', StringComparison.Ordinal) || path.Contains(':', StringComparison.Ordinal))
         {
             return false;
         }
 
+        // 目录条目末尾带一个斜杠，去掉再逐段看
         var segments = path.TrimEnd('/').Split('/');
         return segments.All(static s => s.Length > 0 && s != "." && s != "..");
     }
@@ -295,6 +320,10 @@ public sealed class PluginPackage
     /// <summary>
     /// 读一个清单或前端文件条目的文本
     /// </summary>
+    /// <param name="archive">插件包</param>
+    /// <param name="name">条目名</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>文本；没有这个条目、超过一份清单的大小上限或不是合法的 UTF-8 都是 <c>plugins.package.entry_missing</c></returns>
     private static async Task<Result<string>> ReadTextAsync(ZipArchive archive, string name, CancellationToken cancellationToken)
     {
         var entry = archive.GetEntry(name);
@@ -308,6 +337,7 @@ public sealed class PluginPackage
         {
             using var buffer = new MemoryStream();
             await content.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
+            // 坏字节不换成替换字符，整份当读不出
             try
             {
                 return _utf8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
@@ -322,6 +352,8 @@ public sealed class PluginPackage
     /// <summary>
     /// 包超过上限的错误
     /// </summary>
+    /// <param name="megabytes">包的大小上限（MB）</param>
+    /// <returns>带上限的错误</returns>
     private static Error TooLarge(long megabytes)
         => Error.Validation(PluginsErrors.PackageInvalid, PluginsMessages.PackageTooLarge, MessageArguments.Of(("max", megabytes)));
 }

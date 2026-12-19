@@ -50,11 +50,13 @@ public sealed record QdrantSettings
     /// <remarks>
     /// <c>Host</c> 没写或是空白即没配；端口与 HTTPS 没写取缺省，写错启动即报错
     /// </remarks>
+    /// <param name="configuration">宿主配置</param>
     /// <returns>配了的连接，没配是 <c>null</c></returns>
     public static QdrantSettings? FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var host = configuration[$"{ConfigurationSection}:Host"];
+        // 没写主机就是不用向量库，其余项写了也不看
         if (string.IsNullOrWhiteSpace(host))
         {
             return null;
@@ -70,6 +72,11 @@ public sealed record QdrantSettings
         };
     }
 
+    /// <summary>
+    /// 读端口
+    /// </summary>
+    /// <param name="configuration">宿主配置</param>
+    /// <returns>端口，没写取缺省，写错时抛出、让启动失败</returns>
     private static int ReadPort(IConfiguration configuration)
     {
         var raw = configuration[$"{ConfigurationSection}:Port"];
@@ -83,6 +90,11 @@ public sealed record QdrantSettings
             : throw new ArgumentException($"'{ConfigurationSection}:Port' must be a port number between 1 and 65535, but was '{raw}'.");
     }
 
+    /// <summary>
+    /// 读是否用 HTTPS
+    /// </summary>
+    /// <param name="configuration">宿主配置</param>
+    /// <returns>用 HTTPS 为真，没写为假，写错时抛出、让启动失败</returns>
     private static bool ReadHttps(IConfiguration configuration)
     {
         var raw = configuration[$"{ConfigurationSection}:Https"];

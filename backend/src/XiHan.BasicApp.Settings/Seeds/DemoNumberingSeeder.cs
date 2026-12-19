@@ -140,12 +140,14 @@ public sealed class DemoNumberingSeeder(
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 演示数据缺省不写，开关打开才往下走
         if (!options.EnableDemoData)
         {
             return Result.Success();
         }
 
         var cancellationToken = context.CancellationToken;
+        // 按（侧、编码）认写过没有，已删除的也算：写过的规则不再碰，也不补它的发号记录
         var codes = Rules.Select(static r => r.Code).ToList();
         var existing = await rules.ListAsync(EntityQuery.All<SysNumberingRule>().Where(new Specification<SysNumberingRule>(r => codes.Contains(r.Code))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false);
         var written = existing.Select(static r => (r.OwnerTenantId, r.Code)).ToHashSet();
@@ -154,6 +156,7 @@ public sealed class DemoNumberingSeeder(
         var allocationRows = new List<SysNumberingAllocation>();
         foreach (var (seed, index) in Rules.Select(static (rule, index) => (rule, index)).Where(entry => !written.Contains((entry.rule.Owner, entry.rule.Code))))
         {
+            // 日期格式分不开重置周期就会出同号，名册写错在这里就失败
             var validated = NumberingFormatter.Validate(seed.DateFormat, seed.ResetCycle, seed.TimeZoneId);
             if (validated.IsFailure)
             {
@@ -179,6 +182,7 @@ public sealed class DemoNumberingSeeder(
                 Order = (index + 1) * 10,
                 Description = seed.Description,
             };
+            // 发号记录由规则推算出来，规则的周期与流水也一并推进
             ruleRows.Add(rule);
             allocationRows.AddRange(Allocate(rule, seed, now));
         }
@@ -188,6 +192,7 @@ public sealed class DemoNumberingSeeder(
             return Result.Success();
         }
 
+        // 先写规则，再写引用它的发号记录
         foreach (var outcome in await rules.AddRangeAsync(ruleRows, cancellationToken).ConfigureAwait(false))
         {
             if (outcome.IsFailure)
@@ -213,6 +218,10 @@ public sealed class DemoNumberingSeeder(
     /// <remarks>
     /// 号段模式照单进程推算：这一段不够发即另取一段，剩下的号跳过；规则的当前值是已取走的段尾
     /// </remarks>
+    /// <param name="rule">规则，当前周期、流水与是否发过号会被改写</param>
+    /// <param name="seed">名册里的规则，取它安排的发号</param>
+    /// <param name="now">种子运行的时刻，每次发号由它往前推</param>
+    /// <returns>推算出的发号记录，没有安排发号或时区认不出即空列表</returns>
     private List<SysNumberingAllocation> Allocate(SysNumberingRule rule, DemoNumberingRule seed, DateTimeOffset now)
     {
         var rows = new List<SysNumberingAllocation>();
@@ -221,13 +230,16 @@ public sealed class DemoNumberingSeeder(
             return rows;
         }
 
+        // serial 是本周期最后发出的流水，segmentEnd 是已取走的号段末尾（只有号段模式用）
         var serial = 0L;
         var segmentEnd = 0L;
+        // 从最早的一次起逐次往后推
         foreach (var entry in seed.Allocations.OrderByDescending(static a => a.HoursAgo))
         {
             var at = now.AddHours(-entry.HoursAgo);
             var local = NumberingFormatter.ToRuleTime(at, zone);
             var ordinal = NumberingFormatter.PeriodOrdinal(local, rule.ResetCycle);
+            // 进了新周期：流水与号段归零，规则的当前周期跟着前进
             if (ordinal > rule.CurrentPeriodOrdinal)
             {
                 serial = 0;
@@ -236,6 +248,7 @@ public sealed class DemoNumberingSeeder(
                 rule.CurrentPeriodOrdinal = ordinal;
             }
 
+            // 这一段不够发：跳过剩下的号，从段尾另取一段，要得比段还多就按要的数量取
             if (rule.AllocationMode == NumberingAllocationMode.Segment && serial + entry.Count > segmentEnd)
             {
                 serial = segmentEnd;
@@ -269,6 +282,7 @@ public sealed class DemoNumberingSeeder(
             });
         }
 
+        // 停在最后一次发号上，之后真实发号从这里接着走
         rule.CurrentValue = rule.AllocationMode == NumberingAllocationMode.Segment ? segmentEnd : serial;
         rule.HasAllocated = true;
         return rows;

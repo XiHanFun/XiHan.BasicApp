@@ -56,6 +56,8 @@ public sealed record UserResponse(
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="user">用户</param>
+    /// <returns>用户的响应，不判定外部成员与运维支持成员（两个标记都为假）</returns>
     public static UserResponse From(SysUser user) => From(user, null);
 
     /// <summary>
@@ -64,6 +66,7 @@ public sealed record UserResponse(
     /// <param name="user">用户</param>
     /// <param name="tenantId">调用方所在的租户；平台一侧为空</param>
     /// <param name="isSupportMember">是不是调用方所在租户的运维支持成员</param>
+    /// <returns>用户的响应；运维支持成员不给最近登录的时间与 IP</returns>
     public static UserResponse From(SysUser user, string? tenantId, bool isSupportMember = false)
     {
         ArgumentNullException.ThrowIfNull(user);

@@ -38,11 +38,13 @@ public sealed class DemoPrintTemplateSeeder(IRepository<SysPrintTemplate, Guid> 
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
         }
 
+        // 连已删除的一起查：写过的不再碰，删掉的也不补回
         const string platform = TenantIds.Platform;
         var codes = PrintingDemoCatalog.Templates.Select(static t => t.Code).ToList();
         var query = EntityQuery.All<SysPrintTemplate>().Where(new Specification<SysPrintTemplate>(t => t.OwnerTenantId == platform && codes.Contains(t.TemplateCode))) with { IncludeDeleted = true };
@@ -73,6 +75,7 @@ public sealed class DemoPrintTemplateSeeder(IRepository<SysPrintTemplate, Guid> 
                 return added;
             }
 
+            // 之前可能缓存了「没有」，写入后让这一编码重新解析
             await PrintTemplateResolver.InvalidateAsync(cache, template, context.CancellationToken).ConfigureAwait(false);
         }
 

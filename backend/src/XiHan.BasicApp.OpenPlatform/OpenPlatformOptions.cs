@@ -57,11 +57,14 @@ public sealed class OpenPlatformOptions
     /// <summary>
     /// 从配置读取
     /// </summary>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>开放平台配置，没配的项取缺省值</returns>
     public static OpenPlatformOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(Section);
         var defaults = new OpenPlatformOptions();
+        // 数值超出允许范围的收到边界上，不让启动失败
         return new OpenPlatformOptions
         {
             TimestampToleranceSeconds = Math.Clamp(section.GetValue("TimestampToleranceSeconds", defaults.TimestampToleranceSeconds), 30, 3600),

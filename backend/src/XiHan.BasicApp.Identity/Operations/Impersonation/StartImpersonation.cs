@@ -83,6 +83,7 @@ public sealed class StartImpersonation(
             return Error.Denied(IdentityErrors.SessionInvalid, IdentityMessages.SessionInvalid);
         }
 
+        // 已经在模仿别人，不能再套一层
         if (origin.ImpersonatorUserId is not null)
         {
             return Error.Conflict(IdentityErrors.ImpersonationActive, IdentityMessages.ImpersonationActive);
@@ -120,6 +121,7 @@ public sealed class StartImpersonation(
             tenantName = info.DisplayName;
         }
 
+        // 目标不能是自己，账号要正常，还要注册在目标上下文或是该租户的普通成员；哪样不符都是同一个回答
         if (request.TargetUserId == actor.Id || !(await users.FindAsync(request.TargetUserId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var target) || target.Status != UserStatus.Active)
         {
             return Error.Denied(IdentityErrors.ImpersonationTargetUnavailable, IdentityMessages.ImpersonationTargetUnavailable, MessageArguments.Of(("id", request.TargetUserId)));
@@ -169,7 +171,9 @@ public sealed class StartImpersonation(
             return targetSecurity.Error!;
         }
 
+        // 通知可能落在另一侧、独立提交，要在第一次写入之前发
         await notices.ImpersonationAsync(target, actor, requested, settings, context).ConfigureAwait(false);
+        // 另开一个属于目标的会话，挂在发起人的原会话下；到期时间从发起算起定死，续签不顺延
         var session = new SysUserSession
         {
             Id = ids.NewId(),
@@ -201,8 +205,17 @@ public sealed class StartImpersonation(
     /// <summary>
     /// 平台的系统账号就是超级管理员
     /// </summary>
+    /// <param name="user">用户</param>
+    /// <returns>是超级管理员为真</returns>
     private static bool IsSuperAdministrator(SysUser user) => user.IsSystemAccount && string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal);
 
+    /// <summary>
+    /// 用户是否是租户的普通成员
+    /// </summary>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>生效中的普通成员为真，运维支持不算；没装 Tenancy 为假</returns>
     private async Task<bool> IsMemberAsync(string tenantId, Guid userId, CancellationToken cancellationToken)
     {
         foreach (var resolver in memberships)

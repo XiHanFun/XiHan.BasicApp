@@ -15,8 +15,8 @@ namespace XiHan.BasicApp.AI.Queries;
 /// 助手的列表查询
 /// </summary>
 /// <remarks>
-/// 关键字匹配编码与名称；筛选：状态（<c>eq</c> / <c>in</c>）、是否缺省（<c>eq</c>）；
-/// 排序：名称、编码、状态、排序号、创建时间，没给即排序号再名称升序。别的筛选与排序是 <c>AI_VALIDATION_101</c>
+/// 关键字匹配编码、名称与简介；筛选：状态（<c>eq</c> / <c>in</c>）、是否缺省（<c>eq</c>）；
+/// 排序：名称、编码、状态、排序号、是否检索知识库、是否缺省、创建时间，没给即排序号再名称升序。别的筛选与排序是 <c>AI_VALIDATION_101</c>
 /// </remarks>
 /// <param name="unitOfWork">工作单元</param>
 public sealed class AiAssistantQueries(SqlSugarUnitOfWork unitOfWork)
@@ -39,12 +39,14 @@ public sealed class AiAssistantQueries(SqlSugarUnitOfWork unitOfWork)
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var query = await TenantScopedQuery.ForAsync<SysAiAssistant>(unitOfWork.ConnectionFor(typeof(SysAiAssistant)), context).ConfigureAwait(false);
+        // 关键字命中编码、名称或简介
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
             query = query.Where(a => a.Code.Contains(keyword) || a.Name.Contains(keyword) || (a.Description != null && a.Description.Contains(keyword)));
         }
 
+        // 筛选逐个叠加，有一个不支持就整个请求失败，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -54,6 +56,7 @@ public sealed class AiAssistantQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
+        // 没指定排序用缺省的；指定了按给的先后依次排
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(a => a.Order, OrderByType.Asc).OrderBy(a => a.Name, OrderByType.Asc);
@@ -73,6 +76,7 @@ public sealed class AiAssistantQueries(SqlSugarUnitOfWork unitOfWork)
                 FieldCreatedAt => query.OrderBy(a => a.CreatedAt, direction),
                 _ => null,
             };
+            // 不支持的排序字段
             if (sorted is null)
             {
                 return Error.Validation(AIErrors.QueryUnsupported, AIMessages.SortUnsupported, MessageArguments.Of(("field", sort.Field)));
@@ -86,6 +90,12 @@ public sealed class AiAssistantQueries(SqlSugarUnitOfWork unitOfWork)
         return new PageResult<AiAssistantResponse>(rows.Select(AiAssistantResponse.From).ToList(), total.Value, request.Page);
     }
 
+    /// <summary>
+    /// 在查询上叠加一个筛选
+    /// </summary>
+    /// <param name="query">查询</param>
+    /// <param name="filter">筛选：字段、运算符与值</param>
+    /// <returns>加了条件的查询；字段、运算符或值不支持即 <c>AI_VALIDATION_101</c></returns>
     private static Result<ISugarQueryable<SysAiAssistant>> Apply(ISugarQueryable<SysAiAssistant> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

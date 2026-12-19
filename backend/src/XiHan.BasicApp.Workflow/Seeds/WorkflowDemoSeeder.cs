@@ -56,11 +56,13 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就什么也不写，正式环境保持缺省关闭
         if (!options.EnableDemoData)
         {
             return Result.Success();
         }
 
+        // 种子跑在平台一侧，流程数据在租户分区：以演示租户另起一次调用写入，失败整段回滚
         return await runner.RunAsync(DemoTenantId, SeedTenantAsync, context.CancellationToken).ConfigureAwait(false);
     }
 
@@ -77,9 +79,16 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
         return reader.ReadToEnd();
     }
 
+    /// <summary>
+    /// 在演示租户里建并发布还没有的演示流程
+    /// </summary>
+    /// <param name="context">演示租户的调用上下文</param>
+    /// <returns>哪个流程失败就返回那个失败，后面的不再建</returns>
     private static async ValueTask<Result> SeedTenantAsync(InvocationContext context)
     {
+        // 目录的时钟往前拨，发布时间早于所有演示实例
         var catalog = new DemoWorkflowClock(context) { Ago = PublishedAgo }.Catalog();
+        // 备好登录名到用户标识的对照，用来替换定义里的受理人占位符
         var users = await context.Services.GetRequiredService<IUserDirectory>().SearchActiveInSideAsync(DemoTenantId, null, 200, context.CancellationToken).ConfigureAwait(false);
         var ids = users.ToDictionary(static u => u.UserName, static u => WorkflowIds.ToEngineUser(u.Id), StringComparer.Ordinal);
         foreach (var name in Names)
@@ -90,17 +99,20 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
                 return existing.ToResult();
             }
 
+            // 这个名字已有任何版本就不再写；定义点名的成员缺了谁，这个流程也不建
             if (page.Total > 0 || !TryResolve(Load(name), ids, out var document))
             {
                 continue;
             }
 
             var json = (JsonObject)JsonNode.Parse(document)!;
+            // 绑定的表单取不到时建出来也发起不了，跳过
             if (!await FormAvailableAsync(json, context).ConfigureAwait(false))
             {
                 continue;
             }
 
+            // 标识与版本号只是占位，落库时由目录重新分配
             json["id"] = WorkflowIds.ToEngine(Guid.CreateVersion7());
             json["version"] ??= 1;
             var parsed = WorkflowJson.DeserializeDefinition(json.ToJsonString());
@@ -109,6 +121,7 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
                 return parsed.ToResult();
             }
 
+            // 先建草稿再发布，定义在发布时校验
             var created = await catalog.CreateAsync(definition, context.CancellationToken).ConfigureAwait(false);
             if (!created.TryGetValue(out var draft))
             {
@@ -128,13 +141,18 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
     /// <summary>
     /// 定义绑定的表单能否取到：没绑表单即能
     /// </summary>
+    /// <param name="definition">演示定义</param>
+    /// <param name="context">演示租户的调用上下文</param>
+    /// <returns>没绑表单，或绑定的模板有已发布的版本为真</returns>
     private static async ValueTask<bool> FormAvailableAsync(JsonObject definition, InvocationContext context)
     {
+        // 没绑表单的流程不依赖表单模块
         if (definition["properties"]?["form"] is not JsonObject form)
         {
             return true;
         }
 
+        // 表单模块关着时没有登记这个服务，绑了表单的流程用不了
         var records = context.Services.GetServices<IFormRecords>().SingleOrDefault();
         if (records is null)
         {
@@ -145,14 +163,23 @@ public sealed class WorkflowDemoSeeder(ITenantScopeRunner runner, SeedOptions op
         return found.IsSuccess;
     }
 
+    /// <summary>
+    /// 把定义里的用户占位符换成演示成员的用户标识
+    /// </summary>
+    /// <param name="document">定义文本，占位符形如 <c>$user:登录名$</c></param>
+    /// <param name="ids">登录名到引擎里的用户标识</param>
+    /// <param name="resolved">换好的文本；返回假时只换了一部分，不能用</param>
+    /// <returns>占位符里的人都找得到为真</returns>
     private static bool TryResolve(string document, Dictionary<string, string> ids, out string resolved)
     {
         resolved = document;
         var start = resolved.IndexOf("$user:", StringComparison.Ordinal);
+        // 每换掉一个就从头再找下一个，直到没有占位符
         while (start >= 0)
         {
             var end = resolved.IndexOf('$', start + 6);
             var userName = resolved[(start + 6)..end];
+            // 缺了这个人，流程就少一个受理人，整份定义不用
             if (!ids.TryGetValue(userName, out var id))
             {
                 return false;

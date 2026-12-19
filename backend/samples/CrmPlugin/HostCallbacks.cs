@@ -47,6 +47,7 @@ internal sealed class HostCallbacks : IDisposable
     /// </summary>
     public HostCallbacks()
     {
+        // 宿主没给回环 TCP 端点（比如直接运行插件）就不建客户端，等真要回调时再报不可用
         if (TcpAddress(Environment.GetEnvironmentVariable("XIHAN_PLUGIN_HOST_ADDRESS")) is { } address)
         {
             _channel = GrpcChannel.ForAddress("http://" + address);
@@ -63,6 +64,7 @@ internal sealed class HostCallbacks : IDisposable
     /// <param name="cancellationToken">取消令牌</param>
     public async Task<InvokeResponse> InvokeAsync(string operation, JsonObject payload, InvocationMetadata? metadata, CancellationToken cancellationToken)
     {
+        // 没连宿主：以业务失败返回，调用方据此撤销自己已经做的事
         if (_client is null)
         {
             return new InvokeResponse
@@ -75,6 +77,7 @@ internal sealed class HostCallbacks : IDisposable
             };
         }
 
+        // 元数据原样转发，另带会话令牌
         var request = new InvokeRequest { Operation = operation, Payload = ByteString.CopyFromUtf8(payload.ToJsonString()), Metadata = metadata };
         return await _client.InvokeAsync(request, _session, cancellationToken: cancellationToken).ConfigureAwait(false);
     }
@@ -85,6 +88,8 @@ internal sealed class HostCallbacks : IDisposable
     /// <summary>
     /// 端点列表里第一个回环 TCP 的地址
     /// </summary>
+    /// <param name="value">环境变量里的端点列表，没设为空</param>
+    /// <returns><c>主机:端口</c>；列表里没有 TCP 端点为空</returns>
     private static string? TcpAddress(string? value)
         => value?.Split(';').Select(static entry => entry.Split(' ', 2)).FirstOrDefault(static parts => parts is ["tcp", { Length: > 0 }])?[1];
 }

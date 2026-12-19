@@ -40,11 +40,13 @@ public sealed class AnyPermissionPolicy(string name, IReadOnlyList<string> anyOf
     public async ValueTask<Result<AuthorizationDecision>> EvaluateAsync(AuthorizationRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // 没登录先报未认证，不报缺权限
         if (!request.Security.Principal.IsAuthenticated)
         {
             return AuthorizationDecision.Deny(Error.Denied(SecurityErrors.NotAuthenticated, SecurityMessages.AuthenticationRequired));
         }
 
+        // 有一个就放行；判定本身失败即返回那个失败，不接着看下一个
         foreach (var permission in anyOf)
         {
             var held = await permissions.HasPermissionAsync(request.Security, permission, cancellationToken).ConfigureAwait(false);
@@ -59,6 +61,7 @@ public sealed class AnyPermissionPolicy(string name, IReadOnlyList<string> anyOf
             }
         }
 
+        // 一个都没有：只报第一个权限码
         return AuthorizationDecision.Deny(Error.Denied(SecurityErrors.PermissionMissing, SecurityMessages.PermissionMissing, MessageArguments.Of(("permission", anyOf[0]))));
     }
 }

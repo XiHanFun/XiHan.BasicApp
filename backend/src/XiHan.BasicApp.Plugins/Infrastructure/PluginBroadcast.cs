@@ -36,6 +36,7 @@ public sealed partial class PluginBroadcast(IServiceScopeFactory scopes, ILogger
     /// </summary>
     public async Task AnnounceAsync()
     {
+        // 只说「改了」，不带内容：收到的实例自己重新读库
         var envelope = new MessageEnvelope
         {
             Id = Guid.NewGuid().ToString("N"),
@@ -43,14 +44,21 @@ public sealed partial class PluginBroadcast(IServiceScopeFactory scopes, ILogger
             Type = Topic,
             Data = "{}"u8.ToArray(),
         };
+        // 改动已经提交，用独立的作用域发，不跟着调用取消
         await using var scope = scopes.CreateAsyncScope();
         var published = await scope.ServiceProvider.GetRequiredService<IMessagePublisher>().PublishAsync(Topic, envelope, CancellationToken.None).ConfigureAwait(false);
+        // 发不出只记日志，别的实例靠定时对齐补上
         if (published.IsFailure)
         {
             LogPublishFailed(logger, published.Error!.Code);
         }
     }
 
+    /// <summary>
+    /// 记下广播没发出去
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Announcing the plugin change to other instances failed ({Code}); they catch up on their next scheduled reconciliation.")]
     private static partial void LogPublishFailed(ILogger logger, string code);
 }
@@ -69,6 +77,7 @@ public sealed class PluginChangedHandler(PluginBroadcast broadcast, PluginReconc
     public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(delivery);
+        // 自己发的不用理：发出之前本实例已经对齐过
         if (!string.Equals(delivery.Envelope.Source, broadcast.Source, StringComparison.Ordinal))
         {
             await reconciler.ReconcileAsync(context.CancellationToken).ConfigureAwait(false);

@@ -79,6 +79,7 @@ public static class CodeGenModifiedFields
         var type = entity.GetType();
         var set = Parse(existing);
         var count = set.Count;
+        // 前后的值不一样就是这次人工改的，并进集合；集合只增不减
         foreach (var (field, old) in before)
         {
             if (!Equals(old, type.GetProperty(field, BindingFlags.Public | BindingFlags.Instance)?.GetValue(entity)))
@@ -87,6 +88,7 @@ public static class CodeGenModifiedFields
             }
         }
 
+        // 没有新增字段就返回原值，不重写
         return set.Count == count ? existing : JsonSerializer.Serialize([.. set.Order(StringComparer.Ordinal)], CodeGenerationJsonContext.Default.StringArray);
     }
 }

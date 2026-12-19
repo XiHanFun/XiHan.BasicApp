@@ -21,6 +21,8 @@ public static class DataScopeQuery
     /// <summary>
     /// 当前主体的判定：有 <see cref="IDataScopeResolver"/> 就问它，没有即不受限
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>数据范围判定</returns>
     public static ValueTask<DataScopeDecision> ResolveAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -35,6 +37,7 @@ public static class DataScopeQuery
     /// <param name="decision">数据范围判定</param>
     /// <param name="owner">行的归属人列</param>
     /// <param name="department">行的部门列（可选），命中可见部门的行也放行</param>
+    /// <returns>套好范围的查询；不受限即原查询</returns>
     public static ISugarQueryable<TEntity> ApplyDataScope<TEntity>(this ISugarQueryable<TEntity> query, DataScopeDecision decision, Expression<Func<TEntity, Guid>> owner, Expression<Func<TEntity, Guid>>? department = null)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -45,8 +48,10 @@ public static class DataScopeQuery
             return query;
         }
 
+        // 归属人列与部门列各有自己的参数，都换成同一个才能拼进一个条件
         var entity = Expression.Parameter(typeof(TEntity), "entity");
         Expression body = In(decision.UserIds.ToList(), new ParameterReplacer(owner.Parameters[0], entity).Visit(owner.Body));
+        // 部门命中的行也放行，与归属人之间是「或」
         if (department is not null && decision.DepartmentIds.Count > 0)
         {
             body = Expression.OrElse(body, In(decision.DepartmentIds.ToList(), new ParameterReplacer(department.Parameters[0], entity).Visit(department.Body)));
@@ -65,6 +70,7 @@ public static class DataScopeQuery
     /// <param name="query">查询</param>
     /// <param name="decision">数据范围判定</param>
     /// <param name="creator">行的创建人列</param>
+    /// <returns>套好范围的查询；不受限即原查询</returns>
     public static ISugarQueryable<TEntity> ApplyDataScopeByCreator<TEntity>(this ISugarQueryable<TEntity> query, DataScopeDecision decision, Expression<Func<TEntity, string?>> creator)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -75,19 +81,32 @@ public static class DataScopeQuery
             return query;
         }
 
+        // 创建人列存的是文本，用户 ID 转成同一格式再比
         var visible = decision.UserIds.Select(static id => id.ToString("D")).ToList();
         var contains = typeof(Enumerable).GetMethods().First(static m => m.Name == nameof(Enumerable.Contains) && m.GetParameters().Length == 2).MakeGenericMethod(typeof(string));
         return query.Where(Expression.Lambda<Func<TEntity, bool>>(Expression.Call(contains, Expression.Constant(visible), creator.Body), creator.Parameters[0]));
     }
 
+    /// <summary>
+    /// 建「集合里有这一列的值」的条件
+    /// </summary>
+    /// <param name="values">允许的主键</param>
+    /// <param name="member">取列值的表达式</param>
+    /// <returns>条件表达式</returns>
     private static MethodCallExpression In(List<Guid> values, Expression member)
     {
         var contains = typeof(Enumerable).GetMethods().First(static m => m.Name == nameof(Enumerable.Contains) && m.GetParameters().Length == 2).MakeGenericMethod(typeof(Guid));
         return Expression.Call(contains, Expression.Constant(values), member);
     }
 
+    /// <summary>
+    /// 把表达式里的参数换成另一个参数
+    /// </summary>
+    /// <param name="from">要换掉的参数</param>
+    /// <param name="to">换成的参数</param>
     private sealed class ParameterReplacer(ParameterExpression from, ParameterExpression to) : ExpressionVisitor
     {
+        /// <inheritdoc />
         protected override Expression VisitParameter(ParameterExpression node) => node == from ? to : base.VisitParameter(node);
     }
 }

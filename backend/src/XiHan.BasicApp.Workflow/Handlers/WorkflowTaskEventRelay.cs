@@ -46,6 +46,7 @@ public sealed class WorkflowTaskEventRelay(IMessagePublisher publisher, TimeProv
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
+        // 对照表里没有的主题不转发
         if (!Relayed.TryGetValue(delivery.Topic, out var topic))
         {
             return Result.Success();
@@ -64,6 +65,7 @@ public sealed class WorkflowTaskEventRelay(IMessagePublisher publisher, TimeProv
             data.Outcome,
             data.Reason,
             clock.GetUtcNow());
+        // 沿用原消息的 ID，重投时订阅方按它去重
         var envelope = new MessageEnvelope
         {
             Id = delivery.Envelope.Id,

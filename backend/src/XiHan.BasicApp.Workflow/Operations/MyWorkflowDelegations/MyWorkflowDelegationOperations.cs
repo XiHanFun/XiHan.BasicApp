@@ -34,6 +34,7 @@ public sealed class ListMyWorkflowDelegations(WorkflowDelegations delegations, I
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var caller = WorkflowCaller.Of(context);
+        // 不是本系统的用户没有代理设置，给空列表
         if (caller.UserId is not { } me)
         {
             return new MyWorkflowDelegationsResponse([]);
@@ -71,6 +72,7 @@ public sealed class CreateMyWorkflowDelegation(WorkflowDelegations delegations, 
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var caller = WorkflowCaller.Of(context);
+        // 代理要归在一个本系统的用户名下
         if (caller.UserId is not { } me)
         {
             return Error.Denied(WorkflowErrors.DelegationNoUser, WorkflowMessages.DelegationNoUser);
@@ -106,11 +108,13 @@ public sealed class UpdateMyWorkflowDelegation(WorkflowDelegations delegations, 
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var caller = WorkflowCaller.Of(context);
+        // 不是本系统的用户，名下没有代理可改
         if (caller.UserId is not { } me)
         {
             return Error.Denied(WorkflowErrors.DelegationNoUser, WorkflowMessages.DelegationNoUser);
         }
 
+        // 只在本人名下找，别人的当不存在
         var found = await delegations.FindOwnedAsync(caller.Side, me, request.Id, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var delegation))
         {
@@ -145,6 +149,7 @@ public sealed class DeleteMyWorkflowDelegations(WorkflowDelegations delegations)
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var caller = WorkflowCaller.Of(context);
+        // 不是本系统的用户，名下没有代理可删
         if (caller.UserId is not { } me)
         {
             return Error.Denied(WorkflowErrors.DelegationNoUser, WorkflowMessages.DelegationNoUser);
@@ -159,6 +164,14 @@ public sealed class DeleteMyWorkflowDelegations(WorkflowDelegations delegations)
 /// </summary>
 internal static class MyWorkflowDelegationRows
 {
+    /// <summary>
+    /// 把一条代理设置拼成响应
+    /// </summary>
+    /// <param name="users">用户目录</param>
+    /// <param name="delegation">代理设置</param>
+    /// <param name="clock">时钟</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>带代理人显示名与现在状态的响应</returns>
     public static async Task<MyWorkflowDelegationResponse> ResponseAsync(IUserDirectory users, SysWorkflowDelegation delegation, TimeProvider clock, InvocationContext context)
     {
         var names = await users.FindInSideAsync(delegation.TenantId, [delegation.DelegateUserId], context.CancellationToken).ConfigureAwait(false);

@@ -32,6 +32,8 @@ public sealed record UserLoginPolicyResponse(Guid UserId, bool AllowMultiLogin, 
     /// <summary>
     /// 由账号安全投影
     /// </summary>
+    /// <param name="security">账号安全</param>
+    /// <returns>登录策略；库里存的是「不允许多端」，这里反过来给</returns>
     public static UserLoginPolicyResponse From(SysUserSecurity security)
     {
         ArgumentNullException.ThrowIfNull(security);
@@ -60,6 +62,7 @@ public sealed class GetUserLoginPolicy(IRepository<SysUser, Guid> users, UserAcc
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 借批量操作的校验取这一个人：别处注册的、不在数据范围里的都按不存在回答
         var (targets, _) = await UserBatch.ResolveAsync(users, [request.Id], context, rejectSelf: false).ConfigureAwait(false);
         if (targets.Count == 0)
         {
@@ -94,6 +97,7 @@ public sealed class SetUserLoginPolicy(IRepository<SysUser, Guid> users, IReposi
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 借批量操作的校验取这一个人：别处注册的、不在数据范围里的都按不存在回答
         var (targets, _) = await UserBatch.ResolveAsync(users, [request.Id], context, rejectSelf: false).ConfigureAwait(false);
         if (targets.Count == 0)
         {
@@ -106,6 +110,7 @@ public sealed class SetUserLoginPolicy(IRepository<SysUser, Guid> users, IReposi
             return securityResult.Error!;
         }
 
+        // 只写策略，下次登录时才按它挤掉多出来的会话，已登录着的不动
         security.DenyMultiLogin = !request.AllowMultiLogin;
         security.MaxLoginDevices = request.MaxLoginDevices;
         var updated = await securities.UpdateAsync(security, context.CancellationToken).ConfigureAwait(false);

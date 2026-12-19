@@ -50,6 +50,9 @@ public sealed record ProfileResponse(
     /// <summary>
     /// 由账号与账号安全构造
     /// </summary>
+    /// <param name="user">账号</param>
+    /// <param name="security">账号安全</param>
+    /// <returns>本人的资料与账号安全概况；没改过用户名的，下次可改名的时间为空</returns>
     public static ProfileResponse From(SysUser user, SysUserSecurity security)
     {
         ArgumentNullException.ThrowIfNull(user);

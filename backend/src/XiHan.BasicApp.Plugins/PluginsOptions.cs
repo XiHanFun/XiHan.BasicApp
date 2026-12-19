@@ -91,6 +91,7 @@ public sealed class PluginsOptions
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(Section);
         var defaults = new PluginsOptions();
+        // 没写的键都取缺省；隔离级别写了就整组替换缺省的
         var isolations = section.GetSection(nameof(Isolations)).GetChildren().Select(static c => c.Value).ToList();
         var cache = section[nameof(CacheDirectory)];
         var allowUnsigned = section[nameof(AllowUnsigned)];
@@ -101,6 +102,7 @@ public sealed class PluginsOptions
             CacheDirectory = Path.GetFullPath(string.IsNullOrWhiteSpace(cache) ? "App_Data/plugins" : cache, environment?.ContentRootPath ?? Directory.GetCurrentDirectory()),
             ReconcileTimeoutSeconds = PositiveOf(section, nameof(ReconcileTimeoutSeconds), defaults.ReconcileTimeoutSeconds),
             ReconcileIntervalSeconds = PositiveOf(section, nameof(ReconcileIntervalSeconds), defaults.ReconcileIntervalSeconds),
+            // 没写时只有 Development 放行没有签名的包
             AllowUnsigned = string.IsNullOrEmpty(allowUnsigned)
                 ? environment?.IsDevelopment() == true
                 : bool.TryParse(allowUnsigned, out var allowed) ? allowed : throw new ArgumentException($"'{Section}:{nameof(AllowUnsigned)}' must be true or false, but was '{allowUnsigned}'."),
@@ -122,6 +124,10 @@ public sealed class PluginsOptions
     /// <summary>
     /// 读一个正整数键，没写取缺省
     /// </summary>
+    /// <param name="section">插件模块的配置节</param>
+    /// <param name="key">键</param>
+    /// <param name="fallback">没写时的取值</param>
+    /// <returns>读到的正整数，写错时抛出、让启动失败</returns>
     private static int PositiveOf(IConfigurationSection section, string key, int fallback)
     {
         var value = section[key];
@@ -133,6 +139,8 @@ public sealed class PluginsOptions
     /// <summary>
     /// 解析配置里的一个受信任的发布者
     /// </summary>
+    /// <param name="entry">这一项的配置节</param>
+    /// <returns>发布者名、公钥与它的指纹；缺名字或公钥读不出时抛出、让启动失败</returns>
     private static TrustedPublisher TrustedPublisherOf(IConfigurationSection entry)
     {
         var name = entry[nameof(TrustedPublisher.Name)];
@@ -142,6 +150,7 @@ public sealed class PluginsOptions
             throw new ArgumentException($"'{path}:{nameof(TrustedPublisher.Name)}' is required.");
         }
 
+        // 不是 Base64 的与不是 P-256 公钥的归成同一个错，都在下面报
         byte[] publicKey;
         try
         {
@@ -161,6 +170,8 @@ public sealed class PluginsOptions
     /// <summary>
     /// 解析配置里的一个隔离级别
     /// </summary>
+    /// <param name="value">配置里写的名字</param>
+    /// <returns>隔离级别，不认得或为空时抛出、让启动失败</returns>
     private static PluginIsolation IsolationOf(string? value) => value switch
     {
         "out-of-process" => PluginIsolation.OutOfProcess,

@@ -18,16 +18,19 @@ public static partial class SchemaStartup
     /// <summary>
     /// 按配置执行结构升级
     /// </summary>
+    /// <param name="app">装配好、还没启动的应用</param>
     /// <returns>可以接着启动时为 <see langword="true"/></returns>
     public static async Task<bool> UpgradeAsync(WebApplication app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        // 关掉了自动升级：由运维先跑 schema upgrade，这里不检查也不升级
         if (!app.Services.GetRequiredService<SchemaOptions>().AutoUpgrade)
         {
             return true;
         }
 
         var upgraded = await app.Services.GetRequiredService<SchemaUpgrader>().UpgradeAsync(CancellationToken.None).ConfigureAwait(false);
+        // 只有平台库失败才走到这里；租户独立库的失败记在报告里，不拦启动
         if (upgraded.IsFailure)
         {
             LogFailed(app.Logger, upgraded.Error!.Code, upgraded.Error.Message);
@@ -37,6 +40,12 @@ public static partial class SchemaStartup
         return true;
     }
 
+    /// <summary>
+    /// 记下结构升级失败、启动中断
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">错误码</param>
+    /// <param name="message">失败原因</param>
     [LoggerMessage(Level = LogLevel.Critical, Message = "Startup aborted: schema upgrade failed ({Code}): {Message}")]
     private static partial void LogFailed(ILogger logger, string code, string message);
 }

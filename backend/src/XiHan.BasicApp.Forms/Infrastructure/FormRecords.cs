@@ -33,6 +33,7 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
     {
         ArgumentNullException.ThrowIfNull(context);
         var side = SideRows.SideOf(context);
+        // 启用且发布过的模板；草稿文档大又用不上，不取
         var published = await rows.Query<SysFormTemplate>(side)
             .Where(t => t.Status == FormTemplateStatus.Active && t.PublishedVersion > 0)
             .IgnoreColumns(t => t.DraftSchema)
@@ -43,6 +44,7 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
             return Result.Success<IReadOnlyList<FormTemplateSummary>>([]);
         }
 
+        // 一次查回这些模板的各个版本（不带文档），挑出各自最新发布的那一版读字段摘要
         var templateIds = published.Select(static t => t.Id).ToList();
         var versions = await rows.Records<SysFormTemplateVersion>(side)
             .Where(v => templateIds.Contains(v.TemplateId))
@@ -50,6 +52,7 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
             .ToListAsync(context.CancellationToken).ConfigureAwait(false);
         var latest = versions.ToDictionary(static v => (v.TemplateId, v.Version));
         IReadOnlyList<FormTemplateSummary> summaries = published
+            // 版本行不在的给不出字段，略过
             .Where(t => latest.ContainsKey((t.Id, t.PublishedVersion)))
             .Select(t => new FormTemplateSummary(t.Id, t.TemplateCode, t.TemplateName, t.Category, t.PublishedVersion, FormTemplateService.FieldsOf(latest[(t.Id, t.PublishedVersion)])))
             .ToList();
@@ -63,12 +66,14 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
         ArgumentNullException.ThrowIfNull(context);
         var side = SideRows.SideOf(context);
         var found = await rows.Query<SysFormTemplate>(side).Where(t => t.TemplateCode == code).IgnoreColumns(t => t.DraftSchema).Take(1).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        // 已停用或从没发布过的，对调用方来说等于没有
         if (found.Count == 0 || found[0].Status != FormTemplateStatus.Active || found[0].PublishedVersion == 0)
         {
             return Error.NotFound(FormsErrors.VersionNotFound, FormsMessages.TemplateUnavailable, MessageArguments.Of(("code", code)));
         }
 
         var template = found[0];
+        // 没指定版本就取最新发布的；指定的要在已发布的范围内
         var target = version ?? template.PublishedVersion;
         if (target < 1 || target > template.PublishedVersion || !(await templates.VersionAsync(side, template.Id, target, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var published))
         {
@@ -88,6 +93,7 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
             return parsed.Error!;
         }
 
+        // 发起时还没有单据，拿模板的初始值当作当前数据来比对与合并
         var merged = FormValues.Merge(schema, access, schema.Initial(), submitted);
         return merged.TryGetValue(out var result) ? result.Data : merged.Error!;
     }
@@ -100,11 +106,13 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
         var record = new SysFormRecord
         {
             Id = ids.NewId(),
+            // 抄下所用的模板与版本：之后模板改了、停用或删了，单据仍按这一版渲染与校验
             TenantId = SideRows.SideOf(context),
             TemplateId = draft.Template.Id,
             TemplateCode = draft.Template.Code,
             TemplateName = draft.Template.Name,
             TemplateVersion = draft.Template.Version,
+            // 超过列长就截断，不因标题太长让发起失败
             Title = draft.Title.Length > TitleLength ? draft.Title[..TitleLength] : draft.Title,
             Data = draft.Data.ToJsonString(),
             WorkflowInstanceId = draft.InstanceId,
@@ -120,11 +128,13 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
     {
         ArgumentNullException.ThrowIfNull(context);
         var side = SideRows.SideOf(context);
+        // 这个流程没绑表单，不是错误
         if (!(await RecordOfAsync(side, instanceId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var record))
         {
             return Maybe.None<FormRecordInfo>();
         }
 
+        // 按单据记下的版本取文档，不取最新版
         var schema = await SchemaOfAsync(side, record, context.CancellationToken).ConfigureAwait(false);
         if (!schema.TryGetValue(out var version))
         {
@@ -144,6 +154,7 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
             return Error.NotFound(FormsErrors.RecordNotFound, FormsMessages.RecordNotFound, MessageArguments.Of(("id", instanceId)));
         }
 
+        // 按单据记下的版本取规则，以单据现在的数据为底合并；不可写的字段被改会在合并时拒绝
         var found = await SchemaOfAsync(side, record, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var version))
         {
@@ -162,11 +173,13 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
             return merged.Error!;
         }
 
+        // 什么都没改就不写库，并发戳也不动
         if (result.Changed.Count == 0)
         {
             return result.Changed;
         }
 
+        // 换上新的并发戳，按读到的旧戳匹配着更新：期间别人写过就一行也更新不到，返回冲突
         await unitOfWork.EnsureTransactionAsync(context.CancellationToken).ConfigureAwait(false);
         var id = record.Id;
         var stamp = record.ConcurrencyStamp;
@@ -179,12 +192,26 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
         return affected == 1 ? result.Changed : Error.Conflict(FormsErrors.StaleRecord, FormsMessages.RecordStale);
     }
 
+    /// <summary>
+    /// 取流程实例的单据
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="instanceId">流程实例</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>单据，这个实例没有单据时为空</returns>
     private async Task<Maybe<SysFormRecord>> RecordOfAsync(string side, Guid instanceId, CancellationToken cancellationToken)
     {
         var found = await rows.Query<SysFormRecord>(side).Where(r => r.WorkflowInstanceId == instanceId).Take(1).ToListAsync(cancellationToken).ConfigureAwait(false);
         return found.Count == 0 ? Maybe.None<SysFormRecord>() : Maybe.Some(found[0]);
     }
 
+    /// <summary>
+    /// 取单据所用的模板版本
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="record">单据</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>模板版本，版本行不在即 <c>FORMS_NOTFOUND_002</c></returns>
     private async Task<Result<SysFormTemplateVersion>> SchemaOfAsync(string side, SysFormRecord record, CancellationToken cancellationToken)
     {
         var version = await templates.VersionAsync(side, record.TemplateId, record.TemplateVersion, cancellationToken).ConfigureAwait(false);
@@ -193,5 +220,10 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
             : Error.NotFound(FormsErrors.VersionNotFound, FormsMessages.VersionNotFound, MessageArguments.Of(("code", record.TemplateCode), ("version", record.TemplateVersion)));
     }
 
+    /// <summary>
+    /// 单据里存的表单数据
+    /// </summary>
+    /// <param name="record">单据</param>
+    /// <returns>表单数据，存的不是 JSON 对象时给空对象</returns>
     private static JsonObject DataOf(SysFormRecord record) => JsonNode.Parse(record.Data) as JsonObject ?? [];
 }

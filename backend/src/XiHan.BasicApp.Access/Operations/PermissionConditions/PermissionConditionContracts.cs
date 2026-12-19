@@ -72,6 +72,8 @@ public sealed record PermissionConditionResponse(Guid Id, string Permission, Per
     /// <summary>
     /// 由实体组装
     /// </summary>
+    /// <param name="condition">条件子句</param>
+    /// <returns>条件子句的响应</returns>
     public static PermissionConditionResponse From(SysPermissionCondition condition)
     {
         ArgumentNullException.ThrowIfNull(condition);

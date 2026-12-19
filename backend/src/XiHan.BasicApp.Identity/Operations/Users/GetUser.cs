@@ -33,15 +33,18 @@ public sealed class GetUser(IRepository<SysUser, Guid> users, SideUsers sideUser
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 平台看全部用户；租户只看注册在本租户的用户与成员，运维支持成员也在内
         var tenantId = context.GetSecurity().Tenant?.Id;
         var found = tenantId is null
             ? await users.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)
             : await sideUsers.FindWithSupportAsync(request.Id, tenantId, context.CancellationToken).ConfigureAwait(false);
+        // 不在这一侧、不在数据范围里都按不存在回答，不透露有没有这个人
         if (!found.TryGetValue(out var user) || !(await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false)).Allows(user.Id))
         {
             return Error.NotFound(IdentityErrors.UserNotFound, IdentityMessages.UserNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 在租户里标出外部成员与运维支持成员，他们的账号由别处维护
         return UserResponse.From(user, tenantId, tenantId is not null && await sideUsers.IsSupportMemberAsync(user.Id, tenantId, context.CancellationToken).ConfigureAwait(false));
     }
 }

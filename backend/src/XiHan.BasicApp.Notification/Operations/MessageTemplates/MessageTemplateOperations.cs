@@ -48,6 +48,7 @@ public sealed class GetMessageTemplate(MessageTemplateService service) : IOperat
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 租户看得到自己的与平台的模板，别的租户的当作不存在
         var found = await service.FindVisibleAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var template) ? MessageTemplateResponse.From(template) : found.Error!;
     }
@@ -98,6 +99,7 @@ public sealed class UpdateMessageTemplate(MessageTemplateService service) : IOpe
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只能改本侧的：租户改平台的模板是拒绝，别的租户的当作不存在
         var found = await service.FindOwnedAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var template))
         {

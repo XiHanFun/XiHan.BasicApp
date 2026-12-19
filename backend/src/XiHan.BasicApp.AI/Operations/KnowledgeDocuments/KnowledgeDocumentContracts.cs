@@ -128,6 +128,7 @@ public sealed record IngestKnowledgeDocumentRequest(
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // 只有空白的也算没填
         foreach (var (value, member) in new[] { (Title, nameof(Title)), (Text, nameof(Text)) })
         {
             if (string.IsNullOrWhiteSpace(value))

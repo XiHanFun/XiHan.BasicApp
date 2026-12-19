@@ -29,6 +29,7 @@ public sealed class SchemaHealthContributor(SchemaHealth health) : IHealthContri
             ["unavailableTenants"] = failures.Count,
             ["tenants"] = failures.Count == 0 ? null : string.Join(",", failures.Select(static f => f.Database)),
         };
+        // 有一个租户库没升级成功就降级：错误里点名第一个，全部库名在数据里
         return failures.Count == 0
             ? [new ContributorStatus(Name, LifecycleState.Ready) { Data = data }]
             : [new ContributorStatus(Name, LifecycleState.Degraded)

@@ -28,7 +28,7 @@ namespace XiHan.BasicApp.Host.Endpoints;
 /// <item><c>GET /api/files/{id}/content</c>：已登录调用方按访问级别读当前一侧的文件内容（接口客户端用），支持单个区间的 <c>Range</c> 请求（206，不可满足 416）</item>
 /// <item><c>POST /api/import-tasks/upload</c>：已登录调用方上传导入的源文件（CSV 或 XLSX，字段 <c>file</c>），存成本人的临时文件（1 天），返回文件；再经 <c>import-tasks.submit</c> 提交导入</item>
 /// </list>
-/// 内容类型是上传方给的，只有 <see cref="FileKinds.IsInlineSafe"/> 放行的类型内联显示，别的类型与查询 <c>download=true</c> 时一样以附件下载（带原始文件名）。两者都登记了审计身份，访问日志按 <c>files.upload</c>、<c>files.content</c> 记录
+/// 内容类型是上传方给的，只有 <see cref="FileKinds.IsInlineSafe"/> 放行的类型内联显示，别的类型与查询 <c>download=true</c> 时一样以附件下载（带原始文件名）。三个端点都登记了审计身份，访问日志按 <c>files.upload</c>、<c>import-tasks.upload</c>、<c>files.content</c> 记录
 /// 浏览器的图片、链接与新窗口用 <c>files.presign</c> 换的签名地址：对象存储签出，本地存储的由框架的签名端点（<c>MapXiHanBlobs()</c>，访问日志记 <c>xihan.objectstorage.blob.download</c>）收发
 /// </remarks>
 internal static class FileEndpoints
@@ -75,6 +75,14 @@ internal static class FileEndpoints
         return endpoints;
     }
 
+    /// <summary>
+    /// 上传一个文件
+    /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <param name="files">文件服务</param>
+    /// <param name="types">按用途的类型规则</param>
+    /// <param name="options">文件配置</param>
+    /// <returns>新文件，表单里读不出文件或上传失败时是对应的错误</returns>
     private static async Task<IResult> UploadAsync(HttpContext http, FileService files, FileTypeRules types, FilesOptions options)
     {
         var context = ContextOf(http);
@@ -85,12 +93,14 @@ internal static class FileEndpoints
         }
 
         var (form, file) = upload;
+        // 附加信息没写或认不出都按缺省：需要授权、不是临时文件、不过期
         var details = new FileDetails(
             Enum.TryParse<FileAccessLevel>(form["accessLevel"], ignoreCase: true, out var level) && Enum.IsDefined(level) ? level : FileAccessLevel.Authorized,
             bool.TryParse(form["isTemporary"], out var temporary) && temporary,
             DateTimeOffset.TryParse(form["expiresAt"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var expires) ? expires : null,
             Clip(form["tags"], 500),
             Clip(form["remark"], 500));
+        // 用途决定收哪些扩展名，没写或认不出按通用
         var purpose = Enum.TryParse<FileUploadPurpose>(form["purpose"], ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) ? parsed : FileUploadPurpose.General;
         var content = file.OpenReadStream();
         await using (content.ConfigureAwait(false))
@@ -105,6 +115,14 @@ internal static class FileEndpoints
         }
     }
 
+    /// <summary>
+    /// 上传导入的源文件
+    /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <param name="files">文件服务</param>
+    /// <param name="options">文件配置</param>
+    /// <param name="clock">时钟</param>
+    /// <returns>新文件，表单里读不出文件、格式导不了或上传失败时是对应的错误</returns>
     private static async Task<IResult> UploadImportSourceAsync(HttpContext http, FileService files, FilesOptions options, TimeProvider clock)
     {
         var context = ContextOf(http);
@@ -115,6 +133,7 @@ internal static class FileEndpoints
         }
 
         var (_, file) = upload;
+        // 先按扩展名挡掉导不了的，不等存下来再报
         if (!ImportTables.IsSupported(file.FileName))
         {
             return Fail(context, Error.Validation(FilesErrors.ImportFileUnsupported, FilesMessages.ImportFileUnsupported, MessageArguments.Of(("name", file.FileName))));
@@ -135,6 +154,14 @@ internal static class FileEndpoints
         }
     }
 
+    /// <summary>
+    /// 读文件的内容
+    /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <param name="id">文件</param>
+    /// <param name="download">为真即以附件下载，没写时安全的类型内联显示</param>
+    /// <param name="files">文件服务</param>
+    /// <returns>内容直接写进响应，找不到、无权或范围不可满足时是对应的错误</returns>
     private static async Task<IResult> ContentAsync(HttpContext http, Guid id, bool? download, FileService files)
     {
         var context = ContextOf(http);
@@ -144,12 +171,14 @@ internal static class FileEndpoints
             return Fail(context, found.Error!);
         }
 
+        // 按访问级别核对：需要授权的要有文件读权限，其余登录即可
         var allowed = await files.CheckAccessAsync(context, file).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
             return Fail(context, allowed.Error!);
         }
 
+        // 带了单个区间就只读那一段，音视频拖动与断点续传用
         var range = RangeOf(http.Request, file.Size);
         var opened = await files.OpenAsync(file, range, http.RequestAborted).ConfigureAwait(false);
         if (!opened.TryGetValue(out var blob))
@@ -171,11 +200,13 @@ internal static class FileEndpoints
             response.ContentType = file.ContentType;
             response.Headers.AcceptRanges = "bytes";
             response.Headers.LastModified = blob.Metadata.LastModified.ToString("R", CultureInfo.InvariantCulture);
+            // 明确要下载，或内联打开不安全的类型，都作附件
             if (download == true || !FileKinds.IsInlineSafe(file.ContentType))
             {
                 response.Headers.ContentDisposition = BlobContentDisposition.Attachment(file.OriginalName);
             }
 
+            // 读到的是一段即 206 并写明范围，整份即 200
             if (blob.Range is { } served)
             {
                 response.StatusCode = StatusCodes.Status206PartialContent;
@@ -199,8 +230,12 @@ internal static class FileEndpoints
     /// <remarks>
     /// Kestrel 缺省只收 30 MB 的请求体，按文件上限放宽到这个请求；不是表单、没有文件或空文件是 <c>FILES_VALIDATION</c> 的「没有文件」，超过上限是「文件太大」
     /// </remarks>
+    /// <param name="http">请求上下文</param>
+    /// <param name="options">文件配置，取上传的大小上限</param>
+    /// <returns>整个表单与其中的文件</returns>
     internal static async Task<Result<(IFormCollection Form, IFormFile File)>> ReadFormFileAsync(HttpContext http, FilesOptions options)
     {
+        // 上限要赶在开始读请求体之前改，读了就只读了
         if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
         {
             limit.MaxRequestBodySize = options.MaxUploadBytes + FormOverhead;
@@ -218,6 +253,7 @@ internal static class FileEndpoints
         }
         catch (Exception exception) when (exception is InvalidDataException or BadHttpRequestException)
         {
+            // 读到一半超过上限时抛的就是这两种异常
             return Error.Validation(FilesErrors.FileTooLarge, FilesMessages.FileTooLarge, MessageArguments.Of(("max", options.MaxUploadBytes)));
         }
 
@@ -231,6 +267,9 @@ internal static class FileEndpoints
     /// <remarks>
     /// 只认单个 <c>bytes</c> 区间（多区间与不合法的头按整读，RFC 9110 允许忽略）；后缀区间（<c>bytes=-n</c>）按文件大小换算成起点
     /// </remarks>
+    /// <param name="request">请求</param>
+    /// <param name="size">文件大小</param>
+    /// <returns>要读的范围，为空即整份读</returns>
     private static BlobRange? RangeOf(HttpRequest request, long size)
     {
         var header = request.GetTypedHeaders().Range;
@@ -242,8 +281,11 @@ internal static class FileEndpoints
         var item = header.Ranges.First();
         return (item.From, item.To) switch
         {
+            // 有起点有终点；终点在起点之前不合法，整份读
             ({ } from, { } to) => to >= from ? new BlobRange(from, to - from + 1) : null,
+            // 只有起点：从那里读到末尾
             ({ } from, null) => new BlobRange(from),
+            // 只有后缀：读最后这么多字节
             (null, { } suffix and > 0) => new BlobRange(Math.Max(0, size - suffix)),
             _ => null,
         };
@@ -252,6 +294,9 @@ internal static class FileEndpoints
     /// <summary>
     /// 失败：结果交给框架按 Problem Details 写出（响应还没开始写）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="error">失败原因</param>
+    /// <returns>空结果，响应由框架写出</returns>
     internal static IResult Fail(InvocationContext context, Error error)
     {
         context.SetOutcome(error);
@@ -261,9 +306,17 @@ internal static class FileEndpoints
     /// <summary>
     /// 端点的调用上下文（端点都在框架管道里执行，一定有）
     /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <returns>调用上下文</returns>
     internal static InvocationContext ContextOf(HttpContext http)
         => http.FindXiHanContext().TryGetValue(out var context) ? context : throw new InvalidOperationException("The file endpoints must run inside the XiHan pipeline.");
 
+    /// <summary>
+    /// 去掉首尾空白，超长就截断
+    /// </summary>
+    /// <param name="value">文本</param>
+    /// <param name="length">最多留多少个字符</param>
+    /// <returns>整理后的文本，空白时为空</returns>
     private static string? Clip(string? value, int length)
     {
         var trimmed = value?.Trim();

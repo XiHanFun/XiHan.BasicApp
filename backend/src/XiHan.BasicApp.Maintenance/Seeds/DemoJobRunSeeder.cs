@@ -99,6 +99,7 @@ public sealed class DemoJobRunSeeder(IJobScheduler scheduler, IJobStore store, S
         }
 
         var cancellationToken = context.CancellationToken;
+        // 只首写：任一演示节点上已有运行记录就不再写
         foreach (var node in new[] { PrimaryNode, SecondaryNode })
         {
             var counted = await store.CountRunsAsync(new JobRunQuery { Node = node }, cancellationToken).ConfigureAwait(false);
@@ -113,6 +114,7 @@ public sealed class DemoJobRunSeeder(IJobScheduler scheduler, IJobStore store, S
             }
         }
 
+        // 核对哪些作业登记过：可选模块没装就没有它的作业，也就不写它的历史
         var names = DailyJobs.Select(static j => j.Job).Concat(HourlyJobs.Select(static j => j.Job)).Concat(FrequentJobs.Select(static j => j.Job)).Select(static n => new JobName(n)).ToList();
         var found = await scheduler.FindStatusesAsync(names, cancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var statuses))
@@ -122,7 +124,9 @@ public sealed class DemoJobRunSeeder(IJobScheduler scheduler, IJobStore store, S
 
         var registered = names.Where((_, index) => statuses[index].HasValue).Select(static n => n.Value).ToHashSet(StringComparer.Ordinal);
         var now = clock.GetUtcNow();
+        // 往前写几天：最多 6 天，且比历史保留期少留一天，免得刚写完就被历史清理删掉；保留期为零是不清理
         var window = schedulerOptions.HistoryRetention > TimeSpan.Zero ? TimeSpan.FromTicks(Math.Min(TimeSpan.FromDays(6).Ticks, (schedulerOptions.HistoryRetention - TimeSpan.FromDays(1)).Ticks)) : TimeSpan.FromDays(6);
+        // 没登记的作业、窗口之外与还没结束的都去掉
         var runs = Plan(now, window).Where(r => registered.Contains(r.Job.Value) && r.ScheduledAt >= now - window && r.CompletedAt <= now).ToList();
         foreach (var run in runs)
         {
@@ -142,11 +146,15 @@ public sealed class DemoJobRunSeeder(IJobScheduler scheduler, IJobStore store, S
     /// <remarks>
     /// 结果按作业与次序固定排定，每次执行得出同样的分布，只随当前时间平移
     /// </remarks>
+    /// <param name="now">当前时间</param>
+    /// <param name="window">往前写多久</param>
+    /// <returns>运行记录，没按窗口与登记情况过滤</returns>
     private static List<JobRunRecord> Plan(DateTimeOffset now, TimeSpan window)
     {
         var runs = new List<JobRunRecord>();
         var today = new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero);
         var days = (int)Math.Ceiling(window.TotalDays);
+        // 每日作业：每天一次，多数成功，另挑几天排成失败后重试、取消、节点失联后恢复与超时
         for (var jobIndex = 0; jobIndex < DailyJobs.Count; jobIndex++)
         {
             var (job, hour, minute) = DailyJobs[jobIndex];
@@ -158,6 +166,7 @@ public sealed class DemoJobRunSeeder(IJobScheduler scheduler, IJobStore store, S
                 switch (job, day)
                 {
                     case ("auditing.retention", 4):
+                        // 连不上库而失败，5 分钟后自动重试成功
                         var failed = Run(job, scheduledAt, duration, JobRunState.Failed, PrimaryNode);
                         failed.ErrorCode = "PERSISTENCE_UNAVAILABLE_006";
                         failed.ErrorMessage = "无法连接数据源 'default'：连接超时（30 秒）";
@@ -168,6 +177,7 @@ public sealed class DemoJobRunSeeder(IJobScheduler scheduler, IJobStore store, S
                         runs.Add(retry);
                         continue;
                     case ("chat.messages.cleanup", 3):
+                        // 运行到一半被取消
                         var canceled = Run(job, scheduledAt, TimeSpan.FromSeconds(41), JobRunState.Canceled, SecondaryNode);
                         canceled.ErrorCode = SchedulingErrors.RunCanceled;
                         canceled.ErrorMessage = $"运行 '{canceled.Id}' 已被取消。";
@@ -180,6 +190,7 @@ public sealed class DemoJobRunSeeder(IJobScheduler scheduler, IJobStore store, S
                         runs.Add(Run(job, lost.CompletedAt!.Value.AddSeconds(5), duration, JobRunState.Succeeded, PrimaryNode, JobTrigger.Recovery, JobSchedulerEngine.RecoveryTriggerPrefix + lost.Id));
                         continue;
                     case ("notification.messages.cleanup", 2):
+                        // 超过 10 分钟的执行时限
                         var timedOut = Run(job, scheduledAt, TimeSpan.FromMinutes(10), JobRunState.Failed, PrimaryNode);
                         timedOut.ErrorCode = SchedulingErrors.RunTimedOut;
                         timedOut.ErrorMessage = $"运行 '{timedOut.Id}' 超过了执行时限 00:10:00。";
@@ -201,6 +212,7 @@ public sealed class DemoJobRunSeeder(IJobScheduler scheduler, IJobStore store, S
         manualCanceled.ErrorMessage = $"运行 '{manualCanceled.Id}' 已被取消。";
         runs.Add(manualCanceled);
 
+        // 每小时作业：从上一个小时往回各写一次，其中临时文件清理有一次超时
         var hour0 = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, 0, 0, TimeSpan.Zero);
         for (var jobIndex = 0; jobIndex < HourlyJobs.Count; jobIndex++)
         {
@@ -222,6 +234,7 @@ public sealed class DemoJobRunSeeder(IJobScheduler scheduler, IJobStore store, S
             }
         }
 
+        // 每隔几分钟的作业：以 5 分钟为一格往回走，只写落在自己间隔上的那些分钟
         var minute0 = new DateTimeOffset(now.Year, now.Month, now.Day, now.Hour, now.Minute - (now.Minute % 5), 0, TimeSpan.Zero);
         for (var jobIndex = 0; jobIndex < FrequentJobs.Count; jobIndex++)
         {
@@ -241,7 +254,20 @@ public sealed class DemoJobRunSeeder(IJobScheduler scheduler, IJobStore store, S
         return runs;
     }
 
-    // 计划触发的运行用代码作业的缺省触发器；开始比计划晚几十毫秒到一秒（轮询间隔）
+    /// <summary>
+    /// 拼一条已结束的运行记录
+    /// </summary>
+    /// <remarks>
+    /// 计划触发的运行用代码作业的缺省触发器；开始比计划晚几十毫秒到一秒（轮询间隔）
+    /// </remarks>
+    /// <param name="job">作业名</param>
+    /// <param name="scheduledAt">计划执行的时间</param>
+    /// <param name="duration">耗时</param>
+    /// <param name="state">结束时的状态</param>
+    /// <param name="node">运行所在的节点</param>
+    /// <param name="trigger">触发方式，缺省按计划触发</param>
+    /// <param name="triggerName">触发器名；为空即代码作业的缺省触发器</param>
+    /// <returns>运行记录，错误信息由调用方补</returns>
     private static JobRunRecord Run(string job, DateTimeOffset scheduledAt, TimeSpan duration, JobRunState state, string node, JobTrigger trigger = JobTrigger.Schedule, string? triggerName = null)
     {
         var startedAt = scheduledAt.AddMilliseconds(40 + (scheduledAt.Minute * 13 % 900));

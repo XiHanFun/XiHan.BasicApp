@@ -143,6 +143,7 @@ public sealed class RuntimeFeature : IHostedFeature, IDisposable
     /// <inheritdoc />
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        // 启动过轮询才要停：先发停止信号，等两个轮询都结束再释放
         if (_stopping is not null && _polling is not null)
         {
             await _stopping.CancelAsync().ConfigureAwait(false);
@@ -152,6 +153,7 @@ public sealed class RuntimeFeature : IHostedFeature, IDisposable
             _polling = null;
         }
 
+        // 撤下自己换上的 SQL 日志，别的宿主换上的不动
         if (_sqlLogger is { } logger)
         {
             SqlDiagnostics.ReleaseSharedLogger(logger);

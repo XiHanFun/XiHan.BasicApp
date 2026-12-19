@@ -35,6 +35,7 @@ public sealed class LoginConfig(IdentityOptions options, ExternalLoginOptions ex
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 参数写错就让登录页报错，不悄悄换成缺省值
         var methods = await LoginMethods.ReadAsync(context).ConfigureAwait(false);
         if (!methods.TryGetValue(out var open))
         {
@@ -47,6 +48,7 @@ public sealed class LoginConfig(IdentityOptions options, ExternalLoginOptions ex
             return password.Error!;
         }
 
+        // 第三方登录总开关关着就不给提供方，登录页不显示那些入口
         return new LoginConfigResponse(open, external.Enabled ? [.. external.Providers.Select(static p => new LoginProviderResponse(p.Name, p.DisplayName, p.Type))] : [], options.CaptchaEnabled, options.SelfRegistrationEnabled, PasswordPolicyResponse.From(settings));
     }
 }

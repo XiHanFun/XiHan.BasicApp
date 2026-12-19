@@ -120,6 +120,7 @@ public sealed record ImportTaskResponse(
     public static ImportTaskResponse From(SysImportTask task)
     {
         ArgumentNullException.ThrowIfNull(task);
+        // 行错误在任务里存成 JSON 文本，没有失败行时给空列表
         var errors = string.IsNullOrEmpty(task.RowErrors) ? [] : JsonSerializer.Deserialize(task.RowErrors, FilesJsonContext.Default.ListImportRowError) ?? [];
         return new(task.Id, task.BusinessType, task.PageCode, task.TaskName, task.Status, task.Progress, task.TotalCount, task.ProcessedCount, task.SuccessCount, task.FailCount, task.SourceFileName, task.ResultFileId, task.ResultFileName, errors, task.ErrorMessage, task.StartedAt, task.FinishedAt, task.CreatedAt);
     }

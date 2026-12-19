@@ -43,11 +43,13 @@ public static class CodeGenTypeMapping
     /// </summary>
     /// <param name="database">数据库类型</param>
     /// <param name="column">读库结构得到的列</param>
+    /// <returns>生成类型；不认得的类型按字符串</returns>
     public static CodeGenColumnType Map(CodeGenDatabaseType database, ColumnInfo column)
     {
         ArgumentNullException.ThrowIfNull(column);
         var type = Normalize(column.DataType);
         var nullable = column.IsNullable;
+        // 同名但含义不同的类型先按库判：Oracle 的 NUMBER 要看精度，DATE 带时分秒
         if (database == CodeGenDatabaseType.Oracle && type == "number")
         {
             return OracleNumber(column.Precision, column.Scale, nullable);
@@ -64,6 +66,7 @@ public static class CodeGenTypeMapping
             return Of("byte[]", "string", CodeGenHtmlType.FileUpload, CodeGenQueryType.Equal, nullable);
         }
 
+        // 其余不分库，按类型名归类，依次判、先命中的算
         if (_longs.Contains(type))
         {
             return Of("long", "number", CodeGenHtmlType.InputNumber, CodeGenQueryType.Equal, nullable);
@@ -109,6 +112,7 @@ public static class CodeGenTypeMapping
             return Of("Guid", "string", CodeGenHtmlType.Input, CodeGenQueryType.Equal, nullable);
         }
 
+        // 长文本与 JSON 用多行输入；剩下的不是二进制就按普通字符串
         if (_texts.Contains(type) || _jsons.Contains(type))
         {
             return Of("string", "string", CodeGenHtmlType.Textarea, CodeGenQueryType.Like, nullable);
@@ -142,18 +146,36 @@ public static class CodeGenTypeMapping
         return value.Replace(" unsigned", string.Empty, StringComparison.Ordinal).Replace("[]", string.Empty, StringComparison.Ordinal).Trim();
     }
 
+    /// <summary>
+    /// Oracle 的 <c>NUMBER</c> 推出的生成类型
+    /// </summary>
+    /// <param name="precision">精度，没写为空</param>
+    /// <param name="scale">小数位，没写为空</param>
+    /// <param name="nullable">列是否可空</param>
+    /// <returns>生成类型</returns>
     private static CodeGenColumnType OracleNumber(int? precision, int? scale, bool nullable)
     {
+        // 有小数、没写精度或超过 18 位的，整数类型装不下，用 decimal
         if (scale is > 0 || precision is null or > 18)
         {
             return Of("decimal", "number", CodeGenHtmlType.InputNumber, CodeGenQueryType.Between, nullable);
         }
 
+        // 剩下的是整数：9 位以内 int 装得下，再大用 long
         return precision <= 9
             ? Of("int", "number", CodeGenHtmlType.InputNumber, CodeGenQueryType.Equal, nullable)
             : Of("long", "number", CodeGenHtmlType.InputNumber, CodeGenQueryType.Equal, nullable);
     }
 
+    /// <summary>
+    /// 组装生成类型
+    /// </summary>
+    /// <param name="csharp">C# 类型，不带可空标记</param>
+    /// <param name="ts">TypeScript 类型</param>
+    /// <param name="html">缺省的表单控件</param>
+    /// <param name="query">缺省的查询方式</param>
+    /// <param name="nullable">列是否可空，可空时给 C# 类型补 <c>?</c></param>
+    /// <returns>生成类型</returns>
     private static CodeGenColumnType Of(string csharp, string ts, CodeGenHtmlType html, CodeGenQueryType query, bool nullable)
         => new(nullable ? csharp + "?" : csharp, ts, html, query);
 }

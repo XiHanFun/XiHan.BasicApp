@@ -57,6 +57,7 @@ public sealed record ChatCallOptions
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(ConfigurationSection);
         var defaults = new ChatCallOptions();
+        // 地址的协议与时长读取时就核对，写错直接抛出
         var options = new ChatCallOptions
         {
             StunUrls = Urls(section, nameof(StunUrls), "stun:", "stuns:"),
@@ -64,6 +65,7 @@ public sealed record ChatCallOptions
             TurnSecret = section[nameof(TurnSecret)]?.Trim() ?? string.Empty,
             TurnCredentialLifetime = Duration(section, nameof(TurnCredentialLifetime), defaults.TurnCredentialLifetime),
         };
+        // 配了 TURN 却没有密钥就签不出凭据，启动时就报出来
         return options.TurnUrls.Count > 0 && options.TurnSecret.Length == 0
             ? throw new ArgumentException($"'{ConfigurationSection}:{nameof(TurnSecret)}' is required when '{ConfigurationSection}:{nameof(TurnUrls)}' is set.")
             : options;
@@ -78,16 +80,19 @@ public sealed record ChatCallOptions
     public ChatIceServersResponse IceServersFor(Guid userId, DateTimeOffset now)
     {
         var servers = new List<ChatIceServer>(2);
+        // STUN 不需要凭据
         if (StunUrls.Count > 0)
         {
             servers.Add(new ChatIceServer(StunUrls, null, null));
         }
 
+        // 没配 TURN 就没有要签的凭据，也没有到期时间
         if (TurnUrls.Count == 0)
         {
             return new ChatIceServersResponse(servers, null);
         }
 
+        // 用户名里带上到期时间，TURN 服务器用同一密钥重算就能核对，不用存账号
         var expiresAt = now + TurnCredentialLifetime;
         var username = string.Create(CultureInfo.InvariantCulture, $"{expiresAt.ToUnixTimeSeconds()}:{userId:N}");
 #pragma warning disable CA5350 // TURN 的限时凭据由协议定为 HMAC-SHA1（coturn 的 use-auth-secret），换算法服务器不认
@@ -97,9 +102,17 @@ public sealed record ChatCallOptions
         return new ChatIceServersResponse(servers, expiresAt);
     }
 
+    /// <summary>
+    /// 读一组地址并核对协议
+    /// </summary>
+    /// <param name="section">通话的配置节</param>
+    /// <param name="key">配置键</param>
+    /// <param name="schemes">允许的协议前缀</param>
+    /// <returns>去掉空项的地址；没配为空列表</returns>
     private static List<string> Urls(IConfigurationSection section, string key, params string[] schemes)
     {
         var urls = section.GetSection(key).GetChildren().Select(static child => child.Value?.Trim()).Where(static value => !string.IsNullOrEmpty(value)).Select(static value => value!).ToList();
+        // 协议不对，或只写了协议没写地址，都按写错处理
         foreach (var url in urls)
         {
             if (!schemes.Any(scheme => url.StartsWith(scheme, StringComparison.OrdinalIgnoreCase) && url.Length > scheme.Length))
@@ -111,6 +124,13 @@ public sealed record ChatCallOptions
         return urls;
     }
 
+    /// <summary>
+    /// 读一个时长
+    /// </summary>
+    /// <param name="section">通话的配置节</param>
+    /// <param name="key">配置键</param>
+    /// <param name="defaultValue">没配时用的值</param>
+    /// <returns>大于零的时长；写错即抛出</returns>
     private static TimeSpan Duration(IConfigurationSection section, string key, TimeSpan defaultValue)
     {
         if (section[key] is not { Length: > 0 } raw)

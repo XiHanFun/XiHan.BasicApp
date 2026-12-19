@@ -37,19 +37,23 @@ public sealed class GenerateRecoveryCodes(IRepository<SysUser, Guid> users, IRep
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 登录日志先登记，后面无论成败都会记下
         context.AddAuditLog(new LoginLogEntry(LoginEvent.RecoveryCodesGenerate));
+        // 认出本人；模仿者不能替别人重新生成恢复码
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: true).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
             return subject.Error!;
         }
 
+        // 恢复码是双因素的备用手段，没开双因素就用不上
         var security = found.Security;
         if (!security.TwoFactorEnabled)
         {
             return Error.Conflict(IdentityErrors.RecoveryCodesNeedTwoFactor, IdentityMessages.RecoveryCodesNeedTwoFactor);
         }
 
+        // 重新生成即作废旧的一组，库里只存散列，明文只能在这次响应里给出
         var now = clock.GetUtcNow();
         var codes = RecoveryCodes.Regenerate(security, now);
         var saved = await securities.UpdateAsync(security, context.CancellationToken).ConfigureAwait(false);
@@ -58,6 +62,7 @@ public sealed class GenerateRecoveryCodes(IRepository<SysUser, Guid> users, IRep
             return saved.Error!;
         }
 
+        // 提醒本人：不是自己操作的要能及时发现
         await notices.RecoveryCodesRegeneratedAsync(found.User, context).ConfigureAwait(false);
         return new RecoveryCodesResponse(codes, now);
     }

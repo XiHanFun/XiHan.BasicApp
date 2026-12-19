@@ -62,17 +62,20 @@ public sealed class VerificationCodes(ISharedCache cache, IdentityOptions option
         ArgumentException.ThrowIfNullOrWhiteSpace(target);
         ArgumentNullException.ThrowIfNull(payload);
         ArgumentNullException.ThrowIfNull(day);
+        // 输错次数用完被锁定的，锁定期内不再发码
         if ((await cache.GetAsync<string>(LockKey(purpose, subject), cancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Locked();
         }
 
+        // 两次发码的间隔按收码的目标算，换个主体也不能对着同一个邮箱或手机号连发
         var intervalKey = new CacheKey($"identity:code-interval:{purpose}:{HashOf(Normalize(target))}");
         if ((await cache.GetAsync<string>(intervalKey, cancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.Unavailable(IdentityErrors.CodeTooFrequent, IdentityMessages.CodeTooFrequent, MessageArguments.Of(("seconds", (int)options.VerificationCodeInterval.TotalSeconds)));
         }
 
+        // 每日上限：计数键带着业务日的日期，活到这一天结束；目标与客户端地址各计一份，没有地址就只计目标
         var now = clock.GetUtcNow();
         var date = day.Date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         var untilTomorrow = day.End > now ? day.End - now : TimeSpan.FromSeconds(1);
@@ -88,6 +91,7 @@ public sealed class VerificationCodes(ISharedCache cache, IdentityOptions option
             return Error.Unavailable(IdentityErrors.CodeAddressDailyLimit, IdentityMessages.CodeAddressDailyLimit);
         }
 
+        // 都过了才签发：同一主体的上一个码被覆盖，再记下间隔与两份计数
         var code = codes.Generate(CodeLength);
         await cache.SetAsync(CodeKey(purpose, subject), Seal(new CodeState(code, 0, now + options.VerificationCodeLifetime, payload)), CacheEntryOptions.Expires(options.VerificationCodeLifetime), cancellationToken).ConfigureAwait(false);
         await cache.SetAsync(intervalKey, "1", CacheEntryOptions.Expires(options.VerificationCodeInterval), cancellationToken).ConfigureAwait(false);
@@ -115,6 +119,7 @@ public sealed class VerificationCodes(ISharedCache cache, IdentityOptions option
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(purpose);
         ArgumentException.ThrowIfNullOrWhiteSpace(subject);
+        // 锁定期内连码都不核对
         if ((await cache.GetAsync<string>(LockKey(purpose, subject), cancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Locked();
@@ -134,6 +139,7 @@ public sealed class VerificationCodes(ISharedCache cache, IdentityOptions option
             return Invalid();
         }
 
+        // 码错计一次，用完次数就作废这个码并锁定
         if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(state.Code), Encoding.UTF8.GetBytes(code.Trim())))
         {
             var failures = state.Failures + 1;
@@ -153,35 +159,114 @@ public sealed class VerificationCodes(ISharedCache cache, IdentityOptions option
         return await cache.RemoveAsync(key, cancellationToken).ConfigureAwait(false) ? state.Payload : Invalid();
     }
 
+    /// <summary>
+    /// 验证码无效的错误
+    /// </summary>
+    /// <remarks>
+    /// 没有码、已过期、已用过与输错是同一个回答，不透露是哪一种
+    /// </remarks>
+    /// <returns>错误</returns>
     private static Error Invalid() => Error.Validation(IdentityErrors.CodeInvalid, IdentityMessages.CodeInvalid);
 
+    /// <summary>
+    /// 输错次数用完、暂时锁定的错误
+    /// </summary>
+    /// <returns>错误，带锁定的分钟数</returns>
     private Error Locked() => Error.Unavailable(IdentityErrors.CodeLocked, IdentityMessages.CodeLocked, MessageArguments.Of(("minutes", (int)options.VerificationCodeLockout.TotalMinutes)));
 
+    /// <summary>
+    /// 读一个计数
+    /// </summary>
+    /// <param name="key">计数的缓存键</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>当前次数；还没记过为 0</returns>
     private async Task<int> CountAsync(CacheKey key, CancellationToken cancellationToken)
         => (await cache.GetAsync<string>(key, cancellationToken).ConfigureAwait(false)).TryGetValue(out var raw) && int.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var count) ? count : 0;
 
+    /// <summary>
+    /// 计数加一
+    /// </summary>
+    /// <remarks>
+    /// 先读后写，不是原子的：并发签发时可能少计一次
+    /// </remarks>
+    /// <param name="key">计数的缓存键</param>
+    /// <param name="lifetime">计数的存活时间，每次写入都按它重设</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task IncrementAsync(CacheKey key, TimeSpan lifetime, CancellationToken cancellationToken)
     {
         var next = await CountAsync(key, cancellationToken).ConfigureAwait(false) + 1;
         await cache.SetAsync(key, next.ToString(CultureInfo.InvariantCulture), CacheEntryOptions.Expires(lifetime), cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 验证码的缓存键
+    /// </summary>
+    /// <remarks>
+    /// 主体里可能有用户输入，散列后再进键，长度与字符都受控
+    /// </remarks>
+    /// <param name="purpose">用途</param>
+    /// <param name="subject">主体</param>
+    /// <returns>缓存键</returns>
     private static CacheKey CodeKey(string purpose, string subject) => new($"identity:code:{purpose}:{HashOf(subject)}");
 
+    /// <summary>
+    /// 锁定标记的缓存键
+    /// </summary>
+    /// <param name="purpose">用途</param>
+    /// <param name="subject">主体</param>
+    /// <returns>缓存键</returns>
     private static CacheKey LockKey(string purpose, string subject) => new($"identity:code-lock:{purpose}:{HashOf(subject)}");
 
+    /// <summary>
+    /// 收码目标的统一写法
+    /// </summary>
+    /// <remarks>
+    /// 去首尾空白、转小写：大小写不同的同一个邮箱共用限频
+    /// </remarks>
+    /// <param name="target">邮箱或手机号</param>
+    /// <returns>统一写法</returns>
     private static string Normalize(string target) => target.Trim().ToLowerInvariant();
 
+    /// <summary>
+    /// 缓存键里用的 SHA-256
+    /// </summary>
+    /// <param name="value">原文</param>
+    /// <returns>大写十六进制</returns>
     private static string HashOf(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
+    /// <summary>
+    /// 把码的状态加密成放进缓存的文本
+    /// </summary>
+    /// <param name="state">码的状态</param>
+    /// <returns>加密后的文本</returns>
     private string Seal(CodeState state) => protector.Protect(Purpose, Encode(state));
 
-    // 解不开（密钥环换过、值被改过）按没有码处理
+    /// <summary>
+    /// 解开缓存里的码
+    /// </summary>
+    /// <remarks>
+    /// 密钥环换过、值被改过都解不开，按没有码处理
+    /// </remarks>
+    /// <param name="sealedState">加密后的文本</param>
+    /// <returns>码的状态；解不开为 <see langword="null"/></returns>
     private CodeState? Open(string sealedState) => protector.TryUnprotect(Purpose, sealedState, out var raw) ? Decode(raw) : null;
 
+    /// <summary>
+    /// 把码的状态拼成一行文本
+    /// </summary>
+    /// <remarks>
+    /// 依次是码、输错次数、到期的 Unix 秒与随码内容；随码内容里可能有分隔符，用 Base64 编码
+    /// </remarks>
+    /// <param name="state">码的状态</param>
+    /// <returns>用 <c>|</c> 分隔的文本</returns>
     private static string Encode(CodeState state)
         => string.Join('|', state.Code, state.Failures.ToString(CultureInfo.InvariantCulture), state.ExpiresAt.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), Convert.ToBase64String(Encoding.UTF8.GetBytes(state.Payload)));
 
+    /// <summary>
+    /// 从一行文本读回码的状态
+    /// </summary>
+    /// <param name="raw">解密后的文本</param>
+    /// <returns>码的状态；形状不对为 <see langword="null"/></returns>
     private static CodeState? Decode(string raw)
     {
         var parts = raw.Split('|');
@@ -190,5 +275,12 @@ public sealed class VerificationCodes(ISharedCache cache, IdentityOptions option
             : null;
     }
 
+    /// <summary>
+    /// 一个验证码在缓存里的状态
+    /// </summary>
+    /// <param name="Code">码</param>
+    /// <param name="Failures">已经输错几次</param>
+    /// <param name="ExpiresAt">到期时间</param>
+    /// <param name="Payload">随码保存的内容</param>
     private sealed record CodeState(string Code, int Failures, DateTimeOffset ExpiresAt, string Payload);
 }

@@ -77,6 +77,7 @@ public sealed class ReportService(IRepository<SysReport, Guid> reports, IPermiss
     public async ValueTask<Result> EnsureWritableAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 租户写的是自己的报表，操作自身的权限码已经够了；平台写的是全局报表，再查一个权限码
         if (!IsPlatform(SideOf(context)))
         {
             return Result.Success();
@@ -100,6 +101,7 @@ public sealed class ReportService(IRepository<SysReport, Guid> reports, IPermiss
     /// <returns>找到的报表，别的一侧的或不存在即 <c>REPORTING_NOTFOUND_001</c></returns>
     public async ValueTask<Result<SysReport>> FindOwnedAsync(Guid id, string side, CancellationToken cancellationToken)
     {
+        // 别的一侧的报表当作不存在，与查不到同样报
         if (!(await reports.FindAsync(id, cancellationToken).ConfigureAwait(false)).TryGetValue(out var report) || !string.Equals(report.OwnerTenantId, side, StringComparison.Ordinal))
         {
             return NotFound(id);
@@ -126,17 +128,20 @@ public sealed class ReportService(IRepository<SysReport, Guid> reports, IPermiss
     /// <returns>空白即没有分类，不是启用的项即 <c>REPORTING_VALIDATION_005</c></returns>
     public async ValueTask<Result<Maybe<string>>> CategoryOfAsync(string? code, string? current, CancellationToken cancellationToken)
     {
+        // 分类可以不选
         if (string.IsNullOrWhiteSpace(code))
         {
             return Maybe.None<string>();
         }
 
         var trimmed = code.Trim();
+        // 没改分类就不核对：分类后来停用了，报表照样能保存
         if (string.Equals(trimmed, current, StringComparison.Ordinal))
         {
             return Maybe.Some(trimmed);
         }
 
+        // 换了分类，新的须是字典里启用的项；没装 Settings 就没有字典，哪个分类都不成立
         var items = dictionaries.FirstOrDefault() is { } reader
             ? await reader.PlatformItemsAsync(CategoryDict, cancellationToken).ConfigureAwait(false)
             : [];

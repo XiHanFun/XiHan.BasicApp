@@ -34,17 +34,20 @@ public sealed class PluginQueries(SqlSugarUnitOfWork unitOfWork)
     /// </summary>
     /// <param name="request">分页请求</param>
     /// <param name="context">调用上下文</param>
+    /// <returns>一页插件；筛选或排序用了不支持的字段 <c>PLUGINS_VALIDATION_107</c></returns>
     public async ValueTask<Result<PageResult<PluginResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var query = await TenantScopedQuery.ForAsync<SysPlugin>(unitOfWork.ConnectionFor(typeof(SysPlugin)), context).ConfigureAwait(false);
+        // 关键字在短名、清单 ID、发布者与备注里模糊匹配
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
             query = query.Where(p => p.Name.Contains(keyword) || p.ManifestId.Contains(keyword) || (p.Publisher != null && p.Publisher.Contains(keyword)) || (p.Remark != null && p.Remark.Contains(keyword)));
         }
 
+        // 筛选逐项叠加，不支持的直接拒绝，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -54,6 +57,7 @@ public sealed class PluginQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
+        // 没指定排序时按短名，指定了就按给的先后排
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(p => p.Name, OrderByType.Asc);
@@ -83,6 +87,12 @@ public sealed class PluginQueries(SqlSugarUnitOfWork unitOfWork)
         return new PageResult<PluginResponse>(rows.Select(PluginResponse.From).ToList(), total.Value, request.Page);
     }
 
+    /// <summary>
+    /// 套上一项筛选
+    /// </summary>
+    /// <param name="query">已套上前面条件的查询</param>
+    /// <param name="filter">一项筛选</param>
+    /// <returns>加了条件的查询；字段、操作符或取值不支持 <c>PLUGINS_VALIDATION_107</c></returns>
     private static Result<ISugarQueryable<SysPlugin>> Apply(ISugarQueryable<SysPlugin> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

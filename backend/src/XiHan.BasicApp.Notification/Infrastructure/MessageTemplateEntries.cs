@@ -38,10 +38,15 @@ public sealed class MessageTemplateEntries(ISharedCache cache, IServiceScopeFact
     /// <summary>
     /// 一侧启用的模板
     /// </summary>
+    /// <param name="owner">侧</param>
+    /// <param name="channel">渠道</param>
+    /// <param name="code">模板编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>这一侧没有启用的这个模板即 <c>null</c></returns>
     public async Task<ResolvedTemplate?> OfAsync(string owner, TemplateChannel channel, string code, CancellationToken cancellationToken)
     {
         var raw = await cache.GetOrCreateAsync(KeyOf(owner, channel, code), ct => LoadAsync(owner, channel, code, ct), CacheEntryOptions.Expires(_timeToLive), cancellationToken).ConfigureAwait(false);
+        // 空串表示查过、这一侧没有，同样进缓存，不必每次发送都查库
         return raw.Length == 0 ? null : JsonSerializer.Deserialize(raw, NotificationJsonContext.Default.ResolvedTemplate);
     }
 
@@ -51,11 +56,33 @@ public sealed class MessageTemplateEntries(ISharedCache cache, IServiceScopeFact
     /// <remarks>
     /// 调用里推到工作单元结束之后再删除（<see cref="CacheInvalidation"/>），提交前的旧数据不会被回填进缓存
     /// </remarks>
+    /// <param name="owner">侧</param>
+    /// <param name="channel">渠道</param>
+    /// <param name="code">模板编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task InvalidateAsync(string owner, TemplateChannel channel, string code, CancellationToken cancellationToken)
         => await CacheInvalidation.RemoveAsync(cache, KeyOf(owner, channel, code), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 一侧一个模板的缓存键
+    /// </summary>
+    /// <param name="owner">侧</param>
+    /// <param name="channel">渠道</param>
+    /// <param name="code">模板编码</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string owner, TemplateChannel channel, string code) => new($"notification:templates:{owner}:{channel}:{code}");
 
+    /// <summary>
+    /// 缓存未命中时从库里取一侧启用的模板
+    /// </summary>
+    /// <remarks>
+    /// 读主库：从库落后时会把旧模板放进缓存，要等过期才更新
+    /// </remarks>
+    /// <param name="owner">侧</param>
+    /// <param name="channel">渠道</param>
+    /// <param name="code">模板编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>模板的 JSON；没有启用的这个模板为空串</returns>
     private async ValueTask<string> LoadAsync(string owner, TemplateChannel channel, string code, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {

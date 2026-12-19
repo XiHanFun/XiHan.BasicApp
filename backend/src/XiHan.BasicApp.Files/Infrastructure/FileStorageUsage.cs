@@ -21,12 +21,14 @@ public sealed class FileStorageUsage(SqlSugarUnitOfWork unitOfWork) : IStorageUs
     public async Task<IReadOnlyDictionary<string, long>> UsedBytesAsync(IReadOnlyCollection<string> tenantIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenantIds);
+        // 没有要查的租户就不发查询
         if (tenantIds.Count == 0)
         {
             return new Dictionary<string, long>();
         }
 
         var ids = tenantIds.ToList();
+        // 按租户分组求和；没有文件的租户不在结果里
         var rows = await unitOfWork.ConnectionFor(typeof(SysFile)).Queryable<SysFile>()
             .Where(f => ids.Contains(f.TenantId) && !f.IsDeleted)
             .GroupBy(f => f.TenantId)

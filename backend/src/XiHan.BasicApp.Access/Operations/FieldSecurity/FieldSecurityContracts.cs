@@ -158,6 +158,9 @@ public sealed record FieldSecurityRuleResponse(
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="rule">字段安全规则</param>
+    /// <param name="targetName">目标（角色、用户或部门）的显示名，目标已不存在时为空</param>
+    /// <returns>规则的响应</returns>
     public static FieldSecurityRuleResponse From(SysFieldSecurityRule rule, string? targetName)
     {
         ArgumentNullException.ThrowIfNull(rule);

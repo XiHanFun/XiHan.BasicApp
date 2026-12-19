@@ -30,6 +30,8 @@ public static class PasswordHasher
     /// <summary>
     /// 生成散列
     /// </summary>
+    /// <param name="password">密码明文</param>
+    /// <returns>算法、迭代数、盐与散列拼成的文本</returns>
     public static string Hash(string password)
     {
         ArgumentException.ThrowIfNullOrEmpty(password);
@@ -44,6 +46,9 @@ public static class PasswordHasher
     /// <remarks>
     /// 散列为空或格式不对一律不通过（没有密码的账号不能登录）
     /// </remarks>
+    /// <param name="password">密码明文</param>
+    /// <param name="hash">库里存的散列，没有密码时为空</param>
+    /// <returns>匹配为真</returns>
     public static bool Verify(string password, string? hash)
     {
         if (string.IsNullOrEmpty(password) || string.IsNullOrEmpty(hash))
@@ -51,6 +56,7 @@ public static class PasswordHasher
             return false;
         }
 
+        // 四段缺一不可；迭代数以散列里写的为准，缺省调高后旧散列仍能校验
         var parts = hash.Split('$');
         if (parts.Length != 4 || !string.Equals(parts[0], Algorithm, StringComparison.Ordinal) || !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var iterations) || iterations <= 0)
         {
@@ -70,6 +76,7 @@ public static class PasswordHasher
         }
 
         var actual = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, expected.Length);
+        // 固定时间比较，不让人从耗时看出对了多少
         return CryptographicOperations.FixedTimeEquals(actual, expected);
     }
 }

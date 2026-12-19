@@ -46,6 +46,7 @@ public sealed class ListDoneApprovals(WorkflowRecordQueries queries, WorkflowApp
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var page = await queries.ListAsync(request, copied: false, context).ConfigureAwait(false);
+        // 审批记录存的是办理时的快照，实例现在的状态、结论与发起人在这里补上
         return page.TryGetValue(out var records) ? await approvals.RecordsAsync(records, context).ConfigureAwait(false) : page.Error!;
     }
 }
@@ -72,6 +73,7 @@ public sealed class ListCcApprovals(WorkflowRecordQueries queries, WorkflowAppro
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var page = await queries.ListAsync(request, copied: true, context).ConfigureAwait(false);
+        // 同「我已审批」：补上实例现在的状态、结论与发起人
         return page.TryGetValue(out var records) ? await approvals.RecordsAsync(records, context).ConfigureAwait(false) : page.Error!;
     }
 }
@@ -99,6 +101,7 @@ public sealed class ListStartedApprovals(IWorkflowEngine engine, IWorkflowTaskSe
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 不是本系统的用户，不会发起过流程
         if (WorkflowCaller.Of(context).EngineUser is not { } me)
         {
             return new PageResult<WorkflowApprovalInstanceResponse>([], 0, request.Page);
@@ -122,6 +125,7 @@ public sealed class ListStartedApprovals(IWorkflowEngine engine, IWorkflowTaskSe
             return counted.Error!;
         }
 
+        // 只有运行中的实例才有待办，逐个取来列出停在哪个节点、等谁办
         var pending = new Dictionary<string, IReadOnlyList<UserTask>>(StringComparer.Ordinal);
         foreach (var instance in instances.Where(static i => i.Status == WorkflowInstanceStatus.Running))
         {
@@ -208,10 +212,12 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
 
         var history = await records.OfInstanceAsync(caller.Side, request.Id, context.CancellationToken).ConfigureAwait(false);
         var me = caller.EngineUser;
+        // 参与过的人都能看：发起人、有待办的人、审批记录里有名字的人（含被抄送的）
         var participates = me is not null
             && (string.Equals(instance.StarterId, me, StringComparison.Ordinal)
                 || pending.Any(t => string.Equals(t.AssigneeId, me, StringComparison.Ordinal))
                 || history.Any(r => r.UserId == caller.UserId));
+        // 没参与的要有查看流程实例的权限
         if (!participates)
         {
             var granted = await permissions.HasPermissionAsync(context.GetSecurity(), WorkflowPermissions.InstancesRead, context.CancellationToken).ConfigureAwait(false);
@@ -278,8 +284,12 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
     /// <summary>
     /// 审批业务的单据（单据已不存在时数据为空）
     /// </summary>
+    /// <param name="instance">流程实例</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>业务单据；不是审批业务、没有单据 ID 或是子流程时为空</returns>
     private async Task<Result<Maybe<WorkflowApprovalBusinessResponse>>> BusinessAsync(WorkflowInstance instance, InvocationContext context)
     {
+        // 只有审批业务的顶层实例才有单据
         if (instance.ParentInstanceId is not null || string.IsNullOrWhiteSpace(instance.CorrelationId) || registry.Find(instance.DefinitionName.Value) is not { } handler)
         {
             return Maybe.None<WorkflowApprovalBusinessResponse>();
@@ -301,6 +311,14 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
     /// <remarks>
     /// 给了任务 ID 取那一条，否则取第一条（从任何列表打开都能直接办）
     /// </remarks>
+    /// <param name="taskId">指定的任务；为空时取第一条</param>
+    /// <param name="me">调用方在引擎里的标识，没有时为空</param>
+    /// <param name="pending">实例现有的待办</param>
+    /// <param name="definition">实例所用的定义，可能已不存在</param>
+    /// <param name="nodeInstances">节点执行历史</param>
+    /// <param name="instance">流程实例</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>待办与能对它做的动作；没有自己的待办时为空</returns>
     private async Task<WorkflowApprovalTaskResponse?> TaskAsync(Guid? taskId, string? me, IReadOnlyList<UserTask> pending, Maybe<WorkflowDefinition> definition, IReadOnlyList<WorkflowNodeInstance> nodeInstances, WorkflowInstance instance, InvocationContext context)
     {
         if (me is null)
@@ -325,6 +343,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
             return new WorkflowApprovalTaskResponse(WorkflowIds.ToContract(task.Id), task.NodeId, starter, task.Title ?? starter, task.CreatedAt, [], task.FormData?.ToJsonString() ?? "{}", [], false, true, []);
         }
 
+        // 普通待办：给出节点允许的结论、能退回到的节点与能减掉的人
         var allowed = declared is not null ? WorkflowLookup.AllowedOutcomes(declared) : [];
         IReadOnlyList<WorkflowReturnTargetResponse> returnTargets = used is null ? [] : [.. WorkflowReturnTargets.Of(used, nodeInstances, task).Select(static n => new WorkflowReturnTargetResponse(n.Id, n.Title))];
         var removableIds = WorkflowTaskVotes.Removable(nodeInstances.FirstOrDefault(n => string.Equals(n.Id, task.NodeInstanceId, StringComparison.Ordinal)), declared, me);
@@ -341,6 +360,14 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
     /// 找不到人时按策略自动通过或驳回：框架不给这种节点写办理历史，以「已完成、没有历史的用户任务节点」认出，结论取节点的 <c>EmptyAssigneeStrategy</c>；
     /// 超时完成的历史项没有办理人，同样算自动处理（结论 <c>timeout</c>）
     /// </remarks>
+    /// <param name="instance">流程实例</param>
+    /// <param name="history">审批记录</param>
+    /// <param name="nodeInstances">节点执行历史</param>
+    /// <param name="pending">实例现有的待办</param>
+    /// <param name="definition">实例所用的定义，可能已不存在</param>
+    /// <param name="names">引擎里的用户标识到显示名</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>按发生次序排好的轨迹</returns>
     private async Task<IReadOnlyList<WorkflowApprovalTimelineItem>> TimelineAsync(
         WorkflowInstance instance,
         IReadOnlyList<SysWorkflowTaskRecord> history,
@@ -350,6 +377,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
         IReadOnlyDictionary<string, string> names,
         InvocationContext context)
     {
+        // 查不到名字的用户显示 ID
         string? NameOf(Guid user) => names.GetValueOrDefault(WorkflowIds.ToEngineUser(user)) ?? user.ToString();
         var timeline = new List<WorkflowApprovalTimelineItem>
         {
@@ -393,9 +421,11 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
             null,
             r.CreatedAt,
             r.TargetNodeId is { } target ? targetNodes[target] : null)).ToList();
+        // 自动处理的没有审批记录，要从节点执行历史里认
         foreach (var node in nodeInstances.Where(static n => n.ActivityType.Value == ActivityTypes.UserTask))
         {
             var nodeName = await lookup.NodeNameAsync(instance.DefinitionId, node.NodeId, context.CancellationToken).ConfigureAwait(false);
+            // 办理历史里没写办理人的条目，是超时等自动给出的结论
             if (node.State[UserTaskPayloadKeys.History] is JsonArray entries)
             {
                 foreach (var entry in entries.OfType<JsonObject>().Where(static e => WorkflowPayload.Text(e, UserTaskPayloadKeys.ActorId) is null))
@@ -405,6 +435,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
             }
             else if (node.Status == WorkflowNodeInstanceStatus.Completed)
             {
+                // 已完成却没有办理历史：当时没找到审批人，由节点的策略自动给了结论
                 var strategy = definition.TryGetValue(out var used) && used.FindNode(node.NodeId).TryGetValue(out var declared) && declared.Properties.TryGetPropertyValue(UserTaskActivity.EmptyAssigneeStrategyProperty, out var raw) && raw is JsonValue value
                     ? WorkflowValues.AsString(value)
                     : null;
@@ -418,6 +449,7 @@ public sealed class GetApproval(IWorkflowEngine engine, IWorkflowTaskService tas
             }
         }
 
+        // 审批记录与自动处理合在一起按时间排，后面接上结束，或还在等的待办
         timeline.AddRange(events.OrderBy(static e => e.Time));
         if (instance.IsFinal)
         {
@@ -465,21 +497,25 @@ public sealed class WithdrawApproval(IWorkflowEngine engine, WorkflowBusinessAbo
         }
 
         var me = WorkflowCaller.Of(context).EngineUser;
+        // 只有发起人能撤回
         if (me is null || !string.Equals(instance.StarterId, me, StringComparison.Ordinal))
         {
             return Error.Denied(WorkflowErrors.WithdrawNotStarter, WorkflowMessages.WithdrawNotStarter);
         }
 
+        // 子流程随父流程结束，不能单独撤
         if (instance.ParentInstanceId is not null)
         {
             return Error.Validation(WorkflowErrors.WithdrawSubWorkflow, WorkflowMessages.WithdrawSubWorkflow);
         }
 
+        // 已结束的撤不了；故障也算在结束状态里，但允许发起人撤掉
         if (instance.IsFinal && instance.Status != WorkflowInstanceStatus.Faulted)
         {
             return Error.Conflict(WorkflowErrors.WithdrawFinished, WorkflowMessages.WithdrawFinished);
         }
 
+        // 先问业务同不同意，再取消实例
         var allowed = await changes.CheckAsync(instance, WorkflowBusinessChangeKind.Withdraw, context).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
@@ -493,6 +529,7 @@ public sealed class WithdrawApproval(IWorkflowEngine engine, WorkflowBusinessAbo
             return canceled[0].Error!;
         }
 
+        // 取消之后通知业务改单据；业务那边失败，整个撤回一起回滚
         var notified = await aborts.NotifyAsync(after, reason, context).ConfigureAwait(false);
         return notified.IsSuccess ? new WithdrawApprovalResponse(request.Id, after.Status) : notified.Error!;
     }
@@ -538,6 +575,7 @@ public sealed class UrgeApproval(IWorkflowEngine engine, IWorkflowTaskService ta
         }
 
         var caller = WorkflowCaller.Of(context);
+        // 只有发起人能催
         if (caller.EngineUser is not { } me || !string.Equals(instance.StarterId, me, StringComparison.Ordinal))
         {
             return Error.Denied(WorkflowErrors.UrgeNotStarter, WorkflowMessages.UrgeNotStarter);
@@ -549,11 +587,13 @@ public sealed class UrgeApproval(IWorkflowEngine engine, IWorkflowTaskService ta
             return waiting.Error!;
         }
 
+        // 不在运行中或没人在等，没有可催的
         if (instance.Status != WorkflowInstanceStatus.Running || pending.Count == 0)
         {
             return Error.Conflict(WorkflowErrors.UrgeNotWaiting, WorkflowMessages.UrgeNotWaiting);
         }
 
+        // 冷却时间内催过的待办跳过，只催其余的；全都在冷却时告诉发起人还要等几分钟
         var now = clock.GetUtcNow();
         var last = await records.UrgedAsync(caller.Side, request.Id, now - options.UrgeCooldown, context.CancellationToken).ConfigureAwait(false);
         var due = pending.Where(t => !last.ContainsKey(WorkflowIds.ToContract(t.Id))).ToList();
@@ -573,6 +613,7 @@ public sealed class UrgeApproval(IWorkflowEngine engine, IWorkflowTaskService ta
             }
         }
 
+        // 每条待办记一条催办，归发起人、目标是受理人；下次算冷却就看这些记录
         foreach (var task in due)
         {
             var snapshot = new WorkflowTaskSnapshot(WorkflowIds.ToContract(task.Id), request.Id, instance.DefinitionId, instance.DefinitionName.Value, instance.Title, task.NodeId, task.Title ?? instance.Title, instance.CorrelationId, task.CreatedAt);
@@ -620,6 +661,7 @@ public sealed class RevokeApproval(IWorkflowEngine engine, IWorkflowTaskService 
             return nodes.Error!;
         }
 
+        // 找自己最近的一票，看它现在还能不能收回
         var caller = WorkflowCaller.Of(context);
         if (caller.EngineUser is not { } me || WorkflowTaskVotes.Revocable(instance, nodeInstances, me) is not { } revocable)
         {
@@ -659,11 +701,15 @@ public sealed class WorkflowApprovals(IWorkflowEngine engine, WorkflowLookup loo
     /// <summary>
     /// 给一页审批记录补上实例的状态、结论、发起人与审批业务名
     /// </summary>
+    /// <param name="page">一页审批记录</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>补全后的一页；读实例失败时返回那个失败</returns>
     public async Task<Result<PageResult<WorkflowApprovalRecordResponse>>> RecordsAsync(PageResult<SysWorkflowTaskRecord> page, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(context);
         var instances = new Dictionary<Guid, WorkflowInstance>();
+        // 同一页常有同一个实例的多条记录，每个实例只读一次；实例已不存在的，状态等留空
         foreach (var id in page.Items.Select(static r => r.InstanceId).Distinct())
         {
             var found = await engine.FindInstanceAsync(WorkflowIds.ToEngine(id), context.CancellationToken).ConfigureAwait(false);

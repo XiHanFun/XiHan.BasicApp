@@ -43,11 +43,13 @@ public sealed class UpdateDepartment(IRepository<SysDepartment, Guid> department
             return Error.NotFound(OrganizationErrors.DepartmentNotFound, OrganizationMessages.DepartmentNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 负责人要是本租户的用户，外部成员也可以
         if (request.LeaderUserId is { } leaderId && !(await members.FindUserInTenantAsync(leaderId, tenantId, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.Validation(OrganizationErrors.UserNotInTenant, OrganizationMessages.UserNotInTenant, MessageArguments.Of(("userId", leaderId)));
         }
 
+        // 按请求整份覆盖，没填的可选项就是清空；编码与上级不在这里改
         department.Name = request.Name.Trim();
         department.LeaderUserId = request.LeaderUserId;
         department.DepartmentType = request.DepartmentType;
@@ -63,6 +65,7 @@ public sealed class UpdateDepartment(IRepository<SysDepartment, Guid> department
             return updated.Error!;
         }
 
+        // 部门树按租户整份缓存，写入后失效
         await snapshots.InvalidateAsync(tenantId, context.CancellationToken).ConfigureAwait(false);
         return DepartmentResponse.From(department);
     }

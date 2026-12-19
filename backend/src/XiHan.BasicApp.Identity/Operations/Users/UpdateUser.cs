@@ -36,6 +36,7 @@ public sealed class UpdateUser(IRepository<SysUser, Guid> users, IPermissionChec
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 租户只能改注册在本租户的用户；别处注册的、不在数据范围里的都按不存在回答
         var tenantId = context.GetSecurity().Tenant?.Id;
         if (!(await users.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user) || (tenantId is not null && !string.Equals(user.HomeTenantId, tenantId, StringComparison.Ordinal)) || !(await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false)).Allows(user.Id))
         {
@@ -46,12 +47,14 @@ public sealed class UpdateUser(IRepository<SysUser, Guid> users, IPermissionChec
         var displayName = request.DisplayName.Trim();
         var email = Blank(request.Email);
         var phone = Blank(request.PhoneNumber);
+        // 换了邮箱才核对格式，沿用原值的不追究
         if (email is { } newEmail && !string.Equals(newEmail, user.Email, StringComparison.Ordinal) && !UserEmail.IsValid(newEmail))
         {
             var violations = new[] { new SchemaViolation("$." + IdentityFieldSecurity.Email, IdentityMessages.EmailInvalid.L()) };
             return Error.Validation(KernelErrors.RequestInvalid, KernelMessages.RequestInvalid, MessageArguments.Of(("id", Id), ("reason", violations[0].ToString()), ("errors", violations)));
         }
 
+        // 联系方式能用来找回密码，改别人的要另过一关：系统内置账号的不许改，其余的要有重置密码的权限
         var security = context.GetSecurity();
         var contactChanged = !string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase) || !string.Equals(user.PhoneNumber, phone, StringComparison.Ordinal);
         if (contactChanged && !string.Equals(security.Principal.Id, user.Id.ToString("D"), StringComparison.OrdinalIgnoreCase))
@@ -88,5 +91,10 @@ public sealed class UpdateUser(IRepository<SysUser, Guid> users, IPermissionChec
         return updated.IsFailure ? updated.Error! : UserResponse.From(user);
     }
 
+    /// <summary>
+    /// 空白当作没填
+    /// </summary>
+    /// <param name="value">原值</param>
+    /// <returns>去掉首尾空白的值，为空或全是空白时为空</returns>
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

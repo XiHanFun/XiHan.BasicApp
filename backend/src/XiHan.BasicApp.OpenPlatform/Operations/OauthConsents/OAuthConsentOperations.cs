@@ -42,6 +42,7 @@ public sealed record OAuthAuthorizeRequest(
     /// <summary>
     /// 转成校验的输入
     /// </summary>
+    /// <returns>授权请求</returns>
     public OAuthAuthorizeInput ToInput() => new(ResponseType, ClientId, RedirectUri, Scope, State, CodeChallenge, CodeChallengeMethod, Nonce);
 }
 
@@ -126,12 +127,14 @@ public sealed class ResolveOAuthConsent(OAuthAuthorizer authorizer) : IOperation
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 模仿会话不能替本人授权，看同意页这一步就拦下
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 请求不对也正常返回，把 OAuth 错误交给同意页显示；请求没问题才看能不能免去确认
         var check = await authorizer.CheckAsync(request.ToInput(), context.CancellationToken).ConfigureAwait(false);
         var app = check.App;
         var skip = check.IsValid && await authorizer.ConsentedAsync(user.UserId, check, context.CancellationToken).ConfigureAwait(false);
@@ -159,6 +162,7 @@ public sealed class ApproveOAuthConsent(OAuthAuthorizer authorizer) : IOperation
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 写操作，模仿会话不能做
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
@@ -166,12 +170,14 @@ public sealed class ApproveOAuthConsent(OAuthAuthorizer authorizer) : IOperation
         }
 
         var input = request.ToInput();
+        // 不信同意页带回来的结论，按原始参数从头再校验一遍
         var check = await authorizer.CheckAsync(input, context.CancellationToken).ConfigureAwait(false);
         if (!check.IsValid)
         {
             return Error.Validation(OpenPlatformErrors.AuthorizeRequestInvalid, OpenPlatformMessages.AuthorizeRequestInvalid, MessageArguments.Of(("error", check.Error), ("description", check.ErrorDescription)));
         }
 
+        // 发授权码并累积同意记录，返回浏览器要跳去的回调地址
         var approved = await authorizer.ApproveAsync(user.UserId, input, check, context.CancellationToken).ConfigureAwait(false);
         return approved.TryGetValue(out var redirect) ? new OAuthConsentRedirectResponse(redirect) : approved.Error!;
     }
@@ -198,6 +204,7 @@ public sealed class DenyOAuthConsent(OAuthAuthorizer authorizer) : IOperation<OA
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var check = await authorizer.CheckAsync(request.ToInput(), context.CancellationToken).ConfigureAwait(false);
+        // 客户端或回调地址对不上就不能跳过去，只能在同意页报错
         if (!check.CanRedirect)
         {
             return Error.Validation(OpenPlatformErrors.AuthorizeRequestInvalid, OpenPlatformMessages.AuthorizeRequestInvalid, MessageArguments.Of(("error", check.Error), ("description", check.ErrorDescription)));
@@ -228,6 +235,7 @@ public sealed class ListOAuthConsents(IRepository<SysOAuthConsent, Guid> consent
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只读，不拦模仿会话，看到的是被模仿人的授权
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: false);
         if (!subject.TryGetValue(out var user))
         {
@@ -236,6 +244,7 @@ public sealed class ListOAuthConsents(IRepository<SysOAuthConsent, Guid> consent
 
         var userId = user.UserId;
         var rows = await consents.ListAsync(EntityQuery.All<SysOAuthConsent>().Where(new Specification<SysOAuthConsent>(c => c.UserId == userId)), context.CancellationToken).ConfigureAwait(false);
+        // 同意记录只存 ClientId，名称与 Logo 一次取齐；应用已删除的照样列出，这几项为空
         var clientIds = rows.Select(static c => c.ClientId).Distinct(StringComparer.Ordinal).ToList();
         var known = clientIds.Count == 0
             ? []
@@ -269,6 +278,7 @@ public sealed class RevokeOAuthConsent(IRepository<SysOAuthConsent, Guid> consen
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 写操作，模仿会话不能做
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
@@ -283,6 +293,7 @@ public sealed class RevokeOAuthConsent(IRepository<SysOAuthConsent, Guid> consen
             return Error.NotFound(OpenPlatformErrors.ConsentNotFound, OpenPlatformMessages.ConsentNotFound, MessageArguments.Of(("clientId", clientId)));
         }
 
+        // 先删同意记录，下次授权要重新确认；再吊销这个应用手里本人的令牌，立即失效
         foreach (var row in rows)
         {
             var removed = await consents.RemoveAsync(row, context.CancellationToken).ConfigureAwait(false);

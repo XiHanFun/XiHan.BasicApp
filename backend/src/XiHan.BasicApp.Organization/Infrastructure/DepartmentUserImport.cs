@@ -44,17 +44,20 @@ public sealed class DepartmentUserImport(
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(context);
         var wanted = Wanted(lines);
+        // 没有一行填了部门，不用核对，导入人也不必有加入部门的权限
         if (wanted.Count == 0)
         {
             return Array.Empty<UserImportIssue>();
         }
 
+        // 部门只在租户侧，平台一侧的导入填了部门就整批拒绝
         var tenant = OrganizationScope.RequireTenant(context);
         if (tenant.IsFailure)
         {
             return tenant.Error!;
         }
 
+        // 导入人要能把人加进部门，没有这个权限整批拒绝
         var held = await permissions.HasPermissionAsync(context.GetSecurity(), OrganizationPermissions.MembershipsCreate, context.CancellationToken).ConfigureAwait(false);
         if (!held.TryGetValue(out var granted))
         {
@@ -66,6 +69,7 @@ public sealed class DepartmentUserImport(
             return Error.Denied(SecurityErrors.PermissionMissing, SecurityMessages.PermissionMissing, MessageArguments.Of(("permission", OrganizationPermissions.MembershipsCreate)));
         }
 
+        // 编码在本租户查不到的行逐行报出，其余的行照常导入
         var found = await ResolveAsync(wanted, context.CancellationToken).ConfigureAwait(false);
         return wanted
             .Where(l => !found.ContainsKey(l.DepartmentCode!))
@@ -84,11 +88,13 @@ public sealed class DepartmentUserImport(
             return Result.Success();
         }
 
+        // 走到这里的行都校验过，编码一定查得到；新用户还没有归属，加入的部门就是主部门
         var found = await ResolveAsync(wanted, context.CancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         var rows = wanted.Select(l =>
         {
             var membership = new SysUserDepartment { Id = ids.NewId(), UserId = l.UserId, DepartmentId = found[l.DepartmentCode!], IsPrimary = true };
+            // 记下加入部门的领域事件，随归属行的写入一起发出
             membership.RecordJoined(now);
             return membership;
         }).ToList();
@@ -100,6 +106,7 @@ public sealed class DepartmentUserImport(
             }
         }
 
+        // 部门的成员数变了，缓存失效
         if (OrganizationScope.RequireTenant(context).TryGetValue(out var tenantId))
         {
             await snapshots.InvalidateAsync(tenantId, context.CancellationToken).ConfigureAwait(false);
@@ -108,8 +115,19 @@ public sealed class DepartmentUserImport(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 填了部门编码的行
+    /// </summary>
+    /// <param name="lines">导入的行</param>
+    /// <returns>要加入部门的行</returns>
     private static List<UserImportLine> Wanted(IReadOnlyList<UserImportLine> lines) => lines.Where(static l => l.DepartmentCode is not null).ToList();
 
+    /// <summary>
+    /// 把部门编码换成本租户的部门主键
+    /// </summary>
+    /// <param name="wanted">填了部门编码的行</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按编码索引；本租户没有的编码不在结果里</returns>
     private async Task<Dictionary<string, Guid>> ResolveAsync(IReadOnlyList<UserImportLine> wanted, CancellationToken cancellationToken)
     {
         var codes = wanted.Select(static l => l.DepartmentCode!).Distinct(StringComparer.Ordinal).ToList();

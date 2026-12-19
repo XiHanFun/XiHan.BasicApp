@@ -33,6 +33,7 @@ public sealed class DeleteUsers(IRepository<SysUser, Guid> users, UserAccountSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 不能删自己、系统内置账号与租户的所有者，逐项记为失败，其余照常
         var (targets, failed) = await UserBatch.ResolveAsync(users, request.Ids, context, rejectSelf: true).ConfigureAwait(false);
         UserBatch.ExcludeSystemAccounts(targets, failed);
         await UserBatch.ExcludeOwnersAsync(targets, failed, memberships, context.CancellationToken).ConfigureAwait(false);
@@ -41,6 +42,7 @@ public sealed class DeleteUsers(IRepository<SysUser, Guid> users, UserAccountSer
             return new BatchResult([], failed);
         }
 
+        // 先下线这些用户的全部会话，再删账号。吊销失败不归到单条：整次调用失败，随事务回滚
         foreach (var user in targets)
         {
             var revoked = await accounts.RevokeSessionsAsync(user.Id, "deleted", context.CancellationToken).ConfigureAwait(false);
@@ -50,6 +52,7 @@ public sealed class DeleteUsers(IRepository<SysUser, Guid> users, UserAccountSer
             }
         }
 
+        // 软删除，逐项结果并进响应
         var outcomes = await users.RemoveRangeAsync(targets, context.CancellationToken).ConfigureAwait(false);
         return UserBatch.Combine(targets, outcomes, failed);
     }

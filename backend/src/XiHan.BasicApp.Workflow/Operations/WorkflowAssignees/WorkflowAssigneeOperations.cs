@@ -100,6 +100,7 @@ public sealed class ListAssigneeUsers(IUserDirectory users) : IOperation<ListAss
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var side = WorkflowCaller.Of(context).Side;
+        // 按 ID 回显已经选过的人：停用的也给出名字，不在这一侧的查不到
         if (request.Ids is { Count: > 0 } ids)
         {
             var visible = await users.InSideAsync(side, ids, context.CancellationToken).ConfigureAwait(false);
@@ -107,6 +108,7 @@ public sealed class ListAssigneeUsers(IUserDirectory users) : IOperation<ListAss
             return new AssigneeUsersResponse(ids.Distinct().Where(found.ContainsKey).Select(id => found[id]).Select(static u => new AssigneeUser(u.Id, u.UserName, u.DisplayName)).ToList());
         }
 
+        // 按关键字选人：只给在用的账号
         var matched = await users.SearchActiveInSideAsync(side, request.Keyword, request.Limit ?? DefaultLimit, context.CancellationToken).ConfigureAwait(false);
         return new AssigneeUsersResponse(matched.Select(static u => new AssigneeUser(u.Id, u.UserName, u.DisplayName)).ToList());
     }

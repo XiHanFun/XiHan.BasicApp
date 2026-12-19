@@ -43,11 +43,14 @@ public sealed class OutboundWebhookOptions
     /// <remarks>
     /// <c>RetryDelaySeconds</c> 是逗号分隔的秒数（每项 1 到 604800，至多 20 项，空串即不重试），<c>TimeoutSeconds</c> 是 1 到 120 的整数
     /// </remarks>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>出站 Webhook 的配置，没配的项取缺省值</returns>
     /// <exception cref="ArgumentException">写错时抛出</exception>
     public static OutboundWebhookOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(Section);
+        // 没配用缺省的 10 秒；配了却不合法就抛出，让应用启动失败，不悄悄改用缺省值
         var timeout = section["TimeoutSeconds"] is { Length: > 0 } text
             ? int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) && seconds is >= 1 and <= 120
                 ? seconds
@@ -60,6 +63,14 @@ public sealed class OutboundWebhookOptions
         };
     }
 
+    /// <summary>
+    /// 解析逗号分隔的重试间隔
+    /// </summary>
+    /// <remarks>
+    /// 有一项不是 1 到 604800 的整数，或总数超过 20 项即抛出
+    /// </remarks>
+    /// <param name="value">配置原文；空串即不重试</param>
+    /// <returns>各次重试的间隔</returns>
     private static List<TimeSpan> Parse(string value)
     {
         var delays = new List<TimeSpan>();

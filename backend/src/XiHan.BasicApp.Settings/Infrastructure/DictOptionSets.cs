@@ -33,6 +33,9 @@ public sealed class DictOptionSets(ISharedCache cache, IServiceScopeFactory scop
     /// <summary>
     /// 一侧一本字典的选项
     /// </summary>
+    /// <param name="owner">所属一侧：平台或租户 ID</param>
+    /// <param name="code">字典编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>这一侧没有这个编码的字典即 <c>null</c></returns>
     public async Task<DictOptionsResponse?> OfAsync(string owner, string code, CancellationToken cancellationToken)
     {
@@ -45,6 +48,9 @@ public sealed class DictOptionSets(ISharedCache cache, IServiceScopeFactory scop
     /// <summary>
     /// 一侧一本字典的项
     /// </summary>
+    /// <param name="owner">所属一侧：平台或租户 ID</param>
+    /// <param name="code">字典编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>这一侧没有这个编码的字典即 <c>null</c></returns>
     public async Task<IReadOnlyList<DictItemValue>?> ItemsOfAsync(string owner, string code, CancellationToken cancellationToken)
     {
@@ -58,17 +64,34 @@ public sealed class DictOptionSets(ISharedCache cache, IServiceScopeFactory scop
     /// <remarks>
     /// 调用里推到工作单元结束之后再删除（<see cref="CacheInvalidation"/>），提交前的旧数据不会被回填进缓存
     /// </remarks>
+    /// <param name="owner">所属一侧：平台或租户 ID</param>
+    /// <param name="code">字典编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task InvalidateAsync(string owner, string code, CancellationToken cancellationToken)
         => await CacheInvalidation.RemoveAsync(cache, KeyOf(owner, code), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 一侧一本字典的缓存键
+    /// </summary>
+    /// <param name="owner">所属一侧：平台或租户 ID</param>
+    /// <param name="code">字典编码</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string owner, string code) => new($"settings:dict-items:{owner}:{code}");
 
+    /// <summary>
+    /// 缓存未命中时从主库读字典的项
+    /// </summary>
+    /// <param name="owner">所属一侧：平台或租户 ID</param>
+    /// <param name="code">字典编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>序列化的字典项；停用的字典为空列表，这一侧没有这本字典为空串</returns>
     private async ValueTask<string> LoadAsync(string owner, string code, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var dicts = await services.GetRequiredService<IRepository<SysDict, Guid>>()
                 .ListAsync(EntityQuery.All<SysDict>().Where(new Specification<SysDict>(d => d.OwnerTenantId == owner && d.Code == code)).Page(0, 1), ct)
                 .ConfigureAwait(false);
+            // 没有这本字典与字典停用分开记：前者让租户接着看平台的，后者就是没有选项
             if (dicts.Count == 0)
             {
                 return string.Empty;
@@ -80,6 +103,7 @@ public sealed class DictOptionSets(ISharedCache cache, IServiceScopeFactory scop
                 return JsonSerializer.Serialize(new List<DictItemValue>(), SettingsJsonContext.Default.ListDictItemValue);
             }
 
+            // 按树深度优先排好，上级主键换成编码；停用的项也带上，只标出停用
             var all = await services.GetRequiredService<DictService>().ItemsOfAsync(dict.Id, ct).ConfigureAwait(false);
             var codes = all.ToDictionary(static i => i.Id, static i => i.Code);
             var items = DictService.Flatten(all)

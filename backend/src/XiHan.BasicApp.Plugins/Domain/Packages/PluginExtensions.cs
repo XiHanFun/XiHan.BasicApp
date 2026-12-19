@@ -125,17 +125,20 @@ public static class PluginExtensionPoints
     /// 读包时按它读入文本（打印数据源的定义与审批业务的缺省定义）；还没核对过，写错的项跳过，由安装核对报错
     /// </remarks>
     /// <param name="descriptor">旁挂清单</param>
+    /// <returns>包内路径；包里有没有这个文件还不知道</returns>
     public static IEnumerable<string> FilesOf(PluginDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
         foreach (var extension in descriptor.Extends)
         {
+            // 引用包内文件的成员名随扩展点而定，工作台小组件不引用文件
             var member = PointOf(extension) switch
             {
                 PrintingDataSource => "file",
                 WorkflowBusiness => "definition",
                 _ => null,
             };
+            // 没写、不是文本或是空串的都跳过
             if (member is not null && extension.TryGetProperty(member, out var file) && file.ValueKind == JsonValueKind.String && file.GetString() is { Length: > 0 } path)
             {
                 yield return path;

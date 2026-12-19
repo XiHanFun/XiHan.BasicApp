@@ -19,6 +19,8 @@ public sealed class AuditedOperations(RegisteredPermissions registered)
     /// <summary>
     /// 操作是否进操作日志
     /// </summary>
+    /// <param name="operation">操作描述</param>
+    /// <returns>操作要求的权限标了审计为真；没有要求权限、或权限没登记都为假</returns>
     public bool IsAudited(OperationDescriptor operation)
     {
         ArgumentNullException.ThrowIfNull(operation);

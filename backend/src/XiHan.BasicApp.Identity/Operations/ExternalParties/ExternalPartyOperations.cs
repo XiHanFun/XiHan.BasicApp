@@ -57,6 +57,7 @@ public sealed class GetExternalParty(ExternalPartyService service) : IOperation<
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 别的一侧的主体当作不存在，下面各个操作都一样
         if (!(await service.FindAsync(request.Id, ExternalPartyService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party))
         {
             return ExternalPartyService.NotFound(request.Id);
@@ -115,6 +116,7 @@ public sealed class CreateExternalParty(ExternalPartyService service, IRepositor
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 类别要在字典里且没停用，编码在本侧不能重复（已删除的不算）
         var category = await service.CheckCategoryAsync(request.Category.Trim(), null, context.CancellationToken).ConfigureAwait(false);
         if (category.IsFailure)
         {
@@ -128,6 +130,7 @@ public sealed class CreateExternalParty(ExternalPartyService service, IRepositor
             return Error.Conflict(IdentityErrors.ExternalPartyCodeTaken, IdentityMessages.ExternalPartyCodeTaken, MessageArguments.Of(("code", code)));
         }
 
+        // 建好即启用、还没有账号；主账号由第一个挂入的账号担任
         var party = new SysExternalParty
         {
             Id = ids.NewId(),
@@ -169,6 +172,7 @@ public sealed class UpdateExternalParty(ExternalPartyService service, IRepositor
             return ExternalPartyService.NotFound(request.Id);
         }
 
+        // 没换类别就不核对：类别后来停用了，主体照常能改别的字段
         var category = await service.CheckCategoryAsync(request.Category.Trim(), party.Category, context.CancellationToken).ConfigureAwait(false);
         if (category.IsFailure)
         {
@@ -207,6 +211,7 @@ public sealed class SetExternalPartyStatus(ExternalPartyService service, IReposi
         var owner = ExternalPartyService.OwnerOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个处理、各记各的结果，一个改不了不影响其余
         foreach (var id in request.Ids.Distinct())
         {
             if (!(await service.FindAsync(id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party))
@@ -215,6 +220,7 @@ public sealed class SetExternalPartyStatus(ExternalPartyService service, IReposi
                 continue;
             }
 
+            // 只改状态，不吊销会话：停用后它的账号由登录守卫与会话门禁拦下，重新启用后还没过期的会话照常能用
             party.Status = request.Status;
             var updated = await parties.UpdateAsync(party, context.CancellationToken).ConfigureAwait(false);
             if (updated.IsFailure)
@@ -255,6 +261,7 @@ public sealed class DeleteExternalParties(ExternalPartyService service, IReposit
         var owner = ExternalPartyService.OwnerOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个处理、各记各的结果，一个删不了不影响其余
         foreach (var id in request.Ids.Distinct())
         {
             if (!(await service.FindAsync(id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party))
@@ -263,6 +270,7 @@ public sealed class DeleteExternalParties(ExternalPartyService service, IReposit
                 continue;
             }
 
+            // 还挂着账号就不能删，先把账号移出去
             if ((await service.AccountsAsync(party.Id, context.CancellationToken).ConfigureAwait(false)).Count > 0)
             {
                 failed.Add(new BatchFailure(id, IdentityErrors.ExternalPartyHasAccounts, IdentityMessages.ExternalPartyHasAccounts.L(("name", party.Name))));
@@ -363,6 +371,7 @@ public sealed class SetExternalPartyMaster(ExternalPartyService service, IReposi
             return ExternalPartyService.NotFound(request.Id);
         }
 
+        // 主账号必须是这个主体下的账号
         if (!(await service.AccountsAsync(party.Id, context.CancellationToken).ConfigureAwait(false)).Any(u => u.Id == request.UserId))
         {
             return Error.Validation(IdentityErrors.ExternalMasterNotMember, IdentityMessages.ExternalMasterNotMember);
@@ -382,6 +391,10 @@ internal static class ExternalPartyDetails
     /// <summary>
     /// 主体与它的账号，主账号在前
     /// </summary>
+    /// <param name="service">外部主体服务</param>
+    /// <param name="party">外部主体</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>主体详情；账号里主账号排最前，其余按用户名</returns>
     public static async Task<ExternalPartyDetailResponse> BuildAsync(ExternalPartyService service, SysExternalParty party, CancellationToken cancellationToken)
     {
         var accounts = (await service.AccountsAsync(party.Id, cancellationToken).ConfigureAwait(false))

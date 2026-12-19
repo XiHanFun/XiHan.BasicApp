@@ -32,14 +32,17 @@ public sealed class DeleteMenus(IRepository<SysMenu, Guid> menus, MenuService se
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 菜单只在平台侧管理，租户主体到这里就拒绝
         if (MenuService.RequirePlatform(context) is { } denied)
         {
             return denied;
         }
 
+        // 取全部节点：有没有子节点要对着整棵树看
         var rows = (await service.ListAsync(context.CancellationToken).ConfigureAwait(false)).ToList();
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐条判断，不能删的只记这一条失败，其余照常
         foreach (var id in request.Ids.Distinct())
         {
             var row = rows.FirstOrDefault(r => r.Id == id);
@@ -49,12 +52,14 @@ public sealed class DeleteMenus(IRepository<SysMenu, Guid> menus, MenuService se
                 continue;
             }
 
+            // 页面节点由页面登记生成，删了下次对齐又会长回来，不想显示就设为隐藏
             if (row.Kind == MenuKind.Page)
             {
                 failed.Add(new BatchFailure(id, AccessErrors.MenuBuiltIn, AccessMessages.MenuBuiltIn.L(("code", row.Code))));
                 continue;
             }
 
+            // 还有子节点就不能删，先让调用方挪走或删掉它们
             if (rows.Any(r => r.ParentId == id))
             {
                 failed.Add(new BatchFailure(id, AccessErrors.MenuHasChildren, AccessMessages.MenuHasChildren.L(("code", row.Code))));
@@ -67,6 +72,7 @@ public sealed class DeleteMenus(IRepository<SysMenu, Guid> menus, MenuService se
                 return removed.Error!;
             }
 
+            // 从取回的节点里去掉它：同一批里先删子节点、再删它的目录就能通过
             rows.Remove(row);
             succeeded.Add(id);
         }

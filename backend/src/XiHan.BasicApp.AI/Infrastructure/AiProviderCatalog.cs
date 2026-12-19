@@ -65,6 +65,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
         _scopes = scopes ?? throw new ArgumentNullException(nameof(scopes));
         _secrets = secrets ?? throw new ArgumentNullException(nameof(secrets));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        // 工厂按协议种类索引，同一种类后登记的覆盖先登记的
         foreach (var factory in chatFactories)
         {
             _chatFactories[factory.Kind.ToLowerInvariant()] = factory;
@@ -75,6 +76,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
             _embeddingFactories[factory.Kind.ToLowerInvariant()] = factory;
         }
 
+        // 共享缓存支持变更通知才订阅：别的实例改了提供商，这里跟着重载
         _changes = cache.Store is ICacheChangeFeed feed ? feed.Subscribe(OnChanged) : null;
     }
 
@@ -160,6 +162,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
     {
         var snapshot = Volatile.Read(ref _snapshot);
         var resolved = name ?? snapshot.Default;
+        // 没指名又没有缺省提供商
         if (resolved is null)
         {
             return Error.NotFound(FrameworkAIErrors.ProviderNotFound, FrameworkAIMessages.DefaultEmbeddingProviderMissing);
@@ -170,6 +173,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
             return NotFound(resolved);
         }
 
+        // 取缓存与创建都在锁内：同名并发解析只建一个实例
         lock (_lock)
         {
             if (_generators.TryGetValue(resolved, out var cached))
@@ -199,6 +203,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
         List<IDisposable> disposables = [];
         lock (_lock)
         {
+            // 锁内只摘下来，释放放到锁外做
             foreach (var name in names)
             {
                 if (_chatClients.Remove(name, out var client) && client is IDisposable disposableClient)
@@ -237,6 +242,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
     /// <remarks>
     /// 放在锁外：释放可能阻塞或抛出，不拖住别的解析
     /// </remarks>
+    /// <param name="disposables">已从缓存里摘下的客户端</param>
     private static void Release(List<IDisposable> disposables)
     {
         foreach (var disposable in disposables)
@@ -254,6 +260,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
     /// <param name="cancellationToken">取消令牌</param>
     public async Task ReloadAsync(CancellationToken cancellationToken)
     {
+        // 重载逐个来：并发的两次重载不会让先读到的旧数据盖住新的
         await _reloading.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -267,6 +274,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
             foreach (var row in rows)
             {
                 var built = AiProviderService.OptionsOf(row, _secrets);
+                // 密钥解不开的提供商不进快照，当作没配置，不影响别的提供商
                 if (!built.TryGetValue(out var item))
                 {
                     LogSecretUnreadable(_logger, row.Code);
@@ -285,6 +293,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
                 }
             }
 
+            // 先整份换上新快照，再丢配置变了或没了的客户端：反过来的话，中间来的解析会按旧配置再建一个
             var previous = Interlocked.Exchange(ref _snapshot, new Snapshot(options, tunings, fallback));
             Invalidate([.. previous.Options.Where(p => !options.TryGetValue(p.Key, out var now) || !Same(p.Value, now)).Select(static p => p.Key)]);
         }
@@ -305,6 +314,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
     /// <summary>
     /// 共享缓存的变更：戳键变了即别的实例写过提供商
     /// </summary>
+    /// <param name="change">变更的键或前缀</param>
     private void OnChanged(CacheChange change)
     {
         if (!change.Keys.Any(static key => string.Equals(key.Value, StampKey.Value, StringComparison.Ordinal))
@@ -330,6 +340,9 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
     /// <summary>
     /// 两份配置建出的客户端是否一样
     /// </summary>
+    /// <param name="left">一份配置</param>
+    /// <param name="right">另一份配置</param>
+    /// <returns>全部一样为真，缓存的客户端可以接着用</returns>
     private static bool Same(AIProviderOptions left, AIProviderOptions right)
         => string.Equals(left.Kind, right.Kind, StringComparison.Ordinal)
            && Equals(left.Endpoint, right.Endpoint)
@@ -342,31 +355,53 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
     /// <summary>
     /// 提供商未配置或未启用
     /// </summary>
+    /// <param name="name">提供商的编码</param>
+    /// <returns><c>AI_NOTFOUND_001</c></returns>
     private static Error NotFound(string name)
         => Error.NotFound(FrameworkAIErrors.ProviderNotFound, FrameworkAIMessages.ProviderNotFound, MessageArguments.Of(("name", name)));
 
     /// <summary>
     /// 种类没有工厂
     /// </summary>
+    /// <param name="options">提供商的配置</param>
+    /// <returns><c>AI_NOTFOUND_001</c>，参数里是编码与种类</returns>
     private static Error KindUnknown(AIProviderOptions options)
         => Error.NotFound(FrameworkAIErrors.ProviderNotFound, FrameworkAIMessages.ProviderKindUnknown, MessageArguments.Of(("name", options.Name), ("kind", options.Kind)));
 
+    /// <summary>
+    /// 记下密钥解不开的提供商
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">提供商的编码</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "The API key of AI provider {Code} cannot be decrypted; the provider is treated as not configured.")]
     private static partial void LogSecretUnreadable(ILogger logger, string code);
 
+    /// <summary>
+    /// 记下别的实例改动之后重载失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">重载时的异常</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Reloading the AI providers after a change on another instance failed.")]
     private static partial void LogReloadFailed(ILogger logger, Exception exception);
 
     /// <summary>
     /// 一份快照：编码 → 配置与聊天参数，与缺省提供商
     /// </summary>
+    /// <param name="Options">编码到框架的 Provider 配置</param>
+    /// <param name="Tuning">编码到聊天参数，没配参数的不在里面</param>
+    /// <param name="Default">缺省提供商的编码，没有为空</param>
     private sealed record Snapshot(IReadOnlyDictionary<string, AIProviderOptions> Options, IReadOnlyDictionary<string, ChatTuning> Tuning, string? Default)
     {
+        /// <summary>
+        /// 空快照：宿主装载之前用它
+        /// </summary>
         public static Snapshot Empty { get; } = new(new Dictionary<string, AIProviderOptions>(StringComparer.Ordinal), new Dictionary<string, ChatTuning>(StringComparer.Ordinal), null);
     }
 
     /// <summary>
     /// 提供商配的聊天参数
     /// </summary>
+    /// <param name="MaxOutputTokens">最大输出令牌数，没配为空</param>
+    /// <param name="Temperature">采样温度，没配为空</param>
     private sealed record ChatTuning(int? MaxOutputTokens, float? Temperature);
 }

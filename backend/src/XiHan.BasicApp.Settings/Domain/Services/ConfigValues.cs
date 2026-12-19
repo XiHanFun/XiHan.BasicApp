@@ -31,6 +31,9 @@ public sealed class ConfigValues(ISecretProtector protector, IEnumerable<ConfigC
     /// <remarks>
     /// 空值不校验（表示没有值）
     /// </remarks>
+    /// <param name="type">数据类型</param>
+    /// <param name="value">明文值</param>
+    /// <returns>值为空或符合类型为真</returns>
     public static bool Matches(ConfigDataType type, string? value)
     {
         if (string.IsNullOrEmpty(value))
@@ -52,6 +55,10 @@ public sealed class ConfigValues(ISecretProtector protector, IEnumerable<ConfigC
     /// <summary>
     /// 校验值与缺省值，不符的字段报 <see cref="SettingsErrors.ValueTypeMismatch"/>
     /// </summary>
+    /// <param name="type">数据类型</param>
+    /// <param name="value">明文值</param>
+    /// <param name="defaultValue">缺省值</param>
+    /// <returns>两个都符合即成功；不符的在消息里指出是值还是缺省值</returns>
     public static Result Validate(ConfigDataType type, string? value, string? defaultValue)
     {
         if (!Matches(type, value))
@@ -72,6 +79,7 @@ public sealed class ConfigValues(ISecretProtector protector, IEnumerable<ConfigC
     /// </remarks>
     /// <param name="key">参数键</param>
     /// <param name="plaintext">值的明文</param>
+    /// <returns>通过或不需要核对即成功</returns>
     public Result Accept(string key, string? plaintext)
     {
         if (string.IsNullOrEmpty(plaintext))
@@ -79,6 +87,7 @@ public sealed class ConfigValues(ISecretProtector protector, IEnumerable<ConfigC
             return Result.Success();
         }
 
+        // 运营自建的参数没有登记，登记了也不一定给核对的办法，这两种都放行
         var accepts = catalog.SelectMany(static s => s.Configs).FirstOrDefault(c => string.Equals(c.Key, key, StringComparison.Ordinal))?.Accepts;
         return accepts is null || accepts(plaintext)
             ? Result.Success()
@@ -88,6 +97,7 @@ public sealed class ConfigValues(ISecretProtector protector, IEnumerable<ConfigC
     /// <summary>
     /// 加密明文
     /// </summary>
+    /// <param name="plaintext">明文，可以为空</param>
     /// <returns>密文；空值原样返回</returns>
     public string? Protect(string? plaintext) => string.IsNullOrEmpty(plaintext) ? plaintext : protector.Protect(Purpose, plaintext);
 
@@ -97,6 +107,7 @@ public sealed class ConfigValues(ISecretProtector protector, IEnumerable<ConfigC
     /// <remarks>
     /// 加密的解密，解不开报 <see cref="SettingsErrors.ConfigUndecryptable"/>
     /// </remarks>
+    /// <param name="config">参数</param>
     /// <returns>明文；没有值为 <c>None</c></returns>
     public Result<Maybe<string>> PlaintextOf(SysConfig config)
     {
@@ -116,6 +127,7 @@ public sealed class ConfigValues(ISecretProtector protector, IEnumerable<ConfigC
     /// <returns>明文；没有值为 <c>None</c></returns>
     public Result<Maybe<string>> PlaintextOf(string key, string? value, bool isEncrypted)
     {
+        // 没有值、没加密的都不用解密；解不开就报错，不当作没有值
         if (string.IsNullOrEmpty(value))
         {
             return Maybe.None<string>();
@@ -131,6 +143,11 @@ public sealed class ConfigValues(ISecretProtector protector, IEnumerable<ConfigC
             : Error.Unexpected(SettingsErrors.ConfigUndecryptable, SettingsMessages.ConfigUndecryptable, details: MessageArguments.Of(("key", key)));
     }
 
+    /// <summary>
+    /// 解析 JSON 并取根节点的种类
+    /// </summary>
+    /// <param name="value">待解析的文本</param>
+    /// <returns>根节点的种类；不是 JSON 为 <c>null</c></returns>
     private static JsonValueKind? RootKind(string value)
     {
         try

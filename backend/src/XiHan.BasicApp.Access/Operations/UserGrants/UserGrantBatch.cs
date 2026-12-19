@@ -22,6 +22,11 @@ internal static class UserGrantBatch
     /// <summary>
     /// 找到这一侧的用户
     /// </summary>
+    /// <param name="users">这一侧的用户</param>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="owner">所属侧：平台为 <c>platform</c>，否则是租户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>用户。不存在或不在这一侧时失败</returns>
     public static async Task<Result<SysUser>> FindUserAsync(SideUsers users, Guid userId, string owner, CancellationToken cancellationToken)
         => (await users.FindAsync(userId, owner, cancellationToken).ConfigureAwait(false)).TryGetValue(out var user)
             ? user
@@ -30,6 +35,14 @@ internal static class UserGrantBatch
     /// <summary>
     /// 执行一批
     /// </summary>
+    /// <param name="request">用户与一批权限码</param>
+    /// <param name="context">调用上下文</param>
+    /// <param name="users">这一侧的用户</param>
+    /// <param name="catalog">权限目录</param>
+    /// <param name="change">权限变更日志记成哪种变更</param>
+    /// <param name="apply">真正写入的做法：给用户、所属侧与通过校验的权限码，返回逐项结果</param>
+    /// <param name="screen">写入之前再筛一道（约束规则），返回拦下的权限码与原因，不给即不筛</param>
+    /// <returns>逐个权限码的结果。用户不在这一侧时整体失败</returns>
     public static async ValueTask<Result<PermissionBatchResult>> RunAsync(
         UserPermissionsRequest request,
         InvocationContext context,
@@ -49,6 +62,7 @@ internal static class UserGrantBatch
         var platformSide = RoleService.IsPlatform(owner);
         var accepted = new List<string>();
         var failed = new List<PermissionFailure>();
+        // 逐个校验：要在目录里，且作用侧与这一侧相符。不合格的记失败，其余照常
         foreach (var code in request.Permissions.Select(static p => p.Trim()).Distinct(StringComparer.Ordinal))
         {
             var descriptor = catalog.Find(code);
@@ -60,6 +74,7 @@ internal static class UserGrantBatch
             {
                 failed.Add(new PermissionFailure(code, AccessErrors.PermissionScopeMismatch, AccessMessages.PermissionScopeMismatch.L(("code", code), ("side", platformSide ? "platform" : "tenant"))));
             }
+            // 外部账号只能直授对外开放的权限码，拒绝与撤销不受这一条限制
             else if (change == PermissionChangeType.UserGrant && user.ExternalPartyId is not null && !descriptor.External)
             {
                 failed.Add(new PermissionFailure(code, AccessErrors.PermissionNotExternal, AccessMessages.PermissionNotExternal.L(("code", code))));
@@ -70,6 +85,7 @@ internal static class UserGrantBatch
             }
         }
 
+        // 授予时再过约束规则，被拦下的从待写入里去掉、连同原因记进失败
         if (screen is not null && accepted.Count > 0)
         {
             var blocked = await screen(user, owner, accepted, context.CancellationToken).ConfigureAwait(false);
@@ -77,6 +93,7 @@ internal static class UserGrantBatch
             accepted.RemoveAll(code => blocked.Any(item => string.Equals(item.Permission, code, StringComparison.Ordinal)));
         }
 
+        // 剩下的一次交给调用方写入，按逐项结果归到成功或失败
         var succeeded = new List<string>(accepted.Count);
         if (accepted.Count > 0)
         {
@@ -93,6 +110,7 @@ internal static class UserGrantBatch
             }
         }
 
+        // 有真正生效的才记一条权限变更日志，只列成功的权限码
         if (succeeded.Count > 0)
         {
             context.AddAuditLog(new PermissionChangeLogEntry(change) { TargetUserId = user.Id, TargetUserName = user.UserName, PermissionCodes = succeeded });

@@ -76,12 +76,14 @@ public sealed class UpdateProfile(IRepository<SysUser, Guid> users, UserAccountS
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认出本人，模仿会话也放行
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: false).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
             return subject.Error!;
         }
 
+        // 整体覆盖：请求里没填或只有空白的字段存成空
         var user = found.User;
         user.DisplayName = request.DisplayName.Trim();
         user.RealName = Blank(request.RealName);
@@ -93,6 +95,11 @@ public sealed class UpdateProfile(IRepository<SysUser, Guid> users, UserAccountS
         return updated.IsFailure ? updated.Error! : ProfileResponse.From(user, found.Security);
     }
 
+    /// <summary>
+    /// 空白当作没填
+    /// </summary>
+    /// <param name="value">原值</param>
+    /// <returns>去掉首尾空白的值，为空或全是空白时为空</returns>
     private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
@@ -123,6 +130,7 @@ public sealed class ChangeUserName(IRepository<SysUser, Guid> users, IRepository
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 改的是登录凭据：模仿会话不能做，还要先核对本人的密码
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: true).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
@@ -135,28 +143,33 @@ public sealed class ChangeUserName(IRepository<SysUser, Guid> users, IRepository
             return Error.Denied(IdentityErrors.InvalidCredentials, IdentityMessages.InvalidCredentials);
         }
 
+        // 系统内置账号的用户名不能改
         if (user.IsSystemAccount)
         {
             return Error.Conflict(IdentityErrors.SystemAccount, IdentityMessages.SystemAccount);
         }
 
+        // 与现在的一样就不算改名，免得白占一次改名机会
         var userName = request.UserName.Trim();
         if (string.Equals(userName, user.UserName, StringComparison.Ordinal))
         {
             return Error.Validation(IdentityErrors.UserNameUnchanged, IdentityMessages.UserNameUnchanged);
         }
 
+        // 距上次改名还没到间隔，告诉本人还要等几天
         var now = clock.GetUtcNow();
         if (security.UserNameChangedAt?.Add(UserNameChange.Cooldown) is { } next && next > now)
         {
             return Error.Conflict(IdentityErrors.UserNameChangeTooSoon, IdentityMessages.UserNameChangeTooSoon, MessageArguments.Of(("days", (int)Math.Ceiling((next - now).TotalDays))));
         }
 
+        // 用户名在同一注册地租户里唯一，已删除的不占
         if ((await accounts.FindByNameAsync(user.HomeTenantId, userName, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.Conflict(IdentityErrors.UserNameTaken, IdentityMessages.UserNameTaken, MessageArguments.Of(("userName", userName), ("tenant", user.HomeTenantId)));
         }
 
+        // 写新用户名并记下改名时间，下一次的间隔从现在算起
         user.UserName = userName;
         security.UserNameChangedAt = now;
         var updated = await users.UpdateAsync(user, context.CancellationToken).ConfigureAwait(false);
@@ -171,6 +184,7 @@ public sealed class ChangeUserName(IRepository<SysUser, Guid> users, IRepository
             return saved.Error!;
         }
 
+        // 下次登录要用新用户名，站内信提醒本人
         await notices.UserNameChangedAsync(user, context).ConfigureAwait(false);
         return ProfileResponse.From(user, security);
     }
@@ -199,12 +213,14 @@ public sealed class RemoveAvatar(IRepository<SysUser, Guid> users, UserAccountSe
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认出本人，模仿会话也放行
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: false).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
             return subject.Error!;
         }
 
+        // 传空即去掉头像，原来的头像文件随之回收；本来就没有也算成功
         var set = await avatars.SetAsync(found.User, null, context.CancellationToken).ConfigureAwait(false);
         return set.IsFailure ? set.Error! : ProfileResponse.From(found.User, found.Security);
     }

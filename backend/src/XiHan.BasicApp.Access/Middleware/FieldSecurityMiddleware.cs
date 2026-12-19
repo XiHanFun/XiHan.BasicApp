@@ -31,6 +31,7 @@ public sealed class FieldSecurityMiddleware(FieldSecurityBindings bindings) : IP
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nextStep);
+        // 操作没绑定字段安全实体，或没装字段安全：不检查
         if (!context.FindOperation().TryGetValue(out var operation) || bindings.Find(operation.Id) is not { } binding || context.Services.GetService<IFieldSecurity>() is not { } security)
         {
             await nextStep(context).ConfigureAwait(false);
@@ -38,12 +39,14 @@ public sealed class FieldSecurityMiddleware(FieldSecurityBindings bindings) : IP
         }
 
         var rules = await security.ResolveAsync(binding.Entity, context).ConfigureAwait(false);
+        // 当前主体在这个实体上没有规则：不检查
         if (rules.IsEmpty)
         {
             await nextStep(context).ConfigureAwait(false);
             return;
         }
 
+        // 先检查请求；响应的掩码在操作成功之后另做
         if (await GuardAsync(context, operation, binding, rules).ConfigureAwait(false) is { } denied)
         {
             context.SetOutcome(denied);
@@ -53,6 +56,17 @@ public sealed class FieldSecurityMiddleware(FieldSecurityBindings bindings) : IP
         await nextStep(context).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 按绑定的用法检查请求
+    /// </summary>
+    /// <remarks>
+    /// 修改时会把交回来的脱敏值换回原值并重写请求，操作收到的就是换过的那份
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="operation">操作</param>
+    /// <param name="binding">操作的字段安全绑定</param>
+    /// <param name="rules">当前主体的有效规则</param>
+    /// <returns>拒绝的原因，放行为空</returns>
     private static async ValueTask<Error?> GuardAsync(InvocationContext context, OperationDescriptor operation, FieldSecurityBinding binding, FieldRules rules)
     {
         if (!context.FindOperationRequest().TryGetValue(out var request))
@@ -62,6 +76,7 @@ public sealed class FieldSecurityMiddleware(FieldSecurityBindings bindings) : IP
 
         switch (binding.Use)
         {
+            // 读取：不能按读受保护的字段筛选、排序，关键字会匹配到它也不能搜，否则能反推出原值
             case FieldSecurityUse.Read when request is PageRequest page:
                 if (rules.FirstProtected(page) is { } filtered)
                 {
@@ -71,6 +86,7 @@ public sealed class FieldSecurityMiddleware(FieldSecurityBindings bindings) : IP
                 return !string.IsNullOrWhiteSpace(page.Keyword) && binding.KeywordFields.FirstOrDefault(rules.IsReadProtected) is { } searched
                     ? Error.Denied(AccessErrors.FieldProtected, AccessMessages.FieldKeywordProtected, MessageArguments.Of(("field", searched)))
                     : null;
+            // 新建：只读字段不能填
             case FieldSecurityUse.Create:
                 var created = FieldSecurityBindings.ToObject(request, operation.RequestType, binding);
                 foreach (var rule in rules.All)
@@ -82,6 +98,7 @@ public sealed class FieldSecurityMiddleware(FieldSecurityBindings bindings) : IP
                 }
 
                 return null;
+            // 修改：逐个字段与改动前的记录比；记录不存在由操作自己报
             case FieldSecurityUse.Update when binding.Original is { } load:
                 if (await load(request, context).ConfigureAwait(false) is not { } original)
                 {
@@ -93,6 +110,7 @@ public sealed class FieldSecurityMiddleware(FieldSecurityBindings bindings) : IP
                 var kept = false;
                 foreach (var rule in rules.All)
                 {
+                    // 请求里没有这个字段，就没有改它
                     if (!incoming.TryGetPropertyValue(rule.Field, out var value) || !current.TryGetPropertyValue(rule.Field, out var before))
                     {
                         continue;
@@ -100,6 +118,7 @@ public sealed class FieldSecurityMiddleware(FieldSecurityBindings bindings) : IP
 
                     switch (rules.OnUpdate(rule.Field, FieldSecurityBindings.TextOf(before), FieldSecurityBindings.TextOf(value)))
                     {
+                        // 改了只读字段即拒绝；交回脱敏值或空值算没改，换回原值，免得脱敏值写进库里
                         case FieldWrite.Denied:
                             return ReadOnly(rule.Field);
                         case FieldWrite.Keep when !JsonNode.DeepEquals(value, before):
@@ -109,6 +128,7 @@ public sealed class FieldSecurityMiddleware(FieldSecurityBindings bindings) : IP
                     }
                 }
 
+                // 换过值才重写请求
                 if (kept)
                 {
                     context.SetOperationRequest(incoming.Deserialize(FieldSecurityBindings.TypeInfo(binding, operation.RequestType))!);
@@ -120,7 +140,17 @@ public sealed class FieldSecurityMiddleware(FieldSecurityBindings bindings) : IP
         }
     }
 
+    /// <summary>
+    /// 按读受保护的字段筛选或排序的错误
+    /// </summary>
+    /// <param name="field">字段名</param>
+    /// <returns>拒绝错误</returns>
     private static Error Protected(string field) => Error.Denied(AccessErrors.FieldProtected, AccessMessages.FieldProtected, MessageArguments.Of(("field", field)));
 
+    /// <summary>
+    /// 填写或改动只读字段的错误
+    /// </summary>
+    /// <param name="field">字段名</param>
+    /// <returns>拒绝错误</returns>
     private static Error ReadOnly(string field) => Error.Denied(AccessErrors.FieldReadOnly, AccessMessages.FieldReadOnly, MessageArguments.Of(("field", field)));
 }

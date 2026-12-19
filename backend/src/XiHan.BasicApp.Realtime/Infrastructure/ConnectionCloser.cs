@@ -9,6 +9,10 @@ namespace XiHan.BasicApp.Realtime.Infrastructure;
 /// <param name="Id">标识</param>
 internal sealed record RealtimeNode(string Id)
 {
+    /// <summary>
+    /// 造一个本次启动用的标识
+    /// </summary>
+    /// <returns>本实例的标识</returns>
     public static RealtimeNode Create() => new(Guid.NewGuid().ToString("N"));
 }
 
@@ -32,8 +36,12 @@ internal sealed class ConnectionCloser(ConnectionRegistry registry, RealtimeHubC
     /// <summary>
     /// 把一条连接移出若干组
     /// </summary>
+    /// <param name="hub">Hub 路径</param>
+    /// <param name="connectionId">连接 ID，可以是别的实例上的</param>
+    /// <param name="groups">要移出的组</param>
     public async Task RemoveFromGroupsAsync(string hub, string connectionId, IEnumerable<string> groups)
     {
+        // 走 Hub 的组管理，接了背板时别的实例上的连接也移得出去
         var context = hubs.ContextOf(hub, services);
         foreach (var group in groups)
         {
@@ -44,20 +52,30 @@ internal sealed class ConnectionCloser(ConnectionRegistry registry, RealtimeHubC
     /// <summary>
     /// 移出并断开一批会话在本实例上的连接
     /// </summary>
+    /// <param name="sessionIds">要断开的会话</param>
     public async Task CloseLocalAsync(IReadOnlyCollection<Guid> sessionIds)
     {
         var connections = registry.OfSessions(sessionIds);
+        // 先移出全部组，之后的推送就送不到它们了
         foreach (var connection in connections)
         {
             await RemoveFromGroupsAsync(connection.Hub, connection.ConnectionId, connection.AllGroups).ConfigureAwait(false);
         }
 
+        // 断开留到宽限之后在后台做，调用方不等
         if (connections.Count > 0)
         {
             _ = AbortLaterAsync(connections);
         }
     }
 
+    /// <summary>
+    /// 等宽限过去再断开一批连接
+    /// </summary>
+    /// <remarks>
+    /// 先发出的强制下线通知可能还在发送缓冲里，马上断开会把它丢掉
+    /// </remarks>
+    /// <param name="connections">已经移出全部组的连接</param>
     private static async Task AbortLaterAsync(IReadOnlyList<RealtimeConnection> connections)
     {
         await Task.Delay(_disconnectGrace).ConfigureAwait(false);

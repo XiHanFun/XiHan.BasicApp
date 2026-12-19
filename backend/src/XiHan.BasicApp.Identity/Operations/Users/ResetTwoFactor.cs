@@ -37,6 +37,7 @@ public sealed class ResetTwoFactor(IRepository<SysUser, Guid> users, IRepository
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 不能对自己和系统内置账号做，逐项记为失败，其余照常
         var (targets, failed) = await UserBatch.ResolveAsync(users, request.Ids, context, rejectSelf: true).ConfigureAwait(false);
         UserBatch.ExcludeSystemAccounts(targets, failed);
         var succeeded = new List<Guid>(targets.Count);
@@ -49,6 +50,7 @@ public sealed class ResetTwoFactor(IRepository<SysUser, Guid> users, IRepository
                 continue;
             }
 
+            // 清掉全部方式、认证器密钥与恢复码，并换安全戳，凭旧戳签发的会话与可信设备随之失效
             security.TwoFactorEnabled = false;
             security.TwoFactorMethods = TwoFactorMethods.None;
             security.TwoFactorSecret = null;
@@ -62,12 +64,14 @@ public sealed class ResetTwoFactor(IRepository<SysUser, Guid> users, IRepository
                 continue;
             }
 
+            // 吊销失败不归到单条：整次调用失败，前面的随事务回滚
             var revoked = await accounts.RevokeSessionsAsync(user.Id, "two-factor-reset", context.CancellationToken).ConfigureAwait(false);
             if (revoked.IsFailure)
             {
                 return revoked.Error!;
             }
 
+            // 提醒本人，并在账号注册地那一侧记一条登录日志
             await notices.AdminActionAsync(user, AdminAction.TwoFactorReset, context).ConfigureAwait(false);
             succeeded.Add(user.Id);
             context.AddAuditLog(new LoginLogEntry(LoginEvent.TwoFactorReset) { TenantId = user.HomeTenantId, AccountTenantId = user.HomeTenantId, UserId = user.Id, UserName = user.UserName });

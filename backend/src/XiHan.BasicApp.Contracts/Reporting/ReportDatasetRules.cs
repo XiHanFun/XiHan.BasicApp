@@ -27,6 +27,7 @@ public static class ReportDatasetRules
     {
         ArgumentNullException.ThrowIfNull(definition);
         var code = definition.Code;
+        // 遇到第一处不合规则就返回。先看数据集自身：编码、名称与权限码
         if (!IsName(code))
         {
             return $"Report dataset code '{code}' must be at most {MaxCodeLength} characters without whitespace.";
@@ -47,6 +48,7 @@ public static class ReportDatasetRules
             return $"Report dataset '{code}' lists a permission more than once.";
         }
 
+        // 再逐个看字段：名字合规且不以 $ 开头、有标题、类型认识、不重复
         if (definition.Fields is not { Count: > 0 })
         {
             return $"Report dataset '{code}' needs at least one field.";
@@ -71,6 +73,7 @@ public static class ReportDatasetRules
             }
         }
 
+        // 参数可以一个没有；按名字记下来，下面核对时间区间引用的是哪两个
         var parameters = new Dictionary<string, ReportDatasetParameter>(StringComparer.Ordinal);
         foreach (var parameter in definition.Parameters ?? [])
         {
@@ -85,6 +88,7 @@ public static class ReportDatasetRules
             }
         }
 
+        // 时间区间与行数上限都可以不设，设了才核对
         if (definition.TimeRange is { } range && TimeRangeProblem(code, range, parameters) is { } rangeProblem)
         {
             return rangeProblem;
@@ -93,6 +97,12 @@ public static class ReportDatasetRules
         return definition.MaxRows is <= 0 ? $"The row limit of report dataset '{code}' must be positive." : null;
     }
 
+    /// <summary>
+    /// 核对一个参数
+    /// </summary>
+    /// <param name="code">数据集编码（说明里用）</param>
+    /// <param name="parameter">参数</param>
+    /// <returns>合规为 <see langword="null"/>，否则是一句说明</returns>
     private static string? ParameterProblem(string code, ReportDatasetParameter? parameter)
     {
         if (parameter is null || !IsName(parameter.Name) || string.IsNullOrWhiteSpace(parameter.Title))
@@ -105,11 +115,13 @@ public static class ReportDatasetRules
             return $"Parameter '{parameter.Name}' of report dataset '{code}' has an unknown type '{parameter.Type}'.";
         }
 
+        // 没列允许的取值即不限，不用往下看
         if (parameter.Options is null)
         {
             return null;
         }
 
+        // 只有字符串参数能限定取值；列了就要至少一个，且不能是空值、不能重复
         if (!string.Equals(parameter.Type, ReportFieldTypes.Text, StringComparison.Ordinal) || parameter.Options.Count == 0 || parameter.Options.Any(string.IsNullOrEmpty))
         {
             return $"Only string parameters can list allowed values, and parameter '{parameter.Name}' of report dataset '{code}' must list at least one non-empty value.";
@@ -120,8 +132,16 @@ public static class ReportDatasetRules
             : $"Parameter '{parameter.Name}' of report dataset '{code}' lists an allowed value more than once.";
     }
 
+    /// <summary>
+    /// 核对时间区间
+    /// </summary>
+    /// <param name="code">数据集编码（说明里用）</param>
+    /// <param name="range">时间区间</param>
+    /// <param name="parameters">已核对过的参数，按名字索引</param>
+    /// <returns>合规为 <see langword="null"/>，否则是一句说明</returns>
     private static string? TimeRangeProblem(string code, ReportDatasetTimeRange range, Dictionary<string, ReportDatasetParameter> parameters)
     {
+        // 起止都要引用本数据集的单选日期参数，而且是不同的两个
         foreach (var name in new[] { range.From, range.To })
         {
             if (name is null || !parameters.TryGetValue(name, out var parameter) || !string.Equals(parameter.Type, ReportFieldTypes.Date, StringComparison.Ordinal) || parameter.Multiple)
@@ -135,10 +155,19 @@ public static class ReportDatasetRules
             return $"The time range of report dataset '{code}' must name two different parameters.";
         }
 
+        // 没给区间时按缺省天数取数，所以缺省不能超过允许的最大跨度
         return range.MaxDays <= 0 || range.DefaultDays <= 0 || range.DefaultDays > range.MaxDays
             ? $"The time range of report dataset '{code}' needs positive day counts with the default not above the maximum."
             : null;
     }
 
+    /// <summary>
+    /// 是不是合规的编码或名字
+    /// </summary>
+    /// <remarks>
+    /// 不为空、不含空白、不超过 <see cref="MaxCodeLength"/> 个字符
+    /// </remarks>
+    /// <param name="value">编码、字段名、参数名或权限码</param>
+    /// <returns>合规为 <see langword="true"/></returns>
     private static bool IsName(string? value) => !string.IsNullOrWhiteSpace(value) && value.Length <= MaxCodeLength && !value.Any(char.IsWhiteSpace);
 }

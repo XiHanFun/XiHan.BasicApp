@@ -50,6 +50,8 @@ public sealed record PasswordPolicyResponse(int MinLength, bool RequireLetter, b
     /// <summary>
     /// 由密码设置构造
     /// </summary>
+    /// <param name="settings">系统参数里的密码设置</param>
+    /// <returns>设新密码的规则</returns>
     public static PasswordPolicyResponse From(PasswordSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);

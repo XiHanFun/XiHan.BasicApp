@@ -41,11 +41,13 @@ public sealed record CreateUserRequest(
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // 全是空白的显示名能过长度约束，在这里拦下
         if (string.IsNullOrWhiteSpace(DisplayName))
         {
             yield return new ValidationResult(IdentityMessages.DisplayNameBlank.L(), [nameof(DisplayName)]);
         }
 
+        // 邮箱可以不填，填了才核对格式
         if (Email is { Length: > 0 } && !UserEmail.IsValid(Email))
         {
             yield return new ValidationResult(IdentityMessages.EmailInvalid.L(), [nameof(Email)]);

@@ -55,6 +55,8 @@ public sealed record ConfigResponse(
     /// <summary>
     /// 从实体投影（加密值不出库）
     /// </summary>
+    /// <param name="config">参数</param>
+    /// <returns>网络契约</returns>
     public static ConfigResponse From(SysConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);

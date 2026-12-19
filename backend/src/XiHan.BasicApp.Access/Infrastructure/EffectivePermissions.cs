@@ -29,10 +29,14 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
     /// <summary>
     /// 解析为权限码集合
     /// </summary>
+    /// <param name="security">主体的安全上下文</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>权限码；授予存储读不到时是它的失败</returns>
     public async Task<Result<IReadOnlySet<string>>> ResolveAsync(SecurityContext security, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(security);
         var tenant = security.Tenant?.Id;
+        // 先圈出可能持有的码：这一侧目录里的，去掉模仿会话里不许用的，外部账号再收窄
         var side = catalog.ForSide(platformSide: tenant is null).Where(p => !ImpersonationLimits.Denies(security, p.Code)).ToList();
         var narrowed = await ExternalSideAsync(security, side, cancellationToken).ConfigureAwait(false);
         if (!narrowed.TryGetValue(out side))
@@ -46,6 +50,7 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
             return viewed.Error!;
         }
 
+        // 本应用的用户：按授予全貌逐码判定，租户里再过套餐
         if (found.TryGetValue(out var view))
         {
             var held = side.Where(p => view.Allows(p.Code)).Select(static p => p.Code).ToHashSet(StringComparer.Ordinal);
@@ -65,6 +70,7 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
             return own.Error!;
         }
 
+        // 不是本应用用户：取它自己与令牌里各角色的授予之并
         var grants = new HashSet<string>(granted, StringComparer.Ordinal);
         foreach (var role in security.Principal.ClaimValues(options.RoleClaim))
         {
@@ -77,6 +83,7 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
             grants.UnionWith(inherited);
         }
 
+        // 持有 * 即圈出的码全部算持有
         var all = grants.Contains(PermissionGrant.All);
         var effective = side.Where(p => all || grants.Contains(p.Code)).Select(static p => p.Code).ToHashSet(StringComparer.Ordinal);
         return Result.Success<IReadOnlySet<string>>(tenant is null ? effective : await NarrowAsync(effective, tenant, cancellationToken).ConfigureAwait(false));
@@ -88,24 +95,32 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
     /// <remarks>
     /// 与 <see cref="AccessPermissionFilter"/> 同一规则：只留对外开放的码，主体停用即一个不留，子账号再以主账号此刻持有的为上限；员工原样
     /// </remarks>
+    /// <param name="security">主体的安全上下文</param>
+    /// <param name="side">这一侧目录里的权限</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>收窄后的权限；查主账号的授予失败时是那个失败</returns>
     private async Task<Result<List<PermissionDescriptor>>> ExternalSideAsync(SecurityContext security, List<PermissionDescriptor> side, CancellationToken cancellationToken)
     {
+        // 员工账号不收窄
         if (!ExternalAccounts.PartyOf(security).TryGetValue(out var partyId))
         {
             return side;
         }
 
+        // 主体停用或已删除：一个不留
         if (await parties.FindAsync(partyId, cancellationToken).ConfigureAwait(false) is not { IsActive: true } party)
         {
             return new List<PermissionDescriptor>();
         }
 
+        // 只留对外开放的码；没设主账号、或本人就是主账号，到这里为止
         var external = side.Where(static p => p.External).ToList();
         if (party.MasterUserId is not { } master || string.Equals(master.ToString("D"), security.Principal.Id, StringComparison.OrdinalIgnoreCase))
         {
             return external;
         }
 
+        // 子账号以主账号为上限：主账号停用了就一个不留，否则只留主账号此刻持有的
         if (!party.MasterActive)
         {
             return new List<PermissionDescriptor>();
@@ -124,6 +139,7 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
     /// <param name="platformSide">是否平台侧</param>
     /// <param name="tenantId">调用方所在租户；在平台上下文时为空，不收窄</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>可授予的权限</returns>
     public async Task<IReadOnlyList<PermissionDescriptor>> CatalogAsync(bool platformSide, string? tenantId, CancellationToken cancellationToken)
     {
         var items = catalog.ForSide(platformSide);
@@ -139,11 +155,16 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
     /// <summary>
     /// 按租户的套餐白名单收窄一组权限码（平台侧不调用）
     /// </summary>
+    /// <param name="codes">权限码，就地收窄</param>
+    /// <param name="tenantId">租户</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>收窄后的 <paramref name="codes"/></returns>
     public async Task<HashSet<string>> NarrowAsync(HashSet<string> codes, string tenantId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(codes);
         foreach (var gate in gates)
         {
+            // 白名单为空值表示没绑套餐，不收窄
             if (await gate.AllowedAsync(tenantId, cancellationToken).ConfigureAwait(false) is { } allowed)
             {
                 codes.IntersectWith(allowed);

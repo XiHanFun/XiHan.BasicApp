@@ -44,6 +44,7 @@ public sealed class ListPluginViews(PluginRuntimeCatalog catalog, OperationRegis
         var plugins = new List<PluginViewResponse>();
         foreach (var plugin in catalog.Loaded)
         {
+            // 页面要权限码的，按调用方此刻的有效权限判定，没有就不列；判定本身失败整个请求失败
             var pages = new List<PluginViewPageResponse>();
             foreach (var page in plugin.Pages.OrderBy(static p => p.Order).ThenBy(static p => p.Code, StringComparer.Ordinal))
             {
@@ -64,15 +65,18 @@ public sealed class ListPluginViews(PluginRuntimeCatalog catalog, OperationRegis
                 pages.Add(new PluginViewPageResponse(page.Code, page.Route, page.Component, page.TitleKey, page.Icon, page.Order, page.Permission, page.ViewKind, page.ViewJson, page.Script is { } script ? PluginWeb.UrlOf(plugin, script) : null));
             }
 
+            // 审批的单据组件不按权限筛：能看审批详情的人才会打开它，详情自己判定
             var forms = plugin.Businesses
                 .OrderBy(static b => b.Extension.Code, StringComparer.Ordinal)
                 .Select(b => new PluginViewFormResponse(b.Extension.Code, b.FormComponent, PluginWeb.UrlOf(plugin, b.Extension.Form)))
                 .ToList();
+            // 既没有可见页面也没有单据组件，前端用不上这个插件
             if (pages.Count == 0 && forms.Count == 0)
             {
                 continue;
             }
 
+            // 页面要调的操作：这个插件登记的、发布到 HTTP 的，路由与宿主实际发布的一致
             var operations = registry.All()
                 .Where(d => string.Equals(d.OwnerId, plugin.ManifestId, StringComparison.Ordinal) && d.Contract.Expose.HasFlag(Expose.Http))
                 .OrderBy(static d => d.Id, StringComparer.Ordinal)
@@ -91,9 +95,13 @@ public sealed class ListPluginViews(PluginRuntimeCatalog catalog, OperationRegis
     /// <summary>
     /// 一个区域的前端文案：en-US 打底，再盖上这个区域有的键
     /// </summary>
+    /// <param name="plugin">已加载的插件</param>
+    /// <param name="locale">调用方的区域</param>
+    /// <returns>点号连接的键到文本</returns>
     private static Dictionary<string, string> TextsFor(LoadedPlugin plugin, string locale)
     {
         var texts = new Dictionary<string, string>(plugin.Texts.GetValueOrDefault(PluginInspector.SourceLocale) ?? new Dictionary<string, string>(), StringComparer.Ordinal);
+        // 调用方就是 en-US，或者插件没有这个区域时，用打底的那份
         if (locale != PluginInspector.SourceLocale && plugin.Texts.TryGetValue(locale, out var localized))
         {
             foreach (var (key, text) in localized)

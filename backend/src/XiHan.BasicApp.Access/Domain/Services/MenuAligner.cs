@@ -27,6 +27,7 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
     /// <inheritdoc />
     public async Task<Result> AlignAsync(CancellationToken cancellationToken)
     {
+        // 连已软删除的一起取：existing 只留没删的供匹配，内置节点还要知道哪些写过又被删了
         var written = await menus.ListAsync(EntityQuery.All<SysMenu>() with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false);
         var existing = written.Where(static m => !m.IsDeleted).ToDictionary(static m => m.Code, StringComparer.Ordinal);
         var builtIn = await WriteBuiltInAsync(written.Select(static m => m.Code).ToHashSet(StringComparer.Ordinal), existing, cancellationToken).ConfigureAwait(false);
@@ -35,6 +36,7 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
             return builtIn;
         }
 
+        // 逐包对齐页面登记，走过的页面码记进 seen
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var section in pages.Sections.OrderBy(static s => s.Package, StringComparer.Ordinal))
         {
@@ -45,6 +47,7 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
             }
         }
 
+        // 没走到的页面节点已不在登记里（包关掉了、插件卸载了），删除
         var stale = existing.Values.Where(m => m.Kind == MenuKind.Page && !seen.Contains(m.Code)).ToList();
         if (stale.Count > 0)
         {
@@ -60,10 +63,18 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
         return Result.Success();
     }
 
+    /// <summary>
+    /// 首写内置的目录与外链
+    /// </summary>
+    /// <param name="written">写过的全部编码，含已删除的</param>
+    /// <param name="existing">现有节点，按编码索引；新写的节点补进来，供后面的节点当上级</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪个节点写入失败就返回那个失败</returns>
     private async Task<Result> WriteBuiltInAsync(HashSet<string> written, Dictionary<string, SysMenu> existing, CancellationToken cancellationToken)
     {
         foreach (var node in BuiltInMenus.All)
         {
+            // 写过就不再碰：运营改过的保持原样，删掉的也不会再长回来
             if (written.Contains(node.Code))
             {
                 continue;
@@ -97,13 +108,25 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
         return Result.Success();
     }
 
+    /// <summary>
+    /// 对齐同一层的页面节点，再逐层对齐子页面
+    /// </summary>
+    /// <param name="package">页面所属的包</param>
+    /// <param name="pages">同一层的页面登记</param>
+    /// <param name="parentId">父页面节点的主键，顶层页面为空</param>
+    /// <param name="existing">现有节点，按编码索引；新建的节点补进来</param>
+    /// <param name="seen">走过的页面码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪个节点写入失败就返回那个失败</returns>
     private async Task<Result> AlignAsync(string package, IReadOnlyList<PageDescriptor> pages, Guid? parentId, Dictionary<string, SysMenu> existing, HashSet<string> seen, CancellationToken cancellationToken)
     {
         foreach (var page in pages)
         {
             seen.Add(page.Code);
+            // 子页面的上级是父页面；顶层页面取登记的目录，目录不在即留在顶层
             var defaultParent = parentId ?? MenuService.DirectoryOf(page, existing.Values);
             Result written;
+            // 已有节点：与登记有出入才写库，避免每次启动都更新一遍；没有的节点：按登记新建
             if (existing.TryGetValue(page.Code, out var row))
             {
                 if (Differs(row, page, package, parentId, defaultParent))
@@ -129,6 +152,7 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
                 return written;
             }
 
+            // 父节点落定后才有主键可挂，子页面最后递归
             var children = await AlignAsync(package, page.Children, row.Id, existing, seen, cancellationToken).ConfigureAwait(false);
             if (children.IsFailure)
             {
@@ -139,9 +163,21 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
         return Result.Success();
     }
 
-    // 子页面的上级归登记；顶层页面的上级是展示字段（可挂到运营目录下），没被定制时取缺省（登记的目录，不在即顶层）
+    /// <summary>
+    /// 节点与页面登记是否有出入
+    /// </summary>
+    /// <remarks>
+    /// 子页面的上级归登记；顶层页面的上级是展示字段（可挂到运营目录下），没被定制时取缺省（登记的目录，不在即顶层）
+    /// </remarks>
+    /// <param name="row">菜单节点</param>
+    /// <param name="page">页面登记</param>
+    /// <param name="package">页面所属的包</param>
+    /// <param name="parentId">父页面节点的主键，顶层页面为空</param>
+    /// <param name="defaultParent">没被定制时的上级</param>
+    /// <returns>有出入、需要写库为真</returns>
     private static bool Differs(SysMenu row, PageDescriptor page, string package, Guid? parentId, Guid? defaultParent)
         => row.Kind != MenuKind.Page
+           // 登记的字段：不论是否定制都要一致
            || !string.Equals(row.Package, package, StringComparison.Ordinal)
            || !string.Equals(row.Route, page.Route, StringComparison.Ordinal)
            || !string.Equals(row.Component, page.Component, StringComparison.Ordinal)
@@ -149,11 +185,21 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
            || !string.Equals(row.Permission, page.Permission, StringComparison.Ordinal)
            || row.ExternalUrl is not null
            || (parentId is not null && row.ParentId != parentId)
+           // 展示字段：只在没被运营定制时比对
            || (!row.IsCustomized && (row.ParentId != defaultParent || !string.Equals(row.Icon, page.Icon, StringComparison.Ordinal) || row.Order != page.Order || row.IsAffix != page.Affix
                || !string.Equals(row.Badge, page.Badge?.Text, StringComparison.Ordinal) || !string.Equals(row.BadgeType, page.Badge?.Tone, StringComparison.Ordinal) || row.BadgeDot != (page.Badge?.Dot ?? false)));
 
+    /// <summary>
+    /// 把页面登记写到节点上
+    /// </summary>
+    /// <param name="row">菜单节点</param>
+    /// <param name="page">页面登记</param>
+    /// <param name="package">页面所属的包</param>
+    /// <param name="parentId">父页面节点的主键，顶层页面为空</param>
+    /// <param name="defaultParent">没被定制时的上级</param>
     private static void Apply(SysMenu row, PageDescriptor page, string package, Guid? parentId, Guid? defaultParent)
     {
+        // 登记的字段每次都写
         row.Kind = MenuKind.Page;
         row.Package = package;
         row.Route = page.Route;
@@ -161,11 +207,13 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
         row.TitleKey = page.TitleKey;
         row.Permission = page.Permission;
         row.ExternalUrl = null;
+        // 子页面钉在登记的父页面下，运营挪不走
         if (parentId is not null)
         {
             row.ParentId = parentId;
         }
 
+        // 展示字段：运营定制过就不覆盖
         if (!row.IsCustomized)
         {
             row.ParentId = defaultParent;

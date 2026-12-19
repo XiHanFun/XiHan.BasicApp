@@ -76,6 +76,7 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
     /// 按上下文列出
     /// </summary>
     /// <param name="context">生成上下文</param>
+    /// <returns>操作、权限码、错误码与要进 JSON 上下文的类型</returns>
     public static CodeGenItems Of(CodeGenContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -87,6 +88,7 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
         var canStatus = context.StatusColumn is not null;
         var isTree = context.TreeParentColumn is not null;
 
+        // 权限码：查看总要有，其余跟着勾选的操作走，启停与编辑共用修改权限
         var permissions = new List<CodeGenPermissionItem> { Permission(context, "read") };
         if (canCreate)
         {
@@ -103,6 +105,7 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
             permissions.Add(Permission(context, "delete"));
         }
 
+        // 操作：列表与详情总要有，其余跟着勾选的操作与表的形态走
         var operations = new List<CodeGenOperationItem>
         {
             Operation(context, "list", $"List{res}", res + "Read"),
@@ -133,6 +136,7 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
             operations.Add(Operation(context, "tree", $"Get{cls}Tree", res + "Read"));
         }
 
+        // 每个关联列一个选项操作，给下拉取候选
         foreach (var column in context.Columns.Where(static c => c.IsBusiness && c.Relation is not null))
         {
             var verb = CodeGenNaming.Kebabize(column.CSharpProperty) + "-options";
@@ -141,6 +145,7 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
 
         var prefix = context.ModuleName.ToUpperInvariant();
         var numbers = new Dictionary<string, int>(StringComparer.Ordinal);
+        // 编一个错误码：加入已有包时不知道用到几号，序号留给人填；新建包每种各从 001 往上编
         string Code(string kind)
         {
             if (context.Table.Target == CodeGenTarget.ExistingPackage)
@@ -152,6 +157,7 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
             return $"{prefix}_{kind}_{numbers[kind]:000}";
         }
 
+        // 错误码：查不到与查询条件不支持总要有，其余看表的形态
         var messagePrefix = $"{context.ModuleCode}.{CodeGenNaming.Snakeize(cls)}";
         var name = ("name", context.DisplayName);
         var errors = new List<CodeGenErrorItem>
@@ -163,6 +169,7 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
                 new($"{cls}SortUnsupported", messagePrefix + ".sort_unsupported", "msg.sort_unsupported", []),
             ]),
         };
+        // 唯一列：新建或编辑时值可能已被占用
         if (canCreate || canUpdate)
         {
             foreach (var column in context.Columns.Where(static c => c.IsBusiness && c.IsUnique))
@@ -172,6 +179,7 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
             }
         }
 
+        // 树表：还有下级的不能删，上级不能是自己或自己的下级
         if (isTree && canDelete)
         {
             errors.Add(new($"{cls}HasChildren", "CONFLICT", Code("CONFLICT"), [new($"{cls}HasChildren", messagePrefix + ".has_children", "msg.has_children", [name])]));
@@ -224,6 +232,7 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
     /// 列注释，没有即属性名；注释按 <see cref="PhraseOf"/> 去掉句末标点
     /// </remarks>
     /// <param name="column">列</param>
+    /// <returns>界面上的名字</returns>
     public static string LabelOf(CodeGenColumnModel column)
     {
         ArgumentNullException.ThrowIfNull(column);
@@ -238,12 +247,27 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
     /// 实体的表与列注释来自文档注释、句末带「。」，原样拼会成「所在字典。。」。空白即 <see langword="null"/>
     /// </remarks>
     /// <param name="text">表或列的注释</param>
+    /// <returns>当名字用的写法，空白为空</returns>
     public static string? PhraseOf(string? text)
         => CodeGenDataSourceService.Trimmed(CodeGenDataSourceService.Trimmed(text)?.TrimEnd('。', '．', '.', '；', ';', '！', '!', '，', ',', '、'));
 
+    /// <summary>
+    /// 这张表的一个权限码
+    /// </summary>
+    /// <param name="context">生成上下文</param>
+    /// <param name="action">动作</param>
+    /// <returns>权限码 <c>&lt;包&gt;.&lt;资源&gt;.&lt;动作&gt;</c> 与它的常量名</returns>
     private static CodeGenPermissionItem Permission(CodeGenContext context, string action)
         => new(action, context.ResourcePascal + char.ToUpperInvariant(action[0]) + action[1..], $"{context.ModuleCode}.{context.Resource}.{action}");
 
+    /// <summary>
+    /// 这张表的一个操作
+    /// </summary>
+    /// <param name="context">生成上下文</param>
+    /// <param name="verb">动作</param>
+    /// <param name="className">操作类名</param>
+    /// <param name="permission">权限常量名</param>
+    /// <returns>操作 <c>&lt;资源&gt;.&lt;动作&gt;</c></returns>
     private static CodeGenOperationItem Operation(CodeGenContext context, string verb, string className, string permission)
         => new($"{context.Resource}.{verb}", verb, className, className + "Description", permission);
 }

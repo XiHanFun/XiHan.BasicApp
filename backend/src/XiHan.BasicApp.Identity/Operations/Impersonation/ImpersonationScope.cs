@@ -26,6 +26,7 @@ internal static class ImpersonationScope
     /// <returns>目标租户 ID，平台为 <c>null</c></returns>
     public static string? Resolve(string? requested, string? actorTenant)
     {
+        // 没填就是发起人当前所在的上下文；要去平台须明确填 platform
         if (string.IsNullOrWhiteSpace(requested))
         {
             return actorTenant;

@@ -56,6 +56,7 @@ public sealed class PrintTemplateResolver(IRepository<SysPrintTemplate, Guid> te
             return global is null ? NoUsable(code, scope) : (global, PrintTemplateScope.Global);
         }
 
+        // 租户先用自己的：Tenant 没有就到此为止，Auto 没有再退到全局模板
         if (scope != PrintTemplateScope.Global)
         {
             var own = await FindAsync(side, code, cancellationToken).ConfigureAwait(false);
@@ -70,6 +71,7 @@ public sealed class PrintTemplateResolver(IRepository<SysPrintTemplate, Guid> te
             }
         }
 
+        // 全局模板要向租户开放才能用
         var shared = await FindAsync(TenantIds.Platform, code, cancellationToken).ConfigureAwait(false);
         return shared is { AllowTenantUse: true } ? (shared, PrintTemplateScope.Global) : NoUsable(code, scope);
     }
@@ -89,8 +91,20 @@ public sealed class PrintTemplateResolver(IRepository<SysPrintTemplate, Guid> te
         return CacheInvalidation.RemoveAsync(cache, KeyOf(template.OwnerTenantId, template.TemplateCode), cancellationToken);
     }
 
+    /// <summary>
+    /// 一侧一个编码的缓存键
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="code">模板编码</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string side, string code) => new($"printing:templates:{side}:{code}");
 
+    /// <summary>
+    /// 没有可用模板的错误
+    /// </summary>
+    /// <param name="code">模板编码</param>
+    /// <param name="scope">请求的作用域</param>
+    /// <returns><c>PRINTING_NOTFOUND_002</c>，参数里是编码与作用域</returns>
     private static Error NoUsable(string code, PrintTemplateScope scope)
         => Error.NotFound(PrintingErrors.NoUsableTemplate, PrintingMessages.NoUsableTemplate, MessageArguments.Of(("code", code), ("scope", scope.ToString())));
 
@@ -100,12 +114,23 @@ public sealed class PrintTemplateResolver(IRepository<SysPrintTemplate, Guid> te
     /// <remarks>
     /// 缓存值是模板的 JSON，没有即空串
     /// </remarks>
+    /// <param name="side">侧</param>
+    /// <param name="code">模板编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>启用的模板，没有为空</returns>
     private async ValueTask<CachedPrintTemplate?> FindAsync(string side, string code, CancellationToken cancellationToken)
     {
         var raw = await cache.GetOrCreateAsync(KeyOf(side, code), ct => LoadAsync(side, code, ct), CacheEntryOptions.Expires(CacheTimeToLive), cancellationToken).ConfigureAwait(false);
         return raw.Length == 0 ? null : JsonSerializer.Deserialize(raw, PrintingJsonContext.Default.CachedPrintTemplate);
     }
 
+    /// <summary>
+    /// 读库取某一侧某编码的启用模板
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="code">模板编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>模板的 JSON，没有为空串，「没有」也这样进缓存</returns>
     private async ValueTask<string> LoadAsync(string side, string code, CancellationToken cancellationToken)
     {
         var rows = await templates.ListAsync(

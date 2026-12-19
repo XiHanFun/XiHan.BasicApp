@@ -30,6 +30,7 @@ public sealed class ListPositions(PositionQueries queries) : IOperation<PageRequ
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 岗位只在租户侧，平台一侧直接拒绝，不去查库
         var scope = OrganizationScope.RequireTenant(context);
         return scope.IsFailure ? ValueTask.FromResult(Result.Failure<PageResult<PositionResponse>>(scope.Error!)) : queries.ListAsync(request, context);
     }

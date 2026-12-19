@@ -69,22 +69,26 @@ public sealed class ImportTaskService(SideRows rows, FileService files, ImportJo
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(submission);
         var businessType = submission.BusinessType.Trim();
+        // 只能用登记过的批量导入操作
         if (!businessType.EndsWith(".import", StringComparison.Ordinal) || !registry.Find(businessType).HasValue)
         {
             return Error.Validation(FilesErrors.ImportTargetInvalid, FilesMessages.ImportTargetInvalid, MessageArguments.Of(("businessType", businessType)));
         }
 
+        // 一个字段只能对应一列，重复了不知道取哪一列的值
         var keys = submission.Columns.Select(static c => c.Key).ToList();
         if (keys.Distinct(StringComparer.Ordinal).Count() != keys.Count)
         {
             return Error.Validation(FilesErrors.ImportColumnsInvalid, FilesMessages.ImportColumnsInvalid);
         }
 
+        // 表格里的时间不带时区，要按发起人给的时区换算
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(submission.TimeZone.Trim(), out var zone))
         {
             return Error.Validation(FilesErrors.ImportTimeZoneInvalid, FilesMessages.ImportTimeZoneInvalid, MessageArguments.Of(("timeZone", submission.TimeZone)));
         }
 
+        // 其余字段可以不给；给了就要是 JSON 对象，原样交给批量导入操作
         string? parameters = null;
         if (submission.Parameters is { ValueKind: not (JsonValueKind.Null or JsonValueKind.Undefined) } given)
         {
@@ -96,12 +100,14 @@ public sealed class ImportTaskService(SideRows rows, FileService files, ImportJo
             parameters = given.GetRawText();
         }
 
+        // 后台要以发起人的身份调批量导入操作，拿不到他的凭据就执行不了
         if (!context.FindCredential().TryGetValue(out var credential) || ExportTaskService.RequesterOf(context) is not { } requester)
         {
             return Error.Unavailable(FilesErrors.ImportCredentialMissing, FilesMessages.ImportCredentialMissing);
         }
 
         var side = SideRows.SideOf(context);
+        // 源文件要是本人为导入传的、状态正常且没到期；不合的一律回答找不到，不透露是哪一条不符
         var found = await files.FindAsync(side, submission.FileId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var source)
             || source.Source != SourceTag
@@ -126,6 +132,7 @@ public sealed class ImportTaskService(SideRows rows, FileService files, ImportJo
             RequesterId = requester,
         };
         await rows.InsertAsync(task, context.CancellationToken).ConfigureAwait(false);
+        // 入队早于本次事务提交，后台读不到任务时会稍等再读。凭据与其余字段只放在内存的作业里，不写进任务表
         var locale = context.TryGetBaggage(BaggageKeys.Locale, out var given2) ? given2 : null;
         queue.Enqueue(new ImportJob(task.Id, side, task.TaskName, requester, locale, credential, submission.Columns, zone, parameters));
         return task;

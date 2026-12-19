@@ -27,6 +27,9 @@ public sealed class TotpEnrollments(ISharedCache cache, ISecretProtector protect
     /// <summary>
     /// 暂存用户的新密钥
     /// </summary>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="secret">新密钥（Base32 明文，加密后才进缓存）</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task StashAsync(Guid userId, string secret, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(secret);
@@ -36,6 +39,8 @@ public sealed class TotpEnrollments(ISharedCache cache, ISecretProtector protect
     /// <summary>
     /// 取用户暂存的密钥
     /// </summary>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>暂存的密钥；没有或已过期为无值</returns>
     public async Task<Maybe<string>> FindAsync(Guid userId, CancellationToken cancellationToken)
     {
@@ -48,8 +53,15 @@ public sealed class TotpEnrollments(ISharedCache cache, ISecretProtector protect
     /// <summary>
     /// 丢弃暂存的密钥
     /// </summary>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task DiscardAsync(Guid userId, CancellationToken cancellationToken)
         => await cache.RemoveAsync(KeyOf(userId), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 用户暂存密钥的缓存键
+    /// </summary>
+    /// <param name="userId">用户 ID</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(Guid userId) => new($"identity:totp-enrollment:{userId:N}");
 }

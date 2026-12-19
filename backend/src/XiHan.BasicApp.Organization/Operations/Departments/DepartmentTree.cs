@@ -35,14 +35,16 @@ public sealed class DepartmentTree(DepartmentSnapshots snapshots) : IOperation<D
             return OrganizationScope.RequireTenant(context).Error!;
         }
 
+        // 整个租户的部门与成员数取自缓存，关键字只在内存里过滤
         var entries = await snapshots.OfAsync(tenantId, context.CancellationToken).ConfigureAwait(false);
         var keyword = request.Keyword?.Trim();
         var all = (string.IsNullOrEmpty(keyword) ? entries : entries.Where(e => Matches(e.Department, keyword))).Select(static e => e.Department).ToList();
         var counts = entries.ToDictionary(static e => e.Department.Id, static e => e.Members);
+        // 按上级分组，顶层部门没有上级，归在空 ID 之下
         var byParent = all.GroupBy(static d => d.ParentId ?? Guid.Empty).ToDictionary(static g => g.Key, static g => g.ToList());
         var known = all.Select(static d => d.Id).ToHashSet();
 
-        // 上级已被删除（或不在本租户、或没被关键字命中）的部门当作顶层展示，不丢行
+        // 取一个上级之下的部门，逐层递归组成子树
         List<DepartmentNode> Build(Guid parent)
         {
             if (!byParent.TryGetValue(parent, out var children))
@@ -57,12 +59,19 @@ public sealed class DepartmentTree(DepartmentSnapshots snapshots) : IOperation<D
         }
 
         var roots = Build(Guid.Empty);
+        // 上级已被删除（或不在本租户、或没被关键字命中）的部门当作顶层展示，不丢行
         var orphans = all.Where(d => d.ParentId is { } p && !known.Contains(p))
             .OrderBy(static d => d.Order).ThenBy(static d => d.Name, StringComparer.Ordinal)
             .Select(d => new DepartmentNode(d, counts.GetValueOrDefault(d.Id), Build(d.Id)));
         return new DepartmentTreeResponse([.. roots, .. orphans], all.Count);
     }
 
+    /// <summary>
+    /// 部门的任一文字字段包含关键字
+    /// </summary>
+    /// <param name="department">部门</param>
+    /// <param name="keyword">关键字，不分大小写</param>
+    /// <returns>包含为真</returns>
     private static bool Matches(DepartmentResponse department, string keyword)
     {
         string?[] fields = [department.Code, department.Name, department.Phone, department.Email, department.Address, department.Description];

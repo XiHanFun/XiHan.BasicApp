@@ -57,6 +57,7 @@ public sealed partial class MessageDispatcher(
         {
             try
             {
+                // 发一轮到点的，再等下一次：有新记录入队会提前唤醒，否则等满轮询间隔
                 await DispatchOnceAsync(stopping).ConfigureAwait(false);
                 await signal.WaitAsync(options.DispatchInterval, stopping).ConfigureAwait(false);
             }
@@ -69,6 +70,7 @@ public sealed partial class MessageDispatcher(
 #pragma warning restore CA1031
             {
                 LogRoundFailed(logger, exception);
+                // 出错后也等满一个间隔，免得数据库连不上时空转
                 await Task.Delay(options.DispatchInterval, stopping).ConfigureAwait(false);
             }
         }
@@ -81,11 +83,13 @@ public sealed partial class MessageDispatcher(
     /// <returns>结果</returns>
     public Task<Result> RecoverAsync(CancellationToken cancellationToken)
     {
+        // 状态流转：发送中 → 排队中。领取时会写修改时间，早于这个时刻的就是上个进程发到一半的
         var cutoff = clock.GetUtcNow() - options.StuckAfter;
         return StoreScope.WriteAsync(scopes, async (services, ct) =>
         {
             var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
             await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
+            // 邮件、短信、机器人消息三张表在同一个事务里各改一遍
             await unitOfWork.ConnectionFor(typeof(SysEmail)).Updateable<SysEmail>()
                 .SetColumns(e => new SysEmail { Status = MessageSendStatus.Pending })
                 .Where(e => e.Status == MessageSendStatus.Sending && SqlFunc.IsNull(e.ModifiedAt, e.CreatedAt) < cutoff)
@@ -110,7 +114,9 @@ public sealed partial class MessageDispatcher(
     public async Task DispatchOnceAsync(CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
+        // 新入队的没有下次尝试时间，当作早已到点
         var past = now.AddYears(-100);
+        // 三类依次处理：先只读取出到点记录的主键（先入队的先发），再逐条领取、发送、记结果
         var emailIds = await StoreScope.ReadAsync(scopes, (services, ct) => services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysEmail)).Queryable<SysEmail>()
             .Where(e => !e.IsDeleted && e.Status == MessageSendStatus.Pending && SqlFunc.IsNull(e.NextAttemptAt, past) <= now)
             .OrderBy(e => e.CreatedAt).Take(BatchSize).Select(e => e.Id).ToListAsync(ct), cancellationToken).ConfigureAwait(false);
@@ -136,13 +142,20 @@ public sealed partial class MessageDispatcher(
         }
     }
 
+    /// <summary>
+    /// 领取并发出一封邮件
+    /// </summary>
+    /// <param name="id">邮件记录的主键</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task SendEmailAsync(Guid id, CancellationToken cancellationToken)
     {
+        // 没领到：已被别的实例领走，或刚被取消
         if (!await ClaimAsync<SysEmail>(id, cancellationToken).ConfigureAwait(false))
         {
             return;
         }
 
+        // 先把记录与配置读出来、关掉连接，再去连邮件服务器，网络慢也不占着数据库
         var (record, config, server) = await StoreScope.ReadAsync(scopes, async (services, ct) =>
         {
             var row = await services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysEmail)).Queryable<SysEmail>().InSingleAsync(id).ConfigureAwait(false);
@@ -155,19 +168,27 @@ public sealed partial class MessageDispatcher(
             return;
         }
 
+        // 本侧与平台都没有可用配置也算一次失败，照样退避重试，配好之后还能发出去
         var result = server is null
             ? TransportResult.Failed("No enabled default email configuration on this side or the platform.")
             : await emailTransport.SendAsync(server, new EmailEnvelope(record.ToEmail, record.Subject, record.Content, record.IsHtml), cancellationToken).ConfigureAwait(false);
         await FinishAsync<SysEmail>(record, config?.Id, result, provider: null, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 领取并发出一条短信
+    /// </summary>
+    /// <param name="id">短信记录的主键</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task SendSmsAsync(Guid id, CancellationToken cancellationToken)
     {
+        // 没领到：已被别的实例领走，或刚被取消
         if (!await ClaimAsync<SysSms>(id, cancellationToken).ConfigureAwait(false))
         {
             return;
         }
 
+        // 先把记录与配置读出来、关掉连接，再去调服务商
         var (record, config, account) = await StoreScope.ReadAsync(scopes, async (services, ct) =>
         {
             var row = await services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysSms)).Queryable<SysSms>().InSingleAsync(id).ConfigureAwait(false);
@@ -180,6 +201,7 @@ public sealed partial class MessageDispatcher(
             return;
         }
 
+        // 服务商只认审核过的模板，逐项核对：有能用的账号、模板映射到了服务商那边、有这个服务商的通道；缺一项就记一次失败
         TransportResult result;
         var providerTemplate = config is null || record.TemplateCode is null ? null : ChannelConfigService.ProviderTemplateOf(config, record.TemplateCode);
         var transport = config is null ? null : _sms.FirstOrDefault(t => t.Provider == config.Provider);
@@ -197,6 +219,7 @@ public sealed partial class MessageDispatcher(
         }
         else
         {
+            // 参数保持入队时的顺序，腾讯云只认顺序
             var parameters = JsonNode.Parse(record.TemplateParams ?? "{}") is JsonObject json
                 ? json.Select(static p => new KeyValuePair<string, string?>(p.Key, p.Value?.ToString())).ToList()
                 : [];
@@ -206,13 +229,20 @@ public sealed partial class MessageDispatcher(
         await FinishAsync<SysSms>(record, config?.Id, result, config?.Provider, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 领取并发出一条机器人消息
+    /// </summary>
+    /// <param name="id">机器人消息记录的主键</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task SendBotAsync(Guid id, CancellationToken cancellationToken)
     {
+        // 没领到：已被别的实例领走，或刚被取消
         if (!await ClaimAsync<SysBotMessage>(id, cancellationToken).ConfigureAwait(false))
         {
             return;
         }
 
+        // 找出发到哪里：endpoint 为空即发不了，unreadable 是地址解不开的原因
         var (record, endpoint, unreadable) = await StoreScope.ReadAsync(scopes, async (services, ct) =>
         {
             var row = await services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysBotMessage)).Queryable<SysBotMessage>().InSingleAsync(id).ConfigureAwait(false);
@@ -221,6 +251,7 @@ public sealed partial class MessageDispatcher(
                 return (row, (BotEndpoint?)null, (string?)null);
             }
 
+            // Telegram 机器人由平台托管，停用、已删、没有会话或令牌解不开都没有目标
             if (row.Channel == BotChannel.Telegram)
             {
                 var telegram = services.GetRequiredService<TelegramBotService>();
@@ -228,6 +259,7 @@ public sealed partial class MessageDispatcher(
                 return (row, bot.TryGetValue(out var b) && b.IsEnabled && row.ChatId is { } chat ? telegram.EndpointOf(b, chat) : null, (string?)null);
             }
 
+            // 钉钉、飞书、企业微信用本侧自己的机器人，停用或已删就没有目标
             var configs = services.GetRequiredService<BotConfigService>();
             var found = await configs.FindAsync(row.OwnerTenantId, configId, ct).ConfigureAwait(false);
             if (!found.TryGetValue(out var config) || !config.IsEnabled)
@@ -244,6 +276,7 @@ public sealed partial class MessageDispatcher(
         }
 
         var transport = _bots.FirstOrDefault(t => t.Channel == record.Channel);
+        // 按具体原因记失败：地址解不开 → 机器人停用或已删 → 没有这个渠道的通道，都没有问题才真正发出
         var result = unreadable is not null
             ? TransportResult.Failed(unreadable)
             : endpoint is null
@@ -260,6 +293,9 @@ public sealed partial class MessageDispatcher(
     /// <remarks>
     /// 改到即领到
     /// </remarks>
+    /// <param name="id">记录的主键</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>领到为真；已被别的实例领走或不在排队中为假</returns>
     private async Task<bool> ClaimAsync<T>(Guid id, CancellationToken cancellationToken)
         where T : class, IMessageRecord, new()
     {
@@ -270,6 +306,8 @@ public sealed partial class MessageDispatcher(
             var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
             await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
             var connection = unitOfWork.ConnectionFor(typeof(T));
+            // 状态流转：排队中 → 发送中。条件里带着原状态，多实例同时改只有一个改得到
+            // 修改时间就是领取时间，卡住多久按它算
             claimed = typeof(T) == typeof(SysEmail)
                 ? await connection.Updateable<SysEmail>().SetColumns(e => new SysEmail { Status = MessageSendStatus.Sending, ModifiedAt = now }).Where(e => e.Id == id && e.Status == MessageSendStatus.Pending).ExecuteCommandAsync(ct).ConfigureAwait(false)
                 : typeof(T) == typeof(SysSms)
@@ -280,12 +318,22 @@ public sealed partial class MessageDispatcher(
         return claimed == 1;
     }
 
+    /// <summary>
+    /// 记下一次发送的结果，失败的排到下次重试
+    /// </summary>
+    /// <param name="record">领到的记录</param>
+    /// <param name="configId">用的配置，没找到配置为空</param>
+    /// <param name="result">通道给的发送结果</param>
+    /// <param name="provider">短信服务商，邮件与机器人消息为空</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task FinishAsync<T>(T record, Guid? configId, TransportResult result, SmsProvider? provider, CancellationToken cancellationToken)
         where T : class, IMessageRecord, new()
     {
         var now = clock.GetUtcNow();
         var attempts = record.Attempts + 1;
+        // 状态流转：发送中 → 成功；失败且还有次数 → 回到排队中等下次；次数用完 → 失败
         var status = result.Succeeded ? MessageSendStatus.Success : attempts >= record.MaxAttempts ? MessageSendStatus.Failed : MessageSendStatus.Pending;
+        // 第 n 次失败等 n 倍重试间隔再试
         DateTimeOffset? next = status == MessageSendStatus.Pending ? now + (options.RetryDelay * attempts) : null;
         DateTimeOffset? sentAt = result.Succeeded ? now : null;
         var error = result.Succeeded ? null : Clip(result.Error ?? "unknown", 2000);
@@ -302,6 +350,7 @@ public sealed partial class MessageDispatcher(
             var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
             await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
             var connection = unitOfWork.ConnectionFor(typeof(T));
+            // 三张表的列不同，各写各的；只有邮件与短信会带验证码，要清的内容也只在这两张表
             if (typeof(T) == typeof(SysEmail))
             {
                 await connection.Updateable<SysEmail>()
@@ -334,11 +383,31 @@ public sealed partial class MessageDispatcher(
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 截到列放得下的长度
+    /// </summary>
+    /// <param name="value">原文</param>
+    /// <param name="max">最多保留的字符数</param>
+    /// <returns>没超长原样返回，超长只留前面的部分</returns>
     private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
 
+    /// <summary>
+    /// 记下一轮发送整体出错
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">抛出的异常</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "A message dispatch round failed.")]
     private static partial void LogRoundFailed(ILogger logger, Exception exception);
 
+    /// <summary>
+    /// 记下一条记录的一次发送失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">通道抛出的异常，没抛为空</param>
+    /// <param name="kind">记录的类型名</param>
+    /// <param name="id">记录的主键</param>
+    /// <param name="attempt">第几次尝试</param>
+    /// <param name="error">失败原因</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "{Kind} {Id} attempt {Attempt} failed: {Error}")]
     private static partial void LogSendFailed(ILogger logger, Exception? exception, string kind, Guid id, int attempt, string? error);
 }

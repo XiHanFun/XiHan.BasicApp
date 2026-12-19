@@ -34,6 +34,7 @@ public sealed class GetRole(RoleService service, RoleGrants grants, IRepository<
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在当前一侧里找：别的侧的角色等同不存在
         if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var role))
         {
             return Error.NotFound(AccessErrors.RoleNotFound, AccessMessages.RoleNotFound, MessageArguments.Of(("id", request.Id)));
@@ -45,11 +46,14 @@ public sealed class GetRole(RoleService service, RoleGrants grants, IRepository<
             return listed.Error!;
         }
 
+        // 成员数按指派行数，已到期的也算在内
         var roleId = role.Id;
         var count = await members.CountAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId)), context.CancellationToken).ConfigureAwait(false);
+        // 只有自定义范围才有部门明细，别的范围不用查
         var custom = role.DataScope == DataScope.Custom
             ? (await scopes.ListAsync(role.Id, context.CancellationToken).ConfigureAwait(false)).Select(static s => new DataScopeDepartmentRequest(s.DepartmentId, s.IncludeChildren)).ToList()
             : [];
+        // 授予规则（拒绝、有效期与原因）和业务维度的取值一并带上，一次取全
         var ruleRows = await rules.ListAsync(role.OwnerTenantId, GrantSubjectKind.Role, role.Id, context.CancellationToken).ConfigureAwait(false);
         var dimensionValues = await dimensions.ListAsync(role.OwnerTenantId, DataScopeSubjectKind.Role, role.Id, context.CancellationToken).ConfigureAwait(false);
         return new RoleDetailResponse(RoleResponse.From(role), permissions, count, custom, ruleRows.OrderBy(static r => r.Permission, StringComparer.Ordinal).Select(PermissionRuleResponse.From).ToList(), dimensionValues);

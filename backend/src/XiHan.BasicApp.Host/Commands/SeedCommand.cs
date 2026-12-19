@@ -36,10 +36,12 @@ public sealed class SeedCommand : ICommand
         ArgumentNullException.ThrowIfNull(context);
         var runner = context.Services.GetRequiredService<SeedRunner>();
         var all = await runner.DescribeAsync(context.CancellationToken).ConfigureAwait(false);
+        // --only 可以写多次，每次也可以用逗号隔开多个名字
         var only = context.CommandLine.OptionValues("only")
             .SelectMany(static value => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             .Distinct(StringComparer.Ordinal)
             .ToList();
+        // 有一个名字对不上就停下，一个都不跑，免得以为全跑过了
         var unknown = only.FirstOrDefault(name => !all.Any(s => string.Equals(s.Name, name, StringComparison.Ordinal)));
         if (unknown is not null)
         {
@@ -47,8 +49,10 @@ public sealed class SeedCommand : ICommand
             return await CommandLineFailure.WriteAsync(context.Error, usage, context.Services, null, CommandLineExitCodes.Usage).ConfigureAwait(false);
         }
 
+        // 没给 --only 即全部
         var selected = all.Where(s => only.Count == 0 || only.Contains(s.Name, StringComparer.Ordinal)).Select(static s => new SeedEntry(s.Name, s.Order)).ToList();
         var listOnly = context.HasOption("list");
+        // --list 只列出会跑哪些，不执行
         if (!listOnly)
         {
             var outcome = await runner.RunAsync(only, context.CancellationToken).ConfigureAwait(false);

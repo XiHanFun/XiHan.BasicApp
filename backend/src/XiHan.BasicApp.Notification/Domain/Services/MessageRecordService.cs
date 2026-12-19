@@ -34,6 +34,8 @@ public sealed class MessageRecordService(MessageDispatchSignal signal)
     public async Task<BatchResult> ResendAsync<T>(IRepository<T, Guid> records, string owner, IReadOnlyList<Guid> ids, string notFound, string notFoundMessage, CancellationToken cancellationToken)
         where T : AppAuditedEntity, IMessageRecord
     {
+        // 验证码的正文发完即清空，不能重发；还在排队或发送中的不用重发
+        // 其余（已发送、失败、已取消）改回排队中，尝试次数、下次时间与错误一并清掉
         var result = await ApplyAsync(records, owner, ids, notFound, notFoundMessage, static r => string.Equals(r.BusinessType, MessageBusinessTypes.Verification, StringComparison.Ordinal) ? Error.Conflict(NotificationErrors.RecordNotResendable, NotificationMessages.RecordNotResendable) : r.Status is MessageSendStatus.Pending or MessageSendStatus.Sending ? Error.Conflict(NotificationErrors.RecordBusy, NotificationMessages.RecordBusy) : null, static r =>
         {
             r.Status = MessageSendStatus.Pending;
@@ -41,6 +43,7 @@ public sealed class MessageRecordService(MessageDispatchSignal signal)
             r.NextAttemptAt = null;
             r.ErrorMessage = null;
         }, cancellationToken).ConfigureAwait(false);
+        // 唤醒发送循环，不等下一轮轮询
         if (result.Succeeded.Count > 0)
         {
             signal.Pulse();
@@ -84,6 +87,7 @@ public sealed class MessageRecordService(MessageDispatchSignal signal)
         var failed = new List<BatchFailure>();
         foreach (var id in ids.Distinct())
         {
+            // 逐项处理、各自记结果：不在本侧的当不存在，发送中的拒绝（发完还要回写结果），其余软删除
             var found = await records.FindAsync(id, cancellationToken).ConfigureAwait(false);
             if (!found.TryGetValue(out var record) || !string.Equals(record.OwnerTenantId, owner, StringComparison.Ordinal))
             {
@@ -106,6 +110,18 @@ public sealed class MessageRecordService(MessageDispatchSignal signal)
         return new BatchResult(succeeded, failed);
     }
 
+    /// <summary>
+    /// 逐条核对并改一批记录的状态
+    /// </summary>
+    /// <param name="records">记录仓储</param>
+    /// <param name="owner">侧</param>
+    /// <param name="ids">记录 ID</param>
+    /// <param name="notFound">不存在时的错误码</param>
+    /// <param name="notFoundMessage">不存在时的文案键（参数 <c>id</c>）</param>
+    /// <param name="reject">这条能不能改：不能改返回原因，能改返回空</param>
+    /// <param name="change">要做的改动</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>批量结果</returns>
     private static async Task<BatchResult> ApplyAsync<T>(IRepository<T, Guid> records, string owner, IReadOnlyList<Guid> ids, string notFound, string notFoundMessage, Func<T, Error?> reject, Action<T> change, CancellationToken cancellationToken)
         where T : AppAuditedEntity, IMessageRecord
     {
@@ -115,6 +131,7 @@ public sealed class MessageRecordService(MessageDispatchSignal signal)
         var failed = new List<BatchFailure>();
         foreach (var id in ids.Distinct())
         {
+            // 一条失败不影响别的：不在本侧的当不存在，状态不允许的记下原因，写库失败的记下错误
             var found = await records.FindAsync(id, cancellationToken).ConfigureAwait(false);
             if (!found.TryGetValue(out var record) || !string.Equals(record.OwnerTenantId, owner, StringComparison.Ordinal))
             {

@@ -42,6 +42,7 @@ public static class CodeGenPackager
         using var buffer = new MemoryStream();
         using (var archive = new ZipArchive(buffer, ZipArchiveMode.Create, leaveOpen: true))
         {
+            // 每个产物按写入方式进对应的目录，最后附上说明
             foreach (var artifact in artifacts)
             {
                 Write(archive, EntryOf(artifact), artifact.Content);
@@ -50,6 +51,7 @@ public static class CodeGenPackager
             Write(archive, Readme, ReadmeOf(artifacts));
         }
 
+        // 压缩包关闭之后内容才完整，所以在外层取
         return buffer.ToArray();
     }
 
@@ -57,6 +59,7 @@ public static class CodeGenPackager
     /// 一个产物在包里的路径
     /// </summary>
     /// <param name="artifact">产物</param>
+    /// <returns>包里的路径</returns>
     public static string EntryOf(CodeGenArtifact artifact)
     {
         ArgumentNullException.ThrowIfNull(artifact);
@@ -65,6 +68,12 @@ public static class CodeGenPackager
             : $"{(artifact.WriteMode == CodeGenWriteMode.WriteOnce ? ManualDirectory : GeneratedDirectory)}/{artifact.PackagePath}";
     }
 
+    /// <summary>
+    /// 往压缩包里写一个文件
+    /// </summary>
+    /// <param name="archive">压缩包</param>
+    /// <param name="path">包里的路径</param>
+    /// <param name="content">内容</param>
     private static void Write(ZipArchive archive, string path, string content)
     {
         var entry = archive.CreateEntry(path, CompressionLevel.Optimal);
@@ -73,8 +82,14 @@ public static class CodeGenPackager
         stream.Write(bytes, 0, bytes.Length);
     }
 
+    /// <summary>
+    /// 说明文件的内容
+    /// </summary>
+    /// <param name="artifacts">产物</param>
+    /// <returns>说明两类文件各有几个、该怎么拷</returns>
     private static string ReadmeOf(IReadOnlyList<CodeGenArtifact> artifacts)
     {
+        // 登记片段单独说明，不计入两类文件的个数
         var files = artifacts.Where(static a => a.Side != CodeGenSide.Registration).ToList();
         var generated = files.Count(static a => a.WriteMode != CodeGenWriteMode.WriteOnce);
         var manual = files.Where(static a => a.WriteMode == CodeGenWriteMode.WriteOnce).ToList();
@@ -92,6 +107,7 @@ public static class CodeGenPackager
         text.AppendLine("_registration/  登记片段：要合进解决方案、宿主或已有包的行，合完即可删掉。");
         text.AppendLine();
         text.AppendLine("两类文件经 partial 合成同一个类型：生成的部分随表结构变，手写的部分不动。");
+        // 手写的要逐个判断拷不拷，列出清单
         if (manual.Count > 0)
         {
             text.AppendLine();

@@ -61,6 +61,7 @@ public sealed class TenantMembershipResolver(IRepository<SysTenantMember, Guid> 
             return new HashSet<Guid>();
         }
 
+        // 所有者记在租户的 AdminUserId 上，反过来找哪些租户指着这批人
         var ids = userIds.Distinct().ToList();
         var owned = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.AdminUserId != null && ids.Contains(t.AdminUserId.Value))), cancellationToken).ConfigureAwait(false);
         return owned.Select(static t => t.AdminUserId!.Value).ToHashSet();

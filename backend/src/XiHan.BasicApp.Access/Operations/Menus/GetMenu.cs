@@ -26,6 +26,7 @@ public sealed class GetMenu(IRepository<SysMenu, Guid> menus) : IOperation<GetMe
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 菜单只在平台侧管理，租户主体不能看
         if (MenuService.RequirePlatform(context) is { } denied)
         {
             return denied;

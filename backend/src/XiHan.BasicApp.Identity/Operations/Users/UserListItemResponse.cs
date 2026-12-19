@@ -67,6 +67,13 @@ public sealed record UserListItemResponse(
     /// <summary>
     /// 由用户响应加上列表的列
     /// </summary>
+    /// <param name="user">用户响应（外部成员与运维支持成员已标好）</param>
+    /// <param name="roleNames">当前一侧的角色名称，没有为空列表</param>
+    /// <param name="departmentName">主部门名称；没有部门或平台一侧为空</param>
+    /// <param name="isLocked">是否锁定：管理员锁定或登录失败锁定期内</param>
+    /// <param name="twoFactorEnabled">是否开启了双因素</param>
+    /// <param name="isExternalAccount">是否挂在外部主体下的外部账号</param>
+    /// <returns>列表的一行</returns>
     public static UserListItemResponse From(UserResponse user, IReadOnlyList<string> roleNames, string? departmentName, bool isLocked, bool twoFactorEnabled, bool isExternalAccount)
     {
         ArgumentNullException.ThrowIfNull(user);

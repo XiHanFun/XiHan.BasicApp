@@ -37,6 +37,7 @@ public sealed class ListNumberingAllocations(NumberingRuleService service, Numbe
             return Error.NotFound(SettingsErrors.NumberingRuleNotFound, SettingsMessages.NumberingRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 自己的规则看全部记录；租户看平台规则时只看自己发起的，看不到别的租户
         var requester = SettingsScope.IsOwnedBy(rule, owner) ? null : owner;
         return await queries.ListAsync(rule.Id, requester, request.Keyword, request.Page ?? PageInfo.Default, context).ConfigureAwait(false);
     }

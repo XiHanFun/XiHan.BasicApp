@@ -52,6 +52,11 @@ internal static class MySessions
     /// <summary>
     /// 本人未吊销、未过期的会话
     /// </summary>
+    /// <param name="sessions">会话仓储</param>
+    /// <param name="clock">时钟（判断会话有没有过期）</param>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>有效会话，不分先后；调用方在模仿会话里时只有当前一侧的</returns>
     public static async Task<List<SysUserSession>> ActiveAsync(IRepository<SysUserSession, Guid> sessions, TimeProvider clock, Guid userId, InvocationContext context)
     {
         var now = clock.GetUtcNow();
@@ -66,6 +71,11 @@ internal static class MySessions
     /// <summary>
     /// 本人发起、还没结束的模仿会话（会话的用户是被模仿的人）
     /// </summary>
+    /// <param name="sessions">会话仓储</param>
+    /// <param name="clock">时钟（判断会话有没有过期）</param>
+    /// <param name="userId">发起人的用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>有效的模仿会话，没有为空列表</returns>
     public static async Task<List<SysUserSession>> ImpersonatingAsync(IRepository<SysUserSession, Guid> sessions, TimeProvider clock, Guid userId, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -75,6 +85,9 @@ internal static class MySessions
     /// <summary>
     /// 投影成设备列表（当前会话在最前）
     /// </summary>
+    /// <param name="rows">会话</param>
+    /// <param name="current">当前会话的 ID；令牌不带会话为空，这时没有一条标成当前</param>
+    /// <returns>设备列表，当前会话之后按最后活动倒序</returns>
     public static MySessionsResponse Project(IEnumerable<SysUserSession> rows, Guid? current)
         => new([.. rows
             .OrderByDescending(s => s.Id == current)
@@ -105,6 +118,7 @@ public sealed class ListMySessions(IRepository<SysUser, Guid> users, UserAccount
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只读，模仿会话也放行
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: false).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
@@ -141,12 +155,14 @@ public sealed class RevokeMySession(IRepository<SysUser, Guid> users, UserAccoun
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认出本人，模仿会话也放行
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: false).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
             return subject.Error!;
         }
 
+        // 只在本人的有效会话里找：别人的、已下线的或已过期的都按不存在回答
         var current = SessionQueries.CurrentSessionOf(context);
         var rows = await MySessions.ActiveAsync(sessions, clock, found.User.Id, context).ConfigureAwait(false);
         var target = rows.Find(s => s.Id == request.SessionId);
@@ -155,11 +171,13 @@ public sealed class RevokeMySession(IRepository<SysUser, Guid> users, UserAccoun
             return Error.NotFound(IdentityErrors.SessionNotFound, IdentityMessages.SessionNotFound);
         }
 
+        // 当前会话不能在这里下线，要用退出登录
         if (target.Id == current)
         {
             return Error.Conflict(IdentityErrors.CurrentSessionNotRevocable, IdentityMessages.CurrentSessionNotRevocable);
         }
 
+        // 吊销提交之后这台设备收到下线通知，返回的列表里去掉它
         var revoked = await accounts.RevokeAsync([target], "self-revoked", null, context.CancellationToken).ConfigureAwait(false);
         return revoked.IsFailure ? revoked.Error! : MySessions.Project(rows.Where(s => s.Id != target.Id), current);
     }
@@ -189,16 +207,19 @@ public sealed class RevokeMyOtherSessions(IRepository<SysUser, Guid> users, User
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认出本人，模仿会话也放行
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: false).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
             return subject.Error!;
         }
 
+        // 除当前会话外全部下线，连同本人发起、还没结束的模仿会话
         var current = SessionQueries.CurrentSessionOf(context);
         var rows = await MySessions.ActiveAsync(sessions, clock, found.User.Id, context).ConfigureAwait(false);
         var started = await MySessions.ImpersonatingAsync(sessions, clock, found.User.Id, context.CancellationToken).ConfigureAwait(false);
         var targets = rows.Concat(started).Where(s => s.Id != current).DistinctBy(static s => s.Id).ToList();
+        // 没有别的设备登录着就没什么可吊销的，直接返回
         if (targets.Count > 0)
         {
             var revoked = await accounts.RevokeAsync(targets, "self-revoked", null, context.CancellationToken).ConfigureAwait(false);
@@ -208,6 +229,7 @@ public sealed class RevokeMyOtherSessions(IRepository<SysUser, Guid> users, User
             }
         }
 
+        // 下线之后只剩当前这一个
         return MySessions.Project(rows.Where(s => s.Id == current), current);
     }
 }

@@ -88,11 +88,13 @@ public sealed class GetServerInfo(IServiceProvider services) : IOperation<Server
             return denied;
         }
 
+        // 没装运行信息的 Provider 就报不可用，不给空数据充数
         if (services.GetService<IHostMonitor>() is not { } monitor)
         {
             return Error.Unavailable(MaintenanceErrors.HostMonitorUnavailable, MaintenanceMessages.HostMonitorUnavailable);
         }
 
+        // 把各 Provider 的健康项合在一起按名排序，失败原因按调用方的区域给出
         var health = services.GetServices<IHealthContributor>()
             .SelectMany(static contributor => contributor.Check())
             .OrderBy(static status => status.Name, StringComparer.Ordinal)
@@ -164,16 +166,19 @@ public sealed class GetServerPackages : IOperation<ServerPackagesRequest, Server
             return ValueTask.FromResult(Result.Failure<ServerPackagesResponse>(denied));
         }
 
+        // 从已加载的自家程序集出发，收集它们直接引用的第三方程序集
         var versions = new Dictionary<string, Version>(StringComparer.Ordinal);
         foreach (var assembly in AssemblyLoadContext.Default.Assemblies.Where(static a => a.GetName().Name?.StartsWith(OwnPrefix, StringComparison.OrdinalIgnoreCase) == true))
         {
             foreach (var reference in assembly.GetReferencedAssemblies())
             {
+                // 没有名字或版本的，以及自家与平台的程序集不列
                 if (reference.Name is not { Length: > 0 } name || reference.Version is not { } version || IsOwnOrPlatform(name))
                 {
                     continue;
                 }
 
+                // 同一个依赖被多处引用时留最高版本
                 if (!versions.TryGetValue(name, out var known) || version > known)
                 {
                     versions[name] = version;
@@ -185,6 +190,11 @@ public sealed class GetServerPackages : IOperation<ServerPackagesRequest, Server
         return ValueTask.FromResult(Result.Success(new ServerPackagesResponse(items)));
     }
 
+    /// <summary>
+    /// 是否自家或 .NET 平台的程序集
+    /// </summary>
+    /// <param name="name">程序集名</param>
+    /// <returns>以 <c>XiHan</c>、<c>Microsoft</c> 或 <c>System</c> 开头为真</returns>
     private static bool IsOwnOrPlatform(string name)
         => name.StartsWith(OwnPrefix, StringComparison.OrdinalIgnoreCase)
            || name.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase)

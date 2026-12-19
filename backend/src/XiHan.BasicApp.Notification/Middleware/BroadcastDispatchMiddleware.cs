@@ -26,13 +26,16 @@ public sealed partial class BroadcastDispatchMiddleware(ILogger<BroadcastDispatc
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nextStep);
+        // 先让里面的（含事务提交）全部跑完，投递行落库之后才谈入队
         await nextStep(context).ConfigureAwait(false);
         var signal = context.Services.GetService<BroadcastSignal>();
+        // 这次调用没动过群发的投递，或调用失败已经回滚，都不用入队
         if (signal is null || !signal.Requested || (context.FindOutcome().TryGetValue(out var outcome) && outcome.IsFailure))
         {
             return;
         }
 
+        // 行已经提交，入队不跟着请求取消
         signal.Reset();
         var queued = await context.Services.GetRequiredService<IJobScheduler>().EnqueueAsync(new JobName(BroadcastDeliveryJob.Name), null, CancellationToken.None).ConfigureAwait(false);
         if (queued.IsFailure)
@@ -41,6 +44,11 @@ public sealed partial class BroadcastDispatchMiddleware(ILogger<BroadcastDispatc
         }
     }
 
+    /// <summary>
+    /// 记下投递作业没入队，等定时兜底
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Queueing the tenant broadcast delivery failed ({Code}); the scheduled run will pick it up.")]
     private static partial void LogEnqueueFailed(ILogger logger, string code);
 }

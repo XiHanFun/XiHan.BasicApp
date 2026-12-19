@@ -76,14 +76,22 @@ public sealed record UpdateMyOAuthAppRequest(
 /// </remarks>
 internal static class MyOAuthAppSubject
 {
+    /// <summary>
+    /// 取出当前令牌的用户
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="rejectImpersonation">为真即拒绝模仿会话，写操作传真</param>
+    /// <returns>用户 ID 与登录名；模仿会话被拒，或主体不是用户时为失败</returns>
     public static Result<(Guid UserId, string? UserName)> Resolve(InvocationContext context, bool rejectImpersonation)
     {
         var principal = context.GetSecurity().Principal;
+        // 模仿会话里操作的是别人，替本人建应用、授权第三方都不允许
         if (rejectImpersonation && principal.ClaimValues(IdentityClaims.Actor).Any())
         {
             return Error.Conflict(IdentityErrors.ImpersonationActive, IdentityMessages.ImpersonationActive);
         }
 
+        // 主体 ID 不是用户 ID 的（如服务身份）没有「本人」可言
         return Guid.TryParse(principal.Id, out var userId)
             ? (userId, principal.ClaimValues(IdentityClaims.UserName).FirstOrDefault())
             : Error.NotFound(IdentityErrors.UserNotFound, IdentityMessages.UserNotFound, MessageArguments.Of(("id", principal.Id)));
@@ -92,6 +100,16 @@ internal static class MyOAuthAppSubject
     /// <summary>
     /// 我的应用的固定内容
     /// </summary>
+    /// <remarks>
+    /// 授权类型、范围与有效期（访问令牌 1 小时、刷新令牌 30 天、授权码 5 分钟）用户不能选，也不能跳过同意页
+    /// </remarks>
+    /// <param name="appName">应用名称</param>
+    /// <param name="homepage">主页</param>
+    /// <param name="description">描述</param>
+    /// <param name="redirectUris">回调地址</param>
+    /// <param name="logo">Logo 地址</param>
+    /// <param name="isEnabled">是否启用</param>
+    /// <returns>应用的内容</returns>
     public static OAuthAppDraft Draft(string appName, string? homepage, string? description, IReadOnlyList<string> redirectUris, string? logo, bool isEnabled)
         => new(appName, description, OAuthAppType.Web, OAuthAppService.PersonalGrantTypes, redirectUris, OAuthAppService.PersonalScopes, 3600, 2592000, 300, logo, homepage, SkipConsent: false, isEnabled, Remark: null);
 }
@@ -116,6 +134,7 @@ public sealed class ListMyOAuthApps(OAuthAppService service) : IOperation<MyOAut
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只读，不拦模仿会话，看到的是被模仿人的应用
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: false);
         if (!subject.TryGetValue(out var user))
         {
@@ -147,12 +166,14 @@ public sealed class GetMyOAuthApp(OAuthAppService service) : IOperation<OAuthApp
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只读，不拦模仿会话，看到的是被模仿人的应用
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: false);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 别人的与平台建的都当作不存在
         var found = await service.FindOwnedAsync(user.UserId, request.Id, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var app) ? OAuthAppResponse.From(app) : found.Error!;
     }
@@ -178,12 +199,14 @@ public sealed class CreateMyOAuthApp(OAuthAppService service) : IOperation<Creat
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 写操作，模仿会话不能做
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 用户只能填这几项，其余取固定值；ClientId 由服务生成，归属人是本人
         var draft = MyOAuthAppSubject.Draft(request.AppName, request.Homepage, request.AppDescription, request.RedirectUris, request.Logo, isEnabled: true);
         var created = await service.CreateAsync(null, request.ClientType, draft, user.UserId, user.UserName, context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var pair) ? new OAuthAppSecretResponse(pair.App.Id, pair.App.ClientId, pair.App.ClientType, pair.Secret) : created.Error!;
@@ -249,18 +272,21 @@ public sealed class ResetMyOAuthAppSecret(OAuthAppService service) : IOperation<
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 写操作，模仿会话不能做
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 别人的与平台建的都当作不存在
         var found = await service.FindOwnedAsync(user.UserId, request.Id, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var app))
         {
             return found.Error!;
         }
 
+        // 公开客户端没有密钥，在这里被拒；重置成功旧密钥立即失效
         var reset = await service.ResetSecretAsync(app, context.CancellationToken).ConfigureAwait(false);
         return reset.TryGetValue(out var secret) ? new OAuthAppSecretResponse(app.Id, app.ClientId, app.ClientType, secret) : reset.Error!;
     }
@@ -286,12 +312,14 @@ public sealed class DeleteMyOAuthApps(OAuthAppService service) : IOperation<OAut
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 写操作，模仿会话不能做
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 带上本人的 ID：只删自己的，别人的逐项记成不存在
         return await service.DeleteAsync(request.Ids, user.UserId, context.CancellationToken).ConfigureAwait(false);
     }
 }

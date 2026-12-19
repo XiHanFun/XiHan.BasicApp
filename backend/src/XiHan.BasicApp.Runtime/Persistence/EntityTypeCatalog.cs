@@ -15,6 +15,10 @@ namespace XiHan.BasicApp.Runtime.Persistence;
 /// </remarks>
 public sealed class EntityTypeCatalog
 {
+    /// <summary>
+    /// 记下全部实体，并分出租户库的
+    /// </summary>
+    /// <param name="all">已登记仓储的全部实体类型</param>
     private EntityTypeCatalog(IReadOnlyList<Type> all)
     {
         All = all;
@@ -34,6 +38,8 @@ public sealed class EntityTypeCatalog
     /// <summary>
     /// 从仓储登记表收集
     /// </summary>
+    /// <param name="registrations">仓储登记表</param>
+    /// <returns>实体类型清单</returns>
     public static EntityTypeCatalog From(RepositoryRegistrations registrations)
     {
         ArgumentNullException.ThrowIfNull(registrations);

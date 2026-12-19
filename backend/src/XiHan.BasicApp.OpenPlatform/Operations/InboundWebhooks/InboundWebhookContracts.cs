@@ -55,6 +55,8 @@ public sealed record InboundWebhookResponse(
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="row">报文行</param>
+    /// <returns>列表项</returns>
     public static InboundWebhookResponse From(SysInboundWebhook row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -64,6 +66,7 @@ public sealed record InboundWebhookResponse(
             row.Method,
             row.Path,
             row.Subpath,
+            // 库里按 UTC 存、读回来不带时区，先标成 UTC 再转，免得被当成本地时间
             new DateTimeOffset(DateTime.SpecifyKind(row.ReceivedAt, DateTimeKind.Utc)),
             row.Status,
             row.Attempts,
@@ -135,6 +138,8 @@ public sealed record InboundWebhookDetailResponse(
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="row">报文行</param>
+    /// <returns>详情</returns>
     public static InboundWebhookDetailResponse From(SysInboundWebhook row)
     {
         ArgumentNullException.ThrowIfNull(row);

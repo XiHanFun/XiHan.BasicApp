@@ -53,6 +53,7 @@ public sealed class GetNotification(NotificationService service) : IOperation<No
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 系统投递的通知与平台群发在租户里的副本不归这里管，当作不存在
         var found = await service.FindAsync(context, request.Id).ConfigureAwait(false);
         return found.TryGetValue(out var notification) ? NotificationResponse.From(notification) : found.Error!;
     }
@@ -80,6 +81,7 @@ public sealed class CreateNotification(NotificationService service, IPermissionC
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 投给租户的是平台群发：只有平台一侧能建，另要群发权限
         if (NotificationTargets.IsTenantTarget(request.TargetType))
         {
             var broadcast = await NotificationService.EnsureCanBroadcastAsync(permissions, context).ConfigureAwait(false);
@@ -89,6 +91,7 @@ public sealed class CreateNotification(NotificationService service, IPermissionC
             }
         }
 
+        // 建好就发布的另要发布权限，写库之前先核对
         if (request.PublishImmediately)
         {
             var granted = await permissions.HasPermissionAsync(context.GetSecurity(), NotificationPermissions.NotificationsPublish, context.CancellationToken).ConfigureAwait(false);
@@ -109,6 +112,7 @@ public sealed class CreateNotification(NotificationService service, IPermissionC
             return created.Error!;
         }
 
+        // 在同一个事务里接着发布，发布不成草稿也一起回滚
         if (request.PublishImmediately)
         {
             var published = await service.PublishAsync(context, notification).ConfigureAwait(false);
@@ -149,6 +153,7 @@ public sealed class UpdateNotification(NotificationService service, IPermissionC
             return found.Error!;
         }
 
+        // 改之前或改之后是投给租户的，都要群发权限
         if (NotificationTargets.IsTenantTarget(request.TargetType) || NotificationTargets.IsTenantTarget(notification.TargetType))
         {
             var broadcast = await NotificationService.EnsureCanBroadcastAsync(permissions, context).ConfigureAwait(false);
@@ -158,6 +163,7 @@ public sealed class UpdateNotification(NotificationService service, IPermissionC
             }
         }
 
+        // 只有草稿能改，已发布的由服务拒绝
         var updated = await service.UpdateAsync(context, notification, request.ToDraft()).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : NotificationResponse.From(notification);
     }
@@ -216,6 +222,7 @@ public sealed class PublishNotification(NotificationService service, IPermission
             return found.Error!;
         }
 
+        // 投给租户的另要群发权限
         var tenants = NotificationTargets.IsTenantTarget(notification.TargetType);
         if (tenants)
         {
@@ -226,12 +233,14 @@ public sealed class PublishNotification(NotificationService service, IPermission
             }
         }
 
+        // 投给本侧的当场写收件箱，返回接收人数；投给租户的只记下逐租户的投递，返回排队的家数
         var published = await service.PublishAsync(context, notification).ConfigureAwait(false);
         if (!published.TryGetValue(out var count))
         {
             return published.Error!;
         }
 
+        // 成功的进度随提交发出；开始与失败由中间件在事务之外推
         await service.PushPublishedAsync(context, count, tenants).ConfigureAwait(false);
         return tenants
             ? new NotificationDeliveryResponse(notification.Id, 0, notification.PublishedAt!.Value, count)
@@ -265,12 +274,14 @@ public sealed class RemindNotification(NotificationService service) : IOperation
             return found.Error!;
         }
 
+        // 投给租户的收件箱在各租户里，平台这边没法逐人提醒
         var single = NotificationService.EnsureNotBroadcast(notification);
         if (single.IsFailure)
         {
             return single.Error!;
         }
 
+        // 只再推给未读或该确认还没确认的；草稿由服务拒绝
         var reminded = await service.RemindAsync(context, notification).ConfigureAwait(false);
         return reminded.TryGetValue(out var count) ? new NotificationDeliveryResponse(notification.Id, count, notification.PublishedAt!.Value) : reminded.Error!;
     }
@@ -303,6 +314,7 @@ public sealed class GetNotificationReadStats(NotificationService service, Notifi
             return found.Error!;
         }
 
+        // 投给本侧的数收件箱，投给租户的汇总各家投递上的统计
         return await queries.ReadStatsAsync(context, notification).ConfigureAwait(false);
     }
 }
@@ -334,11 +346,13 @@ public sealed class ListNotificationRecipients(NotificationService service, Noti
             return found.Error!;
         }
 
+        // 草稿还没有接收人
         if (!notification.IsPublished)
         {
             return Error.Conflict(NotificationErrors.NotPublished, NotificationMessages.NotPublished, MessageArguments.Of(("id", notification.Id), ("title", notification.Title)));
         }
 
+        // 投给租户的接收人在各租户里，要看逐租户的投递
         var single = NotificationService.EnsureNotBroadcast(notification);
         if (single.IsFailure)
         {
@@ -376,6 +390,7 @@ public sealed class ListNotificationTenantDeliveries(NotificationService service
             return found.Error!;
         }
 
+        // 已发布、投给租户的通知才有逐租户的投递
         var broadcast = NotificationService.EnsureBroadcast(notification);
         if (broadcast.IsFailure)
         {
@@ -412,6 +427,7 @@ public sealed class RedeliverNotification(NotificationService service) : IOperat
             return found.Error!;
         }
 
+        // 只把失败的改回排队中；提交之后投递作业才入队
         var queued = await service.RedeliverAsync(context, notification, request.TenantIds).ConfigureAwait(false);
         return queued.TryGetValue(out var count) ? new NotificationRedeliverResponse(notification.Id, count) : queued.Error!;
     }

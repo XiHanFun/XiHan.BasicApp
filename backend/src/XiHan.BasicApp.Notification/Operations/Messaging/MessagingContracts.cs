@@ -370,6 +370,11 @@ public sealed record EmailRecordResponse(Guid Id, string ToEmail, string Subject
         return new(e.Id, e.ToEmail, e.Subject, IsSecret(e.BusinessType) ? null : e.Content, e.IsHtml, e.TemplateCode, e.Status, e.Attempts, e.MaxAttempts, e.NextAttemptAt, e.SentAt, e.ErrorMessage, e.ConfigId, e.SenderId, e.ReceiverId, e.BusinessType, e.BusinessId, e.CreatedAt);
     }
 
+    /// <summary>
+    /// 是否验证码类邮件，正文不交给前端
+    /// </summary>
+    /// <param name="businessType">业务类型</param>
+    /// <returns>验证码为真，其余（含没有业务类型）为假</returns>
     private static bool IsSecret(string? businessType) => string.Equals(businessType, MessageBusinessTypes.Verification, StringComparison.Ordinal);
 }
 
@@ -408,6 +413,11 @@ public sealed record SmsRecordResponse(Guid Id, string ToPhone, string Content, 
         return new(s.Id, s.ToPhone, IsSecret(s.BusinessType) ? string.Empty : s.Content, s.TemplateCode, IsSecret(s.BusinessType) ? null : s.TemplateParams, s.Provider, s.ProviderMessageId, s.Status, s.Attempts, s.MaxAttempts, s.NextAttemptAt, s.SentAt, s.ErrorMessage, s.ConfigId, s.SenderId, s.ReceiverId, s.BusinessType, s.BusinessId, s.CreatedAt);
     }
 
+    /// <summary>
+    /// 是否验证码类短信，正文与模板参数不交给前端
+    /// </summary>
+    /// <param name="businessType">业务类型</param>
+    /// <returns>验证码为真，其余（含没有业务类型）为假</returns>
     private static bool IsSecret(string? businessType) => string.Equals(businessType, MessageBusinessTypes.Verification, StringComparison.Ordinal);
 }
 

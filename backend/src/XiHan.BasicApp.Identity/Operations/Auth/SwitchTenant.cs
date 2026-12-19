@@ -72,6 +72,7 @@ public sealed class SwitchTenant(
             return Error.Validation(IdentityErrors.NoSession, IdentityMessages.NoSession);
         }
 
+        // 会话要有效、不是模仿态（先结束模仿），账号也要正常
         if (!(await sessions.FindAsync(sessionId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var session) || !session.IsActive(now))
         {
             return Error.Denied(IdentityErrors.SessionInvalid, IdentityMessages.SessionInvalid);
@@ -87,11 +88,13 @@ public sealed class SwitchTenant(
             return Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.AccountUnavailable, MessageArguments.Of(("status", user?.Status.ToString() ?? "Deleted")));
         }
 
+        // 不填与填 platform 都是回到平台
         var target = string.IsNullOrWhiteSpace(request.TenantId) || string.Equals(request.TenantId.Trim(), TenantIds.Platform, StringComparison.Ordinal) ? null : request.TenantId.Trim();
         log.AccountTenantId = user.HomeTenantId;
         log.Detail = target ?? TenantIds.Platform;
         var isPlatformAccount = string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal);
         string? tenantName = null;
+        // 平台只有平台账号能回；租户要可用，且是自己的注册地或有生效的成员关系（含运维支持）
         if (target is null)
         {
             if (!isPlatformAccount)
@@ -114,6 +117,7 @@ public sealed class SwitchTenant(
             }
         }
 
+        // 换到另一侧等于在那里登录：按那一侧的角色再过一遍登录守卫
         var roles = await accounts.RolesOfAsync(user.Id, target, context.CancellationToken).ConfigureAwait(false);
         var guarded = await guards.CheckAllAsync(new LoginAttempt(target ?? TenantIds.Platform, user.Id, user.UserName, roles), context).ConfigureAwait(false);
         if (guarded.IsFailure)
@@ -121,6 +125,7 @@ public sealed class SwitchTenant(
             return guarded.Error!;
         }
 
+        // 账号还没开双因素、目标一侧又要求开：切过去即锁定到开启为止；会话已经锁着就不再叠加
         var enroll = false;
         if (session.LockReason is null)
         {
@@ -140,6 +145,7 @@ public sealed class SwitchTenant(
             }
         }
 
+        // 该过的都过了，日志改落在目标一侧，说明换成从哪一侧来
         log.TenantId = target ?? TenantIds.Platform;
         log.Detail = session.ActiveTenantId ?? TenantIds.Platform;
 
@@ -160,16 +166,25 @@ public sealed class SwitchTenant(
             return updated.Error!;
         }
 
+        // 刚上了锁，让门禁的缓存失效才会马上生效
         if (enroll)
         {
             await gate.InvalidateAsync(session.Id, context.CancellationToken).ConfigureAwait(false);
         }
 
+        // 换了一侧，激活的角色在那一侧重新排
         var active = await activators.StartAsync(session.Id, user.Id, target, roles, context).ConfigureAwait(false);
         var access = issuer.Issue(user, session, active);
         return new TokenResponse(access.Token, access.ExpiresAt, refreshToken, session.RefreshExpiresAt, session.Id, target, session.IsPasswordChangeRequired(), UserResponse.From(user), tenantName, TwoFactorEnrollmentRequired: session.IsTwoFactorEnrollmentRequired());
     }
 
+    /// <summary>
+    /// 用户能否以成员身份进入租户
+    /// </summary>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>有生效的成员关系为真；没装 Tenancy 为假</returns>
     private async Task<bool> CanEnterAsync(string tenantId, Guid userId, CancellationToken cancellationToken)
     {
         foreach (var resolver in memberships)

@@ -85,6 +85,7 @@ public sealed class CreateFormTemplate(FormTemplateService service, IIdGenerator
         ArgumentNullException.ThrowIfNull(context);
         var side = SideRows.SideOf(context);
         var code = request.TemplateCode.Trim();
+        // 没给文档就从空白草稿开始
         var schema = string.IsNullOrWhiteSpace(request.DraftSchema) ? FormSchema.Empty : request.DraftSchema;
         var parsed = FormSchema.Parse(schema);
         if (parsed.IsFailure)
@@ -92,11 +93,13 @@ public sealed class CreateFormTemplate(FormTemplateService service, IIdGenerator
             return parsed.Error!;
         }
 
+        // 本侧同一个编码只能有一张模板
         if (await service.CodeTakenAsync(side, code, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(FormsErrors.TemplateCodeTaken, FormsMessages.TemplateCodeTaken, MessageArguments.Of(("code", code)));
         }
 
+        // 新模板只有草稿，发布之后才能被流程选用
         var template = new SysFormTemplate
         {
             Id = ids.NewId(),
@@ -132,6 +135,7 @@ public sealed class UpdateFormTemplate(FormTemplateService service) : IOperation
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先核对文档，不合格式的草稿不落库
         var parsed = FormSchema.Parse(request.DraftSchema);
         if (parsed.IsFailure)
         {
@@ -144,6 +148,7 @@ public sealed class UpdateFormTemplate(FormTemplateService service) : IOperation
             return found.Error!;
         }
 
+        // 只改元数据与草稿，已发布的版本不动；并发戳不对说明别人先改过，返回冲突
         template.TemplateName = request.TemplateName.Trim();
         template.Category = FormTemplateService.Trimmed(request.Category);
         template.Description = FormTemplateService.Trimmed(request.Description);
@@ -182,6 +187,7 @@ public sealed class PublishFormTemplate(FormTemplateService service, IIdGenerato
             return found.Error!;
         }
 
+        // 草稿能不能用、与最新版本有没有出入由模板规则核对，通过后版本加一并留下这一版的快照
         var published = await service.PublishAsync(template, request.ConcurrencyStamp, ids.NewId(), context.CancellationToken).ConfigureAwait(false);
         return published.IsSuccess ? FormTemplateDetailResponse.From(template) : published.Error!;
     }
@@ -213,6 +219,7 @@ public sealed class SetFormTemplateStatus(FormTemplateService service) : IOperat
             return found.Error!;
         }
 
+        // 只切启停：停用后新发起的流程取不到它，已有单据照旧按记下的版本用
         template.Status = request.Status;
         var saved = await service.SaveAsync(template, request.ConcurrencyStamp, context.CancellationToken).ConfigureAwait(false);
         return saved.IsSuccess ? FormTemplateDetailResponse.From(template) : saved.Error!;
@@ -242,6 +249,7 @@ public sealed class DeleteFormTemplates(FormTemplateService service) : IOperatio
         var side = SideRows.SideOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个处理、各记各的结果，一个删不了不影响其余
         foreach (var id in request.Ids.Distinct())
         {
             var found = await service.FindAsync(side, id, context.CancellationToken).ConfigureAwait(false);
@@ -251,6 +259,7 @@ public sealed class DeleteFormTemplates(FormTemplateService service) : IOperatio
                 continue;
             }
 
+            // 启用中的不能直接删，先停用
             if (template.Status == FormTemplateStatus.Active)
             {
                 failed.Add(new BatchFailure(id, FormsErrors.TemplateEnabled, FormsMessages.TemplateEnabled.L()));
@@ -292,6 +301,7 @@ public sealed class ListFormTemplateVersions(FormTemplateService service) : IOpe
             return found.Error!;
         }
 
+        // 列表不带文档，某一版的文档走 form-templates.get-version
         var versions = await service.VersionsAsync(side, template.Id, context.CancellationToken).ConfigureAwait(false);
         return new FormTemplateVersionsResponse(versions.Select(FormTemplateVersionResponse.From).ToList());
     }
@@ -318,6 +328,7 @@ public sealed class GetFormTemplateVersion(FormTemplateService service) : IOpera
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var side = SideRows.SideOf(context);
+        // 先确认模板属于本侧，再取它的版本
         var found = await service.FindAsync(side, request.Id, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var template))
         {

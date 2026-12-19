@@ -41,12 +41,14 @@ public sealed class UpdateTenant(IRepository<SysTenant, Guid> tenants, TenantSer
             return Error.NotFound(TenancyErrors.TenantNotFound, TenancyMessages.TenantNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 域名先规范化再判重，自己占着的不算
         var domain = TenantDomains.Normalize(request.Domain);
         if (domain is not null && await domains.IsTakenAsync(domain, tenant.Id, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(TenancyErrors.DomainTaken, TenancyMessages.DomainTaken, MessageArguments.Of(("domain", domain)));
         }
 
+        // 资料整体覆盖；租户 ID、状态与套餐各有自己的操作，不在这里改
         tenant.Domain = domain;
         tenant.Name = request.Name.Trim();
         tenant.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
@@ -60,6 +62,7 @@ public sealed class UpdateTenant(IRepository<SysTenant, Guid> tenants, TenantSer
             return updated.Error!;
         }
 
+        // 显示名与到期时间也在租户目录里，一起同步
         var synced = await service.SyncDirectoryAsync(tenant, context.CancellationToken).ConfigureAwait(false);
         return synced.IsFailure ? synced.Error! : TenantResponse.From(tenant);
     }

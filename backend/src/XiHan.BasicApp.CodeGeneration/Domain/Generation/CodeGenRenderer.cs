@@ -32,11 +32,13 @@ public static class CodeGenRenderer
     public static IReadOnlyList<string> Validate(string? source)
     {
         var template = Template.Parse(source ?? string.Empty);
+        // 语法错误全部列出来，让人一次改完
         if (template.HasErrors)
         {
             return [.. template.Messages.Select(static m => m.ToString())];
         }
 
+        // 能解析也要看嵌套深度：太深的在渲染时会撑爆线程栈，整个进程退出
         return TemplateLimits.IsTooDeep(template) ? ["The template is nested too deeply."] : [];
     }
 
@@ -201,6 +203,14 @@ public static class CodeGenRenderer
         return model;
     }
 
+    /// <summary>
+    /// 把一组值装成模板对象
+    /// </summary>
+    /// <remarks>
+    /// 成员都是只读，模板改不了传进去的变量
+    /// </remarks>
+    /// <param name="values">变量名到值</param>
+    /// <returns>模板对象</returns>
     private static ScriptObject Object(Dictionary<string, object?> values)
     {
         var result = new ScriptObject();
@@ -212,6 +222,13 @@ public static class CodeGenRenderer
         return result;
     }
 
+    /// <summary>
+    /// 登记模板里能用的过滤器
+    /// </summary>
+    /// <remarks>
+    /// 转义过滤器按插值点所在的语法选用，另有命名换算（<c>kebab</c>、<c>snake</c>、<c>camel</c>）与导入名排序
+    /// </remarks>
+    /// <param name="model">模板变量，过滤器登记在它上面</param>
     private static void RegisterFilters(ScriptObject model)
     {
         model.Import("cs_string", new Func<string?, string>(CodeGenTextEscaper.CSharpString));
@@ -231,15 +248,44 @@ public static class CodeGenRenderer
         model.Import("sort_names", new Func<IEnumerable<object>?, List<string>>(static v => [.. (v ?? []).Select(static o => o?.ToString() ?? string.Empty).Order(StringComparer.OrdinalIgnoreCase)]));
     }
 
+    /// <summary>
+    /// 去掉可空标记的 C# 类型
+    /// </summary>
+    /// <param name="column">列</param>
+    /// <returns>类型名，不带 <c>?</c></returns>
     private static string Base(CodeGenColumnModel column) => column.CSharpType.TrimEnd('?');
 
+    /// <summary>
+    /// 某个操作的权限码
+    /// </summary>
+    /// <param name="items">要登记的操作、权限码与错误码</param>
+    /// <param name="action">操作键</param>
+    /// <returns>没生成这个操作为空串</returns>
     private static string PermissionOf(CodeGenItems items, string action) => items.Permissions.FirstOrDefault(p => p.Action == action)?.Code ?? string.Empty;
 
+    /// <summary>
+    /// 列能否作为查询条件
+    /// </summary>
+    /// <param name="column">列</param>
+    /// <returns>是业务列、勾了可查询且不是二进制为真</returns>
     private static bool IsQueryable(CodeGenColumnModel column) => column.IsBusiness && column.IsQuery && Base(column) != "byte[]";
 
+    /// <summary>
+    /// 是否日期或日期时间列
+    /// </summary>
+    /// <remarks>
+    /// 控件与 C# 类型有一个是就算
+    /// </remarks>
+    /// <param name="column">列</param>
+    /// <returns>是日期或日期时间为真</returns>
     private static bool IsDate(CodeGenColumnModel column)
         => column.HtmlType is CodeGenHtmlType.DatePicker or CodeGenHtmlType.DateTimePicker || Base(column) is "DateTimeOffset" or "DateTime" or "DateOnly";
 
+    /// <summary>
+    /// 主从关系里的另一张表 → 模板变量
+    /// </summary>
+    /// <param name="table">主表或明细表</param>
+    /// <returns>模板对象</returns>
     private static ScriptObject Related(CodeGenRelatedTable table) => Object(new Dictionary<string, object?>
     {
         ["I18nPrefix"] = $"{table.ModuleCode}.{table.Resource.Replace('-', '_')}",
@@ -257,7 +303,15 @@ public static class CodeGenRenderer
         ["ForeignKeyField"] = CodeGenNaming.Camelize(table.ForeignKeyProperty),
     });
 
-    // 列 → 模板变量。判据收在这里，几份模板共用，不各写一套
+    /// <summary>
+    /// 列 → 模板变量
+    /// </summary>
+    /// <remarks>
+    /// 判据收在这里，几份模板共用，不各写一套
+    /// </remarks>
+    /// <param name="column">列</param>
+    /// <param name="isTreeParent">是否树表的上级列，前端按树形选择渲染它</param>
+    /// <returns>模板对象</returns>
     private static ScriptObject Column(CodeGenColumnModel column, bool isTreeParent = false)
     {
         var type = Base(column);
@@ -267,6 +321,7 @@ public static class CodeGenRenderer
         var qualified = enumFacts is null ? type : $"{enumFacts.Namespace}.{enumFacts.ShortName}";
         var queryable = IsQueryable(column);
         var isDate = IsDate(column);
+        // 没有长度或超过上限的字符列按长文本，不出长度限制
         var isLongText = isString && column.Length is not (> 0 and <= MaxStringLength);
         var values = new Dictionary<string, object?>
         {
@@ -349,15 +404,25 @@ public static class CodeGenRenderer
         return Object(values);
     }
 
+    /// <summary>
+    /// 列允许的筛选运算符
+    /// </summary>
+    /// <remarks>
+    /// 生成的后端按它列筛选白名单，前端按它定搜索方式
+    /// </remarks>
+    /// <param name="column">列</param>
+    /// <returns>运算符，至少一个</returns>
     private static List<string> Operators(CodeGenColumnModel column)
     {
         var type = Base(column);
         var comparable = type is not ("string" or "bool" or nameof(Guid)) && column.Enum is null;
+        // 日期列不管配了什么查询方式都按区间，能比大小的列选了区间也是
         if (IsDate(column) || (column.QueryType == CodeGenQueryType.Between && comparable))
         {
             return ["ge", "le"];
         }
 
+        // 模糊、左模糊与右模糊都按包含查
         if (type == "string" && column.QueryType is CodeGenQueryType.Like or CodeGenQueryType.LikeLeft or CodeGenQueryType.LikeRight)
         {
             return ["contains"];
@@ -379,6 +444,15 @@ public static class CodeGenRenderer
         return single == "eq" && column.DictSelectorType is not null && type != "bool" ? ["eq", "in"] : [single];
     }
 
+    /// <summary>
+    /// 筛选值的解析表达式
+    /// </summary>
+    /// <remarks>
+    /// 生成 <c>Parse&lt;属性&gt;(string text, out T value)</c> 的方法体，按列的类型选
+    /// </remarks>
+    /// <param name="column">列</param>
+    /// <param name="qualified">值的类型，枚举带命名空间</param>
+    /// <returns>C# 布尔表达式，解析成功为真</returns>
     private static string Parser(CodeGenColumnModel column, string qualified) => Base(column) switch
     {
         _ when column.Enum is not null => "Enum.TryParse(text, ignoreCase: true, out value) && Enum.IsDefined(value)",
@@ -392,6 +466,14 @@ public static class CodeGenRenderer
         _ => $"{qualified}.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out value)",
     };
 
+    /// <summary>
+    /// 请求参数的校验特性
+    /// </summary>
+    /// <param name="column">列</param>
+    /// <param name="type">去掉可空标记的 C# 类型</param>
+    /// <param name="nullable">属性是否可空</param>
+    /// <param name="isLongText">是否长文本，是就不限长度</param>
+    /// <returns>带尾随空格的特性，没有为空串</returns>
     private static string RequestAttributes(CodeGenColumnModel column, string type, bool nullable, bool isLongText)
     {
         var attributes = new List<string>();
@@ -410,9 +492,15 @@ public static class CodeGenRenderer
         return attributes.Count == 0 ? string.Empty : $"[{string.Join(", ", attributes)}] ";
     }
 
+    /// <summary>
+    /// 打印数据源的一个字段
+    /// </summary>
+    /// <param name="column">列</param>
+    /// <returns>模板对象：键、显示名、是否图片与输入类型</returns>
     private static ScriptObject PrintField(CodeGenColumnModel column)
     {
         var type = Base(column);
+        // 输入类型先看控件，控件看不出再看 C# 类型
         var input = column.HtmlType switch
         {
             CodeGenHtmlType.DatePicker => "date",
@@ -432,9 +520,21 @@ public static class CodeGenRenderer
         });
     }
 
+    /// <summary>
+    /// 是否数值类型
+    /// </summary>
+    /// <param name="type">去掉可空标记的 C# 类型</param>
+    /// <returns>整数、小数与浮点为真</returns>
     private static bool IsNumber(string type) => type is "int" or "long" or "short" or "byte" or "decimal" or "double" or "float";
 
-    // 打印数据源的样例（设计器预览与样例表单的初值）：选项、布尔与日期按显示文本给（打印时已换成文本）
+    /// <summary>
+    /// 打印数据源的样例数据
+    /// </summary>
+    /// <remarks>
+    /// 用作设计器预览与样例表单的初值；选项、布尔与日期按显示文本给（打印时已换成文本）
+    /// </remarks>
+    /// <param name="context">生成上下文</param>
+    /// <returns>JSON 对象文本</returns>
     private static string PrintSample(CodeGenContext context)
     {
         using var buffer = new MemoryStream();
@@ -445,6 +545,7 @@ public static class CodeGenRenderer
             {
                 var key = CodeGenNaming.Camelize(column.CSharpProperty);
                 var type = Base(column);
+                // 纯数值列给数字；绑了选项的数值列打印的是选项文本，往下按文本给
                 if (IsNumber(type) && column.DictSelectorType is null)
                 {
                     writer.WriteNumber(key, 1);
@@ -461,6 +562,7 @@ public static class CodeGenRenderer
                 });
             }
 
+            // 创建时间是基类的列，不在上面的业务列里，单独补
             writer.WriteString("createdAt", "2026-01-01 08:00:00");
             writer.WriteEndObject();
         }

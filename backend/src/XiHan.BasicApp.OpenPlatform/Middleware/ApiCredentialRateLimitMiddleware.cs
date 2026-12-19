@@ -27,12 +27,14 @@ public sealed class ApiCredentialRateLimitMiddleware(IRateLimitStore store) : IP
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nextStep);
+        // 没有验签通过的凭证就不是签名调用，与额度无关，直接放行
         if (!context.FindApiCredential().TryGetValue(out var call) || !context.FindOperation().TryGetValue(out var operation))
         {
             await nextStep(context).ConfigureAwait(false);
             return;
         }
 
+        // 凭证单独设的额度优先；没设才读系统参数的缺省额度，参数写坏了让调用失败，不当成不限
         var limit = call.RateLimit;
         if (limit is null)
         {
@@ -46,6 +48,7 @@ public sealed class ApiCredentialRateLimitMiddleware(IRateLimitStore store) : IP
             limit = fallback;
         }
 
+        // 占用一次额度；占不到就此返回，后面的授权与业务都不执行
         if (!limit.IsUnlimited)
         {
             var decision = await store.AcquireAsync(PartitionOf(call), new RateLimit(limit.Permits, TimeSpan.FromSeconds(limit.PeriodSeconds)), 1, context.CancellationToken).ConfigureAwait(false);
@@ -65,5 +68,7 @@ public sealed class ApiCredentialRateLimitMiddleware(IRateLimitStore store) : IP
     /// <remarks>
     /// 只按凭证分：同一个凭证换了额度沿用同一个分区，新额度从下一次判定起生效
     /// </remarks>
+    /// <param name="call">本次调用的凭证</param>
+    /// <returns>分区键</returns>
     private static CacheKey PartitionOf(ApiCredentialCall call) => new($"basicapp:openplatform:api-credential:{call.CredentialId:N}");
 }

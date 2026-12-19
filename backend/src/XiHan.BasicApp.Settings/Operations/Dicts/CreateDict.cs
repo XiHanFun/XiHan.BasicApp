@@ -36,6 +36,7 @@ public sealed class CreateDict(IRepository<SysDict, Guid> dicts, DictService ser
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
         var code = request.Code.Trim();
+        // 字典不能像参数那样覆盖，平台与租户之间也不许同码
         if (await service.IsCodeTakenAsync(code, owner, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(SettingsErrors.DictCodeTaken, SettingsMessages.DictCodeTaken, MessageArguments.Of(("code", code)));
@@ -57,6 +58,7 @@ public sealed class CreateDict(IRepository<SysDict, Guid> dicts, DictService ser
             return added.Error!;
         }
 
+        // 建之前可能缓存过「这一侧没有这本字典」，要让它失效
         await sets.InvalidateAsync(owner, code, context.CancellationToken).ConfigureAwait(false);
         return DictResponse.From(dict);
     }

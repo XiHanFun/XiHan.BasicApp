@@ -68,6 +68,7 @@ public sealed class ActivateRoles(
             return Error.Validation(IdentityErrors.NoSession, IdentityMessages.NoSession);
         }
 
+        // 会话要有效、不是模仿态，本人的账号要正常
         if (!(await sessions.FindAsync(sessionId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var session) || !session.IsActive(now))
         {
             return Error.Denied(IdentityErrors.SessionInvalid, IdentityMessages.SessionInvalid);
@@ -83,6 +84,7 @@ public sealed class ActivateRoles(
             return Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.AccountUnavailable, MessageArguments.Of(("status", user?.Status.ToString() ?? "Deleted")));
         }
 
+        // 从这里起成败都记登录日志，落在会话当前所在的一侧
         var log = new LoginLogEntry(LoginEvent.RoleActivation)
         {
             TenantId = session.ActiveTenantId ?? TenantIds.Platform,
@@ -92,6 +94,7 @@ public sealed class ActivateRoles(
             SessionId = session.Id,
         };
         context.AddAuditLog(log);
+        // 只能在此刻持有的角色里挑；激活成功后其余持有的停用
         var held = await accounts.RolesOfAsync(user.Id, session.ActiveTenantId, context.CancellationToken).ConfigureAwait(false);
         var activated = await activators.ActivateAsync(session.Id, user.Id, session.ActiveTenantId, held, [.. request.RoleIds.Select(static r => r.ToString("D"))], context).ConfigureAwait(false);
         if (!activated.TryGetValue(out var active))
@@ -111,6 +114,7 @@ public sealed class ActivateRoles(
             return updated.Error!;
         }
 
+        // 新的访问令牌只带激活的角色，客户端换上它权限才跟着变
         var access = issuer.Issue(user, session, active);
         var resolvedName = await TenantNames.ResolveAsync(tenants, session.ActiveTenantId, context.CancellationToken).ConfigureAwait(false);
         if (!resolvedName.TryGetValue(out var tenantName))

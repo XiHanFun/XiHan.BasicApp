@@ -78,12 +78,14 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
     {
         ArgumentNullException.ThrowIfNull(task);
         ArgumentNullException.ThrowIfNull(context);
+        // 模仿会话里同意、驳回都不能办
         var impersonation = PermissionRequestStore.RejectImpersonation(context);
         if (impersonation.IsFailure)
         {
             return impersonation.Error!;
         }
 
+        // 驳回不授出任何东西，不用再校验
         if (!string.Equals(task.Outcome, "approved", StringComparison.Ordinal))
         {
             return Result.Success();
@@ -95,6 +97,7 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
             return found.Error!;
         }
 
+        // 同意：不能审批自己的申请，且自己要能授出申请的对象
         return request.RequestUserId == task.ActorId
             ? Error.Denied(AccessErrors.PermissionRequestSelfHandled, AccessMessages.PermissionRequestSelfHandled)
             : await store.CanGrantAsync(request, context).ConfigureAwait(false);
@@ -119,16 +122,19 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
         }
 
         var target = outcome.Outcome == "approved" ? PermissionRequestStatus.Approved : PermissionRequestStatus.Rejected;
+        // 已经是这个结论：流程重试时的重复回写，直接算成功
         if (request.Status == target)
         {
             return Result.Success();
         }
 
+        // 只有待审批的申请能定结论
         if (request.Status != PermissionRequestStatus.Pending)
         {
             return Error.Conflict(AccessErrors.PermissionRequestNotPending, AccessMessages.PermissionRequestNotPending, MessageArguments.Of(("id", request.Id), ("status", request.Status)));
         }
 
+        // 通过时先授予再改状态：授予失败就返回失败，申请留在待审批，处理后重试流程
         if (target == PermissionRequestStatus.Approved)
         {
             var granted = await GrantAsync(request, context).ConfigureAwait(false);
@@ -154,11 +160,13 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
             return found.Error!;
         }
 
+        // 已有结论或已撤回的不动
         if (request.Status != PermissionRequestStatus.Pending)
         {
             return Result.Success();
         }
 
+        // 待审批 → 已撤回，中止的原因留在备注里
         request.Status = PermissionRequestStatus.Withdrawn;
         request.Remark = string.IsNullOrWhiteSpace(aborted.Reason) ? context.Localize(AccessMessages.PermissionRequestAborted) : Clip(aborted.Reason.Trim(), 500);
         await store.Rows.UpdateAsync(request, context.CancellationToken).ConfigureAwait(false);
@@ -183,6 +191,9 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
     /// <summary>
     /// 指派角色与直授权限（沿用期望的有效期）
     /// </summary>
+    /// <param name="request">授权申请</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>对象已不可用、指派或直授没写成都是失败</returns>
     private async Task<Result> GrantAsync(SysPermissionRequest request, InvocationContext context)
     {
         // 审批期间角色可能停用、权限可能下线：重核一遍
@@ -192,6 +203,7 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
             return target.Error!;
         }
 
+        // 申请的是角色：走角色指派的同一套规则，批准它的就是这条申请
         if (resolved.Role is { } role)
         {
             var assigned = await assignments.AssignAsync(new RoleMembersRequest(role.Id, [request.RequestUserId], request.ExpectedEffectiveAt, request.ExpectedExpiresAt), context, approvedBy: request.Id).ConfigureAwait(false);
@@ -200,12 +212,14 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
                 return assigned.Error!;
             }
 
+            // 只指派了这一个人，失败的第一条就是原因
             if (result.Batch.Failed.Count > 0)
             {
                 return GrantFailed(result.Batch.Failed[0].Code);
             }
         }
 
+        // 申请的是权限码：直接授予本人，授予原因写明来自哪条申请
         if (resolved.Permission is { } permission)
         {
             var reason = context.Localize(AccessMessages.PermissionRequestGrantReason, MessageArguments.Of(("id", request.Id)));
@@ -224,13 +238,30 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
         return Result.Success();
     }
 
+    /// <summary>
+    /// 按单据 ID 取当前一侧的申请
+    /// </summary>
+    /// <param name="businessId">单据 ID（申请 ID 的文本）</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>申请；不是合法的 ID 或这一侧没有时为未找到</returns>
     private async Task<Result<SysPermissionRequest>> FindAsync(string businessId, InvocationContext context)
         => Guid.TryParse(businessId, out var id)
             ? await store.FindAsync(SideRows.SideOf(context), id, context.CancellationToken).ConfigureAwait(false)
             : Error.NotFound(AccessErrors.PermissionRequestNotFound, AccessMessages.PermissionRequestNotFound, MessageArguments.Of(("id", businessId)));
 
+    /// <summary>
+    /// 通过之后没能授出的错误
+    /// </summary>
+    /// <param name="code">没写成的那一项的错误码</param>
+    /// <returns>冲突错误</returns>
     private static Error GrantFailed(string code)
         => Error.Conflict(AccessErrors.PermissionRequestGrantFailed, AccessMessages.PermissionRequestGrantFailed, MessageArguments.Of(("code", code)));
 
+    /// <summary>
+    /// 截到最大长度
+    /// </summary>
+    /// <param name="value">文本</param>
+    /// <param name="maxLength">最多几个字符</param>
+    /// <returns>截好的文本</returns>
     private static string Clip(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
 }

@@ -126,6 +126,11 @@ public sealed record CodegenHistoryDetailResponse(
             history.Remark);
     }
 
+    /// <summary>
+    /// JSON 数组 → 文本列表
+    /// </summary>
+    /// <param name="json">JSON 数组，没存为空</param>
+    /// <returns>文本；没存为空列表</returns>
     private static List<string> ListOf(string? json)
         => json is null ? [] : JsonSerializer.Deserialize(json, CodeGenerationJsonContext.Default.ListString) ?? [];
 }

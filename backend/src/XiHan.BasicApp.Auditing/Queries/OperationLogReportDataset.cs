@@ -50,6 +50,7 @@ public sealed class OperationLogReportDataset(OperationLogQueries logs) : IRepor
     public ValueTask<Result<ReportDatasetRows>> QueryAsync(ReportDatasetQuery query, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(query);
+        // 报表参数换成列表查询的筛选：时间区间总有，其余没给就不加条件
         var filters = new List<PageFilter>(query.TimeRange!.Filters("occurredAt"));
         if (query.Text("operationId") is { } operationId)
         {
@@ -61,6 +62,7 @@ public sealed class OperationLogReportDataset(OperationLogQueries logs) : IRepor
             filters.Add(new PageFilter("succeeded", "eq", succeeded ? "true" : "false"));
         }
 
+        // 逐页经操作日志列表取数，资源换成操作所属资源的显示名，报表才能按它分组
         return ReportDatasetRows.FromPagesAsync(query, AuditingJsonContext.Default.OperationLogResponse, async page =>
         {
             var listed = await logs.ListAsync(new PageRequest { Page = page, Filters = filters }, context).ConfigureAwait(false);

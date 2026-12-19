@@ -43,12 +43,14 @@ public static class SqlSugarRuntime
     public static Action<Maybe<BindingValue>, ConnectionConfig> ConfigureWith(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
+        // 配置在装配时读一次，写错当场抛出，不等到第一次连库
         var options = DatabaseOptions.FromConfiguration(configuration);
         var diagnostics = new SqlDiagnostics(options);
         return (binding, config) =>
         {
             Configure(binding, config);
             diagnostics.Attach(config.AopEvents);
+            // 从库只配给默认连接，租户分片的连接不配
             if (options.Replicas.Count > 0 && string.Equals(config.ConfigId?.ToString(), SqlSugarConnections.Default, StringComparison.Ordinal))
             {
                 config.SlaveConnectionConfigs = [.. options.Replicas.Select(static r => new SlaveConnectionConfig { ConnectionString = r.ConnectionString, HitRate = r.HitRate })];
@@ -62,6 +64,8 @@ public static class SqlSugarRuntime
     /// <remarks>
     /// 租户分片的绑定由框架按租户属性 <c>ConnectionString</c> / <c>DatabaseProvider</c> 推出后交到这里
     /// </remarks>
+    /// <param name="binding">连接的绑定</param>
+    /// <param name="config">连接配置，就地填写</param>
     /// <exception cref="FrameworkException">没有绑定即启动失败（数据库是硬要求，不做回退）</exception>
     public static void Configure(Maybe<BindingValue> binding, ConnectionConfig config)
     {
@@ -82,6 +86,11 @@ public static class SqlSugarRuntime
         config.AopEvents = new AopEvents { DataExecuting = AuditorStamp.OnDataExecuting, OnDiffLogEvent = DiffLogBuffer.OnDiffLog };
     }
 
+    /// <summary>
+    /// 表名转 snake_case，并关掉建表时的删列
+    /// </summary>
+    /// <param name="type">实体类型</param>
+    /// <param name="entity">实体的映射，就地改</param>
     private static void ApplyTableName(Type type, EntityInfo entity)
     {
         // 建表只建缺的表、加缺的列：SqlSugar 缺省会删掉实体里没有的列、按实体改已有列的类型 / 长度 / 可空，正式库上会丢数据或改写大表
@@ -95,8 +104,14 @@ public static class SqlSugarRuntime
         }
     }
 
+    /// <summary>
+    /// 列名转 snake_case，并补字符串列的缺省长度
+    /// </summary>
+    /// <param name="property">属性</param>
+    /// <param name="column">列的映射，就地改</param>
     private static void ApplyColumnName(System.Reflection.PropertyInfo property, EntityColumnInfo column)
     {
+        // 已有的列不改类型与长度；显式写了列名的（与属性名不同）不转
         column.IsDisabledAlterColumn = true;
         if (string.Equals(column.DbColumnName, property.Name, StringComparison.Ordinal))
         {
@@ -111,6 +126,11 @@ public static class SqlSugarRuntime
         }
     }
 
+    /// <summary>
+    /// 属性是否写了长度或长文本特性
+    /// </summary>
+    /// <param name="property">属性</param>
+    /// <returns>写了其中一个为真</returns>
     private static bool HasLengthAnnotation(System.Reflection.PropertyInfo property) =>
         property.IsDefined(typeof(LongTextAttribute), inherit: true)
         || property.IsDefined(typeof(StringLengthAttribute), inherit: true)

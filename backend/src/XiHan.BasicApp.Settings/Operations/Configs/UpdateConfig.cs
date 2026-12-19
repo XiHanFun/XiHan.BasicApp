@@ -34,6 +34,7 @@ public sealed class UpdateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
+        // 看不见的当作不存在；看得见却不归自己（租户看平台的）只能读
         if (!(await configs.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var config) || !SettingsScope.IsVisible(config, owner))
         {
             return Error.NotFound(SettingsErrors.ConfigNotFound, SettingsMessages.ConfigNotFound, MessageArguments.Of(("id", request.Id)));
@@ -44,11 +45,13 @@ public sealed class UpdateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
             return Error.Denied(SettingsErrors.OtherSide, SettingsMessages.OtherSide, MessageArguments.Of(("id", request.Id), ("name", config.Key)));
         }
 
+        // 内建参数的数据类型随代码登记，读它的代码按这个类型解析
         if (config.IsBuiltIn && request.DataType != config.DataType)
         {
             return Error.Conflict(SettingsErrors.BuiltInProtected, SettingsMessages.BuiltInProtected, MessageArguments.Of(("id", request.Id), ("name", config.Key)));
         }
 
+        // 空串当作没给新值；存什么、拿什么来校验，由改之前与改之后加不加密决定
         var provided = string.IsNullOrEmpty(request.Value) ? null : request.Value;
         var next = Next(config, request, provided);
         if (!next.TryGetValue(out var plan))
@@ -57,6 +60,7 @@ public sealed class UpdateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
         }
 
         var defaultValue = string.IsNullOrEmpty(request.DefaultValue) ? null : request.DefaultValue;
+        // 没有明文要校验时按空值放行
         var valid = ConfigValues.Validate(request.DataType, plan.Plaintext.ValueOr(string.Empty), defaultValue);
         if (valid.IsFailure)
         {
@@ -92,9 +96,14 @@ public sealed class UpdateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
     /// <summary>
     /// 算出要存的值与用来校验的明文（明文为 <c>None</c> 表示沿用原值且不需要再校验）
     /// </summary>
+    /// <param name="config">参数，还没改</param>
+    /// <param name="request">修改请求</param>
+    /// <param name="provided">新值的明文，没给为空</param>
+    /// <returns>要存的值与要校验的明文；原来的密文解不开即失败</returns>
     private Result<(string? Stored, Maybe<string> Plaintext)> Next(SysConfig config, UpdateConfigRequest request, string? provided)
     {
         var typeChanged = request.DataType != config.DataType;
+        // 一直加密：给了新值就加密它；没给就留着原来的密文
         if (config.IsEncrypted && request.IsEncrypted)
         {
             if (provided is not null)
@@ -102,6 +111,7 @@ public sealed class UpdateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
                 return (values.Protect(provided), Maybe.Some(provided));
             }
 
+            // 类型没变不用再校验；变了要解出原值，按新类型校验一遍
             if (!typeChanged)
             {
                 return (config.Value, Maybe.None<string>());
@@ -116,6 +126,7 @@ public sealed class UpdateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
             return (config.Value, kept);
         }
 
+        // 新开加密：没给新值就把现值加密
         if (!config.IsEncrypted && request.IsEncrypted)
         {
             var plaintext = provided ?? config.Value;
@@ -128,6 +139,7 @@ public sealed class UpdateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
             return provided is not null ? (provided, Maybe.Some(provided)) : (null, Maybe.None<string>());
         }
 
+        // 前后都不加密：给什么存什么，没给就是清空
         return (provided, Maybe.From(provided));
     }
 }

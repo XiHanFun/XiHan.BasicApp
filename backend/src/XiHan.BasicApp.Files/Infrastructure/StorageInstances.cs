@@ -131,6 +131,7 @@ public sealed class StorageInstances(BlobStores stores, HostedBlobUrlSigner host
     {
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(store);
+        // 本地存储由宿主的签名端点代收发，S3 兼容的自己签；取实例与取签名器用的是同一条配置，签不了就是程序写错了
         return config.Type == StorageType.Local
             ? _localSigner
             : store as IBlobUrlSigner ?? throw new InvalidOperationException($"The store of storage config '{config.Code}' cannot sign URLs.");

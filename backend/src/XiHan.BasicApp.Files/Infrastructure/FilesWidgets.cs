@@ -36,11 +36,13 @@ public sealed class FilesWidgets(SideRows rows) : IWorkbenchWidgetProvider
     public async ValueTask<Result<WorkbenchWidgetData>> GetAsync(string key, WorkbenchWidgetQuery query, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 这个包只有一个小组件，别的键是登记写错了
         if (!string.Equals(key, StorageMix, StringComparison.Ordinal))
         {
             throw new ArgumentOutOfRangeException(nameof(key), key, null);
         }
 
+        // 先在库里按大类与扩展名汇总，再把大小写、带不带点不同的扩展名并成一项，从大到小排
         var groups = await rows.Query<SysFile>(SideRows.SideOf(context))
             .Where(f => !f.IsTemporary)
             .GroupBy(f => new { f.Kind, f.Extension })

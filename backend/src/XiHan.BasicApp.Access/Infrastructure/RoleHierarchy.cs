@@ -54,11 +54,15 @@ public sealed class RoleGraph
     /// <summary>
     /// 直接上级
     /// </summary>
+    /// <param name="roleId">角色</param>
+    /// <returns>直接上级，没有为空列表</returns>
     public IReadOnlyList<Guid> ParentsOf(Guid roleId) => _parents.TryGetValue(roleId, out var parents) ? parents : [];
 
     /// <summary>
     /// 是否有下级
     /// </summary>
+    /// <param name="roleId">角色</param>
+    /// <returns>有下级为真</returns>
     public bool HasChildren(Guid roleId) => _children.ContainsKey(roleId);
 
     /// <summary>
@@ -67,6 +71,8 @@ public sealed class RoleGraph
     /// <remarks>
     /// 只经过启用的上级，停用的上级与它之上的不算
     /// </remarks>
+    /// <param name="roleId">角色</param>
+    /// <returns>上级与到它的最短深度，按深度排列</returns>
     public IReadOnlyList<(Guid RoleId, int Depth)> EffectiveAncestorsOf(Guid roleId)
     {
         var found = new List<(Guid, int)>();
@@ -77,6 +83,7 @@ public sealed class RoleGraph
         {
             foreach (var parent in ParentsOf(current.Id))
             {
+                // 停用的上级不传授予，也不再经过它往上走；走到过的不重复算
                 if (_inactive.Contains(parent) || !seen.Add(parent))
                 {
                     continue;
@@ -93,9 +100,12 @@ public sealed class RoleGraph
     /// <summary>
     /// 全部上级（不含自身，含停用与被截断的），按深度排列
     /// </summary>
+    /// <param name="roleId">角色</param>
+    /// <returns>上级，没有为空列表</returns>
     public IReadOnlyList<RoleRelative> AncestorsOf(Guid roleId)
     {
         var effective = EffectiveAncestorsOf(roleId).Select(static a => a.RoleId).ToHashSet();
+        // 路径是从本角色往上走出来的，反过来才是「上级 → 下级」
         return Walk(roleId, _parents).Select(w => new RoleRelative(w.RoleId, w.Depth, [.. Enumerable.Reverse(w.Path)], effective.Contains(w.RoleId))).ToList();
     }
 
@@ -105,8 +115,11 @@ public sealed class RoleGraph
     /// <remarks>
     /// 本角色停用时都不传到
     /// </remarks>
+    /// <param name="roleId">角色</param>
+    /// <returns>下级，没有为空列表</returns>
     public IReadOnlyList<RoleRelative> DescendantsOf(Guid roleId)
     {
+        // 先算授予传得到哪些下级，再列出全部下级并标上传不传得到
         var effective = new HashSet<Guid>();
         if (!_inactive.Contains(roleId))
         {
@@ -131,6 +144,9 @@ public sealed class RoleGraph
     /// <summary>
     /// 按一个方向广度优先走（不看启停），带最短路径（从起点到该角色）
     /// </summary>
+    /// <param name="start">起点</param>
+    /// <param name="next">这个方向上的直接边：角色 → 它的上级或下级</param>
+    /// <returns>走到的角色、深度与路径，按深度排列，不含起点</returns>
     private static List<(Guid RoleId, int Depth, List<Guid> Path)> Walk(Guid start, Dictionary<Guid, List<Guid>> next)
     {
         var found = new List<(Guid, int, List<Guid>)>();
@@ -141,6 +157,7 @@ public sealed class RoleGraph
         {
             foreach (var other in next.TryGetValue(current.Id, out var ids) ? ids : [])
             {
+                // 广度优先，先走到的就是最短路径，再走到的不要
                 if (!seen.Add(other))
                 {
                     continue;
@@ -155,6 +172,12 @@ public sealed class RoleGraph
         return found;
     }
 
+    /// <summary>
+    /// 往一个角色的相邻角色里加一个
+    /// </summary>
+    /// <param name="map">直接边，就地改动</param>
+    /// <param name="key">角色</param>
+    /// <param name="value">它的上级或下级</param>
     private static void Add(Dictionary<Guid, List<Guid>> map, Guid key, Guid value)
     {
         if (!map.TryGetValue(key, out var list))
@@ -181,6 +204,9 @@ public sealed class RoleHierarchy(ISharedCache cache, IServiceScopeFactory scope
     /// <summary>
     /// 一侧的继承图
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>继承图，没有继承关系为空图</returns>
     public async Task<RoleGraph> GraphOfAsync(string owner, CancellationToken cancellationToken)
     {
         var raw = await cache.GetOrCreateAsync(KeyOf(owner), ct => LoadAsync(owner, ct), CacheEntryOptions.Expires(_timeToLive), cancellationToken).ConfigureAwait(false);
@@ -189,6 +215,7 @@ public sealed class RoleHierarchy(ISharedCache cache, IServiceScopeFactory scope
         foreach (var line in raw.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             var parts = line.Split('\t');
+            // 以 - 开头的一行是停用的角色，其余一行是一条直接边（下级、上级）
             if (parts[0] == "-")
             {
                 inactive.Add(Guid.ParseExact(parts[1], "N"));
@@ -208,11 +235,27 @@ public sealed class RoleHierarchy(ISharedCache cache, IServiceScopeFactory scope
     /// <remarks>
     /// 调用里推到工作单元结束之后再删除（<see cref="CacheInvalidation"/>），提交前的旧数据不会被回填进缓存
     /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task InvalidateAsync(string owner, CancellationToken cancellationToken)
         => await CacheInvalidation.RemoveAsync(cache, KeyOf(owner), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 一侧的缓存键
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string owner) => new($"access:hierarchy:{owner}");
 
+    /// <summary>
+    /// 从主库读一侧的继承关系
+    /// </summary>
+    /// <remarks>
+    /// 缓存没命中时调用。继承决定持有哪些权限，配了从库也读主库
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>每行一条直接边或一个停用角色的文本，没有继承关系为空文本</returns>
     private async ValueTask<string> LoadAsync(string owner, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
@@ -224,6 +267,7 @@ public sealed class RoleHierarchy(ISharedCache cache, IServiceScopeFactory scope
                 return string.Empty;
             }
 
+            // 边上停用的角色也要记下：继承图靠它截断
             var ids = edges.SelectMany(static e => new[] { e.RoleId, e.ParentId }).Distinct().ToList();
             var inactive = (await services.GetRequiredService<IRepository<SysRole, Guid>>().FindManyAsync(ids, ct).ConfigureAwait(false))
                 .Where(static r => r.Status != RoleStatus.Active)

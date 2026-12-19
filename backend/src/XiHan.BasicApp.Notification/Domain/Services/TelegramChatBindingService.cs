@@ -116,6 +116,7 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
         ArgumentNullException.ThrowIfNull(draft);
         ArgumentNullException.ThrowIfNull(context);
         var cancellationToken = context.CancellationToken;
+        // 机器人要存在；主体由登记它的业务包按键核对，并给出显示名
         var bot = await bots.FindAsync(draft.BotId, cancellationToken).ConfigureAwait(false);
         if (!bot.HasValue)
         {
@@ -128,6 +129,7 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
             return described.Error!;
         }
 
+        // 建一行「已发码」：库里只存码的散列与过期时间，明文只在这次返回
         var code = RandomNumberGenerator.GetString(CodeAlphabet, CodeLength);
         var binding = new SysTelegramChatBinding
         {
@@ -162,6 +164,7 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
         ArgumentNullException.ThrowIfNull(bot);
         ArgumentNullException.ThrowIfNull(update);
         var normalized = Normalize(code);
+        // 长度不对就不可能是发出去的码，不用查库
         if (normalized.Length != CodeLength)
         {
             return TelegramBindRequestOutcome.CodeInvalid;
@@ -169,6 +172,7 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
 
         var botId = bot.Id;
         var hash = HashOf(normalized);
+        // 按散列找还没用掉的码；找不到、用过与过期一律回「码不对」，不说是哪一种
         var issued = await bindings.ListAsync(EntityQuery.All<SysTelegramChatBinding>().Where(new Specification<SysTelegramChatBinding>(b => b.BotId == botId && b.CodeHash == hash && b.Status == TelegramChatBindingStatus.CodeIssued)).Page(0, 1), cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         if (issued.Count == 0 || issued[0].CodeExpiresAt <= now)
@@ -176,11 +180,13 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
             return TelegramBindRequestOutcome.CodeInvalid;
         }
 
+        // 这个群已有待确认或已生效的绑定，先处理那一条
         if (await TakenAsync(botId, update.ChatId, activeOnly: false, cancellationToken).ConfigureAwait(false))
         {
             return TelegramBindRequestOutcome.ChatTaken;
         }
 
+        // 已发码转待确认：记下是哪个群、谁发起的，清掉码使它只能用一次，等管理员确认
         var binding = issued[0];
         binding.ChatId = update.ChatId;
         binding.ChatTitle = Clip(update.ChatTitle, 256);
@@ -189,6 +195,7 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
         binding.Status = TelegramChatBindingStatus.AwaitingConfirmation;
         binding.CodeHash = null;
         var updated = await bindings.UpdateAsync(binding, cancellationToken).ConfigureAwait(false);
+        // 两个群同时用同一个码时，后写的撞上并发戳，按码已用掉回复
         if (updated.IsFailure)
         {
             return string.Equals(updated.Error!.Code, PersistenceErrors.Concurrency, StringComparison.Ordinal) ? TelegramBindRequestOutcome.CodeInvalid : updated.Error!;
@@ -218,18 +225,21 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
                 continue;
             }
 
+            // 只有待确认的能确认：码还没人用的没有群，已生效的不用再确认
             if (binding.Status != TelegramChatBindingStatus.AwaitingConfirmation || binding.ChatId is not { } chatId)
             {
                 failed.Add(BatchFailure.From(id, Error.Conflict(NotificationErrors.TelegramChatBindingNotAwaiting, NotificationMessages.TelegramChatBindingNotAwaiting, MessageArguments.Of(("name", binding.OwnerName)))));
                 continue;
             }
 
+            // 写之前再查一次，同一个群不能有两条生效的绑定
             if (await TakenAsync(binding.BotId, chatId, activeOnly: true, cancellationToken).ConfigureAwait(false))
             {
                 failed.Add(BatchFailure.From(id, Error.Conflict(NotificationErrors.TelegramChatAlreadyBound, NotificationMessages.TelegramChatAlreadyBound, MessageArguments.Of(("chat", binding.ChatTitle ?? chatId.ToString(CultureInfo.InvariantCulture))))));
                 continue;
             }
 
+            // 待确认转为生效
             binding.Status = TelegramChatBindingStatus.Active;
             binding.ConfirmedAt = clock.GetUtcNow();
             var updated = await bindings.UpdateAsync(binding, cancellationToken).ConfigureAwait(false);
@@ -239,6 +249,7 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
                 continue;
             }
 
+            // 处理群消息时读的是缓存，失效后才认得这条绑定
             await cache.InvalidateAsync(binding.BotId, chatId, cancellationToken).ConfigureAwait(false);
             succeeded.Add(id);
         }
@@ -274,6 +285,7 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
                 continue;
             }
 
+            // 绑过群的可能还在缓存里，一并失效；没用掉的码没有群
             if (binding.ChatId is { } chatId)
             {
                 await cache.InvalidateAsync(binding.BotId, chatId, cancellationToken).ConfigureAwait(false);
@@ -294,11 +306,13 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
     /// <returns>主体；类型没登记或这一侧没有这个键即失败</returns>
     public async Task<Result<TelegramBindingOwnerOption>> DescribeAsync(string kind, string key, InvocationContext context)
     {
+        // 类型由业务包登记，认不出多半是那个包没装
         if (OwnerOf(kind) is not { } owner)
         {
             return Error.NotFound(NotificationErrors.TelegramBindingOwnerKindNotFound, NotificationMessages.TelegramBindingOwnerKindNotFound, MessageArguments.Of(("kind", kind)));
         }
 
+        // 让业务包只查这一个键，结果再精确比对一遍
         var found = await owner.SearchAsync(new TelegramBindingOwnerQuery(null, [key], 1), context).ConfigureAwait(false);
         if (!found.TryGetValue(out var options))
         {
@@ -318,12 +332,35 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
     public static string Normalize(string? code)
         => string.IsNullOrWhiteSpace(code) ? string.Empty : string.Concat(code.Where(static c => c != '-' && !char.IsWhiteSpace(c))).ToUpperInvariant();
 
+    /// <summary>
+    /// 绑定码的 SHA-256，库里只存它
+    /// </summary>
+    /// <param name="normalized">规整后的绑定码</param>
+    /// <returns>十六进制小写的散列</returns>
     private static string HashOf(string normalized) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(normalized)));
 
+    /// <summary>
+    /// 绑定码的显示写法，每 4 个字符加一个连字符
+    /// </summary>
+    /// <param name="code">绑定码</param>
+    /// <returns>带连字符的码，交回时连字符可有可无</returns>
     private static string Format(string code) => string.Join('-', code.Chunk(4).Select(static c => new string(c)));
 
+    /// <summary>
+    /// 截到列宽以内
+    /// </summary>
+    /// <param name="value">原文</param>
+    /// <param name="max">最多几个字符</param>
+    /// <returns>截过的文字；原文为空即为空</returns>
     private static string? Clip(string? value, int max) => value is null || value.Length <= max ? value : value[..max];
 
+    /// <summary>
+    /// 取本侧的一条绑定
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="id">绑定 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>绑定；不存在或属于别的侧即不存在的错误</returns>
     private async Task<Result<SysTelegramChatBinding>> FindOwnedAsync(string side, Guid id, CancellationToken cancellationToken)
     {
         var found = await bindings.FindAsync(id, cancellationToken).ConfigureAwait(false);
@@ -335,6 +372,11 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
     /// <summary>
     /// 群在这个机器人里是否已被占用：发 <c>/bind</c> 时待确认的也算，确认时只看已生效的
     /// </summary>
+    /// <param name="botId">机器人 ID</param>
+    /// <param name="chatId">群的 chat ID</param>
+    /// <param name="activeOnly">只看已生效的；为假时待确认的也算占用</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>被占用为真</returns>
     private async Task<bool> TakenAsync(Guid botId, long chatId, bool activeOnly, CancellationToken cancellationToken)
     {
         var occupying = activeOnly

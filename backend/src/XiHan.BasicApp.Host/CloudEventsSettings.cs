@@ -33,6 +33,8 @@ public sealed record CloudEventsSettings
     /// <remarks>
     /// 没写即关；写了必须是 <c>true</c> / <c>false</c>
     /// </remarks>
+    /// <param name="configuration">宿主配置</param>
+    /// <returns>入站端点开关</returns>
     public static CloudEventsSettings FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -42,6 +44,7 @@ public sealed record CloudEventsSettings
             return new CloudEventsSettings();
         }
 
+        // 写错的值让启动失败，不悄悄当作关
         return bool.TryParse(raw, out var enabled)
             ? new CloudEventsSettings { Enabled = enabled }
             : throw new ArgumentException($"'{ConfigurationSection}:Enabled' must be 'true' or 'false', but was '{raw}'.");

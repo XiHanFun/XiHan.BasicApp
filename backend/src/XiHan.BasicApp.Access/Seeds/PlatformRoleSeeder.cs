@@ -54,6 +54,7 @@ public sealed class PlatformRoleSeeder(
     {
         ArgumentNullException.ThrowIfNull(context);
         SysRole admin;
+        // 角色已有就沿用，名字等不动；没有才新建
         if ((await service.FindByCodeAsync(TenantIds.Platform, AdminRoleCode, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var found))
         {
             admin = found;
@@ -68,6 +69,7 @@ public sealed class PlatformRoleSeeder(
             }
         }
 
+        // 管理员靠通配授予拥有全部权限，被撤掉了就补回来，其余授予不动
         var listed = await grants.ListAsync(admin, context.CancellationToken).ConfigureAwait(false);
         if (!listed.TryGetValue(out var current))
         {
@@ -85,11 +87,13 @@ public sealed class PlatformRoleSeeder(
             }
         }
 
+        // 没有超级管理员账号就没有人可指派，角色建好即可
         if (!(await accounts.FindByNameAsync(TenantIds.Platform, SeedOptions.SuperAdminUserName, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var superAdmin))
         {
             return Result.Success();
         }
 
+        // 已经在角色里就不重复指派
         var userId = superAdmin.Id;
         var roleId = admin.Id;
         var assigned = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == userId && m.RoleId == roleId)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);

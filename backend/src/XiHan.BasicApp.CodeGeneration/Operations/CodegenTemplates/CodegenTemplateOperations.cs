@@ -109,6 +109,7 @@ public sealed class CreateCodegenTemplate(IRepository<SysCodeGenTemplate, Guid> 
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 编码唯一、建好后不能改，先看有没有被占用
         var code = request.TemplateCode.Trim();
         if (await service.CodeTakenAsync(code, context.CancellationToken).ConfigureAwait(false))
         {
@@ -129,6 +130,7 @@ public sealed class CreateCodegenTemplate(IRepository<SysCodeGenTemplate, Guid> 
             FileNameExpression = CodeGenDataSourceService.Trimmed(request.FileNameExpression),
             FilePathExpression = CodeGenDataSourceService.Trimmed(request.FilePathExpression),
             FileExtension = CodeGenDataSourceService.Trimmed(request.FileExtension),
+            // 内置模板只由种子写，这里建的都是自有模板
             IsBuiltIn = false,
             Status = request.Status,
             Order = request.Order,
@@ -166,6 +168,7 @@ public sealed class UpdateCodegenTemplate(IRepository<SysCodeGenTemplate, Guid> 
             return found.Error!;
         }
 
+        // 内置模板随程序版本走，改了也会在启动时被对齐回去；要定制就新建一份
         if (template.IsBuiltIn)
         {
             return CodeGenTemplateService.BuiltIn(template);
@@ -217,6 +220,7 @@ public sealed class SetCodegenTemplateStatus(IRepository<SysCodeGenTemplate, Gui
             return found.Error!;
         }
 
+        // 内置模板也能启停；并发戳与当前行不同即由仓储报冲突
         template.ConcurrencyStamp = request.ConcurrencyStamp;
         template.Status = request.Status;
         template.Remark = CodeGenDataSourceService.Trimmed(request.Remark) ?? template.Remark;
@@ -248,6 +252,7 @@ public sealed class DeleteCodegenTemplates(IRepository<SysCodeGenTemplate, Guid>
         var found = (await templates.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个判断能不能删：不能删的记进失败列表，不影响其余；写库失败则整个调用失败并回滚
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var template))
@@ -256,6 +261,7 @@ public sealed class DeleteCodegenTemplates(IRepository<SysCodeGenTemplate, Guid>
                 continue;
             }
 
+            // 内置模板不能删，只能停用
             if (template.IsBuiltIn)
             {
                 failed.Add(new BatchFailure(id, CodeGenerationErrors.TemplateBuiltIn, CodeGenerationMessages.TemplateBuiltIn.L(("code", template.TemplateCode))));

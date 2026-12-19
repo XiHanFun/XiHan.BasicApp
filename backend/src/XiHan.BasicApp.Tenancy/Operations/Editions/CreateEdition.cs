@@ -38,17 +38,20 @@ public sealed class CreateEdition(IRepository<SysEdition, Guid> editions, Editio
         }
 
         var code = request.Code.Trim();
+        // 编码不许重复
         if ((await service.FindByCodeAsync(code, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.Conflict(TenancyErrors.EditionCodeTaken, TenancyMessages.EditionCodeTaken, MessageArguments.Of(("code", code)));
         }
 
+        // 先把白名单校验好，再开始写库
         var normalized = service.Normalize(request.Permissions ?? []);
         if (!normalized.TryGetValue(out var permissions))
         {
             return normalized.Error!;
         }
 
+        // 免费的套餐不能标价；缺省套餐要分配给新租户，不能是停用的
         if (request.IsFree && request.Price is > 0)
         {
             return Error.Validation(TenancyErrors.FreeEditionPriced, TenancyMessages.FreeEditionPriced);
@@ -80,12 +83,14 @@ public sealed class CreateEdition(IRepository<SysEdition, Guid> editions, Editio
             return added.Error!;
         }
 
+        // 套餐写进去之后再写它的白名单
         var replaced = await service.ReplacePermissionsAsync(edition.Id, permissions, context.CancellationToken).ConfigureAwait(false);
         if (replaced.IsFailure)
         {
             return replaced.Error!;
         }
 
+        // 缺省套餐至多一个，清掉别的缺省标记
         if (edition.IsDefault)
         {
             var cleared = await service.ClearOtherDefaultsAsync(edition.Id, context.CancellationToken).ConfigureAwait(false);

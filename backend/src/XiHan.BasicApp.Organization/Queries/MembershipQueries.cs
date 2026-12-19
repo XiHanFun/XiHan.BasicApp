@@ -33,17 +33,23 @@ public sealed class MembershipQueries(SqlSugarUnitOfWork unitOfWork, MembershipS
     /// <summary>
     /// 分页列出归属
     /// </summary>
+    /// <param name="request">分页、筛选与排序</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>一页归属，带名称；带了关键字、或筛选与排序不支持是 <c>ORGANIZATION_VALIDATION_003</c></returns>
     public async ValueTask<Result<PageResult<MembershipResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只看得到数据范围里的归属：人在范围里，或部门在范围里
         var query = (await TenantScopedQuery.ForAsync<SysUserDepartment>(unitOfWork.ConnectionFor(typeof(SysUserDepartment)), context).ConfigureAwait(false))
             .ApplyDataScope(await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false), static m => m.UserId, static m => m.DepartmentId);
+        // 用户名在平台库，分库时联不了表：关键字明确拒绝，不当作没填
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             return Error.Validation(OrganizationErrors.QueryUnsupported, OrganizationMessages.FilterUnsupported, MessageArguments.Of(("field", "keyword"), ("operator", "contains")));
         }
 
+        // 筛选条件逐个叠加，有一个不支持就整个请求失败
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -53,6 +59,7 @@ public sealed class MembershipQueries(SqlSugarUnitOfWork unitOfWork, MembershipS
             }
         }
 
+        // 没指定排序时按排序号，再按加入时间
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(m => m.Order, OrderByType.Asc).OrderBy(m => m.CreatedAt, OrderByType.Asc);
@@ -76,11 +83,18 @@ public sealed class MembershipQueries(SqlSugarUnitOfWork unitOfWork, MembershipS
             query = sorted;
         }
 
+        // 只给这一页的归属行配名称
         var total = new RefAsync<int>();
         var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<MembershipResponse>(await service.ComposeAsync(rows, context.CancellationToken).ConfigureAwait(false), total.Value, request.Page);
     }
 
+    /// <summary>
+    /// 把一个筛选条件叠加到查询上
+    /// </summary>
+    /// <param name="query">归属查询</param>
+    /// <param name="filter">筛选条件</param>
+    /// <returns>加了条件的查询；字段、运算符不支持或取值解析不了即失败</returns>
     private static Result<ISugarQueryable<SysUserDepartment>> Apply(ISugarQueryable<SysUserDepartment> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

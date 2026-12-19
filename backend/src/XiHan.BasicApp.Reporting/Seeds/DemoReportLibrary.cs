@@ -84,15 +84,18 @@ internal sealed class DemoReportLibrary(
         var db = unitOfWork.ConnectionFor(typeof(SysReport));
         var owners = plan.Select(static r => r.Owner).Distinct().ToList();
         var codes = plan.Select(static r => r.Code).Distinct().ToList();
+        // 连已删除的一起查：演示数据只首写，删掉的不补回
         var existing = (await db.Queryable<SysReport>().ClearFilter().Where(r => owners.Contains(r.OwnerTenantId) && codes.Contains(r.ReportCode)).Select(r => new { r.OwnerTenantId, r.ReportCode }).ToListAsync(cancellationToken).ConfigureAwait(false))
             .Select(static r => (r.OwnerTenantId, r.ReportCode))
             .ToHashSet();
+        // 用到的数据集没有登记（所在模块关着）的这次先不写
         var pending = plan.Where(r => !existing.Contains((r.Owner, r.Code)) && !UsesUnregisteredDataset(ReportingDemoCatalog.LoadReportJson(r.Code))).ToList();
         if (pending.Count == 0)
         {
             return Result.Success();
         }
 
+        // 维护人按登录名换成用户 ID，每侧至多取 200 个账号
         var authors = new Dictionary<(string, string), string>();
         foreach (var owner in pending.Select(static r => r.Owner).Distinct())
         {
@@ -102,6 +105,7 @@ internal sealed class DemoReportLibrary(
             }
         }
 
+        // 先全部组装并校验，有一张不过就整批不写
         var now = clock.GetUtcNow();
         var reports = new List<SysReport>();
         var versions = new List<SysReportVersion>();
@@ -117,6 +121,7 @@ internal sealed class DemoReportLibrary(
             versions.AddRange(rows.Versions);
         }
 
+        // 直接用连接写库不经仓储，要自己先开事务，报表与版本才会一起提交或回滚
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         await db.Insertable(reports).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
         if (versions.Count > 0)
@@ -124,6 +129,7 @@ internal sealed class DemoReportLibrary(
             await unitOfWork.ConnectionFor(typeof(SysReportVersion)).Insertable(versions).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        // 缓存里可能留着此前查不到的「没有」，逐个失效
         foreach (var report in reports)
         {
             await ReportResolver.InvalidateAsync(cache, report, cancellationToken).ConfigureAwait(false);
@@ -132,6 +138,13 @@ internal sealed class DemoReportLibrary(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 组装一张演示报表与它的各个版本
+    /// </summary>
+    /// <param name="demo">演示报表的描述</param>
+    /// <param name="author">维护人的用户 ID，找不到为空</param>
+    /// <param name="now">现在</param>
+    /// <returns>报表与版本；草稿或某一版没过定义校验即失败</returns>
     private Result<(SysReport Report, List<SysReportVersion> Versions)> Build(ReportingDemoLibraryReport demo, string? author, DateTimeOffset now)
     {
         var open = demo.Owner == TenantIds.Platform && demo.AllowTenantUse;
@@ -170,6 +183,7 @@ internal sealed class DemoReportLibrary(
         var versions = new List<SysReportVersion>();
         for (var version = 1; version <= demo.Versions; version++)
         {
+            // 越早的版本去掉的项越多；草稿有未发布的修改时，最新版本也比草稿少一项
             var dropped = demo.Versions - version + (demo.Dirty ? 1 : 0);
             var json = dropped == 0 ? draft : Trim(draft, dropped);
             var validated = validator.Validate(json, demo.Owner, open);
@@ -178,6 +192,7 @@ internal sealed class DemoReportLibrary(
                 return validated.Error!;
             }
 
+            // 每一轮都覆盖，留在报表上的是最后一轮（最新版本）的主体种类与数据集
             report.PublishedBodyType = info.BodyType;
             report.PublishedDatasetCodes = info.JoinedDatasetCodes;
             versions.Add(new SysReportVersion
@@ -197,12 +212,21 @@ internal sealed class DemoReportLibrary(
         return (report, versions);
     }
 
-    // 明细表与分组报表去掉末尾的列，交叉表去掉末尾的列维度，看板去掉末尾的卡片
+    /// <summary>
+    /// 去掉主体末尾的几项，充作较早的版本
+    /// </summary>
+    /// <remarks>
+    /// 明细表与分组报表去掉末尾的列，交叉表去掉末尾的列维度，看板去掉末尾的卡片
+    /// </remarks>
+    /// <param name="json">完整的报表定义</param>
+    /// <param name="dropped">要去掉的项数</param>
+    /// <returns>去掉之后的报表定义</returns>
     private static string Trim(string json, int dropped)
     {
         var root = JsonNode.Parse(json)!.AsObject();
         var body = root["body"]!.AsObject();
         var items = (body["type"]!.GetValue<string>() == "dashboard" ? body["cards"] : body["columns"])!.AsArray();
+        // 至少留一项，主体不能是空的
         for (var i = 0; i < dropped && items.Count > 1; i++)
         {
             items.RemoveAt(items.Count - 1);
@@ -211,6 +235,11 @@ internal sealed class DemoReportLibrary(
         return root.ToJsonString(_compact);
     }
 
+    /// <summary>
+    /// 报表定义是否用到没有登记的数据集
+    /// </summary>
+    /// <param name="json">报表定义</param>
+    /// <returns>至少有一个没有登记为真</returns>
     private bool UsesUnregisteredDataset(string json)
     {
         using var document = JsonDocument.Parse(json);

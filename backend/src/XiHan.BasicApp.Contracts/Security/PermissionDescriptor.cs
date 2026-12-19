@@ -29,6 +29,7 @@ public sealed partial record PermissionDescriptor
     {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentException.ThrowIfNullOrWhiteSpace(displayName);
+        // 码写错在登记时就抛出，否则要到授权判定对不上才看得出来
         if (!CodePattern().IsMatch(code))
         {
             throw new ArgumentException($"Permission code '{code}' must be '<package>.<resource>.<action>' in lowercase.", nameof(code));
@@ -96,13 +97,20 @@ public sealed partial record PermissionDescriptor
     /// <remarks>
     /// 供 <c>FeatureContext.AddPermission</c> 登记
     /// </remarks>
+    /// <returns>内核权限定义</returns>
     public PermissionDefinition ToDefinition() => new(Code, DisplayName, Description);
 
     /// <summary>
     /// 判断一个字符串是否符合三段权限码文法
     /// </summary>
+    /// <param name="code">要判断的字符串</param>
+    /// <returns>合文法为 <see langword="true"/>，为空不算</returns>
     public static bool IsValidCode(string? code) => code is not null && CodePattern().IsMatch(code);
 
+    /// <summary>
+    /// 权限码的文法：点分三段、小写
+    /// </summary>
+    /// <returns>编译期生成的正则</returns>
     [GeneratedRegex("^[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*\\.[a-z][a-z0-9-]*$")]
     private static partial Regex CodePattern();
 }

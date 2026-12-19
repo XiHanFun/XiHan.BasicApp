@@ -46,6 +46,7 @@ public sealed record CreateMyWebhookSubscriptionRequest(
     /// <summary>
     /// 转成内容
     /// </summary>
+    /// <returns>订阅的内容</returns>
     public WebhookSubscriptionDraft ToDraft() => new(Name, Url, EventTypes, SuccessText, FailureThreshold, Remark);
 }
 
@@ -71,6 +72,7 @@ public sealed record UpdateMyWebhookSubscriptionRequest(
     /// <summary>
     /// 转成内容
     /// </summary>
+    /// <returns>订阅的内容</returns>
     public WebhookSubscriptionDraft ToDraft() => new(Name, Url, EventTypes, SuccessText, FailureThreshold, Remark);
 }
 
@@ -94,12 +96,14 @@ public sealed class ListMyWebhookSubscriptions(WebhookSubscriptionService servic
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只读，不拦模仿会话，看到的是被模仿人的订阅
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: false);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 订阅按侧分开，只列本人在当前一侧的
         var rows = await service.ListOwnedAsync(WebhookSubscriptionService.SideOf(context), user.UserId, context.CancellationToken).ConfigureAwait(false);
         return new MyWebhookSubscriptionsResponse([.. rows.Select(row => WebhookSubscriptionResponse.From(row, user.UserName))]);
     }
@@ -125,12 +129,14 @@ public sealed class GetMyWebhookSubscription(WebhookSubscriptionService service)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只读，不拦模仿会话，看到的是被模仿人的订阅
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: false);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 别人的、别的侧的都当作不存在
         var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var subscription) ? WebhookSubscriptionResponse.From(subscription, user.UserName) : found.Error!;
     }
@@ -156,12 +162,14 @@ public sealed class CreateMyWebhookSubscription(WebhookSubscriptionService servi
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 写操作，模仿会话不能做
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 建好即启用，所属账号是本人；密钥明文只有这一次返回
         var created = await service.CreateAsync(WebhookSubscriptionService.SideOf(context), user.UserId, request.ToDraft(), enabled: true, context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var pair) ? new WebhookSubscriptionSecretResponse(pair.Subscription.Id, pair.Secret) : created.Error!;
     }
@@ -187,18 +195,21 @@ public sealed class UpdateMyWebhookSubscription(WebhookSubscriptionService servi
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 写操作，模仿会话不能做
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 别人的、别的侧的都当作不存在
         var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var subscription))
         {
             return found.Error!;
         }
 
+        // 所属账号传空即不变：在个人中心不能把订阅转给别人
         var updated = await service.UpdateAsync(subscription, request.ToDraft(), null, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : WebhookSubscriptionResponse.From(subscription, user.UserName);
     }
@@ -224,18 +235,21 @@ public sealed class SetMyWebhookSubscriptionStatus(WebhookSubscriptionService se
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 写操作，模仿会话不能做
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 别人的、别的侧的都当作不存在
         var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var subscription))
         {
             return found.Error!;
         }
 
+        // 启用会把连续失败清零，自动停用的也由此恢复
         var updated = await service.SetEnabledAsync(subscription, request.IsEnabled, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : WebhookSubscriptionResponse.From(subscription, user.UserName);
     }
@@ -261,18 +275,21 @@ public sealed class ResetMyWebhookSubscriptionSecret(WebhookSubscriptionService 
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 写操作，模仿会话不能做
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 别人的、别的侧的都当作不存在
         var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var subscription))
         {
             return found.Error!;
         }
 
+        // 旧密钥立即不再用于签名，还在重试的投递改用新密钥
         var reset = await service.ResetSecretAsync(subscription, context.CancellationToken).ConfigureAwait(false);
         return reset.TryGetValue(out var secret) ? new WebhookSubscriptionSecretResponse(subscription.Id, secret) : reset.Error!;
     }
@@ -298,12 +315,14 @@ public sealed class DeleteMyWebhookSubscriptions(WebhookSubscriptionService serv
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 写操作，模仿会话不能做
         var subject = MyOAuthAppSubject.Resolve(context, rejectImpersonation: true);
         if (!subject.TryGetValue(out var user))
         {
             return subject.Error!;
         }
 
+        // 带上本人的 ID：只删自己的，别人的逐项记成不存在
         return await service.DeleteAsync(WebhookSubscriptionService.SideOf(context), request.Ids, user.UserId, context.CancellationToken).ConfigureAwait(false);
     }
 }

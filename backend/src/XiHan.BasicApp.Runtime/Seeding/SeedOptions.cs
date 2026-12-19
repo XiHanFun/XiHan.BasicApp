@@ -44,10 +44,13 @@ public sealed record SeedOptions
     /// <summary>
     /// 从配置读取
     /// </summary>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>种子配置，没写的键取缺省值</returns>
     public static SeedOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var options = new SeedOptions();
+        // 两个开关没写即缺省（关）；写了却不是 true / false 就抛出，不悄悄当作关
         var demo = configuration[$"{ConfigurationSection}:EnableDemoData"];
         if (!string.IsNullOrEmpty(demo))
         {
@@ -64,6 +67,7 @@ public sealed record SeedOptions
                 : throw new ArgumentException($"'{ConfigurationSection}:RunOnStartup' must be 'true' or 'false', but was '{startup}'.");
         }
 
+        // 只有空白的密码当作没配，首次写入超级管理员时由那边报错
         var password = configuration[$"{ConfigurationSection}:SuperAdminPassword"];
         if (!string.IsNullOrWhiteSpace(password))
         {

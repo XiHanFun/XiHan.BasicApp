@@ -44,25 +44,31 @@ public static class CodeGenFrontendLocalization
     /// </remarks>
     /// <param name="context">生成上下文</param>
     /// <param name="locale">区域</param>
+    /// <returns>键值，按登记顺序</returns>
     public static IReadOnlyList<KeyValuePair<string, string>> Entries(CodeGenContext context, string locale)
     {
         ArgumentNullException.ThrowIfNull(context);
         var name = CodeGenTextEscaper.I18nMessage(context.DisplayName);
+        // 取一句固定用语，代入业务对象名
         string Phrase(string key) => CodeGenTextEscaper.TsString(Of(key, locale)).Replace("%name%", name, StringComparison.Ordinal);
 
+        // 只列页面用得到的键，下面的条件与前端模板保持一致
         var business = context.Columns.Where(static c => c.IsBusiness).ToList();
         var inForm = business.Where(static c => c.IsInsert || c.IsEdit).ToList();
         var canCreate = context.Can(CodeGenActions.Create) && inForm.Count > 0;
         var canUpdate = context.Can(CodeGenActions.Update) && inForm.Count > 0;
+        // 标题与字段名总要有，字段名取列注释
         var entries = new List<KeyValuePair<string, string>> { new("title", name) };
         entries.AddRange(business.Select(static c => new KeyValuePair<string, string>($"fields.{Snake(c.CSharpProperty)}", CodeGenTextEscaper.I18nMessage(CodeGenItems.LabelOf(c)))));
         entries.Add(new("fields.created_at", Phrase("created_at")));
+        // 关键字框：不是树表，并且有文本列按模糊查询
         if (context.TreeParentColumn is null && business.Any(static c => c.IsQuery && c.QueryType is CodeGenQueryType.Like or CodeGenQueryType.LikeLeft or CodeGenQueryType.LikeRight && c.CSharpType.TrimEnd('?') == "string"))
         {
             entries.Add(new("keyword", Phrase("keyword")));
             entries.Add(new("keyword_placeholder", Phrase("keyword_placeholder")));
         }
 
+        // 按钮跟着勾选的操作走
         if (canCreate)
         {
             entries.Add(new("actions.create", Phrase("create")));
@@ -79,6 +85,7 @@ public static class CodeGenFrontendLocalization
             entries.Add(new("print_failed", Phrase("print_failed")));
         }
 
+        // 有新建或编辑弹窗才要弹窗标题与必填提示
         if (canCreate || canUpdate)
         {
             entries.Add(new("create_title", Phrase("create")));
@@ -86,12 +93,14 @@ public static class CodeGenFrontendLocalization
             entries.Add(new("required_input", Phrase("required_input")));
             entries.Add(new("required_select", Phrase("required_select")));
             entries.Add(new("required_upload", Phrase("required_upload")));
+            // 有时间框才要格式提示；布尔列恒是开关，不算
             if (inForm.Any(static c => c.HtmlType == CodeGenHtmlType.TimePicker && c.CSharpType.TrimEnd('?') != "bool"))
             {
                 entries.Add(new("time_invalid", Phrase("time_invalid")));
             }
         }
 
+        // 有明细表才要加载明细失败的提示
         if (context.TreeParentColumn is null && context.DetailTables.Count > 0)
         {
             entries.Add(new("load_details_failed", Phrase("load_details_failed")));
@@ -120,6 +129,7 @@ public static class CodeGenFrontendLocalization
     /// </summary>
     /// <param name="context">生成上下文</param>
     /// <param name="locale">区域</param>
+    /// <returns>TypeScript 源码</returns>
     public static string File(CodeGenContext context, string locale)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -140,6 +150,7 @@ public static class CodeGenFrontendLocalization
     /// </summary>
     /// <param name="context">生成上下文</param>
     /// <param name="locale">区域</param>
+    /// <returns>TypeScript 片段，末尾不带换行</returns>
     public static string Block(CodeGenContext context, string locale)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -148,6 +159,13 @@ public static class CodeGenFrontendLocalization
         return ts.ToString().TrimEnd('\n');
     }
 
+    /// <summary>
+    /// 把资源这一块的文案写进源码
+    /// </summary>
+    /// <param name="ts">写到哪里</param>
+    /// <param name="context">生成上下文</param>
+    /// <param name="locale">区域</param>
+    /// <param name="indent">外层的缩进（空格数）</param>
     private static void Block(StringBuilder ts, CodeGenContext context, string locale, int indent)
     {
         // 点分键还原成嵌套对象，保持登记顺序
@@ -169,9 +187,16 @@ public static class CodeGenFrontendLocalization
         Write(ts, resource, indent + 2);
     }
 
+    /// <summary>
+    /// 写出一个节点，连同它的下级
+    /// </summary>
+    /// <param name="ts">写到哪里</param>
+    /// <param name="node">节点</param>
+    /// <param name="indent">缩进（空格数）</param>
     private static void Write(StringBuilder ts, Node node, int indent)
     {
         var pad = new string(' ', indent);
+        // 有文案的是叶子，写成一行；没有的写成对象，再写下级
         if (node.Value is not null)
         {
             ts.Append(pad).Append(node.Key).Append(": '").Append(node.Value).Append("',").Append('\n');
@@ -187,22 +212,50 @@ public static class CodeGenFrontendLocalization
         ts.Append(pad).Append("},").Append('\n');
     }
 
+    /// <summary>
+    /// 一句固定用语在某个区域的写法
+    /// </summary>
+    /// <param name="key">用语键</param>
+    /// <param name="locale">区域，不认得的用英文</param>
+    /// <returns>用语，占位还没代入</returns>
     private static string Of(string key, string locale)
     {
         var index = CodeGenPhrases.Locales.ToList().IndexOf(locale);
         return _phrases[key][index < 0 ? 0 : index];
     }
 
+    /// <summary>
+    /// 换成下划线写法
+    /// </summary>
+    /// <param name="value">属性名或成员名</param>
+    /// <returns>小写下划线</returns>
     private static string Snake(string value) => CodeGenNaming.Snakeize(value);
 
+    /// <summary>
+    /// 嵌套文案里的一个节点
+    /// </summary>
     private sealed class Node
     {
+        /// <summary>
+        /// 这一层的键
+        /// </summary>
         public string Key { get; init; } = string.Empty;
 
+        /// <summary>
+        /// 文案，只有叶子才有
+        /// </summary>
         public string? Value { get; set; }
 
+        /// <summary>
+        /// 下级节点，按加入的先后
+        /// </summary>
         public List<Node> Children { get; } = [];
 
+        /// <summary>
+        /// 加一个下级节点
+        /// </summary>
+        /// <param name="key">下级的键</param>
+        /// <returns>新加的节点</returns>
         public Node Add(string key)
         {
             var child = new Node { Key = key };

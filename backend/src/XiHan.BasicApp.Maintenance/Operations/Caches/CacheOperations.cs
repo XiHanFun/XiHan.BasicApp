@@ -38,6 +38,7 @@ public sealed class ListCacheNamespaces(IEnumerable<CacheNamespace> namespaces) 
             return ValueTask.FromResult(Result.Failure<CacheNamespacesResponse>(denied));
         }
 
+        // 只列各包登记过的，按前缀排
         var items = namespaces.OrderBy(static n => n.Prefix, StringComparer.Ordinal).Select(static n => new CacheNamespaceResponse(n.Package, n.Prefix, n.Values)).ToList();
         return ValueTask.FromResult(Result.Success(new CacheNamespacesResponse(items)));
     }
@@ -49,7 +50,7 @@ public sealed class ListCacheNamespaces(IEnumerable<CacheNamespace> namespaces) 
 /// <remarks>
 /// <c>GET /api/caches:keys</c>（平台侧）。前缀须落在开放的命名空间里；两层合起来列：先对象缓存、再字节存储，对象缓存列完而本页没满时接着从字节存储取，每个键标出所在的层
 /// 按续页标记往下翻（标记里带着所在的层，认不出即 <c>MAINTENANCE_VALIDATION_006</c>；Redis 是 SCAN 游标，同一个键可能出现在两页，同一页内去重）
-/// 本页没满且还有续页时在操作里接着列，攒满、列完或往返 100 次才返回（Redis 的 SCAN 一次可能一个都没有，原先第一页常是空的）
+/// 本页没满且还有续页时在操作里接着列，攒满、列完或往返 100 次才返回（Redis 的 SCAN 一次可能一个都没有，直接返回的话第一页常是空的）
 /// </remarks>
 /// <param name="cache">共享缓存</param>
 /// <param name="namespaces">各包登记的命名空间</param>
@@ -75,6 +76,7 @@ public sealed class ListCacheKeys(ISharedCache cache, IEnumerable<CacheNamespace
             return checkedScope.Error!;
         }
 
+        // 没带续页标记从头列；带了就看开头是哪一层的标记，从那一层接着列，认不出的报错
         CacheLayer layer;
         string? cursor;
         if (request.Continuation is not { } continuation)
@@ -100,6 +102,7 @@ public sealed class ListCacheKeys(ISharedCache cache, IEnumerable<CacheNamespace
         }
 
         var page = new PageFill(request.Prefix, request.Limit);
+        // 先列对象缓存，它列完而本页没满，再接着列字节存储
         if (layer == CacheLayer.Objects)
         {
             var objects = await page.FillAsync(scope.Objects!.ListKeysAsync, CacheLayer.Objects, cursor, context.CancellationToken).ConfigureAwait(false);
@@ -266,6 +269,7 @@ public sealed class InspectCacheEntry(ISharedCache cache, IEnumerable<CacheNames
         }
 
         var key = new CacheKey(request.Key);
+        // 先找对象缓存：值按 JSON 给出，不回显的命名空间只给类型与过期
         if (scope.Objects is { } objects && (await objects.InspectAsync(key, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var info))
         {
             string? json = null;
@@ -278,11 +282,13 @@ public sealed class InspectCacheEntry(ISharedCache cache, IEnumerable<CacheNames
             return new CacheEntryResponse(request.Key, CacheLayer.Objects, info.TypeName, null, CacheAccess.Seconds(info.TimeToLive), CacheAccess.Seconds(info.SlidingExpiration), json, false, scope.Namespace.Hidden);
         }
 
+        // 对象缓存里没有，再找字节存储
         if (scope.Store is not { } store)
         {
             return CacheAccess.NotFound(request.Key);
         }
 
+        // 信息与内容分两次读，中间可能刚好过期，少一样就按不存在回答
         var entry = await store.InspectAsync(key, context.CancellationToken).ConfigureAwait(false);
         var bytes = await cache.Store.GetAsync(key, context.CancellationToken).ConfigureAwait(false);
         if (!entry.TryGetValue(out var stored) || !bytes.TryGetValue(out var payload))
@@ -290,6 +296,7 @@ public sealed class InspectCacheEntry(ISharedCache cache, IEnumerable<CacheNames
             return CacheAccess.NotFound(request.Key);
         }
 
+        // 不是文本的内容不给值；能不能改写要命名空间允许、内容又是文本
         var text = scope.Namespace.Hidden ? null : CacheAccess.TextOf(payload);
         return new CacheEntryResponse(request.Key, CacheLayer.Store, null, stored.Size, CacheAccess.Seconds(stored.TimeToLive), CacheAccess.Seconds(stored.SlidingExpiration), text, scope.Namespace.Editable && text is not null, scope.Namespace.Hidden);
     }
@@ -322,12 +329,14 @@ public sealed class UpdateCacheEntry(ISharedCache cache, IEnumerable<CacheNamesp
             return checkedScope.Error!;
         }
 
+        // 只有登记为可改写的命名空间才能改
         if (!scope.Namespace.Editable)
         {
             return Error.Denied(MaintenanceErrors.CacheReadOnly, MaintenanceMessages.CacheReadOnly, MessageArguments.Of(("prefix", scope.Namespace.Prefix)));
         }
 
         var key = new CacheKey(request.Key);
+        // 对象缓存里存的是对象，不能拿一段文本顶替
         if (scope.Objects is { } objects && (await objects.InspectAsync(key, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.Validation(MaintenanceErrors.CacheValueNotText, MaintenanceMessages.CacheValueNotText, MessageArguments.Of(("key", request.Key)));
@@ -345,11 +354,13 @@ public sealed class UpdateCacheEntry(ISharedCache cache, IEnumerable<CacheNamesp
             return CacheAccess.NotFound(request.Key);
         }
 
+        // 原来的内容不是文本，写进文本会让读它的代码解不开
         if (CacheAccess.TextOf(bytes) is null)
         {
             return Error.Validation(MaintenanceErrors.CacheValueNotText, MaintenanceMessages.CacheValueNotText, MessageArguments.Of(("key", request.Key)));
         }
 
+        // 过期照旧：滑动过期沿用原时长，绝对过期只给剩下的时长，不因改写而续命
         var options = entry.SlidingExpiration is { } sliding ? CacheEntryOptions.Sliding(sliding)
             : entry.TimeToLive is { } remaining ? CacheEntryOptions.Expires(remaining)
             : CacheEntryOptions.Default;
@@ -437,6 +448,7 @@ public sealed class DeleteCacheByPrefix(ISharedCache cache, IEnumerable<CacheNam
             return checkedScope.Error!;
         }
 
+        // 对象缓存与字节存储各删一遍，删除数相加
         var removed = 0L;
         if (scope.Objects is { } objects)
         {
@@ -480,6 +492,11 @@ internal static class CacheAccess
     /// <summary>
     /// 平台侧、至少一层支持键管理、键或前缀落在开放的命名空间里
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="cache">共享缓存</param>
+    /// <param name="namespaces">各包登记的命名空间</param>
+    /// <param name="keyOrPrefix">缓存键或前缀</param>
+    /// <returns>所在的命名空间与两层的键管理；有一条不满足时为失败</returns>
     public static Result<CacheScope> Check(InvocationContext context, ISharedCache cache, IEnumerable<CacheNamespace> namespaces, string keyOrPrefix)
     {
         if (JobViews.RequirePlatform(context) is { } denied)
@@ -487,11 +504,13 @@ internal static class CacheAccess
             return denied;
         }
 
+        // 没登记的键（如框架自己的）一律不开放
         if (!CacheKey.IsValid(keyOrPrefix) || NamespaceOf(namespaces, keyOrPrefix) is not { } owner)
         {
             return Error.Denied(MaintenanceErrors.CacheNamespaceDenied, MaintenanceMessages.CacheNamespaceDenied, MessageArguments.Of(("key", keyOrPrefix)));
         }
 
+        // 键管理是可选能力，用的实现两层都不支持就没法管理
         var objects = cache as ICacheInspector;
         var store = cache.Store as ICacheStoreInspector;
         return objects is null && store is null
@@ -502,12 +521,17 @@ internal static class CacheAccess
     /// <summary>
     /// 键或前缀所在的开放命名空间
     /// </summary>
+    /// <param name="namespaces">各包登记的命名空间</param>
+    /// <param name="keyOrPrefix">缓存键或前缀</param>
+    /// <returns>所在的命名空间；不在任何一个里为空</returns>
     public static CacheNamespace? NamespaceOf(IEnumerable<CacheNamespace> namespaces, string keyOrPrefix)
         => namespaces.FirstOrDefault(n => keyOrPrefix.StartsWith(n.Prefix, StringComparison.Ordinal));
 
     /// <summary>
     /// 缓存项不存在
     /// </summary>
+    /// <param name="key">缓存键</param>
+    /// <returns>带着这个键的未找到失败</returns>
     public static Error NotFound(string key) => Error.NotFound(MaintenanceErrors.CacheEntryNotFound, MaintenanceMessages.CacheEntryNotFound, MessageArguments.Of(("key", key)));
 
     /// <summary>
@@ -516,6 +540,8 @@ internal static class CacheAccess
     /// <remarks>
     /// 不足一秒按一秒，没有为空
     /// </remarks>
+    /// <param name="span">时长</param>
+    /// <returns>整秒数</returns>
     public static long? Seconds(TimeSpan? span) => span is { } value ? (long)Math.Ceiling(value.TotalSeconds) : null;
 
     /// <summary>
@@ -524,6 +550,8 @@ internal static class CacheAccess
     /// <remarks>
     /// 不是合法 UTF-8 为空
     /// </remarks>
+    /// <param name="bytes">载荷</param>
+    /// <returns>文本</returns>
     public static string? TextOf(ReadOnlyMemory<byte> bytes)
     {
         try
@@ -542,6 +570,8 @@ internal static class CacheAccess
     /// <remarks>
     /// 与序列化缓存（Redis）写进存储的同一种写法（反射、Web 缺省）；类型写不出 JSON（如有环引用）时为空
     /// </remarks>
+    /// <param name="value">缓存的对象</param>
+    /// <returns>JSON 文本</returns>
     public static string? JsonOf(object value)
     {
         try

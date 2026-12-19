@@ -44,9 +44,11 @@ public static class ApiCredentialRateLimitSettings
     /// 没装 Settings 或没建参数即不限；不是 JSON 或取值越界即失败
     /// </remarks>
     /// <param name="context">调用上下文（决定读哪一侧的参数）</param>
+    /// <returns>额度；库里的值不合规即 <c>OPENPLATFORM_VALIDATION_015</c></returns>
     public static async ValueTask<Result<ApiCredentialRateLimit>> ReadAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没装 Settings 就没有地方设额度，不限
         if (context.Services.GetService<IConfigValueReader>() is not { } reader)
         {
             return ApiCredentialRateLimit.Unlimited;
@@ -58,11 +60,13 @@ public static class ApiCredentialRateLimitSettings
             return configured.Error!;
         }
 
+        // 参数没建同样不限
         if (!value.TryGetValue(out var json))
         {
             return ApiCredentialRateLimit.Unlimited;
         }
 
+        // 值被手工改坏了就报错，不当成不限放行
         return Parse(json) is { } parsed
             ? parsed
             : Error.Validation(OpenPlatformErrors.ApiRateLimitConfigInvalid, OpenPlatformMessages.ApiRateLimitConfigInvalid, MessageArguments.Of(("key", ConfigKey)));
@@ -71,6 +75,7 @@ public static class ApiCredentialRateLimitSettings
     /// <summary>
     /// 解析参数值
     /// </summary>
+    /// <param name="json">参数值</param>
     /// <returns>额度；不是 JSON、缺项或越界为 <see langword="null"/></returns>
     public static ApiCredentialRateLimit? Parse(string json)
     {
@@ -78,6 +83,7 @@ public static class ApiCredentialRateLimitSettings
         {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
+            // 须是带 permits 与 periodSeconds 两个整数的对象
             if (root.ValueKind != JsonValueKind.Object
                 || !root.TryGetProperty("permits", out var permits) || !permits.TryGetInt32(out var permitCount)
                 || !root.TryGetProperty("periodSeconds", out var period) || !period.TryGetInt32(out var periodSeconds))
@@ -85,6 +91,7 @@ public static class ApiCredentialRateLimitSettings
                 return null;
             }
 
+            // 写法对了还要看取值在不在范围内
             var limit = new ApiCredentialRateLimit(permitCount, periodSeconds);
             return limit.IsValid ? limit : null;
         }

@@ -24,6 +24,10 @@ public sealed record ExternalPartyResponse(Guid Id, string Code, string Name, st
     /// <summary>
     /// 由实体与统计组装
     /// </summary>
+    /// <param name="party">外部主体</param>
+    /// <param name="masterUserName">主账号的用户名；没有主账号为 <see langword="null"/></param>
+    /// <param name="accountCount">账号数（含主账号）</param>
+    /// <returns>外部主体的回答</returns>
     public static ExternalPartyResponse From(SysExternalParty party, string? masterUserName, int accountCount)
     {
         ArgumentNullException.ThrowIfNull(party);

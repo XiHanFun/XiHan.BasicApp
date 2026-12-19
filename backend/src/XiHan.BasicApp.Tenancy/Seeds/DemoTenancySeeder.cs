@@ -76,6 +76,7 @@ public sealed class DemoTenancySeeder(
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 演示数据缺省不写，开关打开才往下走
         if (!options.EnableDemoData)
         {
             return Result.Success();
@@ -85,17 +86,29 @@ public sealed class DemoTenancySeeder(
         return seeded.IsFailure ? seeded : await SeedRemindersAsync(context.CancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 写停用的旧标准版与集团定制版
+    /// </summary>
+    /// <remarks>
+    /// 编码写过的（含已删除的）整个跳过
+    /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一行写入失败就返回那个失败</returns>
     private async Task<Result> SeedEditionsAsync(CancellationToken cancellationToken)
     {
         var catalog = editionService.BuiltInTenantEffective;
+        // 只读的权限
         bool IsRead(PermissionDescriptor p) => string.Equals(p.Action, "read", StringComparison.Ordinal);
+        // 旧标准版：只读之上加身份与组织的管理，不含模仿登录
         bool IsStandard(PermissionDescriptor p) => IsRead(p) || (p.Package is "identity" or "organization" && !string.Equals(p.Resource, "impersonation", StringComparison.Ordinal));
+        // 集团定制版：只读之上加身份、组织、设置、文件与授权的管理，再加审批、表单、打印与报表
         bool IsCustom(PermissionDescriptor p) => IsRead(p) || p.Package is "identity" or "organization" or "settings" or "files" or "access" || _customPackages.Contains(p.Package);
         (string Code, string Name, string Description, EditionStatus Status, int Order, Func<PermissionDescriptor, bool> Includes, int? Users, long? StorageMb, decimal? Price, int? Months)[] seeds =
         [
             (Standard, "标准版（旧）", "已下架的旧套餐：不能再分配给租户，已绑定的租户不受影响。", EditionStatus.Disabled, 15, IsStandard, 10, 5120, 59m, 1),
             (GroupCustom, "集团定制版", "为集团客户定制：专业版之上加审批流程、在线表单、打印与报表，按年计费。", EditionStatus.Active, 50, IsCustom, 500, 512000, 39800m, 12),
         ];
+        // 连已删除的一起取，写过的不再写
         var codes = seeds.Select(static s => s.Code).ToList();
         var taken = (await editions.ListAsync(EntityQuery.All<SysEdition>().Where(new Specification<SysEdition>(e => codes.Contains(e.Code))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false))
             .Select(static e => e.Code)
@@ -109,6 +122,7 @@ public sealed class DemoTenancySeeder(
                 return added;
             }
 
+            // 白名单按上面的规则从租户能生效的权限里挑
             var replaced = await editionService.ReplacePermissionsAsync(edition.Id, catalog.Where(seed.Includes).Select(static p => p.Code).ToList(), cancellationToken).ConfigureAwait(false);
             if (replaced.IsFailure)
             {
@@ -119,6 +133,14 @@ public sealed class DemoTenancySeeder(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 补写两个演示租户已经发过的提醒
+    /// </summary>
+    /// <remarks>
+    /// 租户有过任何一条提醒就不再写
+    /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>演示租户不在、或没有要补的也算成功</returns>
     private async Task<Result> SeedRemindersAsync(CancellationToken cancellationToken)
     {
         var tenantIds = new[] { TrialTenant, ExpiredTenant };
@@ -129,6 +151,7 @@ public sealed class DemoTenancySeeder(
         var rows = new List<SysTenantExpiryReminder>();
         foreach (var tenantId in tenantIds.Where(t => !reminded.Contains(t)))
         {
+            // 演示租户不在、或被改成了长期有效，就没有提醒可补
             if (!(await tenants.FindByTenantIdAsync(tenantId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var tenant) || tenant.ExpiresAt is not { } expiresAt)
             {
                 continue;
@@ -145,6 +168,7 @@ public sealed class DemoTenancySeeder(
                     continue;
                 }
 
+                // 已到期那个租户的 30 天提醒用来演示「没有收件人」，其余都算送达
                 var undelivered = tenantId == ExpiredTenant && days == 30
                     ? Error.Validation(TenancyErrors.ExpiryReminderNoRecipients, TenancyMessages.ExpiryReminderNoRecipients, MessageArguments.Of(("tenantId", tenantId)))
                     : null;

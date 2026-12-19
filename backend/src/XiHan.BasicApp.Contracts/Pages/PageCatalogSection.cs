@@ -27,11 +27,16 @@ public static class PageCatalogServiceCollectionExtensions
     /// <remarks>
     /// 页面码的首段必须是包名
     /// </remarks>
+    /// <param name="services">服务集合</param>
+    /// <param name="package">包名</param>
+    /// <param name="pages">该包的顶层页面</param>
+    /// <returns>服务集合</returns>
     public static IServiceCollection AddPageCatalog(this IServiceCollection services, string package, IReadOnlyList<PageDescriptor> pages)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(package);
         ArgumentNullException.ThrowIfNull(pages);
+        // 页面码的首段写成别的包是登记写错，启动时就抛出
         foreach (var page in pages)
         {
             if (!page.Code.StartsWith(package + ".", StringComparison.Ordinal))
@@ -41,6 +46,7 @@ public static class PageCatalogServiceCollectionExtensions
         }
 
         services.AddSingleton(new PageCatalogSection(package, pages));
+        // 汇总随第一个片段登记一次，各包的片段都由它取
         services.TryAddSingleton<RegisteredPages>();
         return services;
     }

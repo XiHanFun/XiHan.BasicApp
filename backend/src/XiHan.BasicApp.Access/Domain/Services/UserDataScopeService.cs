@@ -32,6 +32,9 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
     /// <summary>
     /// 取用户的数据范围覆盖
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="userId">用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>用户的覆盖；没有即按角色</returns>
     public async Task<Maybe<UserDataScopeView>> FindAsync(string owner, Guid userId, CancellationToken cancellationToken)
     {
@@ -41,6 +44,7 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
             return default;
         }
 
+        // 只有自定义范围才带部门
         var custom = rows[0].DataScope == DataScope.Custom
             ? (await DepartmentsAsync(owner, userId, cancellationToken).ConfigureAwait(false)).Select(static d => (d.DepartmentId, d.IncludeChildren)).ToList()
             : [];
@@ -54,14 +58,22 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
     /// <paramref name="scope"/> 为 <see langword="null"/> 即清除、回到按角色
     /// 自定义范围要列出部门，其他范围不能带部门，部门须在本租户
     /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="userId">用户</param>
+    /// <param name="scope">要覆盖成的数据范围；为空即清除</param>
+    /// <param name="custom">自定义部门</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>范围与部门对不上、部门不存在或写入失败即失败</returns>
     public async Task<Result> SetAsync(string owner, Guid userId, DataScope? scope, IReadOnlyList<DataScopeDepartmentRequest> custom, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(custom);
+        // 自定义范围与部门要么都有、要么都没有
         if ((scope == DataScope.Custom) != (custom.Count > 0))
         {
             return Error.Validation(AccessErrors.UserDataScopeDepartments, AccessMessages.UserDataScopeDepartments);
         }
 
+        // 同一部门给了几次的取最后一次；部门按当前租户过滤着读，别的租户的等于不存在
         var wanted = custom.GroupBy(static d => d.DepartmentId).Select(static g => g.Last()).ToList();
         if (wanted.Count > 0)
         {
@@ -74,6 +86,7 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
 
         var existing = await scopes.ListAsync(EntityQuery.All<SysUserDataScope>().Where(new Specification<SysUserDataScope>(s => s.OwnerTenantId == owner && s.UserId == userId)), cancellationToken).ConfigureAwait(false);
         var oldDepartments = await DepartmentsAsync(owner, userId, cancellationToken).ConfigureAwait(false);
+        // 先删旧的覆盖行与部门行，再写新的；几步做完逐行看结果，有一行失败就返回那个失败
         foreach (var outcomes in new[]
         {
             existing.Count > 0 ? await scopes.RemoveRangeAsync(existing, cancellationToken).ConfigureAwait(false) : [],
@@ -94,7 +107,16 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
         return Result.Success();
     }
 
-    // 部门数没有上限，逐页读完：少读的部门就展开不到
+    /// <summary>
+    /// 用户的自定义部门行
+    /// </summary>
+    /// <remarks>
+    /// 部门数没有上限，逐页读完：少读的部门就展开不到
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="userId">用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>部门行；没有为空列表</returns>
     private Task<IReadOnlyList<SysUserDataScopeDepartment>> DepartmentsAsync(string owner, Guid userId, CancellationToken cancellationToken)
         => departments.ListAllAsync(new Specification<SysUserDataScopeDepartment>(d => d.OwnerTenantId == owner && d.UserId == userId), cancellationToken);
 }

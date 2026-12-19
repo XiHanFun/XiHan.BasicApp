@@ -76,6 +76,8 @@ public sealed record InboundWebhookRateLimitSettings
     /// <remarks>
     /// 开关没写即不限流；开关不是 true / false、数字不是正整数、周期超过一天或突发大于补充数抛出 <see cref="ArgumentException"/>
     /// </remarks>
+    /// <param name="configuration">宿主配置</param>
+    /// <returns>限流设置</returns>
     public static InboundWebhookRateLimitSettings FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -91,6 +93,7 @@ public sealed record InboundWebhookRateLimitSettings
         var periodSeconds = Positive(section, nameof(PeriodSeconds), DefaultPeriodSeconds);
         var burst = Positive(section, nameof(Burst), permitLimit);
         var settings = new InboundWebhookRateLimitSettings { Enabled = enabled, PermitLimit = permitLimit, PeriodSeconds = periodSeconds, Burst = burst };
+        // 周期与突发的范围由框架的额度类型核对，这里试建一次，写错在启动时就报
         try
         {
             _ = settings.Limit;
@@ -103,6 +106,13 @@ public sealed record InboundWebhookRateLimitSettings
         return settings;
     }
 
+    /// <summary>
+    /// 读一个正整数
+    /// </summary>
+    /// <param name="section">限流的配置节</param>
+    /// <param name="key">键</param>
+    /// <param name="fallback">没写时的取值</param>
+    /// <returns>读到的数，写错时抛出、让启动失败</returns>
     private static int Positive(IConfigurationSection section, string key, int fallback)
     {
         var raw = section[key];
@@ -127,6 +137,9 @@ public sealed class InboundWebhookRateLimitMetadata
     /// </summary>
     public static InboundWebhookRateLimitMetadata Instance { get; } = new();
 
+    /// <summary>
+    /// 不对外构造，只用唯一实例
+    /// </summary>
     private InboundWebhookRateLimitMetadata()
     {
     }
@@ -154,15 +167,18 @@ public sealed class InboundWebhookRateLimitMiddleware(RequestDelegate next, Inbo
     /// <summary>
     /// 处理请求
     /// </summary>
+    /// <param name="context">请求上下文</param>
     public async Task InvokeAsync(HttpContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没开限流、不是入站 Webhook 的端点、没有对端地址的进程内调用：直接放行
         if (!settings.Enabled || context.GetEndpoint()?.Metadata.GetMetadata<InboundWebhookRateLimitMetadata>() is null || AddressOf(context) is not { } address)
         {
             await next(context).ConfigureAwait(false);
             return;
         }
 
+        // 按来源取一个许可：取到放行，取不到回 429，请求体不读
         var decision = await store.AcquireAsync(new CacheKey(PartitionPrefix + address), _limit, 1, context.RequestAborted).ConfigureAwait(false);
         if (decision.IsAllowed)
         {
@@ -179,6 +195,8 @@ public sealed class InboundWebhookRateLimitMiddleware(RequestDelegate next, Inbo
     /// <remarks>
     /// IPv4 与映射到 IPv6 的 IPv4 取整个地址；IPv6 取前 64 位加 <c>/64</c>（一个客户端通常拿到整个 /64），与框架按地址分区的口径一致
     /// </remarks>
+    /// <param name="context">请求上下文</param>
+    /// <returns>来源地址，没有对端地址时为空</returns>
     private static string? AddressOf(HttpContext context)
     {
         if (context.Connection.RemoteIpAddress is not { } address)
@@ -186,6 +204,7 @@ public sealed class InboundWebhookRateLimitMiddleware(RequestDelegate next, Inbo
             return null;
         }
 
+        // 映射地址还原成 IPv4，免得同一个来源算成两份额度
         if (address.IsIPv4MappedToIPv6)
         {
             address = address.MapToIPv4();
@@ -196,6 +215,7 @@ public sealed class InboundWebhookRateLimitMiddleware(RequestDelegate next, Inbo
             return address.ToString();
         }
 
+        // IPv6 的后 64 位客户端自己能换，清零后再作分区
         Span<byte> bytes = stackalloc byte[16];
         _ = address.TryWriteBytes(bytes, out _);
         bytes[8..].Clear();
@@ -205,12 +225,15 @@ public sealed class InboundWebhookRateLimitMiddleware(RequestDelegate next, Inbo
     /// <summary>
     /// 写 429 Problem Details 与 <c>Retry-After</c>
     /// </summary>
+    /// <param name="context">请求上下文</param>
+    /// <param name="decision">限流的判定，带多久之后可以重试</param>
     private static async Task RejectAsync(HttpContext context, RateLimitDecision decision)
     {
         // 至少 1 秒，免得发送方立刻重试
         var seconds = (int)Math.Max(1, Math.Ceiling(decision.RetryAfter.TotalSeconds));
         var error = Error.Unavailable(KernelErrors.RateLimited, KernelMessages.RateLimited, MessageArguments.Of(("id", context.Request.Path.ToString()), ("retryAfter", seconds)));
         string? detail = null;
+        // 按请求接受的语言给出说明；取不到文案就只带错误码
         if (context.RequestServices.GetService<IMessageLocalizer>() is { } localizer)
         {
             var locale = localizer.Options.Negotiate(HttpInvocation.AcceptedLocales(context));

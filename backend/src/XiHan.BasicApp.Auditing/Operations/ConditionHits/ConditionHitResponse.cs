@@ -54,6 +54,8 @@ public sealed record ConditionHitResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="log">条件命中记录</param>
+    /// <returns>列表与详情共用的响应</returns>
     public static ConditionHitResponse From(SysConditionHit log)
     {
         ArgumentNullException.ThrowIfNull(log);

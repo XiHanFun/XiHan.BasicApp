@@ -60,6 +60,10 @@ public sealed class FieldSecurityService(
     /// <summary>
     /// 按 ID 取这一侧的规则
     /// </summary>
+    /// <param name="id">规则 ID</param>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>规则；不存在或属于别的侧为空</returns>
     public async Task<Maybe<SysFieldSecurityRule>> FindAsync(Guid id, string owner, CancellationToken cancellationToken)
         => (await rules.FindAsync(id, cancellationToken).ConfigureAwait(false)).TryGetValue(out var rule) && string.Equals(rule.OwnerTenantId, owner, StringComparison.Ordinal)
             ? Maybe.Some(rule)
@@ -68,6 +72,10 @@ public sealed class FieldSecurityService(
     /// <summary>
     /// 新建一条规则
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="definition">规则内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>新建的规则；校验不过或写入失败即失败</returns>
     public async Task<Result<SysFieldSecurityRule>> CreateAsync(string owner, FieldRuleDefinition definition, CancellationToken cancellationToken)
     {
         var checkedDefinition = await CheckAsync(owner, definition, null, cancellationToken).ConfigureAwait(false);
@@ -76,6 +84,7 @@ public sealed class FieldSecurityService(
             return checkedDefinition.Error!;
         }
 
+        // 写到实体上的是规整过的内容，当前读取方式用不到的参数已经清掉
         var rule = new SysFieldSecurityRule { Id = ids.NewId(), OwnerTenantId = owner };
         Apply(rule, normalized);
         var added = await rules.AddAsync(rule, cancellationToken).ConfigureAwait(false);
@@ -84,6 +93,7 @@ public sealed class FieldSecurityService(
             return added.Error!;
         }
 
+        // 缓存按实体存，只失效这条规则所属的实体
         await cache.InvalidateAsync(owner, rule.Entity, cancellationToken).ConfigureAwait(false);
         return rule;
     }
@@ -91,6 +101,10 @@ public sealed class FieldSecurityService(
     /// <summary>
     /// 整体修改一条规则（实体可以换，换了即失效新旧两个实体的缓存）
     /// </summary>
+    /// <param name="rule">要修改的规则，校验通过后新内容写到它上面</param>
+    /// <param name="definition">新的规则内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>修改后的规则；校验不过或写入失败即失败</returns>
     public async Task<Result<SysFieldSecurityRule>> UpdateAsync(SysFieldSecurityRule rule, FieldRuleDefinition definition, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -100,6 +114,7 @@ public sealed class FieldSecurityService(
             return checkedDefinition.Error!;
         }
 
+        // 先记下原来的实体：规则可能换到别的实体上，新旧两边的缓存都要失效
         var previousEntity = rule.Entity;
         Apply(rule, normalized);
         var updated = await rules.UpdateAsync(rule, cancellationToken).ConfigureAwait(false);
@@ -116,6 +131,9 @@ public sealed class FieldSecurityService(
     /// <summary>
     /// 删除一条规则
     /// </summary>
+    /// <param name="rule">要删除的规则</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>写入失败即失败</returns>
     public async Task<Result> DeleteAsync(SysFieldSecurityRule rule, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -132,9 +150,15 @@ public sealed class FieldSecurityService(
     /// <summary>
     /// 目标没了（删角色）：连同删掉以它为目标的规则
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="kind">目标类型</param>
+    /// <param name="targetId">目标 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪条删除失败就返回那个失败</returns>
     public async Task<Result> RemoveForTargetAsync(string owner, FieldSecurityTargetKind kind, Guid targetId, CancellationToken cancellationToken)
     {
         var rows = await rules.ListAsync(EntityQuery.All<SysFieldSecurityRule>().Where(new Specification<SysFieldSecurityRule>(r => r.OwnerTenantId == owner && r.TargetKind == kind && r.TargetId == targetId)), cancellationToken).ConfigureAwait(false);
+        // 各条规则可能挂在不同实体上，逐条删除、各自失效所属实体的缓存
         foreach (var row in rows)
         {
             var removed = await DeleteAsync(row, cancellationToken).ConfigureAwait(false);
@@ -153,10 +177,14 @@ public sealed class FieldSecurityService(
     /// <remarks>
     /// 目标已不存在的不在结果里
     /// </remarks>
+    /// <param name="rows">规则</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按（目标类型、目标 ID）索引的显示名</returns>
     public async Task<IReadOnlyDictionary<(FieldSecurityTargetKind Kind, Guid Id), string>> TargetNamesAsync(IReadOnlyCollection<SysFieldSecurityRule> rows, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rows);
         var names = new Dictionary<(FieldSecurityTargetKind, Guid), string>();
+        // 角色、用户、部门各查一次；规则里没有这类目标就不查库
         var roleIds = IdsOf(rows, FieldSecurityTargetKind.Role);
         if (roleIds.Count > 0)
         {
@@ -187,9 +215,20 @@ public sealed class FieldSecurityService(
         return names;
     }
 
+    /// <summary>
+    /// 规则里某一类目标的 ID
+    /// </summary>
+    /// <param name="rows">规则</param>
+    /// <param name="kind">目标类型</param>
+    /// <returns>去重后的目标 ID</returns>
     private static List<Guid> IdsOf(IReadOnlyCollection<SysFieldSecurityRule> rows, FieldSecurityTargetKind kind)
         => rows.Where(r => r.TargetKind == kind).Select(static r => r.TargetId).Distinct().ToList();
 
+    /// <summary>
+    /// 把规则内容写到实体上
+    /// </summary>
+    /// <param name="rule">要写的规则</param>
+    /// <param name="definition">规整过的规则内容</param>
     private static void Apply(SysFieldSecurityRule rule, FieldRuleDefinition definition)
     {
         rule.TargetKind = definition.TargetKind;
@@ -208,8 +247,14 @@ public sealed class FieldSecurityService(
     /// <summary>
     /// 校验并规整：只保留当前读取方式用得到的参数
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="definition">要校验的规则内容</param>
+    /// <param name="excludeId">查重时略过的规则（修改时是它自己）；新建为空</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>规整过的规则内容；有一项不过即失败</returns>
     private async Task<Result<FieldRuleDefinition>> CheckAsync(string owner, FieldRuleDefinition definition, Guid? excludeId, CancellationToken cancellationToken)
     {
+        // 实体与字段都要在字段安全目录里
         if (catalog.Find(definition.Entity) is not { } entity)
         {
             return Error.Validation(AccessErrors.FieldEntityUnknown, AccessMessages.FieldEntityUnknown, MessageArguments.Of(("entity", definition.Entity)));
@@ -221,16 +266,19 @@ public sealed class FieldSecurityService(
         }
 
         var strategy = definition.Strategy;
+        // 脱敏只对文本有意义，非文本字段只能明文或隐藏；响应里不可空的字段不能隐藏
         if ((!field.IsText && strategy is not (FieldMaskStrategy.None or FieldMaskStrategy.Hidden)) || (!field.IsNullable && strategy == FieldMaskStrategy.Hidden))
         {
             return Error.Validation(AccessErrors.FieldStrategyNotApplicable, AccessMessages.FieldStrategyNotApplicable, MessageArguments.Of(("field", field.Name), ("strategy", strategy.ToString())));
         }
 
+        // 明文又能改写，等于什么都没限制
         if (strategy == FieldMaskStrategy.None && definition.IsEditable)
         {
             return Error.Validation(AccessErrors.FieldRuleNoEffect, AccessMessages.FieldRuleNoEffect);
         }
 
+        // 部分脱敏要给前后各保留几位：都不超上限，且不能都是 0
         int? keepHead = null;
         int? keepTail = null;
         if (strategy == FieldMaskStrategy.PartialMask)
@@ -243,6 +291,7 @@ public sealed class FieldSecurityService(
             (keepHead, keepTail) = (head, tail);
         }
 
+        // 固定文本要给替换成的文字，不能为空也不能超长
         string? replacement = null;
         if (strategy == FieldMaskStrategy.Redact)
         {
@@ -259,6 +308,7 @@ public sealed class FieldSecurityService(
             return target.Error!;
         }
 
+        // 同一侧同一目标同一字段只能有一条；修改时查到的是自己不算
         var duplicate = await rules.ListAsync(EntityQuery.All<SysFieldSecurityRule>().Where(new Specification<SysFieldSecurityRule>(r =>
             r.OwnerTenantId == owner && r.TargetKind == definition.TargetKind && r.TargetId == definition.TargetId && r.Entity == definition.Entity && r.Field == definition.Field)), cancellationToken).ConfigureAwait(false);
         if (duplicate.Any(r => r.Id != excludeId))
@@ -266,6 +316,7 @@ public sealed class FieldSecurityService(
             return Error.Conflict(AccessErrors.FieldRuleTaken, AccessMessages.FieldRuleTaken, MessageArguments.Of(("entity", definition.Entity), ("field", definition.Field)));
         }
 
+        // 当前读取方式用不到的参数写空，换了读取方式也不留旧值
         return definition with
         {
             KeepHead = keepHead,
@@ -275,11 +326,23 @@ public sealed class FieldSecurityService(
         };
     }
 
+    /// <summary>
+    /// 核对规则的目标是否可用
+    /// </summary>
+    /// <remarks>
+    /// 角色与部门须存在且启用，用户只看在不在这一侧；部门只在租户侧有
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="kind">目标类型</param>
+    /// <param name="targetId">目标 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>目标不可用即失败</returns>
     private async Task<Result> CheckTargetAsync(string owner, FieldSecurityTargetKind kind, Guid targetId, CancellationToken cancellationToken)
     {
         switch (kind)
         {
             case FieldSecurityTargetKind.Role:
+                // 别的侧的角色当作不存在
                 if (!(await roles.FindAsync(targetId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var role) || !string.Equals(role.OwnerTenantId, owner, StringComparison.Ordinal))
                 {
                     return Error.NotFound(AccessErrors.RoleNotFound, AccessMessages.RoleNotFound, MessageArguments.Of(("id", targetId)));
@@ -294,6 +357,7 @@ public sealed class FieldSecurityService(
 
                 return Result.Success();
             case FieldSecurityTargetKind.Department:
+                // 平台侧没有部门，直接拒绝
                 if (RoleService.IsPlatform(owner))
                 {
                     return Error.Validation(AccessErrors.FieldTargetTenantOnly, AccessMessages.FieldTargetTenantOnly);
@@ -310,6 +374,13 @@ public sealed class FieldSecurityService(
         }
     }
 
+    /// <summary>
+    /// 目标已停用的错误
+    /// </summary>
+    /// <param name="kind">目标类型</param>
+    /// <param name="targetId">目标 ID</param>
+    /// <param name="name">目标的名称</param>
+    /// <returns>校验失败的错误</returns>
     private static Error Disabled(FieldSecurityTargetKind kind, Guid targetId, string name)
         => Error.Validation(AccessErrors.FieldTargetDisabled, AccessMessages.FieldTargetDisabled, MessageArguments.Of(("kind", kind.ToString()), ("id", targetId), ("name", name)));
 }

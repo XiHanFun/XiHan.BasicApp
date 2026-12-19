@@ -43,6 +43,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 系统投递的与群发在租户里的副本只进收件箱，不进通知公告管理；剩下的按创建人套数据范围
         var query = rows.Query<SysNotification>(SideRows.SideOf(context))
             .Where(n => !n.IsSystem && n.SourceNotificationId == null)
             .ApplyDataScopeByCreator(await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false), static n => n.CreatedBy);
@@ -52,6 +53,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
             query = query.Where(n => n.Title.Contains(keyword) || n.Content!.Contains(keyword));
         }
 
+        // 筛选逐个套上；字段、运算符没登记或值解析不出来都得 null，整次查询报错而不是悄悄忽略
         foreach (var filter in request.Filters)
         {
             var value = filter.Value ?? string.Empty;
@@ -75,6 +77,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
             query = filtered;
         }
 
+        // 没指定排序即按创建时间倒序，指定了就按给的先后逐个套上
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(n => n.CreatedAt, OrderByType.Desc);
@@ -116,11 +119,13 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(notification);
+        // 投给租户的：收件箱在各租户那一侧，这里改用投递记录上的汇总
         if (NotificationTargets.IsTenantTarget(notification.TargetType))
         {
             return await TenantStatsAsync(context, notification).ConfigureAwait(false);
         }
 
+        // 其余的直接数本侧收件箱，已删除的条目不计
         var inbox = await rows.Query<SysUserNotification>(SideRows.SideOf(context))
             .Where(u => u.NotificationId == notification.Id)
             .Select(static u => new InboxState { Status = u.Status, ConfirmedAt = u.ConfirmedAt })
@@ -156,10 +161,12 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
         }
 
         var total = new RefAsync<int>();
+        // 状态按枚举值倒序：失败的排在已送达、排队中前面，先看到要处理的
         var items = await query
             .OrderBy(d => d.Status, OrderByType.Desc)
             .OrderBy(d => d.TargetTenantId)
             .ToPageListAsync(page.Index, page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        // 失败原因存的是消息键与参数，这里按查看人的语言现翻
         return new PageResult<NotificationTenantDeliveryResponse>(
             items.Select(d => new NotificationTenantDeliveryResponse(d.TargetTenantId, d.TargetTenantName, d.Status, d.RecipientCount, d.ReadCount, d.ConfirmedCount, d.ErrorCode, StoredErrors.Text(context, d.ErrorMessageKey, d.ErrorArguments, d.ErrorMessage), d.CreatedAt, d.DeliveredAt, d.StatsAt)).ToList(),
             total.Value,
@@ -169,6 +176,9 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
     /// <summary>
     /// 群发的阅读统计：各租户投递记录上的汇总
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="notification">投给租户的通知</param>
+    /// <returns>合计的接收、已读与确认人数，连同各状态的租户数</returns>
     private async Task<NotificationReadStatsResponse> TenantStatsAsync(InvocationContext context, SysNotification notification)
     {
         var notificationId = notification.Id;
@@ -176,6 +186,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
             .Where(d => d.NotificationId == notificationId)
             .Select(static d => new TenantDeliveryState { Status = d.Status, RecipientCount = d.RecipientCount, ReadCount = d.ReadCount, ConfirmedCount = d.ConfirmedCount, StatsAt = d.StatsAt })
             .ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        // 只有已送达的租户才有接收与已读人数；排队中与失败的只计家数
         var delivered = deliveries.Where(static d => d.Status == NotificationTenantDeliveryStatus.Delivered).ToList();
         var recipients = delivered.Sum(static d => d.RecipientCount);
         var read = delivered.Sum(static d => d.ReadCount);
@@ -201,6 +212,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(notification);
         ArgumentNullException.ThrowIfNull(page);
+        // 没确认的行确认时间是空，查未确认时把空值换成这个哨兵时间再比
         var sentinel = DateTimeOffset.UnixEpoch;
         var query = rows.Query<SysUserNotification>(SideRows.SideOf(context)).Where(u => u.NotificationId == notification.Id);
         query = filter switch
@@ -212,6 +224,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
         };
         var total = new RefAsync<int>();
         var items = await query.OrderBy(u => u.CreatedAt, OrderByType.Desc).ToPageListAsync(page.Index, page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        // 补上接收人的登录名与显示名；没有用户目录时只给 ID，名字留空
         var names = _directory is null
             ? new Dictionary<Guid, UserSummary>()
             : await _directory.FindAsync(items.Select(static u => u.UserId).ToList(), context.CancellationToken).ConfigureAwait(false);
@@ -230,8 +243,14 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
     /// </summary>
     private sealed class InboxState
     {
+        /// <summary>
+        /// 阅读状态
+        /// </summary>
         public UserNotificationStatus Status { get; set; }
 
+        /// <summary>
+        /// 确认时间，没确认为空
+        /// </summary>
         public DateTimeOffset? ConfirmedAt { get; set; }
     }
 
@@ -240,14 +259,29 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
     /// </summary>
     private sealed class TenantDeliveryState
     {
+        /// <summary>
+        /// 投递状态
+        /// </summary>
         public NotificationTenantDeliveryStatus Status { get; set; }
 
+        /// <summary>
+        /// 接收人数
+        /// </summary>
         public int RecipientCount { get; set; }
 
+        /// <summary>
+        /// 已读人数
+        /// </summary>
         public int ReadCount { get; set; }
 
+        /// <summary>
+        /// 已确认人数
+        /// </summary>
         public int ConfirmedCount { get; set; }
 
+        /// <summary>
+        /// 这家的人数最近一次写回的时间，没统计过为空
+        /// </summary>
         public DateTimeOffset? StatsAt { get; set; }
     }
 }

@@ -34,6 +34,7 @@ internal static class CodeGenFrontendFacts
     /// <param name="column">列模型</param>
     /// <param name="operators">后端筛选白名单给这一列的运算符</param>
     /// <param name="isTreeParent">是否树表的上级列</param>
+    /// <returns>判据，键是模板里读的列属性名</returns>
     public static Dictionary<string, object?> Of(CodeGenColumnModel column, IReadOnlyList<string> operators, bool isTreeParent)
     {
         ArgumentNullException.ThrowIfNull(column);
@@ -69,6 +70,7 @@ internal static class CodeGenFrontendFacts
             return facts;
         }
 
+        // 其余的列：先定用哪种控件，再由控件推出表单取值
         var control = ControlKindOf(column, type, tsType);
         var form = FormOf(column, control, tsType, type, nullable);
         facts["ControlKind"] = control;
@@ -108,7 +110,15 @@ internal static class CodeGenFrontendFacts
         return facts;
     }
 
-    // 契约里的 TS 类型：数字（含 long）是 number，布尔是 boolean，其余（文本、Guid、日期、时间、枚举）是 string
+    /// <summary>
+    /// 列在契约里的 TypeScript 类型
+    /// </summary>
+    /// <remarks>
+    /// 数字（含 long）是 number，布尔是 boolean，其余（文本、Guid、日期、时间、枚举）是 string
+    /// </remarks>
+    /// <param name="column">列模型</param>
+    /// <param name="type">去掉可空标记的 C# 类型</param>
+    /// <returns><c>number</c>、<c>boolean</c> 或 <c>string</c></returns>
     private static string TsTypeOf(CodeGenColumnModel column, string type) => type switch
     {
         _ when column.Enum is not null => "string",
@@ -117,6 +127,12 @@ internal static class CodeGenFrontendFacts
         _ => "string",
     };
 
+    /// <summary>
+    /// 列的选项从哪里来
+    /// </summary>
+    /// <param name="column">列模型</param>
+    /// <param name="type">去掉可空标记的 C# 类型</param>
+    /// <returns><c>tree</c>、<c>relation</c>、<c>enum</c>、<c>dict</c>、<c>const</c> 或 <c>bool</c>，没有选项为空串</returns>
     private static string OptionsKindOf(CodeGenColumnModel column, string type) => column switch
     {
         { Relation: { IsTree: true } } => "tree",
@@ -128,9 +144,20 @@ internal static class CodeGenFrontendFacts
         _ => string.Empty,
     };
 
-    // 搜索区的取值方式：日期区间、等值与单边比较各自一个搜索框，模糊查询并进关键字框，有选项的多选；数字区间与 ne / gt / lt 搜索区不出（后端白名单照样认）
+    /// <summary>
+    /// 列在搜索区的取值方式
+    /// </summary>
+    /// <remarks>
+    /// 日期区间、等值与单边比较各自一个搜索框，模糊查询并进关键字框，有选项的多选
+    /// 数字区间与 ne / gt / lt 搜索区不出（后端白名单照样认）
+    /// </remarks>
+    /// <param name="column">列模型</param>
+    /// <param name="operators">后端筛选白名单给这一列的运算符</param>
+    /// <param name="options">选项来源，没有选项为空串</param>
+    /// <returns><c>range</c>、<c>keyword</c>、<c>multiple</c> 或单个运算符，搜索区不出为空串</returns>
     private static string SearchKindOf(CodeGenColumnModel column, IReadOnlyList<string> operators, string options)
     {
+        // 两个运算符即起止区间，搜索区只给日期出区间框
         if (operators.Count == 2)
         {
             return column.HtmlType is CodeGenHtmlType.DatePicker or CodeGenHtmlType.DateTimePicker || column.CSharpType.TrimEnd('?') == "DateTimeOffset" ? "range" : string.Empty;
@@ -152,6 +179,10 @@ internal static class CodeGenFrontendFacts
     /// 取值 binary / switch / date / datetime / time / image / file / treeselect / select / number / textarea / text
     /// 判定次序即「类型优先于配置」：布尔只能是开关、日期只能是日期控件；数字与文本都能被下拉承载，故下拉排在这两者之前
     /// </remarks>
+    /// <param name="column">列模型</param>
+    /// <param name="type">去掉可空标记的 C# 类型</param>
+    /// <param name="tsType">契约里的 TypeScript 类型</param>
+    /// <returns>控件种类</returns>
     private static string ControlKindOf(CodeGenColumnModel column, string type, string tsType)
     {
         if (type == "byte[]")
@@ -204,8 +235,15 @@ internal static class CodeGenFrontendFacts
     /// 非空列留空时报文要有一个能落库的值：文本给空串、数字给 0、开关恒有值；下拉、日期、时间、二进制与 Guid 没有说得通的缺省值，非空时一律按必填校验
     /// 可空的文本类控件清空后是空串，按 null 发
     /// </remarks>
+    /// <param name="column">列模型</param>
+    /// <param name="control">控件种类</param>
+    /// <param name="tsType">契约里的 TypeScript 类型</param>
+    /// <param name="type">去掉可空标记的 C# 类型</param>
+    /// <param name="nullable">C# 类型是否可空</param>
+    /// <returns>表单取值</returns>
     private static FormFacts FormOf(CodeGenColumnModel column, string control, string tsType, string type, bool nullable)
     {
+        // hasFallback 是留空也有值可落库；非空又没有这种值的，没配必填也按必填校验
         var hasFallback = control is "switch" or "number" || (control is "text" or "textarea" or "image" or "file" && type == "string");
         var isRequired = control != "switch" && (column.IsRequired || (!nullable && !hasFallback));
         var enumDefault = column.Enum is null ? null : $"'{column.Enum.DefaultMember}'";
@@ -238,6 +276,7 @@ internal static class CodeGenFrontendFacts
             _ => "$s ?? null",
         };
 
+        // 提交：日期换成 ISO 时刻，可空的留空发 null，非空的留空发能落库的值
         var toWire = control switch
         {
             "date" or "datetime" => nullable ? "$v == null\n      ? null\n      : new Date($v).toISOString()" : "new Date($v as number).toISOString()",
@@ -246,6 +285,7 @@ internal static class CodeGenFrontendFacts
             _ => $"$v ?? {zero}",
         };
 
+        // 必填校验怎么判空：随控件的空值走，不必填的不出校验
         string? emptyCheck = !isRequired ? null : control switch
         {
             "date" or "datetime" or "number" => "$v == null",
@@ -256,7 +296,17 @@ internal static class CodeGenFrontendFacts
         return new FormFacts(isRequired, emptyCheck, defaultValue, fromSource, toWire, ImportOf(control, isRequired, nullable, zero));
     }
 
-    // 导入记录 → 新建请求：值已按字段类型换算好；没填的列与新建表单留空同口径（可空发 null、非空发缺省值），日期按本地时间换成时刻
+    /// <summary>
+    /// 导入记录的一列换成新建请求的取值
+    /// </summary>
+    /// <remarks>
+    /// 值已按字段类型换算好；没填的列与新建表单留空同口径（可空发 null、非空发缺省值），日期按本地时间换成时刻
+    /// </remarks>
+    /// <param name="control">控件种类</param>
+    /// <param name="isRequired">表单是否必填</param>
+    /// <param name="nullable">C# 类型是否可空</param>
+    /// <param name="zero">非空列留空时发的值</param>
+    /// <returns>TypeScript 表达式</returns>
     private static string ImportOf(string control, bool isRequired, bool nullable, string zero)
     {
         if (control is "date" or "datetime")
@@ -273,7 +323,16 @@ internal static class CodeGenFrontendFacts
         return nullable ? "($r as $t | undefined) ?? null" : $"($r as $t | undefined) ?? {zero}";
     }
 
-    // 数字框的小数位：整数列 0 位（否则 1.5 会让整单 400）；decimal 按列定义的小数位；其余不限
+    /// <summary>
+    /// 数字框允许几位小数
+    /// </summary>
+    /// <remarks>
+    /// 整数列 0 位（否则 1.5 会让整单 400）；decimal 按列定义的小数位；其余不限
+    /// </remarks>
+    /// <param name="column">列模型</param>
+    /// <param name="control">控件种类</param>
+    /// <param name="type">去掉可空标记的 C# 类型</param>
+    /// <returns>小数位，不是数字框或不限制为空</returns>
     private static int? NumberPrecisionOf(CodeGenColumnModel column, string control, string type)
     {
         if (control != "number")
@@ -289,5 +348,17 @@ internal static class CodeGenFrontendFacts
         return type == "decimal" && column.DecimalDigits is > 0 and <= MaxNumberPrecision ? column.DecimalDigits : null;
     }
 
+    /// <summary>
+    /// 一列的表单取值与导入取值
+    /// </summary>
+    /// <remarks>
+    /// 都是 TypeScript 表达式，里面的 <c>$v</c>（表单里的值）、<c>$s</c>（行上的值）、<c>$r</c>（导入记录里的值）与 <c>$t</c>（请求里的类型）由模板换成具体写法
+    /// </remarks>
+    /// <param name="IsRequired">表单是否必填</param>
+    /// <param name="EmptyCheck">必填校验的判空条件，不必填为空</param>
+    /// <param name="Default">新建时的缺省值</param>
+    /// <param name="FromSource">编辑时从行上回填</param>
+    /// <param name="ToWire">提交时换成请求的值</param>
+    /// <param name="ImportFromRecord">导入时换成新建请求的值</param>
     private sealed record FormFacts(bool IsRequired, string? EmptyCheck, string Default, string FromSource, string ToWire, string ImportFromRecord);
 }

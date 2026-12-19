@@ -30,6 +30,7 @@ public sealed class SetMenuStatus(IRepository<SysMenu, Guid> menus) : IOperation
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 菜单只在平台侧管理，租户主体到这里就拒绝
         if (MenuService.RequirePlatform(context) is { } denied)
         {
             return denied;
@@ -40,12 +41,14 @@ public sealed class SetMenuStatus(IRepository<SysMenu, Guid> menus) : IOperation
             return Error.NotFound(AccessErrors.MenuNotFound, AccessMessages.MenuNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 状态没变不写库，页面节点也不会因此被标成已定制
         if (row.Status == request.Status)
         {
             return MenuResponse.From(row);
         }
 
         row.Status = request.Status;
+        // 页面节点改了启停就算定制过，菜单对齐不再覆盖它的展示，要回到登记的样子走恢复默认
         if (row.Kind == MenuKind.Page)
         {
             row.IsCustomized = true;

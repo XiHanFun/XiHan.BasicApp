@@ -157,6 +157,12 @@ public sealed record TelegramSettings
     /// <returns>地址</returns>
     public string WebhookUrlOf(string botName) => $"{WebhookBaseUrl!.Trim().TrimEnd('/')}{RoutePrefix}/{Uri.EscapeDataString(botName)}";
 
+    /// <summary>
+    /// 能否把这台主机当作 Bot API 的根地址
+    /// </summary>
+    /// <param name="baseUrl">参数里填的根地址</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>官方主机或出站放行名单里的主机为真，不是合法地址为假</returns>
     private static bool IsAllowedBase(string baseUrl, InvocationContext context)
     {
         if (!Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var uri))
@@ -164,6 +170,7 @@ public sealed record TelegramSettings
             return false;
         }
 
+        // 令牌会随请求地址发给这台主机，只放行官方的与部署配置里登记过的
         return string.Equals(uri.Host, "api.telegram.org", StringComparison.OrdinalIgnoreCase)
             || (context.Services.GetService<OutboundAddressOptions>() is { } outbound && outbound.AllowedHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase));
     }
@@ -421,7 +428,9 @@ public sealed record TelegramOptions
         var defaults = new TelegramOptions();
         var texts = section.GetSection(nameof(Texts));
         var retry = section.GetSection(nameof(Retry));
+        // 取一句文案：没配用缺省的，配成空串即不发
         string Text(string name, string fallback) => texts[name] ?? fallback;
+        // 取一个整数：没配、不是整数或小于下限都用缺省的
         int Number(IConfigurationSection s, string name, int fallback, int min) => int.TryParse(s[name], out var n) && n >= min ? n : fallback;
         return new TelegramOptions
         {
@@ -452,11 +461,13 @@ public sealed record TelegramOptions
                 BaseDelayMs = Number(retry, nameof(TelegramRetryOptions.BaseDelayMs), defaults.Retry.BaseDelayMs, 0),
                 MaxDelayMs = Number(retry, nameof(TelegramRetryOptions.MaxDelayMs), defaults.Retry.MaxDelayMs, 0),
                 MaxRetryAfterSeconds = Number(retry, nameof(TelegramRetryOptions.MaxRetryAfterSeconds), defaults.Retry.MaxRetryAfterSeconds, 0),
+                // 缺省告警，明确写 false 才关
                 NotifyAdminOnFinalFailure = !bool.TryParse(retry[nameof(TelegramRetryOptions.NotifyAdminOnFinalFailure)], out var notify) || notify,
             },
             MaxDispatchConcurrency = Number(section, nameof(MaxDispatchConcurrency), defaults.MaxDispatchConcurrency, 1),
             DedupLifetime = TimeSpan.TryParse(section[nameof(DedupLifetime)], out var dedup) && dedup > TimeSpan.Zero ? dedup : defaults.DedupLifetime,
             PollingTimeoutSeconds = Number(section, nameof(PollingTimeoutSeconds), defaults.PollingTimeoutSeconds, 0),
+            // 续约间隔是存活时长的三分之一，短于 3 秒来不及续，按缺省算
             PollingLeaseTimeToLive = TimeSpan.TryParse(section[nameof(PollingLeaseTimeToLive)], CultureInfo.InvariantCulture, out var lease) && lease >= TimeSpan.FromSeconds(3) ? lease : defaults.PollingLeaseTimeToLive,
         };
     }

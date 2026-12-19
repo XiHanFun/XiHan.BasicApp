@@ -22,6 +22,8 @@ public sealed record PermissionRuleResponse(string Permission, PermissionAction 
     /// <summary>
     /// 由规则行构造
     /// </summary>
+    /// <param name="rule">规则行</param>
+    /// <returns>规则的响应</returns>
     public static PermissionRuleResponse From(SysPermissionRule rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -37,6 +39,9 @@ internal static class GrantWindow
     /// <summary>
     /// 校验
     /// </summary>
+    /// <param name="effectiveAt">生效时间，为空即立即生效</param>
+    /// <param name="expiresAt">到期时间，为空即长期有效</param>
+    /// <returns>两个都给了、到期却不晚于生效时失败</returns>
     public static Result Validate(DateTimeOffset? effectiveAt, DateTimeOffset? expiresAt)
         => effectiveAt is { } from && expiresAt is { } to && to <= from
             ? Error.Validation(AccessErrors.WindowInvalid, AccessMessages.WindowInvalid, MessageArguments.Of(("effectiveAt", from), ("expiresAt", to)))

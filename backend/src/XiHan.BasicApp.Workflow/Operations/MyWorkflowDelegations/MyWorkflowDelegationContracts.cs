@@ -17,7 +17,7 @@ public sealed record MyWorkflowDelegationsRequest;
 /// </summary>
 /// <param name="Id">代理设置</param>
 /// <param name="DelegateUserId">代理人</param>
-/// <param name="DelegateUserName">代理人的显示名（账号已删即空）</param>
+/// <param name="DelegateUserName">代理人的显示名（注册在别处、又不再是本侧成员的为空）</param>
 /// <param name="StartsAt">开始时间</param>
 /// <param name="EndsAt">结束时间（不含）</param>
 /// <param name="Remark">备注</param>
@@ -34,6 +34,7 @@ public sealed record MyWorkflowDelegationResponse(Guid Id, Guid DelegateUserId, 
     public static MyWorkflowDelegationResponse From(SysWorkflowDelegation delegation, string? delegateName, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(delegation);
+        // 状态不存库，按现在落在时段的哪一边算出来；结束时刻不含
         var status = delegation.EndsAt <= now ? WorkflowDelegationStatus.Ended
             : delegation.StartsAt > now ? WorkflowDelegationStatus.Pending
             : WorkflowDelegationStatus.Active;

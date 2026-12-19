@@ -58,6 +58,7 @@ public sealed class DemoFormTemplateSeeder(ITenantScopeRunner runner, SeedOption
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没开演示数据就不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
@@ -80,6 +81,11 @@ public sealed class DemoFormTemplateSeeder(ITenantScopeRunner runner, SeedOption
         return reader.ReadToEnd();
     }
 
+    /// <summary>
+    /// 给演示租户补上还没写过的模板
+    /// </summary>
+    /// <param name="context">演示租户的调用上下文</param>
+    /// <returns>哪张模板发布失败就返回那个失败</returns>
     private static async ValueTask<Result> SeedTenantAsync(InvocationContext context)
     {
         var service = context.Services.GetRequiredService<FormTemplateService>();
@@ -87,6 +93,7 @@ public sealed class DemoFormTemplateSeeder(ITenantScopeRunner runner, SeedOption
         var ids = context.Services.GetRequiredService<IIdGenerator<Guid>>();
         var side = SideRows.SideOf(context);
         var codes = Templates.Select(static t => t.Code).ToList();
+        // 清掉过滤器，连已软删除的一起查：写过一次就不再写，删掉的不补回
         var existing = (await unitOfWork.ConnectionFor(typeof(SysFormTemplate)).Queryable<SysFormTemplate>().ClearFilter()
                 .Where(t => t.TenantId == side && codes.Contains(t.TemplateCode))
                 .Select(t => t.TemplateCode)
@@ -111,6 +118,7 @@ public sealed class DemoFormTemplateSeeder(ITenantScopeRunner runner, SeedOption
                 Order = (index + 1) * 10,
             };
             await service.InsertAsync(side, template, context.CancellationToken).ConfigureAwait(false);
+            // 建完接着发布第 1 版，后面的演示流程才绑定得上
             var published = await service.PublishAsync(template, template.ConcurrencyStamp, ids.NewId(), context.CancellationToken).ConfigureAwait(false);
             if (published.IsFailure)
             {

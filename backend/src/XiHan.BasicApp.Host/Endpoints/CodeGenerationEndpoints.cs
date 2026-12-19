@@ -38,6 +38,14 @@ internal static class CodeGenerationEndpoints
         return endpoints;
     }
 
+    /// <summary>
+    /// 下载一次生成的产物包
+    /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <param name="id">生成历史</param>
+    /// <param name="histories">生成历史查询</param>
+    /// <param name="files">临时文件</param>
+    /// <returns>包的内容直接写进响应，没有产物包时是对应的错误</returns>
     private static async Task<IResult> PackageAsync(HttpContext http, Guid id, CodegenHistoryQueries histories, ITemporaryFiles files)
     {
         var context = FileEndpoints.ContextOf(http);
@@ -48,6 +56,7 @@ internal static class CodeGenerationEndpoints
         }
 
         var missing = Error.NotFound(CodeGenerationErrors.PackageNotFound, CodeGenerationMessages.HistoryPackageNotFound, MessageArguments.Of(("id", id), ("table", history.TableName)));
+        // 写进项目或生成失败的没有产物包
         if (history.FileId is not { } fileId)
         {
             return FileEndpoints.Fail(context, missing);
@@ -60,6 +69,7 @@ internal static class CodeGenerationEndpoints
             return FileEndpoints.Fail(context, opened.Error!.Kind == "NOTFOUND" ? missing : opened.Error!);
         }
 
+        // 以附件形式边读边写给客户端
         await using (package.ConfigureAwait(false))
         {
             var response = http.Response;

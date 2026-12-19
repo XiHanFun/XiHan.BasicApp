@@ -50,6 +50,8 @@ public sealed record LoginLogResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="log">登录日志</param>
+    /// <returns>列表与详情共用的响应</returns>
     public static LoginLogResponse From(SysLoginLog log)
     {
         ArgumentNullException.ThrowIfNull(log);

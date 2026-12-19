@@ -27,15 +27,19 @@ public sealed record DemoModeOptions
     /// <summary>
     /// 从配置读取
     /// </summary>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>演示环境配置</returns>
     public static DemoModeOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var value = configuration[$"{ConfigurationSection}:ReadOnly"];
+        // 没配即不是只读演示环境
         if (string.IsNullOrEmpty(value))
         {
             return new DemoModeOptions();
         }
 
+        // 写错直接抛出，不悄悄当作没打开
         return bool.TryParse(value, out var readOnly)
             ? new DemoModeOptions { ReadOnly = readOnly }
             : throw new ArgumentException($"'{ConfigurationSection}:ReadOnly' must be 'true' or 'false', but was '{value}'.");

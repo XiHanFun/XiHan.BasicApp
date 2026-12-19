@@ -40,6 +40,7 @@ public sealed class CreateDepartment(IRepository<SysDepartment, Guid> department
             return OrganizationScope.RequireTenant(context).Error!;
         }
 
+        // 依次核对：编码在本租户没被占用，填了上级就要存在，填了负责人就要是本租户的用户
         var code = request.Code.Trim();
         if (await service.IsCodeTakenAsync(code, context.CancellationToken).ConfigureAwait(false))
         {
@@ -76,12 +77,14 @@ public sealed class CreateDepartment(IRepository<SysDepartment, Guid> department
             return added.Error!;
         }
 
+        // 部门落库之后再挂进闭包表，按上级取下级时才看得到它
         var attached = await service.AttachAsync(department, context.CancellationToken).ConfigureAwait(false);
         if (attached.IsFailure)
         {
             return attached.Error!;
         }
 
+        // 部门树按租户整份缓存，写入后失效
         await snapshots.InvalidateAsync(tenantId, context.CancellationToken).ConfigureAwait(false);
         return DepartmentResponse.From(department);
     }

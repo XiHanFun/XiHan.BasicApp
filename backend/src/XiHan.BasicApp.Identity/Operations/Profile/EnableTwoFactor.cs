@@ -58,6 +58,7 @@ public sealed class EnableTwoFactor(
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 恢复码只是备用手段，不能单独当作一种方式开启
         if (request.Method == TwoFactorMethod.RecoveryCode)
         {
             return Error.Validation(IdentityErrors.TwoFactorMethodUnavailable, IdentityMessages.TwoFactorMethodUnavailable, MessageArguments.Of(("method", request.Method.ToString())));
@@ -72,6 +73,7 @@ public sealed class EnableTwoFactor(
         }
 
         var (user, security) = found;
+        // 邮箱与短信走这一路：已经开着就原样返回，否则核对发到本人已验证联系方式的码
         if (TwoFactorSettings.ChannelOf(request.Method) is { } channel)
         {
             var flag = TwoFactorSettings.FlagOf(request.Method);
@@ -86,6 +88,7 @@ public sealed class EnableTwoFactor(
                 return confirmed.Error!;
             }
 
+            // 记下这种方式并换新安全戳：其余会话下线，当前会话改记新戳照常可用
             security.TwoFactorMethods |= flag;
             security.TwoFactorEnabled = true;
             security.SecurityStamp = UserAccountService.NewStamp();
@@ -101,6 +104,7 @@ public sealed class EnableTwoFactor(
                 return ended.Error!;
             }
 
+            // 会话若因强制双因素锁着，开启成功就解开
             var released = await ReleaseEnrollmentLockAsync(context).ConfigureAwait(false);
             if (released.IsFailure)
             {
@@ -111,6 +115,7 @@ public sealed class EnableTwoFactor(
             return ProfileResponse.From(user, security);
         }
 
+        // 认证器走这一路：已经绑着的不能直接换，先关掉再绑；还没绑的要有暂存的密钥，且它算出的码对得上
         if (security.TwoFactorMethods.HasFlag(TwoFactorMethods.Totp))
         {
             return Error.Conflict(IdentityErrors.TotpAlreadyEnabled, IdentityMessages.TotpAlreadyEnabled);
@@ -126,6 +131,7 @@ public sealed class EnableTwoFactor(
             return Error.Validation(IdentityErrors.TwoFactorCodeRejected, IdentityMessages.TwoFactorCodeInvalid);
         }
 
+        // 通过才把密钥加密落库；这一步记为用过，同一个码不能再拿去登录
         security.TwoFactorSecret = protector.Protect(VerifyTwoFactor.SecretPurpose, secret);
         security.TwoFactorMethods |= TwoFactorMethods.Totp;
         security.TwoFactorEnabled = true;
@@ -143,6 +149,7 @@ public sealed class EnableTwoFactor(
             return stale.Error!;
         }
 
+        // 密钥已经落库，丢掉暂存的；会话若因强制双因素锁着，一并解开
         await enrollments.DiscardAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
         var unlocked = await ReleaseEnrollmentLockAsync(context).ConfigureAwait(false);
         if (unlocked.IsFailure)
@@ -157,8 +164,11 @@ public sealed class EnableTwoFactor(
     /// <summary>
     /// 当前会话处于强制双因素锁定时解开
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>没有这把锁也算成功；写入失败返回那个失败</returns>
     private async ValueTask<Result> ReleaseEnrollmentLockAsync(InvocationContext context)
     {
+        // 令牌不带会话、会话不在，或不是因为这个锁着，都没什么可解
         if (SessionQueries.CurrentSessionOf(context) is not { } id
             || !(await sessions.FindAsync(id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var session)
             || !session.IsTwoFactorEnrollmentRequired())

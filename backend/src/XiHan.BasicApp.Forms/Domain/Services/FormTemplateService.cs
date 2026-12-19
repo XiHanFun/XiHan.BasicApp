@@ -81,6 +81,7 @@ public sealed class FormTemplateService(SideRows rows, SqlSugarUnitOfWork unitOf
         var side = template.TenantId;
         template.ModifiedAt = clock.GetUtcNow();
         template.ConcurrencyStamp = Guid.NewGuid().ToString("N");
+        // 条件更新：库里的戳还是调用方读到的那个才写得进，被别人先改过就一行都改不到
         var affected = await unitOfWork.ConnectionFor(typeof(SysFormTemplate)).Updateable(template)
             .Where(t => t.Id == id && t.TenantId == side && t.ConcurrencyStamp == stamp && !t.IsDeleted)
             .ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
@@ -108,6 +109,7 @@ public sealed class FormTemplateService(SideRows rows, SqlSugarUnitOfWork unitOf
     public async ValueTask<Result<SysFormTemplateVersion>> PublishAsync(SysFormTemplate template, string stamp, Guid versionId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(template);
+        // 读出来的戳已经不对，草稿就不是调用方看到的那一份，不发布
         if (!string.Equals(template.ConcurrencyStamp, stamp, StringComparison.Ordinal))
         {
             return Error.Conflict(FormsErrors.StaleTemplate, FormsMessages.StaleTemplate);
@@ -119,11 +121,13 @@ public sealed class FormTemplateService(SideRows rows, SqlSugarUnitOfWork unitOf
             return parsed.Error!;
         }
 
+        // 一个数据字段都没有的表单没有东西可填
         if (schema.Fields.Count == 0)
         {
             return Error.Validation(FormsErrors.SchemaInvalid, FormsMessages.SchemaNoFields);
         }
 
+        // 与最新版本一字不差，没有可发布的改动
         if (template.PublishedVersion > 0
             && (await VersionAsync(template.TenantId, template.Id, template.PublishedVersion, cancellationToken).ConfigureAwait(false)).TryGetValue(out var latest)
             && string.Equals(latest.Schema, template.DraftSchema, StringComparison.Ordinal))
@@ -131,6 +135,7 @@ public sealed class FormTemplateService(SideRows rows, SqlSugarUnitOfWork unitOf
             return Error.Conflict(FormsErrors.NothingToPublish, FormsMessages.NothingToPublish);
         }
 
+        // 先按戳写回版本号：两个人同时发布时只有一个写得进，版本号不会撞
         template.PublishedVersion++;
         var saved = await SaveAsync(template, stamp, cancellationToken).ConfigureAwait(false);
         if (saved.IsFailure)
@@ -138,6 +143,7 @@ public sealed class FormTemplateService(SideRows rows, SqlSugarUnitOfWork unitOf
             return saved.Error!;
         }
 
+        // 再追加版本：文档与字段摘要就此定格，之后改草稿不影响已发布的
         var version = new SysFormTemplateVersion
         {
             Id = versionId,

@@ -20,6 +20,10 @@ public interface ITenantInitializer
     /// <remarks>
     /// 重复调用必须幂等
     /// </remarks>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="adminUserId">要成为管理员的用户</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>结果；失败即这次开通管理员失败</returns>
     Task<Result> InitializeAsync(string tenantId, Guid adminUserId, InvocationContext context);
 
     /// <summary>
@@ -28,6 +32,11 @@ public interface ITenantInitializer
     /// <remarks>
     /// 新所有者拿到管理员身份（同 <see cref="InitializeAsync"/>，幂等），原所有者保留已有的角色（降为管理员）；两人的授权缓存随即失效
     /// </remarks>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="previousOwnerId">原所有者</param>
+    /// <param name="ownerId">新所有者</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>结果；失败即这次转移失败</returns>
     Task<Result> TransferOwnerAsync(string tenantId, Guid previousOwnerId, Guid ownerId, InvocationContext context);
 
     /// <summary>
@@ -36,5 +45,9 @@ public interface ITenantInitializer
     /// <remarks>
     /// 解除他在这个租户的角色，授权缓存随即失效：再被加回来也不带旧角色
     /// </remarks>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="userId">被移出的用户</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>结果；失败即这次移出失败</returns>
     Task<Result> RemoveMemberAsync(string tenantId, Guid userId, InvocationContext context);
 }

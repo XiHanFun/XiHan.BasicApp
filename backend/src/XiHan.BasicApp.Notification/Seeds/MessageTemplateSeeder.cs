@@ -65,6 +65,7 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
         ArgumentNullException.ThrowIfNull(context);
         foreach (var (code, channel, name, subject, content, html, description, order) in Definitions())
         {
+            // 平台已有同渠道、同编码的就不碰（停用的也算），内容归运营维护
             if (await templates.ExistsAsync(TenantIds.Platform, channel, code, context.CancellationToken).ConfigureAwait(false))
             {
                 continue;
@@ -80,6 +81,13 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
         return Result.Success();
     }
 
+    /// <summary>
+    /// 平台各全局模板的内容
+    /// </summary>
+    /// <remarks>
+    /// 说明里写明可用的变量，运营改模板时照着用
+    /// </remarks>
+    /// <returns>编码、渠道、名称、主题、正文、是否 HTML、说明与排序</returns>
     private static IEnumerable<(string Code, TemplateChannel Channel, string Name, string? Subject, string Content, bool Html, string Description, int Order)> Definitions()
     {
         yield return (EmailLoginCode, TemplateChannel.Email, "登录验证码邮件", "【{{brand}}】登录验证码", CodeEmail("登录验证码", "您正在登录 {{brand}}，请在登录页输入以下验证码完成验证："), true, "变量：code=验证码, minutes=有效分钟数, brand=品牌名", 10);
@@ -109,6 +117,9 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
     /// <summary>
     /// 验证码类邮件（全内联样式，兼容主流邮件客户端）
     /// </summary>
+    /// <param name="heading">标题，可含模板变量</param>
+    /// <param name="lead">验证码上方的引导语，可含模板变量</param>
+    /// <returns>整封邮件的模板源文，变量留到发送时渲染</returns>
     private static string CodeEmail(string heading, string lead) => Shell(heading, $$$"""
       <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>{{{lead}}}</p>
       <div style='margin:0 0 24px;padding:18px 0;text-align:center;background:#f3f6ff;border:1px solid #e3e9ff;border-radius:12px;'>
@@ -121,6 +132,9 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
     /// <summary>
     /// 邮件外框：品牌头、标题、正文与页脚
     /// </summary>
+    /// <param name="heading">标题，可含模板变量</param>
+    /// <param name="body">正文的 HTML</param>
+    /// <returns>整封邮件的模板源文</returns>
     private static string Shell(string heading, string body) => $$$"""
 <div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
   <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>

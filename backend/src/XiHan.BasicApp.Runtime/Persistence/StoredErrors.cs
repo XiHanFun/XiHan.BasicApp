@@ -24,6 +24,7 @@ public static class StoredErrors
     /// 值一律按固定区域转成文本；没有参数为空
     /// </remarks>
     /// <param name="error">失败</param>
+    /// <returns>参数 JSON；没有参数为 <see langword="null"/></returns>
     public static string? ArgumentsOf(Error error)
     {
         ArgumentNullException.ThrowIfNull(error);
@@ -32,6 +33,7 @@ public static class StoredErrors
             return null;
         }
 
+        // 写成一层的 JSON 对象，读取时由 Read 还原成消息参数
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer))
         {
@@ -63,6 +65,11 @@ public static class StoredErrors
         return messageKey is null ? message : context.Localize(messageKey, Read(arguments));
     }
 
+    /// <summary>
+    /// 把参数 JSON 读回消息参数
+    /// </summary>
+    /// <param name="json">参数 JSON</param>
+    /// <returns>消息参数；没有为 <see langword="null"/></returns>
     private static Dictionary<string, object?>? Read(string? json)
     {
         if (string.IsNullOrEmpty(json))
@@ -74,6 +81,7 @@ public static class StoredErrors
         var arguments = new Dictionary<string, object?>(StringComparer.Ordinal);
         foreach (var property in document.RootElement.EnumerateObject())
         {
+            // 写入时都是文本，别的类型按原文取
             arguments[property.Name] = property.Value.ValueKind == JsonValueKind.String ? property.Value.GetString() : property.Value.GetRawText();
         }
 

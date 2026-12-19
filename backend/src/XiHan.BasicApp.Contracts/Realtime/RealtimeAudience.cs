@@ -42,6 +42,16 @@ public enum RealtimeAudienceKind
 /// </remarks>
 public sealed record RealtimeAudience
 {
+    /// <summary>
+    /// 构造受众
+    /// </summary>
+    /// <remarks>
+    /// 只由下面的工厂方法调用，种类与各项取值由它们配好
+    /// </remarks>
+    /// <param name="kind">受众种类</param>
+    /// <param name="side">受众所在的侧；不按侧推的种类为空</param>
+    /// <param name="ids">会话或用户 ID；不按 ID 推的种类为空列表</param>
+    /// <param name="groups">Hub 自己的组名；不填为空列表</param>
     private RealtimeAudience(RealtimeAudienceKind kind, string? side, IReadOnlyList<Guid> ids, IReadOnlyList<string>? groups = null)
     {
         Kind = kind;
@@ -82,11 +92,16 @@ public sealed record RealtimeAudience
     /// <summary>
     /// 指定会话上的连接
     /// </summary>
+    /// <param name="sessionIds">会话 ID，重复的只算一次</param>
+    /// <returns>受众</returns>
     public static RealtimeAudience Sessions(IEnumerable<Guid> sessionIds) => new(RealtimeAudienceKind.Sessions, null, Unique(sessionIds));
 
     /// <summary>
     /// 指定用户在某一侧的连接
     /// </summary>
+    /// <param name="side">侧，平台一侧为 <see cref="TenantIds.Platform"/></param>
+    /// <param name="userIds">用户 ID，重复的只算一次</param>
+    /// <returns>受众</returns>
     public static RealtimeAudience UsersIn(string side, IEnumerable<Guid> userIds)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
@@ -96,11 +111,15 @@ public sealed record RealtimeAudience
     /// <summary>
     /// 指定用户在所有侧的连接
     /// </summary>
+    /// <param name="userIds">用户 ID，重复的只算一次</param>
+    /// <returns>受众</returns>
     public static RealtimeAudience Users(IEnumerable<Guid> userIds) => new(RealtimeAudienceKind.Users, null, Unique(userIds));
 
     /// <summary>
     /// 某一侧的全部连接
     /// </summary>
+    /// <param name="side">侧，平台一侧为 <see cref="TenantIds.Platform"/></param>
+    /// <returns>受众</returns>
     public static RealtimeAudience Side(string side)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
@@ -113,6 +132,8 @@ public sealed record RealtimeAudience
     /// <remarks>
     /// 组名由登记那个 Hub 的包定（它在 Hub 里让连接加入、退出），只有此刻在组里的连接收得到，适合只给正看着某样东西的人发的瞬时状态
     /// </remarks>
+    /// <param name="groups">组名，重复的只算一次</param>
+    /// <returns>受众</returns>
     public static RealtimeAudience HubGroups(IEnumerable<string> groups)
     {
         ArgumentNullException.ThrowIfNull(groups);
@@ -129,6 +150,11 @@ public sealed record RealtimeAudience
         _ => Ids.Count == 0,
     };
 
+    /// <summary>
+    /// 去掉重复的 ID
+    /// </summary>
+    /// <param name="ids">会话或用户 ID</param>
+    /// <returns>不重复的 ID</returns>
     private static Guid[] Unique(IEnumerable<Guid> ids)
     {
         ArgumentNullException.ThrowIfNull(ids);

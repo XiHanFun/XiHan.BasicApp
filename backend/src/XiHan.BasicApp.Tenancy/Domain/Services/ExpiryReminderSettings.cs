@@ -92,13 +92,16 @@ public sealed record ExpiryReminderSettings(bool IsEnabled, IReadOnlyList<int> D
     public (int Days, DateTimeOffset At)? NextOf(DateTimeOffset expiresAt, IReadOnlyCollection<int> sentDays, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(sentDays);
+        // 已发过的最小提醒点：不比它更近的点都算处理过，错过的也不补
         var handled = sentDays.Count == 0 ? int.MaxValue : sentDays.Min();
         var pending = Days.Where(d => d < handled).ToList();
+        // 最近的点也发过了，这个到期时间不会再提醒
         if (pending.Count == 0)
         {
             return null;
         }
 
+        // 已经跨过的几个点只会发最小的那个；一个都没跨过，就等天数最大、最先到来的那个
         var reached = pending.Where(d => expiresAt.AddDays(-d) <= now).ToList();
         var next = reached.Count > 0 ? reached.Min() : pending.Max();
         return (next, expiresAt.AddDays(-next));
@@ -115,6 +118,7 @@ public sealed record ExpiryReminderSettings(bool IsEnabled, IReadOnlyList<int> D
     public static async ValueTask<Result<ExpiryReminderSettings>> ReadAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没装 Settings，没处读参数，用缺省值
         if (context.Services.GetService<IConfigValueReader>() is not { } reader)
         {
             return Default;
@@ -126,11 +130,13 @@ public sealed record ExpiryReminderSettings(bool IsEnabled, IReadOnlyList<int> D
             return configured.Error!;
         }
 
+        // 没建这个参数，同样用缺省值
         if (!value.TryGetValue(out var json))
         {
             return Default;
         }
 
+        // 写了却解析不出就失败，让提醒作业报错，不悄悄按缺省值发
         return Parse(json) is { } parsed
             ? parsed
             : Error.Validation(TenancyErrors.ExpiryReminderSettingsInvalid, TenancyMessages.ExpiryReminderSettingsInvalid, MessageArguments.Of(("key", ConfigKey)));
@@ -147,6 +153,7 @@ public sealed record ExpiryReminderSettings(bool IsEnabled, IReadOnlyList<int> D
         {
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
+            // 六项都要写且类型要对，缺一项整个不认
             if (root.ValueKind != JsonValueKind.Object
                 || !Flag(root, "isEnabled", out var enabled)
                 || !Flag(root, "email", out var email)
@@ -158,6 +165,7 @@ public sealed record ExpiryReminderSettings(bool IsEnabled, IReadOnlyList<int> D
                 return null;
             }
 
+            // 提醒点是不重复的整数，天数与个数都不能越界
             var days = new List<int>();
             foreach (var item in daysElement.EnumerateArray())
             {
@@ -175,10 +183,18 @@ public sealed record ExpiryReminderSettings(bool IsEnabled, IReadOnlyList<int> D
         }
         catch (JsonException)
         {
+            // 不是 JSON，同样当作无效的参数值
             return null;
         }
     }
 
+    /// <summary>
+    /// 读一个布尔属性
+    /// </summary>
+    /// <param name="root">参数的根对象</param>
+    /// <param name="name">属性名</param>
+    /// <param name="value">读到的值，读不出为假</param>
+    /// <returns>有这个属性且是布尔值为真</returns>
     private static bool Flag(JsonElement root, string name, out bool value)
     {
         value = false;
@@ -191,6 +207,12 @@ public sealed record ExpiryReminderSettings(bool IsEnabled, IReadOnlyList<int> D
         return true;
     }
 
+    /// <summary>
+    /// 读一个角色编码数组
+    /// </summary>
+    /// <param name="root">参数的根对象</param>
+    /// <param name="name">属性名</param>
+    /// <returns>去空白、去重后的编码；缺项、不是数组、有空白项或超过个数上限为 <see langword="null"/></returns>
     private static List<string>? Codes(JsonElement root, string name)
     {
         if (!root.TryGetProperty(name, out var element) || element.ValueKind != JsonValueKind.Array)

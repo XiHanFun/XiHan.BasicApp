@@ -79,6 +79,7 @@ public sealed class CreateStepUpRule(StepUpRuleService service) : IOperation<Cre
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 规则服务校验：只收要求登录的操作，同一操作只有一条，代码已声明有效期的只能定得更短
         var created = await service.CreateAsync(request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var rule) ? StepUpRuleProjection.From(rule, service, context) : created.Error!;
     }
@@ -109,6 +110,7 @@ public sealed class UpdateStepUpRule(StepUpRuleService service) : IOperation<Upd
             return Error.NotFound(AccessErrors.StepUpRuleNotFound, AccessMessages.StepUpRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 只改有效期与备注，要换操作就删掉重建
         var updated = await service.UpdateAsync(rule, request.MaxAge, request.Remark, context.CancellationToken).ConfigureAwait(false);
         return updated.TryGetValue(out var saved) ? StepUpRuleProjection.From(saved, service, context) : updated.Error!;
     }
@@ -136,6 +138,7 @@ public sealed class DeleteStepUpRules(StepUpRuleService service) : IOperation<St
         ArgumentNullException.ThrowIfNull(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐条删除：找不到的只记这一条失败，其余照常
         foreach (var id in request.Ids.Distinct())
         {
             if (!(await service.FindAsync(id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
@@ -144,6 +147,7 @@ public sealed class DeleteStepUpRules(StepUpRuleService service) : IOperation<St
                 continue;
             }
 
+            // 删掉后只剩代码里的声明，没声明的操作不再要求二次验证。写库失败不归到单条：整次调用失败，前面删掉的随事务回滚
             var removed = await service.DeleteAsync(rule, context.CancellationToken).ConfigureAwait(false);
             if (removed.IsFailure)
             {
@@ -165,6 +169,10 @@ internal static class StepUpRuleProjection
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="rule">二次验证规则</param>
+    /// <param name="service">规则服务（取操作在代码里声明的有效期）</param>
+    /// <param name="context">调用上下文（操作的显示名取调用方的区域）</param>
+    /// <returns>规则的响应</returns>
     public static StepUpRuleResponse From(SysStepUpRule rule, StepUpRuleService service, InvocationContext context)
         => new(rule.Id, rule.OperationId, StepUpRuleService.TitleOf(rule.OperationId, context), rule.MaxAge, service.DeclaredOf(rule.OperationId), rule.Remark, rule.CreatedAt);
 }

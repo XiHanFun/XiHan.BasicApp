@@ -63,11 +63,17 @@ public sealed class ConstraintEnforcer(
     /// 静态职责分离与基数用
     /// 没过期的指派（还没生效的也算）与没过期的角色委托
     /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="userId">用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>直接持有的角色，不含经继承得到的上级</returns>
     public async Task<HashSet<Guid>> HeldRolesAsync(string owner, Guid userId, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         var rows = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.OwnerTenantId == owner && m.UserId == userId)), cancellationToken).ConfigureAwait(false);
+        // 还没生效的指派也算：到点自动生效时不会再判定一次，只能现在就算进来
         var held = rows.Where(m => m.ExpiresAt is null || m.ExpiresAt > now).Select(static m => m.RoleId).ToHashSet();
+        // 别人委托给他的角色同样算持有
         foreach (var delegated in await delegations.OfAsync(owner, userId, cancellationToken).ConfigureAwait(false))
         {
             if (delegated.RoleId is { } roleId && delegated.ExpiresAt > now)
@@ -82,6 +88,10 @@ public sealed class ConstraintEnforcer(
     /// <summary>
     /// 角色在这一侧没过期的成员数（基数用）
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="roleId">角色</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>成员数，只数指派、不数委托，同一用户只算一次</returns>
     public async Task<int> MemberCountAsync(string owner, Guid roleId, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -98,12 +108,14 @@ public sealed class ConstraintEnforcer(
     /// <param name="heldAfter">变更之后持有的角色（含新增的）</param>
     /// <param name="adding">这次新增的角色</param>
     /// <param name="context">调用上下文（条件的环境属性取这次请求）</param>
+    /// <returns>违反的规则；没有违规为空列表</returns>
     public async Task<IReadOnlyList<ConstraintViolation>> CheckUserRolesAsync(string owner, Guid userId, string? userName, IReadOnlyCollection<Guid> heldAfter, IReadOnlyCollection<Guid> adding, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(heldAfter);
         ArgumentNullException.ThrowIfNull(adding);
         ArgumentNullException.ThrowIfNull(context);
         var now = clock.GetUtcNow();
+        // 没有生效的规则，或这次没有新增角色，就不会带进新的违规
         var effective = await EffectiveAsync(owner, now, context.CancellationToken).ConfigureAwait(false);
         if (effective.Count == 0 || adding.Count == 0)
         {
@@ -111,6 +123,7 @@ public sealed class ConstraintEnforcer(
         }
 
         var violations = new List<ConstraintViolation>();
+        // 静态职责分离：持有的与新增的都按继承展开上级，再按组判定
         var separation = effective.Where(static r => r.Type == ConstraintType.Ssd).ToList();
         if (separation.Count > 0)
         {
@@ -118,24 +131,29 @@ public sealed class ConstraintEnforcer(
             violations.AddRange(GroupViolations(separation, Expand(graph, heldAfter), Expand(graph, adding)));
         }
 
+        // 基数：规则点名了这个用户，且变更之后的角色数超过上限
         var user = userId.ToString("D");
         violations.AddRange(effective
             .Where(r => r.Type == ConstraintType.Cardinality && r.TargetType == ConstraintTargetType.User && heldAfter.Count > r.MaxAllowed && r.Items.Any(i => string.Equals(i.TargetId, user, StringComparison.OrdinalIgnoreCase)))
             .Select(r => new ConstraintViolation(r, null, [user])));
 
+        // 条件：规则点名了这次新增的角色时，条件成立才不算违规
         var conditional = effective.Where(static r => r.Type == ConstraintType.Condition).ToList();
         if (conditional.Count > 0)
         {
             IConditionAttributeSource? source = null;
             foreach (var rule in conditional)
             {
+                // 这次新增的角色都不在规则项里，与这条规则无关
                 var targets = adding.Select(static r => r.ToString("D")).Where(r => rule.Items.Any(i => string.Equals(i.TargetId, r, StringComparison.OrdinalIgnoreCase))).ToList();
                 if (targets.Count == 0)
                 {
                     continue;
                 }
 
+                // 几条规则共用一份属性来源：主体是被指派的用户，环境是发起这次指派的请求
                 source ??= ConditionAttributeSource.Create(AccessRequests.ForAssignment(context, owner, userId, userName, heldAfter, now), services, options);
+                // 条件借访问策略的编译来用；编译出错或没有条件都按不成立处理
                 var compiled = policies.Compile(new AccessPolicyView(rule.Id, rule.Code, rule.Name, AccessPolicyAction.LogOnly, 0, null, null, rule.Conditions));
                 var met = compiled.Errors.Count == 0 && !compiled.IsEmpty && (await conditions.EvaluateAsync(compiled, source, explain: false, context.CancellationToken).ConfigureAwait(false)).IsMatched;
                 if (!met)
@@ -151,6 +169,11 @@ public sealed class ConstraintEnforcer(
     /// <summary>
     /// 角色要多出一些成员：角色的成员数基数
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="roleId">角色</param>
+    /// <param name="membersAfter">变更之后的成员数</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>超过上限的规则；没有违规为空列表</returns>
     public async Task<IReadOnlyList<ConstraintViolation>> CheckRoleMembersAsync(string owner, Guid roleId, int membersAfter, CancellationToken cancellationToken)
     {
         var role = roleId.ToString("D");
@@ -162,11 +185,17 @@ public sealed class ConstraintEnforcer(
     /// <summary>
     /// 角色或用户要多直接持有一些权限码：权限互斥
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="heldAfter">变更之后直接持有的权限码（含新增的）</param>
+    /// <param name="adding">这次新增的权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>违反的规则；没有违规为空列表</returns>
     public async Task<IReadOnlyList<ConstraintViolation>> CheckPermissionsAsync(string owner, IReadOnlyCollection<string> heldAfter, IReadOnlyCollection<string> adding, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(heldAfter);
         ArgumentNullException.ThrowIfNull(adding);
         var exclusive = (await EffectiveAsync(owner, clock.GetUtcNow(), cancellationToken).ConfigureAwait(false)).Where(static r => r.Type == ConstraintType.MutualExclusion).ToList();
+        // 没有互斥规则或没有新增，就不会带进新的违规；否则按组判定
         return exclusive.Count == 0 || adding.Count == 0
             ? []
             : [.. GroupViolations(exclusive, heldAfter.ToHashSet(StringComparer.Ordinal), adding.ToHashSet(StringComparer.Ordinal))];
@@ -195,11 +224,13 @@ public sealed class ConstraintEnforcer(
         var blocked = new List<(string Permission, Error Reason)>();
         foreach (var code in candidates)
         {
+            // 已经直接持有的不算新增，不用判
             if (current.Contains(code))
             {
                 continue;
             }
 
+            // 逐个判定：前面放行的算进已持有，同一批里互斥的码由先来的占住名额
             var violations = await CheckPermissionsAsync(owner, [.. current, code], [code], context.CancellationToken).ConfigureAwait(false);
             if (Settle(context, violations, roleId, userId, approvedBy) is { } reason)
             {
@@ -223,18 +254,22 @@ public sealed class ConstraintEnforcer(
     /// <param name="roleId">改了上级的角色</param>
     /// <param name="addedParents">新加的直接上级</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>受影响的用户与他触犯的规则；没有违规为空列表</returns>
     public async Task<IReadOnlyList<(Guid UserId, ConstraintViolation Violation)>> CheckInheritanceAsync(string owner, Guid roleId, IReadOnlyCollection<Guid> addedParents, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(addedParents);
         var now = clock.GetUtcNow();
         var separation = (await EffectiveAsync(owner, now, cancellationToken).ConfigureAwait(false)).Where(static r => r.Type == ConstraintType.Ssd).ToList();
+        // 没有静态职责分离规则，或没有新加上级，就不会带进新的违规
         if (separation.Count == 0 || addedParents.Count == 0)
         {
             return [];
         }
 
         var graph = await hierarchy.GraphOfAsync(owner, cancellationToken).ConfigureAwait(false);
+        // 这次带进来的是新加的上级连同它们的上级
         var contributed = Expand(graph, addedParents);
+        // 受影响的是持有这个角色或它任一下级的用户：下级经它也接到新上级
         var affected = graph.DescendantsOf(roleId).Select(static d => d.RoleId).Append(roleId).ToList();
         var holders = (await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.OwnerTenantId == owner && affected.Contains(m.RoleId))), cancellationToken).ConfigureAwait(false))
             .Where(m => m.ExpiresAt is null || m.ExpiresAt > now)
@@ -242,6 +277,7 @@ public sealed class ConstraintEnforcer(
             .Distinct()
             .ToList();
         var violations = new List<(Guid, ConstraintViolation)>();
+        // 逐个用户按他的全部角色展开再判，只报有新上级参与的违规
         foreach (var userId in holders)
         {
             var held = await HeldRolesAsync(owner, userId, cancellationToken).ConfigureAwait(false);
@@ -260,10 +296,12 @@ public sealed class ConstraintEnforcer(
     /// <param name="owner">会话的一侧</param>
     /// <param name="ordered">候选角色，按优先顺序</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>激活的角色、没激活的角色与拦下它的违规、照样激活但要记录的违规</returns>
     public async Task<(IReadOnlyList<Guid> Activated, IReadOnlyList<(Guid RoleId, ConstraintViolation Violation)> Dropped, IReadOnlyList<ConstraintViolation> Tolerated)> SelectActivationAsync(string owner, IReadOnlyList<Guid> ordered, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ordered);
         var dynamic = (await EffectiveAsync(owner, clock.GetUtcNow(), cancellationToken).ConfigureAwait(false)).Where(static r => r.Type == ConstraintType.Dsd).ToList();
+        // 没有动态职责分离规则：候选全部激活
         if (dynamic.Count == 0)
         {
             return (ordered, [], []);
@@ -275,13 +313,16 @@ public sealed class ConstraintEnforcer(
         var tolerated = new List<ConstraintViolation>();
         foreach (var roleId in ordered)
         {
+            // 假设激活它：与已激活的一起按继承展开，看它会带进哪些违规
             var found = GroupViolations(dynamic, Expand(graph, [.. activated, roleId]), Expand(graph, [roleId])).ToList();
+            // 会被拦下的不激活，已经激活的不受影响，所以排在前面的优先
             if (found.FirstOrDefault(static v => v.Rule.IsBlocking) is { } blocking)
             {
                 dropped.Add((roleId, blocking));
                 continue;
             }
 
+            // 剩下的违规只是警告或只记录：照样激活，交给调用方记日志
             activated.Add(roleId);
             tolerated.AddRange(found);
         }
@@ -292,6 +333,10 @@ public sealed class ConstraintEnforcer(
     /// <summary>
     /// 动态职责分离：一个指定的激活集（本人换激活集）
     /// </summary>
+    /// <param name="owner">会话的一侧</param>
+    /// <param name="activated">要激活的全部角色</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>违反的规则；没有违规为空列表</returns>
     public async Task<IReadOnlyList<ConstraintViolation>> CheckActivationAsync(string owner, IReadOnlyCollection<Guid> activated, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(activated);
@@ -302,6 +347,7 @@ public sealed class ConstraintEnforcer(
         }
 
         var graph = await hierarchy.GraphOfAsync(owner, cancellationToken).ConfigureAwait(false);
+        // 激活集是整体换上的，里面每个角色都当作这次带进来的
         var expanded = Expand(graph, activated);
         return [.. GroupViolations(dynamic, expanded, expanded)];
     }
@@ -318,10 +364,12 @@ public sealed class ConstraintEnforcer(
     /// <param name="roleId">变更涉及的角色</param>
     /// <param name="userId">变更涉及的用户</param>
     /// <param name="approvedBy">批准这次变更的授权申请；不是审批通过后执行的为空</param>
+    /// <returns>拦下时的错误；放行为空</returns>
     public static Error? Settle(InvocationContext context, IReadOnlyList<ConstraintViolation> violations, Guid? roleId = null, Guid? userId = null, Guid? approvedBy = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(violations);
+        // 先看有没有拦下的：拦下就什么都不记，放行了才逐条记日志
         if (Blocking(violations, approvedBy is not null) is { } blocked)
         {
             return blocked;
@@ -347,11 +395,13 @@ public sealed class ConstraintEnforcer(
     public static Error? Blocking(IReadOnlyList<ConstraintViolation> violations, bool approved = false)
     {
         ArgumentNullException.ThrowIfNull(violations);
+        // 拒绝类在前：审批通过了也照样拦
         if (violations.FirstOrDefault(static v => v.Rule.Action == ConstraintViolationAction.Deny) is { } denied)
         {
             return Error.Conflict(AccessErrors.ConstraintViolated, AccessMessages.ConstraintViolated, RuleArguments(denied.Rule));
         }
 
+        // 需审批类：还没审批通过才拦
         return !approved && violations.FirstOrDefault(static v => v.Rule.Action == ConstraintViolationAction.RequireApproval) is { } pending
             ? Error.Conflict(AccessErrors.ConstraintApprovalRequired, AccessMessages.ConstraintApprovalRequired, RuleArguments(pending.Rule))
             : null;
@@ -360,6 +410,8 @@ public sealed class ConstraintEnforcer(
     /// <summary>
     /// 消息参数：规则的编码与名称
     /// </summary>
+    /// <param name="rule">违反的规则</param>
+    /// <returns>键为 <c>code</c> 与 <c>name</c> 的消息参数</returns>
     public static IReadOnlyDictionary<string, object?> RuleArguments(ConstraintRuleView rule)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -378,6 +430,7 @@ public sealed class ConstraintEnforcer(
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(violation);
+        // 说明里带上组号与批准它的授权申请，事后查得到是哪一组、凭什么放行
         var group = violation.GroupNo is { } number ? $" group:{number}" : string.Empty;
         var request = approvedBy is { } id ? $" request:{id:D}" : string.Empty;
         context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.ConstraintViolation)
@@ -389,10 +442,25 @@ public sealed class ConstraintEnforcer(
         });
     }
 
+    /// <summary>
+    /// 这一侧此刻生效的规则
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="now">判定时刻</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>启用且在有效期内的规则，按优先级从大到小</returns>
     private async Task<IReadOnlyList<ConstraintRuleView>> EffectiveAsync(string owner, DateTimeOffset now, CancellationToken cancellationToken)
         => [.. (await rules.OfAsync(owner, cancellationToken).ConfigureAwait(false)).Where(r => r.IsEffectiveAt(now))];
 
-    // 角色连同它经继承可达的全部上级（不看启停）
+    /// <summary>
+    /// 角色连同它经继承可达的全部上级
+    /// </summary>
+    /// <remarks>
+    /// 不看启停：停用的角色也照样展开
+    /// </remarks>
+    /// <param name="graph">继承图</param>
+    /// <param name="roleIds">角色</param>
+    /// <returns>角色 ID 的集合，比对不分大小写</returns>
     private static HashSet<string> Expand(RoleGraph graph, IEnumerable<Guid> roleIds)
     {
         var expanded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -408,7 +476,16 @@ public sealed class ConstraintEnforcer(
         return expanded;
     }
 
-    // 按组判定：同一组里持有的项超过上限、且其中有这次带进来的，即一次违规
+    /// <summary>
+    /// 按组判定违规
+    /// </summary>
+    /// <remarks>
+    /// 同一组里持有的项超过上限、且其中有这次带进来的，即一次违规
+    /// </remarks>
+    /// <param name="applicable">要判定的规则</param>
+    /// <param name="held">变更之后持有的项</param>
+    /// <param name="contributed">这次带进来的项</param>
+    /// <returns>违规，一组一条</returns>
     private static IEnumerable<ConstraintViolation> GroupViolations(IEnumerable<ConstraintRuleView> applicable, HashSet<string> held, HashSet<string> contributed)
     {
         foreach (var rule in applicable)
@@ -416,6 +493,7 @@ public sealed class ConstraintEnforcer(
             foreach (var group in rule.Items.GroupBy(static i => i.GroupNo))
             {
                 var matched = group.Select(static i => i.TargetId).Where(held.Contains).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                // 超过上限但没有这次带进来的项，是变更之前就有的违规，不拦
                 if (matched.Count > rule.MaxAllowed && matched.Any(contributed.Contains))
                 {
                     yield return new ConstraintViolation(rule, group.Key, matched);

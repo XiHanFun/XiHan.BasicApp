@@ -54,6 +54,7 @@ public sealed partial class ChatCallSweepJob(TenantSides sides, App app, IServic
 
         var swept = 0;
         var failures = 0;
+        // 逐侧收尾，互不影响：停用的租户跳过，其余的失败记日志、计数
         foreach (var side in sideIds)
         {
             var result = await SweepAsync(side, cancellationToken).ConfigureAwait(false);
@@ -68,6 +69,7 @@ public sealed partial class ChatCallSweepJob(TenantSides sides, App app, IServic
             }
         }
 
+        // 几分钟跑一次，没有动静就不写日志
         if (swept > 0 || failures > 0)
         {
             LogSwept(logger, swept, failures);
@@ -79,8 +81,12 @@ public sealed partial class ChatCallSweepJob(TenantSides sides, App app, IServic
     /// <summary>
     /// 以一侧开一次内部调用收尾
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>收尾的通话数，租户停用或收尾出错为失败</returns>
     private async Task<Result<int>> SweepAsync(string side, CancellationToken cancellationToken)
     {
+        // 每一侧一个作用域、一次调用，租户经 Baggage 带上，各自提交或回滚
         await using var scope = scopes.CreateAsyncScope();
         var baggage = string.Equals(side, TenantIds.Platform, StringComparison.Ordinal)
             ? null
@@ -89,6 +95,7 @@ public sealed partial class ChatCallSweepJob(TenantSides sides, App app, IServic
         var swept = 0;
         var outcome = await app.InvokeAsync(inner, async ctx =>
         {
+            // 收尾的成败就是这次调用的成败，中途失败这一侧整体回滚
             var result = await ctx.Services.GetRequiredService<ChatCallService>().SweepAsync(ctx, side).ConfigureAwait(false);
             if (result.TryGetValue(out var count))
             {
@@ -103,9 +110,21 @@ public sealed partial class ChatCallSweepJob(TenantSides sides, App app, IServic
         return outcome.IsSuccess ? swept : outcome.Error!;
     }
 
+    /// <summary>
+    /// 记下这次收尾的总数
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="swept">收尾的通话数</param>
+    /// <param name="failures">失败的侧数</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Chat call sweep ended {Swept} calls with {Failures} failures.")]
     private static partial void LogSwept(ILogger logger, int swept, int failures);
 
+    /// <summary>
+    /// 记一条某一侧收尾失败的错误
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="code">失败的错误码</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Chat call sweep failed for side '{Side}' ({Code}).")]
     private static partial void LogSweepFailed(ILogger logger, string side, string code);
 }

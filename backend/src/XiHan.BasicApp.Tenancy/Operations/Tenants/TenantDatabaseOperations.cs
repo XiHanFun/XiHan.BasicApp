@@ -45,11 +45,13 @@ public sealed class ConfigureTenantDatabase(IRepository<SysTenant, Guid> tenants
             return Error.NotFound(TenancyErrors.TenantNotFound, TenancyMessages.TenantNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 独立库就绪之后数据已经在里面，不能再改隔离方式与连接
         if (tenant.DatabaseStatus == TenantDatabaseStatus.Ready)
         {
             return Error.Conflict(TenancyErrors.DatabaseInitialized, TenancyMessages.DatabaseInitialized, MessageArguments.Of(("tenantId", tenant.TenantId)));
         }
 
+        // 改回共库：清掉连接，不再需要独立库；改成独立库：记下连接，状态回到待初始化
         if (request.IsolationMode == TenantIsolationMode.Field)
         {
             tenant.IsolationMode = TenantIsolationMode.Field;
@@ -60,6 +62,7 @@ public sealed class ConfigureTenantDatabase(IRepository<SysTenant, Guid> tenants
         }
         else
         {
+            // 这次没填连接串就沿用存着的，两边都没有则要求填写
             var connection = request.ConnectionString?.Trim();
             if (string.IsNullOrEmpty(connection) && string.IsNullOrEmpty(tenant.ConnectionString))
             {
@@ -68,6 +71,7 @@ public sealed class ConfigureTenantDatabase(IRepository<SysTenant, Guid> tenants
 
             tenant.IsolationMode = TenantIsolationMode.Database;
             tenant.DatabaseProvider = string.IsNullOrWhiteSpace(request.DatabaseProvider) ? null : request.DatabaseProvider;
+            // 新填的加密后存放，库里不落明文
             if (!string.IsNullOrEmpty(connection))
             {
                 tenant.ConnectionString = protector.Protect(ProtectedTenantShardResolver.Purpose, connection);
@@ -83,6 +87,7 @@ public sealed class ConfigureTenantDatabase(IRepository<SysTenant, Guid> tenants
             return updated.Error!;
         }
 
+        // 连接与是否就绪都带在租户目录里，一起同步过去
         var synced = await service.SyncDirectoryAsync(tenant, context.CancellationToken).ConfigureAwait(false);
         return synced.IsFailure ? synced.Error! : TenantResponse.From(tenant);
     }
@@ -123,6 +128,7 @@ public sealed class InitializeTenantDatabase(IRepository<SysTenant, Guid> tenant
             return Error.NotFound(TenancyErrors.TenantNotFound, TenancyMessages.TenantNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 共库的租户没有独立库可初始化，已就绪的不重复做
         if (tenant.IsolationMode != TenantIsolationMode.Database)
         {
             return Error.Validation(TenancyErrors.NotIsolated, TenancyMessages.NotIsolated, MessageArguments.Of(("tenantId", tenant.TenantId)));
@@ -133,6 +139,7 @@ public sealed class InitializeTenantDatabase(IRepository<SysTenant, Guid> tenant
             return Error.Conflict(TenancyErrors.DatabaseInitialized, TenancyMessages.DatabaseInitialized, MessageArguments.Of(("tenantId", tenant.TenantId)));
         }
 
+        // 建库建表失败不算这次调用失败：状态转为失败并记下原因，改好连接可以再试；成功转为就绪
         var initialized = await schemas.InitializeAsync(tenant.TenantId, context.CancellationToken).ConfigureAwait(false);
         var failure = initialized.IsFailure ? initialized.Error!.Message : null;
         tenant.DatabaseStatus = failure is null ? TenantDatabaseStatus.Ready : TenantDatabaseStatus.Failed;
@@ -144,6 +151,7 @@ public sealed class InitializeTenantDatabase(IRepository<SysTenant, Guid> tenant
             return updated.Error!;
         }
 
+        // 就绪标记同步到租户目录，在这之前不接受这个租户的调用
         var synced = await service.SyncDirectoryAsync(tenant, context.CancellationToken).ConfigureAwait(false);
         return synced.IsFailure ? synced.Error! : TenantResponse.From(tenant);
     }

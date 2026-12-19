@@ -99,12 +99,14 @@ public sealed class CreateWorkflowDefinition(IWorkflowDefinitionCatalog catalog,
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 文档里的 ID 不作数，换成新的；版本号由目录分配
         var parsed = WorkflowDefinitions.Parse(request.Document, WorkflowIds.ToEngine(Guid.CreateVersion7()));
         if (!parsed.TryGetValue(out var definition))
         {
             return parsed.Error!;
         }
 
+        // 草稿也要核对表单与可发起范围；没写表单版本的，在这里补上最新的
         var bound = await forms.BindAsync(definition, context).ConfigureAwait(false);
         if (bound.IsFailure)
         {
@@ -144,12 +146,14 @@ public sealed class UpdateWorkflowDefinition(IWorkflowDefinitionCatalog catalog,
             return found.Error!;
         }
 
+        // ID 用正在改的这一份，名字与版本由目录沿用存下的
         var parsed = WorkflowDefinitions.Parse(request.Document, stored.Id);
         if (!parsed.TryGetValue(out var definition))
         {
             return parsed.Error!;
         }
 
+        // 同新建：核对表单与可发起范围
         var bound = await forms.BindAsync(definition, context).ConfigureAwait(false);
         if (bound.IsFailure)
         {
@@ -190,6 +194,7 @@ public sealed class PublishWorkflowDefinition(IWorkflowDefinitionCatalog catalog
             return found.Error!;
         }
 
+        // 名字是审批业务的业务码：结束节点的结论得是业务认得的，且不许有终止节点
         if (business.Find(definition.Name.Value) is { } handler)
         {
             var guarded = WorkflowDefinitionGuard.Check(definition, handler.Descriptor);
@@ -199,6 +204,7 @@ public sealed class PublishWorkflowDefinition(IWorkflowDefinitionCatalog catalog
             }
         }
 
+        // 存草稿之后模板可能停用了，发布前再核对一次
         var bound = await forms.BindAsync(definition, context).ConfigureAwait(false);
         if (bound.IsFailure)
         {
@@ -231,6 +237,7 @@ public sealed class NewWorkflowDefinitionVersion(IWorkflowDefinitionCatalog cata
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 以这个名字的最新版本为底开一份草稿，最新版本是什么状态都可以
         var created = await catalog.NewVersionAsync(new WorkflowName(request.Name), context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var draft) ? WorkflowDefinitionDetailResponse.From(draft, business) : created.Error!;
     }
@@ -307,6 +314,7 @@ public sealed class DeleteWorkflowDefinitions(IWorkflowDefinitionCatalog catalog
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var ids = request.Ids.Distinct().ToList();
+        // 只有草稿删得掉，别的状态由目录逐项报失败
         var outcomes = await catalog.DeleteAsync(ids.Select(WorkflowIds.ToEngine).ToList(), context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
@@ -371,6 +379,13 @@ public sealed class ListWorkflowActivityTypes(IWorkflowDefinitionCatalog catalog
 /// </summary>
 internal static class WorkflowDefinitions
 {
+    /// <summary>
+    /// 按 ID 取本侧的定义
+    /// </summary>
+    /// <param name="catalog">定义目录</param>
+    /// <param name="id">定义 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>不存在或在别的一侧时按找不到处理</returns>
     public static async Task<Result<WorkflowDefinition>> FindAsync(IWorkflowDefinitionCatalog catalog, Guid id, CancellationToken cancellationToken)
     {
         var found = await catalog.FindAsync(WorkflowIds.ToEngine(id), cancellationToken).ConfigureAwait(false);
@@ -387,6 +402,9 @@ internal static class WorkflowDefinitions
     /// <summary>
     /// 读请求里的定义文档，ID 换成给定的（框架要求文档带 ID 与版本）
     /// </summary>
+    /// <param name="document">定义文档（JSON 文本）</param>
+    /// <param name="id">换成的 ID</param>
+    /// <returns>文档不合法时失败</returns>
     public static Result<WorkflowDefinition> Parse(string document, string id)
     {
         JsonObject? json;
@@ -412,6 +430,12 @@ internal static class WorkflowDefinitions
         return WorkflowJson.DeserializeDefinition(json.ToJsonString());
     }
 
+    /// <summary>
+    /// 把逐项结果合成批量结果
+    /// </summary>
+    /// <param name="ids">定义 ID</param>
+    /// <param name="outcomes">与 <paramref name="ids"/> 同序的逐项结果</param>
+    /// <returns>成功的 ID 与失败的原因</returns>
     public static BatchResult Batch(IReadOnlyList<Guid> ids, IReadOnlyList<Result<WorkflowDefinition>> outcomes)
     {
         var succeeded = new List<Guid>();

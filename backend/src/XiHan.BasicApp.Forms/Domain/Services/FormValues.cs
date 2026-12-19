@@ -36,16 +36,19 @@ public static class FormValues
         ArgumentNullException.ThrowIfNull(access);
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(submitted);
+        // 以当前数据为底，只并进提交里真正改了的字段，没提交的保持原值
         var merged = (JsonObject)current.DeepClone();
         var changed = new JsonObject();
         foreach (var (key, value) in submitted)
         {
+            // 模板里没有的键直接拒绝，不悄悄丢掉
             if (schema.Find(key) is not { } field)
             {
                 return Error.Validation(FormsErrors.FieldUnknown, FormsMessages.FieldUnknown, MessageArguments.Of(("field", key)));
             }
 
             var before = current[key];
+            // 与当前值相同的不算改动：整份数据一起交上来时，只读字段带着原值也放行
             if (Same(value, before))
             {
                 continue;
@@ -60,6 +63,7 @@ public static class FormValues
             changed[key] = value?.DeepClone();
         }
 
+        // 可写字段不论这次改没改都按规则核对，必填没填才拦得住
         foreach (var field in schema.Fields.Where(f => Writable(f, access)))
         {
             var checkedField = Check(field, merged[field.Key], field.Label);
@@ -85,6 +89,7 @@ public static class FormValues
     {
         var leftKind = left?.GetValueKind() ?? JsonValueKind.Null;
         var rightKind = right?.GetValueKind() ?? JsonValueKind.Null;
+        // 缺的键与 null 都归成 Null，算相同；真与假是两种类型，不同即改了
         if (leftKind != rightKind)
         {
             return false;
@@ -97,6 +102,7 @@ public static class FormValues
             case JsonValueKind.False:
                 return true;
             case JsonValueKind.Number:
+                // 1 与 1.0 算相同；超出 decimal 范围换不成数值的，退回比原文
                 return NumberOf(left!) is { } a && NumberOf(right!) is { } b
                     ? a == b
                     : string.Equals(left!.ToJsonString(), right!.ToJsonString(), StringComparison.Ordinal);
@@ -126,6 +132,7 @@ public static class FormValues
             {
                 var x = left!.AsObject();
                 var y = right!.AsObject();
+                // 两边互查：左边每个键的值右边都一样，右边多出来的键只能是 null
                 return x.All(p => Same(p.Value, y[p.Key])) && y.All(p => x.ContainsKey(p.Key) || p.Value is null);
             }
 
@@ -134,15 +141,34 @@ public static class FormValues
         }
     }
 
+    /// <summary>
+    /// 填表的人能不能改这个字段
+    /// </summary>
+    /// <remarks>
+    /// 模板里静态锁住的，节点权限给了可写也改不了
+    /// </remarks>
+    /// <param name="field">字段</param>
+    /// <param name="access">节点上的字段权限</param>
+    /// <returns>没被锁住且权限是可写为真</returns>
     private static bool Writable(FormSchemaField field, FormAccess access) => !field.Locked && access.Of(field.Key) == FormFieldAccess.Write;
 
+    /// <summary>
+    /// 按字段的规则核对一个值
+    /// </summary>
+    /// <param name="field">字段</param>
+    /// <param name="value">合并后的值，没填时为空</param>
+    /// <param name="label">报错时显示的名称，行里的字段带上行号</param>
+    /// <returns>第一处不符合规则的错误，全部符合即成功</returns>
     private static Result Check(FormSchemaField field, JsonNode? value, string label)
     {
+        // 子表单与子表：逐行核对里面的字段
         if (field.Rows is { } rowFields)
         {
             return CheckRows(field, rowFields, value, label);
         }
 
+        // 没填：只看必填与必须勾选，其余规则对空值没有意义
+        // 有联动的字段可能正被前端隐藏，服务端判断不了，这两条也不核对
         if (IsEmpty(value))
         {
             if (!field.Conditional)
@@ -159,6 +185,7 @@ public static class FormValues
             return Result.Success();
         }
 
+        // 填了值：先核对形状与固定选项，再逐条核对规则
         if (!ShapeMatches(field.Shape, value!))
         {
             return Error.Validation(FormsErrors.FieldInvalid, FormsMessages.FieldType, MessageArguments.Of(("field", label)));
@@ -171,6 +198,7 @@ public static class FormValues
 
         foreach (var rule in field.Rules)
         {
+            // 规则只管它适用的值类型，别的类型算通过；表达式规则只在前端生效，落到最后一条放行
             var passed = rule.Kind switch
             {
                 "accepted" => field.Conditional || value!.GetValueKind() == JsonValueKind.True,
@@ -194,6 +222,14 @@ public static class FormValues
         return Result.Success();
     }
 
+    /// <summary>
+    /// 核对子表单或子表的行
+    /// </summary>
+    /// <param name="field">子表单或子表字段</param>
+    /// <param name="rowFields">行里的字段</param>
+    /// <param name="value">合并后的值，没填时为空</param>
+    /// <param name="label">报错时显示的名称</param>
+    /// <returns>第一处不符合规则的错误，全部符合即成功</returns>
     private static Result CheckRows(FormSchemaField field, IReadOnlyList<FormSchemaField> rowFields, JsonNode? value, string label)
     {
         if (value is not null && value.GetValueKind() != JsonValueKind.Array)
@@ -201,6 +237,7 @@ public static class FormValues
             return Error.Validation(FormsErrors.FieldInvalid, FormsMessages.FieldType, MessageArguments.Of(("field", label)));
         }
 
+        // 没填当作零行；先核对行数的必填与上下限
         var rows = value as JsonArray ?? [];
         foreach (var rule in field.Rules)
         {
@@ -216,6 +253,7 @@ public static class FormValues
             }
         }
 
+        // 再逐行核对，名称带上行号，报错能指到是哪一行
         for (var i = 0; i < rows.Count; i++)
         {
             var rowLabel = string.Create(CultureInfo.InvariantCulture, $"{label} #{i + 1}");
@@ -224,6 +262,7 @@ public static class FormValues
                 return Error.Validation(FormsErrors.FieldInvalid, FormsMessages.FieldType, MessageArguments.Of(("field", rowLabel)));
             }
 
+            // 行里有模板没有的键，与顶层一样拒绝
             foreach (var (key, _) in row)
             {
                 if (!rowFields.Any(f => string.Equals(f.Key, key, StringComparison.Ordinal)))
@@ -232,6 +271,7 @@ public static class FormValues
                 }
             }
 
+            // 行里的字段没有单独的节点权限，静态锁住的不核对规则
             foreach (var rowField in rowFields.Where(static f => !f.Locked))
             {
                 var checkedField = Check(rowField, row[rowField.Key], $"{rowLabel} · {rowField.Label}");
@@ -251,6 +291,8 @@ public static class FormValues
     /// <remarks>
     /// <c>null</c>、只含空白的字符串、空列表与元素全为空的列表；<c>false</c> 与 <c>0</c> 不算空
     /// </remarks>
+    /// <param name="value">值</param>
+    /// <returns>算没填为真</returns>
     private static bool IsEmpty(JsonNode? value) => value?.GetValueKind() switch
     {
         null or JsonValueKind.Null => true,
@@ -259,11 +301,18 @@ public static class FormValues
         _ => false,
     };
 
+    /// <summary>
+    /// 值的形状是否与字段一致
+    /// </summary>
+    /// <param name="shape">字段要求的形状</param>
+    /// <param name="value">非空的值</param>
+    /// <returns>一致，或这个种类不核对形状时为真</returns>
     private static bool ShapeMatches(FieldShape shape, JsonNode value) => shape switch
     {
         FieldShape.Text => value.GetValueKind() == JsonValueKind.String,
         FieldShape.Number => value.GetValueKind() == JsonValueKind.Number,
         FieldShape.Flag => value.GetValueKind() is JsonValueKind.True or JsonValueKind.False,
+        // 列表里允许夹着空元素，非空的元素类型要对
         FieldShape.TextList => value is JsonArray strings && strings.All(static v => v is null || v.GetValueKind() == JsonValueKind.String),
         FieldShape.NumberList => value is JsonArray numbers && numbers.All(static v => v is null || v.GetValueKind() == JsonValueKind.Number),
         FieldShape.List => value is JsonArray,
@@ -271,6 +320,11 @@ public static class FormValues
         _ => true,
     };
 
+    /// <summary>
+    /// 取出要与固定选项核对的文本
+    /// </summary>
+    /// <param name="value">单选的字符串或多选的列表</param>
+    /// <returns>其中的字符串，别的类型没有可核对的，为空序列</returns>
     private static IEnumerable<string> Strings(JsonNode value) => value switch
     {
         JsonArray list => list.Where(static v => v is not null && v.GetValueKind() == JsonValueKind.String).Select(static v => v!.GetValue<string>()),
@@ -281,6 +335,8 @@ public static class FormValues
     /// <summary>
     /// 字符串按字素计（与文本框的字数一致），列表按元素个数
     /// </summary>
+    /// <param name="value">值</param>
+    /// <returns>长度，既不是字符串也不是列表时为空</returns>
     private static decimal? LengthOf(JsonNode value) => value.GetValueKind() switch
     {
         JsonValueKind.String => new StringInfo(value.GetValue<string>()).LengthInTextElements,
@@ -294,11 +350,25 @@ public static class FormValues
     /// <remarks>
     /// 按数值的文本换，解析出的与代码里建的值一样处理；超出 decimal 范围的为空
     /// </remarks>
+    /// <param name="value">值</param>
+    /// <returns>数值，不是数值类型或超出范围时为空</returns>
     private static decimal? NumberOf(JsonNode value)
         => value.GetValueKind() == JsonValueKind.Number && decimal.TryParse(value.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) ? number : null;
 
+    /// <summary>
+    /// 数值是否在规则的上下限内
+    /// </summary>
+    /// <param name="value">数值或长度</param>
+    /// <param name="rule">规则，没写的一端不限</param>
+    /// <returns>在范围内（含两端）为真</returns>
     private static bool Within(decimal value, FormSchemaRule rule) => (rule.Min is not { } min || value >= min) && (rule.Max is not { } max || value <= max);
 
+    /// <summary>
+    /// 文本是否符合规则里的正则
+    /// </summary>
+    /// <param name="rule">规则，没写正则即不限制</param>
+    /// <param name="value">填的文本</param>
+    /// <returns>符合，或正则本身写错时为真；匹配超时为假</returns>
     private static bool Matches(FormSchemaRule rule, string value)
     {
         if (string.IsNullOrEmpty(rule.Pattern))
@@ -306,6 +376,7 @@ public static class FormValues
             return true;
         }
 
+        // 把前端的正则标志换成 .NET 的：i、m、s 有对应，其余忽略
         var options = RegexOptions.CultureInvariant;
         foreach (var flag in rule.Flags ?? string.Empty)
         {
@@ -318,6 +389,7 @@ public static class FormValues
             };
         }
 
+        // 要整串匹配，不是包含就行；带超时，防住回溯失控的正则
         try
         {
             return Regex.IsMatch(value, $@"\A(?:{rule.Pattern})\z", options, _patternTimeout);
@@ -329,10 +401,18 @@ public static class FormValues
         }
         catch (RegexMatchTimeoutException)
         {
+            // 超时当作不符合，不让一条坏正则拖住请求
             return false;
         }
     }
 
+    /// <summary>
+    /// 不符合规则时的错误
+    /// </summary>
+    /// <param name="rule">没通过的规则</param>
+    /// <param name="message">缺省文案的消息键</param>
+    /// <param name="label">报错时显示的名称</param>
+    /// <returns>模板作者写了提示就用作者的，没写用缺省文案</returns>
     private static Error Invalid(FormSchemaRule rule, string message, string label)
         => string.IsNullOrWhiteSpace(rule.Message)
             ? Error.Validation(FormsErrors.FieldInvalid, message, MessageArguments.Of(("field", label)))

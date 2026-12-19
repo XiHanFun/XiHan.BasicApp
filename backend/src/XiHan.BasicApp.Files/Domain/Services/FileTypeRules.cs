@@ -113,17 +113,20 @@ public sealed partial class FileTypeRules(FilesOptions options, ILogger<FileType
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(name);
+        // 系统自己写的文件不核对
         if (rule.Extensions is not { } allowed)
         {
             return Result.Success();
         }
 
+        // 没有扩展名就没法按签名核对内容，不收
         var extension = FileKinds.ExtensionOf(name);
         if (extension is null)
         {
             return Reject(context, side, name, Error.Validation(FilesErrors.FileTypeNotAllowed, FilesMessages.FileExtensionMissing, MessageArguments.Of(("name", name))));
         }
 
+        // 禁止名单优先，白名单里有也不收；其余要在这次用途的白名单里，只给平台用的还要在平台一侧
         if (Forbidden.Contains(extension) || !allowed.Contains(extension) || (rule.PlatformOnly && !string.Equals(side, TenantIds.Platform, StringComparison.Ordinal)))
         {
             return Reject(context, side, name, Error.Validation(FilesErrors.FileTypeNotAllowed, FilesMessages.FileTypeNotAllowed, MessageArguments.Of(("extension", extension))));
@@ -149,11 +152,13 @@ public sealed partial class FileTypeRules(FilesOptions options, ILogger<FileType
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(rule);
         ArgumentNullException.ThrowIfNull(name);
+        // 系统自己写的文件不核对
         if (rule.Extensions is null)
         {
             return Result.Success();
         }
 
+        // 开头与扩展名对不上，说明是别的内容改了扩展名，拒绝
         var extension = FileKinds.ExtensionOf(name) ?? string.Empty;
         return FileSignatures.Matches(extension, head)
             ? Result.Success()
@@ -174,6 +179,7 @@ public sealed partial class FileTypeRules(FilesOptions options, ILogger<FileType
     {
         ArgumentNullException.ThrowIfNull(values);
         var normalized = new HashSet<string>(StringComparer.Ordinal);
+        // 配置有一项写错就让宿主启动失败，不带着不完整的白名单运行
         foreach (var value in values)
         {
             var extension = value.Trim().ToLowerInvariant();
@@ -182,6 +188,7 @@ public sealed partial class FileTypeRules(FilesOptions options, ILogger<FileType
                 throw new InvalidOperationException($"{key}: '{value}' is not a file extension such as '.pdf'.");
             }
 
+            // 禁止的类型不能靠配置放开
             if (Forbidden.Contains(extension))
             {
                 throw new InvalidOperationException($"{key}: '{extension}' can never be uploaded (executables, scripts, HTML and SVG are refused).");
@@ -193,12 +200,28 @@ public sealed partial class FileTypeRules(FilesOptions options, ILogger<FileType
         return normalized.ToFrozenSet(StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// 拒绝这次上传并记警告日志
+    /// </summary>
+    /// <param name="context">调用上下文（取上传的用户）</param>
+    /// <param name="side">存到哪一侧</param>
+    /// <param name="name">规范过的原始文件名</param>
+    /// <param name="error">拒绝的原因</param>
+    /// <returns>带着这个原因的失败</returns>
     private Result Reject(InvocationContext context, string side, string name, Error error)
     {
         LogRejected(logger, side, ExportTaskService.RequesterOf(context), FileKinds.ExtensionOf(name) ?? "(none)", error.Code);
         return error;
     }
 
+    /// <summary>
+    /// 记警告：一次上传被拒
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="side">存到哪一侧</param>
+    /// <param name="userId">上传的用户；没有登录用户为空</param>
+    /// <param name="extension">扩展名</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "An upload on side {Side} by user {UserId} was refused: extension {Extension} ({Code}).")]
     private static partial void LogRejected(ILogger logger, string side, Guid? userId, string extension, string code);
 }

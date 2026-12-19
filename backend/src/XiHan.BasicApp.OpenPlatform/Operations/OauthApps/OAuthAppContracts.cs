@@ -57,6 +57,8 @@ public sealed record OAuthAppResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="app">应用</param>
+    /// <returns>应用的响应，不含密钥</returns>
     public static OAuthAppResponse From(SysOAuthApp app)
     {
         ArgumentNullException.ThrowIfNull(app);
@@ -134,6 +136,7 @@ public sealed record CreateOAuthAppRequest(
     /// <summary>
     /// 转成内容
     /// </summary>
+    /// <returns>应用的内容</returns>
     public OAuthAppDraft ToDraft() => new(AppName, AppDescription, AppType, GrantTypes, RedirectUris, Scopes, AccessTokenLifetime, RefreshTokenLifetime, AuthorizationCodeLifetime, Logo, Homepage, SkipConsent, IsEnabled, Remark);
 }
 
@@ -178,6 +181,7 @@ public sealed record UpdateOAuthAppRequest(
     /// <summary>
     /// 转成内容
     /// </summary>
+    /// <returns>应用的内容</returns>
     public OAuthAppDraft ToDraft() => new(AppName, AppDescription, AppType, GrantTypes, RedirectUris, Scopes, AccessTokenLifetime, RefreshTokenLifetime, AuthorizationCodeLifetime, Logo, Homepage, SkipConsent, IsEnabled, Remark);
 }
 

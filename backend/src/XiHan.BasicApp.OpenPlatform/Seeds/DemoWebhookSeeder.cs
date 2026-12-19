@@ -94,6 +94,7 @@ public sealed class DemoWebhookSeeder(
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 演示数据开关没打开，什么都不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
@@ -115,12 +116,14 @@ public sealed class DemoWebhookSeeder(
             return read;
         }
 
+        // 订阅只首写：同一侧有过同名的（含已删除的）就不再写；演示订阅一个都没写过才算首次，入站报文只在首次写
         var client = unitOfWork.ConnectionFor(typeof(SysWebhookSubscription));
         string[] sides = [TenantIds.Platform, DemoRoster.TenantId];
         var existing = (await client.Queryable<SysWebhookSubscription>().Where(s => sides.Contains(s.OwnerTenantId)).Select(s => new { s.OwnerTenantId, s.Name }).ToListAsync(ct).ConfigureAwait(false))
             .Select(static s => (s.OwnerTenantId, s.Name)).ToHashSet();
         var firstRun = !_subscriptions.Any(s => existing.Contains((s.Side, s.Name)));
 
+        // 订阅的所属账号与事件数据里的人都按注册地和登录名取
         var people = (await users.ListAsync(
                 EntityQuery.All<SysUser>().Where(new Specification<SysUser>(static u => u.HomeTenantId == DemoRoster.TenantId || u.HomeTenantId == TenantIds.Platform)),
                 ct).ConfigureAwait(false))
@@ -129,6 +132,7 @@ public sealed class DemoWebhookSeeder(
         var subscriptions = new List<SysWebhookSubscription>();
         foreach (var demo in _subscriptions.Where(s => !existing.Contains((s.Side, s.Name))))
         {
+            // 所属账号不在库里，这条订阅没法归属，跳过
             if (!people.TryGetValue((demo.Side, demo.Owner), out var owner))
             {
                 continue;
@@ -149,10 +153,12 @@ public sealed class DemoWebhookSeeder(
                 SuccessText = demo.SuccessText,
                 Remark = demo.Remark,
             };
+            // 投递记录随新写的订阅排出，连续失败数与自动停用时刻一并写回订阅
             plan.Deliveries(demo.Key, subscription);
             subscriptions.Add(subscription);
         }
 
+        // 下面经连接直接插入、不走仓储，先确保事务已经打开；投递与入站报文按时间分表写入
         await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
         if (subscriptions.Count > 0)
         {
@@ -172,11 +178,26 @@ public sealed class DemoWebhookSeeder(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 新的并发戳
+    /// </summary>
+    /// <remarks>
+    /// 直接插入不经仓储，并发戳要自己给
+    /// </remarks>
+    /// <returns>32 位十六进制文本</returns>
     private static string Stamp() => Guid.NewGuid().ToString("N");
 
-    // Telegram 推给两个机器人的报文：正常处理、同一条 update 推了两次、签名头不对、报文不是 Update、机器人没在运行（重放过一次）、已验签但没记下结果
+    /// <summary>
+    /// 两个 Telegram 机器人收到的演示报文
+    /// </summary>
+    /// <remarks>
+    /// 覆盖正常处理、同一条 update 推了两次、签名头不对、报文不是 Update、机器人没在运行（重放过一次）、已验签但没记下结果
+    /// </remarks>
+    /// <param name="now">演示时间线的当前时刻</param>
+    /// <returns>入站报文行，收到一次就是一行，重复推送的是两行</returns>
     private List<SysInboundWebhook> InboundWebhooks(DateTimeOffset now)
     {
+        // 距今若干天的时刻
         DateTimeOffset At(double daysAgo) => now.AddDays(-daysAgo);
         var botDown = Error.Unavailable(TelegramBotNotRunning, TelegramBotNotRunningKey, MessageArguments.Of(("bot", OpsBot)));
         return
@@ -199,6 +220,18 @@ public sealed class DemoWebhookSeeder(
         ];
     }
 
+    /// <summary>
+    /// 一条刚存下、还没验签的入站报文
+    /// </summary>
+    /// <remarks>
+    /// 经 <see cref="InboundWebhookCodec"/> 换成表行，打码与加密和真实收到的报文一样
+    /// </remarks>
+    /// <param name="receivedAt">接收时刻，主键的 UUID v7 也按它生成</param>
+    /// <param name="bot">机器人的用户名，也是接收地址的子路径</param>
+    /// <param name="body">请求体原文</param>
+    /// <param name="secret">签名头的值；为空即没带签名头</param>
+    /// <param name="remote">来源地址</param>
+    /// <returns>状态为已存下的行</returns>
     private SysInboundWebhook Inbound(DateTimeOffset receivedAt, string bot, string body, string? secret = "xihan-demo-telegram-secret", string remote = TelegramAddress)
     {
         var bytes = Encoding.UTF8.GetBytes(body);
@@ -209,6 +242,7 @@ public sealed class DemoWebhookSeeder(
             new("Content-Length", bytes.Length.ToString(CultureInfo.InvariantCulture)),
             new("Accept-Encoding", "gzip, deflate"),
         ];
+        // 没带签名头的报文用来演示验签不通过
         if (secret is not null)
         {
             headers.Add(new(TelegramSecretHeader, secret));
@@ -229,9 +263,19 @@ public sealed class DemoWebhookSeeder(
         return InboundWebhookCodec.ToEntity(webhook, secrets, Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16)));
     }
 
-    // 重放过的（尝试 2 次）隔了一阵才处理成
+    /// <summary>
+    /// 把报文置为处理成功
+    /// </summary>
+    /// <remarks>
+    /// 只处理一次的几十毫秒就完成，重放过的（尝试 2 次）隔了一小时才处理成
+    /// </remarks>
+    /// <param name="row">入站报文行，直接改它</param>
+    /// <param name="updateId">update 的序号，与机器人名拼成业务键</param>
+    /// <param name="attempts">处理次数，2 即重放过一次</param>
+    /// <returns>传入的那一行</returns>
     private static SysInboundWebhook Processed(SysInboundWebhook row, long updateId, int attempts)
     {
+        // 处理之前先要验签通过
         Verified(row);
         row.Status = InboundWebhookStatus.Succeeded;
         row.Attempts = attempts;
@@ -240,16 +284,33 @@ public sealed class DemoWebhookSeeder(
         return row;
     }
 
+    /// <summary>
+    /// 把报文置为验签不通过
+    /// </summary>
+    /// <param name="row">入站报文行，直接改它</param>
+    /// <returns>传入的那一行</returns>
     private static SysInboundWebhook Rejected(SysInboundWebhook row)
     {
+        // 借它记下验签时刻，状态随即改成不通过
         Verified(row);
         row.Status = InboundWebhookStatus.Rejected;
         InboundWebhookCodec.WriteError(row, Error.Denied(WebhooksErrors.SignatureInvalid, WebhooksMessages.SignatureInvalid, MessageArguments.Of(("kind", TelegramKind))));
         return row;
     }
 
+    /// <summary>
+    /// 把报文置为处理失败
+    /// </summary>
+    /// <remarks>
+    /// 重放过的（尝试 2 次）最后一次失败在半小时之后
+    /// </remarks>
+    /// <param name="row">入站报文行，直接改它</param>
+    /// <param name="error">失败原因</param>
+    /// <param name="attempts">处理次数，2 即重放过一次</param>
+    /// <returns>传入的那一行</returns>
     private static SysInboundWebhook Failed(SysInboundWebhook row, Error error, int attempts)
     {
+        // 验签已经通过，失败在处理这一步
         Verified(row);
         row.Status = InboundWebhookStatus.Failed;
         row.Attempts = attempts;
@@ -258,6 +319,14 @@ public sealed class DemoWebhookSeeder(
         return row;
     }
 
+    /// <summary>
+    /// 把报文置为验签通过、还没有处理结果
+    /// </summary>
+    /// <remarks>
+    /// 验签时刻在接收之后几毫秒；接收时刻存的是不带时区的 UTC，换算时补上
+    /// </remarks>
+    /// <param name="row">入站报文行，直接改它</param>
+    /// <returns>传入的那一行</returns>
     private static SysInboundWebhook Verified(SysInboundWebhook row)
     {
         row.Status = InboundWebhookStatus.Verified;
@@ -265,15 +334,40 @@ public sealed class DemoWebhookSeeder(
         return row;
     }
 
+    /// <summary>
+    /// Telegram 一条文字消息的 update 报文
+    /// </summary>
+    /// <param name="at">消息的发送时刻</param>
+    /// <param name="updateId">update 的序号，消息与发送人的编号也由它推出</param>
+    /// <param name="from">发送人的用户名</param>
+    /// <param name="text">消息文本</param>
+    /// <returns>JSON 文本</returns>
     private static string Message(DateTimeOffset at, long updateId, string from, string text)
         => $$$"""{"update_id":{{{updateId}}},"message":{"message_id":{{{updateId % 1000}}},"from":{"id":{{{5_000_000_000 + (updateId % 100_000)}}},"is_bot":false,"username":"{{{from}}}"},"chat":{"id":{{{5_000_000_000 + (updateId % 100_000)}}},"type":"private"},"date":{{{at.ToUnixTimeSeconds()}}},"text":"{{{text}}}"}}""";
 
+    /// <summary>
+    /// Telegram 一次按钮回调的 update 报文
+    /// </summary>
+    /// <param name="updateId">update 的序号，回调与点按人的编号也由它推出</param>
+    /// <param name="from">点按钮的人的用户名</param>
+    /// <param name="data">按钮带的数据</param>
+    /// <returns>JSON 文本</returns>
     private static string Callback(long updateId, string from, string data)
         => $$$"""{"update_id":{{{updateId}}},"callback_query":{"id":"{{{updateId}}}9","from":{"id":{{{5_000_000_000 + (updateId % 100_000)}}},"is_bot":false,"username":"{{{from}}}"},"chat_instance":"{{{updateId}}}","data":"{{{data}}}"}}""";
 
     /// <summary>
     /// 一个演示订阅
     /// </summary>
+    /// <param name="Key">订阅的键，<see cref="Plan"/> 按它排投递记录</param>
+    /// <param name="Side">归属的一侧：平台或主演示租户</param>
+    /// <param name="Owner">所属账号的登录名</param>
+    /// <param name="Name">订阅名称，与一侧一起判断有没有写过</param>
+    /// <param name="Url">投递地址</param>
+    /// <param name="Events">订阅的事件类型</param>
+    /// <param name="Status">订阅状态</param>
+    /// <param name="CreatedDaysAgo">多少天前创建的</param>
+    /// <param name="SuccessText">成功判定的约定文本；为空即响应 2xx 就算成功</param>
+    /// <param name="Remark">备注</param>
     private sealed record DemoSubscription(
         string Key,
         string Side,
@@ -292,20 +386,70 @@ public sealed class DemoWebhookSeeder(
     /// <remarks>
     /// 回应与失败记的是最后一次尝试；重试的间隔按缺省配置
     /// </remarks>
+    /// <param name="Status">投递的终态</param>
+    /// <param name="Attempts">一共尝试了几次</param>
+    /// <param name="ResponseStatus">响应状态码；没收到响应为空</param>
+    /// <param name="ElapsedMs">最后一次尝试的耗时（毫秒）</param>
+    /// <param name="Body">响应体；没收到响应为空</param>
+    /// <param name="Failure">失败原因；成功为空</param>
+    /// <param name="Error">错误说明；收到响应的不写</param>
     private sealed record Outcome(WebhookDeliveryStatus Status, int Attempts, int? ResponseStatus, int ElapsedMs, string? Body, WebhookDeliveryFailure? Failure, string? Error)
     {
+        /// <summary>
+        /// 投递成功
+        /// </summary>
+        /// <param name="body">响应体</param>
+        /// <param name="ms">耗时（毫秒）</param>
+        /// <param name="attempts">尝试次数，大于 1 即重试后成功</param>
+        /// <returns>成功的终态</returns>
         public static Outcome Ok(string? body, int ms, int attempts = 1) => new(WebhookDeliveryStatus.Succeeded, attempts, 200, ms, body, null, null);
 
+        /// <summary>
+        /// 接收方返回的状态码不是 2xx
+        /// </summary>
+        /// <param name="attempts">尝试次数</param>
+        /// <param name="status">响应状态码</param>
+        /// <param name="ms">耗时（毫秒）</param>
+        /// <param name="body">响应体</param>
+        /// <returns>失败的终态</returns>
         public static Outcome HttpError(int attempts, int status, int ms, string? body) => new(WebhookDeliveryStatus.Failed, attempts, status, ms, body, WebhookDeliveryFailure.Status, null);
 
+        /// <summary>
+        /// 返回 200 但响应体里没有约定文本
+        /// </summary>
+        /// <param name="attempts">尝试次数</param>
+        /// <param name="ms">耗时（毫秒）</param>
+        /// <param name="body">响应体</param>
+        /// <returns>失败的终态</returns>
         public static Outcome TextMismatch(int attempts, int ms, string body) => new(WebhookDeliveryStatus.Failed, attempts, 200, ms, body, WebhookDeliveryFailure.Text, null);
 
+        /// <summary>
+        /// 等响应超时
+        /// </summary>
+        /// <param name="attempts">尝试次数</param>
+        /// <returns>失败的终态，没有响应</returns>
         public static Outcome TimedOut(int attempts) => new(WebhookDeliveryStatus.Failed, attempts, null, 10_000, null, WebhookDeliveryFailure.Timeout, "The request was canceled due to the configured HttpClient.Timeout of 10 seconds elapsing.");
 
+        /// <summary>
+        /// 连不上接收方
+        /// </summary>
+        /// <param name="attempts">尝试次数</param>
+        /// <param name="host">接收方的主机名</param>
+        /// <returns>失败的终态，没有响应</returns>
         public static Outcome Unreachable(int attempts, string host) => new(WebhookDeliveryStatus.Failed, attempts, null, 21, null, WebhookDeliveryFailure.Network, $"Connection refused ({host}:443)");
 
+        /// <summary>
+        /// 目标地址被出站策略拦下
+        /// </summary>
+        /// <param name="attempts">尝试次数</param>
+        /// <param name="host">接收方的主机名</param>
+        /// <returns>失败的终态，没有响应</returns>
         public static Outcome Denied(int attempts, string host) => new(WebhookDeliveryStatus.Failed, attempts, null, 3, null, WebhookDeliveryFailure.Blocked, $"The outbound address policy does not allow connecting to '{host}'. ({host}:443)");
 
+        /// <summary>
+        /// 等着重试时订阅停用，改为取消
+        /// </summary>
+        /// <returns>状态为取消的副本，最后一次尝试的结果保留</returns>
         public Outcome Canceled() => this with { Status = WebhookDeliveryStatus.Canceled };
     }
 
@@ -316,26 +460,42 @@ public sealed class DemoWebhookSeeder(
     /// 主键是带投递时刻的 UUID v7，与分表的时间列对得上；同一时刻的同一事件投给几个订阅时共用事件 ID 与请求体；
     /// 连续失败数与自动停用时刻按最后几次尝试写回订阅
     /// </remarks>
+    /// <param name="now">演示时间线的当前时刻</param>
+    /// <param name="people">演示账号，按注册地与登录名索引</param>
+    /// <param name="departments">主演示租户的部门主键，按编码索引</param>
+    /// <param name="ids">标识生成器</param>
     private sealed class Plan(DateTimeOffset now, Dictionary<(string Tenant, string UserName), SysUser> people, Dictionary<string, Guid> departments, IIdGenerator<Guid> ids)
     {
         // 缺省重试间隔（秒）：首次之后最多再试 5 次
         private static readonly int[] _retryDelays = [60, 300, 1800, 7200, 21600];
 
+        // 已经生成过的事件，按事件类型、对象与时刻索引
         private readonly Dictionary<string, (string EventId, string Payload)> _events = new(StringComparer.Ordinal);
+        // 已经分配的流程实例 ID，按单据编号索引
         private readonly Dictionary<string, Guid> _instances = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// 排出的全部投递记录
+        /// </summary>
         public List<SysWebhookDelivery> Rows { get; } = [];
 
+        /// <summary>
+        /// 排出一个订阅的全部投递记录
+        /// </summary>
+        /// <param name="key">订阅的键</param>
+        /// <param name="s">订阅；连续失败数与自动停用时刻直接写回它</param>
         public void Deliveries(string key, SysWebhookSubscription s)
         {
             const string WecomOk = """{"errcode":0,"errmsg":"ok"}""";
             const string CrmOk = """{"code":0,"message":"ok"}""";
+            // 每个订阅一段，按时间先后排：尝试次数与终态要和订阅当前的状态、连续失败数对得上
             switch (key)
             {
                 case "crm":
                     Add(s, Topics.TenancyTenantCreated, 24.2, Tenant("sample-tech"), Outcome.Ok(CrmOk, 186));
                     Add(s, Topics.TenancyTenantCreated, 22.6, Tenant("edu"), Outcome.Ok(CrmOk, 241, attempts: 2));
                     var badGateway = Add(s, Topics.TenancyTenantCreated, 18.4, Tenant("startup"), Outcome.HttpError(6, 502, 67, "<html><body><h1>502 Bad Gateway</h1></body></html>"));
+                    // 重试用尽之后手工重推成功，重推另记一条，原来那条仍是失败
                     Redeliver(s, badGateway, 17.9, Outcome.Ok(CrmOk, 203));
                     Add(s, Topics.TenancyTenantCreated, 15.3, Tenant("retail"), Outcome.Ok(CrmOk, 158));
                     Add(s, Topics.TenancyTenantCreated, 5.1, Tenant("trial"), Outcome.Ok(CrmOk, 174));
@@ -345,6 +505,7 @@ public sealed class DemoWebhookSeeder(
                     Add(s, Topics.IdentityUserCreated, 25.4, Created(TenantIds.Platform, "platform.dev"), Outcome.Ok("accepted", 88));
                     Add(s, Topics.IdentityUserStatusChanged, 19.7, StatusChanged(TenantIds.Platform, "platform.dev", "Disabled"), Outcome.Ok("accepted", 105));
                     Add(s, Topics.IdentityUserStatusChanged, 8.2, StatusChanged(TenantIds.Platform, "platform.support", "Locked"), Outcome.Unreachable(2, "archive.example.com").Canceled());
+                    // 试了两次都连不上，没等到下一次重试订阅就停用了，连续失败停在 2
                     s.ConsecutiveFailures = 2;
                     break;
                 case "alert":
@@ -352,6 +513,7 @@ public sealed class DemoWebhookSeeder(
                     Add(s, Topics.TenancyTenantCreated, 18.4, Tenant("startup"), Outcome.Ok(WecomOk, 121));
                     Add(s, Topics.TenancyTenantCreated, 15.3, Tenant("retail"), Outcome.TextMismatch(6, 97, """{"errcode":40014,"errmsg":"invalid access_token"}"""));
                     var disabledBy = Add(s, Topics.TenancyTenantCreated, 5.1, Tenant("trial"), Outcome.TextMismatch(4, 102, """{"errcode":40014,"errmsg":"invalid access_token"}"""));
+                    // 两次投递先后失败 6 次与 4 次，累计到缺省阈值 10 次，订阅在重试中自动停用
                     s.ConsecutiveFailures = 10;
                     s.AutoDisabledAt = disabledBy.LastAttemptAt;
                     break;
@@ -387,12 +549,14 @@ public sealed class DemoWebhookSeeder(
                 case "flow":
                     Add(s, Topics.WorkflowTaskReturned, 17.5, Task("demo-expense", "EXP-202611-0041", "费用报销 - 孙浩", "submit", "sunhao", "liuyang", "Returned", "发票抬头不对，请重新上传"), Outcome.Ok("received", 77));
                     Add(s, Topics.WorkflowTaskRevoked, 13.2, Task("demo-leave", "LEV-202611-0115", "请假申请 - 吴婷", "dept-leader", "liuyang", "liuyang", null, "误点同意，撤回重审"), Outcome.Unreachable(1, "notify.example.com").Canceled());
+                    // 只试了一次订阅就停用了，连续失败停在 1
                     s.ConsecutiveFailures = 1;
                     break;
                 case "hr-legacy":
                     Add(s, Topics.IdentityUserCreated, 24.0, Created(DemoRoster.TenantId, "caixin"), Outcome.Ok("OK", 312));
                     Add(s, Topics.IdentityUserCreated, 8.5, Created(DemoRoster.TenantId, "xiaoyan"), Outcome.HttpError(6, 404, 58, "Not Found"));
                     var gone = Add(s, Topics.IdentityUserCreated, 7.1, Created(DemoRoster.TenantId, "denghui"), Outcome.HttpError(4, 404, 61, "Not Found"));
+                    // 同样是 6 次加 4 次，累计到缺省阈值自动停用
                     s.ConsecutiveFailures = 10;
                     s.AutoDisabledAt = gone.LastAttemptAt;
                     break;
@@ -409,11 +573,25 @@ public sealed class DemoWebhookSeeder(
             }
         }
 
+        /// <summary>
+        /// 排一条首次投递的记录
+        /// </summary>
+        /// <remarks>
+        /// 事件类型、对象与时刻都相同的是同一个事件，投给几个订阅时共用事件 ID 与请求体
+        /// </remarks>
+        /// <param name="s">订阅</param>
+        /// <param name="topic">事件类型</param>
+        /// <param name="daysAgo">事件发生在多少天前</param>
+        /// <param name="data">按发生时刻给出事件数据与事件的对象</param>
+        /// <param name="outcome">投递的终态</param>
+        /// <returns>排出的投递记录</returns>
         private SysWebhookDelivery Add(SysWebhookSubscription s, string topic, double daysAgo, Func<DateTimeOffset, (byte[] Data, string Subject)> data, Outcome outcome)
         {
+            // 截到毫秒：主键与事件 ID 里的时间戳只到毫秒
             var at = DateTimeOffset.FromUnixTimeMilliseconds(now.AddDays(-daysAgo).ToUnixTimeMilliseconds());
             var (body, subject) = data(at);
             var key = $"{topic}\n{subject}\n{at.ToUnixTimeMilliseconds()}";
+            // 这个事件头一次出现才生成事件 ID 与请求体，之后的订阅沿用
             if (!_events.TryGetValue(key, out var shared))
             {
                 var eventId = WebhookProtocol.IdAt(at).ToString("D");
@@ -424,12 +602,35 @@ public sealed class DemoWebhookSeeder(
             return Write(s, at, shared.EventId, shared.Payload, topic, subject, outcome, null);
         }
 
+        /// <summary>
+        /// 排一条手工重推的记录
+        /// </summary>
+        /// <remarks>
+        /// 事件 ID 与请求体沿用原投递，记下重推自哪一条
+        /// </remarks>
+        /// <param name="s">订阅</param>
+        /// <param name="original">原投递</param>
+        /// <param name="daysAgo">多少天前重推的</param>
+        /// <param name="outcome">重推的终态</param>
         private void Redeliver(SysWebhookSubscription s, SysWebhookDelivery original, double daysAgo, Outcome outcome)
             => Write(s, now.AddDays(-daysAgo), original.EventId, original.Payload, original.EventType, original.BusinessKey, outcome, original.Id);
 
+        /// <summary>
+        /// 拼出投递记录并加进 <see cref="Rows"/>
+        /// </summary>
+        /// <param name="s">订阅</param>
+        /// <param name="at">投递时刻</param>
+        /// <param name="eventId">事件 ID</param>
+        /// <param name="payload">请求体</param>
+        /// <param name="topic">事件类型</param>
+        /// <param name="businessKey">事件的对象</param>
+        /// <param name="outcome">投递的终态</param>
+        /// <param name="redeliveryOf">重推自哪条投递；不是重推为空</param>
+        /// <returns>投递记录</returns>
         private SysWebhookDelivery Write(SysWebhookSubscription s, DateTimeOffset at, string eventId, string payload, string topic, string? businessKey, Outcome outcome, Guid? redeliveryOf)
         {
             var id = WebhookProtocol.IdAt(at);
+            // 最后一次尝试之前已经等过的重试间隔，用来推出最后一次尝试的时刻
             var waited = _retryDelays.Take(outcome.Attempts - 1).Sum();
             var row = new SysWebhookDelivery
             {
@@ -457,24 +658,51 @@ public sealed class DemoWebhookSeeder(
             return row;
         }
 
+        /// <summary>
+        /// 租户开通事件的数据
+        /// </summary>
+        /// <param name="tenantId">演示租户的 ID</param>
+        /// <returns>按发生时刻给出事件数据；对象是租户 ID</returns>
         private static Func<DateTimeOffset, (byte[] Data, string Subject)> Tenant(string tenantId)
         {
             var tenant = DemoRoster.OtherTenants.Single(t => t.TenantId == tenantId);
             return at => (JsonSerializer.SerializeToUtf8Bytes(new TenantCreated(tenant.TenantId, tenant.Name, null, at), PublicEventsJsonContext.Default.TenantCreated), tenant.TenantId);
         }
 
+        /// <summary>
+        /// 用户创建事件的数据
+        /// </summary>
+        /// <param name="tenant">注册地：平台或主演示租户</param>
+        /// <param name="userName">登录名</param>
+        /// <returns>按发生时刻给出事件数据；对象是用户 ID</returns>
         private Func<DateTimeOffset, (byte[] Data, string Subject)> Created(string tenant, string userName)
         {
             var user = people[(tenant, userName)];
             return at => (JsonSerializer.SerializeToUtf8Bytes(new UserCreated(user.Id, user.HomeTenantId, user.UserName, user.DisplayName, at), PublicEventsJsonContext.Default.UserCreated), user.Id.ToString("D"));
         }
 
+        /// <summary>
+        /// 用户状态变化事件的数据
+        /// </summary>
+        /// <param name="tenant">注册地：平台或主演示租户</param>
+        /// <param name="userName">登录名</param>
+        /// <param name="status">变成的状态</param>
+        /// <returns>按发生时刻给出事件数据；对象是用户 ID</returns>
         private Func<DateTimeOffset, (byte[] Data, string Subject)> StatusChanged(string tenant, string userName, string status)
         {
             var user = people[(tenant, userName)];
             return at => (JsonSerializer.SerializeToUtf8Bytes(new UserStatusChanged(user.Id, user.HomeTenantId, status, at), PublicEventsJsonContext.Default.UserStatusChanged), user.Id.ToString("D"));
         }
 
+        /// <summary>
+        /// 部门归属变化事件的数据
+        /// </summary>
+        /// <remarks>
+        /// 部门取这个人在名册里的主部门
+        /// </remarks>
+        /// <param name="userName">登录名</param>
+        /// <param name="joined">加入为真，移出为假</param>
+        /// <returns>按发生时刻给出事件数据；对象是用户 ID</returns>
         private Func<DateTimeOffset, (byte[] Data, string Subject)> Membership(string userName, bool joined)
         {
             var user = people[(DemoRoster.TenantId, userName)];
@@ -482,6 +710,14 @@ public sealed class DemoWebhookSeeder(
             return at => (JsonSerializer.SerializeToUtf8Bytes(new MembershipChanged(user.Id, department, joined, at), PublicEventsJsonContext.Default.MembershipChanged), user.Id.ToString("D"));
         }
 
+        /// <summary>
+        /// 审批办结事件的数据
+        /// </summary>
+        /// <param name="business">审批业务</param>
+        /// <param name="documentNumber">单据编号</param>
+        /// <param name="outcome">审批结论</param>
+        /// <param name="starter">发起人的登录名</param>
+        /// <returns>按发生时刻给出事件数据；对象是单据编号</returns>
         private Func<DateTimeOffset, (byte[] Data, string Subject)> Approval(string business, string documentNumber, string outcome, string starter)
         {
             var starterId = people[(DemoRoster.TenantId, starter)].Id;
@@ -489,8 +725,21 @@ public sealed class DemoWebhookSeeder(
             return at => (JsonSerializer.SerializeToUtf8Bytes(new ApprovalCompleted(business, documentNumber, instanceId, outcome, starterId, at), PublicEventsJsonContext.Default.ApprovalCompleted), documentNumber);
         }
 
+        /// <summary>
+        /// 流程待办事件的数据
+        /// </summary>
+        /// <param name="definition">流程定义</param>
+        /// <param name="documentNumber">单据编号</param>
+        /// <param name="title">流程标题</param>
+        /// <param name="node">待办所在的节点</param>
+        /// <param name="assignee">办理人的登录名</param>
+        /// <param name="actor">操作人的登录名；没有操作人为空</param>
+        /// <param name="outcome">处理结论；没有结论为空</param>
+        /// <param name="comment">处理意见；没写为空</param>
+        /// <returns>按发生时刻给出事件数据；对象是待办 ID</returns>
         private Func<DateTimeOffset, (byte[] Data, string Subject)> Task(string definition, string documentNumber, string title, string node, string assignee, string? actor, string? outcome, string? comment)
         {
+            // 流程实例按单据共用，待办每次都是新的一条
             var instanceId = InstanceOf(documentNumber);
             var taskId = ids.NewId();
             var assigneeId = people[(DemoRoster.TenantId, assignee)].Id;
@@ -498,7 +747,14 @@ public sealed class DemoWebhookSeeder(
             return at => (JsonSerializer.SerializeToUtf8Bytes(new WorkflowTaskChanged(definition, instanceId, title, documentNumber, node, taskId, assigneeId, actorId, outcome, comment, at), PublicEventsJsonContext.Default.WorkflowTaskChanged), taskId.ToString("D"));
         }
 
-        // 同一张单据的审批与待办属于同一个流程实例
+        /// <summary>
+        /// 一张单据的流程实例 ID
+        /// </summary>
+        /// <remarks>
+        /// 同一张单据的审批与待办属于同一个流程实例，头一次用到时分配
+        /// </remarks>
+        /// <param name="documentNumber">单据编号</param>
+        /// <returns>流程实例 ID</returns>
         private Guid InstanceOf(string documentNumber)
         {
             if (!_instances.TryGetValue(documentNumber, out var id))

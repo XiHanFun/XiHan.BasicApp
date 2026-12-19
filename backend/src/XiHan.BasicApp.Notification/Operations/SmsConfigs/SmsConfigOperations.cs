@@ -48,6 +48,7 @@ public sealed class GetSmsConfig(ChannelConfigService service) : IOperation<Mess
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在当前一侧里找，别侧的配置当作不存在
         var found = await service.FindSmsAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var config) ? SmsConfigResponse.From(config) : found.Error!;
     }
@@ -98,12 +99,14 @@ public sealed class UpdateSmsConfig(ChannelConfigService service) : IOperation<U
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只能改当前一侧的，别侧的配置当作不存在
         var found = await service.FindSmsAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var config))
         {
             return found.Error!;
         }
 
+        // 能不能这样改由服务核对：缺省配置不能停用，访问密钥留空即保留
         var updated = await service.UpdateSmsAsync(config, request.ToDraft(), context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : SmsConfigResponse.From(config);
     }
@@ -129,12 +132,14 @@ public sealed class SetDefaultSmsConfig(ChannelConfigService service) : IOperati
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只能动当前一侧的，别侧的配置当作不存在
         var found = await service.FindSmsAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var config))
         {
             return found.Error!;
         }
 
+        // 停用的不能当缺省；本侧原来的缺省随之让位
         var set = await service.SetDefaultSmsAsync(config, context.CancellationToken).ConfigureAwait(false);
         return set.IsFailure ? set.Error! : SmsConfigResponse.From(config);
     }

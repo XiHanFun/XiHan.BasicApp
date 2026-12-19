@@ -21,6 +21,7 @@ internal static class Enums
         var parsed = new List<TEnum>(parts.Length);
         foreach (var part in parts)
         {
+            // 只认名称：数字也解析得成枚举，所以单独挡掉。有一项不认识就整个作废，由调用方报「不支持的筛选」
             if (!Enum.TryParse<TEnum>(part, ignoreCase: true, out var item) || !Enum.IsDefined(item) || int.TryParse(part, out _))
             {
                 return null;

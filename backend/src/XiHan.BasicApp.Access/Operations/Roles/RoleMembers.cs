@@ -38,12 +38,14 @@ public sealed class RoleMembers(RoleService service, IRepository<SysUserRole, Gu
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = RoleService.OwnerOf(context);
+        // 只在当前一侧里找：别的侧的角色等同不存在
         if (!(await service.FindAsync(request.Id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var role))
         {
             return Error.NotFound(AccessErrors.RoleNotFound, AccessMessages.RoleNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
         var roleId = role.Id;
+        // 按指派的先后取，最多 500 人，总数另数
         var query = EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId));
         var total = await members.CountAsync(query, context.CancellationToken).ConfigureAwait(false);
         var rows = await members.ListAsync(query.OrderBy(static m => m.CreatedAt).Page(0, MaxItems), context.CancellationToken).ConfigureAwait(false);
@@ -53,12 +55,15 @@ public sealed class RoleMembers(RoleService service, IRepository<SysUserRole, Gu
         }
 
         var assignments = rows.ToDictionary(static m => m.UserId);
+        // 只留还在这一侧的人（运维支持成员也算）：成员关系到期的不显示，指派留着，续上即恢复
         var found = await users.FindManyWithSupportAsync(rows.Select(static m => m.UserId).ToList(), owner, context.CancellationToken).ConfigureAwait(false);
         var support = await users.SupportMembersOfAsync(owner, context.CancellationToken).ConfigureAwait(false);
+        // 注册地不在这一侧的标成外部成员
         var items = found
             .Select(u => new RoleMemberResponse(u.Id, u.UserName, u.DisplayName, u.Status, assignments[u.Id].CreatedAt, assignments[u.Id].EffectiveAt, assignments[u.Id].ExpiresAt, !string.Equals(u.HomeTenantId, owner, StringComparison.Ordinal), support.Contains(u.Id)))
             .OrderBy(static m => m.UserName, StringComparer.Ordinal)
             .ToList();
+        // 总数里减去这一批没显示的人，与列表对得上
         return new RoleMembersResponse(items, total - (rows.Count - items.Count));
     }
 }

@@ -30,14 +30,17 @@ public sealed class UnlockUsers(IRepository<SysUser, Guid> users, TimeProvider c
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只有锁定中的要解锁，本来就没锁的（含停用的）状态不动，算成功
         var (targets, failed) = await UserBatch.ResolveAsync(users, request.Ids, context, rejectSelf: false).ConfigureAwait(false);
         var locked = targets.Where(static u => u.Status == UserStatus.Locked).ToList();
         var untouched = targets.Where(static u => u.Status != UserStatus.Locked).Select(static u => u.Id).ToList();
+        // 锁定 → 正常
         foreach (var user in locked)
         {
             user.ChangeStatus(UserStatus.Active, clock.GetUtcNow());
         }
 
+        // 没有要解锁的就不写库，不用动的并进成功里
         var outcomes = locked.Count == 0 ? [] : await users.UpdateRangeAsync(locked, context.CancellationToken).ConfigureAwait(false);
         var result = UserBatch.Combine(locked, outcomes, failed);
         return result with { Succeeded = [.. result.Succeeded, .. untouched] };

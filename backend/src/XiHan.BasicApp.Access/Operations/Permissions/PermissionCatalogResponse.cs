@@ -31,6 +31,9 @@ public sealed record PermissionResponse(string Code, string DisplayName, string?
     /// <summary>
     /// 由描述投影，显示名、说明与资源显示名取调用方区域的文案
     /// </summary>
+    /// <param name="descriptor">权限描述</param>
+    /// <param name="context">调用上下文（文案取调用方的区域）</param>
+    /// <returns>权限目录里的一项</returns>
     public static PermissionResponse From(PermissionDescriptor descriptor, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(descriptor);

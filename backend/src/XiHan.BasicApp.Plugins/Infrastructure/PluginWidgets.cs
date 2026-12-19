@@ -43,6 +43,7 @@ public sealed class PluginWidgets(PluginRuntimeCatalog catalog, OperationRegistr
             return Error.Unavailable(PluginsErrors.WidgetCredentialMissing, PluginsMessages.WidgetCredentialMissing, MessageArguments.Of(("key", key)));
         }
 
+        // 以看的人的身份调插件的取数操作，应答要读得成内置小组件的形状
         var response = await invocations.InvokeAsync(widget.Operation, new JsonObject { ["days"] = query.Days, ["offset"] = (int)query.Offset.TotalMinutes }, context).ConfigureAwait(false);
         if (!response.TryGetValue(out var payload))
         {
@@ -61,8 +62,18 @@ public sealed class PluginWidgets(PluginRuntimeCatalog catalog, OperationRegistr
         }
     }
 
+    /// <summary>
+    /// 取数操作要的权限码
+    /// </summary>
+    /// <param name="operation">操作 ID</param>
+    /// <returns>操作不要权限码或没登记上为空</returns>
     private string? PermissionOf(string operation) => registry.Find(operation).TryGetValue(out var descriptor) ? descriptor.Contract.Permission : null;
 
+    /// <summary>
+    /// 小组件的数据读不出的错误
+    /// </summary>
+    /// <param name="key">小组件的键</param>
+    /// <returns><c>PLUGINS_UNAVAILABLE_103</c></returns>
     private static Error WidgetUnreadable(string key)
         => Error.Unavailable(PluginsErrors.WidgetUnreadable, PluginsMessages.WidgetUnreadable, MessageArguments.Of(("key", key)));
 }

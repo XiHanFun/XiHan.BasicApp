@@ -31,15 +31,18 @@ public static class TemplateLimits
     public static bool IsTooDeep(Template template)
     {
         ArgumentNullException.ThrowIfNull(template);
+        // 没有语法树可查，不算过深
         if (template.Page is null)
         {
             return false;
         }
 
+        // 用显式的栈逐层往下走，不递归：判断本身不能先把线程栈撑爆
         var pending = new Stack<(ScriptNode Node, int Depth)>();
         pending.Push((template.Page, 1));
         while (pending.TryPop(out var current))
         {
+            // 碰到一个超深的节点就能下结论，不必走完
             if (current.Depth > MaxDepth)
             {
                 return true;

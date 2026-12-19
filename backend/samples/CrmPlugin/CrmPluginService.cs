@@ -319,18 +319,22 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 没声明过的操作是宿主调错了，按协议错误拒绝，不算业务失败
         if (!_operations.Contains(request.Operation))
         {
             throw new RpcException(new Grpc.Core.Status(StatusCode.Unimplemented, $"Operation '{request.Operation}' is not served by this plugin."));
         }
 
+        // 还没启动好或已经停止：不接业务调用，以业务失败告诉宿主暂不可用
         if (state.State != LifecycleState.Ready)
         {
             return new InvokeResponse { Status = Failure("PLUGINS_UNAVAILABLE_001", "plugins.process.unavailable", new JsonObject { ["id"] = "xihan.samples.crm", ["state"] = state.State.ToString() }) };
         }
 
+        // 租户只认宿主随调用交来的，没有即平台一侧
         var tenant = request.Metadata?.Baggage.TryGetValue(TenantKey, out var value) == true ? value : string.Empty;
         var payload = request.Payload.IsEmpty ? [] : JsonNode.Parse(request.Payload.ToStringUtf8())?.AsObject() ?? [];
+        // 按操作 ID 分派；审批回调先按单据 ID 找到申请再处理，没声明的操作上面已经挡掉，落到最后一支的只有审批中止
         return request.Operation switch
         {
             ListOperation => Success(new JsonObject { ["items"] = new JsonArray([.. customers.List(tenant).Select(ToJson)]) }),
@@ -383,6 +387,11 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// <remarks>
     /// 先建成待审批，再以提交人的名义发起；发起失败即撤销提交，把宿主的失败原样交回
     /// </remarks>
+    /// <param name="tenant">租户，平台一侧为空串</param>
+    /// <param name="payload">请求：客户名称与折扣百分比</param>
+    /// <param name="metadata">收到的调用元数据：发起人从里面取，并原样转发给宿主</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>建好的申请；校验不过或宿主没发起审批即失败</returns>
     private async Task<InvokeResponse> SubmitAsync(string tenant, JsonObject payload, InvocationMetadata? metadata, CancellationToken cancellationToken)
     {
         var customer = (payload["customer"]?.GetValue<string>() ?? string.Empty).Trim();
@@ -424,6 +433,10 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// <summary>
     /// 按请求里的单据 ID 找本租户的申请，找不到即失败
     /// </summary>
+    /// <param name="tenant">租户，平台一侧为空串</param>
+    /// <param name="payload">请求，单据 ID 在 <c>businessId</c></param>
+    /// <param name="then">找到之后怎么处理</param>
+    /// <returns>处理的应答；找不到即 <c>CRM_NOTFOUND_002</c></returns>
     private InvokeResponse DiscountOf(string tenant, JsonObject payload, Func<Guid, Discount, InvokeResponse> then)
     {
         var text = payload["businessId"]?.GetValue<string>() ?? string.Empty;
@@ -438,6 +451,10 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// <remarks>
     /// 重试时再调，同一结论幂等
     /// </remarks>
+    /// <param name="tenant">租户，平台一侧为空串</param>
+    /// <param name="id">申请 ID</param>
+    /// <param name="payload">请求，结论在 <c>outcome</c></param>
+    /// <returns>空的成功应答</returns>
     private InvokeResponse Decide(string tenant, Guid id, JsonObject payload)
     {
         var outcome = payload["outcome"]?.GetValue<string>();
@@ -448,8 +465,13 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// <summary>
     /// 中止回写：还待审批的置为已撤回
     /// </summary>
+    /// <param name="tenant">租户，平台一侧为空串</param>
+    /// <param name="id">申请 ID</param>
+    /// <param name="discount">找到的申请，看它现在的状态</param>
+    /// <returns>空的成功应答，状态没改也算成功</returns>
     private InvokeResponse Abort(string tenant, Guid id, Discount discount)
     {
+        // 已经有结论的保持原样，中止晚到也不覆盖它
         if (discount.Status == "pending")
         {
             discounts.SetStatus(tenant, id, "withdrawn");
@@ -461,6 +483,8 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// <summary>
     /// 最近的客户：总数与最后加进来的几位，与内置列表小组件同一形状
     /// </summary>
+    /// <param name="tenant">租户，平台一侧为空串</param>
+    /// <returns><c>value</c> 是客户总数，<c>items</c> 是列出的几位</returns>
     private InvokeResponse Recent(string tenant)
     {
         var all = customers.List(tenant);
@@ -477,6 +501,9 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// <summary>
     /// 新建客户：名称去掉首尾空白后不能为空
     /// </summary>
+    /// <param name="tenant">租户，平台一侧为空串</param>
+    /// <param name="payload">请求：名称与可不填的邮箱</param>
+    /// <returns>建好的客户；名称为空即 <c>CRM_VALIDATION_001</c></returns>
     private InvokeResponse Create(string tenant, JsonObject payload)
     {
         var name = (payload["name"]?.GetValue<string>() ?? string.Empty).Trim();
@@ -492,6 +519,9 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// <summary>
     /// 修改客户：只改得到本租户的，名称同样不能为空
     /// </summary>
+    /// <param name="tenant">租户，平台一侧为空串</param>
+    /// <param name="payload">请求：客户 ID、名称与可不填的邮箱</param>
+    /// <returns>改后的客户；名称为空即 <c>CRM_VALIDATION_001</c>，这个租户下没有它即 <c>CRM_NOTFOUND_001</c></returns>
     private InvokeResponse Update(string tenant, JsonObject payload)
     {
         var text = payload["id"]?.GetValue<string>() ?? string.Empty;
@@ -502,6 +532,7 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
         }
 
         var email = payload["email"]?.GetValue<string>();
+        // ID 写错与别的租户的客户一律按不存在处理
         return Guid.TryParse(text, out var id) && customers.Update(tenant, id, name, string.IsNullOrWhiteSpace(email) ? null : email.Trim()) is { } customer
             ? Success(ToJson(customer))
             : new InvokeResponse { Status = Failure("CRM_NOTFOUND_001", "crm.customer.not_found", new JsonObject { ["id"] = text }) };
@@ -510,6 +541,9 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// <summary>
     /// 删除客户：只删得掉本租户的
     /// </summary>
+    /// <param name="tenant">租户，平台一侧为空串</param>
+    /// <param name="payload">请求，客户 ID 在 <c>id</c></param>
+    /// <returns>空的成功应答；这个租户下没有它即 <c>CRM_NOTFOUND_001</c></returns>
     private InvokeResponse Delete(string tenant, JsonObject payload)
     {
         var text = payload["id"]?.GetValue<string>() ?? string.Empty;
@@ -532,24 +566,32 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// <summary>
     /// 客户的 JSON
     /// </summary>
+    /// <param name="customer">客户</param>
+    /// <returns>JSON 对象</returns>
     private static JsonNode ToJson(Customer customer)
         => new JsonObject { ["id"] = customer.Id.ToString("D"), ["name"] = customer.Name, ["email"] = customer.Email };
 
     /// <summary>
     /// 动态的 JSON
     /// </summary>
+    /// <param name="activity">动态</param>
+    /// <returns>JSON 对象，时间是 ISO 8601</returns>
     private static JsonNode ToJson(Activity activity)
         => new JsonObject { ["id"] = activity.Id, ["kind"] = activity.Kind, ["userName"] = activity.UserName, ["displayName"] = activity.DisplayName, ["at"] = activity.At.ToString("O", CultureInfo.InvariantCulture) };
 
     /// <summary>
     /// 折扣申请的 JSON
     /// </summary>
+    /// <param name="discount">折扣申请</param>
+    /// <returns>JSON 对象</returns>
     private static JsonNode ToJson(Discount discount)
         => new JsonObject { ["id"] = discount.Id.ToString("D"), ["customer"] = discount.Customer, ["percent"] = discount.Percent, ["status"] = discount.Status };
 
     /// <summary>
     /// 次序不对的生命周期调用，以 <c>FailedPrecondition</c> 拒绝、状态不变
     /// </summary>
+    /// <param name="rpc">被拒绝的调用名，写进错误说明</param>
+    /// <returns>要抛出的协议错误</returns>
     private RpcException OutOfOrder(string rpc)
         => new(new Grpc.Core.Status(StatusCode.FailedPrecondition, $"'{rpc}' is not accepted in state '{state.State}'."));
 
@@ -561,12 +603,18 @@ internal sealed class CrmPluginService(PluginState state, CustomerStore customer
     /// <summary>
     /// 成功应答，载荷是 JSON 对象
     /// </summary>
+    /// <param name="payload">结果</param>
+    /// <returns>成功应答</returns>
     private static InvokeResponse Success(JsonNode payload)
         => new() { Status = Ok(), Payload = ByteString.CopyFrom(Encoding.UTF8.GetBytes(payload.ToJsonString())) };
 
     /// <summary>
     /// 业务失败：错误码、消息键与参数，文案留空由宿主翻译
     /// </summary>
+    /// <param name="code">错误码</param>
+    /// <param name="messageKey">消息键，宿主据它翻译文案</param>
+    /// <param name="details">文案里的参数，没有为空</param>
+    /// <returns>失败状态</returns>
     private static Status Failure(string code, string messageKey, JsonObject? details)
         => new() { Ok = false, Error = new Error { Code = code, MessageKey = messageKey, Details = details?.ToJsonString(JsonSerializerOptions.Default) ?? string.Empty } };
 }

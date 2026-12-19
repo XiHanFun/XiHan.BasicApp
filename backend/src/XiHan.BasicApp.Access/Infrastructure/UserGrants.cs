@@ -21,16 +21,24 @@ public sealed class UserGrants(PermissionGrantRecordStore store)
     /// <summary>
     /// 授予主体
     /// </summary>
+    /// <param name="userId">用户</param>
+    /// <returns>授予主体</returns>
     public static GrantSubject SubjectOf(Guid userId) => GrantSubject.ForUser(userId.ToString("D"));
 
     /// <summary>
     /// 授予写在哪个租户列：平台侧为平台授予（<see langword="null"/>）
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <returns>租户 ID，平台侧为空</returns>
     public static string? TenantOf(string owner) => string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal) ? null : owner;
 
     /// <summary>
     /// 用户在这一侧的直接授予
     /// </summary>
+    /// <param name="userId">用户</param>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>权限码，去重并按码排列</returns>
     public async Task<Result<IReadOnlyList<string>>> ListAsync(Guid userId, string owner, CancellationToken cancellationToken)
     {
         // 只要这一侧的授予：平台一侧是平台授予（租户为空）
@@ -47,6 +55,10 @@ public sealed class UserGrants(PermissionGrantRecordStore store)
     /// <summary>
     /// 给用户授予权限
     /// </summary>
+    /// <param name="userId">用户</param>
+    /// <param name="owner">所属侧</param>
+    /// <param name="permissions">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>逐项结果与入参同序</returns>
     public async ValueTask<IReadOnlyList<PermissionOutcome>> GrantAsync(Guid userId, string owner, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
     {
@@ -57,6 +69,10 @@ public sealed class UserGrants(PermissionGrantRecordStore store)
     /// <summary>
     /// 撤销用户的权限
     /// </summary>
+    /// <param name="userId">用户</param>
+    /// <param name="owner">所属侧</param>
+    /// <param name="permissions">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>逐项结果与入参同序（没有的授予是 NotFound）</returns>
     public async ValueTask<IReadOnlyList<PermissionOutcome>> RevokeAsync(Guid userId, string owner, IReadOnlyList<string> permissions, CancellationToken cancellationToken)
     {

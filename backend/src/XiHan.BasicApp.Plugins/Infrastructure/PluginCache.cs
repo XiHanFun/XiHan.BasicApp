@@ -27,6 +27,9 @@ namespace XiHan.BasicApp.Plugins.Infrastructure;
 /// <param name="logger">日志</param>
 public sealed partial class PluginCache(IServiceScopeFactory scopes, PluginsOptions options, ILogger<PluginCache> logger)
 {
+    /// <summary>
+    /// 复制包内容的缓冲区大小
+    /// </summary>
     private const int BufferSize = 81920;
 
     /// <summary>
@@ -46,11 +49,13 @@ public sealed partial class PluginCache(IServiceScopeFactory scopes, PluginsOpti
     {
         ArgumentNullException.ThrowIfNull(release);
         var target = DirectoryOf(release.ManifestId, release.VersionId);
+        // 版本的内容不会变，目录在就是解好的
         if (Directory.Exists(target))
         {
             return target;
         }
 
+        // 先解到临时目录，成功了才整体改名
         var staging = $"{target}.staging-{Guid.NewGuid():N}";
         try
         {
@@ -61,6 +66,7 @@ public sealed partial class PluginCache(IServiceScopeFactory scopes, PluginsOpti
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
+                // 存储里的对象坏了也算包不可用，原因只写日志
                 LogUnreadable(logger, exception, release.ManifestId, release.Version);
                 return Unavailable(release);
             }
@@ -83,6 +89,7 @@ public sealed partial class PluginCache(IServiceScopeFactory scopes, PluginsOpti
         }
         finally
         {
+            // 没改成名的临时目录清掉，不留半成品
             if (Directory.Exists(staging))
             {
                 Directory.Delete(staging, recursive: true);
@@ -90,12 +97,22 @@ public sealed partial class PluginCache(IServiceScopeFactory scopes, PluginsOpti
         }
     }
 
+    /// <summary>
+    /// 包不可用的错误
+    /// </summary>
+    /// <param name="release">要加载的版本</param>
+    /// <returns><c>PLUGINS_UNAVAILABLE_102</c>，参数里是短名与版本号</returns>
     private static Error Unavailable(PluginRelease release)
         => Error.Unavailable(PluginsErrors.PackageUnavailable, PluginsMessages.PackageUnavailable, MessageArguments.Of(("name", release.Name), ("version", release.Version)));
 
     /// <summary>
     /// 取包、核对散列并解到临时目录
     /// </summary>
+    /// <param name="files">文件服务</param>
+    /// <param name="release">要加载的版本</param>
+    /// <param name="staging">解到哪个临时目录，之后由调用方改名</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>取不到包、散列不符或有越出目录的条目都是 <c>PLUGINS_UNAVAILABLE_102</c></returns>
     private async Task<Result> ExtractAsync(FileService files, PluginRelease release, string staging, CancellationToken cancellationToken)
     {
         var found = await files.FindAsync(TenantIds.Platform, release.FileId, cancellationToken).ConfigureAwait(false);
@@ -110,6 +127,7 @@ public sealed partial class PluginCache(IServiceScopeFactory scopes, PluginsOpti
             return Unavailable(release);
         }
 
+        // zip 要能定位：先落到关闭即删的临时文件上
         var temporary = new FileStream(Path.GetTempFileName(), FileMode.Create, FileAccess.ReadWrite, FileShare.None, BufferSize, FileOptions.DeleteOnClose | FileOptions.Asynchronous);
         await using (temporary.ConfigureAwait(false))
         {
@@ -125,12 +143,14 @@ public sealed partial class PluginCache(IServiceScopeFactory scopes, PluginsOpti
                 return Unavailable(release);
             }
 
+            // 散列对上了，回到开头逐个条目解出来
             temporary.Position = 0;
             using var archive = new ZipArchive(temporary, ZipArchiveMode.Read, leaveOpen: true);
             var root = Path.GetFullPath(staging) + Path.DirectorySeparatorChar;
             var executables = $"runtimes/{RuntimeInformation.RuntimeIdentifier}/";
             foreach (var entry in archive.Entries.Where(static e => !e.FullName.EndsWith('/')))
             {
+                // 当前平台的运行时文件去掉前缀铺到根上，别的平台的不解
                 var runtime = entry.FullName.StartsWith(executables, StringComparison.Ordinal);
                 if (!runtime && entry.FullName.StartsWith("runtimes/", StringComparison.Ordinal))
                 {
@@ -138,6 +158,7 @@ public sealed partial class PluginCache(IServiceScopeFactory scopes, PluginsOpti
                 }
 
                 var destination = Path.GetFullPath(Path.Combine(staging, runtime ? entry.FullName[executables.Length..] : entry.FullName));
+                // 路径越出临时目录的条目不写，整个包当作不可用
                 if (!destination.StartsWith(root, StringComparison.Ordinal))
                 {
                     return Unavailable(release);
@@ -146,6 +167,7 @@ public sealed partial class PluginCache(IServiceScopeFactory scopes, PluginsOpti
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 // 安装时已核对过运行时文件不与根上的同名，这里撞上同样当包不可用
                 await entry.ExtractToFileAsync(destination, overwrite: false, cancellationToken).ConfigureAwait(false);
+                // zip 带的权限不可靠，自己给运行时文件补上执行位
                 if (!OperatingSystem.IsWindows() && runtime)
                 {
                     File.SetUnixFileMode(destination, File.GetUnixFileMode(destination) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
@@ -156,6 +178,13 @@ public sealed partial class PluginCache(IServiceScopeFactory scopes, PluginsOpti
         return Result.Success();
     }
 
+    /// <summary>
+    /// 记下从存储里读不出的包
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">读取时的异常</param>
+    /// <param name="manifestId">清单 ID</param>
+    /// <param name="version">版本号</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "The package of plugin {ManifestId} {Version} could not be read from file storage.")]
     private static partial void LogUnreadable(ILogger logger, Exception exception, string manifestId, string version);
 }

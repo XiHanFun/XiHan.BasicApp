@@ -42,9 +42,13 @@ public sealed record ApiCredentialAdminResponse(
     /// <summary>
     /// 从凭证与归属人投影
     /// </summary>
+    /// <param name="credential">凭证</param>
+    /// <param name="owner">归属人；查不到为 <see langword="null"/>，登录名、显示名与注册地留空</param>
+    /// <returns>列表的一行，不带密钥</returns>
     public static ApiCredentialAdminResponse From(SysUserApiCredential credential, SysUser? owner)
     {
         ArgumentNullException.ThrowIfNull(credential);
+        // 没单独设即取缺省；单独设的分不限与自定义两种，只有自定义才带出次数与周期
         var limit = credential.RateLimitOverride();
         var mode = limit is null ? ApiCredentialRateLimitMode.Default : limit.IsUnlimited ? ApiCredentialRateLimitMode.Unlimited : ApiCredentialRateLimitMode.Custom;
         return new(
@@ -83,6 +87,7 @@ public sealed record SetApiCredentialRateLimitRequest(
     /// <remarks>
     /// 取缺省时为 <see langword="null"/>
     /// </remarks>
+    /// <returns>不限的额度或单独设的额度</returns>
     public ApiCredentialRateLimit? ToRateLimit() => Mode switch
     {
         ApiCredentialRateLimitMode.Custom => new ApiCredentialRateLimit(Permits!.Value, PeriodSeconds!.Value),

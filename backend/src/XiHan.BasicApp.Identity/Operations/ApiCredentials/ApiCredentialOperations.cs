@@ -98,6 +98,12 @@ internal static class ApiCredentialBatch
     /// <summary>
     /// 对当前一侧看得到的一批凭证施加改动并逐项给结果
     /// </summary>
+    /// <param name="queries">凭证查询（筛出看得到的）</param>
+    /// <param name="credentials">凭证仓储</param>
+    /// <param name="requested">请求里的凭证 ID，重复的只算一次</param>
+    /// <param name="context">调用上下文</param>
+    /// <param name="change">施加到每个凭证上的改动</param>
+    /// <returns>逐项结果；看不到的与不存在的都报不存在</returns>
     public static async ValueTask<Result<BatchResult>> ApplyAsync(ApiCredentialQueries queries, IRepository<SysUserApiCredential, Guid> credentials, IReadOnlyList<Guid> requested, InvocationContext context, Action<SysUserApiCredential> change)
     {
         var ids = requested.Distinct().ToList();
@@ -124,6 +130,7 @@ internal static class ApiCredentialBatch
             }
         }
 
+        // 没取到的逐项报不存在，调用方看得出是哪几个
         var found = targets.Select(static c => c.Id).ToHashSet();
         foreach (var id in ids.Where(id => !found.Contains(id)))
         {

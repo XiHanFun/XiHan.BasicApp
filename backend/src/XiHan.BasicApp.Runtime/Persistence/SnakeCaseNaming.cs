@@ -17,6 +17,8 @@ public static class SnakeCaseNaming
     /// <summary>
     /// PascalCase / camelCase 转 snake_case
     /// </summary>
+    /// <param name="name">类型名或属性名</param>
+    /// <returns>snake_case 的名字</returns>
     public static string Of(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);

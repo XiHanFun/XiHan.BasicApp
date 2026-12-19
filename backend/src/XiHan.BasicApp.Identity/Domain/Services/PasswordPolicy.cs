@@ -20,6 +20,9 @@ public static class PasswordPolicy
     /// <remarks>
     /// 参数写错即失败
     /// </remarks>
+    /// <param name="password">新密码</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>符合为成功，否则是第一条不满足的规则</returns>
     public static async ValueTask<Result> CheckAsync(string password, InvocationContext context)
     {
         var configured = await PasswordSettings.ReadAsync(context).ConfigureAwait(false);
@@ -29,6 +32,9 @@ public static class PasswordPolicy
     /// <summary>
     /// 校验新密码
     /// </summary>
+    /// <param name="password">新密码</param>
+    /// <param name="settings">密码设置</param>
+    /// <returns>符合为成功，否则是第一条不满足的规则</returns>
     public static Result Validate(string password, PasswordSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -37,6 +43,7 @@ public static class PasswordPolicy
             return Error.Validation(IdentityErrors.PasswordPolicy, IdentityMessages.PasswordTooShort, MessageArguments.Of(("min", settings.MinLength)));
         }
 
+        // 长度够了再看须含的字符类别，只报第一条不满足的
         var missing = (settings.RequireLetter && !password.Any(char.IsLetter)) ? IdentityMessages.PasswordNeedsLetter
             : (settings.RequireDigit && !password.Any(char.IsDigit)) ? IdentityMessages.PasswordNeedsDigit
             : (settings.RequireUppercase && !password.Any(char.IsUpper)) ? IdentityMessages.PasswordNeedsUppercase

@@ -19,6 +19,10 @@ public sealed class DdlCapture : IDisposable
     private readonly List<string> _statements = [];
     private readonly Lock _lock = new();
 
+    /// <summary>
+    /// 开一层收集，并记住外层
+    /// </summary>
+    /// <param name="previous">外层正在收集的，没有为空</param>
     private DdlCapture(DdlCapture? previous) => _previous = previous;
 
     /// <summary>
@@ -57,9 +61,11 @@ public sealed class DdlCapture : IDisposable
     /// <summary>
     /// 记下一条语句（不是结构语句即忽略）
     /// </summary>
+    /// <param name="sql">发出的语句</param>
     internal void Record(string? sql)
     {
         var text = sql?.Trim();
+        // 只收结构语句，读库结构的查询与读写数据的语句不收
         if (string.IsNullOrEmpty(text) || !_prefixes.Any(prefix => text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
         {
             return;

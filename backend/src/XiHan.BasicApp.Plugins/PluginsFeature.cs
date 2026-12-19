@@ -141,6 +141,7 @@ public sealed class PluginsFeature : IHostedFeature, IDisposable
     {
         ArgumentNullException.ThrowIfNull(services);
         var reconciler = services.GetRequiredService<PluginReconciler>();
+        // 先对齐一次再算启动完成，之后由后台的定时对齐补上漏掉的广播
         await reconciler.ReconcileAsync(cancellationToken).ConfigureAwait(false);
         _stopping = new CancellationTokenSource();
         _watch = reconciler.WatchAsync(_stopping.Token);
@@ -149,11 +150,13 @@ public sealed class PluginsFeature : IHostedFeature, IDisposable
     /// <inheritdoc />
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        // 没启动过就没有可停的
         if (_stopping is null || _watch is null)
         {
             return;
         }
 
+        // 先取消定时对齐并等它收尾，再释放
         await _stopping.CancelAsync().ConfigureAwait(false);
         await _watch.ConfigureAwait(false);
         _stopping.Dispose();

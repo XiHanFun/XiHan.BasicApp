@@ -31,6 +31,8 @@ public sealed record FieldSecurityEntityDescriptor(string Code, string TitleKey,
     /// <summary>
     /// 按名字找字段（区分大小写）
     /// </summary>
+    /// <param name="name">字段名</param>
+    /// <returns>字段；这个实体没登记为 <see langword="null"/></returns>
     public FieldSecurityFieldDescriptor? FindField(string name) => Fields.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.Ordinal));
 }
 
@@ -55,11 +57,16 @@ public static class FieldSecurityCatalogServiceCollectionExtensions
     /// <remarks>
     /// 实体码须以包名开头，同一实体里字段名不重复
     /// </remarks>
+    /// <param name="services">服务集合</param>
+    /// <param name="package">包名（实体码的首段）</param>
+    /// <param name="entities">该包的实体</param>
+    /// <returns>服务集合</returns>
     public static IServiceCollection AddFieldSecurityCatalog(this IServiceCollection services, string package, IReadOnlyList<FieldSecurityEntityDescriptor> entities)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrWhiteSpace(package);
         ArgumentNullException.ThrowIfNull(entities);
+        // 登记写错在启动时就抛出：实体码的首段是别的包，或同一实体里字段名重复
         foreach (var entity in entities)
         {
             if (!entity.Code.StartsWith(package + ".", StringComparison.Ordinal))

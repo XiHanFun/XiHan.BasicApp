@@ -50,6 +50,8 @@ public static class RecoveryCodes
     /// <summary>
     /// 还剩几个没用过的码
     /// </summary>
+    /// <param name="security">账号安全行</param>
+    /// <returns>个数，没生成过为 0</returns>
     public static int RemainingOf(SysUserSecurity security)
     {
         ArgumentNullException.ThrowIfNull(security);
@@ -68,11 +70,13 @@ public static class RecoveryCodes
     public static bool TryConsume(SysUserSecurity security, string code)
     {
         ArgumentNullException.ThrowIfNull(security);
+        // 形状就不像恢复码的，不必去比
         if (Normalize(code) is not { } normalized)
         {
             return false;
         }
 
+        // 库里只有散列，拿输入的散列逐个去比；固定时间比较，不从耗时透露对了多少
         var hashes = HashesOf(security);
         var hash = Hash(normalized);
         var index = hashes.FindIndex(h => CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(h), Encoding.ASCII.GetBytes(hash)));
@@ -81,6 +85,7 @@ public static class RecoveryCodes
             return false;
         }
 
+        // 一个码只能用一次，用掉即从行里删
         hashes.RemoveAt(index);
         security.RecoveryCodeHashes = hashes.Count == 0 ? null : Serialize(hashes);
         return true;
@@ -92,6 +97,7 @@ public static class RecoveryCodes
     /// <remarks>
     /// 关闭双因素、管理员重置双因素时调用；调用方负责保存这一行
     /// </remarks>
+    /// <param name="security">账号安全行</param>
     public static void Clear(SysUserSecurity security)
     {
         ArgumentNullException.ThrowIfNull(security);
@@ -99,11 +105,16 @@ public static class RecoveryCodes
         security.RecoveryCodesGeneratedAt = null;
     }
 
+    /// <summary>
+    /// 生成一个码
+    /// </summary>
+    /// <returns>明文，前后各 5 位、中间一个连字符</returns>
     private static string NewCode()
     {
         Span<char> chars = stackalloc char[Length + 1];
         for (int i = 0, j = 0; i < Length; i++, j++)
         {
+            // 写到一半插入连字符，后面的字符都往后错一格
             if (i == Length / 2)
             {
                 chars[j++] = '-';
@@ -115,8 +126,18 @@ public static class RecoveryCodes
         return new string(chars);
     }
 
+    /// <summary>
+    /// 新生成的码对应的散列
+    /// </summary>
+    /// <param name="code">明文，带连字符</param>
+    /// <returns>散列</returns>
     private static string HashOf(string code) => Hash(Normalize(code)!);
 
+    /// <summary>
+    /// 规范写法的散列
+    /// </summary>
+    /// <param name="normalized">规范化之后的码</param>
+    /// <returns>小写十六进制的 SHA-256</returns>
     private static string Hash(string normalized) => Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(normalized)));
 
     /// <summary>
@@ -125,6 +146,8 @@ public static class RecoveryCodes
     /// <remarks>
     /// 去掉连字符与空白、转大写；长度不对或含字母表以外的字符为空
     /// </remarks>
+    /// <param name="code">用户输入的码</param>
+    /// <returns>规范写法，不可能是恢复码时为空</returns>
     private static string? Normalize(string? code)
     {
         if (string.IsNullOrWhiteSpace(code))
@@ -141,6 +164,7 @@ public static class RecoveryCodes
             }
 
             var upper = char.ToUpperInvariant(c);
+            // 有字母表以外的字符，或者多出一位，都不可能是恢复码
             if (!Alphabet.Contains(upper, StringComparison.Ordinal) || builder.Length == Length)
             {
                 return null;
@@ -152,8 +176,18 @@ public static class RecoveryCodes
         return builder.Length == Length ? builder.ToString() : null;
     }
 
+    /// <summary>
+    /// 行里还没用过的码的散列
+    /// </summary>
+    /// <param name="security">账号安全行</param>
+    /// <returns>散列，没有时为空列表</returns>
     private static List<string> HashesOf(SysUserSecurity security)
         => string.IsNullOrEmpty(security.RecoveryCodeHashes) ? [] : JsonSerializer.Deserialize(security.RecoveryCodeHashes, IdentityJsonContext.Default.ListString) ?? [];
 
+    /// <summary>
+    /// 散列写成存库的 JSON 文本
+    /// </summary>
+    /// <param name="hashes">散列</param>
+    /// <returns>JSON 数组</returns>
     private static string Serialize(List<string> hashes) => JsonSerializer.Serialize(hashes, IdentityJsonContext.Default.ListString);
 }

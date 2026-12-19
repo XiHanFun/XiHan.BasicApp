@@ -34,6 +34,9 @@ public sealed record TenantMemberResponse(
     /// <summary>
     /// 由成员行与用户投影
     /// </summary>
+    /// <param name="member">成员行</param>
+    /// <param name="user">成员对应的用户</param>
+    /// <returns>租户成员的响应</returns>
     public static TenantMemberResponse From(SysTenantMember member, SysUser user)
     {
         ArgumentNullException.ThrowIfNull(member);

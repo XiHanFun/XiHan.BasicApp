@@ -20,6 +20,7 @@ internal static class PendingTasks
     /// <param name="tasks">待办服务</param>
     /// <param name="assigneeId">引擎里的用户标识</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>全部待办；哪一页读失败就返回那个失败</returns>
     public static Task<Result<IReadOnlyList<UserTask>>> OfAssigneeAsync(IWorkflowTaskService tasks, string assigneeId, CancellationToken cancellationToken)
         => AllAsync(tasks, new UserTaskQuery { AssigneeId = assigneeId }, cancellationToken);
 
@@ -29,12 +30,17 @@ internal static class PendingTasks
     /// <param name="tasks">待办服务</param>
     /// <param name="instanceId">实例 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>全部待办；哪一页读失败就返回那个失败</returns>
     public static Task<Result<IReadOnlyList<UserTask>>> OfInstanceAsync(IWorkflowTaskService tasks, string instanceId, CancellationToken cancellationToken)
         => AllAsync(tasks, new UserTaskQuery { InstanceId = instanceId }, cancellationToken);
 
     /// <summary>
     /// 按查询翻页读完
     /// </summary>
+    /// <param name="tasks">待办服务</param>
+    /// <param name="query">筛选条件，分页由这里填</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>全部待办；哪一页读失败就返回那个失败</returns>
     private static async Task<Result<IReadOnlyList<UserTask>>> AllAsync(IWorkflowTaskService tasks, UserTaskQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tasks);
@@ -48,6 +54,7 @@ internal static class PendingTasks
             }
 
             all.AddRange(value.Items);
+            // 这一页没满，或已经读够总数，就是读完了
             if (value.Items.Count < UserTaskQuery.MaxTake || all.Count >= value.Total)
             {
                 return all;

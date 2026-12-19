@@ -171,6 +171,7 @@ public static class WorkflowQueryMapping
     public static Result<WorkflowInstanceQuery> Started(PageRequest request, string starter)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // 顺序固定，带了排序就拒绝
         var sorted = RequireNoSort(request);
         if (sorted.IsFailure)
         {
@@ -180,6 +181,7 @@ public static class WorkflowQueryMapping
         var query = new WorkflowInstanceQuery { Keyword = request.Keyword, StarterId = starter, TopLevelOnly = true, Skip = request.Page.Skip, Take = request.Page.Size };
         foreach (var filter in request.Filters)
         {
+            // 只认状态筛选，别的条件报不支持，不悄悄忽略
             if (filter is not { Field: "status", Operator: "eq" or "in" } || !TryParseStatuses(filter.Value ?? string.Empty, out var statuses))
             {
                 return Unsupported(filter);
@@ -203,6 +205,7 @@ public static class WorkflowQueryMapping
     public static Result<UserTaskQuery> Tasks(PageRequest request, string assignee)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // 顺序固定也没有筛选项，带了排序或筛选就拒绝
         var sorted = RequireNoSort(request);
         if (sorted.IsFailure)
         {
@@ -217,6 +220,13 @@ public static class WorkflowQueryMapping
         return new UserTaskQuery { AssigneeId = assignee, Keyword = request.Keyword, Sorts = [new UserTaskSort(UserTaskSortField.CreatedAt, Descending: true)], Skip = request.Page.Skip, Take = request.Page.Size };
     }
 
+    /// <summary>
+    /// 把请求的排序项换成框架的排序
+    /// </summary>
+    /// <param name="request">分页请求</param>
+    /// <param name="fields">可排序的列：请求里的列名到框架的排序字段</param>
+    /// <param name="create">由排序字段与是否降序得到框架的排序项</param>
+    /// <returns>与请求同序，没给排序时为空列表；有不在表里的列时失败</returns>
     private static Result<List<TSort>> SortsOf<TField, TSort>(PageRequest request, Dictionary<string, TField> fields, Func<TField, bool, TSort> create)
         where TField : struct, Enum
     {
@@ -234,16 +244,37 @@ public static class WorkflowQueryMapping
         return sorts;
     }
 
+    /// <summary>
+    /// 核对请求没带排序
+    /// </summary>
+    /// <param name="request">分页请求</param>
+    /// <returns>带了排序时失败</returns>
     private static Result RequireNoSort(PageRequest request)
         => request.Sorts.Count == 0
             ? Result.Success()
             : Error.Validation(WorkflowErrors.QueryUnsupported, WorkflowMessages.SortUnsupported, MessageArguments.Of(("field", request.Sorts[0].Field)));
 
+    /// <summary>
+    /// 不支持的筛选条件
+    /// </summary>
+    /// <param name="filter">筛选条件</param>
+    /// <returns>带上字段名的校验错误</returns>
     private static Error Unsupported(PageFilter filter)
         => Error.Validation(WorkflowErrors.QueryUnsupported, WorkflowMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field)));
 
+    /// <summary>
+    /// 按逗号拆开筛选值
+    /// </summary>
+    /// <param name="value">筛选值</param>
+    /// <returns>去掉空白后的各段</returns>
     private static List<string> Split(string value) => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
+    /// <summary>
+    /// 读逗号连接的实例状态
+    /// </summary>
+    /// <param name="value">筛选值</param>
+    /// <param name="statuses">读出的状态；有一个不认识就为空</param>
+    /// <returns>至少有一个而且都认识为真</returns>
     private static bool TryParseStatuses(string value, out IReadOnlyList<WorkflowInstanceStatus> statuses)
     {
         var parsed = new List<WorkflowInstanceStatus>();
@@ -262,6 +293,15 @@ public static class WorkflowQueryMapping
         return parsed.Count > 0;
     }
 
+    /// <summary>
+    /// 读筛选条件里的时刻
+    /// </summary>
+    /// <remarks>
+    /// 没写时区的按 UTC 算
+    /// </remarks>
+    /// <param name="value">筛选值</param>
+    /// <param name="time">读出的时刻</param>
+    /// <returns>读得出来为真</returns>
     private static bool TryParseTime(string value, out DateTimeOffset time)
         => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out time);
 }

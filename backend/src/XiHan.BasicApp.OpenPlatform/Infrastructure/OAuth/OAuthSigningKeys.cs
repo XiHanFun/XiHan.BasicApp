@@ -53,6 +53,7 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
     /// </remarks>
     /// <param name="keys">密钥</param>
     /// <param name="now">此刻</param>
+    /// <returns>签名用的那把</returns>
     public static SysOAuthSigningKey? SigningOf(IEnumerable<SysOAuthSigningKey> keys, DateTimeOffset now)
         => keys.Where(k => k.IsActive && (k.SignsFrom is null || k.SignsFrom <= now))
             .OrderByDescending(static k => k.SignsFrom ?? DateTimeOffset.MinValue)
@@ -63,6 +64,8 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
     /// <summary>
     /// 签名用的密钥
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>RS256 的签名凭据，带上密钥的 <c>kid</c></returns>
     public async Task<SigningCredentials> SigningAsync(CancellationToken cancellationToken)
     {
         var snapshot = await SnapshotAsync(cancellationToken).ConfigureAwait(false);
@@ -73,6 +76,8 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
     /// <summary>
     /// 全部在用的密钥（JWKS）
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>密钥，按建好先后；含还没接替签名的</returns>
     public async Task<IReadOnlyList<RsaSecurityKey>> KeysAsync(CancellationToken cancellationToken)
         => (await SnapshotAsync(cancellationToken).ConfigureAwait(false)).Published;
 
@@ -80,6 +85,7 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
     /// 生成一把新密钥（未写库）
     /// </summary>
     /// <param name="signsFrom">开始签名的时间；空即一建好就签</param>
+    /// <returns>密钥行，私钥已加密</returns>
     public SysOAuthSigningKey NewKey(DateTimeOffset? signsFrom)
     {
         using var rsa = RSA.Create(2048);
@@ -104,20 +110,32 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
     /// <inheritdoc />
     public void Dispose() => _loading.Dispose();
 
+    /// <summary>
+    /// 读到的这份密钥是否还能直接用
+    /// </summary>
+    /// <param name="snapshot">上次读到的密钥</param>
+    /// <returns>读了不到十分钟，且其间没有密钥到了签名时间为真</returns>
     private bool IsFresh(Snapshot snapshot)
     {
         var now = clock.GetUtcNow();
         return now - snapshot.LoadedAt < _refresh && !snapshot.Rows.Any(k => k.SignsFrom > snapshot.LoadedAt && k.SignsFrom <= now);
     }
 
+    /// <summary>
+    /// 取在用的密钥，过时了就重读
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>在用的密钥，至少一把</returns>
     private async Task<Snapshot> SnapshotAsync(CancellationToken cancellationToken)
     {
+        // 还新鲜就直接用，不用等锁
         var current = _snapshot;
         if (current is not null && IsFresh(current))
         {
             return current;
         }
 
+        // 同一时刻只放一个去读库；等到锁的先再看一眼，前一个可能已经读好了
         await _loading.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -128,6 +146,7 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
             }
 
             var loaded = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            // 一把能用的都没有（首次使用，或私钥都解不开了）：生成一把写进库再读
             if (loaded.Rows.Count == 0)
             {
                 await CreateAsync(cancellationToken).ConfigureAwait(false);
@@ -148,8 +167,14 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
         }
     }
 
+    /// <summary>
+    /// 从库里读在用的密钥并解开私钥
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>读到的密钥，可能一把都没有</returns>
     private async Task<Snapshot> LoadAsync(CancellationToken cancellationToken)
     {
+        // 时刻在读之前取：读的过程中到了签名时间的密钥，下次能看出来要重读
         var loadedAt = clock.GetUtcNow();
         return await StoreScope.ReadAsync(scopes, async (services, ct) =>
         {
@@ -159,6 +184,7 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
             var keys = new Dictionary<string, RsaSecurityKey>(StringComparer.Ordinal);
             foreach (var row in rows.OrderBy(static k => k.CreatedAt).ThenBy(static k => k.KeyId, StringComparer.Ordinal))
             {
+                // 私钥解不开的跳过：既签不了名，也不公布
                 if (!secrets.TryUnprotect(Purpose, row.PrivateKey, out var pkcs8))
                 {
                     continue;
@@ -174,6 +200,13 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
         }, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 生成一把立即可签的密钥写进库
+    /// </summary>
+    /// <remarks>
+    /// 在独立事务里写：不随调用方的工作单元回滚，别的实例也马上读得到
+    /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task CreateAsync(CancellationToken cancellationToken)
     {
         var row = NewKey(null);

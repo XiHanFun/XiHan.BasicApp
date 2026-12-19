@@ -47,6 +47,8 @@ public sealed record TenantResponse(
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="tenant">租户</param>
+    /// <returns>租户的响应，不带连接串</returns>
     public static TenantResponse From(SysTenant tenant)
     {
         ArgumentNullException.ThrowIfNull(tenant);

@@ -38,12 +38,14 @@ public sealed class InboundWebhookGrants
         var byKind = new Dictionary<string, WebhookReceiverPermissions>(StringComparer.Ordinal);
         foreach (var declaration in declarations)
         {
+            // 类型要合文法，每种类型只能声明一次
             WebhookKind.Validate(declaration.Kind);
             if (!byKind.TryAdd(declaration.Kind, declaration))
             {
                 throw new InvalidOperationException($"The permissions of webhook receiver '{declaration.Kind}' are declared more than once.");
             }
 
+            // 声明的每个权限码都要在目录里，而且在声明的作用侧上能用
             foreach (var code in declaration.Permissions)
             {
                 if (!catalog.TryGetValue(code, out var permission))
@@ -72,6 +74,7 @@ public sealed class InboundWebhookGrants
     public IReadOnlyList<string> Of(SecurityContext security)
     {
         ArgumentNullException.ThrowIfNull(security);
+        // 不是接收方的服务主体，或这个类型没声明过权限码，一个也不给
         if (!string.Equals(security.Principal.AuthenticationScheme, WebhookIdentity.Scheme, StringComparison.Ordinal)
             || security.Principal.Id is not { } kind
             || !_declarations.TryGetValue(kind, out var declaration))
@@ -79,6 +82,7 @@ public sealed class InboundWebhookGrants
             return [];
         }
 
+        // 没有租户即平台一侧；声明的作用侧不含调用所在的一侧也不给
         var side = security.Tenant is null ? PermissionScope.Platform : PermissionScope.Tenant;
         return Covers(declaration.Scope, side) ? declaration.Permissions : [];
     }
@@ -86,6 +90,9 @@ public sealed class InboundWebhookGrants
     /// <summary>
     /// 作用侧 <paramref name="scope"/> 是否盖住 <paramref name="side"/> 的全部
     /// </summary>
+    /// <param name="scope">登记或声明的作用侧</param>
+    /// <param name="side">要用到的一侧</param>
+    /// <returns>盖得住为真</returns>
     private static bool Covers(PermissionScope scope, PermissionScope side) => scope == PermissionScope.Both || scope == side;
 }
 

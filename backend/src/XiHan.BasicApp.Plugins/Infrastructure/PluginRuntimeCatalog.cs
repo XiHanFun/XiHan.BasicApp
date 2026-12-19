@@ -74,6 +74,7 @@ public sealed class PluginRuntimeCatalog : IRuntimePermissionSource, IPluginData
         ArgumentNullException.ThrowIfNull(manifestId);
         lock (_gate)
         {
+            // 本来就不在，没有变动，不触发令牌
             if (!_loaded.ContainsKey(manifestId))
             {
                 return false;
@@ -82,6 +83,7 @@ public sealed class PluginRuntimeCatalog : IRuntimePermissionSource, IPluginData
             Volatile.Write(ref _loaded, _loaded.Remove(manifestId));
         }
 
+        // 放开锁再通知：订阅方的回调在这里同步执行
         Notify();
         return true;
     }

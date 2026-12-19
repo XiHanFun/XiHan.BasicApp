@@ -29,6 +29,7 @@ public static class AccessRequests
     /// <param name="permissionCodes">本次调用要求的权限码</param>
     /// <param name="operationId">操作 ID</param>
     /// <param name="now">判定时刻</param>
+    /// <returns>判定用的请求事实</returns>
     public static ConditionRequest From(InvocationContext context, IReadOnlyList<Guid> roleIds, IReadOnlyList<string> permissionCodes, string? operationId, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -60,11 +61,13 @@ public static class AccessRequests
     /// <param name="context">调用上下文</param>
     /// <param name="attempt">这次登录</param>
     /// <param name="now">判定时刻</param>
+    /// <returns>判定用的请求事实</returns>
     public static ConditionRequest ForLogin(InvocationContext context, LoginAttempt attempt, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(attempt);
         var (origin, method, path) = TargetOf(context);
+        // 调用没落在操作上时没有操作 ID
         var operation = context.FindOperation().TryGetValue(out var found) ? found : null;
         return new ConditionRequest(
             attempt.TenantId,
@@ -94,6 +97,7 @@ public static class AccessRequests
     /// <param name="userName">登录名</param>
     /// <param name="roleIds">变更之后持有的角色</param>
     /// <param name="now">判定时刻</param>
+    /// <returns>判定用的请求事实</returns>
     public static ConditionRequest ForAssignment(InvocationContext context, string owner, Guid userId, string? userName, IEnumerable<Guid> roleIds, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -109,17 +113,27 @@ public static class AccessRequests
     /// <param name="context">调用上下文</param>
     /// <param name="options">安全配置（角色声明名）</param>
     /// <param name="now">判定时刻</param>
+    /// <returns>判定用的请求事实</returns>
     public static ConditionRequest Current(InvocationContext context, SecurityOptions options, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 调用没落在操作上时没有操作 ID，也没有权限码
         var operation = context.FindOperation().TryGetValue(out var found) ? found : null;
         return From(context, ClaimedRoles(context, options), operation?.Contract.Permission is { } permission ? [permission] : [], operation?.Id, now);
     }
 
-    // HTTP 的请求目标是「方法 路径」，其他协议只有目标
+    /// <summary>
+    /// 取调用的来源、请求方法与路径
+    /// </summary>
+    /// <remarks>
+    /// HTTP 的请求目标是「方法 路径」，其他协议只有目标
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <returns>来源、方法与路径；不是 HTTP 时方法为空，没有来源时都为空</returns>
     private static (InvocationOrigin? Origin, string? Method, string? Path) TargetOf(InvocationContext context)
     {
         var origin = context.FindOrigin().TryGetValue(out var found) ? found : null;
+        // HTTP：按第一个空格拆成方法与路径
         if (origin is not null && origin.Protocol == InvocationProtocols.Http && origin.Target.IndexOf(' ', StringComparison.Ordinal) is var space and > 0)
         {
             return (origin, origin.Target[..space], origin.Target[(space + 1)..]);
@@ -131,6 +145,9 @@ public static class AccessRequests
     /// <summary>
     /// 令牌里的角色声明（访问策略用：不必为每次调用组装授予全貌）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="options">安全配置（角色声明名）</param>
+    /// <returns>角色 ID，不是 ID 的声明值丢掉</returns>
     public static IReadOnlyList<Guid> ClaimedRoles(InvocationContext context, SecurityOptions options)
     {
         ArgumentNullException.ThrowIfNull(context);

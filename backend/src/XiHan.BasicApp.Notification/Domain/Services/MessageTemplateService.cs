@@ -74,6 +74,7 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
             return found;
         }
 
+        // 租户看得到平台的模板但不能改，要改就在自己这侧建同编码的覆盖它
         return string.Equals(template.OwnerTenantId, owner, StringComparison.Ordinal)
             ? template
             : Error.Denied(NotificationErrors.TemplateOtherSide, NotificationMessages.TemplateOtherSide, MessageArguments.Of(("id", id), ("name", template.Name)));
@@ -133,6 +134,7 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
             return valid.Error!;
         }
 
+        // 编码在同一侧、同一渠道内唯一，停用的也算占用
         if (await ExistsAsync(owner, channel, code, cancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(NotificationErrors.TemplateCodeTaken, NotificationMessages.TemplateCodeTaken, MessageArguments.Of(("code", code)));
@@ -146,6 +148,7 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
             return added.Error!;
         }
 
+        // 缓存里可能记着「这一侧没有这个模板」，新建后也要失效
         await entries.InvalidateAsync(owner, channel, code, cancellationToken).ConfigureAwait(false);
         return template;
     }
@@ -167,6 +170,7 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
             return valid;
         }
 
+        // 写库之后失效缓存，发送时才读得到新内容
         Apply(template, draft);
         var updated = await templates.UpdateAsync(template, cancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
@@ -192,6 +196,7 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
         var failed = new List<BatchFailure>();
         foreach (var id in templateIds.Distinct())
         {
+            // 逐项处理、各自记结果：看不到的与别侧的拒绝，删掉的随即失效缓存
             var found = await FindOwnedAsync(owner, id, cancellationToken).ConfigureAwait(false);
             if (!found.TryGetValue(out var template))
             {
@@ -213,6 +218,14 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
         return new BatchResult(succeeded, failed);
     }
 
+    /// <summary>
+    /// 检查主题与正文的模板语法
+    /// </summary>
+    /// <remarks>
+    /// 保存时就拦下语法错误，不留到发送时才渲染失败
+    /// </remarks>
+    /// <param name="draft">模板内容</param>
+    /// <returns>没错为成功，否则是带错误位置的校验错误</returns>
     private static Result Validate(TemplateDraft draft)
     {
         foreach (var source in new[] { draft.Subject, draft.Content })
@@ -226,6 +239,11 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
         return Result.Success();
     }
 
+    /// <summary>
+    /// 把草稿写到模板上
+    /// </summary>
+    /// <param name="template">模板，内容会被改写</param>
+    /// <param name="draft">内容</param>
     private static void Apply(SysMessageTemplate template, TemplateDraft draft)
     {
         // 主题是邮件主题与站内通知的标题，短信与机器人不用；HTML 只对邮件

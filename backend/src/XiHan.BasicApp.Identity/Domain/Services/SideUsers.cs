@@ -36,11 +36,13 @@ public sealed class SideUsers(IRepository<SysUser, Guid> users, IEnumerable<ITen
             return Maybe.None<SysUser>();
         }
 
+        // 就在这一侧注册的，直接算
         if (string.Equals(user.HomeTenantId, side, StringComparison.Ordinal))
         {
             return Maybe.Some(user);
         }
 
+        // 在别处注册的：租户还认生效中的普通成员，平台没有成员
         if (!string.Equals(side, TenantIds.Platform, StringComparison.Ordinal))
         {
             foreach (var resolver in memberships)
@@ -86,11 +88,13 @@ public sealed class SideUsers(IRepository<SysUser, Guid> users, IEnumerable<ITen
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
         var found = await users.FindManyAsync(userIds.Distinct().ToList(), cancellationToken).ConfigureAwait(false);
         var home = found.Where(u => string.Equals(u.HomeTenantId, side, StringComparison.Ordinal)).ToList();
+        // 都在这一侧注册，或这一侧是平台（没有成员），不用再查成员关系
         if (home.Count == found.Count || string.Equals(side, TenantIds.Platform, StringComparison.Ordinal))
         {
             return home;
         }
 
+        // 一次取全这个租户的成员再筛，不逐个用户去查
         var members = await MembersOfAsync(side, cancellationToken).ConfigureAwait(false);
         return found.Where(u => string.Equals(u.HomeTenantId, side, StringComparison.Ordinal) || members.Contains(u.Id)).ToList();
     }
@@ -109,6 +113,7 @@ public sealed class SideUsers(IRepository<SysUser, Guid> users, IEnumerable<ITen
     {
         ArgumentNullException.ThrowIfNull(userIds);
         var found = await FindManyAsync(userIds, side, cancellationToken).ConfigureAwait(false);
+        // 再补上运维支持成员，已经找到的不重复取
         var support = await SupportMembersOfAsync(side, cancellationToken).ConfigureAwait(false);
         var known = found.Select(static u => u.Id).ToHashSet();
         var rest = userIds.Distinct().Where(id => support.Contains(id) && !known.Contains(id)).ToList();
@@ -125,6 +130,7 @@ public sealed class SideUsers(IRepository<SysUser, Guid> users, IEnumerable<ITen
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         var members = new HashSet<Guid>();
+        // 没装 Tenancy 时没有解析器，结果为空
         foreach (var resolver in memberships)
         {
             members.UnionWith(await resolver.MembersOfAsync(tenantId, cancellationToken).ConfigureAwait(false));
@@ -143,6 +149,7 @@ public sealed class SideUsers(IRepository<SysUser, Guid> users, IEnumerable<ITen
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
         var members = new HashSet<Guid>();
+        // 平台没有成员，不用查
         if (!string.Equals(side, TenantIds.Platform, StringComparison.Ordinal))
         {
             foreach (var resolver in memberships)

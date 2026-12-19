@@ -77,6 +77,7 @@ public sealed class SimulateWorkflowDefinition(IWorkflowDefinitionCatalog catalo
         }
 
         var names = await lookup.NamesAsync(result.Steps.SelectMany(static s => s.Assignees), context).ConfigureAwait(false);
+        // 节点的显示名，定义里找不到的给节点 ID
         string NodeName(string nodeId) => definition.FindNode(nodeId).TryGetValue(out var node) ? node.Title : nodeId;
         var steps = result.Steps.Select(step => new WorkflowSimulationStepResponse(
             step.NodeId,

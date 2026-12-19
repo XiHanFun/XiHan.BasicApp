@@ -82,11 +82,13 @@ public sealed class CreateJob(IJobScheduler scheduler, JobTypeRegistry types, IS
             return Error.Validation(MaintenanceErrors.ScheduleInvalid, MaintenanceMessages.ScheduleInvalid, MessageArguments.Of(("expression", request.Expression)));
         }
 
+        // 作业类型只能选代码里登记过的
         if (!types.Find(request.JobType).TryGetValue(out var jobType))
         {
             return Error.Conflict(MaintenanceErrors.JobTypeUnknown, MaintenanceMessages.JobTypeUnknown, MessageArguments.Of(("id", request.Name), ("type", request.JobType)));
         }
 
+        // 参数可以不填，填了要是 JSON 对象
         JsonObject? data = null;
         if (!string.IsNullOrWhiteSpace(request.Data))
         {
@@ -118,6 +120,7 @@ public sealed class CreateJob(IJobScheduler scheduler, JobTypeRegistry types, IS
             HttpCallSpec.Protect(data, protector);
         }
 
+        // 登记会整体替换同名的作业，所以已存在就拒绝，不把原来的盖掉
         var name = new JobName(request.Name);
         var existing = await scheduler.FindStatusAsync(name, context.CancellationToken).ConfigureAwait(false);
         if (!existing.TryGetValue(out var maybe))
@@ -145,6 +148,7 @@ public sealed class CreateJob(IJobScheduler scheduler, JobTypeRegistry types, IS
             return scheduled.Error!;
         }
 
+        // 登记后重新取一遍，带回算好的下次触发时间
         var created = await scheduler.FindStatusAsync(name, context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var after) && after.TryGetValue(out var status) ? JobViews.From(status, context) : JobViews.NotFound(request.Name);
     }
@@ -176,6 +180,7 @@ public sealed class DeleteJobs(IJobScheduler scheduler) : IOperation<JobIdsReque
             return denied;
         }
 
+        // 逐个挑出能删的：不存在的、代码登记的各记失败，只有运行时登记的可以删
         var succeeded = new List<string>();
         var failed = new List<JobBatchFailure>();
         var removable = new List<JobName>();
@@ -200,6 +205,7 @@ public sealed class DeleteJobs(IJobScheduler scheduler) : IOperation<JobIdsReque
             }
         }
 
+        // 能删的一次交给框架，结果按位置对回作业名
         if (removable.Count > 0)
         {
             var outcomes = await scheduler.UnscheduleAsync(removable, context.CancellationToken).ConfigureAwait(false);

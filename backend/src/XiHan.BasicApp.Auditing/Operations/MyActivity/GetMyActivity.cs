@@ -95,6 +95,7 @@ public sealed class GetMyActivity(SqlSugarUnitOfWork unitOfWork, TimeProvider cl
             return Error.NotFound(IdentityErrors.UserNotFound, IdentityMessages.UserNotFound, MessageArguments.Of(("id", principal.Id)));
         }
 
+        // 没给时区就按 UTC 分天
         var zone = TimeZoneInfo.Utc;
         if (!string.IsNullOrWhiteSpace(request.TimeZone) && !TimeZoneInfo.TryFindSystemTimeZoneById(request.TimeZone.Trim(), out zone))
         {
@@ -145,6 +146,7 @@ public sealed class GetMyActivity(SqlSugarUnitOfWork unitOfWork, TimeProvider cl
         var loginDays = logins.Select(t => OnlineTime.DayOf(t, zone)).ToList();
         var accessDays = accesses.Select(t => OnlineTime.DayOf(t, zone)).ToList();
         var operationDays = operations.Select(t => OnlineTime.DayOf(t, zone)).ToList();
+        // 从某天起到今天的登录、访问、操作次数与在线时长
         ActivityCountsResponse CountFrom(DateOnly first)
             => new(loginDays.Count(d => d >= first), accessDays.Count(d => d >= first), operationDays.Count(d => d >= first), onlineByDay.Where(p => p.Key >= first).Sum(static p => p.Value));
 
@@ -164,5 +166,10 @@ public sealed class GetMyActivity(SqlSugarUnitOfWork unitOfWork, TimeProvider cl
             trend);
     }
 
+    /// <summary>
+    /// 把库里读出的 UTC 时间转成带偏移的时刻
+    /// </summary>
+    /// <param name="utc">库里读出的时间，口径是 UTC</param>
+    /// <returns>同一时刻，偏移为零</returns>
     private static DateTimeOffset Instant(DateTime utc) => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
 }

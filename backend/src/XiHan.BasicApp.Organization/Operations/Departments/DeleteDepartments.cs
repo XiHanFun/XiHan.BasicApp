@@ -42,6 +42,7 @@ public sealed class DeleteDepartments(IRepository<SysDepartment, Guid> departmen
         var found = (await departments.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项处理：不能删的记进失败清单，不影响其余的
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var department))
@@ -50,12 +51,14 @@ public sealed class DeleteDepartments(IRepository<SysDepartment, Guid> departmen
                 continue;
             }
 
+            // 还有子部门或成员就不删，先让操作人移走
             if (await service.ChildCountAsync(id, context.CancellationToken).ConfigureAwait(false) > 0 || await service.MemberCountAsync(id, context.CancellationToken).ConfigureAwait(false) > 0)
             {
                 failed.Add(new BatchFailure(id, OrganizationErrors.DepartmentInUse, OrganizationMessages.DepartmentInUse.L(("name", department.Name))));
                 continue;
             }
 
+            // 写库失败不算逐项的失败，整批返回失败并回滚
             var detached = await service.DetachAsync(department, context.CancellationToken).ConfigureAwait(false);
             if (detached.IsFailure)
             {
@@ -65,6 +68,7 @@ public sealed class DeleteDepartments(IRepository<SysDepartment, Guid> departmen
             succeeded.Add(id);
         }
 
+        // 至少删掉一个，部门缓存才需要失效
         if (succeeded.Count > 0 && scope.TryGetValue(out var tenantId))
         {
             await snapshots.InvalidateAsync(tenantId, context.CancellationToken).ConfigureAwait(false);

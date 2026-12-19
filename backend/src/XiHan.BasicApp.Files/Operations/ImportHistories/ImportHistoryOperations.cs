@@ -94,11 +94,13 @@ public sealed class CreateImportHistory(SideRows rows, IIdGenerator<Guid> ids) :
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 导入记录记在人名下，没有登录用户就没处记
         if (ExportTaskService.RequesterOf(context) is not { } userId)
         {
             return Error.Unavailable(FilesErrors.ExportCredentialMissing, FilesMessages.ExportCredentialMissing);
         }
 
+        // 错误摘要太长就截断，不因为它丢掉整条记录
         var summary = string.IsNullOrEmpty(request.ErrorSummary) ? null : request.ErrorSummary.Length <= 8000 ? request.ErrorSummary : request.ErrorSummary[..8000];
         var history = new SysImportHistory
         {
@@ -138,12 +140,14 @@ public sealed class RecentImportHistories(SideRows rows) : IOperation<RecentImpo
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 没有登录用户就没有自己的记录，给空列表，不当错误
         if (ExportTaskService.RequesterOf(context) is not { } userId)
         {
             return new ImportHistoriesResponse([]);
         }
 
         var pageCode = request.PageCode.Trim();
+        // 只取本人在这个页面的记录，最近的在前
         var list = await rows.Records<SysImportHistory>(SideRows.SideOf(context))
             .Where(h => h.UserId == userId && h.PageCode == pageCode)
             .OrderBy(h => h.CreatedAt, SqlSugar.OrderByType.Desc)

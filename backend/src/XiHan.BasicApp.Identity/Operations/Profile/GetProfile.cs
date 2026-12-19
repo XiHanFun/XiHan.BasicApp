@@ -31,6 +31,7 @@ public sealed class GetProfile(IRepository<SysUser, Guid> users, UserAccountServ
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只读，模仿会话也放行，看到的是被模仿人的资料
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: false).ConfigureAwait(false);
         return subject.TryGetValue(out var found) ? ProfileResponse.From(found.User, found.Security) : subject.Error!;
     }

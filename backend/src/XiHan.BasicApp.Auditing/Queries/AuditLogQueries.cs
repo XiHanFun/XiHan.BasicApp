@@ -46,6 +46,9 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
     /// <summary>
     /// 分页列出日志
     /// </summary>
+    /// <param name="request">分页、关键字、筛选与排序</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>一页日志与总数；筛选或排序不支持、筛选值不合法为失败</returns>
     public async ValueTask<Result<PageResult<TItem>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -56,6 +59,7 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
             query = ApplyKeyword(query, request.Keyword.Trim());
         }
 
+        // 逐个施加筛选。发生时间的上下界另外记下来，后面用它决定扫哪些月表
         DateTime? from = null;
         DateTime? to = null;
         foreach (var filter in request.Filters)
@@ -69,6 +73,7 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
                 }
 
                 var utc = at.UtcDateTime;
+                // 给了多个时间条件就取交集：下界取较晚的，上界取较早的
                 switch (filter.Operator)
                 {
                     case "ge":
@@ -94,6 +99,7 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
                 continue;
             }
 
+            // 先认公共列，认不出的交给本类日志自己的筛选
             var filtered = (filter.Field, filter.Operator) switch
             {
                 (FieldTraceId, "eq") => Result.Success(query.Where(e => e.TraceId == value)),
@@ -105,12 +111,14 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
                 (FieldClientIp, "contains") => Result.Success(query.Where(e => e.ClientIp!.Contains(value))),
                 _ => ApplyFilter(query, filter.Field, filter.Operator, value),
             };
+            // 子类报「不支持」时没带筛选原文，在这里补上字段与运算符
             if (!filtered.TryGetValue(out query))
             {
                 return filtered.Error!.Code == AuditingErrors.QueryUnsupported ? Unsupported(filter) : filtered.Error!;
             }
         }
 
+        // 时间范围是空的，必然没有结果，不去查库
         if (from is { } begin && to is { } end && begin > end)
         {
             return new PageResult<TItem>([], 0, request.Page);
@@ -118,6 +126,7 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
 
         // 条件都在分表之前施加（SqlSugar 下推到每张月表再 UNION ALL），排序与分页在之后
         query = from is null && to is null ? query.SplitTable() : query.SplitTable(from ?? _earliest, to ?? DateTime.UtcNow.AddYears(1));
+        // 没指定排序就按发生时间倒序，同一时刻再按主键，翻页次序才稳定
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(e => e.OccurredAt, OrderByType.Desc).OrderBy(e => e.Id, OrderByType.Desc);
@@ -126,6 +135,7 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
         foreach (var sort in request.Sorts)
         {
             var direction = sort.Descending ? OrderByType.Desc : OrderByType.Asc;
+            // 先认公共列，认不出的交给本类日志自己的排序，它也不认识就报错
             var sorted = sort.Field switch
             {
                 FieldOccurredAt => query.OrderBy(e => e.OccurredAt, direction),
@@ -151,6 +161,9 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
     /// <remarks>
     /// 不在当前一侧即找不到
     /// </remarks>
+    /// <param name="id">日志主键</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>日志详情，找不到为失败</returns>
     public async ValueTask<Result<TDetail>> GetAsync(Guid id, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -163,6 +176,8 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
     /// <summary>
     /// 当前一侧的日志：租户主体是本租户，平台主体是 <c>platform</c>
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>只含这一侧日志的查询，还没施加分表</returns>
     protected ISugarQueryable<TEntity> Scope(InvocationContext context)
     {
         var tenant = context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
@@ -172,38 +187,59 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
     /// <summary>
     /// 关键字匹配哪些列
     /// </summary>
+    /// <param name="query">已限定一侧的查询</param>
+    /// <param name="keyword">关键字，已去掉首尾空白且不为空</param>
+    /// <returns>加上关键字条件的查询</returns>
     protected abstract ISugarQueryable<TEntity> ApplyKeyword(ISugarQueryable<TEntity> query, string keyword);
 
     /// <summary>
     /// 本类日志特有的筛选
     /// </summary>
+    /// <param name="query">已施加前面各条件的查询</param>
+    /// <param name="field">筛选字段</param>
+    /// <param name="op">运算符，如 <c>eq</c>、<c>contains</c>、<c>in</c></param>
+    /// <param name="value">筛选值，已去掉首尾空白</param>
     /// <returns>筛选后的查询；不认识的返回 <see cref="Unsupported()"/></returns>
     protected abstract Result<ISugarQueryable<TEntity>> ApplyFilter(ISugarQueryable<TEntity> query, string field, string op, string value);
 
     /// <summary>
     /// 本类日志特有的排序
     /// </summary>
+    /// <param name="query">已施加前面各排序的查询</param>
+    /// <param name="field">排序字段</param>
+    /// <param name="direction">排序方向</param>
     /// <returns>排序后的查询；不认识的返回 <see langword="null"/></returns>
     protected abstract ISugarQueryable<TEntity>? ApplySort(ISugarQueryable<TEntity> query, string field, OrderByType direction);
 
     /// <summary>
     /// 投影成列表项
     /// </summary>
+    /// <param name="entity">日志实体</param>
+    /// <returns>列表项</returns>
     protected abstract TItem MapItem(TEntity entity);
 
     /// <summary>
     /// 投影成详情
     /// </summary>
+    /// <param name="entity">日志实体</param>
+    /// <returns>详情</returns>
     protected abstract TDetail MapDetail(TEntity entity);
 
     /// <summary>
     /// 不支持的筛选（由 <see cref="ListAsync"/> 补上字段与运算符）
     /// </summary>
+    /// <returns>还没带字段与运算符的校验错误</returns>
     protected static Error Unsupported() => Error.Validation(AuditingErrors.QueryUnsupported, AuditingMessages.FilterUnsupported);
 
     /// <summary>
     /// 枚举值按名字解析（不区分大小写）
     /// </summary>
+    /// <remarks>
+    /// 数字写法也认，但要对得上已定义的成员
+    /// </remarks>
+    /// <param name="value">枚举名</param>
+    /// <param name="parsed">解析出的枚举</param>
+    /// <returns>认得出为真</returns>
     protected static bool TryParseEnum<TEnum>(string value, out TEnum parsed)
         where TEnum : struct, Enum
         => Enum.TryParse(value, ignoreCase: true, out parsed) && Enum.IsDefined(parsed);
@@ -211,6 +247,9 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
     /// <summary>
     /// 不合法的筛选值
     /// </summary>
+    /// <param name="field">筛选字段</param>
+    /// <param name="value">不合法的值</param>
+    /// <returns>带字段与值的校验错误</returns>
     protected static Error InvalidValue(string field, string value)
         => Error.Validation(AuditingErrors.FilterValueInvalid, AuditingMessages.FilterValueInvalid, MessageArguments.Of(("field", field), ("value", value)));
 
@@ -226,21 +265,45 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
         var parsed = new TEnum[parts.Length];
         for (var i = 0; i < parts.Length; i++)
         {
+            // 有一个不认识就整个作废，不能悄悄少一个条件
             if (!TryParseEnum(parts[i], out parsed[i]))
             {
                 return null;
             }
         }
 
+        // 一个值都没给也按不合法处理
         return parsed.Length == 0 ? null : parsed;
     }
 
+    /// <summary>
+    /// 筛选值不合法的错误
+    /// </summary>
+    /// <param name="filter">出错的筛选</param>
+    /// <returns>带字段与值的校验错误</returns>
     private static Error Invalid(PageFilter filter) => InvalidValue(filter.Field, filter.Value ?? string.Empty);
 
+    /// <summary>
+    /// 不支持这个筛选的错误
+    /// </summary>
+    /// <param name="filter">出错的筛选</param>
+    /// <returns>带字段与运算符的校验错误</returns>
     private static Error Unsupported(PageFilter filter)
         => Error.Validation(AuditingErrors.QueryUnsupported, AuditingMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator)));
 
+    /// <summary>
+    /// 两个下界里较晚的
+    /// </summary>
+    /// <param name="current">已有的下界，还没有为空</param>
+    /// <param name="value">新的下界</param>
+    /// <returns>较晚的那个</returns>
     private static DateTime Later(DateTime? current, DateTime value) => current is { } c && c > value ? c : value;
 
+    /// <summary>
+    /// 两个上界里较早的
+    /// </summary>
+    /// <param name="current">已有的上界，还没有为空</param>
+    /// <param name="value">新的上界</param>
+    /// <returns>较早的那个</returns>
     private static DateTime Earlier(DateTime? current, DateTime value) => current is { } c && c < value ? c : value;
 }

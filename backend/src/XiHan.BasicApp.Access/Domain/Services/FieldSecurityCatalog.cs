@@ -18,12 +18,14 @@ public sealed class FieldSecurityCatalog
     /// <summary>
     /// 由各包的登记构造
     /// </summary>
+    /// <param name="sections">各包登记的实体</param>
     public FieldSecurityCatalog(IEnumerable<FieldSecurityCatalogSection> sections)
     {
         ArgumentNullException.ThrowIfNull(sections);
         _byCode = new Dictionary<string, FieldSecurityEntityDescriptor>(StringComparer.Ordinal);
         foreach (var entity in sections.SelectMany(static s => s.Entities))
         {
+            // 两个包登记了同一个实体码，认不出该按哪份算，装配时就报错
             if (!_byCode.TryAdd(entity.Code, entity))
             {
                 throw new InvalidOperationException($"Field security entity '{entity.Code}' is registered twice.");
@@ -41,6 +43,7 @@ public sealed class FieldSecurityCatalog
     /// <summary>
     /// 按实体码找实体
     /// </summary>
+    /// <param name="code">实体码</param>
     /// <returns>找到的实体；没登记即为空</returns>
     public FieldSecurityEntityDescriptor? Find(string code) => _byCode.GetValueOrDefault(code);
 }

@@ -155,6 +155,7 @@ public sealed class DemoCodeGenSeeder(
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没打开演示数据就什么也不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
@@ -162,6 +163,7 @@ public sealed class DemoCodeGenSeeder(
 
         var ct = context.CancellationToken;
         var now = clock.GetUtcNow();
+        // taken 含已删除的，写过的表不再写；tableIds 只留没删的，供关联与主从查找
         var client = unitOfWork.ConnectionFor(typeof(SysCodeGenTable));
         var existingTables = await client.Queryable<SysCodeGenTable>().Select(t => new { t.Id, t.TableName, t.IsDeleted }).ToListAsync(ct).ConfigureAwait(false);
         var taken = existingTables.Select(static t => t.TableName).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -187,7 +189,9 @@ public sealed class DemoCodeGenSeeder(
             }
         }
 
+        // 下面直接经连接写库，先确保在事务里
         await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
+        // 创建人按显示名对应到平台账号
         var people = (await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(static u => u.HomeTenantId == TenantIds.Platform)), ct).ConfigureAwait(false))
             .GroupBy(static u => u.DisplayName, StringComparer.Ordinal)
             .ToDictionary(static g => g.Key, static g => g.First().Id.ToString(), StringComparer.Ordinal);
@@ -195,6 +199,7 @@ public sealed class DemoCodeGenSeeder(
 
         var plans = new List<(DemoTable Demo, SysCodeGenTable Table, List<SysCodeGenTableColumn> Columns)>();
         var primaryType = primary.TryGetValue(out var p) ? p.DatabaseType : CodeGenDatabaseType.PostgreSql;
+        // 主库的表按读到的结构建，外部库的表按写在这里的结构建
         foreach (var demo in _primaryTables.Where(t => schemas.ContainsKey(t.Name)))
         {
             plans.Add(await BuildAsync(demo, schemas[demo.Name], null, primaryType, now, people, ct).ConfigureAwait(false));
@@ -204,6 +209,7 @@ public sealed class DemoCodeGenSeeder(
         {
             if (!sourceIds.TryGetValue(demo.Source!, out var source))
             {
+                // 数据源被删了，它名下的表也不再补
                 continue;
             }
 
@@ -211,6 +217,7 @@ public sealed class DemoCodeGenSeeder(
             plans.Add(await BuildAsync(demo, schema, source.Id, source.Type, now, people, ct).ConfigureAwait(false));
         }
 
+        // 全部建好、ID 都登记之后再套人工改动，互相关联的表才都找得到
         foreach (var plan in plans)
         {
             tableIds[plan.Table.TableName] = plan.Table.Id;
@@ -223,6 +230,7 @@ public sealed class DemoCodeGenSeeder(
             var beforeTable = CodeGenModifiedFields.Snapshot(plan.Table, CodeGenTableService.TrackedTableFields);
             var beforeColumns = plan.Columns.ToDictionary(static c => c.ColumnName, static c => CodeGenModifiedFields.Snapshot(c, CodeGenTableService.TrackedColumnFields), StringComparer.Ordinal);
             plan.Demo.Configure(shape);
+            // 套用之后变了的字段照真实保存的做法记为人工改过
             plan.Table.UserModifiedFields = CodeGenModifiedFields.Merge(null, plan.Table, beforeTable);
             foreach (var column in plan.Columns)
             {
@@ -243,29 +251,82 @@ public sealed class DemoCodeGenSeeder(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 新的并发戳
+    /// </summary>
+    /// <returns>32 位十六进制</returns>
     private static string Stamp() => Guid.NewGuid().ToString("N");
 
+    /// <summary>
+    /// 一列的结构
+    /// </summary>
+    /// <param name="name">列名</param>
+    /// <param name="type">库里的类型名</param>
+    /// <param name="comment">列注释</param>
+    /// <param name="required">是否不可空</param>
+    /// <param name="pk">是否主键，主键一律不可空</param>
+    /// <param name="identity">是否自增</param>
+    /// <returns>列的结构</returns>
     private static ColumnInfo Of(string name, string type, string comment, bool required = false, bool pk = false, bool identity = false)
         => new() { Name = name, DataType = type, Comment = comment, IsNullable = !required && !pk, IsPrimaryKey = pk, IsIdentity = identity };
 
+    /// <summary>
+    /// 一个 uuid 列
+    /// </summary>
+    /// <param name="name">列名</param>
+    /// <param name="comment">列注释</param>
+    /// <param name="required">是否不可空</param>
+    /// <param name="pk">是否主键</param>
+    /// <returns>列的结构</returns>
     private static ColumnInfo Uuid(string name, string comment, bool required = false, bool pk = false) => Of(name, "uuid", comment, required, pk);
 
+    /// <summary>
+    /// 一个带长度的字符列
+    /// </summary>
+    /// <param name="name">列名</param>
+    /// <param name="length">长度</param>
+    /// <param name="comment">列注释</param>
+    /// <param name="type">库里的类型名</param>
+    /// <param name="required">是否不可空</param>
+    /// <returns>列的结构</returns>
     private static ColumnInfo Text(string name, int length, string comment, string type = "varchar", bool required = false)
         => Of(name, type, comment, required) with { Length = length };
 
+    /// <summary>
+    /// 一个带精度的数值列
+    /// </summary>
+    /// <param name="name">列名</param>
+    /// <param name="type">库里的类型名</param>
+    /// <param name="precision">精度</param>
+    /// <param name="scale">小数位</param>
+    /// <param name="comment">列注释</param>
+    /// <param name="required">是否不可空</param>
+    /// <param name="pk">是否主键</param>
+    /// <returns>列的结构</returns>
     private static ColumnInfo Number(string name, string type, int precision, int scale, string comment, bool required = false, bool pk = false)
         => Of(name, type, comment, required, pk) with { Precision = precision, Scale = scale };
 
-    // 数据源按名称只首写（含已删除的）；返回没删的数据源
+    /// <summary>
+    /// 首写演示数据源
+    /// </summary>
+    /// <remarks>
+    /// 按名称判断写没写过，已删除的也算写过
+    /// </remarks>
+    /// <param name="now">当前时间，各条时间由它往回推</param>
+    /// <param name="people">显示名到用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>没删的数据源（原有的与新写的），按名称索引</returns>
     private async Task<Dictionary<string, (Guid Id, CodeGenDatabaseType Type)>> WriteSourcesAsync(DateTimeOffset now, IReadOnlyDictionary<string, string> people, CancellationToken cancellationToken)
     {
         var client = unitOfWork.ConnectionFor(typeof(SysCodeGenDataSource));
         var existing = await client.Queryable<SysCodeGenDataSource>().Select(s => new { s.Id, s.SourceName, s.DatabaseType, s.IsDeleted }).ToListAsync(cancellationToken).ConfigureAwait(false);
+        // 已经有缺省数据源就不抢
         var hasDefault = await client.Queryable<SysCodeGenDataSource>().AnyAsync(s => s.IsDefault && !s.IsDeleted, cancellationToken).ConfigureAwait(false);
         var names = existing.Select(static s => s.SourceName).ToHashSet(StringComparer.Ordinal);
         var result = existing.Where(static s => !s.IsDeleted).GroupBy(static s => s.SourceName, StringComparer.Ordinal)
             .ToDictionary(static g => g.Key, static g => (g.First().Id, g.First().DatabaseType), StringComparer.Ordinal);
         var rows = new List<SysCodeGenDataSource>();
+        // 没写过的才建；最近一次测试的结果直接写上，不真去连
         foreach (var demo in _sources.Where(s => !names.Contains(s.Name)))
         {
             var id = ids.NewId();
@@ -284,6 +345,7 @@ public sealed class DemoCodeGenSeeder(
                 Port = demo.Port,
                 DatabaseName = demo.Database,
                 UserName = demo.User,
+                // 用显式连接串的不另存口令，两样都加密
                 Password = demo.ConnectionString is null ? secrets.Protect(CodeGenDataSourceService.PasswordPurpose, PlaceholderPassword) : null,
                 ConnectionString = demo.ConnectionString is null ? null : secrets.Protect(CodeGenDataSourceService.ConnectionStringPurpose, demo.ConnectionString),
                 ExtraParams = demo.ExtraParams,
@@ -312,7 +374,20 @@ public sealed class DemoCodeGenSeeder(
         return result;
     }
 
-    // 照导入的做法按推断建出表配置与列配置
+    /// <summary>
+    /// 建出一张演示表的表配置与列配置
+    /// </summary>
+    /// <remarks>
+    /// 照导入的做法按推断建，人工改动由调用方再套
+    /// </remarks>
+    /// <param name="demo">演示表的定义</param>
+    /// <param name="schema">表结构，主库的读来、外部库的写在这里</param>
+    /// <param name="dataSourceId">数据源 ID，为空即主库</param>
+    /// <param name="database">数据库类型</param>
+    /// <param name="now">当前时间，创建时间由它往回推</param>
+    /// <param name="people">显示名到用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>演示表、表配置与列配置，还没落库</returns>
     private async Task<(DemoTable, SysCodeGenTable, List<SysCodeGenTableColumn>)> BuildAsync(DemoTable demo, TableSchema schema, Guid? dataSourceId, CodeGenDatabaseType database, DateTimeOffset now, IReadOnlyDictionary<string, string> people, CancellationToken cancellationToken)
     {
         var suggestion = await inference.InferAsync(schema, database, dataSourceId is null, demo.Author, cancellationToken).ConfigureAwait(false);
@@ -378,11 +453,29 @@ public sealed class DemoCodeGenSeeder(
     /// <summary>
     /// 一个演示数据源
     /// </summary>
+    /// <param name="Name">名称</param>
+    /// <param name="Description">描述</param>
+    /// <param name="Type">数据库类型</param>
+    /// <param name="Host">主机</param>
+    /// <param name="Port">端口</param>
+    /// <param name="Database">库名</param>
+    /// <param name="User">账号</param>
+    /// <param name="ExtraParams">附加参数</param>
+    /// <param name="Timeout">连接超时（秒）</param>
+    /// <param name="IsDefault">是否缺省，库里已有缺省数据源时不生效</param>
+    /// <param name="Status">启停状态</param>
+    /// <param name="CreatedDaysAgo">多少天前建的</param>
+    /// <param name="Test">最近一次测试，从没测过为空</param>
+    /// <param name="Remark">备注</param>
+    /// <param name="ConnectionString">显式连接串，为空即按主机、端口等拼</param>
     private sealed record DemoSource(string Name, string Description, CodeGenDatabaseType Type, string Host, int Port, string Database, string User, string? ExtraParams, int Timeout, bool IsDefault, CodeGenStatus Status, int CreatedDaysAgo, DemoTest? Test, string? Remark, string? ConnectionString);
 
     /// <summary>
     /// 最近一次测试连接
     /// </summary>
+    /// <param name="DaysAgo">多少天前测的</param>
+    /// <param name="Succeeded">是否连上</param>
+    /// <param name="Reason">连不上的原因，连上为空</param>
     private sealed record DemoTest(int DaysAgo, bool Succeeded, string? Reason);
 
     /// <summary>
@@ -391,6 +484,13 @@ public sealed class DemoCodeGenSeeder(
     /// <remarks>
     /// 数据源为空即主库，结构从主库读；外部库的表带上结构
     /// </remarks>
+    /// <param name="Name">表名</param>
+    /// <param name="Source">数据源名称，为空即主库</param>
+    /// <param name="CreatedDaysAgo">多少天前导入的</param>
+    /// <param name="Author">导入的人（显示名）</param>
+    /// <param name="Configure">推断之后的人工改动</param>
+    /// <param name="Comment">表注释，主库的表从库里读</param>
+    /// <param name="Columns">列的结构，主库的表从库里读</param>
     private sealed record DemoTable(string Name, string? Source, int CreatedDaysAgo, string Author, Action<Shape> Configure, string? Comment = null, ColumnInfo[]? Columns = null);
 
     /// <summary>
@@ -401,6 +501,11 @@ public sealed class DemoCodeGenSeeder(
     /// <param name="tableIds">表名到表配置 ID</param>
     private sealed class Shape(SysCodeGenTable table, IReadOnlyList<SysCodeGenTableColumn> columns, IReadOnlyDictionary<string, Guid> tableIds)
     {
+        /// <summary>
+        /// 改业务名与功能名
+        /// </summary>
+        /// <param name="business">名称</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Rename(string business)
         {
             table.BusinessName = business;
@@ -408,6 +513,12 @@ public sealed class DemoCodeGenSeeder(
             return this;
         }
 
+        /// <summary>
+        /// 改类名与所属的包
+        /// </summary>
+        /// <param name="className">类名</param>
+        /// <param name="module">包短名，命名空间由它得出</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Package(string className, string module)
         {
             table.ClassName = className;
@@ -416,24 +527,44 @@ public sealed class DemoCodeGenSeeder(
             return this;
         }
 
+        /// <summary>
+        /// 改勾选的操作
+        /// </summary>
+        /// <param name="actions">逗号分隔的操作</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Actions(string actions)
         {
             table.EnabledActions = actions;
             return this;
         }
 
+        /// <summary>
+        /// 改生成范围
+        /// </summary>
+        /// <param name="scope">生成范围</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Scope(CodeGenScope scope)
         {
             table.Scope = scope;
             return this;
         }
 
+        /// <summary>
+        /// 写备注
+        /// </summary>
+        /// <param name="remark">备注</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Remark(string remark)
         {
             table.Remark = remark;
             return this;
         }
 
+        /// <summary>
+        /// 停用并写明原因
+        /// </summary>
+        /// <param name="remark">备注</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Disable(string remark)
         {
             table.Status = CodeGenStatus.Disabled;
@@ -441,7 +572,15 @@ public sealed class DemoCodeGenSeeder(
             return this;
         }
 
-        // 明细表指向主表：主从模式写在明细表上
+        /// <summary>
+        /// 改成明细表并指向主表
+        /// </summary>
+        /// <remarks>
+        /// 主从模式写在明细表上；主表没写成或被删了就不改
+        /// </remarks>
+        /// <param name="masterTable">主表的表名</param>
+        /// <param name="foreignKey">本表里指向主表的外键列</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Detail(string masterTable, string foreignKey)
         {
             if (!tableIds.TryGetValue(masterTable, out var master))
@@ -449,6 +588,7 @@ public sealed class DemoCodeGenSeeder(
                 return this;
             }
 
+            // 生成模式只有一种：改成主从，推断出的树表两列一并清掉
             table.TemplateType = CodeGenTemplateType.MasterDetail;
             table.TreeParentColumn = null;
             table.TreeNameColumn = null;
@@ -457,6 +597,16 @@ public sealed class DemoCodeGenSeeder(
             return this;
         }
 
+        /// <summary>
+        /// 列绑上系统字典
+        /// </summary>
+        /// <remarks>
+        /// 同时改成可查询、按相等查
+        /// </remarks>
+        /// <param name="column">列名</param>
+        /// <param name="dictCode">字典码</param>
+        /// <param name="html">表单控件</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Dict(string column, string dictCode, CodeGenHtmlType html)
         {
             var target = Column(column);
@@ -468,6 +618,16 @@ public sealed class DemoCodeGenSeeder(
             return this;
         }
 
+        /// <summary>
+        /// 列绑上常量选项
+        /// </summary>
+        /// <remarks>
+        /// 同时改成可查询、按相等查
+        /// </remarks>
+        /// <param name="column">列名</param>
+        /// <param name="values">选项 JSON</param>
+        /// <param name="html">表单控件</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Const(string column, string values, CodeGenHtmlType html)
         {
             var target = Column(column);
@@ -479,16 +639,46 @@ public sealed class DemoCodeGenSeeder(
             return this;
         }
 
+        /// <summary>
+        /// 列关联到另一张表
+        /// </summary>
+        /// <param name="column">列名</param>
+        /// <param name="relatedTable">关联的表名</param>
+        /// <param name="label">下拉里显示的列</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Relation(string column, string relatedTable, string label) => Relate(column, relatedTable, CodeGenDictSelectorType.TableSelector, CodeGenHtmlType.Select, label);
 
+        /// <summary>
+        /// 列关联到一张树表
+        /// </summary>
+        /// <param name="column">列名</param>
+        /// <param name="relatedTable">关联的树表表名，显示它的名称列</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Tree(string column, string relatedTable) => Relate(column, relatedTable, CodeGenDictSelectorType.TreeSelector, CodeGenHtmlType.TreeSelect, null);
 
+        /// <summary>
+        /// 列标为唯一
+        /// </summary>
+        /// <param name="column">列名</param>
+        /// <returns>自身，接着往下改</returns>
         public Shape Unique(string column)
         {
             Column(column).IsUnique = true;
             return this;
         }
 
+        /// <summary>
+        /// 列绑上关联来源
+        /// </summary>
+        /// <remarks>
+        /// 关联的表没写成或被删了就不绑；绑上的同时改成可查询、按相等查
+        /// </remarks>
+        /// <param name="column">列名</param>
+        /// <param name="relatedTable">关联的表名</param>
+        /// <param name="selector">选项来源，关联表或关联树</param>
+        /// <param name="html">表单控件</param>
+        /// <param name="label">显示的列，关联树为空，取目标树表的名称列</param>
+        /// <returns>自身，接着往下改</returns>
         private Shape Relate(string column, string relatedTable, CodeGenDictSelectorType selector, CodeGenHtmlType html, string? label)
         {
             if (!tableIds.TryGetValue(relatedTable, out var related))
@@ -506,6 +696,11 @@ public sealed class DemoCodeGenSeeder(
             return this;
         }
 
+        /// <summary>
+        /// 按列名取列配置
+        /// </summary>
+        /// <param name="name">列名，不分大小写，必须在这张表里</param>
+        /// <returns>列配置</returns>
         private SysCodeGenTableColumn Column(string name) => columns.First(c => string.Equals(c.ColumnName, name, StringComparison.OrdinalIgnoreCase));
     }
 }

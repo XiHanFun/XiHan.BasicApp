@@ -140,6 +140,7 @@ public sealed class CompleteTask(WorkflowOwnTasks own, IWorkflowTaskService task
         }
 
         var outcome = request.Outcome.Trim();
+        // 审批业务先把关（如不能审批自己的申请），不许就不办，待办不变
         var allowed = await registry.CompletingAsync(task, outcome, context).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
@@ -152,18 +153,21 @@ public sealed class CompleteTask(WorkflowOwnTasks own, IWorkflowTaskService task
             return definition.Error!;
         }
 
+        // 绑定了表单的，填的字段校验后写回单据，改动的字段换成流程变量
         var formed = await forms.CompletingAsync(task, used, outcome, values, context).ConfigureAwait(false);
         if (!formed.TryGetValue(out var submitted))
         {
             return formed.Error!;
         }
 
+        // 由引擎办理并往下走；走到结束节点时，业务的结论回写也在这一步里
         var completed = await tasks.CompleteAsync([new UserTaskCompletion(task.Task.Id, task.Caller.EngineUser!) { Outcome = outcome, Comment = request.Comment, Variables = submitted.TryGetValue(out var given) ? given : null }], context.CancellationToken).ConfigureAwait(false);
         if (!completed[0].TryGetValue(out var after))
         {
             return completed[0].Error!;
         }
 
+        // 办理成了才写记录；流程之后故障不影响这次办理，只把原因带给前端
         await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.Completed, outcome, request.Comment, null, context.CancellationToken).ConfigureAwait(false);
         return new WorkflowTaskActionResponse(WorkflowIds.ToContract(after.Id), after.Status, after.Status == WorkflowInstanceStatus.Faulted ? after.Fault?.Localize() : null);
     }
@@ -199,6 +203,7 @@ public sealed class TransferTask(WorkflowOwnTasks own, IWorkflowTaskService task
             return found.Error!;
         }
 
+        // 业务许可转办、接手人是这一侧的在用账号，两样都过了才交给引擎
         var allowed = await changes.CheckAsync(task.Instance, WorkflowBusinessChangeKind.Transfer, context).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
@@ -217,6 +222,7 @@ public sealed class TransferTask(WorkflowOwnTasks own, IWorkflowTaskService task
             return transferred[0].Error!;
         }
 
+        // 记录归转出的人，目标是接手的人
         await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.Transferred, null, request.Comment, [request.TargetUserId], context.CancellationToken).ConfigureAwait(false);
         return new WorkflowTaskActionResponse(task.Snapshot.InstanceId, task.Instance.Status, null);
     }
@@ -252,6 +258,7 @@ public sealed class AddTaskAssignees(WorkflowOwnTasks own, IWorkflowTaskService 
             return found.Error!;
         }
 
+        // 业务许可加签、加的人都是这一侧的在用账号，才交给引擎
         var allowed = await changes.CheckAsync(task.Instance, WorkflowBusinessChangeKind.AddAssignees, context).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
@@ -271,6 +278,7 @@ public sealed class AddTaskAssignees(WorkflowOwnTasks own, IWorkflowTaskService 
             return added[0].Error!;
         }
 
+        // 一次加几个人只写一条记录，目标列出全部
         await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.AddedAssignees, null, request.Comment, targets, context.CancellationToken).ConfigureAwait(false);
         return new WorkflowTaskActionResponse(task.Snapshot.InstanceId, task.Instance.Status, null);
     }
@@ -310,6 +318,7 @@ public sealed class ReturnTask(WorkflowOwnTasks own, IWorkflowTaskService tasks,
             return found.Error!;
         }
 
+        // 审批业务先把关，不许退回就停在这里
         var allowed = await changes.CheckAsync(task.Instance, WorkflowBusinessChangeKind.Return, context).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
@@ -322,6 +331,7 @@ public sealed class ReturnTask(WorkflowOwnTasks own, IWorkflowTaskService tasks,
             return definition.Error!;
         }
 
+        // 能退回到哪里，要从定义与走过的节点里推出来
         var history = await engine.NodeInstancesAsync(task.Instance.Id, context.CancellationToken).ConfigureAwait(false);
         if (!history.TryGetValue(out var nodeInstances))
         {
@@ -337,6 +347,7 @@ public sealed class ReturnTask(WorkflowOwnTasks own, IWorkflowTaskService tasks,
         }
         else
         {
+            // 没指定目标就退到上一步（候选的第一个）；指定了得在候选里
             var candidates = maybe.TryGetValue(out var used) ? WorkflowReturnTargets.Of(used, nodeInstances, task.Task) : [];
             var target = string.IsNullOrEmpty(wanted) ? (candidates.Count > 0 ? candidates[0] : null) : candidates.FirstOrDefault(n => string.Equals(n.Id, wanted, StringComparison.Ordinal));
             if (target is null)
@@ -361,6 +372,7 @@ public sealed class ReturnTask(WorkflowOwnTasks own, IWorkflowTaskService tasks,
             return returned[0].Error!;
         }
 
+        // 记录带上退回到的节点，审批轨迹据此显示
         await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.Returned, null, request.Comment, null, targetId, context.CancellationToken).ConfigureAwait(false);
         return new WorkflowTaskActionResponse(WorkflowIds.ToContract(after.Id), after.Status, after.Status == WorkflowInstanceStatus.Faulted ? after.Fault?.Localize() : null);
     }
@@ -399,6 +411,7 @@ public sealed class ApproveTasks(WorkflowOwnTasks own, IWorkflowTaskService task
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var ids = request.Ids.Distinct().ToList();
+        // 自己的待办一次读完，再逐条办理；哪条不过只记那一条，其余照办
         var found = await own.FindManyAsync(ids, context).ConfigureAwait(false);
         if (!found.TryGetValue(out var items))
         {
@@ -423,8 +436,16 @@ public sealed class ApproveTasks(WorkflowOwnTasks own, IWorkflowTaskService task
         return new BatchResult(succeeded, failed);
     }
 
+    /// <summary>
+    /// 同意一条待办
+    /// </summary>
+    /// <param name="task">调用方的待办</param>
+    /// <param name="comment">意见，整批共用同一句</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>业务、表单或引擎不许时返回那个失败</returns>
     private async Task<Result> ApproveAsync(WorkflowOwnTask task, string? comment, InvocationContext context)
     {
+        // 与单条办理同一套步骤：业务把关、表单校验、交给引擎、写记录
         var allowed = await registry.CompletingAsync(task, Approved, context).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
@@ -437,6 +458,7 @@ public sealed class ApproveTasks(WorkflowOwnTasks own, IWorkflowTaskService task
             return definition.Error!;
         }
 
+        // 批量不带表单数据：节点还有必填没填的在这里拦下，要打开单条填好再办
         var formed = await forms.CompletingAsync(task, used, Approved, Maybe.None<JsonObject>(), context).ConfigureAwait(false);
         if (!formed.TryGetValue(out var submitted))
         {
@@ -485,6 +507,7 @@ public sealed class RemoveTaskAssignees(WorkflowOwnTasks own, IWorkflowTaskServi
             return found.Error!;
         }
 
+        // 业务许可减签才交给引擎；这几个人能不能减由引擎核对
         var allowed = await changes.CheckAsync(task.Instance, WorkflowBusinessChangeKind.RemoveAssignees, context).ConfigureAwait(false);
         if (allowed.IsFailure)
         {
@@ -498,6 +521,7 @@ public sealed class RemoveTaskAssignees(WorkflowOwnTasks own, IWorkflowTaskServi
             return removed[0].Error!;
         }
 
+        // 一次减几个人只写一条记录，目标列出全部
         await records.AppendAsync(task.Caller.Side, task.Snapshot, [task.Caller.UserId!.Value], WorkflowTaskRecordAction.RemovedAssignees, null, request.Comment, targets, context.CancellationToken).ConfigureAwait(false);
         return new WorkflowTaskActionResponse(task.Snapshot.InstanceId, task.Instance.Status, null);
     }

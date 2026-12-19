@@ -31,6 +31,7 @@ public sealed class WebhookUrls(OutboundAddressPolicy policy, OutboundAddressOpt
     public Result<Uri> Check(string? value)
     {
         var text = value?.Trim() ?? string.Empty;
+        // 只收 http / https 的绝对地址，太长、带用户信息或片段的都算写错
         if (text.Length is 0 or > MaxLength
             || !Uri.TryCreate(text, UriKind.Absolute, out var uri)
             || uri.Scheme is not ("http" or "https")
@@ -40,6 +41,7 @@ public sealed class WebhookUrls(OutboundAddressPolicy policy, OutboundAddressOpt
             return Error.Validation(OpenPlatformErrors.WebhookUrlInvalid, OpenPlatformMessages.WebhookUrlInvalid, MessageArguments.Of(("value", text)));
         }
 
+        // 主机直接写成 IP 的先按出站策略挡一次，不等投递时才失败；放行名单里的主机不受限
         if (IPAddress.TryParse(uri.IdnHost.Trim('[', ']'), out var address)
             && !policy.IsAllowed(address)
             && !options.AllowedHosts.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase))

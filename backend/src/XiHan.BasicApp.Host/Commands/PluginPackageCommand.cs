@@ -28,6 +28,7 @@ public static class PluginPackageCommand
     /// 是不是这条命令
     /// </summary>
     /// <param name="args">命令行参数</param>
+    /// <returns>第一个参数是 <c>plugins</c> 为真</returns>
     public static bool Matches(IReadOnlyList<string> args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -49,6 +50,7 @@ public static class PluginPackageCommand
         ArgumentNullException.ThrowIfNull(error);
         try
         {
+            // 只认这两种写法，参数个数或 --key 的位置不对都按用法错误退出
             switch (args.Count > 1 ? args[1] : null)
             {
                 case "keygen" when args.Count == 3:
@@ -64,6 +66,7 @@ public static class PluginPackageCommand
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException or CryptographicException or ArgumentException)
         {
+            // 路径、权限、包或密钥的问题使用者自己能改，只打原因、不抛堆栈
             await error.WriteLineAsync(exception.Message).ConfigureAwait(false);
             return 1;
         }
@@ -72,12 +75,17 @@ public static class PluginPackageCommand
     /// <summary>
     /// 生成私钥并打出公钥
     /// </summary>
+    /// <param name="path">私钥文件，已存在即失败</param>
+    /// <param name="output">标准输出</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private static async Task KeygenAsync(string path, TextWriter output, CancellationToken cancellationToken)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        // 只新建、不覆盖：盖掉在用的私钥，就再也签不出宿主认得的包
         var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         await using (file.ConfigureAwait(false))
         {
+            // 私钥只给本人读写；Windows 上沿用所在目录的权限
             if (!OperatingSystem.IsWindows())
             {
                 File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite);
@@ -90,6 +98,7 @@ public static class PluginPackageCommand
             }
         }
 
+        // 只打指纹与公钥，私钥不出现在输出里
         var publicKey = key.ExportSubjectPublicKeyInfo();
         await output.WriteLineAsync($"key: {PluginSignature.KeyIdOf(publicKey)}").ConfigureAwait(false);
         await output.WriteLineAsync($"publicKey: {Convert.ToBase64String(publicKey)}").ConfigureAwait(false);
@@ -98,10 +107,15 @@ public static class PluginPackageCommand
     /// <summary>
     /// 用私钥给包签名
     /// </summary>
+    /// <param name="packagePath">插件包，原地写入签名</param>
+    /// <param name="keyPath">私钥文件</param>
+    /// <param name="output">标准输出</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private static async Task SignAsync(string packagePath, string keyPath, TextWriter output, CancellationToken cancellationToken)
     {
         using var key = ECDsa.Create();
         key.ImportFromPem(await File.ReadAllTextAsync(keyPath, cancellationToken).ConfigureAwait(false));
+        // 借读公钥的规则核对曲线：不是 P-256 的密钥，签了宿主也不认
         using (var publicKey = PluginSignature.ImportPublicKey(key.ExportSubjectPublicKeyInfo()))
         {
             if (publicKey is null)

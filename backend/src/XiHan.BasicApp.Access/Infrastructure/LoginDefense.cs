@@ -49,6 +49,7 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            // 判定本身出错不能把所有人挡在门外：记警告后放行
             LogCheckFailed(logger, exception);
             return Result.Success();
         }
@@ -58,6 +59,7 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
     public async ValueTask RecordFailureAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 平台层放行过的来源不计数；没有来源地址的无从计数
         if (context.Items.ContainsKey(AccessPolicyMiddleware.PlatformAllowedKey)
             || !context.FindOrigin().TryGetValue(out var origin)
             || string.IsNullOrWhiteSpace(origin.RemoteAddress))
@@ -70,10 +72,12 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
             var settings = await SettingsAsync(context).ConfigureAwait(false);
             if (!settings.TryGetValue(out var current))
             {
+                // 参数读不出或写错了不猜，这次不计数
                 LogSettingsInvalid(logger, settings.Error!.Code);
                 return;
             }
 
+            // 达到上限由封禁存储就地封禁
             if (current.IsEnabled)
             {
                 await bans.RecordFailureAsync(origin.RemoteAddress, current, context.CancellationToken).ConfigureAwait(false);
@@ -81,6 +85,7 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            // 计数出错不影响这次登录失败的返回
             LogCountFailed(logger, exception);
         }
     }
@@ -91,6 +96,8 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
     /// <remarks>
     /// 没装 Settings 或没建参数即缺省值（关）；JSON 写错或超出范围即 <c>ACCESS_VALIDATION_043</c>
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <returns>自动封禁的参数</returns>
     public static async ValueTask<Result<LoginAutoBanSettings>> SettingsAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -117,6 +124,7 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
         }
         catch (JsonException)
         {
+            // 写错的 JSON 与超出范围的值一样，按参数无效报错
             parsed = null;
         }
 
@@ -128,17 +136,27 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
         return parsed;
     }
 
-    // 拦下返回 true；命中全部记下（时机记为登录时）
+    /// <summary>
+    /// 按登录时机求值访问策略
+    /// </summary>
+    /// <remarks>
+    /// 命中的策略全部记下，时机记为登录时
+    /// </remarks>
+    /// <param name="attempt">这次登录</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>拦下为真</returns>
     private async Task<bool> DecideAsync(LoginAttempt attempt, InvocationContext context)
     {
         var cancellationToken = context.CancellationToken;
         var now = clock.GetUtcNow();
         var request = AccessRequests.ForLogin(context, attempt, now);
         var source = ConditionAttributeSource.Create(request, context.Services, options);
+        // 先求平台层：它管全部登录，拦下即不看租户层
         var platform = await policies.OfAsync(TenantIds.Platform, cancellationToken).ConfigureAwait(false);
         if (platform.Count > 0)
         {
             var layer = await evaluator.EvaluateAsync(platform, source, now, platform: true, cancellationToken).ConfigureAwait(false);
+            // 只引用认证前属性的策略在中间件里已经求过并记下，这里不重复记
             Record(context, layer, request, TenantIds.Platform, static hit => hit.Phase != ConditionHitPhase.BeforeAuthentication);
             if (layer.BlockedBy is not null)
             {
@@ -146,6 +164,7 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
             }
         }
 
+        // 进平台一侧的登录没有租户层
         if (string.Equals(attempt.TenantId, TenantIds.Platform, StringComparison.Ordinal))
         {
             return false;
@@ -162,6 +181,14 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
         return tenantLayer.BlockedBy is not null;
     }
 
+    /// <summary>
+    /// 记下一层里命中的策略
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="layer">这一层的判定</param>
+    /// <param name="request">请求事实（取权限码）</param>
+    /// <param name="tenantId">命中记在哪一侧</param>
+    /// <param name="include">哪些命中要记</param>
     private static void Record(InvocationContext context, AccessPolicyLayer layer, ConditionRequest request, string tenantId, Func<AccessPolicyHit, bool> include)
     {
         foreach (var hit in layer.Hits.Where(include))
@@ -173,18 +200,34 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
                 PolicyName = hit.Policy.Name,
                 Action = AccessPolicyMiddleware.ActionOf(hit.Policy.Action),
                 Phase = ConditionHitPhase.Login,
+                // 这一层拦下了，其中命中的拒绝策略才算拦截
                 IsBlocked = layer.BlockedBy is not null && hit.Policy.Action == Domain.Entities.AccessPolicyAction.Deny,
                 PermissionCodes = request.PermissionCodes,
             });
         }
     }
 
+    /// <summary>
+    /// 记警告：登录时的访问策略判定出错
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Login-time access policy evaluation failed; the sign-in is let through.")]
     private static partial void LogCheckFailed(ILogger logger, Exception exception);
 
+    /// <summary>
+    /// 记警告：登录失败计数出错
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Login failure counting for auto-ban failed.")]
     private static partial void LogCountFailed(ILogger logger, Exception exception);
 
+    /// <summary>
+    /// 记警告：自动封禁的参数无效
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "The login auto-ban settings are invalid ({Code}); failures are not counted.")]
     private static partial void LogSettingsInvalid(ILogger logger, string code);
 }

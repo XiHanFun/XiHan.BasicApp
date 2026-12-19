@@ -40,6 +40,7 @@ public static partial class CodeGenNaming
     /// 换成 PascalCase
     /// </summary>
     /// <param name="value">原名（下划线、空格或连字符分段）</param>
+    /// <returns>PascalCase 的名字；空白为空串</returns>
     public static string Pascalize(string value)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -47,6 +48,7 @@ public static partial class CodeGenNaming
             return string.Empty;
         }
 
+        // 每段只把首字母换成大写，其余字母照原样
         var segments = value.Split(['_', ' ', '-'], StringSplitOptions.RemoveEmptyEntries);
         return string.Concat(segments.Select(static segment => char.ToUpperInvariant(segment[0]) + (segment.Length > 1 ? segment[1..] : string.Empty)));
     }
@@ -66,6 +68,7 @@ public static partial class CodeGenNaming
     /// </remarks>
     /// <param name="tableName">表名</param>
     /// <param name="prefixes">前缀</param>
+    /// <returns>去掉前缀的表名；没有匹配的前缀为原名</returns>
     public static string StripPrefix(string tableName, IReadOnlyList<string> prefixes)
     {
         ArgumentNullException.ThrowIfNull(prefixes);
@@ -74,6 +77,7 @@ public static partial class CodeGenNaming
             return tableName;
         }
 
+        // 与表名一样长的前缀不算，去掉就什么都不剩了；几个都匹配时取最长的
         var best = prefixes
             .Where(prefix => !string.IsNullOrWhiteSpace(prefix) && tableName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && tableName.Length > prefix.Length)
             .OrderByDescending(static prefix => prefix.Length)
@@ -81,9 +85,23 @@ public static partial class CodeGenNaming
         return best is null ? tableName : tableName[best.Length..];
     }
 
+    /// <summary>
+    /// 连续大写与后一个单词的分界
+    /// </summary>
+    /// <remarks>
+    /// 如 <c>XMLParser</c> 分成 <c>XML</c> 与 <c>Parser</c>
+    /// </remarks>
+    /// <returns>正则</returns>
     [GeneratedRegex("([A-Z]+)([A-Z][a-z])")]
     private static partial Regex AcronymBoundary();
 
+    /// <summary>
+    /// 小写或数字与大写的分界
+    /// </summary>
+    /// <remarks>
+    /// 如 <c>orderLine</c> 分成 <c>order</c> 与 <c>Line</c>
+    /// </remarks>
+    /// <returns>正则</returns>
     [GeneratedRegex("([a-z0-9])([A-Z])")]
     private static partial Regex WordBoundary();
 }

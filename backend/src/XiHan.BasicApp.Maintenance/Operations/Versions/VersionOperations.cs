@@ -86,12 +86,14 @@ public sealed class PlanVersion(SchemaQueries queries, SchemaUpgrader upgrader) 
             return denied;
         }
 
+        // 先核对库名，不认识的不拿去连库
         var known = await VersionGuards.RequireKnownAsync(queries, request.Id, context).ConfigureAwait(false);
         if (known.IsFailure)
         {
             return known.Error!;
         }
 
+        // 只算出要做什么，不抢锁、不执行
         var planned = await upgrader.PlanAsync(request.Id, context.CancellationToken).ConfigureAwait(false);
         return planned.TryGetValue(out var plan) ? SchemaPlanResponse.Of(plan) : planned.Error!;
     }
@@ -124,6 +126,7 @@ public sealed class UpgradeVersion(SchemaQueries queries, SchemaUpgrader upgrade
             return denied;
         }
 
+        // 平台库只在节点启动时升级，这里只收租户独立库
         if (string.Equals(request.Id, SchemaVersionResponse.Platform, StringComparison.Ordinal))
         {
             return Error.Validation(MaintenanceErrors.PlatformUpgradeAtStartup, MaintenanceMessages.PlatformUpgradeAtStartup);
@@ -135,6 +138,7 @@ public sealed class UpgradeVersion(SchemaQueries queries, SchemaUpgrader upgrade
             return known.Error!;
         }
 
+        // 只锁这个租户库自己的台账行；别的节点正在升级它就直接失败，不等
         var upgraded = await upgrader.UpgradeTenantAsync(request.Id, context.CancellationToken).ConfigureAwait(false);
         return upgraded.TryGetValue(out var report)
             ? new SchemaUpgradeResponse(request.Id, report.RunId, report.From, report.To, report.Applied)
@@ -181,6 +185,7 @@ public sealed class ReleaseVersionLock(SchemaQueries queries, SchemaUpgrader upg
             return released.Error!;
         }
 
+        // 锁已不在这个节点手里（释放过或换了节点）就报冲突，不动别人的锁；释放了即返回最新的台账
         return done
             ? await queries.GetVersionAsync(request.Id, context).ConfigureAwait(false)
             : Error.Conflict(MaintenanceErrors.SchemaLockNotHeld, MaintenanceMessages.SchemaLockNotHeld, MessageArguments.Of(("id", request.Id), ("node", request.Node)));

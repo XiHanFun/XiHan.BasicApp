@@ -80,6 +80,7 @@ public sealed class Refresh(
         var now = clock.GetUtcNow();
         var hash = RefreshTokens.Hash(request.RefreshToken);
         var matches = await sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.RefreshTokenHash == hash)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
+        // 不是任何会话的当前令牌：可能是伪造的，也可能是作废的旧令牌又被拿来用，另行判定
         if (matches.Count == 0)
         {
             return await RejectRetiredAsync(request.RefreshToken, hash, now, context).ConfigureAwait(false);
@@ -134,6 +135,7 @@ public sealed class Refresh(
             return security.Error!;
         }
 
+        // 签发之后账号的安全戳换过（改密、开关双因素等），这个会话不再认
         if (!session.MatchesStamp(stamp))
         {
             return Error.Denied(IdentityErrors.SessionInvalid, IdentityMessages.SessionInvalid);
@@ -174,9 +176,15 @@ public sealed class Refresh(
     /// 家族认不出（伪造、会话已清掉）、会话已失效，或是刚作废的上一枚还在宽限期内（两处同时刷新、响应丢了重发），都只拒绝
     /// 本次调用以失败结束、会整体回滚，所以吊销在调用之外提交；登录日志无论成败都记，提醒另起一次调用提交
     /// </remarks>
+    /// <param name="token">请求里的刷新令牌（明文）</param>
+    /// <param name="hash">它的散列</param>
+    /// <param name="now">现在</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>总是会话无效的错误，不向调用方透露是哪种情况</returns>
     private async Task<Error> RejectRetiredAsync(string token, string hash, DateTimeOffset now, InvocationContext context)
     {
         var denied = Error.Denied(IdentityErrors.SessionInvalid, IdentityMessages.SessionInvalid);
+        // 靠令牌的家族段认会话；认不出，或会话已经失效，就没有什么要吊销的
         if (RefreshTokens.FamilyOf(token) is not { } family)
         {
             return denied;
@@ -189,11 +197,13 @@ public sealed class Refresh(
         }
 
         var session = owners[0];
+        // 刚作废的上一枚还在宽限期内：多半是两处同时刷新或响应丢了重发，不当作泄露
         if (string.Equals(hash, session.PreviousRefreshTokenHash, StringComparison.Ordinal) && session.RefreshRotatedAt is { } rotatedAt && now - rotatedAt <= options.RefreshReuseGrace)
         {
             return denied;
         }
 
+        // 到这里即认定令牌被复制过：记登录日志、吊销会话、提醒本人
         var log = new LoginLogEntry(LoginEvent.Refresh) { TenantId = session.ActiveTenantId ?? TenantIds.Platform, UserId = session.UserId, SessionId = session.Id, ImpersonatorUserId = session.ImpersonatorUserId, Detail = ReusedDetail };
         if ((await users.FindAsync(session.UserId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user))
         {
@@ -221,6 +231,13 @@ public sealed class Refresh(
         return denied;
     }
 
+    /// <summary>
+    /// 用户能否以成员身份进入租户
+    /// </summary>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>有生效的成员关系为真；没装 Tenancy 为假</returns>
     private async Task<bool> CanEnterAsync(string tenantId, Guid userId, CancellationToken cancellationToken)
     {
         foreach (var resolver in memberships)

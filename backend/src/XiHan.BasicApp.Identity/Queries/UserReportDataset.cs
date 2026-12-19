@@ -50,6 +50,7 @@ public sealed class UserReportDataset(UserQueries users) : IReportDataset
     public ValueTask<Result<ReportDatasetRows>> QueryAsync(ReportDatasetQuery query, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(query);
+        // 给了状态参数才按它筛；固定按用户名排序，逐页取时行序稳定
         IReadOnlyList<PageFilter> filters = query.Text("status") is { } status ? [new PageFilter("status", "eq", status)] : [];
         return ReportDatasetRows.FromPagesAsync(
             query,

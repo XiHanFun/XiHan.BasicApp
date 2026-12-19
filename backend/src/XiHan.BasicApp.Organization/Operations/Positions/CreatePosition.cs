@@ -39,6 +39,7 @@ public sealed class CreatePosition(IRepository<SysPosition, Guid> positions, IId
             return scope.Error!;
         }
 
+        // 编码在本租户内不能重复
         var code = request.Code.Trim();
         if (await positions.CountAsync(EntityQuery.All<SysPosition>().Where(new Specification<SysPosition>(p => p.Code == code)), context.CancellationToken).ConfigureAwait(false) > 0)
         {

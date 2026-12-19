@@ -45,6 +45,8 @@ public static class AmbientInvocation
     /// <summary>
     /// 设置当前调用，返回的作用域释放时恢复之前的值
     /// </summary>
+    /// <param name="context">当前调用</param>
+    /// <returns>作用域，释放时恢复之前的值</returns>
     public static IDisposable Enter(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -53,8 +55,13 @@ public static class AmbientInvocation
         return new Scope(previous);
     }
 
+    /// <summary>
+    /// 一段设置了当前调用的范围
+    /// </summary>
+    /// <param name="previous">进入之前的调用，没有为空</param>
     private sealed class Scope(InvocationContext? previous) : IDisposable
     {
+        /// <inheritdoc />
         public void Dispose() => _current.Value = previous;
     }
 }

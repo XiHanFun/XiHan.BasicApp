@@ -71,6 +71,7 @@ public sealed class InboxQueries(SqlSugarUnitOfWork unitOfWork, TimeProvider clo
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 从本人此刻看得到的条目开始，逐个加上关键字与筛选
         var query = Visible(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
@@ -89,6 +90,7 @@ public sealed class InboxQueries(SqlSugarUnitOfWork unitOfWork, TimeProvider clo
                 (FieldPending, "eq") when bool.TryParse(value, out var pending) && pending => query.Where((u, n) => u.Status == UserNotificationStatus.Unread || (n.NeedConfirm && SqlFunc.IsNull(u.ConfirmedAt, sentinel) == sentinel)),
                 _ => null,
             };
+            // 字段、运算符或取值有一样不支持就报错，不忽略掉、给出没筛过的结果
             if (filtered is null)
             {
                 return Error.Validation(NotificationErrors.QueryUnsupported, NotificationMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator)));
@@ -100,6 +102,7 @@ public sealed class InboxQueries(SqlSugarUnitOfWork unitOfWork, TimeProvider clo
         var ascending = false;
         foreach (var sort in request.Sorts)
         {
+            // 只支持按发布时间排
             if (!string.Equals(sort.Field, FieldPublishedAt, StringComparison.Ordinal))
             {
                 return Error.Validation(NotificationErrors.QueryUnsupported, NotificationMessages.SortUnsupported, MessageArguments.Of(("field", sort.Field)));
@@ -125,6 +128,7 @@ public sealed class InboxQueries(SqlSugarUnitOfWork unitOfWork, TimeProvider clo
         ArgumentNullException.ThrowIfNull(context);
         var sentinel = _sentinel;
         var query = Visible(context);
+        // 横幅与强制阅读看有没有读过；弹窗看有没有弹过，已读但没弹过的仍会弹一次
         query = showcase switch
         {
             InboxShowcase.Banners => query.Where((u, n) => n.IsBanner && u.Status == UserNotificationStatus.Unread),
@@ -165,11 +169,18 @@ public sealed class InboxQueries(SqlSugarUnitOfWork unitOfWork, TimeProvider clo
         return await Visible(context).Where((u, n) => u.Status == UserNotificationStatus.Unread).Select((u, n) => u.Id).ToListAsync(context.CancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 本人此刻看得到的收件箱条目，已联上通知
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>还没执行的查询，调用方接着加条件、排序与取数</returns>
     private ISugarQueryable<SysUserNotification, SysNotification> Visible(InvocationContext context)
     {
         var side = SideRows.SideOf(context);
+        // 不是本应用的用户就用空 ID，什么也查不到
         var me = NotificationService.CallerOf(context) ?? Guid.Empty;
         var now = clock.GetUtcNow();
+        // 没填开始时间当作早已开始，没填到期时间当作不会到期
         var past = now.AddYears(-100);
         var future = now.AddYears(100);
         return unitOfWork.ConnectionFor(typeof(SysUserNotification)).Queryable<SysUserNotification>()
@@ -178,6 +189,11 @@ public sealed class InboxQueries(SqlSugarUnitOfWork unitOfWork, TimeProvider clo
             .Where((u, n) => SqlFunc.IsNull(n.StartsAt, past) <= now && SqlFunc.IsNull(n.ExpiresAt, future) > now);
     }
 
+    /// <summary>
+    /// 只取要返回的列
+    /// </summary>
+    /// <param name="query">联好通知的收件箱查询</param>
+    /// <returns>投影后的查询</returns>
     private static ISugarQueryable<InboxRow> Project(ISugarQueryable<SysUserNotification, SysNotification> query) => query.Select((u, n) => new InboxRow
     {
         Id = u.Id,
@@ -206,44 +222,105 @@ public sealed class InboxQueries(SqlSugarUnitOfWork unitOfWork, TimeProvider clo
     /// </summary>
     private sealed class InboxRow
     {
+        /// <summary>
+        /// 收件箱这一条的 ID
+        /// </summary>
         public Guid Id { get; set; }
 
+        /// <summary>
+        /// 通知 ID
+        /// </summary>
         public Guid NotificationId { get; set; }
 
+        /// <summary>
+        /// 标题
+        /// </summary>
         public string Title { get; set; } = string.Empty;
 
+        /// <summary>
+        /// 正文
+        /// </summary>
         public string? Content { get; set; }
 
+        /// <summary>
+        /// 正文格式
+        /// </summary>
         public NotificationContentFormat ContentFormat { get; set; }
 
+        /// <summary>
+        /// 类型
+        /// </summary>
         public NotificationType NotificationType { get; set; }
 
+        /// <summary>
+        /// 优先级
+        /// </summary>
         public NotificationPriority Priority { get; set; }
 
+        /// <summary>
+        /// 发给谁，转成响应里的「发给全部账号」
+        /// </summary>
         public NotificationTargetType TargetType { get; set; }
 
+        /// <summary>
+        /// 阅读状态
+        /// </summary>
         public UserNotificationStatus Status { get; set; }
 
+        /// <summary>
+        /// 发布时间
+        /// </summary>
         public DateTimeOffset? PublishedAt { get; set; }
 
+        /// <summary>
+        /// 阅读时间，没读为空
+        /// </summary>
         public DateTimeOffset? ReadAt { get; set; }
 
+        /// <summary>
+        /// 确认时间，没确认为空
+        /// </summary>
         public DateTimeOffset? ConfirmedAt { get; set; }
 
+        /// <summary>
+        /// 需要确认
+        /// </summary>
         public bool NeedConfirm { get; set; }
 
+        /// <summary>
+        /// 强制阅读
+        /// </summary>
         public bool IsMandatory { get; set; }
 
+        /// <summary>
+        /// 横幅
+        /// </summary>
         public bool IsBanner { get; set; }
 
+        /// <summary>
+        /// 登录后弹窗
+        /// </summary>
         public bool IsPopup { get; set; }
 
+        /// <summary>
+        /// 图标
+        /// </summary>
         public string? Icon { get; set; }
 
+        /// <summary>
+        /// 链接
+        /// </summary>
         public string? Link { get; set; }
 
+        /// <summary>
+        /// 到期时间，不会到期为空
+        /// </summary>
         public DateTimeOffset? ExpiresAt { get; set; }
 
+        /// <summary>
+        /// 转成响应
+        /// </summary>
+        /// <returns>收件箱的一条</returns>
         public InboxItemResponse ToResponse() => new(
             Id, NotificationId, Title, Content, ContentFormat, NotificationType, Priority, Status, PublishedAt ?? DateTimeOffset.MinValue, ReadAt, ConfirmedAt,
             TargetType == NotificationTargetType.All, NeedConfirm, IsMandatory, IsBanner, IsPopup, Icon, Link, ExpiresAt);

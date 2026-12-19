@@ -80,12 +80,14 @@ public sealed record PluginRelease(
     /// <param name="files">读入的文件原文：声明式页面的描述、10 种区域的文案、打印数据源的定义与审批业务的缺省定义，按包里的路径</param>
     /// <param name="text">按消息键取 en-US 模板，没有为空</param>
     /// <param name="directory">解开的包所在的本地目录</param>
+    /// <returns>运行期贡献</returns>
     public LoadedPlugin ToLoaded(IReadOnlyDictionary<string, string> files, Func<string, string?> text, string directory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentNullException.ThrowIfNull(files);
         ArgumentNullException.ThrowIfNull(text);
         var descriptor = ReadDescriptor();
+        // 旁挂清单说有哪些贡献，读入的文件给出内容，批准的授予给出回调权限码与数据范围，带脚本的才有前端资源目录
         return new LoadedPlugin(
             ManifestId,
             Name,
@@ -108,6 +110,9 @@ public sealed record PluginRelease(
     /// <remarks>
     /// 安装时核对过，读不出说明缓存目录被改过
     /// </remarks>
+    /// <param name="json">文案原文</param>
+    /// <param name="locale">区域</param>
+    /// <returns>摊平后的键与文本</returns>
     private IReadOnlyDictionary<string, string> TextsOf(string json, string locale)
         => PluginTexts.TryRead(json, Name, out var texts, out var key)
             ? texts
@@ -116,5 +121,8 @@ public sealed record PluginRelease(
     /// <summary>
     /// 权限码显示名或说明的消息键
     /// </summary>
+    /// <param name="code">权限码</param>
+    /// <param name="part">取哪一项：<c>name</c> 或 <c>description</c></param>
+    /// <returns>消息键，权限码里的连字符换成下划线</returns>
     private static string PermissionKey(string code, string part) => "permissions." + code.Replace('-', '_') + "." + part;
 }

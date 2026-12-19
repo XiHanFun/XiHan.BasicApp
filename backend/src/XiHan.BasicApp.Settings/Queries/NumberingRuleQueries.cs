@@ -34,6 +34,9 @@ public sealed class NumberingRuleQueries(SqlSugarUnitOfWork unitOfWork)
     /// <summary>
     /// 分页列出编号规则
     /// </summary>
+    /// <param name="request">关键字、筛选、排序与页码</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>一页编号规则；筛选或排序不支持即 <c>SETTINGS_VALIDATION_001</c></returns>
     public async ValueTask<Result<PageResult<NumberingRuleResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -41,15 +44,18 @@ public sealed class NumberingRuleQueries(SqlSugarUnitOfWork unitOfWork)
         var owner = SettingsScope.OwnerOf(context);
         const string platform = TenantIds.Platform;
         var query = await TenantScopedQuery.ForAsync<SysNumberingRule>(unitOfWork.ConnectionFor(typeof(SysNumberingRule)), context).ConfigureAwait(false);
+        // 平台主体只看平台规则；租户看自己的，加上平台开放给租户用的
         query = SettingsScope.IsPlatform(owner)
             ? query.Where(r => r.OwnerTenantId == platform)
             : query.Where(r => r.OwnerTenantId == owner || (r.OwnerTenantId == platform && r.AllowTenantUse));
+        // 关键字命中编码或名称
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
             query = query.Where(r => r.Code.Contains(keyword) || r.Name.Contains(keyword));
         }
 
+        // 筛选逐个叠加，有一个不支持就整个请求失败，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -59,6 +65,7 @@ public sealed class NumberingRuleQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
+        // 没指定排序用缺省的；指定了按给的先后依次排
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(r => r.Order, OrderByType.Asc).OrderBy(r => r.Code, OrderByType.Asc);
@@ -75,6 +82,7 @@ public sealed class NumberingRuleQueries(SqlSugarUnitOfWork unitOfWork)
                 FieldCreatedAt => query.OrderBy(r => r.CreatedAt, direction),
                 _ => null,
             };
+            // 不支持的排序字段
             if (sorted is null)
             {
                 return Error.Validation(SettingsErrors.QueryUnsupported, SettingsMessages.SortUnsupported, MessageArguments.Of(("field", sort.Field)));
@@ -88,6 +96,12 @@ public sealed class NumberingRuleQueries(SqlSugarUnitOfWork unitOfWork)
         return new PageResult<NumberingRuleResponse>(rows.Select(NumberingRuleResponse.From).ToList(), total.Value, request.Page);
     }
 
+    /// <summary>
+    /// 在查询上叠加一个筛选
+    /// </summary>
+    /// <param name="query">查询</param>
+    /// <param name="filter">筛选：字段、运算符与值</param>
+    /// <returns>加了条件的查询；字段、运算符或值不支持即 <c>SETTINGS_VALIDATION_001</c></returns>
     private static Result<ISugarQueryable<SysNumberingRule>> Apply(ISugarQueryable<SysNumberingRule> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

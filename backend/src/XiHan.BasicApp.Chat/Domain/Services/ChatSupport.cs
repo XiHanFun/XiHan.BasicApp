@@ -24,10 +24,12 @@ public sealed record ChatCaller(Guid UserId, string Side)
     /// 取调用方
     /// </summary>
     /// <param name="context">调用上下文</param>
+    /// <returns>调用方，主体 ID 不是用户 ID 为失败</returns>
     public static Result<ChatCaller> Of(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
         var principal = context.GetSecurity().Principal;
+        // 聊天只认用户：主体 ID 解析不成用户 ID 的没法聊天
         return Guid.TryParse(principal.Id, out var userId)
             ? new ChatCaller(userId, SideRows.SideOf(context))
             : Error.NotFound(ChatErrors.UserNotFound, ChatMessages.UserNotFound, MessageArguments.Of(("id", principal.Id)));
@@ -113,11 +115,17 @@ public static class ChatRules
     /// <summary>
     /// 助手会话的唯一键：一个用户对一个助手只有一个会话
     /// </summary>
+    /// <param name="assistantId">助手</param>
+    /// <param name="userId">用户</param>
+    /// <returns>唯一键</returns>
     public static string AssistantPairKeyOf(Guid assistantId, Guid userId) => $"ai:{assistantId:N}:{userId:N}";
 
     /// <summary>
     /// 单聊的唯一键（两个用户 ID 小者在前）
     /// </summary>
+    /// <param name="userId">一方</param>
+    /// <param name="peerUserId">另一方</param>
+    /// <returns>唯一键，谁发起都一样</returns>
     public static string PairKeyOf(Guid userId, Guid peerUserId)
     {
         var (first, second) = string.CompareOrdinal(userId.ToString("N"), peerUserId.ToString("N")) <= 0 ? (userId, peerUserId) : (peerUserId, userId);
@@ -127,11 +135,17 @@ public static class ChatRules
     /// <summary>
     /// 截断到上限
     /// </summary>
+    /// <param name="value">原文</param>
+    /// <param name="maxLength">长度上限</param>
+    /// <returns>不超过上限的文本</returns>
     public static string Truncate(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
 
     /// <summary>
     /// 可选文本：空白为空，超长截断
     /// </summary>
+    /// <param name="value">原文，可能为空</param>
+    /// <param name="maxLength">长度上限</param>
+    /// <returns>去掉首尾空白的文本，空白为空</returns>
     public static string? Optional(string? value, int maxLength) => string.IsNullOrWhiteSpace(value) ? null : Truncate(value.Trim(), maxLength);
 }
 
@@ -147,6 +161,10 @@ public sealed class ChatTexts(IMessageLocalizer localizer)
     /// <summary>
     /// 取一条文案
     /// </summary>
+    /// <param name="context">调用上下文，按它的区域取文案</param>
+    /// <param name="key">消息键</param>
+    /// <param name="arguments">填进文案的参数</param>
+    /// <returns>渲染好的文案</returns>
     public string Render(InvocationContext context, string key, params (string Name, object? Value)[] arguments)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -160,15 +178,20 @@ public sealed class ChatTexts(IMessageLocalizer localizer)
     /// <summary>
     /// 系统提示里的一串名字（超过三个折叠为「等 N 人」）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="names">名字，查不到的为空</param>
+    /// <returns>连成一串的名字，一个都没有时只说人数</returns>
     public string Names(InvocationContext context, IReadOnlyList<string?> names)
     {
         var valid = names.Where(static n => !string.IsNullOrWhiteSpace(n)).Select(static n => n!).ToList();
+        // 一个名字都查不到，只报人数
         if (valid.Count == 0)
         {
             return Render(context, ChatMessages.SystemNamesCount, ("count", names.Count));
         }
 
         var separator = Render(context, ChatMessages.SystemNamesSeparator);
+        // 没超过上限的全部列出，超过的只列前几个、再写总人数
         return valid.Count <= ChatRules.MaxNamesInSystemMessage
             ? string.Join(separator, valid)
             : Render(context, ChatMessages.SystemNamesMore, ("names", string.Join(separator, valid.Take(ChatRules.MaxNamesInSystemMessage))), ("count", valid.Count));
@@ -177,8 +200,14 @@ public sealed class ChatTexts(IMessageLocalizer localizer)
     /// <summary>
     /// 会话里最后一条消息的预览
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="type">消息类型</param>
+    /// <param name="content">正文，通话记录是 JSON</param>
+    /// <param name="attachments">附件</param>
+    /// <returns>预览，超长截断</returns>
     public string Preview(InvocationContext context, ChatMessageType type, string? content, IReadOnlyList<ChatMessageAttachment> attachments)
     {
+        // 图片、语音、文件、通话与聊天记录出固定文案；文本、助手回复与系统提示直接取正文
         var preview = type switch
         {
             ChatMessageType.Image => attachments.Count > 1 ? Render(context, ChatMessages.PreviewImages, ("count", attachments.Count)) : Render(context, ChatMessages.PreviewImage),
@@ -194,6 +223,9 @@ public sealed class ChatTexts(IMessageLocalizer localizer)
     /// <summary>
     /// 通话记录的预览
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="media">媒体</param>
+    /// <returns>预览文案</returns>
     public string CallPreview(InvocationContext context, ChatCallMedia media)
         => Render(context, media switch
         {
@@ -208,6 +240,8 @@ public sealed class ChatTexts(IMessageLocalizer localizer)
     /// <remarks>
     /// 通话记录只由服务端写，正文读不出记录是缺陷，直接抛出
     /// </remarks>
+    /// <param name="content">通话记录的 JSON</param>
+    /// <returns>媒体</returns>
     private static ChatCallMedia MediaOf(string? content)
         => (string.IsNullOrEmpty(content) ? null : JsonSerializer.Deserialize(content, ChatJsonContext.Default.ChatCallRecord))?.Media
            ?? throw new InvalidOperationException("A call record message carries no call record in its content.");
@@ -245,6 +279,8 @@ public sealed record ChatPolicySettings
     /// <summary>
     /// 这种媒体的通话最多几个人
     /// </summary>
+    /// <param name="media">媒体，屏幕共享按视频算</param>
+    /// <returns>人数上限，含发起人</returns>
     public int MaxCallParticipants(ChatCallMedia media) => media == ChatCallMedia.Voice ? CallMaxVoiceParticipants : CallMaxVideoParticipants;
 
     /// <summary>
@@ -335,9 +371,12 @@ public sealed class ChatPolicy(IEnumerable<IConfigValueReader> readers)
     /// <summary>
     /// 读当前上下文的策略
     /// </summary>
+    /// <param name="context">调用上下文，决定当前租户</param>
+    /// <returns>生效的策略，没建参数即缺省值，参数不合法为失败</returns>
     public async ValueTask<Result<ChatPolicySettings>> ReadAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没装 Settings 就没有参数可读，用缺省值
         if (readers.FirstOrDefault() is not { } reader)
         {
             return new ChatPolicySettings();
@@ -349,11 +388,13 @@ public sealed class ChatPolicy(IEnumerable<IConfigValueReader> readers)
             return configured.Error!;
         }
 
+        // 参数没建、停用或没有值，同样用缺省值
         if (!value.TryGetValue(out var json))
         {
             return new ChatPolicySettings();
         }
 
+        // 读不出来的 JSON 当作空，与取值越界走下面同一个失败
         ChatPolicySettings? settings;
         try
         {
@@ -378,8 +419,12 @@ public sealed class ChatPolicy(IEnumerable<IConfigValueReader> readers)
     /// <summary>
     /// 核对正文不含敏感词
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="content">正文，可能为空</param>
+    /// <returns>含敏感词或策略不合法为失败</returns>
     public async ValueTask<Result> EnsureAllowedAsync(InvocationContext context, string? content)
     {
+        // 只有附件、没有说明文字的，没什么可核对
         if (string.IsNullOrWhiteSpace(content))
         {
             return Result.Success();
@@ -391,6 +436,7 @@ public sealed class ChatPolicy(IEnumerable<IConfigValueReader> readers)
             return policy.Error!;
         }
 
+        // 空白的词条跳过：空串会匹配所有正文
         return settings.SensitiveWords.Where(static w => !string.IsNullOrWhiteSpace(w)).Any(w => content.Contains(w.Trim(), StringComparison.OrdinalIgnoreCase))
             ? Error.Validation(ChatErrors.SensitiveWord, ChatMessages.SensitiveWord)
             : Result.Success();
@@ -408,23 +454,31 @@ public static class ChatAttachmentsJson
     /// <remarks>
     /// 没有附件为空
     /// </remarks>
+    /// <param name="attachments">附件</param>
+    /// <returns>JSON，没有附件为空</returns>
     public static string? Serialize(IReadOnlyList<ChatMessageAttachment> attachments)
         => attachments.Count == 0 ? null : JsonSerializer.Serialize(attachments, ChatJsonContext.Default.IReadOnlyListChatMessageAttachment);
 
     /// <summary>
     /// 从 JSON 读出
     /// </summary>
+    /// <param name="json">附件列的 JSON，可能为空</param>
+    /// <returns>附件，没有为空集合</returns>
     public static IReadOnlyList<ChatMessageAttachment> Deserialize(string? json)
         => string.IsNullOrWhiteSpace(json) ? [] : JsonSerializer.Deserialize(json, ChatJsonContext.Default.IReadOnlyListChatMessageAttachment) ?? [];
 
     /// <summary>
     /// 提及的用户（逗号分隔）读出
     /// </summary>
+    /// <param name="value">逗号分隔的用户 ID，可能为空</param>
+    /// <returns>提及的用户，没有为空集合</returns>
     public static IReadOnlyList<Guid> MentionsOf(string? value)
         => string.IsNullOrWhiteSpace(value) ? [] : value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(static v => Guid.Parse(v, CultureInfo.InvariantCulture)).ToList();
 
     /// <summary>
     /// 提及的用户写成逗号分隔
     /// </summary>
+    /// <param name="userIds">提及的用户</param>
+    /// <returns>逗号分隔的用户 ID，没有提及为空</returns>
     public static string? MentionsText(IReadOnlyList<Guid> userIds) => userIds.Count == 0 ? null : string.Join(',', userIds.Select(static id => id.ToString("N")));
 }

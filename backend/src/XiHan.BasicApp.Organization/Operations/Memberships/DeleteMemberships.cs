@@ -45,6 +45,7 @@ public sealed class DeleteMemberships(IRepository<SysUserDepartment, Guid> membe
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         var removedIds = new HashSet<Guid>();
+        // 逐项移出，已不存在的记进失败清单，不影响其余的
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var membership))
@@ -53,6 +54,7 @@ public sealed class DeleteMemberships(IRepository<SysUserDepartment, Guid> membe
                 continue;
             }
 
+            // 移出事件随删除一起发出，部门群据此移人
             membership.RecordLeft(clock.GetUtcNow());
             var removed = await memberships.RemoveAsync(membership, context.CancellationToken).ConfigureAwait(false);
             if (removed.IsFailure)
@@ -62,6 +64,7 @@ public sealed class DeleteMemberships(IRepository<SysUserDepartment, Guid> membe
 
             removedIds.Add(id);
             succeeded.Add(id);
+            // 移出的是主部门：剩下的归属按排序号、加入先后取第一条接任
             if (membership.IsPrimary)
             {
                 var remaining = (await service.OfUserAsync(membership.UserId, context.CancellationToken).ConfigureAwait(false)).Where(m => !removedIds.Contains(m.Id)).OrderBy(static m => m.Order).ThenBy(static m => m.CreatedAt).ToList();
@@ -77,6 +80,7 @@ public sealed class DeleteMemberships(IRepository<SysUserDepartment, Guid> membe
             }
         }
 
+        // 部门的成员数变了，缓存失效
         if (succeeded.Count > 0 && scope.TryGetValue(out var tenantId))
         {
             await snapshots.InvalidateAsync(tenantId, context.CancellationToken).ConfigureAwait(false);

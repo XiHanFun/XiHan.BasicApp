@@ -44,11 +44,13 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
     /// </summary>
     /// <param name="request">分页请求</param>
     /// <param name="context">调用上下文</param>
+    /// <returns>一页报表；作用域、筛选或排序不支持即失败</returns>
     public async ValueTask<Result<PageResult<ReportResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var side = ReportService.SideOf(context);
+        // 先定作用域：平台一侧没有本租户的报表，要 Tenant 就报错
         var scoped = ScopeOf(request);
         if (!scoped.TryGetValue(out var scope))
         {
@@ -67,6 +69,7 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
             query = query.Where(r => r.ReportCode.Contains(keyword) || r.ReportName.Contains(keyword) || (r.Remark != null && r.Remark.Contains(keyword)));
         }
 
+        // 作用域已经取走，其余筛选逐个套上，不支持的字段或运算符即报错
         foreach (var filter in request.Filters.Where(static f => !string.Equals(f.Field, FieldScope, StringComparison.Ordinal)))
         {
             var filtered = Apply(query, filter);
@@ -76,6 +79,7 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
+        // 归属条件放在客户端筛选之后，客户端改不动边界：平台看全局的，租户看自己的或开放的全局报表
         const string platform = TenantIds.Platform;
         if (ReportService.IsPlatform(side))
         {
@@ -90,6 +94,7 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
             query = query.Where(r => r.OwnerTenantId == side);
         }
 
+        // 没指定排序就按排序号再按编码；指定了就逐个套上，不支持的字段即报错
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(r => r.Order, OrderByType.Asc).OrderBy(r => r.ReportCode, OrderByType.Asc);
@@ -168,9 +173,12 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
     /// <summary>
     /// 请求里的作用域：没写即 <c>Auto</c>（平台是全局，租户是本租户）
     /// </summary>
+    /// <param name="request">分页请求</param>
+    /// <returns>作用域；运算符不是 <c>eq</c> 或取值不认识即失败</returns>
     private static Result<ReportScope> ScopeOf(PageRequest request)
     {
         var scope = ReportScope.Auto;
+        // 写了几个以最后一个为准，有一个写错即报错
         foreach (var filter in request.Filters.Where(static f => string.Equals(f.Field, FieldScope, StringComparison.Ordinal)))
         {
             if (!string.Equals(filter.Operator, "eq", StringComparison.Ordinal) || !Enum.TryParse(filter.Value, ignoreCase: true, out scope) || !Enum.IsDefined(scope))
@@ -182,6 +190,12 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
         return scope;
     }
 
+    /// <summary>
+    /// 给查询套上一个筛选
+    /// </summary>
+    /// <param name="query">查询</param>
+    /// <param name="filter">筛选</param>
+    /// <returns>套好的查询；字段、运算符或取值不支持即失败</returns>
     private static Result<ISugarQueryable<SysReport>> Apply(ISugarQueryable<SysReport> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

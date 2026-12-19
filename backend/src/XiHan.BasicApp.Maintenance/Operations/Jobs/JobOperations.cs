@@ -37,6 +37,7 @@ public sealed class ListJobs(IJobScheduler scheduler) : IOperation<PageRequest, 
             return denied;
         }
 
+        // 作业不多，全部取回来在内存里筛选、排序与分页
         var statuses = await JobViews.AllStatusesAsync(scheduler, context.CancellationToken).ConfigureAwait(false);
         if (!statuses.TryGetValue(out var all))
         {
@@ -50,6 +51,7 @@ public sealed class ListJobs(IJobScheduler scheduler) : IOperation<PageRequest, 
             jobs = jobs.Where(j => j.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase) || j.Title.Contains(keyword, StringComparison.OrdinalIgnoreCase) || (j.Description?.Contains(keyword, StringComparison.OrdinalIgnoreCase) ?? false));
         }
 
+        // 认不出的字段、运算符或取值直接报错，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var value = filter.Value ?? string.Empty;
@@ -70,6 +72,7 @@ public sealed class ListJobs(IJobScheduler scheduler) : IOperation<PageRequest, 
             jobs = jobs.Where(predicate);
         }
 
+        // 第一个是主排序，后面的只在前面相同时起作用
         IOrderedEnumerable<JobResponse>? ordered = null;
         foreach (var sort in request.Sorts)
         {
@@ -92,6 +95,7 @@ public sealed class ListJobs(IJobScheduler scheduler) : IOperation<PageRequest, 
                 : sort.Descending ? ordered.ThenByDescending(key) : ordered.ThenBy(key);
         }
 
+        // 没指定排序按作业名
         var list = (ordered ?? jobs.OrderBy(static j => j.Name, StringComparer.Ordinal)).ToList();
         return new PageResult<JobResponse>([.. list.Skip(request.Page.Skip).Take(request.Page.Size)], list.Count, request.Page);
     }
@@ -122,6 +126,7 @@ public sealed class GetJob(IJobScheduler scheduler) : IOperation<JobIdRequest, J
             return denied;
         }
 
+        // 写法不合规的名字不可能有作业，按不存在回答
         if (!JobName.IsValid(request.Id))
         {
             return JobViews.NotFound(request.Id);
@@ -211,11 +216,13 @@ public sealed class TriggerJob(IJobScheduler scheduler) : IOperation<JobIdReques
             return denied;
         }
 
+        // 写法不合规的名字不可能有作业，按不存在回答
         if (!JobName.IsValid(request.Id))
         {
             return JobViews.NotFound(request.Id);
         }
 
+        // 先确认有这个作业，才排一次立即执行
         var name = new JobName(request.Id);
         var status = await scheduler.FindStatusAsync(name, context.CancellationToken).ConfigureAwait(false);
         if (!status.TryGetValue(out var found))
@@ -228,6 +235,7 @@ public sealed class TriggerJob(IJobScheduler scheduler) : IOperation<JobIdReques
             return JobViews.NotFound(request.Id);
         }
 
+        // 只是排上队，不等它跑完，结果到运行历史里看
         var queued = await scheduler.EnqueueAsync(name, null, context.CancellationToken).ConfigureAwait(false);
         return queued.TryGetValue(out var trigger) ? new JobQueuedResponse(trigger) : queued.Error!;
     }
@@ -258,11 +266,13 @@ public sealed class ValidateSchedule(TimeProvider clock) : IOperation<ValidateSc
             return ValueTask.FromResult(Result.Failure<ScheduleCheckResponse>(denied));
         }
 
+        // 计划的写法或时区认不出即报错
         if (!JobViews.TryParse(request.Expression, request.TimeZone, out var schedule))
         {
             return ValueTask.FromResult(Result.Failure<ScheduleCheckResponse>(Error.Validation(MaintenanceErrors.ScheduleInvalid, MaintenanceMessages.ScheduleInvalid, MessageArguments.Of(("expression", request.Expression)))));
         }
 
+        // 从现在起逐次往后推算触发时间，凑够次数或再没有下一次为止
         var runs = new List<DateTimeOffset>();
         var after = clock.GetUtcNow();
         while (runs.Count < request.Count && schedule.NextRun(after).TryGetValue(out var next))
@@ -283,6 +293,11 @@ internal static class JobBatches
     /// <summary>
     /// 先认出存在的作业，再对它们执行一次批量调用
     /// </summary>
+    /// <param name="scheduler">框架调度</param>
+    /// <param name="request">作业名，重复的只算一次</param>
+    /// <param name="context">调用上下文</param>
+    /// <param name="apply">对一批作业执行的调用，逐项结果与入参同序</param>
+    /// <returns>成功的作业与逐项的失败</returns>
     public static async ValueTask<Result<JobBatchResult>> RunAsync(IJobScheduler scheduler, JobIdsRequest request, InvocationContext context, Func<IJobScheduler, IReadOnlyList<JobName>, CancellationToken, ValueTask<IReadOnlyList<Result>>> apply)
     {
         if (JobViews.RequirePlatform(context) is { } denied)
@@ -290,6 +305,7 @@ internal static class JobBatches
             return denied;
         }
 
+        // 不存在的作业逐项记为失败，其余照常
         var statuses = await JobViews.AllStatusesAsync(scheduler, context.CancellationToken).ConfigureAwait(false);
         if (!statuses.TryGetValue(out var all))
         {
@@ -311,6 +327,7 @@ internal static class JobBatches
             }
         }
 
+        // 存在的一次交给框架，结果按位置对回作业名
         var succeeded = new List<string>();
         if (names.Count > 0)
         {

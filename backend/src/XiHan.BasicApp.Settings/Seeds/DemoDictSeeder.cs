@@ -231,6 +231,7 @@ public sealed class DemoDictSeeder(IRepository<SysDict, Guid> dicts, IRepository
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 演示数据缺省不写，开关打开才往下走
         if (!options.EnableDemoData)
         {
             return Result.Success();
@@ -238,6 +239,7 @@ public sealed class DemoDictSeeder(IRepository<SysDict, Guid> dicts, IRepository
 
         var cancellationToken = context.CancellationToken;
         const string platform = TenantIds.Platform;
+        // 连已删除的一起取：写过又被删掉的也算写过，不会再长回来
         var codes = Dicts.Select(static d => d.Code).ToList();
         var existing = await dicts.ListAsync(EntityQuery.All<SysDict>().Where(new Specification<SysDict>(d => codes.Contains(d.Code))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false);
         var dictRows = new List<SysDict>();
@@ -253,6 +255,7 @@ public sealed class DemoDictSeeder(IRepository<SysDict, Guid> dicts, IRepository
 
             var dict = new SysDict { Id = ids.NewId(), OwnerTenantId = demo.Owner, Code = demo.Code, Name = demo.Name, Category = demo.Category, Description = demo.Scenario, Status = demo.Status, Order = (index + 1) * 10 };
             dictRows.Add(dict);
+            // 上级排在下级前面，建下级时取得到上级的主键
             var rows = new Dictionary<string, SysDictItem>(StringComparer.Ordinal);
             foreach (var (item, itemIndex) in demo.Items.Select(static (item, itemIndex) => (item, itemIndex)))
             {
@@ -275,6 +278,7 @@ public sealed class DemoDictSeeder(IRepository<SysDict, Guid> dicts, IRepository
             itemRows.AddRange(rows.Values);
         }
 
+        // 先写字典再写项，最后让这些字典的缓存失效，下拉选项不会还停在「没有这本字典」
         if (dictRows.Count > 0)
         {
             foreach (var outcome in await dicts.AddRangeAsync(dictRows, cancellationToken).ConfigureAwait(false))
@@ -299,6 +303,7 @@ public sealed class DemoDictSeeder(IRepository<SysDict, Guid> dicts, IRepository
             }
         }
 
+        // 「外部主体类别」是内建字典、不在上面的名册里，单独往里补示例项
         return await SeedExternalCategoriesAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -308,6 +313,8 @@ public sealed class DemoDictSeeder(IRepository<SysDict, Guid> dicts, IRepository
     /// <remarks>
     /// 字典由内建字典种子先建好；单独跑演示种子、还没有这本字典时跳过
     /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一项写入失败就返回那个失败</returns>
     private async Task<Result> SeedExternalCategoriesAsync(CancellationToken cancellationToken)
     {
         const string platform = TenantIds.Platform;
@@ -319,6 +326,7 @@ public sealed class DemoDictSeeder(IRepository<SysDict, Guid> dicts, IRepository
         }
 
         var dictId = found[0].Id;
+        // 已有的编码（含已删除的、运营自己建的）都不再写，只补还没有的
         var existing = await items.ListAsync(EntityQuery.All<SysDictItem>().Where(new Specification<SysDictItem>(i => i.DictId == dictId)) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false);
         var written = existing.Select(static i => i.Code).ToHashSet(StringComparer.Ordinal);
         var rows = ExternalCategories
@@ -339,6 +347,7 @@ public sealed class DemoDictSeeder(IRepository<SysDict, Guid> dicts, IRepository
             }
         }
 
+        // 往已有的字典里加了项，它的缓存要失效
         await sets.InvalidateAsync(platform, code, cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }

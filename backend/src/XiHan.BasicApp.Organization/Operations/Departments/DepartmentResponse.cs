@@ -39,6 +39,8 @@ public sealed record DepartmentResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="department">部门</param>
+    /// <returns>响应</returns>
     public static DepartmentResponse From(SysDepartment department)
     {
         ArgumentNullException.ThrowIfNull(department);

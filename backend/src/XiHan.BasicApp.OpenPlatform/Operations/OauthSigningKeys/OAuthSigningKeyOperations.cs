@@ -52,6 +52,7 @@ public sealed class RotateOAuthSigningKey(OAuthSigningKeyService service, TimePr
     public async ValueTask<Result<OAuthSigningKeysResponse>> HandleAsync(OAuthSigningKeysRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 轮换成功后重新列一遍：新密钥先只公布，过了接替间隔才开始签名
         var rotated = await service.RotateAsync(context.CancellationToken).ConfigureAwait(false);
         return rotated.IsFailure ? rotated.Error! : OAuthSigningKeysResponse.From(await service.ListAsync(context.CancellationToken).ConfigureAwait(false), clock.GetUtcNow());
     }
@@ -79,6 +80,7 @@ public sealed class RetireOAuthSigningKey(OAuthSigningKeyService service, TimePr
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 正在签名的那把停不掉：得先轮换，等新的接替之后再停
         var retired = await service.RetireAsync(request.Id, context.CancellationToken).ConfigureAwait(false);
         return retired.IsFailure ? retired.Error! : OAuthSigningKeysResponse.From(await service.ListAsync(context.CancellationToken).ConfigureAwait(false), clock.GetUtcNow());
     }

@@ -44,11 +44,14 @@ public sealed record AccessPolicyView(Guid Id, string Code, string Name, AccessP
     /// <summary>
     /// 某一时刻是否在有效期内
     /// </summary>
+    /// <param name="now">判定时刻</param>
+    /// <returns>已到生效时间且未到失效时间为真，哪一端为空即那一端不限</returns>
     public bool IsEffectiveAt(DateTimeOffset now) => (EffectiveAt is null || EffectiveAt <= now) && (ExpiresAt is null || ExpiresAt > now);
 
     /// <summary>
     /// 条件转成条件引擎的条件集：按组号分组、组内按写入顺序
     /// </summary>
+    /// <returns>条件集</returns>
     public ConditionSet ToSet()
         => new([.. Conditions.GroupBy(static c => c.GroupNo).OrderBy(static g => g.Key).Select(static g => new ConditionGroup(
             [.. g.Select(static c => new ConditionClause(c.AttributeName, c.Operator, c.Value, c.IsNegated))],
@@ -70,8 +73,12 @@ public sealed class AccessPolicies(ISharedCache cache, IServiceScopeFactory scop
     /// <summary>
     /// 一侧启用的策略
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按优先级与编码排好的策略，没有即空列表</returns>
     public async Task<IReadOnlyList<AccessPolicyView>> OfAsync(string owner, CancellationToken cancellationToken)
     {
+        // 缓存没命中才查库；空文本表示这一侧没有启用的策略
         var raw = await cache.GetOrCreateAsync(KeyOf(owner), ct => LoadAsync(owner, ct), CacheEntryOptions.Expires(_timeToLive), cancellationToken).ConfigureAwait(false);
         return raw.Length == 0 ? [] : JsonSerializer.Deserialize(raw, AccessJsonContext.Default.ListAccessPolicyView) ?? [];
     }
@@ -82,27 +89,46 @@ public sealed class AccessPolicies(ISharedCache cache, IServiceScopeFactory scop
     /// <remarks>
     /// 调用里推到工作单元结束之后再删除（<see cref="CacheInvalidation"/>），提交前的旧数据不会被回填进缓存
     /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task InvalidateAsync(string owner, CancellationToken cancellationToken)
         => await CacheInvalidation.RemoveAsync(cache, KeyOf(owner), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 一侧的缓存键
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string owner) => new($"access:policies:{owner}");
 
+    /// <summary>
+    /// 从主库读一侧启用的策略与条件
+    /// </summary>
+    /// <remarks>
+    /// 缓存没命中时调用。结果决定放不放行，配了从库也读主库
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>策略的 JSON 文本，没有策略为空文本</returns>
     private async ValueTask<string> LoadAsync(string owner, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var policies = await services.GetRequiredService<IRepository<SysAccessPolicy, Guid>>()
                 .ListAsync(EntityQuery.All<SysAccessPolicy>().Where(new Specification<SysAccessPolicy>(p => p.OwnerTenantId == owner && p.Status == AccessPolicyStatus.Active)), ct)
                 .ConfigureAwait(false);
+            // 没有策略也以空文本进缓存，不必每次调用都查库
             if (policies.Count == 0)
             {
                 return string.Empty;
             }
 
+            // 一次取齐这些策略的条件，按策略分组
             var ids = policies.Select(static p => p.Id).ToList();
             var conditions = (await services.GetRequiredService<IRepository<SysAccessPolicyCondition, Guid>>()
                     .ListAsync(EntityQuery.All<SysAccessPolicyCondition>().Where(new Specification<SysAccessPolicyCondition>(c => c.OwnerTenantId == owner && ids.Contains(c.PolicyId))), ct)
                     .ConfigureAwait(false))
                 .ToLookup(static c => c.PolicyId);
+            // 求值时取第一条命中的拒绝，所以次序在这里排定：优先级越小越先，同级按编码
             var views = policies
                 .OrderBy(static p => p.Priority).ThenBy(static p => p.Code, StringComparer.Ordinal)
                 .Select(p => new AccessPolicyView(p.Id, p.Code, p.Name, p.Action, p.Priority, p.EffectiveAt, p.ExpiresAt, [.. conditions[p.Id].OrderBy(static c => c.Ordinal).Select(static c => new PolicyClauseView(c.GroupNo, c.AttributeName, c.Operator, c.IsNegated, c.Value))], p.RateLimit()))
@@ -149,6 +175,7 @@ public sealed class AccessPolicyEvaluator(IConditionCompiler compiler, IConditio
     /// <param name="now">判定时刻</param>
     /// <param name="platform">是不是平台层（只有平台层分认证前时机）</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>命中的策略、有没有放行命中，以及拦下调用的那条策略</returns>
     public async Task<AccessPolicyLayer> EvaluateAsync(IReadOnlyList<AccessPolicyView> policies, IConditionAttributeSource source, DateTimeOffset now, bool platform, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(policies);
@@ -156,12 +183,14 @@ public sealed class AccessPolicyEvaluator(IConditionCompiler compiler, IConditio
         var hits = new List<AccessPolicyHit>();
         foreach (var policy in policies)
         {
+            // 不在有效期内的跳过
             if (!policy.IsEffectiveAt(now))
             {
                 continue;
             }
 
             var compiled = Compile(policy);
+            // 编译不过的不命中；一条条件都没有的求值恒为命中，会作用到全部调用，同样按不命中跳过
             if (compiled.Errors.Count > 0 || compiled.IsEmpty)
             {
                 continue;
@@ -174,6 +203,7 @@ public sealed class AccessPolicyEvaluator(IConditionCompiler compiler, IConditio
             }
         }
 
+        // 有放行命中就不看拒绝，否则第一条命中的拒绝拦下
         var allowed = hits.Any(static h => h.Policy.Action == AccessPolicyAction.Allow);
         var blockedBy = allowed ? null : hits.FirstOrDefault(static h => h.Policy.Action == AccessPolicyAction.Deny)?.Policy;
         return new AccessPolicyLayer(hits, allowed, blockedBy);
@@ -182,10 +212,14 @@ public sealed class AccessPolicyEvaluator(IConditionCompiler compiler, IConditio
     /// <summary>
     /// 编译一条策略（按内容记住）
     /// </summary>
+    /// <param name="policy">策略</param>
+    /// <returns>编译结果，条件有误时错误在结果里</returns>
     public CompiledConditionSet Compile(AccessPolicyView policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
+        // 以条件内容作键：策略改了条件就是另一个键，不用另做失效
         var signature = JsonSerializer.Serialize(policy.Conditions, AccessJsonContext.Default.ListPolicyClauseView);
+        // 记得太多就整个清空，内存不会一直涨
         if (_compiled.Count > MemoLimit)
         {
             _compiled.Clear();
@@ -200,6 +234,9 @@ public sealed class AccessPolicyEvaluator(IConditionCompiler compiler, IConditio
     /// <remarks>
     /// 平台策略只引用认证前就取得到的属性即认证前，否则认证后；租户策略一律认证后
     /// </remarks>
+    /// <param name="compiled">编译好的条件</param>
+    /// <param name="platform">是不是平台层的策略</param>
+    /// <returns>认证前或认证后</returns>
     public static ConditionHitPhase PhaseOf(CompiledConditionSet compiled, bool platform)
     {
         ArgumentNullException.ThrowIfNull(compiled);

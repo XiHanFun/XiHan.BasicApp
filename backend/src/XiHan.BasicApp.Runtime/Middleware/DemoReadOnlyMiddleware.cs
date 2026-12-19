@@ -49,6 +49,7 @@ public sealed class DemoReadOnlyMiddleware(DemoModeOptions options) : IPipelineM
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nextStep);
+        // 拒绝即定下结果、不再往下走，操作不会执行
         if (options.ReadOnly && IsRejected(context))
         {
             context.SetOutcome(Error.Denied(RuntimeErrors.DemoReadOnly, RuntimeMessages.DemoReadOnly));
@@ -58,10 +59,17 @@ public sealed class DemoReadOnlyMiddleware(DemoModeOptions options) : IPipelineM
         await nextStep(context).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 是不是只读演示环境要拒绝的写入
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>要拒绝为真</returns>
     private static bool IsRejected(InvocationContext context)
         => context.FindOperation().TryGetValue(out var operation)
+            // 只读操作与只改访客自己会话的操作放行
             && !operation.Contract.IsReadOnly
             && !SessionOperations.Contains(operation.Id)
+            // 只拦从外部协议进来的：没有来源的内部调用、作业与消息派发照常
             && context.FindOrigin().TryGetValue(out var origin)
             && origin.Protocol is InvocationProtocols.Http or InvocationProtocols.Grpc or InvocationProtocols.Mcp;
 }

@@ -29,6 +29,7 @@ public sealed record ExportColumn(string Key, string Title, IReadOnlyDictionary<
     {
         using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(json) ? "[]" : json);
         var columns = new List<ExportColumn>();
+        // 不是数组就没有列可导，交给提交时的校验报「没有列」
         if (document.RootElement.ValueKind != JsonValueKind.Array)
         {
             return columns;
@@ -36,11 +37,13 @@ public sealed record ExportColumn(string Key, string Title, IReadOnlyDictionary<
 
         foreach (var item in document.RootElement.EnumerateArray())
         {
+            // 没有 key 的项取不到值，跳过
             if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("key", out var key) || key.ValueKind != JsonValueKind.String)
             {
                 continue;
             }
 
+            // 没写表头就用字段名；映射的值不是字符串时留原文
             var title = item.TryGetProperty("title", out var text) && text.ValueKind == JsonValueKind.String ? text.GetString()! : key.GetString()!;
             Dictionary<string, string>? map = null;
             if (item.TryGetProperty("valueMap", out var values) && values.ValueKind == JsonValueKind.Object)
@@ -69,6 +72,7 @@ public sealed record ExportColumn(string Key, string Title, IReadOnlyDictionary<
     /// <returns>文字</returns>
     public string TextOf(JsonElement row)
     {
+        // 按备选路径的先后试，走得到且有文字的第一条就是结果；数组先逐项映射再拼接
         foreach (var path in Key.Split('|'))
         {
             if (TryResolve(row, path, out var value) && (value.ValueKind == JsonValueKind.Array ? string.Join(", ", value.EnumerateArray().Select(Map)) : Map(value)) is { Length: > 0 } text)
@@ -80,11 +84,19 @@ public sealed record ExportColumn(string Key, string Title, IReadOnlyDictionary<
         return string.Empty;
     }
 
+    /// <summary>
+    /// 按路径在一行里逐段往下取值
+    /// </summary>
+    /// <param name="row">一行（JSON 对象）</param>
+    /// <param name="path">一条路径，点号分段</param>
+    /// <param name="value">取到的值；走不通时停在断开的那一层，不要用</param>
+    /// <returns>整条路径走得通为 <see langword="true"/></returns>
     private static bool TryResolve(JsonElement row, string path, out JsonElement value)
     {
         value = row;
         foreach (var segment in path.Split('.'))
         {
+            // 对象按属性名取，数组按下标取，两样都对不上就是走不通
             if (value.ValueKind == JsonValueKind.Object && value.TryGetProperty(segment, out var property))
             {
                 value = property;
@@ -102,6 +114,11 @@ public sealed record ExportColumn(string Key, string Title, IReadOnlyDictionary<
         return true;
     }
 
+    /// <summary>
+    /// 一个值换成文字，有映射的换成显示名
+    /// </summary>
+    /// <param name="value">原值</param>
+    /// <returns>文字；空值为空串，映射里没有的保持原文</returns>
     private string Map(JsonElement value)
     {
         var raw = value.ValueKind switch

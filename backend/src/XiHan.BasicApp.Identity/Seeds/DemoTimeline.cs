@@ -32,8 +32,10 @@ public static class DemoTimeline
             return;
         }
 
+        // 不经仓储直接更新，要自己先开事务，改动才随工作单元提交或回滚
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         var client = unitOfWork.ConnectionFor(typeof(T));
+        // 各行的时间不同，逐行改，只动创建时间这一列
         foreach (var (id, createdAt) in rows)
         {
             await client.Updateable<T>().SetColumns(r => new T { CreatedAt = createdAt }).Where(r => r.Id == id).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
@@ -57,8 +59,10 @@ public static class DemoTimeline
             return;
         }
 
+        // 不经仓储直接更新，要自己先开事务，改动才随工作单元提交或回滚
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         var client = unitOfWork.ConnectionFor(typeof(T));
+        // 各行的时间不同，逐行改，只动这两列
         foreach (var (id, createdAt, modifiedAt) in rows)
         {
             await client.Updateable<T>().SetColumns(r => new T { CreatedAt = createdAt, ModifiedAt = modifiedAt }).Where(r => r.Id == id).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);

@@ -63,6 +63,7 @@ public sealed class UpdateSite(SiteProfiles profiles) : IOperation<UpdateSiteReq
             return current.Error!;
         }
 
+        // 图片只能保留现在的或去掉；换图走上传接口，这里不收别的文件 ID
         foreach (var (field, requested, kept) in new[] { ("logo", request.Logo, own.Logo), ("favicon", request.Favicon, own.Favicon) })
         {
             if (requested is { } id && id != kept)
@@ -103,6 +104,7 @@ public sealed class ResolveSite(SiteProfiles profiles, IEnumerable<ITenantDomain
         ArgumentNullException.ThrowIfNull(context);
         string? found = null;
         var owner = TenantIds.Platform;
+        // 登录了按令牌里的一侧；没登录按域名找租户，登录页好显示它的品牌；都没有就是平台的
         var security = context.GetSecurity();
         if (security.Principal.IsAuthenticated)
         {
@@ -135,6 +137,7 @@ public static class SiteResponses
     /// <param name="profiles">站点设置</param>
     /// <param name="owner">所属侧</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>设置页的响应；设置读不出来即失败</returns>
     public static async Task<Result<SiteSettingsResponse>> SettingsOfAsync(SiteProfiles profiles, string owner, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(profiles);
@@ -154,10 +157,12 @@ public static class SiteResponses
     /// <param name="owner">所属侧</param>
     /// <param name="settings">这一侧刚保存的设置</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>设置页的响应；平台设置读不出来即失败</returns>
     public static async Task<Result<SiteSettingsResponse>> SettingsOfAsync(SiteProfiles profiles, string owner, SiteSettings settings, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(profiles);
         ArgumentNullException.ThrowIfNull(settings);
+        // 平台没有可沿用的上一层
         if (SettingsScope.IsPlatform(owner))
         {
             return new SiteSettingsResponse(true, SiteProfileResponse.From(settings), null);

@@ -17,6 +17,7 @@ internal static class PluginEndpoints
     /// 映射插件模块的普通端点
     /// </summary>
     /// <param name="endpoints">端点路由</param>
+    /// <returns>同一构建器</returns>
     public static IEndpointRouteBuilder MapPluginEndpoints(this IEndpointRouteBuilder endpoints)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
@@ -29,6 +30,15 @@ internal static class PluginEndpoints
         return endpoints;
     }
 
+    /// <summary>
+    /// 读插件的一个前端文件
+    /// </summary>
+    /// <param name="http">请求上下文</param>
+    /// <param name="name">插件短名</param>
+    /// <param name="version">插件版本</param>
+    /// <param name="path">包里 <c>web/</c> 之后的路径</param>
+    /// <param name="catalog">插件的运行期目录</param>
+    /// <returns>文件内容，没加载、版本不对或没有这个文件时是对应的错误</returns>
     private static IResult Web(HttpContext http, string name, string version, string path, PluginRuntimeCatalog catalog)
     {
         var found = PluginWeb.Find(catalog, name, version, path);
@@ -37,6 +47,7 @@ internal static class PluginEndpoints
             return FileEndpoints.Fail(FileEndpoints.ContextOf(http), found.Error!);
         }
 
+        // 地址里带着版本，同一地址的内容不会变，缓存一年；不让浏览器猜内容类型
         http.Response.Headers.CacheControl = "public, max-age=31536000, immutable";
         http.Response.Headers["X-Content-Type-Options"] = "nosniff";
         return Results.File(file.Path, file.ContentType);

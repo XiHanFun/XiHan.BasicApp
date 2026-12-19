@@ -76,8 +76,10 @@ internal sealed partial class PresenceBoard(RealtimeNode node, ISharedCache cach
     /// <summary>
     /// 把本实例此刻的连接写进共享缓存
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task PublishAsync(CancellationToken cancellationToken)
     {
+        // 快照是整份重写的，要串行：两次写颠倒了，旧的会盖掉新的
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -99,11 +101,13 @@ internal sealed partial class PresenceBoard(RealtimeNode node, ISharedCache cach
     /// <summary>
     /// 心跳：重写快照并把本实例续进名册
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task HeartbeatAsync(CancellationToken cancellationToken)
     {
         await PublishAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // 名册是读改写：顺手去掉停了心跳的实例，把自己续到新的时刻
             var now = clock.GetUtcNow();
             var nodes = (await ReadNodesAsync(cancellationToken).ConfigureAwait(false)).Where(n => n.ExpiresAt > now && !string.Equals(n.Id, NodeId, StringComparison.Ordinal)).Append(new PresenceNode(NodeId, now + Lifetime)).ToList();
             await WriteNodesAsync(nodes, cancellationToken).ConfigureAwait(false);
@@ -119,10 +123,12 @@ internal sealed partial class PresenceBoard(RealtimeNode node, ISharedCache cach
     /// <summary>
     /// 停机时把本实例从名册与缓存里拿掉
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task LeaveAsync(CancellationToken cancellationToken)
     {
         try
         {
+            // 先出名册，别的实例就不再汇总本实例，再删自己的快照
             var nodes = (await ReadNodesAsync(cancellationToken).ConfigureAwait(false)).Where(n => !string.Equals(n.Id, NodeId, StringComparison.Ordinal)).ToList();
             await WriteNodesAsync(nodes, cancellationToken).ConfigureAwait(false);
             await cache.RemoveAsync(NodeKey(NodeId), cancellationToken).ConfigureAwait(false);
@@ -138,8 +144,11 @@ internal sealed partial class PresenceBoard(RealtimeNode node, ISharedCache cach
     /// <summary>
     /// 别的实例此刻登记的连接（不含本实例）
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>别的实例的连接，只有本实例时为空列表</returns>
     public async Task<IReadOnlyList<PresenceEntry>> OthersAsync(CancellationToken cancellationToken)
     {
+        // 只看名册里还在续心跳的别的实例
         var now = clock.GetUtcNow();
         var keys = (await ReadNodesAsync(cancellationToken).ConfigureAwait(false))
             .Where(n => n.ExpiresAt > now && !string.Equals(n.Id, NodeId, StringComparison.Ordinal))
@@ -153,6 +162,7 @@ internal sealed partial class PresenceBoard(RealtimeNode node, ISharedCache cach
         var entries = new List<PresenceEntry>();
         foreach (var value in await cache.GetManyAsync<string>(keys, cancellationToken).ConfigureAwait(false))
         {
+            // 名册里有、快照已经过期或被删的实例跳过
             if (value.TryGetValue(out var json) && JsonSerializer.Deserialize(json, RealtimeJsonContext.Default.PresenceSnapshot) is { } snapshot)
             {
                 entries.AddRange(snapshot.Connections);
@@ -165,17 +175,37 @@ internal sealed partial class PresenceBoard(RealtimeNode node, ISharedCache cach
     /// <inheritdoc />
     public void Dispose() => _gate.Dispose();
 
+    /// <summary>
+    /// 一个实例的快照所在的缓存键
+    /// </summary>
+    /// <param name="nodeId">实例标识</param>
+    /// <returns>缓存键</returns>
     private static CacheKey NodeKey(string nodeId) => new($"realtime:presence:node:{nodeId}");
 
+    /// <summary>
+    /// 读实例名册
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>名册里的实例，含停了心跳还没去掉的；没有名册为空列表</returns>
     private async Task<IReadOnlyList<PresenceNode>> ReadNodesAsync(CancellationToken cancellationToken)
     {
         var stored = await cache.GetAsync<string>(_nodesKey, cancellationToken).ConfigureAwait(false);
         return stored.TryGetValue(out var json) && JsonSerializer.Deserialize(json, RealtimeJsonContext.Default.PresenceNodes) is { } nodes ? nodes.Nodes : [];
     }
 
+    /// <summary>
+    /// 整份写回实例名册
+    /// </summary>
+    /// <param name="nodes">名册里的实例</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private ValueTask WriteNodesAsync(IReadOnlyList<PresenceNode> nodes, CancellationToken cancellationToken)
         => cache.SetAsync(_nodesKey, JsonSerializer.Serialize(new PresenceNodes(nodes), RealtimeJsonContext.Default.PresenceNodes), CacheEntryOptions.Expires(_nodesLifetime), cancellationToken);
 
+    /// <summary>
+    /// 记下在线登记没写进共享缓存
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">写缓存时的异常</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Writing realtime presence to the shared cache failed; it is repaired by the next heartbeat.")]
     private static partial void LogPublishFailed(ILogger logger, Exception exception);
 }

@@ -36,24 +36,28 @@ public sealed class SendTwoFactorSetupCode(IRepository<SysUser, Guid> users, Use
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认出本人；模仿者不能替别人开关双因素
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: true).ConfigureAwait(false);
         if (!subject.TryGetValue(out var resolved))
         {
             return subject.Error!;
         }
 
+        // 只有邮箱与短信方式要发码，认证器自己出码
         var user = resolved.User;
         if (TwoFactorSettings.ChannelOf(request.Method) is not { } channel)
         {
             return Error.Validation(IdentityErrors.TwoFactorMethodUnavailable, IdentityMessages.TwoFactorMethodUnavailable, MessageArguments.Of(("method", request.Method.ToString())));
         }
 
+        // 只发到已验证的联系方式，没绑定与没验证各有各的错误
         var contact = TwoFactorSetup.VerifiedContactOf(user, channel);
         if (!contact.TryGetValue(out var to))
         {
             return contact.Error!;
         }
 
+        // 把收码的地址随码存下，确认时核对本人的联系方式没在中途换掉
         var title = context.Localize(channel == ContactChannel.Email ? IdentityMessages.CodeTitleTwoFactorEmail : IdentityMessages.CodeTitleTwoFactorPhone);
         var sent = await contacts.SendAsync(context, channel, to, new CodeRequest(TwoFactorSetup.Purpose(channel), user.Id.ToString("N"), to), (Contacts.VerificationTemplate(channel), title), user.Id).ConfigureAwait(false);
         return sent.TryGetValue(out var seconds) ? new CodeSentResponse(seconds) : sent.Error!;
@@ -68,13 +72,19 @@ internal static class TwoFactorSetup
     /// <summary>
     /// 码的用途
     /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <returns>用途，各渠道不同：发给邮箱的码不能拿去开短信方式</returns>
     public static string Purpose(ContactChannel channel) => "two-factor-setup:" + LoginMethods.Of(channel);
 
     /// <summary>
     /// 本人已验证的邮箱或手机号
     /// </summary>
+    /// <param name="user">账号</param>
+    /// <param name="channel">渠道</param>
+    /// <returns>邮箱或手机号；没绑定、没验证各是一种错误</returns>
     public static Result<string> VerifiedContactOf(SysUser user, ContactChannel channel)
     {
+        // 先看有没有绑定，再看绑定的验证过没有
         if (Contacts.Current(user, channel) is not { } current || string.IsNullOrWhiteSpace(current))
         {
             return Error.Validation(IdentityErrors.ContactMissing, IdentityMessages.ContactMissing, MessageArguments.Of(("channel", channel)));
@@ -90,20 +100,29 @@ internal static class TwoFactorSetup
     /// <remarks>
     /// 联系方式须仍已验证，且与发码时的相同
     /// </remarks>
+    /// <param name="codes">验证码</param>
+    /// <param name="user">账号</param>
+    /// <param name="channel">渠道</param>
+    /// <param name="code">输入的码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>码对且联系方式没变为成功；码不对、已过期或联系方式换过为失败</returns>
     public static async Task<Result> ConfirmAsync(VerificationCodes codes, SysUser user, ContactChannel channel, string code, CancellationToken cancellationToken)
     {
+        // 发码之后联系方式可能被解绑或换掉，重新确认一遍
         var contact = VerifiedContactOf(user, channel);
         if (!contact.TryGetValue(out var current))
         {
             return contact.Error!;
         }
 
+        // 码对了即作废，取回发码时存下的地址
         var consumed = await codes.ConsumeAsync(Purpose(channel), user.Id.ToString("N"), code, cancellationToken).ConfigureAwait(false);
         if (!consumed.TryGetValue(out var target))
         {
             return consumed.Error!;
         }
 
+        // 现在的联系方式不是当初收码的那个，按码无效回答
         return Contacts.SameAs(channel, current, target) ? Result.Success() : Error.Validation(IdentityErrors.CodeInvalid, IdentityMessages.CodeInvalid);
     }
 }

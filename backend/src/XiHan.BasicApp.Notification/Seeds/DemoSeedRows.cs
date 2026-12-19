@@ -72,11 +72,13 @@ internal static partial class DemoSeedRows
     public static async Task<Result> RunOnSideAsync(ITenantScopeRunner runner, string side, bool required, Func<InvocationContext, ValueTask<Result>> action, CancellationToken cancellationToken)
     {
         var result = await runner.RunAsync(side, action, cancellationToken).ConfigureAwait(false);
+        // 成功的与必需的一侧原样返回：必需的进不去也算失败
         if (result.IsSuccess || required)
         {
             return result;
         }
 
+        // 可选的一侧空跑一次：也进不去即跳过，进得去说明是动作本身出错
         var probe = await runner.RunAsync(side, static _ => ValueTask.FromResult(Result.Success()), cancellationToken).ConfigureAwait(false);
         return probe.IsFailure ? Result.Success() : result;
     }
@@ -84,11 +86,15 @@ internal static partial class DemoSeedRows
     /// <summary>
     /// 是否必需的一侧：平台与主演示租户
     /// </summary>
+    /// <param name="side">一侧</param>
+    /// <returns>必需为真，进不去就算种子失败</returns>
     public static bool IsRequired(string side) => side is TenantIds.Platform or DemoRoster.TenantId;
 
     /// <summary>
     /// 批量插入，保留调用方填的创建时间
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="rows">行，已填 ID、归属与创建时间</param>
     public static async Task InsertAsync<T>(InvocationContext context, IReadOnlyList<T> rows)
         where T : AppEntity, new()
     {
@@ -97,6 +103,7 @@ internal static partial class DemoSeedRows
             return;
         }
 
+        // 直接用连接写不会自动开事务，先开好，与这次调用的其余写入一起提交或回滚
         var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
         await unitOfWork.EnsureTransactionAsync(context.CancellationToken).ConfigureAwait(false);
         foreach (var row in rows)
@@ -104,6 +111,7 @@ internal static partial class DemoSeedRows
             row.ConcurrencyStamp = Guid.NewGuid().ToString("N");
         }
 
+        // 分批写，一条语句的参数个数有上限
         foreach (var chunk in rows.Chunk(500))
         {
             await unitOfWork.ConnectionFor(typeof(T)).Insertable(chunk.ToList()).ExecuteCommandAsync(context.CancellationToken).ConfigureAwait(false);
@@ -116,6 +124,9 @@ internal static partial class DemoSeedRows
     /// <remarks>
     /// 别家来的成员可能与本家账号同名，同名的取先列出的那个
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="side">一侧</param>
+    /// <returns>账号，最多 200 个</returns>
     public static async Task<IReadOnlyDictionary<string, UserSummary>> UsersAsync(InvocationContext context, string side)
     {
         var users = await context.Services.GetRequiredService<IUserDirectory>().SearchInSideAsync(side, null, 200, context.CancellationToken).ConfigureAwait(false);
@@ -134,6 +145,10 @@ internal static partial class DemoSeedRows
     /// <remarks>
     /// 全部与指定用户直接给出当前一侧此刻正常的账号，角色与部门的候选再经指定用户的来源筛一遍
     /// </remarks>
+    /// <param name="context">目标所在一侧的调用</param>
+    /// <param name="target">定向方式</param>
+    /// <param name="targetIds">目标 ID；面向全员时为空</param>
+    /// <returns>收件人的用户 ID</returns>
     public static async Task<IReadOnlyCollection<Guid>> RecipientsAsync(InvocationContext context, NotificationTargetType target, IReadOnlyList<Guid> targetIds)
     {
         var kind = target switch
@@ -146,12 +161,14 @@ internal static partial class DemoSeedRows
         var sources = context.Services.GetServices<IRecipientSource>().ToList();
         var filter = sources.FirstOrDefault(static s => s.Kind == RecipientKind.User);
         var source = sources.FirstOrDefault(s => s.Kind == kind);
+        // 没装提供这类收件人的包，解析不出人
         if (filter is null || source is null)
         {
             return [];
         }
 
         var candidates = await source.ResolveAsync(context, targetIds).ConfigureAwait(false);
+        // 角色与部门的候选里可能有停用的账号，再过一遍指定用户的来源
         return kind is RecipientKind.User or RecipientKind.All ? candidates : await filter.ResolveAsync(context, candidates).ConfigureAwait(false);
     }
 
@@ -161,14 +178,21 @@ internal static partial class DemoSeedRows
     /// <remarks>
     /// 必读与紧急通知不筛；没装偏好即全部
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="notification">通知</param>
+    /// <param name="users">候选收件人</param>
+    /// <param name="channel">渠道</param>
+    /// <returns>愿意收的人，保持原先的先后</returns>
     public static async Task<IReadOnlyCollection<Guid>> AcceptingAsync(InvocationContext context, SysNotification notification, IReadOnlyCollection<Guid> users, NotificationPreferenceChannel channel)
     {
         var preferences = context.Services.GetServices<INotificationPreferences>().FirstOrDefault();
+        // 没装偏好、没有候选、必读或紧急通知，都不看偏好
         if (preferences is null || users.Count == 0 || notification.IsMandatory || notification.NotificationType == NotificationType.Emergency)
         {
             return users;
         }
 
+        // 通知类型归到偏好的类别，安全与待办之外都算公告
         var topic = notification.NotificationType switch
         {
             NotificationType.Security => NotificationPreferenceTopic.Security,
@@ -182,6 +206,9 @@ internal static partial class DemoSeedRows
     /// <summary>
     /// 0–99 的固定分桶
     /// </summary>
+    /// <param name="first">第一个键（如标题）</param>
+    /// <param name="second">第二个键（如登录名）</param>
+    /// <returns>同样的两个键总落在同一个桶</returns>
     public static int Bucket(string first, string second)
     {
         // FNV-1a：string.GetHashCode 每个进程都不一样
@@ -207,15 +234,18 @@ internal static partial class DemoSeedRows
     {
         var published = notification.PublishedAt ?? now;
         var row = new SysUserNotification { Id = id, TenantId = notification.TenantId, NotificationId = notification.Id, UserId = user.Id, CreatedAt = published };
+        // 可见期：从发布（定时生效的从生效）起，到过期或此刻为止
         var from = notification.StartsAt is { } starts && starts > published ? starts : published;
         var until = notification.ExpiresAt is { } expires && expires < now ? expires : now.AddMinutes(-1);
         var bucket = Bucket(notification.Title, user.UserName);
         var state = wanted ?? Generic(notification, now - from, bucket);
+        // 访客会登录的账号不能被必读与弹窗拦住，一律写成已读并确认
         if ((notification.IsMandatory || notification.IsPopup) && KeyAccounts.Contains(user.UserName))
         {
             state = DemoReceipt.Confirmed;
         }
 
+        // 未读，或可见还不到两分钟（来不及读），就只留条目
         var span = until - from;
         if (state == DemoReceipt.Unread || span <= TimeSpan.FromMinutes(2))
         {
@@ -242,14 +272,23 @@ internal static partial class DemoSeedRows
         return row;
     }
 
+    /// <summary>
+    /// 没有指定状态的收件人按发布时长推出阅读状态
+    /// </summary>
+    /// <param name="notification">通知</param>
+    /// <param name="age">从可见到此刻的时长</param>
+    /// <param name="bucket">收件人的固定分桶（0–99）</param>
+    /// <returns>阅读状态</returns>
     private static DemoReceipt Generic(SysNotification notification, TimeSpan age, int bucket)
     {
+        // 已读的百分比随时长涨：不到一天 25，满一天 45，满五天 65，满两周 85
         var share = age >= TimeSpan.FromDays(14) ? 85 : age >= TimeSpan.FromDays(5) ? 65 : age >= TimeSpan.FromDays(1) ? 45 : 25;
         if (bucket >= share)
         {
             return DemoReceipt.Unread;
         }
 
+        // 需要确认的，读过的人里约四分之一停在未确认
         return notification.NeedConfirm && bucket % 4 == 3 ? DemoReceipt.Read : DemoReceipt.Confirmed;
     }
 }

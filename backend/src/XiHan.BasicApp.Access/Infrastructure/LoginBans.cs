@@ -74,11 +74,14 @@ public sealed class LoginBans(ISharedCache cache, TimeProvider clock)
     /// <summary>
     /// 取地址此刻的封禁到期时刻
     /// </summary>
+    /// <param name="ip">来源地址</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>封禁到期时刻；没封为空</returns>
     public async Task<DateTimeOffset?> BannedUntilAsync(string ip, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ip);
         var until = await ReadSecondsAsync(BanKey(ip), cancellationToken).ConfigureAwait(false);
+        // 缓存条目还在、但已过解封时刻的当作没封
         return until is { } seconds && seconds > clock.GetUtcNow().ToUnixTimeSeconds() ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
     }
 
@@ -88,16 +91,21 @@ public sealed class LoginBans(ISharedCache cache, TimeProvider clock)
     /// <remarks>
     /// 达到上限即封禁
     /// </remarks>
+    /// <param name="ip">来源地址</param>
+    /// <param name="settings">自动封禁的参数</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>达到上限时返回解封时刻</returns>
     public async Task<DateTimeOffset?> RecordFailureAsync(string ip, LoginAutoBanSettings settings, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ip);
         ArgumentNullException.ThrowIfNull(settings);
         var now = clock.GetUtcNow();
+        // 固定窗口：把时间按窗口长度切成段，同一段里的失败记在一个计数上
         var windowSeconds = settings.WindowMinutes * 60L;
         var window = now.ToUnixTimeSeconds() / windowSeconds;
         var counter = CounterKey(settings.WindowMinutes, window, ip);
         var count = (await ReadSecondsAsync(counter, cancellationToken).ConfigureAwait(false) ?? 0) + 1;
+        // 没到上限：写回计数，这一段结束就作废
         if (count < settings.MaxFailures)
         {
             var remaining = ((window + 1) * windowSeconds) - now.ToUnixTimeSeconds();
@@ -105,12 +113,15 @@ public sealed class LoginBans(ISharedCache cache, TimeProvider clock)
             return null;
         }
 
+        // 到了上限：计数清零，24 小时内封过的在上次时长上翻倍，最多到上限
         await cache.RemoveAsync(counter, cancellationToken).ConfigureAwait(false);
         var previous = await ReadSecondsAsync(HistoryKey(ip), cancellationToken).ConfigureAwait(false);
         var minutes = previous is { } last ? (int)Math.Min(last * 2L, settings.MaxBanMinutes) : settings.BanMinutes;
         var until = now.AddMinutes(minutes);
+        // 封禁到点自动消失；这次的时长另存 24 小时，供再犯时翻倍
         await cache.SetAsync(BanKey(ip), until.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture), CacheEntryOptions.Expires(TimeSpan.FromMinutes(minutes)), cancellationToken).ConfigureAwait(false);
         await cache.SetAsync(HistoryKey(ip), minutes.ToString(CultureInfo.InvariantCulture), CacheEntryOptions.Expires(_historyLifetime), cancellationToken).ConfigureAwait(false);
+        // 名单只供查看：顺带去掉已到期的与这个地址的上一条
         var index = (await ReadIndexAsync(cancellationToken).ConfigureAwait(false)).Where(e => e.Until > now && !string.Equals(e.Ip, ip, StringComparison.Ordinal)).Append(new LoginBanEntry(ip, until)).ToList();
         await WriteIndexAsync(index, cancellationToken).ConfigureAwait(false);
         return until;
@@ -119,12 +130,15 @@ public sealed class LoginBans(ISharedCache cache, TimeProvider clock)
     /// <summary>
     /// 此刻的封禁，按解封时刻排列
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>封禁中的地址与解封时刻</returns>
     public async Task<IReadOnlyList<LoginBanEntry>> ListAsync(CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
         var current = new List<LoginBanEntry>();
         foreach (var entry in await ReadIndexAsync(cancellationToken).ConfigureAwait(false))
         {
+            // 名单只是线索，封没封以封禁本身为准
             if (entry.Until > now && await BannedUntilAsync(entry.Ip, cancellationToken).ConfigureAwait(false) is { } until)
             {
                 current.Add(entry with { Until = until });
@@ -140,34 +154,77 @@ public sealed class LoginBans(ISharedCache cache, TimeProvider clock)
     /// <remarks>
     /// 封禁历史保留，24 小时内再犯照样翻倍
     /// </remarks>
+    /// <param name="ip">来源地址</param>
+    /// <param name="settings">自动封禁的参数（定位这一窗口的计数）</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>没封着返回 <see langword="false"/></returns>
     public async Task<bool> LiftAsync(string ip, LoginAutoBanSettings settings, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(ip);
         ArgumentNullException.ThrowIfNull(settings);
         var banned = await BannedUntilAsync(ip, cancellationToken).ConfigureAwait(false) is not null;
+        // 删掉封禁与这一窗口的计数，解封后从头数起
         await cache.RemoveAsync(BanKey(ip), cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         await cache.RemoveAsync(CounterKey(settings.WindowMinutes, now.ToUnixTimeSeconds() / (settings.WindowMinutes * 60L), ip), cancellationToken).ConfigureAwait(false);
+        // 名单里也去掉它，顺带去掉已到期的
         await WriteIndexAsync([.. (await ReadIndexAsync(cancellationToken).ConfigureAwait(false)).Where(e => e.Until > now && !string.Equals(e.Ip, ip, StringComparison.Ordinal))], cancellationToken).ConfigureAwait(false);
         return banned;
     }
 
+    /// <summary>
+    /// 封禁的缓存键，值是解封时刻
+    /// </summary>
+    /// <param name="ip">来源地址</param>
+    /// <returns>缓存键</returns>
     private static CacheKey BanKey(string ip) => new($"access:ban:until:{ip}");
 
+    /// <summary>
+    /// 上次封禁时长的缓存键，再犯时据此翻倍
+    /// </summary>
+    /// <param name="ip">来源地址</param>
+    /// <returns>缓存键</returns>
     private static CacheKey HistoryKey(string ip) => new($"access:ban:history:{ip}");
 
+    /// <summary>
+    /// 一个窗口的失败计数的缓存键
+    /// </summary>
+    /// <param name="windowMinutes">窗口长度（分钟），改了参数即另起计数</param>
+    /// <param name="window">第几个窗口</param>
+    /// <param name="ip">来源地址</param>
+    /// <returns>缓存键</returns>
     private static CacheKey CounterKey(int windowMinutes, long window, string ip) => new(string.Create(CultureInfo.InvariantCulture, $"access:ban:fail:{windowMinutes}:{window}:{ip}"));
 
+    /// <summary>
+    /// 读缓存里的一个整数
+    /// </summary>
+    /// <remarks>
+    /// 解封时刻（Unix 秒）、失败计数与上次时长都存成数字文本
+    /// </remarks>
+    /// <param name="key">缓存键</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>没有或不是数字为空</returns>
     private async Task<long?> ReadSecondsAsync(CacheKey key, CancellationToken cancellationToken)
         => (await cache.GetAsync<string>(key, cancellationToken).ConfigureAwait(false)).TryGetValue(out var raw) && long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
 
+    /// <summary>
+    /// 读封禁名单
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>名单，可能含已到期的；没有为空列表</returns>
     private async Task<List<LoginBanEntry>> ReadIndexAsync(CancellationToken cancellationToken)
         => (await cache.GetAsync<string>(_indexKey, cancellationToken).ConfigureAwait(false)).TryGetValue(out var raw) && raw.Length > 0
             ? JsonSerializer.Deserialize(raw, AccessJsonContext.Default.ListLoginBanEntry) ?? []
             : [];
 
-    // 名单活到最晚的一条到期为止
+    /// <summary>
+    /// 写封禁名单
+    /// </summary>
+    /// <remarks>
+    /// 名单活到最晚的一条到期为止
+    /// </remarks>
+    /// <param name="index">封禁；为空即删掉名单</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task WriteIndexAsync(List<LoginBanEntry> index, CancellationToken cancellationToken)
     {
         if (index.Count == 0)
@@ -176,6 +233,7 @@ public sealed class LoginBans(ISharedCache cache, TimeProvider clock)
             return;
         }
 
+        // 写的时候最晚那条可能刚好到期，缓存时长不能不大于零，至少给 1 秒
         var lifetime = index.Max(static e => e.Until) - clock.GetUtcNow();
         await cache.SetAsync(_indexKey, JsonSerializer.Serialize(index, AccessJsonContext.Default.ListLoginBanEntry), CacheEntryOptions.Expires(lifetime > TimeSpan.Zero ? lifetime : TimeSpan.FromSeconds(1)), cancellationToken).ConfigureAwait(false);
     }

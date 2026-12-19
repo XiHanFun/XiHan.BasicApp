@@ -19,6 +19,9 @@ public sealed class ConstraintRuleProjection(ConstraintRuleService service, Time
     /// <summary>
     /// 投影一条
     /// </summary>
+    /// <param name="rule">约束规则</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>这条规则的响应</returns>
     public async Task<ConstraintRuleResponse> ToAsync(SysConstraintRule rule, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(rule);
@@ -28,6 +31,9 @@ public sealed class ConstraintRuleProjection(ConstraintRuleService service, Time
     /// <summary>
     /// 投影一批（同一侧）
     /// </summary>
+    /// <param name="rules">同一侧的一批规则，所属侧以第一条为准</param>
+    /// <param name="context">调用上下文（权限的显示名取调用方区域的文案）</param>
+    /// <returns>与入参同序的响应，没有规则时为空</returns>
     public async Task<IReadOnlyList<ConstraintRuleResponse>> ToAsync(IReadOnlyList<SysConstraintRule> rules, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(rules);
@@ -38,9 +44,11 @@ public sealed class ConstraintRuleProjection(ConstraintRuleService service, Time
             return [];
         }
 
+        // 规则项与目标的显示名各一次批量取回，不逐条查库
         var owner = rules[0].OwnerTenantId;
         var items = await service.ItemsOfAsync(owner, [.. rules.Select(static r => r.Id)], cancellationToken).ConfigureAwait(false);
         var names = await service.TargetNamesAsync(owner, rules.SelectMany(r => items[r.Id].Select(i => (r.TargetType, i.TargetId))), p => PermissionTexts.NameOf(p, context), cancellationToken).ConfigureAwait(false);
+        // 逐条组装：是否生效按此刻推出。目标已被删除的取不到名称，只留目标 ID
         var now = clock.GetUtcNow();
         return [.. rules.Select(r => new ConstraintRuleResponse(
             r.Id, r.Code, r.Name, r.Type, r.TargetType, r.MaxAllowed,

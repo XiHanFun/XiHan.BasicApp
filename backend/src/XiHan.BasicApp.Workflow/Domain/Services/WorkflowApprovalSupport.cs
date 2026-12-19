@@ -26,6 +26,10 @@ public sealed class WorkflowTexts(IMessageLocalizer localizer)
     /// <summary>
     /// 按这次调用的区域取一条文案
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="key">消息键</param>
+    /// <param name="arguments">文案里的参数</param>
+    /// <returns>文案</returns>
     public string Render(InvocationContext context, string key, params (string Name, object? Value)[] arguments)
         => Render(LocaleOf(context), key, arguments);
 
@@ -35,6 +39,8 @@ public sealed class WorkflowTexts(IMessageLocalizer localizer)
     /// <remarks>
     /// 调用没带区域（如后台恢复流程）时为缺省区域
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <returns>区域</returns>
     public string LocaleOf(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -44,11 +50,17 @@ public sealed class WorkflowTexts(IMessageLocalizer localizer)
     /// <summary>
     /// 把存下的语言与支持的区域协商
     /// </summary>
+    /// <param name="locale">存下的语言</param>
+    /// <returns>支持的区域里最合适的；都不合适为缺省区域</returns>
     public string Negotiate(string locale) => localizer.Options.Negotiate([locale]);
 
     /// <summary>
     /// 按指定区域取一条文案
     /// </summary>
+    /// <param name="locale">区域</param>
+    /// <param name="key">消息键</param>
+    /// <param name="arguments">文案里的参数</param>
+    /// <returns>文案</returns>
     public string Render(string locale, string key, params (string Name, object? Value)[] arguments)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(locale);
@@ -78,8 +90,12 @@ public sealed class WorkflowLookup(IUserDirectory users, IWorkflowDefinitionCata
     /// <remarks>
     /// 只查这一侧看得见的用户：受理人规则可以写任意 ID，别的租户的人不能因此查到名字
     /// </remarks>
+    /// <param name="engineUsers">引擎里的用户标识，可以有空</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>按引擎里的用户标识索引的显示名</returns>
     public async Task<IReadOnlyDictionary<string, string>> NamesAsync(IEnumerable<string?> engineUsers, InvocationContext context)
     {
+        // 不是用户 ID 的标识先滤掉，一个都不剩就不查
         var ids = engineUsers.Select(WorkflowIds.UserOf).OfType<Guid>().Distinct().ToList();
         if (ids.Count == 0)
         {
@@ -93,8 +109,12 @@ public sealed class WorkflowLookup(IUserDirectory users, IWorkflowDefinitionCata
     /// <summary>
     /// 实例所用的定义（不存在时为空）
     /// </summary>
+    /// <param name="definitionId">定义（引擎 ID）</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>定义，不存在为空；目录读取失败即失败</returns>
     public async Task<Result<Maybe<WorkflowDefinition>>> DefinitionAsync(string definitionId, CancellationToken cancellationToken)
     {
+        // 这次调用里取过的直接用，不存在的也记着，不反复去查
         if (_definitions.TryGetValue(definitionId, out var cached))
         {
             return cached;
@@ -113,6 +133,10 @@ public sealed class WorkflowLookup(IUserDirectory users, IWorkflowDefinitionCata
     /// <summary>
     /// 节点名（定义或节点不存在时是节点 ID）
     /// </summary>
+    /// <param name="definitionId">定义（引擎 ID）</param>
+    /// <param name="nodeId">节点 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>节点名</returns>
     public async Task<string> NodeNameAsync(string definitionId, string nodeId, CancellationToken cancellationToken)
     {
         var definition = await DefinitionAsync(definitionId, cancellationToken).ConfigureAwait(false);
@@ -122,6 +146,8 @@ public sealed class WorkflowLookup(IUserDirectory users, IWorkflowDefinitionCata
     /// <summary>
     /// 用户任务节点允许的结论（节点属性 <c>AllowedOutcomes</c>，没写时为空）
     /// </summary>
+    /// <param name="node">用户任务节点</param>
+    /// <returns>允许的结论</returns>
     public static IReadOnlyList<string> AllowedOutcomes(WorkflowNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
@@ -184,13 +210,16 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
     {
         ArgumentNullException.ThrowIfNull(task);
         var users = owners.Distinct().ToList();
+        // 没有归属用户，就没有记录可写
         if (users.Count == 0)
         {
             return;
         }
 
+        // 节点名与目标用户每一行都一样，先取一次
         var nodeName = await lookup.NodeNameAsync(task.DefinitionId, task.NodeId, cancellationToken).ConfigureAwait(false);
         var targetText = targets is null ? null : string.Join(',', targets.Distinct());
+        // 每个归属用户各写一行，各人在自己的记录里都看得到
         foreach (var user in users)
         {
             await rows.AppendAsync(
@@ -221,6 +250,11 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
     /// <summary>
     /// 一个实例在一个节点上已经抄送过的人
     /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="instanceId">流程实例</param>
+    /// <param name="nodeId">节点 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>抄送过的用户</returns>
     public async Task<IReadOnlySet<Guid>> CopiedAsync(string side, Guid instanceId, string nodeId, CancellationToken cancellationToken)
     {
         var copied = await rows.Records<SysWorkflowTaskRecord>(side)
@@ -237,6 +271,7 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
     /// <param name="instanceId">流程实例</param>
     /// <param name="since">从这个时刻起（含）</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按任务索引的最近一次催办时刻</returns>
     public async Task<IReadOnlyDictionary<Guid, DateTimeOffset>> UrgedAsync(string side, Guid instanceId, DateTimeOffset since, CancellationToken cancellationToken)
     {
         var urged = await rows.Records<SysWorkflowTaskRecord>(side)
@@ -265,6 +300,10 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
     /// <summary>
     /// 一个实例的全部记录（按时间）
     /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="instanceId">流程实例</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>审批记录，早的在前</returns>
     public async Task<IReadOnlyList<SysWorkflowTaskRecord>> OfInstanceAsync(string side, Guid instanceId, CancellationToken cancellationToken)
         => await rows.Records<SysWorkflowTaskRecord>(side)
             .Where(r => r.InstanceId == instanceId)
@@ -274,6 +313,8 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
     /// <summary>
     /// 一串目标用户
     /// </summary>
+    /// <param name="record">审批记录</param>
+    /// <returns>目标用户；没有即空列表，认不出的（如存的时候被截断的）跳过</returns>
     public static IReadOnlyList<Guid> TargetsOf(SysWorkflowTaskRecord record)
     {
         ArgumentNullException.ThrowIfNull(record);
@@ -282,6 +323,12 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
             : record.TargetUserIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(static t => Guid.TryParse(t, out var id) ? id : (Guid?)null).OfType<Guid>().ToList();
     }
 
+    /// <summary>
+    /// 超过列长的截断
+    /// </summary>
+    /// <param name="value">文本</param>
+    /// <param name="maxLength">最多留多少个字符</param>
+    /// <returns>不超过列长的文本</returns>
     private static string Clip(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
 }
 
@@ -290,6 +337,12 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
 /// </summary>
 internal static class WorkflowPayload
 {
+    /// <summary>
+    /// 取载荷里的一个文本
+    /// </summary>
+    /// <param name="payload">事件载荷，可以没有</param>
+    /// <param name="key">键</param>
+    /// <returns>文本；没有载荷、没有这个键或不是单个值为空</returns>
     public static string? Text(JsonObject? payload, string key)
         => payload is not null && payload.TryGetPropertyValue(key, out var value) && value is JsonValue scalar ? WorkflowValues.AsString(scalar) : null;
 }

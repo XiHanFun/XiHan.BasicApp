@@ -30,6 +30,7 @@ public interface ISeeder
     /// <summary>
     /// 执行种子
     /// </summary>
+    /// <param name="context">调用上下文（这个种子自己的一次独立调用）</param>
     /// <returns>执行结果；失败返回 <see cref="Result"/>，由运行器中断后续种子</returns>
     ValueTask<Result> SeedAsync(InvocationContext context);
 }

@@ -188,6 +188,7 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         var dispatcher = services.GetRequiredService<MessageDispatcher>();
         // 上个进程发到一半的记录改回排队中
         await dispatcher.RecoverAsync(cancellationToken).ConfigureAwait(false);
+        // 启动发送循环，只起不等；停止时靠这个信号让它退出
         _stopping = new CancellationTokenSource();
         _loop = dispatcher.RunAsync(_stopping.Token);
 
@@ -205,17 +206,20 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
             TelegramChatBindingService.EnsureValid(scope.ServiceProvider.GetServices<ITelegramBindingOwner>());
         }
 
+        // 登记核对过了再启动机器人托管，同一个停止信号
         _telegram = services.GetRequiredService<TelegramBotManager>().RunAsync(_stopping.Token);
     }
 
     /// <inheritdoc />
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        // 没启动过或已经停过，没什么可停的
         if (_stopping is null || _loop is null)
         {
             return;
         }
 
+        // 先发停止信号，再等两个循环各自收尾：机器人托管退出前要停掉机器人、交出轮询租约
         await _stopping.CancelAsync().ConfigureAwait(false);
         await _loop.ConfigureAwait(false);
         if (_telegram is not null)

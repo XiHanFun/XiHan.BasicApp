@@ -62,6 +62,7 @@ public sealed class OpenPing(OpenApiRequest request, TimeProvider clock) : IOper
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(context);
+        // 验签由 RequestSigningMiddleware 在前面做完并留下调用方；没有调用方即没经过签名
         if (request.Caller is not { } caller)
         {
             return ValueTask.FromResult<Result<OpenPingResponse>>(Error.Denied(OpenPlatformErrors.SignatureHeadersMissing, OpenPlatformMessages.SignatureHeadersMissing, MessageArguments.Of(("headers", OpenApiSignature.SignatureHeader))));
@@ -92,6 +93,7 @@ public sealed class OpenEcho(OpenApiRequest request, TimeProvider clock) : IOper
     {
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(context);
+        // 验签由 RequestSigningMiddleware 在前面做完并留下调用方；没有调用方即没经过签名
         if (request.Caller is not { } caller)
         {
             return ValueTask.FromResult<Result<OpenEchoResponse>>(Error.Denied(OpenPlatformErrors.SignatureHeadersMissing, OpenPlatformMessages.SignatureHeadersMissing, MessageArguments.Of(("headers", OpenApiSignature.SignatureHeader))));

@@ -47,6 +47,7 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
     public async ValueTask<Result<WebAuthnCeremonies>> EnsureOpenAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 宿主没配通行密钥，框架的仪式就没装
         if (services.GetService<WebAuthnCeremonies>() is not { } ceremonies)
         {
             return Error.Unavailable(IdentityErrors.PasskeysNotConfigured, IdentityMessages.PasskeysNotConfigured);
@@ -58,6 +59,7 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
             return methods.Error!;
         }
 
+        // 宿主配了还不够，登录方式的参数里也要开放通行密钥
         return open.Contains(LoginMethods.Passkey)
             ? ceremonies
             : Error.Denied(IdentityErrors.LoginMethodDisabled, IdentityMessages.LoginMethodDisabled, MessageArguments.Of(("method", LoginMethods.Passkey)));
@@ -80,8 +82,10 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
     /// </summary>
     /// <param name="credentialId">凭据 ID（base64url）</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>通行密钥；没登记过为 <see langword="null"/></returns>
     public async Task<SysUserPasskey?> FindAsync(string credentialId, CancellationToken cancellationToken)
     {
+        // 凭据 ID 太长建不了索引，按它的散列找
         var hash = CredentialHashOf(credentialId);
         var rows = await passkeys.ListAsync(EntityQuery.All<SysUserPasskey>().Where(new Specification<SysUserPasskey>(p => p.CredentialHash == hash)).Page(0, 1), cancellationToken).ConfigureAwait(false);
         return rows.Count == 0 ? null : rows[0];
@@ -90,6 +94,7 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
     /// <summary>
     /// 凭据 ID 的 SHA-256
     /// </summary>
+    /// <param name="credentialId">凭据 ID（base64url）</param>
     /// <returns>小写十六进制</returns>
     public static string CredentialHashOf(string credentialId)
     {
@@ -104,6 +109,7 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
     /// <param name="user">登记的人</param>
     /// <param name="registered">已登记的通行密钥（认证器上已有的不再重复登记）</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>票据与创建选项</returns>
     public async Task<(string Ticket, WebAuthnCreationOptions Options)> BeginRegistrationAsync(WebAuthnCeremonies ceremonies, SysUser user, IReadOnlyList<SysUserPasskey> registered, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ceremonies);
@@ -139,6 +145,7 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
     /// </remarks>
     /// <param name="ceremonies">框架的仪式</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>票据与请求选项</returns>
     public async Task<(string Ticket, WebAuthnRequestOptions Options)> BeginAuthenticationAsync(WebAuthnCeremonies ceremonies, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ceremonies);
@@ -160,21 +167,35 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
     /// 用户句柄：用户 ID 的 16 个字节（base64url）
     /// </summary>
     /// <param name="userId">用户</param>
+    /// <returns>base64url 文本</returns>
     public static string UserHandleOf(Guid userId) => Base64Url.EncodeToString(userId.ToByteArray());
 
     /// <summary>
     /// 交给框架核对断言的存储凭据
     /// </summary>
     /// <param name="passkey">通行密钥</param>
+    /// <returns>框架核对时要的凭据 ID、公钥、签名计数与用户句柄</returns>
     public static WebAuthnStoredCredential StoredOf(SysUserPasskey passkey)
     {
         ArgumentNullException.ThrowIfNull(passkey);
         return new WebAuthnStoredCredential(passkey.CredentialId, passkey.PublicKey, (uint)passkey.SignCount, UserHandleOf(passkey.UserId));
     }
 
+    /// <summary>
+    /// 登记选项里列出的已有凭据
+    /// </summary>
+    /// <param name="passkey">通行密钥</param>
+    /// <returns>凭据描述；没记下传输方式的不带</returns>
     private static WebAuthnCredentialDescriptor DescriptorOf(SysUserPasskey passkey)
         => new("public-key", passkey.CredentialId, string.IsNullOrEmpty(passkey.Transports) ? null : passkey.Transports.Split(',', StringSplitOptions.RemoveEmptyEntries));
 
+    /// <summary>
+    /// 换出票据上记的内容并作废票据
+    /// </summary>
+    /// <param name="prefix">用途的键前缀（登记或登录）</param>
+    /// <param name="ticket">票据</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>记的内容；没有、过期或已被换走为 <see langword="null"/></returns>
     private async Task<string?> ConsumeAsync(string prefix, string ticket, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(ticket))
@@ -188,5 +209,10 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
         return stored.TryGetValue(out var value) && await cache.RemoveAsync(key, cancellationToken).ConfigureAwait(false) ? value : null;
     }
 
+    /// <summary>
+    /// 票据的 SHA-256，缓存键里不出现明文
+    /// </summary>
+    /// <param name="value">票据</param>
+    /// <returns>小写十六进制</returns>
     private static string Hash(string value) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 }

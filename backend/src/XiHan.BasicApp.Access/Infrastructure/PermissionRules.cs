@@ -25,6 +25,8 @@ public sealed record PermissionRuleView(string Permission, PermissionAction Acti
     /// <summary>
     /// 此刻是否在有效期内
     /// </summary>
+    /// <param name="now">判定时刻</param>
+    /// <returns>已到生效时间且未到到期时间为真，哪一端为空即那一端不限</returns>
     public bool IsEffectiveAt(DateTimeOffset now) => (EffectiveAt is null || EffectiveAt <= now) && (ExpiresAt is null || ExpiresAt > now);
 }
 
@@ -44,6 +46,11 @@ public sealed class PermissionRules(ISharedCache cache, IServiceScopeFactory sco
     /// <summary>
     /// 一个主体在一侧的全部规则
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="kind">用户或角色</param>
+    /// <param name="subjectId">主体 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>规则，含不在有效期内的</returns>
     public async Task<IReadOnlyList<PermissionRuleView>> OfAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
     {
         var raw = await cache.GetOrCreateAsync(KeyOf(owner, kind, subjectId), ct => LoadAsync(owner, kind, subjectId, ct), CacheEntryOptions.Expires(_timeToLive), cancellationToken).ConfigureAwait(false);
@@ -56,11 +63,33 @@ public sealed class PermissionRules(ISharedCache cache, IServiceScopeFactory sco
     /// <remarks>
     /// 调用里推到工作单元结束之后再删除（<see cref="CacheInvalidation"/>），提交前的旧数据不会被回填进缓存
     /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="kind">用户或角色</param>
+    /// <param name="subjectId">主体 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task InvalidateAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
         => await CacheInvalidation.RemoveAsync(cache, KeyOf(owner, kind, subjectId), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 一个主体的缓存键
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="kind">用户或角色</param>
+    /// <param name="subjectId">主体 ID</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string owner, GrantSubjectKind kind, Guid subjectId) => new($"access:rules:{owner}:{kind}:{subjectId:N}");
 
+    /// <summary>
+    /// 从主库读一个主体的规则
+    /// </summary>
+    /// <remarks>
+    /// 缓存没命中时调用。结果决定放不放行，配了从库也读主库
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="kind">用户或角色</param>
+    /// <param name="subjectId">主体 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>每行一条规则的文本，没有规则为空文本</returns>
     private async ValueTask<string> LoadAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
@@ -70,11 +99,29 @@ public sealed class PermissionRules(ISharedCache cache, IServiceScopeFactory sco
             return string.Join('\n', rows.Select(static r => string.Join('\t', r.Permission, ((int)r.Action).ToString(CultureInfo.InvariantCulture), Encode(r.EffectiveAt), Encode(r.ExpiresAt))));
         }, cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 时间写成 UTC 刻度文本
+    /// </summary>
+    /// <param name="value">时间</param>
+    /// <returns>刻度文本，没有时间为空文本</returns>
     private static string Encode(DateTimeOffset? value) => value is { } at ? at.UtcTicks.ToString(CultureInfo.InvariantCulture) : string.Empty;
 
+    /// <summary>
+    /// 从 UTC 刻度文本读回时间
+    /// </summary>
+    /// <param name="value">刻度文本</param>
+    /// <returns>时间，空文本为空</returns>
     private static DateTimeOffset? DecodeTime(string value)
         => value.Length == 0 ? null : new DateTimeOffset(long.Parse(value, NumberStyles.None, CultureInfo.InvariantCulture), TimeSpan.Zero);
 
+    /// <summary>
+    /// 从缓存文本读回规则
+    /// </summary>
+    /// <remarks>
+    /// 一行一条、制表符分列，依次是权限码、动作、生效时间、到期时间
+    /// </remarks>
+    /// <param name="raw">缓存文本</param>
+    /// <returns>规则，空文本为空列表</returns>
     private static List<PermissionRuleView> Decode(string raw)
     {
         if (raw.Length == 0)

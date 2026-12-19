@@ -30,6 +30,7 @@ public sealed class GetUserSetting(UserSettingEntries entries) : IOperation<GetU
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 外部签发的令牌主体不一定是用户 ID，认不出就没有设置可读
         var principal = context.GetSecurity().Principal;
         if (!Guid.TryParse(principal.Id, out var userId))
         {

@@ -33,22 +33,26 @@ public sealed class ImpersonationPrivilegeGuard(GrantEvaluator evaluator, Permis
             return viewed.Error!;
         }
 
+        // 发起人不是本应用用户，没有授予可比：不许模仿
         if (!found.TryGetValue(out var mine))
         {
             return false;
         }
 
+        // 平台侧持 * 的超级管理员不比较
         if (actor.Tenant is null && mine.Allows(PermissionGrant.All))
         {
             return true;
         }
 
+        // 目标没有令牌可看，按他在目标一侧的有效指派取授予
         var theirs = await evaluator.ViewOfAsync(tenantId ?? TenantIds.Platform, targetId, clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
         if (!theirs.TryGetValue(out var target))
         {
             return theirs.Error!;
         }
 
+        // 目标持 * 就不行；否则他在这一侧持有的每个码，发起人都要有
         return !target.Allows(PermissionGrant.All) && catalog.ForSide(platformSide: tenantId is null).All(p => !target.Allows(p.Code) || mine.Allows(p.Code));
     }
 }

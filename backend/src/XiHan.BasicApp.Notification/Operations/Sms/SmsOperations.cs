@@ -47,6 +47,7 @@ public sealed class GetSms(IRepository<SysSms, Guid> sms) : IOperation<Messaging
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 仓储按主键找不分侧，取到之后再核对：别侧的记录当作不存在
         var found = await sms.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var record) && string.Equals(record.OwnerTenantId, SideRows.SideOf(context), StringComparison.Ordinal)
             ? SmsRecordResponse.From(record)

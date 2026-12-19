@@ -112,6 +112,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
     {
         try
         {
+            // 一个作业抛异常只把它自己的任务记为失败，循环接着取后面的作业
             await Parallel.ForEachAsync(queue.ReadAllAsync(cancellationToken), new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = cancellationToken }, async (job, token) =>
             {
                 try
@@ -151,9 +152,18 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// 执行一个导入：领取、读文件、分批导入、收尾
+    /// </summary>
+    /// <remarks>
+    /// 失败即把任务记为失败并告诉发起人；本机临时文件与上传的源文件不论成败都删
+    /// </remarks>
+    /// <param name="job">导入作业</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task ExecuteAsync(ImportJob job, CancellationToken cancellationToken)
     {
         var task = await ClaimAsync(job, cancellationToken).ConfigureAwait(false);
+        // 没领到：任务已不在排队中，或提交一直没落库；源文件不在这里删，到期由清理作业收
         if (task is null)
         {
             return;
@@ -175,6 +185,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
                 File.Delete(temp);
             }
 
+            // 源文件用完即删，不等它一天的到期时间；应用停止时也要删完，所以不跟着取消
             await InCallAsync(job, async context =>
             {
                 await context.Services.GetRequiredService<FileService>().DeleteAsync(job.Side, [task.SourceFileId], context.CancellationToken).ConfigureAwait(false);
@@ -183,19 +194,31 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         }
     }
 
+    /// <summary>
+    /// 领取一个排队中的任务，转成执行中
+    /// </summary>
+    /// <remarks>
+    /// 任务可能还没随提交调用一起落库，读不到时稍等再读；只领排队中的
+    /// </remarks>
+    /// <param name="job">导入作业</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>领到的任务；不用执行时为空</returns>
     private async Task<SysImportTask?> ClaimAsync(ImportJob job, CancellationToken cancellationToken)
     {
+        // 最多等 10 秒（40 次、每次隔 250 毫秒），等提交调用的事务落库
         for (var attempt = 0; attempt < 40; attempt++)
         {
             SysImportTask? found = null;
             var outcome = await InCallAsync(job, async context =>
             {
                 var rows = context.Services.GetRequiredService<SideRows>();
+                // 还读不到：这次按成功收尾，由外面稍等再读
                 if (!(await rows.FindAsync<SysImportTask>(job.Side, job.TaskId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var task))
                 {
                     return Result.Success();
                 }
 
+                // 排队中 → 执行中，并推第一条进度；别的状态不动，外面据此放弃
                 if (task.Status == ImportTaskStatus.Pending)
                 {
                     task.Status = ImportTaskStatus.Processing;
@@ -207,12 +230,14 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
                 found = task;
                 return Result.Success();
             }, cancellationToken).ConfigureAwait(false);
+            // 开不了调用（凭据过期、会话吊销）就不再重试，直接记失败
             if (outcome.IsFailure)
             {
                 await FailAsync(job, outcome.Error!.Message, cancellationToken).ConfigureAwait(false);
                 return null;
             }
 
+            // 只有刚刚转成执行中的才往下执行
             if (found is not null)
             {
                 return found.Status == ImportTaskStatus.Processing && found.StartedAt is not null ? found : null;
@@ -221,10 +246,22 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
             await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false);
         }
 
+        // 等完仍没有：提交调用回滚了，丢弃这个作业
         LogTaskNotFound(logger, job.TaskId);
         return null;
     }
 
+    /// <summary>
+    /// 读表、认列、逐格换算，再分批交给批量导入操作
+    /// </summary>
+    /// <remarks>
+    /// 文件读不了、一列都没认出或缺必填列时整个导入失败；个别行出错不算失败，记在行上、写进结果文件
+    /// </remarks>
+    /// <param name="job">导入作业</param>
+    /// <param name="task">导入任务</param>
+    /// <param name="temp">临时文件路径，源文件先拷到这里</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>整个导入做不下去才是失败</returns>
     private async Task<Result> ImportAsync(ImportJob job, SysImportTask task, string temp, CancellationToken cancellationToken)
     {
         var copied = await CopySourceAsync(job, task, temp, cancellationToken).ConfigureAwait(false);
@@ -233,6 +270,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
             return copied;
         }
 
+        // 下面读表、认列与换算不进管道，这个上下文只用来按发起人的区域翻译错误
         await using var scope = scopes.CreateAsyncScope();
         var local = ContextOf(scope.ServiceProvider, job, cancellationToken);
         ImportTable table;
@@ -260,12 +298,14 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
             }
         }
 
+        // 一列都没认出，多半是拿错了文件
         if (mapped.Count == 0)
         {
             var none = Error.Validation(FilesErrors.ImportNoColumns, FilesMessages.ImportNoColumns);
             return none.WithText(local.Localize(none));
         }
 
+        // 缺必填列时每一行都会失败，不逐行报，直接说缺哪几列
         var missing = job.Columns.Where(c => c.Required && mapped.All(m => m.Column.Key != c.Key)).Select(static c => c.Title).ToList();
         if (missing.Count > 0)
         {
@@ -295,10 +335,12 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
                 }
             }
 
+            // 一行里有一格不对，整行就不导入
             line.Record = line.Errors.Count == 0 ? record : null;
             lines.Add(line);
         }
 
+        // 换算就出错的行已经有结论，先算进已处理
         var total = lines.Count;
         var valid = lines.Where(static l => l.Record is not null).ToList();
         var processed = total - valid.Count;
@@ -308,6 +350,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
             return reported;
         }
 
+        // 其余的行分批导入，一批接一批：后一批要看得到前一批写入的结果。一批被拒不影响后面的批
         foreach (var batch in valid.Chunk(BatchSize))
         {
             await InvokeBatchAsync(job, task.BusinessType, batch, titles, cancellationToken).ConfigureAwait(false);
@@ -322,6 +365,17 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         return await FinishAsync(job, task, mapped.Select(static m => m.Column).ToList(), lines, temp, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 把上传的源文件拷到本机临时文件
+    /// </summary>
+    /// <remarks>
+    /// 读 XLSX（压缩包）要能来回定位，所以先落成本地文件再读
+    /// </remarks>
+    /// <param name="job">导入作业</param>
+    /// <param name="task">导入任务</param>
+    /// <param name="temp">临时文件路径</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>源文件不在或读不出时返回那个失败</returns>
     private async Task<Result> CopySourceAsync(ImportJob job, SysImportTask task, string temp, CancellationToken cancellationToken)
         => await InCallAsync(job, async context =>
         {
@@ -353,8 +407,14 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
     /// <summary>
     /// 一批交给批量导入操作：响应里列出的行记上原因，整批被拒时每行记上这次的错误
     /// </summary>
+    /// <param name="job">导入作业</param>
+    /// <param name="operationId">批量导入操作的 ID</param>
+    /// <param name="batch">这一批的行，失败原因直接加到行上</param>
+    /// <param name="titles">字段名到表头，原因里写表头</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task InvokeBatchAsync(ImportJob job, string operationId, ImportLine[] batch, Dictionary<string, string> titles, CancellationToken cancellationToken)
     {
+        // 请求是提交时给的其余字段加上这一批的 rows，以发起人的凭据调用，权限由那个操作自己判定
         var request = string.IsNullOrEmpty(job.Parameters) ? new JsonObject() : JsonNode.Parse(job.Parameters)!.AsObject();
         request["rows"] = new JsonArray([.. batch.Select(static l => (JsonNode)l.Record!.DeepClone())]);
         await using var scope = scopes.CreateAsyncScope();
@@ -362,6 +422,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         context.SetCredential(job.Credential);
         var invoker = scope.ServiceProvider.GetRequiredService<IOperationInvoker>();
         var response = await invoker.InvokeAsync(context, new OperationRequest(operationId, Encoding.UTF8.GetBytes(request.ToJsonString()))).ConfigureAwait(false);
+        // 整批被拒：没有哪一行写进去，每行记同一个原因
         if (!response.IsSuccess)
         {
             var message = context.Localize(response.Outcome.Error!);
@@ -374,6 +435,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         }
 
         using var document = JsonDocument.Parse(response.Payload);
+        // 响应里没有失败清单就是全部成功
         if (!document.RootElement.TryGetProperty("failed", out var failed) || failed.ValueKind != JsonValueKind.Array)
         {
             return;
@@ -381,23 +443,34 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
 
         foreach (var failure in failed.EnumerateArray())
         {
+            // index 是行在这一批里的位置，对不上行的原因没处记，跳过
             if (!failure.TryGetProperty("index", out var at) || !at.TryGetInt32(out var index) || index < 0 || index >= batch.Length)
             {
                 continue;
             }
 
+            // 没有 field 的是整行的错误；字段名换成表头，用户才认得
             var field = failure.TryGetProperty("field", out var key) && key.ValueKind == JsonValueKind.String ? key.GetString() : null;
             var message = failure.TryGetProperty("message", out var text) && text.ValueKind == JsonValueKind.String ? text.GetString() ?? string.Empty : string.Empty;
             batch[index].Errors.Add(new ImportRowError(batch[index].Row, field is null ? null : titles.GetValueOrDefault(field, field), message));
         }
     }
 
+    /// <summary>
+    /// 更新任务的进度并推给发起人
+    /// </summary>
+    /// <param name="job">导入作业</param>
+    /// <param name="total">总行数</param>
+    /// <param name="processed">已处理的行数，含换算就出错的</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>写不进就返回那个失败</returns>
     private async Task<Result> ReportAsync(ImportJob job, int total, int processed, CancellationToken cancellationToken)
         => await InCallAsync(job, async context =>
         {
             var rows = context.Services.GetRequiredService<SideRows>();
             if ((await rows.FindAsync<SysImportTask>(job.Side, job.TaskId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var current))
             {
+                // 进度写到 99 为止，100 留给收尾
                 var progress = total == 0 ? 99 : (int)Math.Min(99, (long)processed * 100 / total);
                 current.TotalCount = total;
                 current.ProcessedCount = processed;
@@ -413,10 +486,18 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
     /// <summary>
     /// 写结果文件（只有失败行）、导入历史与任务的最终状态
     /// </summary>
+    /// <param name="job">导入作业</param>
+    /// <param name="task">导入任务</param>
+    /// <param name="columns">认出的列，结果文件照这些列写</param>
+    /// <param name="lines">全部数据行，失败原因已经记在行上</param>
+    /// <param name="temp">临时文件路径，结果文件的临时路径由它加扩展名得出</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>写不进就返回那个失败</returns>
     private async Task<Result> FinishAsync(ImportJob job, SysImportTask task, IReadOnlyList<ImportColumn> columns, List<ImportLine> lines, string temp, CancellationToken cancellationToken)
     {
         var failed = lines.Where(static l => l.Errors.Count > 0).ToList();
         var errors = failed.SelectMany(static l => l.Errors).ToList();
+        // 结果文件与源文件同格式，改好后可以直接再导一遍
         var format = Path.GetExtension(task.SourceFileName).Equals(".xlsx", StringComparison.OrdinalIgnoreCase) ? ExportFormat.Xlsx : ExportFormat.Csv;
         var resultPath = temp + ExportSinks.ExtensionOf(format);
         try
@@ -424,6 +505,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
             return await InCallAsync(job, async context =>
             {
                 SysFile? result = null;
+                // 全部成功就没有结果文件
                 if (failed.Count > 0)
                 {
                     var written = await WriteResultAsync(context, task, format, columns, failed, resultPath).ConfigureAwait(false);
@@ -436,6 +518,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
                 }
 
                 var rows = context.Services.GetRequiredService<SideRows>();
+                // 留一条导入历史：资源码取操作 ID 去掉动词，错误摘要只留前几条
                 await rows.AppendAsync(new SysImportHistory
                 {
                     Id = context.Services.GetRequiredService<IIdGenerator<Guid>>().NewId(),
@@ -449,11 +532,13 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
                     FailCount = failed.Count,
                     ErrorSummary = errors.Count == 0 ? null : JsonSerializer.Serialize(errors.Take(HistoryErrorsKept).ToList(), FilesJsonContext.Default.ListImportRowError),
                 }, context.CancellationToken).ConfigureAwait(false);
+                // 任务行已经不在：导入历史照留，没有任务可改
                 if (!(await rows.FindAsync<SysImportTask>(job.Side, job.TaskId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var current))
                 {
                     return Result.Success();
                 }
 
+                // 执行中 → 成功：有失败的行也算导入完成，成功与失败的行数分开记，行错误只留一部分（全部在结果文件里）
                 current.Status = ImportTaskStatus.Success;
                 current.Progress = 100;
                 current.TotalCount = lines.Count;
@@ -480,6 +565,16 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         }
     }
 
+    /// <summary>
+    /// 把失败的行连同原因写成结果文件，存成临时文件
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="task">导入任务</param>
+    /// <param name="format">结果文件的格式</param>
+    /// <param name="columns">认出的列</param>
+    /// <param name="failed">失败的行</param>
+    /// <param name="path">本机临时路径</param>
+    /// <returns>存好的结果文件；存不进就返回那个失败</returns>
     private async Task<Result<SysFile>> WriteResultAsync(InvocationContext context, SysImportTask task, ExportFormat format, IReadOnlyList<ImportColumn> columns, List<ImportLine> failed, string path)
     {
         var join = context.Localize(FilesMessages.ImportReasonJoin);
@@ -489,9 +584,11 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
             var sink = ExportSinks.Create(format, output);
             await using (sink.ConfigureAwait(false))
             {
+                // 表头是原来的列，末尾加一列失败原因；单元格照抄源文件里的原文
                 await sink.WriteRowAsync([.. columns.Select(static c => c.Title), context.Localize(FilesMessages.ImportReasonColumn)], context.CancellationToken).ConfigureAwait(false);
                 foreach (var line in failed)
                 {
+                    // 一行可能有几个原因：字段的错误带上字段名，整行的错误只写原因
                     var reason = string.Join(join, line.Errors.Select(e => e.Field is null ? e.Message : context.Localize(FilesMessages.ImportReasonItem, MessageArguments.Of(("field", e.Field), ("message", e.Message)))));
                     await sink.WriteRowAsync([.. columns.Select(c => line.Raw.GetValueOrDefault(c.Key, string.Empty)), reason], context.CancellationToken).ConfigureAwait(false);
                 }
@@ -505,6 +602,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         await using (content.ConfigureAwait(false))
         {
             var stem = Path.GetFileNameWithoutExtension(task.SourceFileName);
+            // 文件名由源文件名拼出：去掉不能做文件名的字符，去完为空就叫 import，太长截到 200 个字符
             var name = string.Concat(context.Localize(FilesMessages.ImportResultFileName, MessageArguments.Of(("name", stem))).Split(Path.GetInvalidFileNameChars())).Trim();
             var fileName = (name.Length == 0 ? "import" : name[..Math.Min(name.Length, 200)]) + ExportSinks.ExtensionOf(format);
             var remark = context.Localize(FilesMessages.ImportResultRemark, MessageArguments.Of(("name", task.TaskName)));
@@ -513,11 +611,22 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         }
     }
 
+    /// <summary>
+    /// 以发起人的身份开一次调用执行 <paramref name="action"/>
+    /// </summary>
+    /// <remarks>
+    /// 全管道、自带工作单元；失败时错误信息按发起人提交时的区域翻译
+    /// </remarks>
+    /// <param name="job">导入作业</param>
+    /// <param name="action">在调用里执行的动作</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>调用的结果；失败时错误信息已翻译</returns>
     private async Task<Result> InCallAsync(ImportJob job, Func<InvocationContext, Task<Result>> action, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         var context = ContextOf(scope.ServiceProvider, job, cancellationToken);
         context.SetCredential(job.Credential);
+        // 动作的结果交给管道：成功提交，失败回滚
         var outcome = await app.InvokeAsync(context, async inner => inner.SetOutcome(await action(inner).ConfigureAwait(false))).ConfigureAwait(false);
         if (outcome.IsFailure)
         {
@@ -527,6 +636,15 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         return outcome;
     }
 
+    /// <summary>
+    /// 把任务记为失败并告诉发起人
+    /// </summary>
+    /// <remarks>
+    /// 独立的短事务，按 ID 改，不依赖发起人的凭据（这时可能已经用不了）
+    /// </remarks>
+    /// <param name="job">导入作业</param>
+    /// <param name="message">失败原因，超过 1000 个字符截断</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task FailAsync(ImportJob job, string message, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -537,12 +655,14 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         {
             var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
             await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
+            // 已成功的不改回失败：数据已经导进去了
             updated = await unitOfWork.ConnectionFor(typeof(SysImportTask)).Updateable<SysImportTask>()
                 .SetColumns(t => new SysImportTask { Status = ImportTaskStatus.Failed, ErrorMessage = reason, FinishedAt = now })
                 .Where(t => t.Id == taskId && t.Status != ImportTaskStatus.Success)
                 .ExecuteCommandAsync(ct).ConfigureAwait(false);
             return Result.Success();
         }, cancellationToken).ConfigureAwait(false);
+        // 记不进只写日志、仍往下推；一行都没改到说明任务已经成功，不推失败
         if (written.IsFailure)
         {
             LogFailNotRecorded(logger, taskId, written.Error!.Code);
@@ -552,19 +672,50 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
             return;
         }
 
+        // 在管道外推送，立即发出；用不取消的令牌，应用停止时也让发起人收到结局
         await using var scope = scopes.CreateAsyncScope();
         var context = ContextOf(scope.ServiceProvider, job, CancellationToken.None);
         await PushAsync(scope.ServiceProvider, job, TaskProgressPayload.Failed(TaskIdOf(job), context.Localize(FilesMessages.ImportProgressFailed, MessageArguments.Of(("name", job.TaskName))), reason)).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 进度推送用的任务标识
+    /// </summary>
+    /// <remarks>
+    /// 带 <c>import:</c> 前缀，与导出的任务区分开；同一标识的进度在前端收成一条
+    /// </remarks>
+    /// <param name="job">导入作业</param>
+    /// <returns>任务标识</returns>
     private static string TaskIdOf(ImportJob job) => $"import:{job.TaskId}";
 
+    /// <summary>
+    /// 「正在导入」的进度标题，按发起人的区域
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="job">导入作业</param>
+    /// <returns>标题</returns>
     private static string RunningLabel(InvocationContext context, ImportJob job)
         => context.Localize(FilesMessages.ImportProgressRunning, MessageArguments.Of(("name", job.TaskName)));
 
+    /// <summary>
+    /// 开一个带发起人区域的调用上下文
+    /// </summary>
+    /// <param name="services">这次调用的服务作用域</param>
+    /// <param name="job">导入作业，取它的区域</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>调用上下文；还没带凭据</returns>
     private static InvocationContext ContextOf(IServiceProvider services, ImportJob job, CancellationToken cancellationToken)
         => App.CreateContext(services, new InvocationContextOptions { Baggage = job.Locale is null ? null : new Dictionary<string, string>(StringComparer.Ordinal) { [BaggageKeys.Locale] = job.Locale } }, cancellationToken);
 
+    /// <summary>
+    /// 把进度推给发起人在这一侧的连接
+    /// </summary>
+    /// <remarks>
+    /// 调用管道里随提交发出，管道外立即发出；推送只改善观感，取消令牌不传进去。没装 Realtime 即不推
+    /// </remarks>
+    /// <param name="services">服务作用域</param>
+    /// <param name="job">导入作业，取所在的侧与发起人</param>
+    /// <param name="payload">进度内容</param>
     private static async Task PushAsync(IServiceProvider services, ImportJob job, TaskProgressPayload payload)
     {
         foreach (var push in services.GetServices<IRealtimePush>())
@@ -573,12 +724,29 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         }
     }
 
+    /// <summary>
+    /// 记一条错误：导入任务抛了异常
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
+    /// <param name="taskId">任务 ID</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Import task {TaskId} crashed.")]
     private static partial void LogImportCrashed(ILogger logger, Exception exception, Guid taskId);
 
+    /// <summary>
+    /// 记一条警告：一直等不到任务，作业丢弃
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="taskId">任务 ID</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Import task {TaskId} was never committed by its submitting call; the job is dropped.")]
     private static partial void LogTaskNotFound(ILogger logger, Guid taskId);
 
+    /// <summary>
+    /// 记一条警告：失败没能记到任务上
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="taskId">任务 ID</param>
+    /// <param name="code">没记进去的错误码</param>
     [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "The failure of import task {TaskId} was not recorded ({Code}).")]
     private static partial void LogFailNotRecorded(ILogger logger, Guid taskId, string code);
 

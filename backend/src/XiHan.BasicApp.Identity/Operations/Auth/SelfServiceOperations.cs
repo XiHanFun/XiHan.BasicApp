@@ -110,6 +110,7 @@ public sealed class Register(
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 注册入口要在配置里打开；开了图形验证码就先过它，挡住脚本批量注册
         if (!options.SelfRegistrationEnabled)
         {
             return Error.Denied(IdentityErrors.RegistrationClosed, IdentityMessages.RegistrationClosed);
@@ -126,6 +127,7 @@ public sealed class Register(
             return email.Error!;
         }
 
+        // 登录名在平台一侧唯一；邮箱不能与平台一侧的正常账号重复，找回密码要靠它找人
         var userName = request.UserName.Trim();
         if ((await accounts.FindByNameAsync(TenantIds.Platform, userName, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
@@ -137,6 +139,7 @@ public sealed class Register(
             return Error.Conflict(IdentityErrors.EmailTaken, IdentityMessages.EmailTaken, MessageArguments.Of(("email", address)));
         }
 
+        // 建的是平台账号，立即可用、不带任何角色
         var user = new SysUser
         {
             Id = ids.NewId(),
@@ -153,6 +156,7 @@ public sealed class Register(
             return added.Error!;
         }
 
+        // 密码存在单独的账号安全行里，设的时候按密码策略校验；不合格整个注册回滚
         var securityResult = await accounts.SecurityOfAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
         if (!securityResult.TryGetValue(out var security))
         {
@@ -217,9 +221,11 @@ public sealed class RequestPasswordReset(UserAccountService accounts, ContactCod
             return normalized.Error!;
         }
 
+        // 恰好一个正常账号才真发；一个没有或不止一个也照样签发、计入限频并回答已发送，不让人探测账号
         var matches = await accounts.FindByContactAsync(tenant, request.Channel, target, context.CancellationToken).ConfigureAwait(false);
         var user = matches.Count == 1 ? matches[0] : null;
         var title = context.Localize(request.Channel == ContactChannel.Email ? IdentityMessages.CodeTitleResetPasswordEmail : IdentityMessages.CodeTitleResetPasswordPhone);
+        // 码记在「租户 + 联系方式」名下，随码存下账号 ID，重设时凭码取回是谁
         var code = new CodeRequest(PasswordResetCodes.Purpose(request.Channel), LoginCodes.SubjectOf(tenant, target), user?.Id.ToString("N") ?? string.Empty);
         var sent = await contacts.SendAsync(context, request.Channel, target, code, (Contacts.VerificationTemplate(request.Channel), title), user?.Id, deliver: user is not null).ConfigureAwait(false);
         return sent.TryGetValue(out var seconds) ? new CodeSentResponse(seconds) : sent.Error!;
@@ -270,6 +276,7 @@ public sealed class ResetPasswordWithCode(IRepository<SysUser, Guid> users, User
             return normalized.Error!;
         }
 
+        // 新密码先过策略：不合格就不消费验证码，改好还能用同一个码
         var policy = await PasswordPolicy.CheckAsync(request.NewPassword, context).ConfigureAwait(false);
         if (policy.IsFailure)
         {
@@ -282,6 +289,7 @@ public sealed class ResetPasswordWithCode(IRepository<SysUser, Guid> users, User
             return consumed.Error!;
         }
 
+        // 取回签发时存下的账号，再核对联系方式没换过、手机号仍是验证过的；哪样不符都按码错处理
         var user = Guid.TryParseExact(payload, "N", out var userId) && (await users.FindAsync(userId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var found)
             && Contacts.SameAs(request.Channel, Contacts.Current(found, request.Channel), target) && (request.Channel == ContactChannel.Email || found.PhoneVerified)
             ? found
@@ -291,6 +299,7 @@ public sealed class ResetPasswordWithCode(IRepository<SysUser, Guid> users, User
             return Error.Validation(IdentityErrors.CodeInvalid, IdentityMessages.CodeInvalid);
         }
 
+        // 发码之后账号可能被停用或锁定，重设之前再看一次状态
         if (user.Status == UserStatus.Disabled)
         {
             return Error.Denied(IdentityErrors.AccountDisabled, IdentityMessages.AccountDisabled);
@@ -314,6 +323,7 @@ public sealed class ResetPasswordWithCode(IRepository<SysUser, Guid> users, User
             return set.Error!;
         }
 
+        // 拿着原密码登录的会话全部下线，重新用新密码登录
         var revoked = await accounts.RevokeSessionsAsync(user.Id, RevokeReason, context.CancellationToken).ConfigureAwait(false);
         return revoked.IsFailure ? revoked.Error! : new PasswordResetResponse(user.UserName);
     }
@@ -327,5 +337,7 @@ internal static class PasswordResetCodes
     /// <summary>
     /// 码的用途：与登录码分开计数与作废
     /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <returns>用途，邮箱与手机号分开</returns>
     public static string Purpose(ContactChannel channel) => "password-reset:" + LoginMethods.Of(channel);
 }

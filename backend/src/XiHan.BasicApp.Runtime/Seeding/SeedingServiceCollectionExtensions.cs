@@ -19,10 +19,13 @@ public static class SeedingServiceCollectionExtensions
     /// <summary>
     /// 登记一个种子（作用域服务，每次执行在自己的作用域里构造）
     /// </summary>
+    /// <param name="services">服务集合</param>
+    /// <returns>同一个服务集合</returns>
     public static IServiceCollection AddSeeder<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TSeeder>(this IServiceCollection services)
         where TSeeder : class, ISeeder
     {
         ArgumentNullException.ThrowIfNull(services);
+        // 同一个种子重复登记只留一份，不会跑两遍
         services.TryAddEnumerable(ServiceDescriptor.Scoped<ISeeder, TSeeder>());
         return services;
     }

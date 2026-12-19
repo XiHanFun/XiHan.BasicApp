@@ -30,6 +30,7 @@ public sealed class WorkflowOpinions(SideRows rows, IIdGenerator<Guid> ids)
     /// <param name="side">侧</param>
     /// <param name="userId">所属用户</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>没存过时为空</returns>
     public async Task<IReadOnlyList<SysWorkflowOpinion>> ListAsync(string side, Guid userId, CancellationToken cancellationToken)
         => await rows.Query<SysWorkflowOpinion>(side)
             .Where(o => o.UserId == userId)
@@ -44,6 +45,7 @@ public sealed class WorkflowOpinions(SideRows rows, IIdGenerator<Guid> ids)
     /// <param name="userId">所属用户</param>
     /// <param name="id">常用意见</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>不存在与不是本人的都按找不到处理</returns>
     public async Task<Result<SysWorkflowOpinion>> FindOwnedAsync(string side, Guid userId, Guid id, CancellationToken cancellationToken)
     {
         var found = await rows.FindAsync<SysWorkflowOpinion>(side, id, cancellationToken).ConfigureAwait(false);
@@ -60,10 +62,12 @@ public sealed class WorkflowOpinions(SideRows rows, IIdGenerator<Guid> ids)
     /// <param name="content">意见内容</param>
     /// <param name="sort">排序值</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>新建的常用意见；条数已满或内容重复时失败</returns>
     public async Task<Result<SysWorkflowOpinion>> CreateAsync(string side, Guid userId, string content, int sort, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(content);
         var mine = await ListAsync(side, userId, cancellationToken).ConfigureAwait(false);
+        // 条数满了、内容与已有的相同，都不再新建
         if (mine.Count >= MaxPerUser)
         {
             return Error.Conflict(WorkflowErrors.OpinionLimitReached, WorkflowMessages.OpinionLimitReached, MessageArguments.Of(("max", MaxPerUser)));
@@ -87,12 +91,14 @@ public sealed class WorkflowOpinions(SideRows rows, IIdGenerator<Guid> ids)
     /// <param name="content">意见内容</param>
     /// <param name="sort">排序值</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>内容与本人别的常用意见重复时失败，原内容不变</returns>
     public async Task<Result> UpdateAsync(SysWorkflowOpinion opinion, string content, int sort, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(opinion);
         ArgumentNullException.ThrowIfNull(content);
         var text = content.Trim();
         var mine = await ListAsync(opinion.TenantId, opinion.UserId, cancellationToken).ConfigureAwait(false);
+        // 查重不跟自己比，只改排序也能保存
         if (mine.Any(o => o.Id != opinion.Id && string.Equals(o.Content, text, StringComparison.Ordinal)))
         {
             return Error.Conflict(WorkflowErrors.OpinionDuplicate, WorkflowMessages.OpinionDuplicate);
@@ -111,6 +117,7 @@ public sealed class WorkflowOpinions(SideRows rows, IIdGenerator<Guid> ids)
     /// <param name="userId">所属用户</param>
     /// <param name="opinionIds">常用意见</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>删掉的与没删成的</returns>
     public async Task<BatchResult> DeleteAsync(string side, Guid userId, IReadOnlyList<Guid> opinionIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(opinionIds);
@@ -119,6 +126,7 @@ public sealed class WorkflowOpinions(SideRows rows, IIdGenerator<Guid> ids)
         foreach (var id in opinionIds.Distinct())
         {
             var found = await FindOwnedAsync(side, userId, id, cancellationToken).ConfigureAwait(false);
+            // 不存在或不是本人的只记这一项失败，其余照删
             if (!found.TryGetValue(out var opinion))
             {
                 failed.Add(BatchFailure.From(id, found.Error!));

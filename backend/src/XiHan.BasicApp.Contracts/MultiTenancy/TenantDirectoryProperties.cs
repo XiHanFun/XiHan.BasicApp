@@ -24,11 +24,14 @@ public static class TenantDirectoryProperties
     /// <summary>
     /// 到期时间写成属性值
     /// </summary>
+    /// <param name="expiresAt">到期时间</param>
+    /// <returns>UTC 的往返格式文本，由 <see cref="ExpiresAtOf"/> 读回</returns>
     public static string FormatExpiresAt(DateTimeOffset expiresAt) => expiresAt.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// 读出目录属性里的到期时间
     /// </summary>
+    /// <param name="properties">这个租户的目录属性</param>
     /// <returns>没有这一项即 <see langword="null"/>（不限）</returns>
     /// <exception cref="FormatException">属性值不是往返格式的时间</exception>
     public static DateTimeOffset? ExpiresAtOf(IReadOnlyDictionary<string, string> properties)

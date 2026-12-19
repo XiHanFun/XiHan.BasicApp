@@ -37,6 +37,7 @@ public sealed class AliyunSmsTransport(IHttpClientFactory http, TimeProvider clo
             templateParam[name] = value;
         }
 
+        // 全部参数按名称的字节序排好，签名要按这个顺序
         var query = new SortedDictionary<string, string>(StringComparer.Ordinal)
         {
             ["AccessKeyId"] = account.AccessKeyId,
@@ -53,12 +54,14 @@ public sealed class AliyunSmsTransport(IHttpClientFactory http, TimeProvider clo
             ["Timestamp"] = clock.GetUtcNow().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
             ["Version"] = "2017-05-25",
         };
+        // 签名：规范化的查询串拼成待签名串，用访问密钥加「&」做 HMAC-SHA1
         var canonical = string.Join('&', query.Select(static p => $"{Encode(p.Key)}={Encode(p.Value)}"));
         var toSign = "GET&%2F&" + Encode(canonical);
 #pragma warning disable CA5350 // 阿里云 RPC 签名规定用 HMAC-SHA1
         var signature = Convert.ToBase64String(HMACSHA1.HashData(Encoding.UTF8.GetBytes(account.AccessKeySecret + "&"), Encoding.UTF8.GetBytes(toSign)));
 #pragma warning restore CA5350
         var uri = new Uri($"{Endpoint}?Signature={Encode(signature)}&{canonical}");
+        // Code 为 OK 即受理，记下服务商的回执 ID；网络错误与拒绝都记成发送失败，不抛出
         try
         {
             using var client = http.CreateClient(nameof(AliyunSmsTransport));
@@ -84,6 +87,8 @@ public sealed class AliyunSmsTransport(IHttpClientFactory http, TimeProvider clo
     /// <remarks>
     /// RFC 3986，空格编码成 <c>%20</c>、星号 <c>%2A</c>，波浪号不编码
     /// </remarks>
+    /// <param name="value">原文</param>
+    /// <returns>编码后的文字</returns>
     private static string Encode(string value) => Uri.EscapeDataString(value).Replace("+", "%20", StringComparison.Ordinal).Replace("*", "%2A", StringComparison.Ordinal).Replace("%7E", "~", StringComparison.Ordinal);
 }
 
@@ -120,6 +125,7 @@ public sealed class TencentSmsTransport(IHttpClientFactory http, TimeProvider cl
             ["TemplateParamSet"] = new JsonArray([.. envelope.Parameters.Select(static p => (JsonNode?)JsonValue.Create(p.Value ?? string.Empty))]),
         }.ToJsonString();
 
+        // 签名：规范请求的散列拼成待签名串，再由日期、服务逐层派生出当天的签名密钥
         var now = clock.GetUtcNow();
         var timestamp = now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
         var date = now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -148,6 +154,7 @@ public sealed class TencentSmsTransport(IHttpClientFactory http, TimeProvider cl
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             using var json = JsonDocument.Parse(body);
             var root = json.RootElement.GetProperty("Response");
+            // 整个请求被拒时只有 Error；受理了再看这个号码自己的状态（一次只发一个号码）
             if (root.TryGetProperty("Error", out var error))
             {
                 return TransportResult.Failed($"{error.GetProperty("Code").GetString()}: {error.GetProperty("Message").GetString()}");
@@ -166,5 +173,10 @@ public sealed class TencentSmsTransport(IHttpClientFactory http, TimeProvider cl
         }
     }
 
+    /// <summary>
+    /// 十六进制小写
+    /// </summary>
+    /// <param name="bytes">字节</param>
+    /// <returns>十六进制文字</returns>
     private static string Hex(byte[] bytes) => Convert.ToHexStringLower(bytes);
 }

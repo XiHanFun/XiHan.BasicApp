@@ -14,13 +14,21 @@ using static XiHan.BasicApp.Auditing.Seeds.DemoAuditLogBuilder;
 
 namespace XiHan.BasicApp.Auditing.Seeds;
 
+/// <summary>
+/// 演示日志的情节：平台、其他租户与对外接口
+/// </summary>
 internal sealed partial class DemoAuditLogScenes
 {
     private const string SuperAdmin = "superadmin";
     private const string Attacker = "185.220.101.47";
     private const string AttackerAgent = "python-requests/2.32.3";
 
-    // 平台：夜里来自境外的暴力破解与自动封禁、登录到过期或暂停的租户、平台运维与审计的日常、超级管理员停用外包账号
+    /// <summary>
+    /// 排平台一侧的情节
+    /// </summary>
+    /// <remarks>
+    /// 夜里来自境外的暴力破解与自动封禁、登录到过期或暂停的租户、平台运维与审计的日常、超级管理员停用外包账号
+    /// </remarks>
     private void PlatformStories()
     {
         BruteForce();
@@ -29,11 +37,15 @@ internal sealed partial class DemoAuditLogScenes
         SupportSwitch();
     }
 
+    /// <summary>
+    /// 排境外地址的暴力破解与自动封禁
+    /// </summary>
     private void BruteForce()
     {
         var day = Math.Min(13, _b.Workday(10) + 1);
         var start = _b.Local(day, 3.2);
         var superId = U(SuperAdmin, Platform)?.Id;
+        // 轮着猜超级管理员与常见的管理员名，只有真实存在的账号带用户 ID
         var attempts = new (string UserName, Guid? UserId)[] { (SuperAdmin, superId), ("administrator", null), (SuperAdmin, superId), ("root", null), (SuperAdmin, superId), ("test", null), (SuperAdmin, superId), ("admin", null) };
         var invalid = Fail(IdentityErrors.InvalidCredentials, IdentityMessages.InvalidCredentials);
         for (var i = 0; i < attempts.Length; i++)
@@ -43,6 +55,7 @@ internal sealed partial class DemoAuditLogScenes
             _b.At(at, () => _b.FailedSignIn(Platform, Attacker, AttackerAgent, at, invalid, userName, Platform, userId));
         }
 
+        // 封禁后又来两次：登录之前就被拦下，各记一条自动封禁的命中，剩余秒数随时间减少
         foreach (var (seconds, retryAfter) in new[] { (95, 1780), (186, 1690) })
         {
             var at = start.AddSeconds(seconds);
@@ -50,6 +63,12 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
+    /// <summary>
+    /// 排没能登录到租户的几种情况
+    /// </summary>
+    /// <remarks>
+    /// 租户已过期、已暂停、写错，以及验证码不对、登录太频繁；都还没核实到租户，日志落在平台一侧
+    /// </remarks>
     private void TenantLoginFailures()
     {
         var cases = new (string Tenant, string UserName, int Day, double Hour, Error Error)[]
@@ -71,12 +90,19 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
+    /// <summary>
+    /// 排平台运维、审计员与超级管理员的日常
+    /// </summary>
+    /// <remarks>
+    /// 夹着几次越权被拒和平台的故障
+    /// </remarks>
     private void PlatformOperations()
     {
         var ops = A("platform.ops", Platform);
         var super = A(SuperAdmin, Platform);
         if (ops is not null)
         {
+            // 示例科技绑定自有域名
             if (_d.Tenants.GetValueOrDefault("sample-tech") is { } sample)
             {
                 var row = new DemoRow(("tenant_id", sample.TenantId), ("name", sample.Name), ("status", 0));
@@ -85,6 +111,7 @@ internal sealed partial class DemoAuditLogScenes
                     row.With(("domain", "sample-tech.example.com"), ("description", DemoRoster.Remark + "专业版客户，绑定了自有域名。")));
             }
 
+            // 试用租户换套餐：换之前的取初创租户用的免费版；数据变更与权限变更挂在同一次调用上
             if (_d.Tenants.GetValueOrDefault("trial") is { EditionId: { } basic } trial && _d.Tenants.GetValueOrDefault("startup") is { EditionId: { } free })
             {
                 var at = _b.Local(_b.Workday(8), 14.4);
@@ -105,6 +132,7 @@ internal sealed partial class DemoAuditLogScenes
                 _b.At(suspend.AddMinutes(12), () => _b.Call(super, suspend.AddMinutes(12), "tenants.suspend"));
             }
 
+            // 运维日常：加租户成员、夜里停一个作业再恢复、发通知；手动触发作业与转移租户所有权没有权限，被拒
             var member = _b.Local(_b.Workday(11), 9.9);
             _b.At(member, () => _b.Call(ops, member, "tenant-members.create"));
             var pause = _b.Local(_b.Workday(6), 22.4);
@@ -133,11 +161,13 @@ internal sealed partial class DemoAuditLogScenes
                 "SqlSugar.AdoProvider.GetDataReaderAsync(String sql, SugarParameter[] parameters)", "XiHan.BasicApp.Tenancy.Queries.TenantQueries.ListAsync(PageRequest request, InvocationContext context)");
         }
 
+        // 下面的事都由超级管理员来做，没有这个账号就到此为止
         if (super is null)
         {
             return;
         }
 
+        // 停用外包开发的账号，之后这个账号又登录两次都被拒
         if (A("platform.dev", Platform) is { } dev && U("platform.dev", Platform) is { } devUser)
         {
             var at = _b.Local(_b.Workday(13), 11.3);
@@ -150,16 +180,23 @@ internal sealed partial class DemoAuditLogScenes
             }
         }
 
+        // 给平台审计员的账号指派平台审计角色
         if (U("platform.audit", Platform) is { } auditor && Role("observer", Platform) is { } observer)
         {
             var at = _b.Local(_b.Workday(13), 11.6);
             _b.At(at, () => _b.Change(_b.Call(super, at, "roles.assign", observer.Id.ToString("D")), PermissionChangeType.RoleAssign, observer.Id, observer.Name, auditor.Id, auditor.UserName));
         }
 
+        // 动手之前先看过租户、用户与角色列表
         Routine(super, _b.Local(_b.Workday(13), 11.0), ["tenants.list", "users.list", "roles.list"], [], 3);
     }
 
-    // 客户支持以运维支持成员进示例科技排查，再试零售集团时它已暂停
+    /// <summary>
+    /// 排客户支持切到示例科技排查问题
+    /// </summary>
+    /// <remarks>
+    /// 以运维支持成员的身份进去；切回后再试零售集团，它已暂停，切换被拒
+    /// </remarks>
     private void SupportSwitch()
     {
         if (A("platform.support", Platform) is not { } support)
@@ -170,10 +207,12 @@ internal sealed partial class DemoAuditLogScenes
         var at = _b.Local(StoryDay("platform.support", 5, Platform), 10.8);
         _b.At(at, () =>
         {
+            // 切换请求还算在平台一侧；成功之后所在一侧改成目标租户，后面的调用都落在那边
             var call = _b.Call(support, at, "auth.switch-tenant");
             support.Side = "sample-tech";
             _b.Login(call, "sample-tech", LoginEvent.SwitchTenant, support.Id, support.UserName, support.SessionId, Platform, detail: "platform");
         });
+        // 进去后取当前用户与权限，再查用户、角色与登录日志
         var t = at.AddSeconds(2);
         foreach (var op in new[] { "auth.me", "auth.permissions", "users.list", "roles.list", "login-logs.list" })
         {
@@ -182,6 +221,7 @@ internal sealed partial class DemoAuditLogScenes
             t = t.AddMinutes(_b.Between(1, 3));
         }
 
+        // 看完切回平台
         var back = t.AddMinutes(4);
         _b.At(back, () =>
         {
@@ -189,12 +229,18 @@ internal sealed partial class DemoAuditLogScenes
             support.Side = Platform;
             _b.Login(call, Platform, LoginEvent.SwitchTenant, support.Id, support.UserName, support.SessionId, Platform, detail: "sample-tech");
         });
+        // 再切零售集团被拒：登录日志记一次失败，人还留在平台一侧
         var retail = back.AddMinutes(2);
         var error = Fail(IdentityErrors.TenantUnavailable, IdentityMessages.TenantUnavailable, ("tenantId", "retail"));
         _b.At(retail, () => _b.Login(_b.Call(support, retail, "auth.switch-tenant", error: error), Platform, LoginEvent.SwitchTenant, support.Id, support.UserName, support.SessionId, Platform, error, "retail"));
     }
 
-    // 其他租户：管理员调整成员资料与授权，各有一次故障
+    /// <summary>
+    /// 排其他租户的情节
+    /// </summary>
+    /// <remarks>
+    /// 管理员调整成员资料与授权，各有一次故障
+    /// </remarks>
     private void OtherTenantStories()
     {
         foreach (var (tenant, staff, day) in new[] { ("sample-tech", "zhoumin", 9), ("startup", "wangpeng", 6), ("trial", "chenhao", 3) })
@@ -204,12 +250,14 @@ internal sealed partial class DemoAuditLogScenes
                 continue;
             }
 
+            // 轮流改邮箱与手机号，免得三个租户的日志一个样
             var (before, after) = UserColumn(user, day % 2 == 0 ? "email" : "phone_number");
             Change(admin, _b.Local(_b.Workday(day), 10.5), "users.update", user.Id.ToString("D"), UserEntity, "sys_user", user.Id, DiffKind.Update, before, after);
         }
 
         if (A(Admin, "sample-tech") is { } sampleAdmin)
         {
+            // 示例科技：取一个不是管理员的角色，先指派给一名成员，再给角色授权
             var role = _d.Roles.Where(static r => r.Key.Side == "sample-tech" && r.Key.Code != Admin).Select(static r => r.Value).OrderBy(static r => r.Code, StringComparer.Ordinal).FirstOrDefault();
             if (role is not null && U("qianlei", "sample-tech") is { } qianlei)
             {
@@ -235,7 +283,12 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 开放接口：四个对接方按各自的节奏调用，覆盖验签通过与各种签名失败
+    /// <summary>
+    /// 排开放接口的签名调用
+    /// </summary>
+    /// <remarks>
+    /// 四个对接方按各自的节奏调用，覆盖验签通过与各种签名失败
+    /// </remarks>
     private void OpenApiCalls()
     {
         var erp = Client(DemoRoster.ErpAppKey, "ERP 集成", "HmacSHA512", "10.30.0.21", "Apache-HttpClient/4.5.14 (Java/17.0.12)");
@@ -245,6 +298,7 @@ internal sealed partial class DemoAuditLogScenes
         const string Ping = "open.ping";
         const string Echo = "open.echo";
 
+        // 排一次验签通过的调用；回显操作把请求原样带在响应里
         void Ok(DemoAuditClient client, DateTime at, string operationId)
         {
             var request = operationId == Echo ? $"{{\"message\":\"sync {at:yyyyMMddHHmm}\",\"number\":{_b.Between(1, 500)}}}" : null;
@@ -257,6 +311,7 @@ internal sealed partial class DemoAuditLogScenes
             });
         }
 
+        // 排一次失败的调用；认没认出凭证、验签过没过由调用处说明
         void Bad(DemoAuditClient client, DateTime at, string operationId, Error error, bool known, bool signatureValid, string? clientId = null)
             => _b.At(at, () => _b.OpenApi(client, at, operationId, error, known, signatureValid, operationId == Echo ? "{\"message\":\"sync\"}" : null, null, clientId: clientId));
 
@@ -270,6 +325,7 @@ internal sealed partial class DemoAuditLogScenes
             }
         }
 
+        // 签名没问题也会失败：随机串重复使用、触发限流
         var replay = _b.Local(_b.Workday(6), 9.05);
         Bad(erp, replay, Echo, Fail("OPENPLATFORM_CONFLICT_001", "openplatform.signing.nonce_replayed"), true, true);
         var burst = _b.Local(_b.Workday(3), 15.2);
@@ -281,6 +337,7 @@ internal sealed partial class DemoAuditLogScenes
             Ok(bi, _b.Local(day, 8.25), Ping);
         }
 
+        // 请求头、随机串与时间戳先于凭证检查，这几类失败认不出是谁在调用
         Bad(bi, _b.Local(_b.Workday(8), 8.26), Echo, Fail("OPENPLATFORM_DENIED_002", "openplatform.signing.timestamp_expired", ("seconds", 300)), false, false);
 
         // 客户门户白天零散调用，配置变更后几次签名问题
@@ -307,8 +364,18 @@ internal sealed partial class DemoAuditLogScenes
         Bad(portal with { Ip = "203.0.113.77", UserAgent = "python-requests/2.31.0" }, _b.Local(_b.Workday(7), 2.4), Ping, Fail("OPENPLATFORM_DENIED_003", "openplatform.signing.access_key_invalid"), false, false, "ak_demoCrmRetired0000000001");
     }
 
+    /// <summary>
+    /// 取开放接口的对接方
+    /// </summary>
+    /// <param name="appKey">AppKey</param>
+    /// <param name="appName">凭证没登记时用的名称</param>
+    /// <param name="algorithm">凭证没登记时用的签名算法</param>
+    /// <param name="ip">调用方出口地址</param>
+    /// <param name="userAgent">调用方客户端</param>
+    /// <returns>对接方</returns>
     private DemoAuditClient Client(string appKey, string appName, string algorithm, string ip, string userAgent)
     {
+        // 凭证已登记就取真实的名称、归属人与算法；没登记的算在演示管理员名下
         if (_d.Credentials.GetValueOrDefault(appKey) is { } credential)
         {
             return new DemoAuditClient(appKey, credential.Name, credential.HomeTenantId, credential.UserId, credential.UserName, credential.SignatureAlgorithm, ip, userAgent);
@@ -318,7 +385,12 @@ internal sealed partial class DemoAuditLogScenes
         return new DemoAuditClient(appKey, appName, Demo, owner?.Id, owner?.UserName, algorithm, ip, userAgent);
     }
 
-    // 邮件网关：每个工作日早上发前一天的待办摘要，一次 503 后重试成功、一次超时
+    /// <summary>
+    /// 排邮件网关的待办摘要
+    /// </summary>
+    /// <remarks>
+    /// 每个工作日早上发前一天的摘要，由作业发起、没有调用方
+    /// </remarks>
     private void MailDigests()
     {
         for (var day = 13; day >= 0; day--)
@@ -330,6 +402,7 @@ internal sealed partial class DemoAuditLogScenes
 
             var at = _b.Local(day, 8.5);
             var body = string.Create(CultureInfo.InvariantCulture, $"{{\"template\":\"daily-digest\",\"tenant\":\"{Demo}\",\"date\":\"{at.AddDays(-1):yyyy-MM-dd}\",\"recipients\":{_b.Between(18, 31)}}}");
+            // 一天网关返回 503、一分多钟后重试成功，一天超时拿不到状态码，其余日子一次成功
             if (day == _b.Workday(9))
             {
                 _b.At(at, () => _b.Outbound(Platform, null, at, HttpCallClient, "POST", MailGateway, 503, 1210, null, null, body, "{\"error\":\"service_unavailable\",\"retryAfter\":60}"));

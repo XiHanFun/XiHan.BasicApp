@@ -23,6 +23,8 @@ public static partial class PluginTexts
     /// <summary>
     /// 一个区域的文案在包里的路径
     /// </summary>
+    /// <param name="locale">区域，如 <c>en-US</c></param>
+    /// <returns>包内路径</returns>
     public static string EntryOf(string locale) => $"locales/{locale}.json";
 
     /// <summary>
@@ -40,6 +42,7 @@ public static partial class PluginTexts
         texts = null;
         invalidKey = "$";
         JsonDocument document;
+        // 不是 JSON、嵌套超过层数上限，都算整份读不出
         try
         {
             document = JsonDocument.Parse(json, new JsonDocumentOptions { MaxDepth = MaxDepth + 1 });
@@ -57,6 +60,7 @@ public static partial class PluginTexts
             }
 
             var flat = new Dictionary<string, string>(StringComparer.Ordinal);
+            // 根上只许有短名一个成员，插件的文案落不到别的模块的键上
             foreach (var member in document.RootElement.EnumerateObject())
             {
                 if (member.Name != name || member.Value.ValueKind != JsonValueKind.Object)
@@ -81,6 +85,10 @@ public static partial class PluginTexts
     /// <summary>
     /// 把一层对象的成员摊进结果，返回不合规则的第一个键
     /// </summary>
+    /// <param name="element">这一层的对象</param>
+    /// <param name="prefix">这一层的键，点号连接</param>
+    /// <param name="flat">摊平的结果，读到的键与文本补进来</param>
+    /// <returns>不合规则的第一个键；都合规则为空</returns>
     private static string? Flatten(JsonElement element, string prefix, Dictionary<string, string> flat)
     {
         foreach (var member in element.EnumerateObject())
@@ -91,6 +99,7 @@ public static partial class PluginTexts
                 return key;
             }
 
+            // 文本就是叶子，对象接着往下摊，其余类型（数字、数组、空值等）都不收
             switch (member.Value.ValueKind)
             {
                 case JsonValueKind.String:

@@ -80,6 +80,11 @@ public sealed record DelegationResponse(
     /// <summary>
     /// 由实体与显示名组装
     /// </summary>
+    /// <param name="delegation">委托</param>
+    /// <param name="now">当前时间（状态按它推出）</param>
+    /// <param name="users">用户的显示名，按用户 ID 索引</param>
+    /// <param name="roles">角色的名称，按角色 ID 索引</param>
+    /// <returns>委托的响应。用户或角色已不存在时对应的显示名为空</returns>
     public static DelegationResponse From(SysPermissionDelegation delegation, DateTimeOffset now, IReadOnlyDictionary<Guid, string> users, IReadOnlyDictionary<Guid, string> roles)
     {
         ArgumentNullException.ThrowIfNull(delegation);

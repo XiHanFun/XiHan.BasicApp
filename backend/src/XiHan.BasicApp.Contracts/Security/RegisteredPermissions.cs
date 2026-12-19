@@ -65,6 +65,7 @@ public sealed class RegisteredPermissions : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
+        // 退订各个来源，它们之后的变动不再触发重新汇总
         foreach (var subscription in _subscriptions)
         {
             subscription.Dispose();
@@ -88,6 +89,11 @@ public sealed class RegisteredPermissions : IDisposable
         }
     }
 
+    /// <summary>
+    /// 按权限码排序
+    /// </summary>
+    /// <param name="permissions">权限描述</param>
+    /// <returns>排好序的列表</returns>
     private static List<PermissionDescriptor> Sorted(IEnumerable<PermissionDescriptor> permissions) => [.. permissions.OrderBy(static p => p.Code, StringComparer.Ordinal)];
 
     /// <summary>
@@ -97,6 +103,9 @@ public sealed class RegisteredPermissions : IDisposable
     /// <param name="ByCode">按权限码索引</param>
     private sealed record Snapshot(IReadOnlyList<PermissionDescriptor> All, FrozenDictionary<string, PermissionDescriptor> ByCode)
     {
+        /// <summary>
+        /// 还没汇总时的空结果
+        /// </summary>
         public static Snapshot Empty { get; } = new([], FrozenDictionary<string, PermissionDescriptor>.Empty);
     }
 }

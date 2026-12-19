@@ -113,6 +113,7 @@ public sealed record CreateAiAssistantRequest(
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // 编码首尾的空白保存时会去掉，中间不许有
         if (string.IsNullOrWhiteSpace(Code) || Code.Trim().Any(char.IsWhiteSpace))
         {
             yield return new ValidationResult(AIMessages.AssistantCodeInvalid.L(), [nameof(Code)]);

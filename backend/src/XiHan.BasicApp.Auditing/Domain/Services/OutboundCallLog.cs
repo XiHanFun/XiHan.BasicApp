@@ -42,6 +42,7 @@ public sealed class OutboundCallLog(AuditLogWriter writer, IIdGenerator<Guid> id
             RequestBody = entry.RequestBody,
             ResponseBody = entry.ResponseBody,
         };
+        // 不在调用里发起的归平台一侧，调用里发起的归那次调用的一侧与主体
         if (invocation is null)
         {
             record.TenantId = TenantIds.Platform;
@@ -54,5 +55,11 @@ public sealed class OutboundCallLog(AuditLogWriter writer, IIdGenerator<Guid> id
         writer.Enqueue(record);
     }
 
+    /// <summary>
+    /// 把超长的文本截到列宽
+    /// </summary>
+    /// <param name="value">文本</param>
+    /// <param name="length">列宽（字符数）</param>
+    /// <returns>没超长原样返回</returns>
     private static string? Clip(string? value, int length) => value is null || value.Length <= length ? value : value[..length];
 }

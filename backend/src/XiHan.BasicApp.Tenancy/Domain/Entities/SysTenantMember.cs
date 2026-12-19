@@ -63,6 +63,8 @@ public sealed class SysTenantMember : AppAuditedEntity
     /// <summary>
     /// 在 <paramref name="now"/> 是否生效
     /// </summary>
+    /// <param name="now">要判断的时刻</param>
+    /// <returns>到了生效时间、还没到到期时间为真；没设的那一头不限</returns>
     public bool IsInEffect(DateTimeOffset now) => (EffectiveAt is null || EffectiveAt <= now) && (ExpiresAt is null || ExpiresAt > now);
 }
 

@@ -57,6 +57,8 @@ public sealed record OpenApiLogResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="log">开放接口日志</param>
+    /// <returns>列表项</returns>
     public static OpenApiLogResponse From(SysOpenApiLog log)
     {
         ArgumentNullException.ThrowIfNull(log);
@@ -142,6 +144,8 @@ public sealed record OpenApiLogDetailResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="log">开放接口日志</param>
+    /// <returns>详情，比列表项多请求与响应正文</returns>
     public static OpenApiLogDetailResponse From(SysOpenApiLog log)
     {
         ArgumentNullException.ThrowIfNull(log);

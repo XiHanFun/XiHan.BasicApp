@@ -19,11 +19,19 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// </remarks>
 internal static class SideAccounts
 {
+    /// <summary>
+    /// 取调用所在一侧此刻正常的账号
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="memberships">租户成员</param>
+    /// <param name="within">只在这些用户里取；为 <see langword="null"/> 即不限</param>
+    /// <returns>用户 ID</returns>
     public static async Task<HashSet<Guid>> ActiveAsync(InvocationContext context, IEnumerable<ITenantMembershipResolver> memberships, IReadOnlyCollection<Guid>? within)
     {
         var tenantId = context.GetSecurity().Tenant?.Id;
         var home = tenantId ?? TenantIds.Platform;
         var members = new List<Guid>();
+        // 租户一侧把注册在别处的普通成员也算进来；平台没有成员
         if (tenantId is not null)
         {
             foreach (var membership in memberships)
@@ -36,6 +44,7 @@ internal static class SideAccounts
         if (within is not null)
         {
             var ids = within.Distinct().ToList();
+            // 指定了范围却是空的：一个也不取，不能当成不限
             if (ids.Count == 0)
             {
                 return [];

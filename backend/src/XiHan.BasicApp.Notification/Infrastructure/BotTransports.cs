@@ -101,6 +101,7 @@ public abstract class WebhookBotTransport(IHttpClientFactory http) : IBotTranspo
     /// <returns>错误说明</returns>
     protected virtual string? Read(JsonElement body)
     {
+        // 没有错误码字段的当作成功
         var code = body.TryGetProperty("errcode", out var c) && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : 0;
         return code == 0 ? null : $"{code}: {(body.TryGetProperty("errmsg", out var m) ? m.GetString() : body.GetRawText())}";
     }
@@ -131,6 +132,7 @@ public sealed class DingTalkBotTransport(IHttpClientFactory http, TimeProvider c
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         var url = endpoint.WebhookUrl;
+        // 配了签名密钥才签名，时间戳与签名拼在地址后面
         if (!string.IsNullOrEmpty(endpoint.Secret))
         {
             var timestamp = clock.GetUtcNow().ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
@@ -160,6 +162,7 @@ public sealed class LarkBotTransport(IHttpClientFactory http, TimeProvider clock
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         var payload = new JsonObject { ["msg_type"] = "text", ["content"] = new JsonObject { ["text"] = content } };
+        // 配了签名密钥才签名，时间戳与签名放在载荷里
         if (!string.IsNullOrEmpty(endpoint.Secret))
         {
             var timestamp = clock.GetUtcNow().ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture);
@@ -196,11 +199,13 @@ public sealed class TelegramBotTransport(Telegram.TelegramNotifier notifier) : I
     public async Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
+        // 没有令牌，或会话 ID 不是整数，没法发
         if (string.IsNullOrEmpty(endpoint.Secret) || !long.TryParse(endpoint.ChatId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var chatId))
         {
             return TransportResult.Failed("The Telegram bot token or chat ID is missing.");
         }
 
+        // 拼一个只用来发送的机器人：管理员、群组与命令名单只管收消息，留空即可
         var bot = new Telegram.TelegramBot(endpoint.BotId ?? Guid.Empty, endpoint.BotName ?? "broadcast", endpoint.Secret, [], [], [], false);
         var result = await notifier.SendTextAsync(bot, chatId, text, cancellationToken: cancellationToken).ConfigureAwait(false);
         return result.Ok

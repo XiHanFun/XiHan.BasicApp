@@ -40,6 +40,7 @@ public sealed class ListImpersonationCandidates(IRepository<SysUser, Guid> users
         var security = context.GetSecurity();
         var actorTenant = security.Tenant?.Id;
         var requested = ImpersonationScope.Resolve(request.TenantId, actorTenant);
+        // 租户主体只能看自己的租户；平台主体可以看指定的租户
         if (actorTenant is not null && !string.Equals(actorTenant, requested, StringComparison.Ordinal))
         {
             return Error.Denied(IdentityErrors.TenantNotAccessible, IdentityMessages.TenantNotAccessible, MessageArguments.Of(("tenantId", requested ?? TenantIds.Platform)));
@@ -47,6 +48,7 @@ public sealed class ListImpersonationCandidates(IRepository<SysUser, Guid> users
 
         var selfId = Guid.TryParse(security.Principal.Id, out var parsed) ? parsed : Guid.Empty;
         var home = requested ?? TenantIds.Platform;
+        // 目标是租户时，注册在别处的普通成员也算候选；平台没有成员
         var memberIds = new List<Guid>();
         if (requested is not null)
         {
@@ -69,7 +71,13 @@ public sealed class ListImpersonationCandidates(IRepository<SysUser, Guid> users
     /// <remarks>
     /// 启用、不是自己、不是平台的系统账号（超级管理员），注册地在目标上下文或是其成员；有关键字时再匹配登录名或显示名
     /// </remarks>
+    /// <param name="home">目标上下文，平台为 <c>platform</c></param>
+    /// <param name="memberIds">目标租户的普通成员</param>
+    /// <param name="selfId">发起人自己</param>
+    /// <param name="keyword">关键字；为空即不按它筛</param>
+    /// <returns>查询条件</returns>
     private static System.Linq.Expressions.Expression<Func<SysUser, bool>> Scope(string home, List<Guid> memberIds, Guid selfId, string? keyword) =>
+        // 四条只差要不要算上成员、要不要匹配关键字，没有的那部分不写进查询
         (memberIds.Count == 0, string.IsNullOrEmpty(keyword)) switch
         {
             (true, true) => u => u.Status == UserStatus.Active && u.Id != selfId && u.HomeTenantId == home && !(u.IsSystemAccount && u.HomeTenantId == TenantIds.Platform),

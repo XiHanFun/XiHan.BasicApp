@@ -109,6 +109,7 @@ public sealed class DemoOAuthSeeder(
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没开演示数据，什么也不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
@@ -119,12 +120,14 @@ public sealed class DemoOAuthSeeder(
         var people = await UsersOfAsync(ct).ConfigureAwait(false);
         await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
 
+        // 应用：写过的不再碰，连已删除的一起查，运营删掉的就不会再长回来
         var written = (await apps.ListAsync(EntityQuery.All<SysOAuthApp>() with { IncludeDeleted = true }, ct).ConfigureAwait(false))
             .Select(static a => a.ClientId).ToHashSet(StringComparer.Ordinal);
         var freshApps = new List<SysOAuthApp>();
         foreach (var app in _apps.Where(a => !written.Contains(a.ClientId)))
         {
             Guid? owner = null;
+            // 「我的应用」挂在演示人员名下，人不在库里就跳过这个应用
             if (app.Owner is not null)
             {
                 if (!people.TryGetValue((app.OwnerTenant!, app.Owner), out var ownerId))
@@ -165,6 +168,7 @@ public sealed class DemoOAuthSeeder(
             await unitOfWork.ConnectionFor(typeof(SysOAuthApp)).Insertable(freshApps).ExecuteCommandAsync(ct).ConfigureAwait(false);
         }
 
+        // 授权同意：按用户与 ClientId 认，写过的（含已撤销的）与找不到人的都跳过
         var granted = (await consents.ListAsync(EntityQuery.All<SysOAuthConsent>() with { IncludeDeleted = true }, ct).ConfigureAwait(false))
             .Select(static c => (c.UserId, c.ClientId)).ToHashSet();
         var freshConsents = new List<SysOAuthConsent>();
@@ -191,9 +195,23 @@ public sealed class DemoOAuthSeeder(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 新的并发戳
+    /// </summary>
+    /// <remarks>
+    /// 直接插入不经仓储，并发戳要自己填
+    /// </remarks>
+    /// <returns>并发戳</returns>
     private static string Stamp() => Guid.NewGuid().ToString("N");
 
-    // 停用、保留、签名中、待接替：每把都在上一把签名之后轮换出来，过了接替间隔开始签名
+    /// <summary>
+    /// 停用、保留、签名中与待接替的密钥各一把
+    /// </summary>
+    /// <remarks>
+    /// 每把都在上一把签名之后轮换出来，过了接替间隔开始签名
+    /// </remarks>
+    /// <param name="now">此刻，各把的时间由它倒推</param>
+    /// <returns>还没写库的四把密钥</returns>
     private List<SysOAuthSigningKey> SigningKeys(DateTimeOffset now)
     {
         var retired = Key(now.AddDays(-28), null);
@@ -205,6 +223,12 @@ public sealed class DemoOAuthSeeder(
         return [retired, retained, current, pending];
     }
 
+    /// <summary>
+    /// 生成一把密钥，创建时间改成指定的
+    /// </summary>
+    /// <param name="createdAt">创建时间</param>
+    /// <param name="signsFrom">开始签名的时间；为空即一建好就签</param>
+    /// <returns>还没写库的密钥</returns>
     private SysOAuthSigningKey Key(DateTimeOffset createdAt, DateTimeOffset? signsFrom)
     {
         var key = signing.NewKey(signsFrom);
@@ -213,6 +237,11 @@ public sealed class DemoOAuthSeeder(
         return key;
     }
 
+    /// <summary>
+    /// 主演示租户与平台的账号
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>注册地与登录名到用户 ID</returns>
     private async Task<Dictionary<(string Tenant, string UserName), Guid>> UsersOfAsync(CancellationToken cancellationToken)
     {
         var found = await users.ListAsync(
@@ -224,6 +253,23 @@ public sealed class DemoOAuthSeeder(
     /// <summary>
     /// 一个演示应用
     /// </summary>
+    /// <param name="ClientId">ClientId</param>
+    /// <param name="Name">应用名称</param>
+    /// <param name="Description">描述</param>
+    /// <param name="ClientType">客户端类型</param>
+    /// <param name="AppType">应用类型</param>
+    /// <param name="GrantTypes">授权类型（空格分隔）</param>
+    /// <param name="RedirectUris">回调地址（换行分隔）</param>
+    /// <param name="Scopes">授权范围（空格分隔）</param>
+    /// <param name="SkipConsent">跳过同意页</param>
+    /// <param name="Enabled">是否启用</param>
+    /// <param name="CreatedDaysAgo">创建于几天前</param>
+    /// <param name="Owner">归属人的登录名；为空即平台建的</param>
+    /// <param name="OwnerTenant">归属人的注册地；平台建的为空</param>
+    /// <param name="Homepage">主页</param>
+    /// <param name="Remark">备注</param>
+    /// <param name="AccessTokenLifetime">访问令牌有效期（秒）</param>
+    /// <param name="RefreshTokenLifetime">刷新令牌有效期（秒）</param>
     private sealed record DemoApp(
         string ClientId,
         string Name,

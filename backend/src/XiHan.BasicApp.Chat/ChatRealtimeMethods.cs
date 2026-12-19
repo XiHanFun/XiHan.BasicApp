@@ -92,7 +92,7 @@ public static class ChatRealtimeMethods
     /// 客户端可调：进入会话
     /// </summary>
     /// <remarks>
-    /// 核对成员后加入会话组，只为正在输入的组播
+    /// 核对成员后加入会话组，组里收得到正在输入、成员上下线与多人通话的变化
     /// </remarks>
     public const string JoinConversation = "JoinConversation";
 

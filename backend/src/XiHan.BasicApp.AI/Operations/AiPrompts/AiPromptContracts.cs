@@ -121,6 +121,7 @@ public sealed record CreateAiPromptRequest(
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // 只有空白的也算没填
         foreach (var (value, member) in new[] { (Code, nameof(Code)), (Name, nameof(Name)), (Content, nameof(Content)) })
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -158,6 +159,7 @@ public sealed record UpdateAiPromptRequest(
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // 只有空白的也算没填
         foreach (var (value, member) in new[] { (Name, nameof(Name)), (Content, nameof(Content)) })
         {
             if (string.IsNullOrWhiteSpace(value))

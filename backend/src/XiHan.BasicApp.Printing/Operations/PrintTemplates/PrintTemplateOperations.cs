@@ -65,16 +65,19 @@ public sealed class GetPrintTemplate(IRepository<SysPrintTemplate, Guid> templat
             return PrintTemplateService.NotFound(request.Id);
         }
 
+        // 自己这一侧的，启用停用都能看
         if (string.Equals(template.OwnerTenantId, side, StringComparison.Ordinal))
         {
             return PrintTemplateDetailResponse.From(template);
         }
 
+        // 别的租户的当作不存在
         if (!PrintTemplateService.IsPlatform(template.OwnerTenantId))
         {
             return PrintTemplateService.NotFound(request.Id);
         }
 
+        // 剩下的是租户在看全局模板：启用且向租户开放才给
         return template is { Status: PrintTemplateStatus.Active, AllowTenantUse: true }
             ? PrintTemplateDetailResponse.From(template)
             : Error.Denied(PrintingErrors.GlobalNotOpen, PrintingMessages.GlobalNotOpen, MessageArguments.Of(("code", template.TemplateCode)));
@@ -108,6 +111,7 @@ public sealed class ResolvePrintTemplate(PrintTemplateResolver resolver) : IOper
             return resolved.Error!;
         }
 
+        // 请求的与实际命中的作用域都带上，调用方看得出是否退到了全局模板
         var (template, scope) = hit;
         return new ResolvedPrintTemplateResponse(template.Id, template.TemplateCode, template.DataSourceCode, template.TemplateName, template.TemplateJson, request.Scope, scope, template.ConcurrencyStamp);
     }
@@ -211,6 +215,7 @@ public sealed class UpdatePrintTemplate(IRepository<SysPrintTemplate, Guid> temp
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 平台一侧另要全局管理权限，别的一侧的模板当作不存在
         var writable = await service.EnsureWritableAsync(context).ConfigureAwait(false);
         if (writable.IsFailure)
         {
@@ -223,6 +228,7 @@ public sealed class UpdatePrintTemplate(IRepository<SysPrintTemplate, Guid> temp
             return found.Error!;
         }
 
+        // 数据源与模板 JSON 都合格才动这一行
         var dataSource = service.DataSourceOf(request.DataSourceCode);
         if (!dataSource.TryGetValue(out var dataSourceCode))
         {
@@ -240,6 +246,7 @@ public sealed class UpdatePrintTemplate(IRepository<SysPrintTemplate, Guid> temp
         template.DataSourceCode = dataSourceCode.TryGetValue(out var source) ? source : null;
         template.TemplateName = request.TemplateName.Trim();
         template.TemplateJson = request.TemplateJson;
+        // 「向租户开放」只对全局模板有意义，租户模板恒为否
         template.AllowTenantUse = PrintTemplateService.IsPlatform(template.OwnerTenantId) && request.AllowTenantUse;
         template.Order = request.Order;
         template.Remark = PrintTemplateService.Trimmed(request.Remark);
@@ -249,6 +256,7 @@ public sealed class UpdatePrintTemplate(IRepository<SysPrintTemplate, Guid> temp
             return updated.Error!;
         }
 
+        // 打印时走的是缓存，改完让这一编码重新解析
         await PrintTemplateResolver.InvalidateAsync(cache, template, context.CancellationToken).ConfigureAwait(false);
         return PrintTemplateDetailResponse.From(template);
     }
@@ -277,6 +285,7 @@ public sealed class SetPrintTemplateStatus(IRepository<SysPrintTemplate, Guid> t
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 平台一侧另要全局管理权限，别的一侧的模板当作不存在
         var writable = await service.EnsureWritableAsync(context).ConfigureAwait(false);
         if (writable.IsFailure)
         {
@@ -289,6 +298,7 @@ public sealed class SetPrintTemplateStatus(IRepository<SysPrintTemplate, Guid> t
             return found.Error!;
         }
 
+        // 交回的并发戳过期由仓储报冲突；没给备注就留着原来的
         template.ConcurrencyStamp = request.ConcurrencyStamp;
         template.Status = request.Status;
         template.Remark = PrintTemplateService.Trimmed(request.Remark) ?? template.Remark;
@@ -298,6 +308,7 @@ public sealed class SetPrintTemplateStatus(IRepository<SysPrintTemplate, Guid> t
             return updated.Error!;
         }
 
+        // 启用与停用都会改变解析出哪一张，让这一编码重新解析
         await PrintTemplateResolver.InvalidateAsync(cache, template, context.CancellationToken).ConfigureAwait(false);
         return PrintTemplateDetailResponse.From(template);
     }
@@ -326,6 +337,7 @@ public sealed class DeletePrintTemplates(IRepository<SysPrintTemplate, Guid> tem
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 平台一侧没有全局管理权限时整批拒绝，不逐项判
         var writable = await service.EnsureWritableAsync(context).ConfigureAwait(false);
         if (writable.IsFailure)
         {
@@ -336,6 +348,7 @@ public sealed class DeletePrintTemplates(IRepository<SysPrintTemplate, Guid> tem
         var found = (await templates.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项删除：不合条件的记进失败，别的照常；写入出错则整批回滚
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var template) || !string.Equals(template.OwnerTenantId, side, StringComparison.Ordinal))
@@ -344,6 +357,7 @@ public sealed class DeletePrintTemplates(IRepository<SysPrintTemplate, Guid> tem
                 continue;
             }
 
+            // 启用着的可能正在被打印用到，要先停用
             if (template.Status != PrintTemplateStatus.Disabled)
             {
                 failed.Add(new BatchFailure(id, PrintingErrors.TemplateEnabled, PrintingMessages.TemplateEnabled.L()));

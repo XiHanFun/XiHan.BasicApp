@@ -81,6 +81,8 @@ public sealed record RealtimeSignalROptions
     /// 读取配置
     /// </summary>
     /// <exception cref="ArgumentException">配置写错，启动即失败</exception>
+    /// <param name="configuration">宿主配置</param>
+    /// <returns>Hub 参数，没写的键取缺省</returns>
     public static RealtimeSignalROptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -114,6 +116,13 @@ public sealed record RealtimeSignalROptions
         hub.MaximumParallelInvocationsPerClient = MaximumParallelInvocationsPerClient;
     }
 
+    /// <summary>
+    /// 读一个开关
+    /// </summary>
+    /// <param name="section">配置节</param>
+    /// <param name="key">键</param>
+    /// <param name="defaultValue">没写时的取值</param>
+    /// <returns>开关的值，写的不是 true 或 false 时抛出、让启动失败</returns>
     private static bool Switch(IConfigurationSection section, string key, bool defaultValue)
     {
         if (section[key] is not { Length: > 0 } raw)
@@ -126,6 +135,13 @@ public sealed record RealtimeSignalROptions
             : throw new ArgumentException($"'{ConfigurationSection}:{key}' must be 'true' or 'false', but was '{raw}'.");
     }
 
+    /// <summary>
+    /// 读一个时长
+    /// </summary>
+    /// <param name="section">配置节</param>
+    /// <param name="key">键</param>
+    /// <param name="defaultValue">没写时的取值</param>
+    /// <returns>大于零的时长，写错时抛出、让启动失败</returns>
     internal static TimeSpan Duration(IConfigurationSection section, string key, TimeSpan defaultValue)
     {
         if (section[key] is not { Length: > 0 } raw)
@@ -139,6 +155,14 @@ public sealed record RealtimeSignalROptions
             : throw new ArgumentException($"'{section.Path}:{key}' must be a positive duration written as 'hh:mm:ss', but was '{raw}'.");
     }
 
+    /// <summary>
+    /// 读一个正整数
+    /// </summary>
+    /// <param name="section">配置节</param>
+    /// <param name="key">键</param>
+    /// <param name="defaultValue">没写时的取值</param>
+    /// <param name="maximum">允许的最大值</param>
+    /// <returns>读到的数，写错或超过最大值时抛出、让启动失败</returns>
     private static long Size(IConfigurationSection section, string key, long defaultValue, long maximum = long.MaxValue)
     {
         if (section[key] is not { Length: > 0 } raw)
@@ -146,6 +170,7 @@ public sealed record RealtimeSignalROptions
             return defaultValue;
         }
 
+        // 只认纯数字，带符号、空格或千分位的都按写错处理
         return long.TryParse(raw, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value > 0 && value <= maximum
             ? value
             : throw new ArgumentException($"'{ConfigurationSection}:{key}' must be a positive integer no larger than {maximum}, but was '{raw}'.");

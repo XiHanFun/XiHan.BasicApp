@@ -35,12 +35,14 @@ public sealed class CreateNumberingRule(IRepository<SysNumberingRule, Guid> rule
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
         var code = request.Code.Trim();
+        // 编码只在自己这一侧唯一，租户可以与平台同码，发号时先用自己的
         if (await service.IsCodeTakenAsync(code, owner, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(SettingsErrors.NumberingRuleCodeTaken, SettingsMessages.NumberingRuleCodeTaken, MessageArguments.Of(("code", code)));
         }
 
         var timeZoneId = request.TimeZoneId.Trim();
+        // 日期格式分不清重置周期时，不同周期会发出同号，建规则时就拒绝
         var valid = NumberingFormatter.Validate(request.DateFormat, request.ResetCycle, timeZoneId);
         if (valid.IsFailure)
         {

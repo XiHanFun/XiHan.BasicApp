@@ -107,6 +107,10 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
     /// <summary>
     /// 验签，并写好调用方、解密后的载荷与日志细节
     /// </summary>
+    /// <param name="context">调用上下文，验签通过后写入凭证与解密后的载荷</param>
+    /// <param name="operation">当前操作，重新绑定载荷时用</param>
+    /// <param name="state">缓冲下来的请求；没经过缓冲为空</param>
+    /// <param name="log">开放接口日志，边验边填，哪一步失败都留得下已知的内容</param>
     /// <returns>成功时为签响应、加密响应要用的材料</returns>
     private async Task<Result<VerifiedCall>> VerifyAsync(InvocationContext context, OperationDescriptor operation, OpenApiRequest? state, OpenApiLogEntry log)
     {
@@ -124,6 +128,7 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
         var signature = headers[OpenApiSignature.SignatureHeader].ToString().Trim();
         log.ClientId = appKey.Length == 0 ? null : appKey;
         log.RequestSize = state!.RawBody.Length;
+        // 必带的请求头缺了哪些一次列全，接入方不用一个个试
         var missing = new List<string>();
         AddIfEmpty(missing, OpenApiSignature.AccessKeyHeader, appKey);
         AddIfEmpty(missing, OpenApiSignature.TimestampHeader, timestamp);
@@ -139,6 +144,7 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
             return Error.Validation(OpenPlatformErrors.NonceInvalid, OpenPlatformMessages.NonceInvalid);
         }
 
+        // 时间戳只认 Unix 秒，与服务端时间差得超出时间窗就拒绝，截获的旧请求过后用不了
         if (!long.TryParse(timestamp, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) || seconds > DateTimeOffset.MaxValue.ToUnixTimeSeconds())
         {
             return Error.Validation(OpenPlatformErrors.TimestampInvalid, OpenPlatformMessages.TimestampInvalid);
@@ -151,6 +157,7 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
         }
 
         var credential = await credentials.FindAsync(appKey, context.CancellationToken).ConfigureAwait(false);
+        // 先把归属写进日志再判能不能用：停用的凭证还有人在用，也查得出是谁的
         if (credential is not null)
         {
             log.AppName = credential.Name;
@@ -160,23 +167,27 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
             log.SignatureAlgorithm = credential.SignatureAlgorithm;
         }
 
+        // 不存在、停用、归属人账号不正常，对外都是同一个错误
         if (credential is not { IsEnabled: true, UserActive: true })
         {
             return Error.Denied(OpenPlatformErrors.AccessKeyInvalid, OpenPlatformMessages.AccessKeyInvalid);
         }
 
+        // 归属人设了 IP 白名单的，来源不在里面就拒绝
         var remote = context.FindOrigin().TryGetValue(out var origin) ? origin.RemoteAddress : null;
         if (!ApiIpAllowList.Allows(credential.IpAllowList, remote))
         {
             return Error.Denied(OpenPlatformErrors.IpNotAllowed, OpenPlatformMessages.IpNotAllowed, MessageArguments.Of(("ip", remote ?? string.Empty)));
         }
 
+        // 签名算法以凭证的设置为准：请求头可以不带，带了就得一致
         var requestedAlgorithm = headers[OpenApiSignature.SignAlgorithmHeader].ToString();
         if (requestedAlgorithm.Length > 0 && !string.Equals(ApiSignatureAlgorithms.Normalize(requestedAlgorithm), credential.SignatureAlgorithm, StringComparison.Ordinal))
         {
             return Error.Validation(OpenPlatformErrors.SignAlgorithmMismatch, OpenPlatformMessages.SignAlgorithmMismatch, MessageArguments.Of(("value", requestedAlgorithm), ("expected", credential.SignatureAlgorithm)));
         }
 
+        // 内容签名与加密的算法只认支持的那几种，不认识的直接报错，不按缺省的猜
         var contentAlgorithmHeader = headers[OpenApiSignature.ContentSignAlgorithmHeader].ToString();
         if (OpenApiSignature.NormalizeContentAlgorithm(contentAlgorithmHeader) is not { } contentAlgorithm)
         {
@@ -189,11 +200,13 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
             return Error.Validation(OpenPlatformErrors.EncryptAlgorithmUnsupported, OpenPlatformMessages.EncryptAlgorithmUnsupported, MessageArguments.Of(("value", encryptionHeader)));
         }
 
+        // 超限的请求体没有留下原文，验不了
         if (state.BodyTooLarge)
         {
             return Error.Validation(OpenPlatformErrors.BodyTooLarge, OpenPlatformMessages.BodyTooLarge, MessageArguments.Of(("max", options.MaxRequestBodyBytes)));
         }
 
+        // 加密的请求体先解开：内容签名按明文算，日志摘要也记明文
         var encrypted = encryption == OpenApiSignature.AesCbc && state.RawBody.Length > 0;
         var plain = state.RawBody;
         if (encrypted)
@@ -208,6 +221,7 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
         }
 
         log.RequestBody = Summary(plain);
+        // 先核对内容签名，确认正文没被改过
         var contentSign = headers[OpenApiSignature.ContentSignHeader].ToString();
         if (contentSign.Length == 0)
         {
@@ -220,6 +234,7 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
             return Error.Denied(OpenPlatformErrors.ContentSignMismatch, OpenPlatformMessages.ContentSignMismatch);
         }
 
+        // 再核对请求签名：方法、路径、查询串、内容签名、时间戳与随机串都在规范串里，改了哪个都对不上
         var request = httpContext.Request;
         var canonical = OpenApiSignature.CanonicalString(request.Method, request.Path.Value ?? "/", OpenApiSignature.CanonicalQuery(request.Query), expectedContent, timestamp, nonce);
         if (!OpenApiSignature.Matches(signature, OpenApiSignature.Sign(credential.Secret, canonical, credential.SignatureAlgorithm)))
@@ -250,13 +265,21 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
             context.SetOperationPayload(payload);
         }
 
+        // 操作从这里得知是谁在调用；它不成为主体，不带权限与租户
         state.Caller = new OpenApiCaller(credential.Id, credential.AppKey, credential.Name, credential.UserId, credential.UserName);
         // 验签全部通过才登记：伪造的请求不占这个凭证的额度，额度在租户解析之后由 ApiCredentialRateLimitMiddleware 判定
         context.SetApiCredential(new ApiCredentialCall(credential.Id, credential.HomeTenantId, credential.RateLimit));
+        // 最近使用时间在独立事务里记，后面的业务失败也保留
         await credentials.TouchAsync(credential.Id, now, context.CancellationToken).ConfigureAwait(false);
         return new VerifiedCall(credential, nonce, encrypted || OpenApiSignature.IsTruthy(headers[OpenApiSignature.EncryptResponseHeader].ToString()));
     }
 
+    /// <summary>
+    /// 请求头没带就记下它的名字
+    /// </summary>
+    /// <param name="missing">缺的请求头，会往里加</param>
+    /// <param name="name">请求头名</param>
+    /// <param name="value">请求头的值，已去掉首尾空白</param>
     private static void AddIfEmpty(List<string> missing, string name, string value)
     {
         if (value.Length == 0)
@@ -271,11 +294,16 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
     /// <remarks>
     /// 信封 <c>{"data": Base64, "iv"?: Base64}</c> 或整段 Base64（也认 JSON 字符串）
     /// </remarks>
+    /// <param name="secret">凭证密钥</param>
+    /// <param name="raw">请求体原文</param>
+    /// <param name="ivHeader"><c>X-Encrypt-Iv</c> 的值；没带为空串</param>
+    /// <param name="nonce">请求的随机串，没给 IV 时由它导出</param>
     /// <returns>明文；解不开为 <see langword="null"/></returns>
     private static byte[]? Decrypt(string secret, byte[] raw, string ivHeader, string nonce)
     {
         string? data = null;
         string? iv = null;
+        // 取出密文：信封取 data 与 iv，整段是 JSON 字符串的取字符串，连 JSON 都不是的整段当 Base64
         try
         {
             using var document = JsonDocument.Parse(raw);
@@ -297,11 +325,13 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
 
         try
         {
+            // IV 先看请求头、再看信封，都没有就由随机串导出
             var ivBytes = ivHeader.Length > 0 ? Convert.FromBase64String(ivHeader) : iv is { Length: > 0 } ? Convert.FromBase64String(iv) : OpenApiSignature.DefaultIv(nonce);
             return string.IsNullOrEmpty(data) || ivBytes.Length != 16 ? null : OpenApiSignature.Decrypt(secret, Convert.FromBase64String(data), ivBytes);
         }
         catch (Exception exception) when (exception is FormatException or System.Security.Cryptography.CryptographicException)
         {
+            // Base64 写错、密文或密钥不对，都只说解不开
             return null;
         }
     }
@@ -309,6 +339,9 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
     /// <summary>
     /// 加密响应的信封：每次随机 IV，<c>contentSign</c> 是明文的 SHA256
     /// </summary>
+    /// <param name="secret">凭证密钥</param>
+    /// <param name="plain">响应体明文</param>
+    /// <returns>信封（UTF-8 JSON）</returns>
     private static byte[] Envelope(string secret, byte[] plain)
     {
         var iv = System.Security.Cryptography.RandomNumberGenerator.GetBytes(16);
@@ -326,6 +359,11 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
         return buffer.WrittenSpan.ToArray();
     }
 
+    /// <summary>
+    /// 取正文开头一段进日志
+    /// </summary>
+    /// <param name="body">正文明文</param>
+    /// <returns>至多 <see cref="BodySummaryLength"/> 个字符；空正文为空</returns>
     private static string? Summary(byte[] body)
     {
         if (body.Length == 0)
@@ -333,6 +371,7 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
             return null;
         }
 
+        // 一个字符最多占 4 字节，按这个上限先截再解码，大正文不用整段解
         var text = Encoding.UTF8.GetString(body, 0, Math.Min(body.Length, BodySummaryLength * 4));
         return text.Length <= BodySummaryLength ? text : text[..BodySummaryLength];
     }

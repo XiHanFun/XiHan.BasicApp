@@ -35,12 +35,14 @@ public sealed class ListUserGrants(SideUsers users, Infrastructure.UserGrants gr
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = RoleService.OwnerOf(context);
+        // 用户要在当前一侧，外部成员也算
         var found = await UserGrantBatch.FindUserAsync(users, request.UserId, owner, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var user))
         {
             return found.Error!;
         }
 
+        // 有哪些授予以框架的授予存储为准，规则行只补有效期与原因
         var listed = await grants.ListAsync(user.Id, owner, context.CancellationToken).ConfigureAwait(false);
         if (!listed.TryGetValue(out var granted))
         {
@@ -48,6 +50,7 @@ public sealed class ListUserGrants(SideUsers users, Infrastructure.UserGrants gr
         }
 
         var ruleRows = (await rules.ListAsync(owner, GrantSubjectKind.User, user.Id, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static r => r.Permission, StringComparer.Ordinal);
+        // 先列授予，再接上只存在于规则行的拒绝，合在一起按权限码排
         var items = granted
             .Select(p => ruleRows.TryGetValue(p, out var rule) && rule.Action == PermissionAction.Grant
                 ? new UserGrantResponse(p, PermissionAction.Grant, rule.EffectiveAt, rule.ExpiresAt, rule.Reason)
@@ -80,7 +83,9 @@ public sealed class GrantUser(UserGrantService grants, ConstraintApprovalRouter 
     public async ValueTask<Result<PermissionBatchResult>> HandleAsync(UserPermissionsRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // 直授的校验与写入集中在直授服务里，审批通过后的授予也走它
         var granted = await grants.GrantAsync(request, context).ConfigureAwait(false);
+        // 触犯需审批规则的权限码还没授予，替用户发起授权申请，结果里换成「已转审批」
         return granted.TryGetValue(out var result) ? await approvals.RouteAsync(request, result, context).ConfigureAwait(false) : granted.Error!;
     }
 }
@@ -117,9 +122,12 @@ public sealed class DenyUser(SideUsers users, PermissionCatalog catalog, Infrast
 
         return await UserGrantBatch.RunAsync(request, context, users, catalog, PermissionChangeType.UserDeny, async (user, owner, permissions, ct) =>
         {
+            // 拒绝替掉授予：先撤同码的授予，本来就没有也无妨，所以不看结果
             await grants.RevokeAsync(user.Id, owner, permissions, ct).ConfigureAwait(false);
+            // 写拒绝规则，再删掉原来授予上的条件。共同骨架只收逐项结果，失败就抛出，整次调用回滚
             (await rules.SetAsync(owner, GrantSubjectKind.User, user.Id, permissions, PermissionAction.Deny, request.EffectiveAt, request.ExpiresAt, request.Reason, ct).ConfigureAwait(false)).ThrowIfFailure();
             (await conditions.RemoveBindingsAsync(owner, GrantSubjectKind.User, user.Id, permissions, PermissionAction.Grant, ct).ConfigureAwait(false)).ThrowIfFailure();
+            // 规则写成了，这些权限码就都算成功
             return permissions.Select(p => new PermissionOutcome(new XiHan.Framework.Security.Abstractions.Permissions.PermissionGrant { Subject = Infrastructure.UserGrants.SubjectOf(user.Id), Permission = p, TenantId = Infrastructure.UserGrants.TenantOf(owner) }, Result.Success())).ToList();
         }).ConfigureAwait(false);
     }
@@ -151,10 +159,12 @@ public sealed class RevokeUser(SideUsers users, PermissionCatalog catalog, Infra
         ArgumentNullException.ThrowIfNull(context);
         return UserGrantBatch.RunAsync(request, context, users, catalog, PermissionChangeType.UserRevoke, async (user, owner, permissions, ct) =>
         {
+            // 撤掉授予，再清这些权限码上的规则（拒绝、有效期与原因）和挂在上面的条件，失败就抛出、整次调用回滚
             var outcomes = await grants.RevokeAsync(user.Id, owner, permissions, ct).ConfigureAwait(false);
             var removed = await rules.RemoveAsync(owner, GrantSubjectKind.User, user.Id, permissions, ct).ConfigureAwait(false);
             (await conditions.RemoveBindingsAsync(owner, GrantSubjectKind.User, user.Id, permissions, null, ct).ConfigureAwait(false)).ThrowIfFailure();
             var cleared = removed.ValueOrThrow();
+            // 只有规则、没有授予的（如单独的拒绝），授予存储报没找到，规则既已删掉就算撤销成功
             return outcomes.Select(o => o.Outcome.IsFailure && o.Outcome.Error!.Kind == "NOTFOUND" && cleared.Contains(o.Grant.Permission) ? o with { Outcome = Result.Success() } : o).ToList();
         });
     }

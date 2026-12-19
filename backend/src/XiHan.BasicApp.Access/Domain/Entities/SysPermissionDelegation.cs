@@ -94,7 +94,10 @@ public sealed class SysPermissionDelegation : AppAuditedEntity, IOwnedByTenant
     /// <summary>
     /// 某一时刻的状态
     /// </summary>
+    /// <param name="now">判定时刻</param>
+    /// <returns>那一刻的状态</returns>
     public DelegationStatus StatusAt(DateTimeOffset now)
+        // 依次看：撤销过的就是已撤销，过了到期时间的已到期，还没到生效时间的待生效，其余生效中
         => RevokedAt.HasValue ? DelegationStatus.Revoked
             : ExpiresAt <= now ? DelegationStatus.Expired
             : EffectiveAt is { } from && from > now ? DelegationStatus.Pending

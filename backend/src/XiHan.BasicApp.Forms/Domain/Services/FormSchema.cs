@@ -30,6 +30,10 @@ public sealed partial class FormSchema
 
     private const int MaxDepth = 32;
 
+    /// <summary>
+    /// 由解析好的字段建文档，只经 <see cref="Parse"/> 得到
+    /// </summary>
+    /// <param name="fields">顶层的数据字段</param>
     private FormSchema(IReadOnlyList<FormSchemaField> fields) => Fields = fields;
 
     /// <summary>
@@ -52,6 +56,7 @@ public sealed partial class FormSchema
         JsonNode? root;
         try
         {
+            // 一层容器在 JSON 里占四层（节点、区域列表、区域、子节点列表），缺省的 64 层不够用
             root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { MaxDepth = 256 });
         }
         catch (JsonException)
@@ -59,6 +64,7 @@ public sealed partial class FormSchema
             return Invalid(FormsMessages.SchemaSyntax);
         }
 
+        // 逐项核对骨架：根是对象、结构版本认得、有子节点列表，各有各的提示
         if (root is not JsonObject document)
         {
             return Invalid(FormsMessages.SchemaRoot);
@@ -74,6 +80,7 @@ public sealed partial class FormSchema
             return Invalid(FormsMessages.SchemaChildren);
         }
 
+        // 骨架没问题，再走一遍节点树，把数据字段收出来
         var fields = new List<FormSchemaField>();
         var walked = Walk(children, fields, conditional: false, depth: 0);
         return walked.IsFailure ? walked.Error! : new FormSchema(fields);
@@ -101,14 +108,27 @@ public sealed partial class FormSchema
         var initial = new JsonObject();
         foreach (var field in Fields.Where(static f => f.Initial is not null))
         {
+            // 复制一份：JSON 节点只能挂在一个上级下面，调用方改动也不会碰到模板
             initial[field.Key] = field.Initial!.DeepClone();
         }
 
         return initial;
     }
 
+    /// <summary>
+    /// 走一遍节点，把数据字段收进当前作用域
+    /// </summary>
+    /// <remarks>
+    /// 一个作用域是一层数据对象：顶层是一个，子表单与子表的行各是下一层，数据键只要求在同一作用域里不重复
+    /// </remarks>
+    /// <param name="nodes">同一层的节点</param>
+    /// <param name="scope">当前作用域的字段，往里追加</param>
+    /// <param name="conditional">外层容器有没有联动</param>
+    /// <param name="depth">容器嵌套的层数，顶层为 0</param>
+    /// <returns>结构上用不了时返回 <see cref="FormsErrors.SchemaInvalid"/>，说明是哪个节点</returns>
     private static Result Walk(JsonArray nodes, List<FormSchemaField> scope, bool conditional, int depth)
     {
+        // 套得太深就不再往下走，免得递归失控
         if (depth > MaxDepth)
         {
             return Invalid(FormsMessages.SchemaTooDeep);
@@ -125,12 +145,15 @@ public sealed partial class FormSchema
             var type = Text(node["type"]);
             var kind = Text(node["kind"]) ?? string.Empty;
             var basic = node["basic"] as JsonObject;
+            // 自己或任一外层容器有联动，字段就是有条件的：联动只在前端生效，服务端不知道它当时显不显示
             var hasLinkage = node["linkage"] is JsonArray { Count: > 0 };
             var nodeConditional = conditional || hasLinkage;
             switch (type)
             {
+                // 静态内容不带数据
                 case "static":
                     continue;
+                // 数据字段：数据键要合文法、在作用域里不重复
                 case "field":
                 {
                     var key = Text(node["key"]);
@@ -155,6 +178,7 @@ public sealed partial class FormSchema
                         return Invalid(FormsMessages.SchemaRegions, ("id", id));
                     }
 
+                    // 有数据键的是子表单或子表：里面的字段收进 rows，走完后它自己作为一个字段进当前作用域
                     var key = Text(node["key"]);
                     var target = scope;
                     List<FormSchemaField>? rows = null;
@@ -200,6 +224,12 @@ public sealed partial class FormSchema
         return Result.Success();
     }
 
+    /// <summary>
+    /// 把字段加进作用域
+    /// </summary>
+    /// <param name="scope">作用域的字段，往里追加</param>
+    /// <param name="field">字段</param>
+    /// <returns>加进去为真；数据键重复时不加，为假</returns>
     private static bool Add(List<FormSchemaField> scope, FormSchemaField field)
     {
         if (scope.Exists(f => string.Equals(f.Key, field.Key, StringComparison.Ordinal)))
@@ -211,10 +241,22 @@ public sealed partial class FormSchema
         return true;
     }
 
+    /// <summary>
+    /// 由节点拼出一个数据字段
+    /// </summary>
+    /// <param name="node">节点</param>
+    /// <param name="key">数据键</param>
+    /// <param name="kind">种类</param>
+    /// <param name="basic">节点的基本设置，没写为空</param>
+    /// <param name="conditional">自己或所在容器有没有联动</param>
+    /// <param name="rows">子表单与子表的行字段；普通字段为空</param>
+    /// <returns>字段</returns>
     private static FormSchemaField FieldOf(JsonObject node, string key, string kind, JsonObject? basic, bool conditional, List<FormSchemaField>? rows)
     {
         var data = node["data"] as JsonObject;
+        // 普通字段的显示名写在 label，列表容器的写在 title
         var label = rows is null ? Text(basic?["label"]) : Text(basic?["title"]);
+        // 隐藏、禁用、只读有一样就算锁住
         var locked = Flag(basic, "hidden") || Flag(basic, "disabled") || Flag(basic, "readOnly");
         var rules = new List<FormSchemaRule>();
         if (node["validation"] is JsonArray validation)
@@ -242,8 +284,15 @@ public sealed partial class FormSchema
             rows);
     }
 
+    /// <summary>
+    /// 这个种类的控件提交的值是什么形状
+    /// </summary>
+    /// <param name="kind">种类</param>
+    /// <param name="data">节点的数据设置，没写为空</param>
+    /// <returns>值的形状；扩展的种类不核对</returns>
     private static FieldShape ShapeOf(string kind, JsonObject? data)
     {
+        // 同一种控件单选与多选的形状不同；级联选择的一个值本身就是一条路径（字符串列表）
         var multiple = Flag(data, "multiple");
         return kind switch
         {
@@ -263,6 +312,9 @@ public sealed partial class FormSchema
     /// <summary>
     /// 固定选项的取值：只有选项写死在模板里、又不能自由输入的种类才核对
     /// </summary>
+    /// <param name="kind">种类</param>
+    /// <param name="data">节点的数据设置，没写为空</param>
+    /// <returns>可选的值；不用核对时为空</returns>
     private static HashSet<string>? OptionsOf(string kind, JsonObject? data)
     {
         if (kind is not ("select" or "radio-group" or "checkbox-group" or "toggle-group" or "listbox" or "tag-group" or "transfer"))
@@ -270,6 +322,7 @@ public sealed partial class FormSchema
             return null;
         }
 
+        // 选项来自外部数据源，或一个都没写，服务端不知道该有哪些
         if (!string.IsNullOrWhiteSpace(Text(data?["optionSource"])) || data?["options"] is not JsonArray { Count: > 0 } options)
         {
             return null;
@@ -278,18 +331,47 @@ public sealed partial class FormSchema
         return options.OfType<JsonObject>().Select(static o => Text(o["value"])).OfType<string>().ToHashSet(StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// 读一个开关，没写或不是布尔都算关
+    /// </summary>
+    /// <param name="bag">设置，没写为空</param>
+    /// <param name="name">设置名</param>
+    /// <returns>明确写了 <c>true</c> 为真</returns>
     private static bool Flag(JsonObject? bag, string name)
         => bag?[name] is JsonValue value && value.GetValueKind() == JsonValueKind.True;
 
+    /// <summary>
+    /// 读一个字符串
+    /// </summary>
+    /// <param name="node">值</param>
+    /// <returns>字符串；没写或不是字符串为空</returns>
     private static string? Text(JsonNode? node)
         => node is JsonValue value && value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : null;
 
+    /// <summary>
+    /// 读一个数值
+    /// </summary>
+    /// <param name="node">值</param>
+    /// <returns>数值；没写、不是数值或超出范围为空</returns>
     private static decimal? Number(JsonNode? node)
         => node is JsonValue value && value.GetValueKind() == JsonValueKind.Number && value.TryGetValue<decimal>(out var number) ? number : null;
 
+    /// <summary>
+    /// 文档不合格式的错误
+    /// </summary>
+    /// <param name="message">消息键</param>
+    /// <param name="arguments">消息参数</param>
+    /// <returns><see cref="FormsErrors.SchemaInvalid"/></returns>
     private static Error Invalid(string message, params (string Name, object? Value)[] arguments)
         => Error.Validation(FormsErrors.SchemaInvalid, message, MessageArguments.Of(arguments));
 
+    /// <summary>
+    /// 数据键的文法
+    /// </summary>
+    /// <remarks>
+    /// 字母或下划线开头，只含字母、数字与下划线，不超过 64 个字符
+    /// </remarks>
+    /// <returns>正则</returns>
     [GeneratedRegex("^[A-Za-z_][A-Za-z0-9_]{0,63}$", RegexOptions.CultureInvariant)]
     private static partial Regex KeyPattern();
 }

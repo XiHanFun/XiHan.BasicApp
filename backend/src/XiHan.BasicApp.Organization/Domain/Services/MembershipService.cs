@@ -36,12 +36,20 @@ public sealed class MembershipService(
     /// <remarks>
     /// 注册在这个租户，或这个租户的外部成员；别的租户或平台的用户视为不存在
     /// </remarks>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="tenantId">租户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>用户；不存在或不在这个租户为空</returns>
     public Task<Maybe<SysUser>> FindUserInTenantAsync(Guid userId, string tenantId, CancellationToken cancellationToken)
         => sideUsers.FindAsync(userId, tenantId, cancellationToken);
 
     /// <summary>
     /// 用户在某部门的归属行
     /// </summary>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="departmentId">部门主键</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>归属行；不在这个部门为空</returns>
     public async Task<Maybe<SysUserDepartment>> FindAsync(Guid userId, Guid departmentId, CancellationToken cancellationToken)
     {
         var rows = await memberships.ListAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.UserId == userId && m.DepartmentId == departmentId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
@@ -51,15 +59,22 @@ public sealed class MembershipService(
     /// <summary>
     /// 用户的全部归属行
     /// </summary>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>归属行，不排序；没有归属为空列表</returns>
     public ValueTask<IReadOnlyList<SysUserDepartment>> OfUserAsync(Guid userId, CancellationToken cancellationToken)
         => memberships.ListAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.UserId == userId)), cancellationToken);
 
     /// <summary>
     /// 把 <paramref name="primary"/> 设为该用户唯一的主部门：其他归属行的主标记清掉
     /// </summary>
+    /// <param name="primary">要设为主部门的归属行；只改它的标记，由调用方写库</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>其他归属行写入失败就返回那个失败</returns>
     public async Task<Result> MakePrimaryAsync(SysUserDepartment primary, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(primary);
+        // 一个用户只有一个主部门：先把别的主标记取消并写库
         var others = (await OfUserAsync(primary.UserId, cancellationToken).ConfigureAwait(false)).Where(m => m.Id != primary.Id && m.IsPrimary).ToList();
         foreach (var other in others)
         {
@@ -77,6 +92,7 @@ public sealed class MembershipService(
             }
         }
 
+        // 这一行可能是还没写入的新行，只改标记，新增还是更新由调用方决定
         primary.IsPrimary = true;
         return Result.Success();
     }
@@ -87,6 +103,9 @@ public sealed class MembershipService(
     /// <remarks>
     /// 用户、部门或岗位已不存在时名称为空串，不丢行
     /// </remarks>
+    /// <param name="rows">归属行</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>与归属行一一对应，顺序不变</returns>
     public async Task<IReadOnlyList<MembershipResponse>> ComposeAsync(IReadOnlyList<SysUserDepartment> rows, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(rows);
@@ -95,6 +114,7 @@ public sealed class MembershipService(
             return [];
         }
 
+        // 用户在平台库、部门与岗位在租户库，不能联表：各按主键一批取回，在内存里对上
         var userMap = (await users.FindManyAsync(rows.Select(static m => m.UserId).Distinct().ToList(), cancellationToken).ConfigureAwait(false)).ToDictionary(static u => u.Id);
         var departmentMap = (await departments.FindManyAsync(rows.Select(static m => m.DepartmentId).Distinct().ToList(), cancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Id);
         var positionIds = rows.Where(static m => m.PositionId.HasValue).Select(static m => m.PositionId!.Value).Distinct().ToList();

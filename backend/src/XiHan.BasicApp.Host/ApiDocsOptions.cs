@@ -27,16 +27,21 @@ public sealed record ApiDocsOptions
     /// <remarks>
     /// 没写时按环境决定
     /// </remarks>
+    /// <param name="configuration">宿主配置</param>
+    /// <param name="environment">宿主环境</param>
+    /// <returns>接口文档开关</returns>
     public static ApiDocsOptions FromConfiguration(IConfiguration configuration, IHostEnvironment environment)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(environment);
         var raw = configuration[$"{ConfigurationSection}:Enabled"];
+        // 没写：只有 Development 打开
         if (string.IsNullOrEmpty(raw))
         {
             return new ApiDocsOptions { Enabled = environment.IsDevelopment() };
         }
 
+        // 写了就以写的为准；不是 true 或 false 直接让启动失败，不猜
         return bool.TryParse(raw, out var enabled)
             ? new ApiDocsOptions { Enabled = enabled }
             : throw new ArgumentException($"'{ConfigurationSection}:Enabled' must be 'true' or 'false', but was '{raw}'.");

@@ -44,6 +44,10 @@ public sealed class ConstraintApprovalRouter(PermissionRequestService requests)
     /// <summary>
     /// 指派角色里要求审批的成员转为授权申请
     /// </summary>
+    /// <param name="request">指派的请求，有效期原样带到申请上</param>
+    /// <param name="result">指派的结果</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>批量结果；要求审批的成员换成「已转审批」或发起不了的原因</returns>
     public async Task<BatchResult> RouteAsync(RoleMembersRequest request, RoleAssignmentResult result, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -53,6 +57,7 @@ public sealed class ConstraintApprovalRouter(PermissionRequestService requests)
             return result.Batch;
         }
 
+        // 要求审批的先从失败里拿掉，逐个替本人发起申请，再按发起的结果放回失败里
         var routed = result.NeedApproval.Select(static n => n.UserId).ToHashSet();
         var failed = result.Batch.Failed.Where(f => !routed.Contains(f.Id)).ToList();
         foreach (var item in result.NeedApproval)
@@ -67,6 +72,10 @@ public sealed class ConstraintApprovalRouter(PermissionRequestService requests)
     /// <summary>
     /// 直授里要求审批的权限码转为授权申请
     /// </summary>
+    /// <param name="request">直授的请求，有效期原样带到申请上</param>
+    /// <param name="result">直授的结果</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>批量结果；要求审批的权限码换成「已转审批」或发起不了的原因</returns>
     public async Task<PermissionBatchResult> RouteAsync(UserPermissionsRequest request, UserGrantResult result, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -76,6 +85,7 @@ public sealed class ConstraintApprovalRouter(PermissionRequestService requests)
             return result.Batch;
         }
 
+        // 要求审批的先从失败里拿掉，逐个替本人发起申请，再按发起的结果放回失败里
         var routed = result.NeedApproval.Select(static n => n.PermissionCode).ToHashSet(StringComparer.Ordinal);
         var failed = result.Batch.Failed.Where(f => !routed.Contains(f.Permission)).ToList();
         foreach (var item in result.NeedApproval)
@@ -87,7 +97,15 @@ public sealed class ConstraintApprovalRouter(PermissionRequestService requests)
         return result.Batch with { Failed = failed };
     }
 
-    // 发起了即「已转审批」；审批未启用时说明是哪条规则要求审批；其余失败照原样
+    /// <summary>
+    /// 把发起申请的结果换成批量结果里的原因
+    /// </summary>
+    /// <remarks>
+    /// 发起了即「已转审批」；审批未启用时说明是哪条规则要求审批；其余失败照原样
+    /// </remarks>
+    /// <param name="submitted">发起的结果，成功时是申请 ID</param>
+    /// <param name="reason">要求审批的原因，参数里是规则的编码与名称</param>
+    /// <returns>写进批量结果的错误</returns>
     private static Error Outcome(Result<Guid> submitted, Error reason)
     {
         if (submitted.TryGetValue(out var requestId))

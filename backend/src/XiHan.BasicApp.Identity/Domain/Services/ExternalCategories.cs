@@ -31,6 +31,7 @@ public sealed class ExternalCategories(IEnumerable<IDictItemReader> readers)
     /// <summary>
     /// 全部类别
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>按字典里的次序，停用的也在内</returns>
     public async Task<IReadOnlyList<DictItemValue>> ListAsync(CancellationToken cancellationToken)
         => readers.FirstOrDefault() is { } reader
@@ -40,6 +41,8 @@ public sealed class ExternalCategories(IEnumerable<IDictItemReader> readers)
     /// <summary>
     /// 一个类别
     /// </summary>
+    /// <param name="code">类别编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>字典里没有这个编码即 <see langword="null"/></returns>
     public async Task<DictItemValue?> FindAsync(string code, CancellationToken cancellationToken)
         => (await ListAsync(cancellationToken).ConfigureAwait(false)).FirstOrDefault(i => string.Equals(i.Code, code, StringComparison.Ordinal));
@@ -47,6 +50,8 @@ public sealed class ExternalCategories(IEnumerable<IDictItemReader> readers)
     /// <summary>
     /// 一个类别的首页
     /// </summary>
+    /// <param name="code">类别编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>没有这个类别或没填首页即 <see langword="null"/></returns>
     public async Task<string?> HomePathAsync(string code, CancellationToken cancellationToken)
         => await FindAsync(code, cancellationToken).ConfigureAwait(false) is { } category ? HomePathOf(category) : null;
@@ -54,6 +59,7 @@ public sealed class ExternalCategories(IEnumerable<IDictItemReader> readers)
     /// <summary>
     /// 类别的首页
     /// </summary>
+    /// <param name="category">类别，首页写在字典项的附加值里</param>
     /// <returns>附加值为空即 <see langword="null"/></returns>
     public static string? HomePathOf(DictItemValue category)
     {

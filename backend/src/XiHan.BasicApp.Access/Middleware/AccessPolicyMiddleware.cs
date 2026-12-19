@@ -58,6 +58,7 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(nextStep);
+        // 来源地址封禁中：不再看策略，记一条命中后直接拒绝，带上还要等几秒
         if (await BannedSecondsAsync(context).ConfigureAwait(false) is { } retryAfter)
         {
             context.AddAuditLog(new ConditionHitLogEntry(ConditionHitSource.AccessPolicy, AutoBanCode)
@@ -71,6 +72,7 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
             return;
         }
 
+        // 没启用策略，或不是外部协议进来的调用：不判定
         if (!options.AccessPolicyEnabled || !IsExternal(context))
         {
             await nextStep(context).ConfigureAwait(false);
@@ -85,6 +87,7 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
+            // 求值本身出错不能把所有调用都挡下：记警告后放行
             LogEvaluationFailed(logger, exception);
             blockedBy = null;
         }
@@ -95,6 +98,7 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
             return;
         }
 
+        // 没被拒绝的调用再按命中的限流策略计数，超出即拦下
         if (await ThrottleAsync(context, limited).ConfigureAwait(false) is { } throttled)
         {
             context.SetOutcome(throttled);
@@ -110,6 +114,8 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
     /// <remarks>
     /// 第一条超出的即拦下，后面的不再计数也不记命中；计数本身出错（限流存储不可达）时放行这一条并记警告，与策略求值出错同一处理
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="limited">命中的限流策略</param>
     /// <returns>拦下时的错误；放行为 <see langword="null"/></returns>
     private async Task<Error?> ThrottleAsync(InvocationContext context, List<RateLimitHit> limited)
     {
@@ -119,10 +125,12 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
             var value = limit is null ? null : PartitionValueOf(context, limit.PartitionBy);
             var blocked = false;
             Error? error = null;
+            // 取不到分区值的不计数，只记命中
             if (limit is not null && value is not null)
             {
                 try
                 {
+                    // 每条策略、每种分区方式、每个取值各计各的
                     var key = new CacheKey($"basicapp:access:policy-limit:{hit.Policy.Id:N}:{(int)limit.PartitionBy}:{value}");
                     var decision = await rateLimits.AcquireAsync(key, new RateLimit(limit.Permits, TimeSpan.FromSeconds(limit.PeriodSeconds)), 1, context.CancellationToken).ConfigureAwait(false);
                     if (!decision.IsAllowed)
@@ -133,6 +141,7 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
+                    // 计数出错时放行这一条，接着看下一条
                     LogEvaluationFailed(logger, exception);
                 }
             }
@@ -150,6 +159,8 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
     /// <summary>
     /// 限流分区的取值
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="partition">按什么分区</param>
     /// <returns>取不到（没有地址、匿名、不是签名调用）为 <see langword="null"/></returns>
     private static string? PartitionValueOf(InvocationContext context, AccessPolicyRateLimitPartition partition) => partition switch
     {
@@ -159,9 +170,20 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
         _ => null,
     };
 
+    /// <summary>
+    /// 是不是从外部协议进来的调用
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>HTTP、gRPC 或 MCP 为真；没有来源的内部调用与作业等为假</returns>
     private static bool IsExternal(InvocationContext context)
         => context.FindOrigin().TryGetValue(out var origin) && origin.Protocol is InvocationProtocols.Http or InvocationProtocols.Grpc or InvocationProtocols.Mcp;
 
+    /// <summary>
+    /// 求平台层与租户层，给出拦下调用的策略
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="limited">命中的限流策略，补进来留给调用方计数</param>
+    /// <returns>拦下这次调用的拒绝策略，没有即不拦</returns>
     private async Task<AccessPolicyView?> DecideAsync(InvocationContext context, List<RateLimitHit> limited)
     {
         var cancellationToken = context.CancellationToken;
@@ -169,6 +191,7 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
         var request = AccessRequests.Current(context, security, now);
         IConditionAttributeSource? source = null;
 
+        // 先求平台层：它管全部外部调用，拦下即不看租户层
         var platform = await policies.OfAsync(TenantIds.Platform, cancellationToken).ConfigureAwait(false);
         if (platform.Count > 0)
         {
@@ -180,12 +203,14 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
                 return layer.BlockedBy;
             }
 
+            // 平台层放行过的来源，这次调用的认证失败不计入自动封禁
             if (layer.Allowed)
             {
                 context.Items[PlatformAllowedKey] = true;
             }
         }
 
+        // 租户层只管已登录的租户调用
         var owner = RoleService.OwnerOf(context);
         if (!context.GetSecurity().Principal.IsAuthenticated || string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal))
         {
@@ -198,13 +223,21 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
             return null;
         }
 
+        // 两层共用一份属性来源，取过的属性不重复取
         source ??= ConditionAttributeSource.Create(request, context.Services, options);
         var tenantLayer = await evaluator.EvaluateAsync(own, source, now, platform: false, cancellationToken).ConfigureAwait(false);
         Record(context, tenantLayer, request, null, limited);
         return tenantLayer.BlockedBy;
     }
 
-    // 来源地址封禁中时还剩几秒；内部调用没有地址，不查。查不了（缓存故障）时放行并记警告
+    /// <summary>
+    /// 来源地址封禁中时还剩几秒
+    /// </summary>
+    /// <remarks>
+    /// 内部调用没有地址，不查。查不了（缓存故障）时放行并记警告
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <returns>剩余秒数，至少为 1；没封为空</returns>
     private async Task<int?> BannedSecondsAsync(InvocationContext context)
     {
         if (!context.FindOrigin().TryGetValue(out var origin) || string.IsNullOrWhiteSpace(origin.RemoteAddress))
@@ -225,7 +258,17 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
         }
     }
 
-    // 只有与拦截策略同层的拒绝记为拦截；限流命中留到计数之后再记，那时才知道拦没拦下
+    /// <summary>
+    /// 记下一层里命中的策略
+    /// </summary>
+    /// <remarks>
+    /// 只有与拦截策略同层的拒绝记为拦截。限流命中留到计数之后再记，那时才知道拦没拦下
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="layer">这一层的判定</param>
+    /// <param name="request">请求事实</param>
+    /// <param name="tenantId">命中记在哪一侧；为空即调用所在的一侧</param>
+    /// <param name="limited">命中的限流策略，补进来留到计数之后再记</param>
     private static void Record(InvocationContext context, AccessPolicyLayer layer, ConditionRequest request, string? tenantId, List<RateLimitHit> limited)
     {
         foreach (var hit in layer.Hits)
@@ -240,6 +283,14 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
         }
     }
 
+    /// <summary>
+    /// 一条命中的日志
+    /// </summary>
+    /// <param name="hit">命中的策略与时机</param>
+    /// <param name="request">请求事实（取权限码）</param>
+    /// <param name="tenantId">命中记在哪一侧；为空即调用所在的一侧</param>
+    /// <param name="blocked">是不是它拦下了这次调用</param>
+    /// <returns>条件命中日志</returns>
     private static ConditionHitLogEntry HitEntry(AccessPolicyHit hit, ConditionRequest request, string? tenantId, bool blocked)
         => new(ConditionHitSource.AccessPolicy, hit.Policy.Code)
         {
@@ -255,11 +306,16 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
     /// <summary>
     /// 一条命中的限流策略与求值时的请求、所在一侧
     /// </summary>
+    /// <param name="Hit">命中的策略与时机</param>
+    /// <param name="Request">求值时的请求事实</param>
+    /// <param name="TenantId">命中记在哪一侧；为空即调用所在的一侧</param>
     private sealed record RateLimitHit(AccessPolicyHit Hit, ConditionRequest Request, string? TenantId);
 
     /// <summary>
     /// 策略动作换成命中记录的动作
     /// </summary>
+    /// <param name="action">策略动作</param>
+    /// <returns>命中记录的动作</returns>
     public static ConditionHitAction ActionOf(AccessPolicyAction action) => action switch
     {
         AccessPolicyAction.Deny => ConditionHitAction.Deny,
@@ -268,6 +324,11 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
         _ => ConditionHitAction.LogOnly,
     };
 
+    /// <summary>
+    /// 记警告：访问策略的判定、计数或封禁查询出错
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "Access policy evaluation failed; the call is let through.")]
     private static partial void LogEvaluationFailed(ILogger logger, Exception exception);
 }

@@ -129,6 +129,8 @@ public sealed class SysAccessPolicy : AppAuditedEntity, IOwnedByTenant
     /// <summary>
     /// 某一时刻是否在有效期内
     /// </summary>
+    /// <param name="now">判定时刻</param>
+    /// <returns>已到生效时间且还没到失效时间为真，没设的一头不限</returns>
     public bool IsEffectiveAt(DateTimeOffset now) => (EffectiveAt is null || EffectiveAt <= now) && (ExpiresAt is null || ExpiresAt > now);
 
     /// <summary>
@@ -148,6 +150,8 @@ public sealed class SysAccessPolicy : AppAuditedEntity, IOwnedByTenant
     /// <remarks>
     /// 不是限流动作时清掉额度
     /// </remarks>
+    /// <param name="action">命中时的动作</param>
+    /// <param name="rateLimit">限流的额度，只有限流动作用得到</param>
     public void SetAction(AccessPolicyAction action, AccessPolicyRateLimit? rateLimit)
     {
         Action = action;

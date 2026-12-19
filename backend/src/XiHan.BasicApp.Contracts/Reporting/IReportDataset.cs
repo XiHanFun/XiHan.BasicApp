@@ -100,6 +100,11 @@ public sealed record ReportTimeRange(DateTimeOffset Start, DateTimeOffset End)
             ? [new PageFilter(field, "ge", Iso(Start)), new PageFilter(field, "le", Iso(End.AddTicks(-TimeSpan.TicksPerMicrosecond)))]
             : [new PageFilter(field, "ge", Iso(Start)), new PageFilter(field, "lt", Iso(End))];
 
+    /// <summary>
+    /// 时刻写成筛选条件里的文本
+    /// </summary>
+    /// <param name="at">时刻</param>
+    /// <returns>UTC 的往返格式文本</returns>
     private static string Iso(DateTimeOffset at) => at.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
 }
 
@@ -146,6 +151,7 @@ public sealed record ReportDatasetRows(IReadOnlyList<JsonElement> Rows, long Tot
         ArgumentNullException.ThrowIfNull(type);
         ArgumentNullException.ThrowIfNull(page);
         var size = Math.Min(query.Limit, PageInfo.MaxSize);
+        // 起点要正好落在某一页的开头，列表才能按页码取；对不上是调用方算错，抛出
         if (size <= 0 || query.Offset < 0 || query.Offset % size != 0)
         {
             throw new ArgumentException($"Offset {query.Offset} must be a non-negative multiple of the page size {size}.", nameof(query));
@@ -154,6 +160,7 @@ public sealed record ReportDatasetRows(IReadOnlyList<JsonElement> Rows, long Tot
         var rows = new List<JsonElement>();
         var index = (query.Offset / size) + 1;
         long total = 0;
+        // 一页接一页地取，直到凑够要的行数
         while (rows.Count < query.Limit)
         {
             var listed = await page(new PageInfo { Index = index, Size = size }).ConfigureAwait(false);
@@ -164,6 +171,7 @@ public sealed record ReportDatasetRows(IReadOnlyList<JsonElement> Rows, long Tot
 
             total = result.Total;
             rows.AddRange(result.Items.Take(query.Limit - rows.Count).Select(item => JsonSerializer.SerializeToElement(item, type)));
+            // 不满一页说明已经到底。总数超出要取的范围也停下：取全部明细时 Reporting 会以行数上限拒绝，往下取也是白取
             if (result.Items.Count < size || total > query.Offset + query.Limit)
             {
                 break;

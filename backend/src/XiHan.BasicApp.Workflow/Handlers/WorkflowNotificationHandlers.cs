@@ -66,11 +66,13 @@ public sealed partial class WorkflowNotifier(SideRows rows, IIdGenerator<Guid> i
         ArgumentNullException.ThrowIfNull(context);
         var side = SideRows.SideOf(context);
         var messageId = delivery.Envelope.Id;
+        // 已有回执说明这条消息处理过了
         if (await rows.Records<SysWorkflowMessageReceipt>(side).AnyAsync(r => r.MessageId == messageId, context.CancellationToken).ConfigureAwait(false))
         {
             return false;
         }
 
+        // 回执与后面的处理在同一个事务里：处理失败一起回滚，重投时还能再处理
         await rows.AppendAsync(new SysWorkflowMessageReceipt { Id = ids.NewId(), TenantId = side, MessageId = messageId, Topic = delivery.Topic }, context.CancellationToken).ConfigureAwait(false);
         return true;
     }
@@ -91,13 +93,16 @@ public sealed partial class WorkflowNotifier(SideRows rows, IIdGenerator<Guid> i
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(users);
         ArgumentNullException.ThrowIfNull(render);
+        // 没有收件人，或没装站内信的投递，都不用发
         if (users.Count == 0 || !deliveries.Any())
         {
             return;
         }
 
+        // 各人用自己存下的界面语言，没存过的用这次调用的区域
         var preferred = await locales.PreferredAsync(users, context.CancellationToken).ConfigureAwait(false);
         var fallback = texts.LocaleOf(context);
+        // 同一种语言的人合成一条投递
         foreach (var group in users.Distinct().GroupBy(u => preferred.TryGetValue(u, out var locale) ? texts.Negotiate(locale) : fallback, StringComparer.Ordinal))
         {
             var (title, content) = render(group.Key);
@@ -105,6 +110,7 @@ public sealed partial class WorkflowNotifier(SideRows rows, IIdGenerator<Guid> i
             foreach (var delivery in deliveries)
             {
                 var delivered = await delivery.DeliverAsync(context, new InboxMessage(recipients, title, content, link, BusinessType, businessId.ToString())).ConfigureAwait(false);
+                // 投不出去只记日志，流程照常往下走
                 if (delivered.IsFailure)
                 {
                     LogDeliveryFailed(logger, delivered.Error!.Code, businessId);
@@ -113,6 +119,12 @@ public sealed partial class WorkflowNotifier(SideRows rows, IIdGenerator<Guid> i
         }
     }
 
+    /// <summary>
+    /// 记一条站内信没投出去
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">失败的错误码</param>
+    /// <param name="businessId">业务 ID（任务或实例）</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "A workflow notification was not delivered ({Code}) for {BusinessId}; the workflow goes on.")]
     private static partial void LogDeliveryFailed(ILogger logger, string code, Guid businessId);
 }
@@ -136,12 +148,14 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
+        // 处理过的消息不再通知一遍
         if (!await notifier.FirstTimeAsync(delivery, context).ConfigureAwait(false))
         {
             return Result.Success();
         }
 
         var data = WorkflowJson.DeserializeEvent(delivery.Envelope.Data.Span);
+        // 事件没带任务或节点，没有待办可通知
         if (data.TaskId is null || data.NodeId is null)
         {
             return Result.Success();
@@ -154,6 +168,7 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
         var snapshot = new WorkflowTaskSnapshot(taskId, instanceId, data.DefinitionId, data.DefinitionName, instanceTitle, data.NodeId, title, data.CorrelationId, data.At);
         // 退回给发起人的待办只能本人重新提交：不按审批代理转交，通知写明被退回
         var resubmit = data.Payload?[UserTaskPayloadKeys.Resubmit] is JsonValue flag && flag.TryGetValue<bool>(out var value) && value;
+        // 其余待办先看受理人有没有生效的审批代理，没转走才通知本人
         if (resubmit && WorkflowIds.UserOf(data.AssigneeId) is { } starter)
         {
             await notifier.DeliverAsync(context, [starter], locale => (texts.Render(locale, WorkflowMessages.NotifyResubmitTitle, ("title", title)), texts.Render(locale, WorkflowMessages.NotifyResubmitContent, ("instance", instanceTitle))), WorkflowNotifier.TodoLink, taskId).ConfigureAwait(false);
@@ -163,12 +178,14 @@ public sealed class TaskCreatedHandler(WorkflowNotifier notifier, WorkflowTaskRe
             await notifier.DeliverAsync(context, [assignee], locale => (texts.Render(locale, WorkflowMessages.NotifyTodoTitle, ("title", title)), texts.Render(locale, WorkflowMessages.NotifyTodoContent, ("instance", instanceTitle))), WorkflowNotifier.TodoLink, taskId).ConfigureAwait(false);
         }
 
+        // 节点上配了抄送人的，再发抄送
         var cc = (data.CcUserIds ?? []).Select(WorkflowIds.UserOf).OfType<Guid>().Distinct().ToList();
         if (cc.Count == 0)
         {
             return Result.Success();
         }
 
+        // 同一节点每个受理人的任务都带着同一串抄送人，已抄送过的不再记、也不再通知
         var side = SideRows.SideOf(context);
         var copied = await records.CopiedAsync(side, instanceId, data.NodeId, context.CancellationToken).ConfigureAwait(false);
         var recipients = cc.Where(u => !copied.Contains(u)).ToList();
@@ -200,18 +217,21 @@ public sealed class TaskTransferredHandler(WorkflowNotifier notifier, WorkflowTe
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
+        // 处理过的消息不再通知一遍
         if (!await notifier.FirstTimeAsync(delivery, context).ConfigureAwait(false))
         {
             return Result.Success();
         }
 
         var data = WorkflowJson.DeserializeEvent(delivery.Envelope.Data.Span);
+        // 新受理人不是本系统的用户，没有人可通知
         if (WorkflowIds.UserOf(data.AssigneeId) is not { } target || data.TaskId is null)
         {
             return Result.Success();
         }
 
         var taskId = WorkflowIds.ToContract(data.TaskId);
+        // 这条待办有给新受理人的代理记录：按「代理待办」通知，写明替谁办，链接直接打开这条待办
         if (await records.DelegatedAsync(SideRows.SideOf(context), taskId, target, context.CancellationToken).ConfigureAwait(false) is { } delegated)
         {
             var names = await lookup.NamesAsync([WorkflowIds.ToEngineUser(delegated.UserId)], context).ConfigureAwait(false);
@@ -227,6 +247,7 @@ public sealed class TaskTransferredHandler(WorkflowNotifier notifier, WorkflowTe
             return Result.Success();
         }
 
+        // 本人转办或管理员改派：写了转办意见或改派原因就带上
         var reason = data.Reason;
         await notifier.DeliverAsync(
             context,
@@ -257,12 +278,14 @@ public sealed class TaskUrgedHandler(WorkflowNotifier notifier, WorkflowTexts te
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
+        // 处理过的消息不再通知一遍
         if (!await notifier.FirstTimeAsync(delivery, context).ConfigureAwait(false))
         {
             return Result.Success();
         }
 
         var data = WorkflowJson.DeserializeEvent(delivery.Envelope.Data.Span);
+        // 受理人不是本系统的用户，没有人可通知
         if (WorkflowIds.UserOf(data.AssigneeId) is not { } assignee || data.TaskId is null)
         {
             return Result.Success();
@@ -271,6 +294,7 @@ public sealed class TaskUrgedHandler(WorkflowNotifier notifier, WorkflowTexts te
         var instanceTitle = data.Title ?? data.DefinitionName;
         var title = WorkflowPayload.Text(data.Payload, UserTaskPayloadKeys.Title) ?? instanceTitle;
         var reason = data.Reason;
+        // 写了催办的话就带上，链接直接打开这条待办
         await notifier.DeliverAsync(
             context,
             [assignee],
@@ -302,12 +326,14 @@ public sealed class InstanceFaultedHandler(WorkflowNotifier notifier, WorkflowTe
     {
         ArgumentNullException.ThrowIfNull(delivery);
         ArgumentNullException.ThrowIfNull(context);
+        // 处理过的消息不再通知一遍
         if (!await notifier.FirstTimeAsync(delivery, context).ConfigureAwait(false))
         {
             return Result.Success();
         }
 
         var data = WorkflowJson.DeserializeEvent(delivery.Envelope.Data.Span);
+        // 没有发起人，或发起人不是本系统的用户，没有人可通知
         if (WorkflowIds.UserOf(data.StarterId) is not { } starter)
         {
             return Result.Success();
@@ -319,6 +345,7 @@ public sealed class InstanceFaultedHandler(WorkflowNotifier notifier, WorkflowTe
             [starter],
             locale =>
             {
+                // 故障原因取的是当前消息作用域的文案，先换成收件人的区域
                 using var scope = MessageScope.Use(resolver, locale);
                 return (
                     texts.Render(locale, WorkflowMessages.NotifyFaultTitle, ("instance", instance)),

@@ -44,6 +44,7 @@ public sealed class MaintenanceWidgets(IJobScheduler scheduler, TimeProvider clo
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(context);
+        // 本包只有这一个小组件，别的键走到这里是登记写错了，直接抛出
         if (!string.Equals(key, JobRuns, StringComparison.Ordinal))
         {
             throw new ArgumentOutOfRangeException(nameof(key), key, null);
@@ -54,12 +55,14 @@ public sealed class MaintenanceWidgets(IJobScheduler scheduler, TimeProvider clo
             return denied;
         }
 
+        // 按查看者的本地日列出区间里的每一天，成功与失败各数各的
         var now = clock.GetUtcNow();
         var first = query.StartOfRange(now);
         var days = Enumerable.Range(0, query.Days).Select(offset => first.AddDays(offset).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToList();
         var succeeded = new long[days.Count];
         var failed = new long[days.Count];
         var runs = new JobRunQuery { From = first, To = now, States = [JobRunState.Succeeded, JobRunState.Failed, JobRunState.Lost], Take = JobRunQuery.MaxTake };
+        // 逐页翻运行历史，翻到最后一页或页数上限为止
         for (var page = 0; page < MaxPages; page++)
         {
             var batch = await scheduler.ListRunsAsync(runs with { Skip = page * JobRunQuery.MaxTake }, context.CancellationToken).ConfigureAwait(false);
@@ -71,6 +74,7 @@ public sealed class MaintenanceWidgets(IJobScheduler scheduler, TimeProvider clo
             foreach (var record in records)
             {
                 var index = days.IndexOf(record.ScheduledAt.ToOffset(query.Offset).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                // 换到查看者的本地日后不在区间里的不计
                 if (index < 0)
                 {
                     continue;
@@ -86,6 +90,7 @@ public sealed class MaintenanceWidgets(IJobScheduler scheduler, TimeProvider clo
                 }
             }
 
+            // 没取满一页，后面没有了
             if (records.Count < JobRunQuery.MaxTake)
             {
                 break;

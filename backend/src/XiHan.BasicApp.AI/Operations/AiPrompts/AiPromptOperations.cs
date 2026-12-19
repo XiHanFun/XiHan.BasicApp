@@ -87,6 +87,7 @@ public sealed class CreateAiPrompt(IRepository<SysAiPrompt, Guid> prompts, AiPro
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var code = request.Code.Trim();
+        // 先查一遍占用，给出说得清的错误；两个请求同时建同一编码由唯一索引兜住
         if (await service.CodeTakenAsync(code, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(AIErrors.PromptCodeTaken, AIMessages.PromptCodeTaken, MessageArguments.Of(("code", code)));
@@ -176,8 +177,10 @@ public sealed class SetAiPromptStatus(IRepository<SysAiPrompt, Guid> prompts, Ai
             return found.Error!;
         }
 
+        // 带上读到的并发戳：与当前行不同即由仓储报冲突
         prompt.ConcurrencyStamp = request.ConcurrencyStamp;
         prompt.Status = request.Status;
+        // 备注没给就保留原来的
         prompt.Remark = AiProviderService.Trimmed(request.Remark) ?? prompt.Remark;
         var updated = await prompts.UpdateAsync(prompt, context.CancellationToken).ConfigureAwait(false);
         return updated.IsSuccess ? AiPromptDetailResponse.From(prompt) : updated.Error!;
@@ -206,11 +209,13 @@ public sealed class DeleteAiPrompts(IRepository<SysAiPrompt, Guid> prompts, IRep
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var found = (await prompts.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
+        // 先一次查出这批里哪些还被助手引用
         var codes = found.Values.Select(static p => p.Code).ToList();
         var referencing = await assistants.ListAsync(EntityQuery.All<SysAiAssistant>().Where(new Specification<SysAiAssistant>(a => codes.Contains(a.PromptCode!))), context.CancellationToken).ConfigureAwait(false);
         var inUse = referencing.Select(static a => a.PromptCode).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项删除：找不到的与在用的记进失败，不影响其余；写库出错才让整个调用失败，已删的一并回滚
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var prompt))
@@ -219,6 +224,7 @@ public sealed class DeleteAiPrompts(IRepository<SysAiPrompt, Guid> prompts, IRep
                 continue;
             }
 
+            // 还有助手在用就不能删，先去助手那里改掉引用
             if (inUse.Contains(prompt.Code))
             {
                 failed.Add(new BatchFailure(id, AIErrors.PromptInUse, AIMessages.PromptInUse.L(("code", prompt.Code))));

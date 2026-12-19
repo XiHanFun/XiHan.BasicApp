@@ -72,6 +72,7 @@ public sealed partial class AccessPermissionReferences(
             return Result.Success<IReadOnlyList<PermissionReference>>([]);
         }
 
+        // 平台库里的引用：授予、授予规则、权限条件、委托、互斥约束与菜单；角色授予换成角色编码，认得出是哪个角色
         var found = new List<PermissionReference>();
         var grants = await GrantsOfAsync(codes, cancellationToken).ConfigureAwait(false);
         var roleCodes = await RoleCodesAsync(grants, cancellationToken).ConfigureAwait(false);
@@ -85,6 +86,7 @@ public sealed partial class AccessPermissionReferences(
         found.AddRange(items.Select(i => new PermissionReference(PermissionReferenceKind.ConstraintRule, i.OwnerTenantId, rules[i.RuleId].Code, i.TargetId)));
         found.AddRange((await MenusOfAsync(codes, cancellationToken).ConfigureAwait(false)).Select(static m => new PermissionReference(PermissionReferenceKind.Menu, PlatformSide, m.Code, m.Permission!)));
 
+        // 待审的授权申请在各租户的库里，逐侧去读；有一侧读不出就整体失败，不给出不全的清单
         var listed = await sides.ListAsync(cancellationToken).ConfigureAwait(false);
         if (!listed.TryGetValue(out var sideIds))
         {
@@ -127,6 +129,7 @@ public sealed partial class AccessPermissionReferences(
             }
         }
 
+        // 授予规则、权限条件、委托与互斥约束同一个做法：先删行，再失效受影响的缓存
         var rules = await RulesOfAsync(codes, cancellationToken).ConfigureAwait(false);
         var removed = await RemoveAllAsync(permissionRules, rules, cancellationToken).ConfigureAwait(false);
         if (removed.IsFailure)
@@ -188,26 +191,67 @@ public sealed partial class AccessPermissionReferences(
     /// <summary>
     /// 授予表的租户列换成一侧：空是平台
     /// </summary>
+    /// <param name="tenantId">授予表的租户列</param>
+    /// <returns>一侧：<c>platform</c> 或租户 ID</returns>
     private static string SideOf(string tenantId) => tenantId.Length == 0 ? PlatformSide : tenantId;
 
+    /// <summary>
+    /// 授出这些权限码的框架授予记录
+    /// </summary>
+    /// <param name="codes">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>授予记录，各侧的角色与用户都有</returns>
     private ValueTask<IReadOnlyList<PermissionGrantRecord>> GrantsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => records.ListAsync(EntityQuery.All<PermissionGrantRecord>().Where(new Specification<PermissionGrantRecord>(r => codes.Contains(r.Permission))), cancellationToken);
 
+    /// <summary>
+    /// 这些权限码上的授予规则
+    /// </summary>
+    /// <param name="codes">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>授予规则，各侧的都有</returns>
     private ValueTask<IReadOnlyList<SysPermissionRule>> RulesOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => permissionRules.ListAsync(EntityQuery.All<SysPermissionRule>().Where(new Specification<SysPermissionRule>(r => codes.Contains(r.Permission))), cancellationToken);
 
+    /// <summary>
+    /// 挂在这些权限码上的权限条件
+    /// </summary>
+    /// <param name="codes">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>条件子句，各侧的都有</returns>
     private ValueTask<IReadOnlyList<SysPermissionCondition>> ConditionsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => conditions.ListAsync(EntityQuery.All<SysPermissionCondition>().Where(new Specification<SysPermissionCondition>(c => codes.Contains(c.Permission))), cancellationToken);
 
+    /// <summary>
+    /// 委托了这些权限码的记录
+    /// </summary>
+    /// <remarks>
+    /// 委托角色的不算
+    /// </remarks>
+    /// <param name="codes">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>委托记录，已撤销与已到期的也在内</returns>
     private ValueTask<IReadOnlyList<SysPermissionDelegation>> DelegationsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => delegations.ListAsync(EntityQuery.All<SysPermissionDelegation>().Where(new Specification<SysPermissionDelegation>(d => d.Permission != null && codes.Contains(d.Permission))), cancellationToken);
 
+    /// <summary>
+    /// 以这些权限码门控的运营节点
+    /// </summary>
+    /// <remarks>
+    /// 页面节点的权限码归页面登记，不算在内
+    /// </remarks>
+    /// <param name="codes">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>目录、外链与内嵌节点</returns>
     private ValueTask<IReadOnlyList<SysMenu>> MenusOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => menus.ListAsync(EntityQuery.All<SysMenu>().Where(new Specification<SysMenu>(m => m.Kind != MenuKind.Page && m.Permission != null && codes.Contains(m.Permission))), cancellationToken);
 
     /// <summary>
     /// 角色授予的主体换成角色编码
     /// </summary>
+    /// <param name="grants">授予记录；给用户的略过</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按授予主体 ID 索引的角色编码；查不到的角色不在结果里</returns>
     private async Task<Dictionary<string, string>> RoleCodesAsync(IReadOnlyList<PermissionGrantRecord> grants, CancellationToken cancellationToken)
     {
         var ids = grants.Where(static g => string.Equals(g.SubjectKind, GrantSubject.Role, StringComparison.Ordinal))
@@ -221,6 +265,9 @@ public sealed partial class AccessPermissionReferences(
     /// <summary>
     /// 以权限码为目标的约束项与它们的规则
     /// </summary>
+    /// <param name="codes">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>约束项，以及按 ID 索引的所属规则</returns>
     private async Task<(IReadOnlyList<SysConstraintRuleItem> Items, Dictionary<Guid, SysConstraintRule> Rules)> ConstraintsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
     {
         var candidates = await constraintItems.ListAsync(EntityQuery.All<SysConstraintRuleItem>().Where(new Specification<SysConstraintRuleItem>(i => codes.Contains(i.TargetId))), cancellationToken).ConfigureAwait(false);
@@ -229,6 +276,7 @@ public sealed partial class AccessPermissionReferences(
             return ([], []);
         }
 
+        // 约束项的目标列也存角色与用户的 ID，再按规则筛一遍，只留约束权限码的
         var rules = (await constraintRules.FindManyAsync([.. candidates.Select(static i => i.RuleId).Distinct()], cancellationToken).ConfigureAwait(false))
             .Where(static r => r.TargetType == ConstraintTargetType.Permission)
             .ToDictionary(static r => r.Id);
@@ -241,6 +289,9 @@ public sealed partial class AccessPermissionReferences(
     /// <remarks>
     /// 剩不到两个权限码的规则整条删掉
     /// </remarks>
+    /// <param name="codes">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一行删除失败就返回那个失败</returns>
     private async Task<Result> RemoveConstraintItemsAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
     {
         var (items, rules) = await ConstraintsOfAsync(codes, cancellationToken).ConfigureAwait(false);
@@ -255,6 +306,7 @@ public sealed partial class AccessPermissionReferences(
             return removed;
         }
 
+        // 看受影响的规则各还剩几个权限码，不足两个的先删剩下的项、再删规则
         var ruleIds = rules.Keys.ToList();
         var leftovers = await constraintItems.ListAsync(EntityQuery.All<SysConstraintRuleItem>().Where(new Specification<SysConstraintRuleItem>(i => ruleIds.Contains(i.RuleId))), cancellationToken).ConfigureAwait(false);
         var targets = leftovers.GroupBy(static i => i.RuleId).ToDictionary(static g => g.Key, static g => g.Select(static i => i.TargetId).Distinct(StringComparer.Ordinal).Count());
@@ -272,6 +324,7 @@ public sealed partial class AccessPermissionReferences(
             return removed;
         }
 
+        // 规则可能分属几侧，逐侧失效缓存
         foreach (var owner in rules.Values.Select(static r => r.OwnerTenantId).Distinct(StringComparer.Ordinal))
         {
             await constraintsCache.InvalidateAsync(owner, cancellationToken).ConfigureAwait(false);
@@ -280,6 +333,13 @@ public sealed partial class AccessPermissionReferences(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 删除一批行
+    /// </summary>
+    /// <param name="repository">实体的仓储</param>
+    /// <param name="rows">要删除的行；空列表什么都不做</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一行删除失败就返回那个失败</returns>
     private static async Task<Result> RemoveAllAsync<TEntity>(IRepository<TEntity, Guid> repository, IReadOnlyList<TEntity> rows, CancellationToken cancellationToken)
         where TEntity : class, IEntity<Guid>
     {
@@ -302,8 +362,13 @@ public sealed partial class AccessPermissionReferences(
     /// <summary>
     /// 一侧库里还在待审的、申请这些权限码的授权申请
     /// </summary>
+    /// <param name="side">一侧</param>
+    /// <param name="codes">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>待审的申请；绑定不了这一侧的库，或读不出即失败</returns>
     private async Task<Result<List<SysPermissionRequest>>> PendingRequestsAsync(string side, IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
     {
+        // 另开作用域绑到这一侧的库，用只读工作单元读，不碰调用方的事务
         await using var scope = scopes.CreateAsyncScope();
         var bound = await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false);
         if (bound.IsFailure)
@@ -321,6 +386,7 @@ public sealed partial class AccessPermissionReferences(
             (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
             return found;
         }
+        // 库读不出：记一条警告并返回失败，不能当作没有引用；其余异常照样抛出
         catch (Exception exception) when (exception is DbException or SqlSugarException)
         {
             await RollbackAsync(unitOfWork).ConfigureAwait(false);
@@ -334,6 +400,13 @@ public sealed partial class AccessPermissionReferences(
         }
     }
 
+    /// <summary>
+    /// 回滚还在进行中的工作单元
+    /// </summary>
+    /// <remarks>
+    /// 提交失败时可能已经结束，不再回滚；不跟随调用取消，取消了也要把回滚做完
+    /// </remarks>
+    /// <param name="unitOfWork">工作单元</param>
     private static async Task RollbackAsync(IUnitOfWork unitOfWork)
     {
         if (unitOfWork.State == UnitOfWorkState.Active)
@@ -342,6 +415,12 @@ public sealed partial class AccessPermissionReferences(
         }
     }
 
+    /// <summary>
+    /// 记录一侧的授权申请读不出来
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">读取时的异常</param>
+    /// <param name="side">一侧</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Permission requests of side {Side} could not be read.")]
     private static partial void LogSideUnreadable(ILogger logger, Exception exception, string side);
 }

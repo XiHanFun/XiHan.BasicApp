@@ -134,6 +134,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     {
         ArgumentNullException.ThrowIfNull(owned);
         ArgumentNullException.ThrowIfNull(package);
+        // 先判信任：签名对不上的，或不受信任又没放行的，后面一概不看
         var signed = trust.Check(package);
         if (!signed.TryGetValue(out var signer))
         {
@@ -142,11 +143,13 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
 
         var manifest = package.Manifest;
         var descriptor = package.Descriptor;
+        // 旁挂清单的接口版本不认得，里面的内容就没法按本宿主的规则核对
         if (!string.Equals(descriptor.PluginApi, PluginApi, StringComparison.Ordinal))
         {
             return Error.Validation(PluginsErrors.DescriptorInvalid, PluginsMessages.DescriptorApiUnsupported, MessageArguments.Of(("version", descriptor.PluginApi)));
         }
 
+        // 只收插件清单，隔离级别要在宿主开放的范围里
         if (manifest.Kind != ManifestKind.Plugin || manifest.Isolation is not { } isolation)
         {
             return Error.Validation(PluginsErrors.ManifestRejected, PluginsMessages.PackageKindInvalid);
@@ -164,6 +167,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
         }
 
         var name = descriptor.Name;
+        // 短名是插件的资源、权限码与路由的前缀：要合文法，也不能占用内置的名字
         if (!NamePattern().IsMatch(name))
         {
             return Error.Validation(PluginsErrors.NameInvalid, PluginsMessages.NameInvalid, MessageArguments.Of(("name", name)));
@@ -174,6 +178,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             return Error.Validation(PluginsErrors.NameInvalid, PluginsMessages.NameReserved, MessageArguments.Of(("name", name)));
         }
 
+        // 逐项核对，遇到第一处不过就返回；后面的要用到前面确认过的内容（如核对页面时文案已经齐了），先后不能换
         var checks = new Func<Error?>[]
         {
             () => CheckEntry(package, isolation),
@@ -194,6 +199,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             }
         }
 
+        // 脚本在浏览器里拥有当前用户的全部前端权限，所以只认受信任的签名，放行开关打开也不行
         if (HasScripts(descriptor) && signer.Status != PluginSignatureStatus.Trusted)
         {
             return Error.Denied(PluginsErrors.ScriptUntrusted, PluginsMessages.ScriptUntrusted);
@@ -209,6 +215,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// 脚本页面与审批业务的单据组件：两者同一套要求（批准 <see cref="ScriptGrant"/>、受信任的签名），都由前端资源端点提供
     /// </remarks>
     /// <param name="descriptor">旁挂清单</param>
+    /// <returns>带脚本为真</returns>
     public static bool HasScripts(PluginDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(descriptor);
@@ -225,10 +232,12 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// </remarks>
     /// <param name="manifest">框架清单</param>
     /// <param name="descriptor">旁挂清单</param>
+    /// <returns>必须批准的授予</returns>
     public static IReadOnlyList<string> RequiredGrantsOf(Manifest manifest, PluginDescriptor descriptor)
     {
         ArgumentNullException.ThrowIfNull(manifest);
         ArgumentNullException.ThrowIfNull(descriptor);
+        // 拿空授予去比，缺的就是框架清单要的全部；再补上回调、订阅与脚本各自的授予
         return PluginPermissions.Empty.Missing(manifest)
             .Concat(PluginPermissions.Empty.MissingConfigurationGrants(manifest))
             .Concat(descriptor.Callbacks.Select(static code => CallbackPrefix + code))
@@ -242,6 +251,8 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 资源段：操作 ID 的第一个点之前
     /// </summary>
+    /// <param name="operationId">操作 ID</param>
+    /// <returns>资源段</returns>
     private static string ResourceOf(string operationId) => operationId[..operationId.IndexOf('.', StringComparison.Ordinal)];
 
     /// <summary>
@@ -251,9 +262,13 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// 进程外插件的可执行文件在 <c>runtimes/&lt;运行时标识&gt;/&lt;入口&gt;</c>，Windows 上入口没有扩展名时补 <c>.exe</c>（与框架宿主的找法一致）；Wasm 模块在根上
     /// 加载时当前平台的运行时目录铺到插件目录的根上（<see cref="Infrastructure.PluginCache"/>），所以里面的文件不能与根上的同名
     /// </remarks>
+    /// <param name="package">插件包</param>
+    /// <param name="isolation">隔离级别</param>
+    /// <returns>不过的错误；合规则为空</returns>
     private static Error? CheckEntry(PluginPackage package, PluginIsolation isolation)
     {
         var entry = package.Manifest.Entry ?? string.Empty;
+        // Wasm 模块不分平台，根上有入口文件就行
         if (isolation == PluginIsolation.Wasm)
         {
             return entry.Length > 0 && package.Entries.Contains(entry)
@@ -261,6 +276,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
                 : Error.Validation(PluginsErrors.PackageInvalid, PluginsMessages.PackageEntryMissing, MessageArguments.Of(("entry", entry)));
         }
 
+        // 进程外插件：包里要有当前平台的可执行文件，旁挂清单也要声明了这个平台
         var runtime = RuntimeInformation.RuntimeIdentifier;
         var path = $"runtimes/{runtime}/{entry}";
         var found = entry.Length > 0 && (package.Entries.Contains(path) || (OperatingSystem.IsWindows() && Path.GetExtension(entry).Length == 0 && package.Entries.Contains(path + ".exe")));
@@ -269,6 +285,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             return Error.Validation(PluginsErrors.PackageInvalid, PluginsMessages.PackageRuntimeMissing, MessageArguments.Of(("runtime", runtime)));
         }
 
+        // 运行时目录里的文件去掉前缀就是铺到根上之后的路径，与根上已有的同名即冲突
         var prefix = $"runtimes/{runtime}/";
         return package.Entries.Where(e => e.StartsWith(prefix, StringComparison.Ordinal)).Select(e => e[prefix.Length..]).FirstOrDefault(package.Entries.Contains) is { } conflict
             ? Error.Validation(PluginsErrors.PackageInvalid, PluginsMessages.PackageRuntimeConflict, MessageArguments.Of(("path", conflict)))
@@ -278,8 +295,12 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 10 种区域的前端文案都在包里，每份都只在短名之下、叶子是文本
     /// </summary>
+    /// <param name="package">插件包</param>
+    /// <param name="name">插件短名</param>
+    /// <returns>第一份缺的或不合规则的文案的错误；都合规则为空</returns>
     private static Error? CheckLocales(PluginPackage package, string name)
     {
+        // 每个区域都要有；有不合规则的键时，错误带上区域与键
         foreach (var locale in Locales)
         {
             if (!package.Documents.TryGetValue(PluginTexts.EntryOf(locale), out var json))
@@ -302,6 +323,9 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <remarks>
     /// 插件的操作因此不会撞上内置资源（内置包名都是保留名），路由也就落在插件自己的资源下
     /// </remarks>
+    /// <param name="manifest">框架清单</param>
+    /// <param name="name">插件短名</param>
+    /// <returns>第一个不在短名之下的操作的错误；都合规则为空</returns>
     private static Error? CheckOperations(Manifest manifest, string name)
         => manifest.Contributes.Operations.FirstOrDefault(id => ResourceOf(id) is var resource && resource != name && !resource.StartsWith(name + "-", StringComparison.Ordinal)) is { } outside
             ? Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.OperationOutsideName, MessageArguments.Of(("id", outside), ("name", name)))
@@ -313,14 +337,20 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <remarks>
     /// 旁挂清单的码与框架清单 <c>contributes.permissions</c> 是同一组，且合 <c>&lt;短名&gt;.&lt;资源&gt;.&lt;动作&gt;</c>，资源段是本插件某个操作的资源段
     /// </remarks>
+    /// <param name="manifest">框架清单</param>
+    /// <param name="descriptor">旁挂清单</param>
+    /// <param name="name">插件短名</param>
+    /// <returns>第一处不过的错误；都合规则为空</returns>
     private static Error? CheckPermissions(Manifest manifest, PluginDescriptor descriptor, string name)
     {
         var declared = descriptor.Permissions.Select(static p => p.Code).ToList();
+        // 两份清单写的要是同一组权限码，也不许重复
         if (declared.Count != declared.Distinct(StringComparer.Ordinal).Count() || !declared.ToHashSet(StringComparer.Ordinal).SetEquals(manifest.Contributes.Permissions))
         {
             return Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.CodesMismatch);
         }
 
+        // 再逐个看：文法正确、包段是短名、资源段属于插件自己的操作、作用侧是已定义的
         var resources = manifest.Contributes.Operations.Select(ResourceOf).ToHashSet(StringComparer.Ordinal);
         foreach (var permission in descriptor.Permissions)
         {
@@ -340,13 +370,18 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <remarks>
     /// 声明式页面的描述绑的是插件自己的操作，脚本页面的模块是 <c>web/</c> 下的 <c>.js</c> 文件；页面标题与页面描述用到的文案键都要在 en-US 的文案里（前端缺键时按 en-US 回退）
     /// </remarks>
+    /// <param name="package">插件包</param>
+    /// <param name="name">插件短名</param>
+    /// <returns>第一个不合规则的页面的错误；都合规则为空</returns>
     private Error? CheckPages(PluginPackage package, string name)
     {
         var pluginCodes = package.Descriptor.Permissions.Select(static p => p.Code).ToHashSet(StringComparer.Ordinal);
+        // 各区域文案前面已核对过，这里只取源区域的键来查页面用到的有没有缺
         PluginTexts.TryRead(package.Documents[PluginTexts.EntryOf(SourceLocale)], name, out var source, out _);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var page in package.Descriptor.Pages)
         {
+            // 页面码在短名之下且不重复，路由由页面码推出，所需权限码是插件自己的或宿主已登记的，视图种类认得且文件在包里，能登记成菜单页面
             var valid = PageCodePattern().IsMatch(page.Code)
                 && page.Code.StartsWith(name + ".", StringComparison.Ordinal)
                 && seen.Add(page.Code)
@@ -361,6 +396,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
                 return Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.PageInvalid, MessageArguments.Of(("code", page.Code)));
             }
 
+            // 声明式页面连描述一起核对；脚本页面的内容看不了，只核对标题的文案键
             var checkedView = page.View.IsSchema
                 ? CheckView(package, page, source!)
                 : source!.ContainsKey(page.TitleKey) ? null : Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.PageTextMissing, MessageArguments.Of(("code", page.Code), ("key", page.TitleKey)));
@@ -376,6 +412,8 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 脚本页面的模块在 <c>web/</c> 下、是 <c>.js</c> 文件
     /// </summary>
+    /// <param name="view">页面的视图</param>
+    /// <returns>合规则为真</returns>
     private static bool IsScriptFile(PluginViewDescriptor view)
         => view.IsScript
             && view.File.StartsWith(WebDirectory, StringComparison.Ordinal)
@@ -385,9 +423,14 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 声明式页面的描述合规则、用到的文案键都有
     /// </summary>
+    /// <param name="package">插件包</param>
+    /// <param name="page">页面</param>
+    /// <param name="source">源区域的文案，按键索引</param>
+    /// <returns>第一处不过的错误；都合规则为空</returns>
     private static Error? CheckView(PluginPackage package, PluginPageDescriptor page, IReadOnlyDictionary<string, string> source)
     {
         PluginSchemaView? view;
+        // 有不认得的成员或类型不对都算不合规则，错误带上出错的位置
         try
         {
             view = JsonSerializer.Deserialize(package.Documents[page.View.File], PluginsJsonContext.Default.PluginSchemaView);
@@ -403,7 +446,9 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
         }
 
         var operations = package.Manifest.Contributes.Operations;
+        // 没绑操作，或绑的是插件自己的操作
         bool Owned(string? id) => id is null || operations.Contains(id, StringComparer.Ordinal);
+        // 依次核对绑定的操作、行键、列与表单字段，取第一处不合规则的位置；列表必绑，能新建或修改就要有表单字段
         var path = !operations.Contains(view.List, StringComparer.Ordinal) ? "list"
             : !Owned(view.Create) ? "create"
             : !Owned(view.Update) ? "update"
@@ -418,6 +463,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             return ViewInvalid(page, path);
         }
 
+        // 页面标题、列标题、字段名与字段说明的文案键都要在源区域里
         var keys = view.Columns.Select(static c => c.TitleKey)
             .Concat(view.Form.Select(static f => f.LabelKey))
             .Concat(view.Form.Select(static f => f.HelpKey).OfType<string>())
@@ -430,6 +476,10 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 列或字段里第一处不合规则的位置：键要是驼峰字段名且不重复，种类要是认得的
     /// </summary>
+    /// <param name="name">成员名：<c>columns</c> 或 <c>form</c>，拼进返回的位置</param>
+    /// <param name="members">每一项的键与种类，按清单里的顺序</param>
+    /// <param name="types">认得的种类</param>
+    /// <returns>不合规则的位置，如 <c>columns[0].key</c>；都合规则为空</returns>
     private static string? InvalidMember(string name, IEnumerable<(string Key, string? Type)> members, FrozenSet<string> types)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -441,6 +491,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
                 return $"{name}[{index}].key";
             }
 
+            // 没写种类的用缺省种类，写了就要认得
             if (type is not null && !types.Contains(type))
             {
                 return $"{name}[{index}].type";
@@ -455,6 +506,9 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 页面描述不合规则的错误
     /// </summary>
+    /// <param name="page">页面</param>
+    /// <param name="path">不合规则的位置</param>
+    /// <returns>带页面码与位置的错误</returns>
     private static Error ViewInvalid(PluginPageDescriptor page, string path)
         => Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.PageViewInvalid, MessageArguments.Of(("code", page.Code), ("path", path)));
 
@@ -464,8 +518,11 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <remarks>
     /// 以菜单页面登记自己的文法为准（路由每段 kebab-case、权限码文法），装好之后对齐菜单时不会被拒
     /// </remarks>
+    /// <param name="page">页面</param>
+    /// <returns>能登记为真</returns>
     private static bool IsMenuPage(PluginPageDescriptor page)
     {
+        // 菜单页面的文法在它的构造函数里核对，不合即抛出：借构造一次来判断，实例不留
         try
         {
             _ = new PageDescriptor(page.Code, page.Route, page.TitleKey, page.Icon, page.Order, page.Permission);
@@ -487,8 +544,12 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// 审批业务：业务码 <c>&lt;短名&gt;.&lt;名&gt;</c> 不重复，显示名键在 en-US 的文案里，单据组件是 <c>web/</c> 下的 <c>.js</c>，缺省定义是 <c>workflows/</c> 下名字即业务码的 JSON 对象，
     /// 结论不重复，回调操作是本插件的、单据数据与结论回写必写；回调操作不对外发布、不要权限码在加载之后核对（<see cref="PluginsErrors.ApprovalOperationPublished"/>）
     /// </remarks>
+    /// <param name="package">插件包</param>
+    /// <param name="name">插件短名</param>
+    /// <returns>第一项不合规则的错误；都合规则为空</returns>
     private Error? CheckExtensions(PluginPackage package, string name)
     {
+        // 各扩展点分别记下用过的编码，同一扩展点里不许重复
         var widgets = new HashSet<string>(StringComparer.Ordinal);
         var prints = new HashSet<string>(StringComparer.Ordinal);
         var businesses = new HashSet<string>(StringComparer.Ordinal);
@@ -497,6 +558,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
         {
             var extension = descriptor.Extends[index];
             var point = PluginExtensionPoints.PointOf(extension);
+            // 按扩展点各用各的规则，没开放的扩展点直接拒绝
             var error = point switch
             {
                 PluginExtensionPoints.WorkbenchWidget => CheckWidget(package.Manifest, extension, index, name, widgets),
@@ -516,6 +578,12 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 一项工作台小组件合规则
     /// </summary>
+    /// <param name="manifest">框架清单</param>
+    /// <param name="extension">扩展项</param>
+    /// <param name="index">扩展项在 <c>extends</c> 里的序号，从 0 开始</param>
+    /// <param name="name">插件短名</param>
+    /// <param name="widgets">用过的小组件键，这一项的键核对时补进来</param>
+    /// <returns>不合规则的错误；合规则为空</returns>
     private static Error? CheckWidget(Manifest manifest, JsonElement extension, int index, string name, HashSet<string> widgets)
     {
         PluginWidgetExtension? widget;
@@ -528,6 +596,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             return ExtensionInvalid(index, exception.Path ?? "$");
         }
 
+        // 依次核对各成员，取第一处不合规则的；说明可以不写，写了就不能是空白
         var path = widget is null ? "$"
             : !PageCodePattern().IsMatch(widget.Code) || !widget.Code.StartsWith(name + ".", StringComparison.Ordinal) || !widgets.Add(widget.Code) ? "code"
             : !manifest.Contributes.Operations.Contains(widget.Operation, StringComparer.Ordinal) ? "operation"
@@ -542,6 +611,12 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 一项打印数据源合规则
     /// </summary>
+    /// <param name="package">插件包</param>
+    /// <param name="extension">扩展项</param>
+    /// <param name="index">扩展项在 <c>extends</c> 里的序号，从 0 开始</param>
+    /// <param name="name">插件短名</param>
+    /// <param name="prints">用过的数据源编码，这一项的编码核对时补进来</param>
+    /// <returns>不合规则的错误；合规则为空</returns>
     private Error? CheckPrint(PluginPackage package, JsonElement extension, int index, string name, HashSet<string> prints)
     {
         PluginPrintExtension? print;
@@ -554,6 +629,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             return ExtensionInvalid(index, exception.Path ?? "$");
         }
 
+        // 先看编码，再看定义文件在不在约定的目录里
         var path = print is null ? "$"
             : !PageCodePattern().IsMatch(print.Code) || !print.Code.StartsWith(name + ".", StringComparison.Ordinal) || !prints.Add(print.Code) ? "code"
             : !print.File.StartsWith(PluginExtensionPoints.PrintsDirectory, StringComparison.Ordinal) || !print.File.EndsWith(".json", StringComparison.Ordinal) || !package.Documents.ContainsKey(print.File) ? "file"
@@ -563,6 +639,7 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             return ExtensionInvalid(index, path);
         }
 
+        // 定义文件自己读不出时，位置加上 file: 前缀，与扩展项里的位置区分开
         PluginPrintDataSourceFile file;
         try
         {
@@ -573,11 +650,13 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             return ExtensionInvalid(index, "file:" + (exception.Path ?? "$"));
         }
 
+        // 定义与内置数据源用同一套规则核对
         if (PrintDataSourceRules.Problem(PluginExtensionPoints.ToDefinition(print.Code, file)) is { } problem)
         {
             return Error.Validation(PluginsErrors.PrintDataSourceInvalid, PluginsMessages.PrintDataSourceInvalid, MessageArguments.Of(("code", print.Code), ("problem", problem)));
         }
 
+        // 编码不能与启动时登记的数据源重
         return printDataSources.Any(r => string.Equals(r.Definition.Code, print.Code, StringComparison.Ordinal))
             ? Error.Conflict(PluginsErrors.ContributionConflict, PluginsMessages.ContributionConflict, MessageArguments.Of(("item", print.Code)))
             : null;
@@ -586,6 +665,12 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 一项审批业务合规则
     /// </summary>
+    /// <param name="package">插件包</param>
+    /// <param name="extension">扩展项</param>
+    /// <param name="index">扩展项在 <c>extends</c> 里的序号，从 0 开始</param>
+    /// <param name="name">插件短名</param>
+    /// <param name="businesses">用过的业务码，这一项的业务码核对时补进来</param>
+    /// <returns>不合规则的错误；合规则为空</returns>
     private static Error? CheckBusiness(PluginPackage package, JsonElement extension, int index, string name, HashSet<string> businesses)
     {
         PluginBusinessExtension? business;
@@ -603,10 +688,13 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
             return ExtensionInvalid(index, "$");
         }
 
+        // 显示名键要在源区域的文案里
         PluginTexts.TryRead(package.Documents[PluginTexts.EntryOf(SourceLocale)], name, out var source, out _);
         var operations = package.Manifest.Contributes.Operations;
+        // 没绑操作，或绑的是插件自己的操作
         bool Owned(string? id) => id is null || operations.Contains(id, StringComparer.Ordinal);
         var definition = business.Definition;
+        // 依次核对业务码、显示名、单据组件、缺省定义（可以不写）、结论与回调操作，取第一处不合规则的位置；取单据数据与回写结论两个操作必写
         var path = !PageCodePattern().IsMatch(business.Code) || business.Code.Length > MaxBusinessCodeLength || !business.Code.StartsWith(name + ".", StringComparison.Ordinal) || !businesses.Add(business.Code) ? "code"
             : string.IsNullOrWhiteSpace(business.NameKey) || source?.ContainsKey(business.NameKey) != true ? "nameKey"
             : !business.Form.StartsWith(WebDirectory, StringComparison.Ordinal) || business.Form.Length == WebDirectory.Length || !business.Form.EndsWith(".js", StringComparison.Ordinal) || !package.Entries.Contains(business.Form) ? "form"
@@ -627,6 +715,9 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <remarks>
     /// 结构（节点、连线、结论）在首次发起建定义时由工作流核对，不合即那次发起失败
     /// </remarks>
+    /// <param name="json">定义文件原文</param>
+    /// <param name="code">业务码</param>
+    /// <returns>是为真；不是 JSON 也为假</returns>
     private static bool IsDefinitionOf(string json, string code)
     {
         try
@@ -643,12 +734,20 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
         }
     }
 
+    /// <summary>
+    /// 扩展项不合规则的错误
+    /// </summary>
+    /// <param name="index">扩展项在 <c>extends</c> 里的序号，从 0 开始</param>
+    /// <param name="path">不合规则的位置</param>
+    /// <returns>带序号与位置的错误</returns>
     private static Error ExtensionInvalid(int index, string path)
         => Error.Validation(PluginsErrors.ExtensionInvalid, PluginsMessages.ExtensionInvalid, MessageArguments.Of(("index", index), ("path", path)));
 
     /// <summary>
     /// 要订阅的事件都是公开事件、不重复
     /// </summary>
+    /// <param name="descriptor">旁挂清单</param>
+    /// <returns>第一个不是公开事件或重复的错误；都合规则为空</returns>
     private static Error? CheckEvents(PluginDescriptor descriptor)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -660,13 +759,18 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 回调要持有的码都是宿主已登记的，且清单申请了回调要的管道能力
     /// </summary>
+    /// <param name="manifest">框架清单</param>
+    /// <param name="descriptor">旁挂清单</param>
+    /// <returns>不过的错误；都合规则为空</returns>
     private Error? CheckCallbacks(Manifest manifest, PluginDescriptor descriptor)
     {
+        // 回调调的是宿主的操作，要的权限码宿主得先登记过
         if (descriptor.Callbacks.FirstOrDefault(code => !permissions.Find(code).HasValue) is { } unknown)
         {
             return Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.CallbackUnknown, MessageArguments.Of(("code", unknown)));
         }
 
+        // 有回调就得在框架清单里申请管道能力，没有它回调不了宿主
         return descriptor.Callbacks.Count > 0 && !manifest.Permissions.Contains(PipelineCapability, StringComparer.Ordinal)
             ? Error.Validation(PluginsErrors.ContributionInvalid, PluginsMessages.CallbackPipelineRequired)
             : null;
@@ -678,6 +782,9 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <remarks>
     /// 只是预检：加载时框架按登记表整组再核对一次（重名、路由与 tool 名冲突），以加载时为准。升级时同一插件当前版本登记的不算冲突
     /// </remarks>
+    /// <param name="manifest">框架清单</param>
+    /// <param name="owned">升级时当前版本贡献的操作 ID 与权限码，新装为空</param>
+    /// <returns>第一个已被登记的冲突错误；都没被登记为空</returns>
     private Error? CheckConflicts(Manifest manifest, IReadOnlySet<string> owned)
     {
         var taken = manifest.Contributes.Operations.FirstOrDefault(id => !owned.Contains(id) && operations.Find(id).HasValue)
@@ -688,9 +795,11 @@ public sealed partial class PluginInspector(PluginsOptions options, PluginTrust 
     /// <summary>
     /// 全部保留名：内置包名与固定的几个
     /// </summary>
+    /// <returns>保留名</returns>
     private HashSet<string> ReservedNames()
     {
         var names = new HashSet<string>(_reservedNames, StringComparer.Ordinal);
+        // 内置包名取自各包登记的权限目录与页面，装了哪些包就保留哪些名字
         names.UnionWith(permissionSections.Select(static s => s.Package));
         names.UnionWith(pageSections.Select(static s => s.Package));
         return names;

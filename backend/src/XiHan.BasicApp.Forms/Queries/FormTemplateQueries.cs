@@ -33,11 +33,13 @@ public sealed class FormTemplateQueries(SideRows rows)
     /// </summary>
     /// <param name="request">分页请求</param>
     /// <param name="context">调用上下文</param>
+    /// <returns>一页模板，筛选或排序不支持即 <c>FORMS_VALIDATION_004</c></returns>
     public async ValueTask<Result<PageResult<FormTemplateResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var query = rows.Query<SysFormTemplate>(SideRows.SideOf(context)).IgnoreColumns(t => t.DraftSchema);
+        // 关键字：编码、名称、分类、说明任一处包含即可
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
@@ -45,6 +47,7 @@ public sealed class FormTemplateQueries(SideRows rows)
                 || (t.Category != null && t.Category.Contains(keyword)) || (t.Description != null && t.Description.Contains(keyword)));
         }
 
+        // 筛选条件逐个叠加，有一个不支持就整次拒绝
         foreach (var filter in request.Filters)
         {
             var filtered = Apply(query, filter);
@@ -54,11 +57,13 @@ public sealed class FormTemplateQueries(SideRows rows)
             }
         }
 
+        // 没指定排序：按排序号，再按编码
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(t => t.Order, OrderByType.Asc).OrderBy(t => t.TemplateCode, OrderByType.Asc);
         }
 
+        // 指定了排序：按给的先后叠加，不认识的字段拒绝
         foreach (var sort in request.Sorts)
         {
             var direction = sort.Descending ? OrderByType.Desc : OrderByType.Asc;
@@ -86,6 +91,12 @@ public sealed class FormTemplateQueries(SideRows rows)
         return new PageResult<FormTemplateResponse>(items.Select(FormTemplateResponse.From).ToList(), total.Value, request.Page);
     }
 
+    /// <summary>
+    /// 叠加一个筛选条件
+    /// </summary>
+    /// <param name="query">当前的查询</param>
+    /// <param name="filter">筛选条件</param>
+    /// <returns>叠加后的查询，字段或比较方式不支持、状态值不认识即 <c>FORMS_VALIDATION_004</c></returns>
     private static Result<ISugarQueryable<SysFormTemplate>> Apply(ISugarQueryable<SysFormTemplate> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;
@@ -97,12 +108,18 @@ public sealed class FormTemplateQueries(SideRows rows)
         };
     }
 
+    /// <summary>
+    /// 解析逗号分隔的状态筛选值
+    /// </summary>
+    /// <param name="value">筛选值</param>
+    /// <returns>状态，有一个不认识或一个都没有时为空</returns>
     private static List<FormTemplateStatus>? StatusesOf(string value)
     {
         var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var parsed = new List<FormTemplateStatus>(parts.Length);
         foreach (var part in parts)
         {
+            // 有一个不认识就整条不认，不按剩下的筛，免得结果与条件对不上
             if (!Enum.TryParse<FormTemplateStatus>(part, ignoreCase: true, out var status) || !Enum.IsDefined(status))
             {
                 return null;

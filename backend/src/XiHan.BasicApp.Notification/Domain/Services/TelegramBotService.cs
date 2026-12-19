@@ -85,6 +85,7 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
     public async Task<Result<SysTelegramBot>> CreateAsync(TelegramBotDraft draft, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(draft);
+        // 新建必须带令牌；修改时留空才表示不改
         if (string.IsNullOrWhiteSpace(draft.Token))
         {
             return TokenInvalid();
@@ -129,6 +130,7 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
         var failed = new List<BatchFailure>();
         foreach (var id in botIds.Distinct())
         {
+            // 逐项处理、各自记结果，一条失败不影响别的
             var found = await FindAsync(id, cancellationToken).ConfigureAwait(false);
             if (!found.TryGetValue(out var bot))
             {
@@ -172,22 +174,44 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
     public static IReadOnlyList<string> Split(string? value)
         => string.IsNullOrWhiteSpace(value) ? [] : value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    /// <summary>
+    /// 机器人令牌的写法
+    /// </summary>
+    /// <remarks>
+    /// 冒号前是至少 3 位数字，后面是至少 20 位的字母、数字、下划线与连字符
+    /// </remarks>
+    /// <returns>正则</returns>
     [GeneratedRegex(@"^\d{3,}:[A-Za-z0-9_-]{20,}$", RegexOptions.CultureInvariant)]
     private static partial Regex TokenPattern();
 
+    /// <summary>
+    /// 命令名的写法，不带斜杠
+    /// </summary>
+    /// <remarks>
+    /// 小写字母、数字与下划线，1 到 32 个
+    /// </remarks>
+    /// <returns>正则</returns>
     [GeneratedRegex(@"^[a-z0-9_]{1,32}$", RegexOptions.CultureInvariant)]
     private static partial Regex CommandPattern();
 
+    /// <summary>
+    /// 令牌没填或写法不对的错误
+    /// </summary>
+    /// <returns>校验错误</returns>
     private static Error TokenInvalid() => Error.Validation(NotificationErrors.TelegramTokenInvalid, NotificationMessages.TelegramTokenInvalid);
 
     /// <summary>
     /// 整数 ID 列表：规整成「a,b,c」，有一项不是整数即错误
     /// </summary>
+    /// <param name="value">原文</param>
+    /// <param name="field">字段名，写进错误里</param>
+    /// <returns>规整后的值（没有一项为空），或指出那一项的错误</returns>
     private static (string? Value, Error? Error) NormalizeIds(string? value, string field)
     {
         var items = Split(value);
         foreach (var item in items)
         {
+            // 群组的 chat ID 是负数，放行前导负号
             if (!long.TryParse(item, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _))
             {
                 return (null, Error.Validation(NotificationErrors.TelegramIdsInvalid, NotificationMessages.TelegramIdsInvalid, MessageArguments.Of(("field", field), ("item", item))));
@@ -200,6 +224,8 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
     /// <summary>
     /// 命令列表：去掉斜杠、转小写、去重，有一项不是命令名即错误
     /// </summary>
+    /// <param name="value">原文</param>
+    /// <returns>规整后的值（没有一项为空），或指出那一项的错误</returns>
     private static (string? Value, Error? Error) NormalizeCommands(string? value)
     {
         var items = Split(value).Select(static c => c.TrimStart('/').ToLowerInvariant()).ToList();
@@ -214,8 +240,19 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
         return (items.Count == 0 ? null : string.Join(',', items.Distinct(StringComparer.Ordinal)), null);
     }
 
+    /// <summary>
+    /// 核对草稿并写到机器人上
+    /// </summary>
+    /// <remarks>
+    /// 全部核对通过才动机器人，有一项不合格时它保持原样
+    /// </remarks>
+    /// <param name="bot">机器人，合格时内容会被改写</param>
+    /// <param name="draft">内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>名称重复、令牌或列表写法不对即失败</returns>
     private async Task<Result> ApplyAsync(SysTelegramBot bot, TelegramBotDraft draft, CancellationToken cancellationToken)
     {
+        // 名称不能与别的机器人重复
         var name = draft.Name.Trim();
         var id = bot.Id;
         var taken = await bots.ListAsync(EntityQuery.All<SysTelegramBot>().Where(new Specification<SysTelegramBot>(b => b.Name == name && b.Id != id)).Page(0, 1), cancellationToken).ConfigureAwait(false);
@@ -229,6 +266,7 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
             return TokenInvalid();
         }
 
+        // 四个列表各自规整，有错的报第一个
         var admins = NormalizeIds(draft.AdminUsers, "adminUsers");
         var groups = NormalizeIds(draft.AllowedGroupChatIds, "allowedGroupChatIds");
         var broadcast = NormalizeIds(draft.BroadcastChatIds, "broadcastChatIds");
@@ -239,6 +277,7 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
         }
 
         bot.Name = name;
+        // 令牌留空表示不改
         if (!string.IsNullOrWhiteSpace(draft.Token))
         {
             bot.Token = secrets.Protect(TokenPurpose, draft.Token.Trim());

@@ -52,6 +52,7 @@ internal sealed class PluginState
     {
         lock (_gate)
         {
+            // 次序不对（重复调用或跳步）：保持原状态，由调用方拒绝
             if (_state != from)
             {
                 return false;
@@ -70,6 +71,7 @@ internal sealed class PluginState
     {
         lock (_gate)
         {
+            // 从哪个状态都可以停，只有停过的不再停
             if (_state is LifecycleState.Stopped)
             {
                 return false;

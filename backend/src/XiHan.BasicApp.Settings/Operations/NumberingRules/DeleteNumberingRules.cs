@@ -35,6 +35,7 @@ public sealed class DeleteNumberingRules(IRepository<SysNumberingRule, Guid> rul
         var found = (await rules.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static r => r.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项判断：不能删的记进失败、接着看下一项；写库失败才中断整批
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var rule) || !NumberingRuleService.IsVisible(rule, owner))
@@ -49,6 +50,7 @@ public sealed class DeleteNumberingRules(IRepository<SysNumberingRule, Guid> rul
                 continue;
             }
 
+            // 发号记录是永久事实，发过号的规则不能删，不用了改成停用
             if (rule.HasAllocated)
             {
                 failed.Add(new BatchFailure(id, SettingsErrors.NumberingRuleFrozen, SettingsMessages.NumberingRuleFrozen.L(("code", rule.Code))));

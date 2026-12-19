@@ -35,6 +35,8 @@ public sealed record RoleResponse(
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="role">角色</param>
+    /// <returns>角色的响应</returns>
     public static RoleResponse From(SysRole role)
     {
         ArgumentNullException.ThrowIfNull(role);

@@ -110,6 +110,7 @@ public sealed class CreateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 名称唯一，被占用就不建
         var name = request.SourceName.Trim();
         if (await service.NameTakenAsync(name, null, context.CancellationToken).ConfigureAwait(false))
         {
@@ -126,6 +127,7 @@ public sealed class CreateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
             Port = request.Port,
             DatabaseName = request.DatabaseName.Trim(),
             UserName = request.UserName.Trim(),
+            // 口令与显式连接串加密后才存，空白就不存
             Password = service.Protect(CodeGenDataSourceService.PasswordPurpose, request.Password),
             ConnectionString = service.Protect(CodeGenDataSourceService.ConnectionStringPurpose, request.ConnectionString),
             ExtraParams = CodeGenDataSourceService.Trimmed(request.ExtraParams),
@@ -135,6 +137,7 @@ public sealed class CreateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
             Order = request.Order,
             Remark = CodeGenDataSourceService.Trimmed(request.Remark),
         };
+        // 缺省数据源最多一个：新的要当缺省，先取消原来的
         if (source.IsDefault)
         {
             var cleared = await service.ClearOtherDefaultsAsync(source.Id, context.CancellationToken).ConfigureAwait(false);
@@ -198,12 +201,14 @@ public sealed class UpdateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
         source.Port = request.Port;
         source.DatabaseName = request.DatabaseName.Trim();
         source.UserName = request.UserName.Trim();
+        // 口令与显式连接串留空即不改，沿用存着的密文
         source.Password = service.Protect(CodeGenDataSourceService.PasswordPurpose, request.Password) ?? source.Password;
         source.ConnectionString = service.Protect(CodeGenDataSourceService.ConnectionStringPurpose, request.ConnectionString) ?? source.ConnectionString;
         source.ExtraParams = CodeGenDataSourceService.Trimmed(request.ExtraParams);
         source.ConnectionTimeout = request.ConnectionTimeout <= 0 ? 30 : request.ConnectionTimeout;
         source.Order = request.Order;
         source.Remark = CodeGenDataSourceService.Trimmed(request.Remark);
+        // 这次才设成缺省：先取消原来的缺省
         if (request.IsDefault && !source.IsDefault)
         {
             var cleared = await service.ClearOtherDefaultsAsync(source.Id, context.CancellationToken).ConfigureAwait(false);
@@ -220,6 +225,7 @@ public sealed class UpdateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
             return updated.Error!;
         }
 
+        // 登记着的连接还是改之前的，注销掉，下次使用按新定义重建
         await service.ForgetAsync([source.Id], context.CancellationToken).ConfigureAwait(false);
         return CodegenDatasourceDetailResponse.From(source);
     }
@@ -252,6 +258,7 @@ public sealed class SetCodegenDatasourceStatus(IRepository<SysCodeGenDataSource,
             return found.Error!;
         }
 
+        // 带上读到的并发戳：与当前行不同即由仓储报冲突
         source.ConcurrencyStamp = request.ConcurrencyStamp;
         source.Status = request.Status;
         source.Remark = CodeGenDataSourceService.Trimmed(request.Remark) ?? source.Remark;
@@ -261,6 +268,7 @@ public sealed class SetCodegenDatasourceStatus(IRepository<SysCodeGenDataSource,
             return updated.Error!;
         }
 
+        // 注销登记着的连接：停用后不再留着，启用后用到时重建
         await service.ForgetAsync([source.Id], context.CancellationToken).ConfigureAwait(false);
         return CodegenDatasourceDetailResponse.From(source);
     }
@@ -291,6 +299,7 @@ public sealed class DeleteCodegenDatasources(IRepository<SysCodeGenDataSource, G
         var found = (await dataSources.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static s => s.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐个判断能不能删：不能删的记进失败列表，不影响其余
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var source))
@@ -299,6 +308,7 @@ public sealed class DeleteCodegenDatasources(IRepository<SysCodeGenDataSource, G
                 continue;
             }
 
+            // 还有表配置在用就不能删，先让人解除引用
             if (await service.InUseAsync(id, context.CancellationToken).ConfigureAwait(false))
             {
                 failed.Add(new BatchFailure(id, CodeGenerationErrors.DataSourceInUse, CodeGenerationMessages.DataSourceInUse.L()));
@@ -306,6 +316,7 @@ public sealed class DeleteCodegenDatasources(IRepository<SysCodeGenDataSource, G
             }
 
             var removed = await dataSources.RemoveAsync(source, context.CancellationToken).ConfigureAwait(false);
+            // 写库失败不是某一项的问题，整个调用失败并回滚
             if (removed.IsFailure)
             {
                 return removed.Error!;
@@ -314,6 +325,7 @@ public sealed class DeleteCodegenDatasources(IRepository<SysCodeGenDataSource, G
             succeeded.Add(id);
         }
 
+        // 删掉的数据源把连接一并注销
         await service.ForgetAsync(succeeded, context.CancellationToken).ConfigureAwait(false);
         return new BatchResult(succeeded, failed);
     }
@@ -349,16 +361,19 @@ public sealed class TestCodegenDatasource(IRepository<SysCodeGenDataSource, Guid
             return found.Error!;
         }
 
+        // 不看启停，停用的也能测；口令解不开或目标不被允许时没有可测的，直接失败
         var definition = await service.DefinitionOfAsync(source, context.CancellationToken).ConfigureAwait(false);
         if (!definition.TryGetValue(out var defined))
         {
             return definition.Error!;
         }
 
+        // 临时连一次并计时
         var started = clock.GetTimestamp();
         var tested = await service.TestAsync(defined, context.CancellationToken).ConfigureAwait(false);
         var elapsed = (long)clock.GetElapsedTime(started).TotalMilliseconds;
         var message = tested.IsSuccess ? context.Localize(CodeGenerationMessages.ConnectionSucceeded) : context.Localize(tested.Error!);
+        // 连不上也算测完了：结果写回数据源，调用本身返回成功
         source.LastTestAt = clock.GetUtcNow();
         source.LastTestResult = tested.IsSuccess;
         source.LastTestMessage = message.Length > 500 ? message[..500] : message;

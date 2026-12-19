@@ -42,6 +42,7 @@ public sealed class DeletePositions(IRepository<SysPosition, Guid> positions, IR
         var found = (await positions.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项处理：不能删的记进失败清单，不影响其余的
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var position))
@@ -50,6 +51,7 @@ public sealed class DeletePositions(IRepository<SysPosition, Guid> positions, IR
                 continue;
             }
 
+            // 还有人在这个岗位上就不删，先让操作人改掉他们的岗位
             var positionId = position.Id;
             if (await memberships.CountAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.PositionId == positionId)), context.CancellationToken).ConfigureAwait(false) > 0)
             {
@@ -57,6 +59,7 @@ public sealed class DeletePositions(IRepository<SysPosition, Guid> positions, IR
                 continue;
             }
 
+            // 写库失败不算逐项的失败，整批返回失败并回滚
             var removed = await positions.RemoveAsync(position, context.CancellationToken).ConfigureAwait(false);
             if (removed.IsFailure)
             {

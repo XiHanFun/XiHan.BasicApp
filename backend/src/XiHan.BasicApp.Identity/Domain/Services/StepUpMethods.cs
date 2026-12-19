@@ -24,11 +24,13 @@ public static class StepUpMethods
     {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(security);
+        // 开了双因素：只认它开着的方式，去掉恢复码；两个枚举取值相同，直接换过来
         if (security.TwoFactorEnabled)
         {
             return [.. TwoFactorSettings.UsableAt(user, security).Where(static m => m != TwoFactorMethod.RecoveryCode).Select(static m => (StepUpMethod)(int)m)];
         }
 
+        // 没开双因素：有登录密码的认密码，邮箱与手机号要本人验证过才认
         var usable = new List<StepUpMethod>(3);
         if (!string.IsNullOrEmpty(security.PasswordHash))
         {
@@ -54,6 +56,8 @@ public static class StepUpMethods
     /// <remarks>
     /// 不用发码的方式优先：有密码即密码，只有认证器一种即认证器；其余由用户选（邮箱与短信选中后发码）
     /// </remarks>
+    /// <param name="methods">账号此刻能用的方式</param>
+    /// <returns>预先选定的方式，要由用户自己选时为空</returns>
     public static StepUpMethod? PreselectedOf(IReadOnlyList<StepUpMethod> methods)
     {
         ArgumentNullException.ThrowIfNull(methods);
@@ -63,6 +67,7 @@ public static class StepUpMethods
     /// <summary>
     /// 发码的渠道
     /// </summary>
+    /// <param name="method">二次验证方式</param>
     /// <returns>邮箱与短信的渠道；认证器与密码不发码，为 <see langword="null"/></returns>
     public static ContactChannel? ChannelOf(StepUpMethod method) => method switch
     {

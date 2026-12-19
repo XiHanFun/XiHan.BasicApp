@@ -41,6 +41,8 @@ public sealed record DiffLogResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="log">数据变更日志</param>
+    /// <returns>列表项</returns>
     public static DiffLogResponse From(SysDiffLog log)
     {
         ArgumentNullException.ThrowIfNull(log);
@@ -102,6 +104,8 @@ public sealed record DiffLogDetailResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="log">数据变更日志</param>
+    /// <returns>详情，比列表项多前后值</returns>
     public static DiffLogDetailResponse From(SysDiffLog log)
     {
         ArgumentNullException.ThrowIfNull(log);

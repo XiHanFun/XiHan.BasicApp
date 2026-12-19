@@ -33,6 +33,8 @@ public sealed record NotificationPreferenceResponse(bool ChannelInApp, bool Chan
     /// <remarks>
     /// 没有行即缺省
     /// </remarks>
+    /// <param name="preference">偏好行；没保存过为空</param>
+    /// <returns>偏好，没有行时各项都是缺省的全收</returns>
     public static NotificationPreferenceResponse From(SysUserNotificationPreference? preference)
     {
         var row = preference ?? new SysUserNotificationPreference();
@@ -76,6 +78,7 @@ public sealed class GetNotificationPreference(IRepository<SysUser, Guid> users, 
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只读，模仿会话也放行；没保存过的给缺省值，不为此建行
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: false).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
@@ -110,12 +113,14 @@ public sealed class UpdateNotificationPreference(IRepository<SysUser, Guid> user
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认出本人，模仿会话也放行
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: false).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
             return subject.Error!;
         }
 
+        // 第一次保存时才建行，之后整体覆盖同一行
         var existing = await NotificationPreferenceRows.FindAsync(preferences, found.User.Id, context.CancellationToken).ConfigureAwait(false);
         var row = existing ?? new SysUserNotificationPreference { Id = ids.NewId(), UserId = found.User.Id };
         row.ChannelInApp = request.ChannelInApp;
@@ -139,6 +144,9 @@ internal static class NotificationPreferenceRows
     /// <summary>
     /// 取本人的偏好行
     /// </summary>
+    /// <param name="preferences">偏好仓储</param>
+    /// <param name="userId">用户 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>偏好行；没保存过为空</returns>
     public static async Task<SysUserNotificationPreference?> FindAsync(IRepository<SysUserNotificationPreference, Guid> preferences, Guid userId, CancellationToken cancellationToken)
     {

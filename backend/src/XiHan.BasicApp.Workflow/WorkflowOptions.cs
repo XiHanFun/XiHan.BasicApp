@@ -32,6 +32,7 @@ public sealed class WorkflowOptions
     /// 从配置读
     /// </summary>
     /// <param name="configuration">配置</param>
+    /// <returns>模块配置，没写的项取缺省值</returns>
     public static WorkflowOptions FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -43,6 +44,16 @@ public sealed class WorkflowOptions
         };
     }
 
+    /// <summary>
+    /// 读一个正整数配置项
+    /// </summary>
+    /// <remarks>
+    /// 不是正整数即抛异常：启动检查会取一次这份配置，写错的值当场让启动失败，不等到用时才发现
+    /// </remarks>
+    /// <param name="section">配置节 <c>BasicApp:Workflow</c></param>
+    /// <param name="key">节里的键</param>
+    /// <param name="fallback">没写时取的缺省值</param>
+    /// <returns>配置的值，没写即缺省值</returns>
     private static int PositiveOf(IConfigurationSection section, string key, int fallback)
     {
         var value = section[key];

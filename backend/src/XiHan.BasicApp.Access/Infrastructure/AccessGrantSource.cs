@@ -24,6 +24,7 @@ public sealed class AccessGrantSource(GrantEvaluator evaluator) : IPermissionGra
     {
         ArgumentNullException.ThrowIfNull(security);
         var view = await evaluator.ViewAsync(security, cancellationToken).ConfigureAwait(false);
+        // 没有全貌的是外部签发的令牌，没有额外授予；其余给出上级角色与委托带来的权限码
         return view.Map<IReadOnlyCollection<string>>(static found => found.TryGetValue(out var grants) ? grants.ExtraGrants() : []);
     }
 }

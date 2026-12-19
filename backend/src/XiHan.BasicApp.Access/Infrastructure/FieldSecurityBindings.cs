@@ -31,6 +31,7 @@ public sealed class FieldSecurityBindings
         _byOperation = new Dictionary<string, FieldSecurityBinding>(StringComparer.Ordinal);
         foreach (var binding in bindings)
         {
+            // 同一操作绑了两次分不清该套哪个实体的规则，是装配错误，直接抛出
             if (!_byOperation.TryAdd(binding.OperationId, binding))
             {
                 throw new InvalidOperationException($"Operation '{binding.OperationId}' is bound to field security twice ('{_byOperation[binding.OperationId].Entity}' and '{binding.Entity}').");
@@ -82,12 +83,14 @@ public sealed class FieldSecurityBindings
     /// <returns>套过掩码的响应（同一类型）</returns>
     public static object Mask(OperationDescriptor operation, FieldSecurityBinding binding, FieldRules rules, object response)
     {
+        // 没有读受保护的字段，或响应不是 JSON 对象：没有要掩的
         var protectedRules = rules.All.Where(static r => r.IsReadProtected).ToList();
         if (protectedRules.Count == 0 || JsonNode.Parse(operation.EncodeResponse(response).Span) is not JsonObject root)
         {
             return response;
         }
 
+        // 找出响应里的记录：绑定声明了属性就取它，分页取 items，否则响应本身就是一条记录
         var target = binding.Path is { } path ? root[path] : root["items"] is JsonArray items && operation.ResponseType.IsGenericType ? items : root;
         IEnumerable<JsonObject> records = target switch
         {
@@ -100,6 +103,7 @@ public sealed class FieldSecurityBindings
         {
             foreach (var rule in protectedRules)
             {
+                // 空值不用掩；文本按规则打码，非文本没法打码，一律置空
                 if (record.TryGetPropertyValue(rule.Field, out var value) && value is not null)
                 {
                     record[rule.Field] = value is JsonValue text && text.TryGetValue<string>(out var raw) ? rule.Mask(raw) is { } masked ? JsonValue.Create(masked) : null : null;
@@ -111,15 +115,33 @@ public sealed class FieldSecurityBindings
         return changed ? root.Deserialize(TypeInfo(binding, operation.ResponseType))! : response;
     }
 
+    /// <summary>
+    /// 把对象转成接口形态的 JSON 对象
+    /// </summary>
+    /// <param name="value">对象</param>
+    /// <param name="type">按哪个类型序列化</param>
+    /// <param name="binding">绑定（取它的序列化上下文）</param>
+    /// <returns>JSON 对象；对象序列化出来不是 JSON 对象时为空对象</returns>
     internal static JsonObject ToObject(object value, Type type, FieldSecurityBinding binding)
         => JsonSerializer.SerializeToNode(value, TypeInfo(binding, type)) as JsonObject ?? [];
 
+    /// <summary>
+    /// 取类型的 JSON 元数据
+    /// </summary>
+    /// <remarks>
+    /// 没在所属包的序列化上下文里是装配错误，直接抛出
+    /// </remarks>
+    /// <param name="binding">绑定（取它的序列化上下文）</param>
+    /// <param name="type">类型</param>
+    /// <returns>JSON 元数据</returns>
     internal static JsonTypeInfo TypeInfo(FieldSecurityBinding binding, Type type)
         => binding.Json.GetTypeInfo(type) ?? throw new InvalidOperationException($"{type.Name} of '{binding.OperationId}' is not in {binding.Json.GetType().Name}.");
 
     /// <summary>
     /// 规则比较用的文本：字符串取原文，空为空，其余取 JSON 表示
     /// </summary>
+    /// <param name="node">字段的 JSON 值</param>
+    /// <returns>文本，没有值为空</returns>
     internal static string? TextOf(JsonNode? node)
         => node switch
         {

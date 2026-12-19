@@ -28,7 +28,7 @@ internal static class TemplateRenderer
     /// 检查模板语法
     /// </summary>
     /// <param name="source">模板源文</param>
-    /// <returns>有错返回第一条错误的文字，没错返回空</returns>
+    /// <returns>语法有错返回全部错误的文字，嵌套太深返回那一条，没错返回空</returns>
     public static string? SyntaxError(string? source)
     {
         var template = Template.Parse(source ?? string.Empty);
@@ -37,6 +37,7 @@ internal static class TemplateRenderer
             return string.Join("; ", template.Messages.Select(static m => m.ToString()));
         }
 
+        // 语法没错还要看嵌套深度：太深的渲染时会撑爆线程栈
         return TemplateLimits.IsTooDeep(template) ? TooDeep : null;
     }
 
@@ -53,6 +54,7 @@ internal static class TemplateRenderer
     {
         output = string.Empty;
         var template = Template.Parse(source ?? string.Empty);
+        // 语法有错或嵌套太深的不渲染，把原因交回去
         if (template.HasErrors)
         {
             error = string.Join("; ", template.Messages.Select(static m => m.ToString()));
@@ -65,12 +67,14 @@ internal static class TemplateRenderer
             return false;
         }
 
+        // 准备变量：HTML 模板的值先编码，参数里带的标签不会生效
         var model = new ScriptObject();
         foreach (var (name, value) in parameters)
         {
             model.SetValue(name, html && value is not null ? WebUtility.HtmlEncode(value) : value, readOnly: false);
         }
 
+        // 总时长、循环、递归与正则都设上限，写坏的模板拖不住发送；模板里用了没给的变量按空处理
         using var timeout = new CancellationTokenSource(_renderTimeout);
         var context = new TemplateContext { LoopLimit = LoopLimit, RecursiveLimit = RecursiveLimit, StrictVariables = false, RegexTimeOut = _regexTimeout, CancellationToken = timeout.Token };
         context.PushGlobal(model);

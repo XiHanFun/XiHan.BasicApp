@@ -30,12 +30,14 @@ public sealed class StartPluginApproval(IEnumerable<IRuntimeWorkflowBusinesses> 
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先确认调用方就是贡献这个业务的插件，且工作流模块开着
         var service = PluginApprovals.Check(request.BusinessCode, businesses, workflows, context);
         if (!service.TryGetValue(out var workflow))
         {
             return service.Error!;
         }
 
+        // 发起人是请求里给的用户，不是插件主体
         var started = await workflow.StartAsync(new WorkflowBusinessStartRequest(request.BusinessCode, request.BusinessId, request.Title, request.Variables, request.StarterId), context).ConfigureAwait(false);
         return started.TryGetValue(out var result)
             ? new StartPluginApprovalResponse(result.InstanceId, result.Status, result.Outcome)
@@ -64,12 +66,14 @@ public sealed class WithdrawPluginApproval(IEnumerable<IRuntimeWorkflowBusinesse
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 与发起同样的前置判定，插件只能撤回自己业务的审批
         var service = PluginApprovals.Check(request.BusinessCode, businesses, workflows, context);
         if (!service.TryGetValue(out var workflow))
         {
             return service.Error!;
         }
 
+        // 没有进行中的审批不算失败，应答里说明没有撤回
         var withdrawn = await workflow.WithdrawAsync(request.BusinessCode, request.BusinessId, request.Reason, context).ConfigureAwait(false);
         return withdrawn.TryGetValue(out var done)
             ? new WithdrawPluginApprovalResponse(done)
@@ -88,10 +92,16 @@ internal static class PluginApprovals
     /// <remarks>
     /// 先判贡献者：别的插件或用户拿到了回调权限码，也不能替别人的业务发起；贡献者是插件主体（认证方案 <c>Plugin</c>）的清单 ID
     /// </remarks>
+    /// <param name="code">业务码</param>
+    /// <param name="businesses">运行期贡献的审批业务</param>
+    /// <param name="workflows">审批业务服务，工作流模块没装即没有</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>审批业务服务；不是贡献者 <c>PLUGINS_DENIED_105</c>，工作流模块没装 <c>PLUGINS_UNAVAILABLE_105</c></returns>
     public static Result<IWorkflowBusinessService> Check(string code, IEnumerable<IRuntimeWorkflowBusinesses> businesses, IEnumerable<IWorkflowBusinessService> workflows, InvocationContext context)
     {
         var principal = context.GetSecurity().Principal;
         var owner = businesses.Select(source => source.OwnerOf(code)).OfType<string>().FirstOrDefault();
+        // 没有插件贡献这个业务、调用方没认证、调用方不是贡献它的插件，都拒绝
         if (owner is null || !principal.IsAuthenticated || !string.Equals(principal.Id, owner, StringComparison.Ordinal))
         {
             return Error.Denied(PluginsErrors.ApprovalNotOwned, PluginsMessages.ApprovalNotOwned, MessageArguments.Of(("code", code)));

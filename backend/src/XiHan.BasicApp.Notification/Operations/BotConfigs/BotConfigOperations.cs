@@ -48,6 +48,7 @@ public sealed class GetBotConfig(BotConfigService service) : IOperation<Messagin
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在当前一侧里找，别侧的配置当作不存在
         var found = await service.FindAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var config) ? BotConfigResponse.From(config, service) : found.Error!;
     }
@@ -98,12 +99,14 @@ public sealed class UpdateBotConfig(BotConfigService service) : IOperation<Updat
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只能改当前一侧的，别侧的配置当作不存在
         var found = await service.FindAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var config))
         {
             return found.Error!;
         }
 
+        // 能不能这样改由服务核对：缺省的不能停用也不能换服务商，地址只认官方主机，签名密钥留空即保留
         var updated = await service.UpdateAsync(config, request.ToDraft(), context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : BotConfigResponse.From(config, service);
     }
@@ -129,12 +132,14 @@ public sealed class SetDefaultBotConfig(BotConfigService service) : IOperation<M
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只能动当前一侧的，别侧的配置当作不存在
         var found = await service.FindAsync(SideRows.SideOf(context), request.Id, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var config))
         {
             return found.Error!;
         }
 
+        // 停用的不能当缺省；同一个服务商原来的缺省随之让位
         var set = await service.SetDefaultAsync(config, context.CancellationToken).ConfigureAwait(false);
         return set.IsFailure ? set.Error! : BotConfigResponse.From(config, service);
     }

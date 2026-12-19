@@ -50,7 +50,9 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// </summary>
     private const string CompetingMode = "competing";
 
+    // 上一次菜单对齐失败了：页面没变，下一次也要再对齐一遍
     private bool _menusStale;
+    // 上一次按库里的哪一份对齐的（指纹），定时对齐拿它判断库里变没变
     private string? _aligned;
 
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -89,6 +91,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
         timeout.CancelAfter(TimeSpan.FromSeconds(options.ReconcileTimeoutSeconds));
         try
         {
+            // 对齐之间串行，等前一次的时间也算在总时限里
             await _gate.WaitAsync(timeout.Token).ConfigureAwait(false);
             try
             {
@@ -101,6 +104,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
+            // 到的是自己的时限，不是外部取消：记日志停下，没轮到的插件留到下一次
             LogTimedOut(logger, options.ReconcileTimeoutSeconds);
         }
     }
@@ -114,6 +118,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <param name="cancellationToken">取消令牌</param>
     public async Task RefreshAsync(CancellationToken cancellationToken)
     {
+        // 读一次主库，与上一次对齐时读到的一样就什么都不做
         var snapshot = await StoreScope.ReadPrimaryAsync(scopes, SnapshotAsync, cancellationToken).ConfigureAwait(false);
         if (!string.Equals(snapshot.Fingerprint, Volatile.Read(ref _aligned), StringComparison.Ordinal))
         {
@@ -161,12 +166,21 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <inheritdoc />
     public void Dispose() => _gate.Dispose();
 
+    /// <summary>
+    /// 按库里此刻的样子对齐一遍
+    /// </summary>
+    /// <remarks>
+    /// 先菜单，再卸掉不再启用的，最后逐个加载启用的；一个插件失败不影响别的
+    /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task AlignAsync(CancellationToken cancellationToken)
     {
         var snapshot = await StoreScope.ReadPrimaryAsync(scopes, SnapshotAsync, cancellationToken).ConfigureAwait(false);
         // 先记下按哪一份对齐：这一份里没对齐成的（失败、超时）不由定时对齐重试
         Volatile.Write(ref _aligned, snapshot.Fingerprint);
+        // 菜单按已安装的插件对齐，与本节点加载得成不成功无关
         await AlignMenusAsync(snapshot.Pages, cancellationToken).ConfigureAwait(false);
+        // 加载着的里面不再启用的（停用或卸载了）先卸掉
         var desired = snapshot.Releases.ToDictionary(static r => r.ManifestId, StringComparer.Ordinal);
         foreach (var loaded in Loaded.Values.Where(l => !desired.ContainsKey(l.ManifestId)).ToList())
         {
@@ -177,6 +191,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
         var enabled = desired.Values.Select(static r => r.PluginId).ToHashSet();
         ImmutableInterlocked.Update(ref _failures, static (failures, keep) => failures.RemoveRange(failures.Keys.Where(id => !keep.Contains(id))), enabled);
 
+        // 逐个加载启用的：版本与授予都没变的不动，变了的先卸掉旧的再加载
         foreach (var release in desired.Values.OrderBy(static r => r.Name, StringComparer.Ordinal))
         {
             var previous = Loaded.GetValueOrDefault(release.ManifestId);
@@ -191,6 +206,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             }
 
             var loaded = await LoadAsync(release, cancellationToken).ConfigureAwait(false);
+            // 结论写回库给列表与详情看；成功了就清掉本节点上记的失败
             await RecordAsync(release, loaded.IsFailure ? loaded.Error : null, cancellationToken).ConfigureAwait(false);
             if (loaded.IsSuccess)
             {
@@ -211,22 +227,29 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <summary>
     /// 库里的插件：启用的应当加载成什么样，已安装的有哪些页面
     /// </summary>
+    /// <param name="provider">这次读取的服务</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>启用的插件、已安装插件的页面与比较用的指纹</returns>
     private static async Task<PluginSnapshot> SnapshotAsync(IServiceProvider provider, CancellationToken cancellationToken)
     {
         var plugins = await provider.GetRequiredService<IRepository<SysPlugin, Guid>>().ListAsync(EntityQuery.All<SysPlugin>(), cancellationToken).ConfigureAwait(false);
+        // 一个插件都没装
         if (plugins.Count == 0)
         {
             return new PluginSnapshot([], [], string.Empty);
         }
 
         var versions = (await provider.GetRequiredService<IRepository<SysPluginVersion, Guid>>().FindManyAsync([.. plugins.Select(static p => p.CurrentVersionId)], cancellationToken).ConfigureAwait(false)).ToDictionary(static v => v.Id);
+        // 页面按全部已安装的列，停用的也在：菜单节点与运营的展示调整要留着
         var pages = plugins
             .OrderBy(static p => p.Name, StringComparer.Ordinal)
             .Select(p => new PageCatalogSection(p.Name, PluginPages.PagesOf(versions[p.CurrentVersionId].DescriptorJson)))
             .Where(static s => s.Pages.Count > 0)
             .ToList();
         var enabled = plugins.Where(static p => p.IsEnabled).ToList();
+        // 指纹的前半段：每个插件的当前版本与启用与否
         var installed = string.Join('\n', plugins.OrderBy(static p => p.Id).Select(static p => $"{p.Id:N}|{p.CurrentVersionId:N}|{p.IsEnabled}"));
+        // 全停用了，没有要加载的，授予也不用读
         if (enabled.Count == 0)
         {
             return new PluginSnapshot([], pages, installed);
@@ -235,11 +258,13 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
         var ids = enabled.Select(static p => p.Id).ToList();
         var grants = (await provider.GetRequiredService<IRepository<SysPluginGrant, Guid>>().ListAsync(EntityQuery.All<SysPluginGrant>().Where(new Specification<SysPluginGrant>(g => ids.Contains(g.PluginId))), cancellationToken).ConfigureAwait(false))
             .ToLookup(static g => g.PluginId, static g => g.GrantValue);
+        // 启用的插件拼成要加载的样子：当前版本的包与清单，加上批准的授予
         var releases = enabled.Select(p =>
         {
             var version = versions[p.CurrentVersionId];
             return new PluginRelease(p.Id, p.ManifestId, p.Name, p.Isolation, version.Id, version.Version, version.FileId, version.Sha256, new PluginSigner(version.SignatureStatus, version.SignerKey), version.DescriptorJson, [.. grants[p.Id].Order(StringComparer.Ordinal)], p.LastErrorCode);
         }).ToList();
+        // 指纹的后半段：启用的插件批准了哪些授予，只改授予也要重新加载
         var granted = string.Join('\n', releases.OrderBy(static r => r.PluginId).Select(static r => $"{r.PluginId:N}|{string.Join(',', r.Grants)}"));
         return new PluginSnapshot(releases, pages, installed + "\n" + granted);
     }
@@ -250,13 +275,17 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <remarks>
     /// 对齐失败（如菜单表一时写不进）记日志，下一次对齐再试
     /// </remarks>
+    /// <param name="installed">已安装插件的页面片段</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task AlignMenusAsync(IReadOnlyList<PageCatalogSection> installed, CancellationToken cancellationToken)
     {
+        // 页面没变，上一次也没失败，菜单就是对的
         if (!pages.Replace(installed) && !_menusStale)
         {
             return;
         }
 
+        // 菜单在独立的工作单元里写；失败只记下来等下一次，插件照常加载
         var aligned = await StoreScope.WriteAsync(scopes, static (provider, ct) => provider.GetRequiredService<IPageMenuAligner>().AlignAsync(ct), cancellationToken).ConfigureAwait(false);
         _menusStale = aligned.IsFailure;
         if (aligned.IsFailure)
@@ -279,9 +308,13 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <remarks>
     /// 宿主里留着同一清单 ID 的残留（上次加载半途取消、握手失败后宿主还在重试）先卸掉；加载失败时宿主若把它留作失败也卸掉，免得宿主自己反复重试
     /// </remarks>
+    /// <param name="release">要加载的版本</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>加载失败的原因；返回之前已经记进本节点的失败</returns>
     private async Task<Result> LoadAsync(PluginRelease release, CancellationToken cancellationToken)
     {
         var descriptor = release.ReadDescriptor();
+        // 上传之后受信任的发布者可能改过，按此刻的配置再判一次
         var trusted = trust.Recheck(descriptor.Publisher, release.Signer);
         if (trusted.IsFailure)
         {
@@ -294,11 +327,13 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             return Fail(release, Error.Denied(PluginsErrors.ScriptUntrusted, PluginsMessages.ScriptUntrusted));
         }
 
+        // 没装这个隔离级别的宿主就没有地方加载
         if (services.GetKeyedService<IPluginHost>(release.Isolation) is not { } host)
         {
             return Fail(release, Error.Unavailable(PluginsErrors.IsolationUnavailable, PluginsMessages.IsolationUnavailable, MessageArguments.Of(("isolation", PluginsOptions.NameOf(release.Isolation)))));
         }
 
+        // 包解到本机目录，并读出运行期要的文件
         var directory = await cache.EnsureAsync(release, cancellationToken).ConfigureAwait(false);
         if (!directory.TryGetValue(out var path))
         {
@@ -311,6 +346,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             return Fail(release, frontend.Error!);
         }
 
+        // 清掉宿主里同一清单 ID 的残留，再启动插件、完成握手
         await RemoveFromHostAsync(host, release.ManifestId, cancellationToken).ConfigureAwait(false);
         var loaded = await host.LoadAsync(new PluginSource(path, release.HostGrant), cancellationToken).ConfigureAwait(false);
         if (!loaded.TryGetValue(out var status))
@@ -319,6 +355,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             return Fail(release, loaded.Error!);
         }
 
+        // 下面几项要握手之后才看得到，哪一项不过都卸掉并记为失败。先看接口文档与小组件的文案齐不齐
         var localizer = services.GetRequiredService<IMessageLocalizer>();
         if (MissingKey(release, localizer) is { } missing)
         {
@@ -353,10 +390,15 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <remarks>
     /// 安装时核对过文件在包里，这里读不出同样当包不可用
     /// </remarks>
+    /// <param name="release">要加载的版本</param>
+    /// <param name="directory">解包目录</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按包里的路径索引的文件原文；有一个读不出即 <c>PLUGINS_UNAVAILABLE_102</c></returns>
     private async Task<Result<IReadOnlyDictionary<string, string>>> ReadFrontendAsync(PluginRelease release, string directory, CancellationToken cancellationToken)
     {
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         var descriptor = release.ReadDescriptor();
+        // 声明式页面的视图描述、扩展引用的文件、全部区域的文案，重复的路径只读一次
         var paths = descriptor.Pages.Where(static p => p.View.IsSchema).Select(static p => p.View.File).Concat(PluginExtensionPoints.FilesOf(descriptor)).Concat(PluginInspector.Locales.Select(PluginTexts.EntryOf)).Distinct(StringComparer.Ordinal);
         foreach (var file in paths)
         {
@@ -366,6 +408,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
+                // 缺了内容的插件不加载，读不出的原因只写日志
                 LogFrontendUnreadable(logger, exception, release.ManifestId, file);
                 return Error.Unavailable(PluginsErrors.PackageUnavailable, PluginsMessages.PackageUnavailable, MessageArguments.Of(("name", release.Name), ("version", release.Version)));
             }
@@ -381,6 +424,9 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// 分组名与说明（组名即短名）、插件每个资源的标签显示名，都按 en-US 找；资源取宿主里归属这个插件的操作。键里的连字符换成下划线，与接口文档生成器的找法一致
     /// 工作台小组件的标题与说明也在这里找
     /// </remarks>
+    /// <param name="release">加载好的版本</param>
+    /// <param name="localizer">消息目录，插件的文案已随握手并进来</param>
+    /// <returns>缺的键，都有为空</returns>
     private string? MissingKey(PluginRelease release, IMessageLocalizer localizer)
     {
         var group = release.Name.Replace('-', '_');
@@ -403,6 +449,9 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <remarks>
     /// 宿主为全部公开事件预先以竞争方式订阅（<see cref="PluginsFeature"/>）：批准了的主题照常投递，别的不让插件带着加载
     /// </remarks>
+    /// <param name="release">要加载的版本，带批准的授予</param>
+    /// <param name="status">握手之后宿主报告的状态</param>
+    /// <returns>没批准的主题或不是竞争方式的订阅，没有为空</returns>
     private static PluginEventSubscription? UnapprovedSubscription(PluginRelease release, PluginStatus status)
     {
         var approved = release.ApprovedEvents;
@@ -415,11 +464,14 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <remarks>
     /// 操作的发布与授权要求来自握手，安装时看不到，加载之后按登记表核对
     /// </remarks>
+    /// <param name="release">加载好的版本</param>
+    /// <returns>操作 ID，都合规为空</returns>
     private string? PublishedApprovalOperation(PluginRelease release)
     {
         var registry = services.GetRequiredService<OperationRegistry>();
         return PluginExtensionPoints.BusinessesOf(release.ReadDescriptor())
             .SelectMany(static b => b.Operations.All)
+            // 没登记上的、发布到任何协议的、要权限码或策略的，都算不合规
             .FirstOrDefault(id => !registry.Find(id).TryGetValue(out var descriptor)
                 || descriptor.Contract.Expose != Expose.None
                 || descriptor.Contract.Permission is not null
@@ -429,8 +481,11 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <summary>
     /// 卸载一个版本：先撤回运行期贡献，再让宿主停掉插件
     /// </summary>
+    /// <param name="release">加载着的版本</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task UnloadAsync(PluginRelease release, CancellationToken cancellationToken)
     {
+        // 与加载相反：先撤贡献，再从已加载里拿掉，最后才停插件
         catalog.Remove(release.ManifestId);
         Volatile.Write(ref _loaded, _loaded.Remove(release.ManifestId));
         if (services.GetKeyedService<IPluginHost>(release.Isolation) is { } host)
@@ -444,6 +499,9 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <summary>
     /// 宿主里有这个清单 ID 就卸掉
     /// </summary>
+    /// <param name="host">插件宿主</param>
+    /// <param name="manifestId">清单 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private static async Task RemoveFromHostAsync(IPluginHost host, string manifestId, CancellationToken cancellationToken)
     {
         if (host.Plugins.Any(p => string.Equals(p.Manifest.Id, manifestId, StringComparison.Ordinal)))
@@ -456,6 +514,9 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <summary>
     /// 记下本节点上的失败
     /// </summary>
+    /// <param name="release">加载失败的版本</param>
+    /// <param name="error">失败原因</param>
+    /// <returns>带着这个原因的失败结果，供调用处直接返回</returns>
     private Result Fail(PluginRelease release, Error error)
     {
         ImmutableInterlocked.Update(ref _failures, static (failures, failure) => failures.SetItem(failure.PluginId, failure), new PluginFailure(release.PluginId, release.ManifestId, release.Version, error));
@@ -463,14 +524,22 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
         return error;
     }
 
+    /// <summary>
+    /// 清掉本节点上记的失败
+    /// </summary>
+    /// <param name="pluginId">插件 ID</param>
     private void Forget(Guid pluginId) => ImmutableInterlocked.Update(ref _failures, static (failures, id) => failures.Remove(id), pluginId);
 
     /// <summary>
     /// 把加载结论写回库：错误码变了才写
     /// </summary>
+    /// <param name="release">刚加载过的版本，带着库里原来的错误码</param>
+    /// <param name="error">失败原因，加载成功为空</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task RecordAsync(PluginRelease release, Error? error, CancellationToken cancellationToken)
     {
         var code = error?.Code;
+        // 与库里记的一样就不写，免得每次对齐都改一遍插件的行
         if (string.Equals(code, release.LastErrorCode, StringComparison.Ordinal))
         {
             return;
@@ -479,6 +548,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
         var written = await StoreScope.WriteAsync(scopes, async (provider, ct) =>
         {
             var plugins = provider.GetRequiredService<IRepository<SysPlugin, Guid>>();
+            // 加载期间插件被卸载了，没有可写的行
             if (!(await plugins.FindAsync(release.PluginId, ct).ConfigureAwait(false)).TryGetValue(out var plugin))
             {
                 return Result.Success();
@@ -487,36 +557,92 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
             plugin.LastErrorCode = code;
             return await plugins.UpdateAsync(plugin, ct).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
+        // 写不回去只记日志，不影响已经加载的插件
         if (written.IsFailure)
         {
             LogRecordFailed(logger, release.ManifestId, written.Error!.Code);
         }
     }
 
+    /// <summary>
+    /// 记下插件加载上了
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="manifestId">清单 ID</param>
+    /// <param name="version">版本号</param>
+    /// <param name="state">宿主报告的状态</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Plugin {ManifestId} {Version} loaded ({State}).")]
     private static partial void LogLoaded(ILogger logger, string manifestId, string version, LifecycleState state);
 
+    /// <summary>
+    /// 记下读不出的前端文件
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">读取时的异常</param>
+    /// <param name="manifestId">清单 ID</param>
+    /// <param name="file">包里的路径</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "The front-end file '{File}' of plugin {ManifestId} could not be read from its package directory.")]
     private static partial void LogFrontendUnreadable(ILogger logger, Exception exception, string manifestId, string file);
 
+    /// <summary>
+    /// 记下插件卸下了
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="manifestId">清单 ID</param>
+    /// <param name="version">版本号</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Plugin {ManifestId} {Version} unloaded.")]
     private static partial void LogUnloaded(ILogger logger, string manifestId, string version);
 
+    /// <summary>
+    /// 记下插件加载失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="manifestId">清单 ID</param>
+    /// <param name="version">版本号</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Plugin {ManifestId} {Version} failed to load: {Code}.")]
     private static partial void LogLoadFailed(ILogger logger, string manifestId, string version, string code);
 
+    /// <summary>
+    /// 记下换版本失败之后旧版本也没起来
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="manifestId">清单 ID</param>
+    /// <param name="version">旧版本号</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Plugin {ManifestId} could not be restored to version {Version} after a failed version change: {Code}.")]
     private static partial void LogRestoreFailed(ILogger logger, string manifestId, string version, string code);
 
+    /// <summary>
+    /// 记下加载结论没写回库
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="manifestId">清单 ID</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "The load result of plugin {ManifestId} could not be recorded: {Code}.")]
     private static partial void LogRecordFailed(ILogger logger, string manifestId, string code);
 
+    /// <summary>
+    /// 记下菜单没对齐到插件的页面
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Menus could not be aligned to the installed plugin pages: {Code}; retried on the next reconciliation.")]
     private static partial void LogMenusFailed(ILogger logger, string code);
 
+    /// <summary>
+    /// 记下一轮定时对齐出了意外
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">这一轮抛出的异常</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "A scheduled plugin reconciliation failed; it runs again on the next round.")]
     private static partial void LogRefreshFailed(ILogger logger, Exception exception);
 
+    /// <summary>
+    /// 记下一次对齐超过了总时限
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="seconds">总时限（秒）</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Plugin reconciliation did not finish within {Seconds} s; the remaining plugins are retried on the next reconciliation.")]
     private static partial void LogTimedOut(ILogger logger, int seconds);
 }

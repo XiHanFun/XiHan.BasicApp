@@ -31,6 +31,7 @@ public sealed class DepartmentRecipientSource : IRecipientSource
             return [];
         }
 
+        // 闭包表按祖先取子孙：一次得到这些部门连同全部下级部门
         var departments = await (await TenantScopedQuery.ForAsync<SysDepartmentHierarchy>(context).ConfigureAwait(false))
             .Where(h => ids.Contains(h.AncestorId))
             .Select(static h => h.DescendantId)
@@ -40,6 +41,7 @@ public sealed class DepartmentRecipientSource : IRecipientSource
             return [];
         }
 
+        // 再取这些部门的成员，一个人在几个部门任职只算一次
         var members = await (await TenantScopedQuery.ForAsync<SysUserDepartment>(context).ConfigureAwait(false))
             .Where(m => departments.Contains(m.DepartmentId))
             .Select(static m => m.UserId)

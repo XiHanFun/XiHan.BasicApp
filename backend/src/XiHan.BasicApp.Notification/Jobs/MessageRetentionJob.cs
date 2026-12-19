@@ -91,6 +91,7 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
         var cancellationToken = context.CancellationToken;
         var removed = 0L;
         var failures = 0;
+        // 四张平台库的表各自的到期条件：邮件、短信与机器人消息还要已经结束，出站审计只看时间
         var purges = new (string Table, Func<Task<long>> Purge)[]
         {
             ("sys_email", () => PurgeAsync<SysEmail>(e => e.CreatedAt < cutoff && (e.Status == MessageSendStatus.Success || e.Status == MessageSendStatus.Failed || e.Status == MessageSendStatus.Cancelled), cancellationToken)),
@@ -98,6 +99,7 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
             ("sys_bot_message", () => PurgeAsync<SysBotMessage>(b => b.CreatedAt < cutoff && (b.Status == MessageSendStatus.Success || b.Status == MessageSendStatus.Failed || b.Status == MessageSendStatus.Cancelled), cancellationToken)),
             ("sys_telegram_message", () => PurgeAsync<SysTelegramMessage>(t => t.CreatedAt < cutoff, cancellationToken)),
         };
+        // 逐类清理，一类失败记下来，接着清下一类
         foreach (var (table, purge) in purges)
         {
             try
@@ -111,6 +113,7 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
             }
         }
 
+        // 系统投递的通知落在各侧自己的库里，平台与每个租户逐侧清理，一侧失败不影响其他
         var listedSides = await sides.ListAsync(cancellationToken).ConfigureAwait(false);
         if (!listedSides.TryGetValue(out var sideIds))
         {
@@ -140,11 +143,17 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
     /// <remarks>
     /// 逐批取出创建早于保留期的系统通知，先删它们的收件箱条目再删通知，取不满一批即结束
     /// </remarks>
+    /// <param name="side">侧</param>
+    /// <param name="cutoff">早于它的即到期</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>删掉的行数，通知与收件箱条目都算</returns>
     private async Task<long> PurgeSystemNotificationsAsync(string side, DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
         var removed = 0L;
         while (true)
         {
+            // 一批一个作用域与工作单元，事务不会拖长，中途失败时前面几批已经删掉
+            // 独立库的租户要先绑定分片，再按这一侧开工作单元
             await using var scope = scopes.CreateAsyncScope();
             (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
             var unitOfWork = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>();
@@ -153,10 +162,12 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
             try
             {
                 var client = unitOfWork.ConnectionFor(typeof(SysNotification));
+                // 去掉全局过滤器，已经软删除的也一并清掉
                 var ids = await client.Queryable<SysNotification>().ClearFilter().Where(n => n.TenantId == side && n.IsSystem && n.CreatedAt < cutoff).OrderBy(n => n.Id).Take(BatchSize).Select(n => n.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
                 batch = ids.Count;
                 if (batch > 0)
                 {
+                    // 先删收件箱条目再删通知，不留下找不到通知的条目
                     removed += await client.Deleteable<SysUserNotification>().Where(u => u.TenantId == side && ids.Contains(u.NotificationId)).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
                     removed += await client.Deleteable<SysNotification>().In(ids).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
                 }
@@ -186,6 +197,8 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
     /// <remarks>
     /// 没装 Settings 或参数没建即用缺省值；建了必须是 1 到 <see cref="MaxRetentionDays"/> 的整数
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <returns>保留天数；参数读不到或填得不合法即失败</returns>
     private async ValueTask<Result<int>> RetentionDaysAsync(InvocationContext context)
     {
         if (readers.FirstOrDefault() is not { } reader)
@@ -212,12 +225,16 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
     /// <summary>
     /// 一类记录的清理：逐批取出到期的主键再物理删除，取不满一批即结束
     /// </summary>
+    /// <param name="due">到期条件</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>删掉的行数</returns>
     private async Task<long> PurgeAsync<TEntity>(Expression<Func<TEntity, bool>> due, CancellationToken cancellationToken)
         where TEntity : AppEntity, new()
     {
         var removed = 0L;
         while (true)
         {
+            // 一批一个作用域与工作单元，事务不会拖长，中途失败时前面几批已经删掉
             await using var scope = scopes.CreateAsyncScope();
             var unitOfWork = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>();
             await unitOfWork.BeginAsync(new UnitOfWorkOptions(), cancellationToken).ConfigureAwait(false);
@@ -225,6 +242,7 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
             try
             {
                 var client = unitOfWork.ConnectionFor(typeof(TEntity));
+                // 去掉全局过滤器，已经软删除的也一并清掉
                 var ids = await client.Queryable<TEntity>().ClearFilter().Where(due).OrderBy(e => e.Id).Take(BatchSize).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
                 batch = ids.Count == 0 ? 0 : await client.Deleteable<TEntity>().In(ids).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
                 (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
@@ -247,9 +265,23 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
         }
     }
 
+    /// <summary>
+    /// 记下这一轮清理的结果
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="days">保留天数</param>
+    /// <param name="cutoff">早于它的即到期</param>
+    /// <param name="removed">删掉的行数</param>
+    /// <param name="failures">失败的处数</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Notification retention ({Days} days, before {Cutoff:O}) removed {Removed} records with {Failures} failures.")]
     private static partial void LogPurged(ILogger logger, int days, DateTimeOffset cutoff, long removed, int failures);
 
+    /// <summary>
+    /// 记下一类或一侧清理失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">抛出的异常</param>
+    /// <param name="table">表名，系统通知另带是哪一侧</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Notification retention failed for '{Table}'.")]
     private static partial void LogPurgeFailed(ILogger logger, Exception exception, string table);
 }

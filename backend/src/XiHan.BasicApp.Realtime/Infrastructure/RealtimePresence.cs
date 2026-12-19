@@ -19,6 +19,7 @@ internal sealed class RealtimePresence(ConnectionRegistry registry, PresenceBoar
     public async ValueTask<IReadOnlySet<Guid>> ConnectedSessionsAsync(IReadOnlyCollection<Guid> sessionIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(sessionIds);
+        // 先查本实例的，还有没找到的才去看别的实例的登记
         var wanted = sessionIds.ToHashSet();
         var online = registry.All.Select(static c => c.SessionId).Where(wanted.Contains).ToHashSet();
         if (board is not null && online.Count < wanted.Count)
@@ -33,6 +34,7 @@ internal sealed class RealtimePresence(ConnectionRegistry registry, PresenceBoar
     public async ValueTask<int> ConnectedUsersAsync(string side, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
+        // 按用户去重：同一个人开着几条连接、连着几个实例都只算一个
         var users = registry.All.Where(c => string.Equals(c.Side, side, StringComparison.Ordinal)).Select(static c => c.UserId).ToHashSet();
         if (board is not null)
         {
@@ -47,6 +49,7 @@ internal sealed class RealtimePresence(ConnectionRegistry registry, PresenceBoar
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
         ArgumentNullException.ThrowIfNull(userIds);
+        // 先查本实例的，还有没找到的才去看别的实例的登记
         var online = registry.OnlineIn(side, userIds);
         if (board is not null && online.Count < userIds.Count)
         {

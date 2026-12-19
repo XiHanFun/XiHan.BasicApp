@@ -37,6 +37,7 @@ public static class ApiIpAllowList
             return false;
         }
 
+        // 带斜杠的是网段，其余当单个地址解析
         if (text.Contains('/', StringComparison.Ordinal))
         {
             return IPNetwork.TryParse(text, out network);
@@ -47,6 +48,7 @@ public static class ApiIpAllowList
             return false;
         }
 
+        // 单个地址也写成全长前缀的网段，匹配时只有网段一种情况
         address = Normalize(address);
         network = new IPNetwork(address, address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128);
         return true;
@@ -65,6 +67,7 @@ public static class ApiIpAllowList
     public static bool TryNormalize(string? value, out IReadOnlyList<string> entries, [NotNullWhen(false)] out string? invalid)
     {
         var result = new List<string>();
+        // 有一条写错整份都不收，把那一条交给调用方提示用户
         foreach (var raw in Split(value))
         {
             if (!TryParse(raw, out var network))
@@ -74,6 +77,7 @@ public static class ApiIpAllowList
                 return false;
             }
 
+            // 单个地址写回不带前缀的样子，网段照网段写；写法不同但相同的只留一条
             var text = network.PrefixLength == (network.BaseAddress.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128)
                 ? network.BaseAddress.ToString()
                 : network.ToString();
@@ -100,16 +104,19 @@ public static class ApiIpAllowList
     public static bool Allows(IReadOnlyList<string> entries, string? remoteAddress)
     {
         ArgumentNullException.ThrowIfNull(entries);
+        // 没设白名单即不限来源
         if (entries.Count == 0)
         {
             return true;
         }
 
+        // 设了白名单却认不出客户端地址，只能拒绝
         if (!IPAddress.TryParse(remoteAddress, out var address))
         {
             return false;
         }
 
+        // 双栈监听拿到的可能是 IPv4 映射的 IPv6，还原后才比得上 IPv4 的条目
         address = Normalize(address);
         return entries.Any(entry => TryParse(entry, out var network) && network.Contains(address));
     }
@@ -124,5 +131,10 @@ public static class ApiIpAllowList
             ? []
             : value.Split(['\n', '\r', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    /// <summary>
+    /// 把 IPv4 映射的 IPv6 还原为 IPv4
+    /// </summary>
+    /// <param name="address">地址</param>
+    /// <returns>还原后的地址；不是映射地址原样返回</returns>
     private static IPAddress Normalize(IPAddress address) => address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
 }

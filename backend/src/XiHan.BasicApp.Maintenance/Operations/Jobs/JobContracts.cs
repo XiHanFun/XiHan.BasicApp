@@ -138,6 +138,9 @@ public sealed record JobBatchFailure(string Id, string Code, string Message)
     /// <summary>
     /// 由失败结果得出错误码与文案
     /// </summary>
+    /// <param name="id">作业名</param>
+    /// <param name="error">这一项的失败</param>
+    /// <returns>失败的一项，文案已按这次调用的区域本地化</returns>
     public static JobBatchFailure From(string id, Error error)
     {
         ArgumentNullException.ThrowIfNull(error);

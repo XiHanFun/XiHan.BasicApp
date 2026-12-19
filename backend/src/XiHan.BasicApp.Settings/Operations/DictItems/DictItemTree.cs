@@ -28,6 +28,7 @@ public sealed class DictItemTree(DictService service) : IOperation<DictItemTreeR
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 这一侧看不见的字典当作不存在
         if (!(await service.FindVisibleAsync(request.DictId, SettingsScope.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.NotFound(SettingsErrors.DictNotFound, SettingsMessages.DictNotFound, MessageArguments.Of(("id", request.DictId)));

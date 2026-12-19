@@ -87,6 +87,7 @@ public sealed record SecurityAlertSettings(bool Email = true, int CooldownMinute
             return Default;
         }
 
+        // 值写坏了要让人看见，不悄悄退回缺省
         return Parse(json) is { } parsed
             ? parsed
             : Error.Validation(IdentityErrors.SecurityAlertSettingsInvalid, IdentityMessages.SecurityAlertSettingsInvalid, MessageArguments.Of(("key", ConfigKey)));
@@ -95,6 +96,7 @@ public sealed record SecurityAlertSettings(bool Email = true, int CooldownMinute
     /// <summary>
     /// 解析参数值
     /// </summary>
+    /// <param name="json">参数值</param>
     /// <returns>不是 JSON、字段类型不对或越界为 <see langword="null"/></returns>
     private static SecurityAlertSettings? Parse(string json)
     {

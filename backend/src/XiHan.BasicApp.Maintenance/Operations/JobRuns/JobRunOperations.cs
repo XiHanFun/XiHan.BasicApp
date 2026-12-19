@@ -49,6 +49,8 @@ public sealed record JobRunResponse(
     /// <summary>
     /// 从框架的运行记录投影
     /// </summary>
+    /// <param name="run">框架的运行记录</param>
+    /// <returns>运行；还没跑完的没有结束时间与耗时</returns>
     public static JobRunResponse From(JobRunView run)
     {
         ArgumentNullException.ThrowIfNull(run);
@@ -98,6 +100,7 @@ public sealed class ListJobRuns(IJobScheduler scheduler) : IOperation<PageReques
             return denied;
         }
 
+        // 框架查得了的筛选记成查询条件，查不了的（触发方式）攒进 extra，取回来再筛
         JobName? job = null;
         List<JobRunState>? states = null;
         DateTimeOffset? from = null;
@@ -127,11 +130,13 @@ public sealed class ListJobRuns(IJobScheduler scheduler) : IOperation<PageReques
             }
         }
 
+        // 只支持按计划时间排，缺省倒序
         if (request.Sorts.FirstOrDefault(static s => s.Field != "scheduledAt") is { } unsupported)
         {
             return Error.Validation(MaintenanceErrors.QueryUnsupported, MaintenanceMessages.SortUnsupported, MessageArguments.Of(("field", unsupported.Field)));
         }
 
+        // 关键字框架也查不了，同样取回来再筛
         var keyword = request.Keyword?.Trim();
         if (!string.IsNullOrEmpty(keyword))
         {
@@ -165,6 +170,7 @@ public sealed class ListJobRuns(IJobScheduler scheduler) : IOperation<PageReques
                 return page.Error!;
             }
 
+            // 取到的这一段是倒序的，要正序就翻过来
             var items = descending ? rows : rows.Reverse();
             return new PageResult<JobRunResponse>([.. items.Select(JobRunResponse.From)], total, request.Page);
         }
@@ -186,6 +192,7 @@ public sealed class ListJobRuns(IJobScheduler scheduler) : IOperation<PageReques
             }
         }
 
+        // 逐批取到的是倒序的，要正序就整个翻过来
         if (!descending)
         {
             matched.Reverse();
@@ -194,18 +201,34 @@ public sealed class ListJobRuns(IJobScheduler scheduler) : IOperation<PageReques
         return new PageResult<JobRunResponse>([.. matched.Skip(request.Page.Skip).Take(request.Page.Size).Select(JobRunResponse.From)], matched.Count, request.Page);
     }
 
+    /// <summary>
+    /// 在表达式里记下一个查询条件
+    /// </summary>
+    /// <param name="apply">赋值</param>
+    /// <returns>总为真，表示这个筛选认得</returns>
     private static bool Set(Action apply)
     {
         apply();
         return true;
     }
 
+    /// <summary>
+    /// 在表达式里攒下一个内存筛选条件
+    /// </summary>
+    /// <param name="predicates">取回来再筛的条件，补进来</param>
+    /// <param name="predicate">条件</param>
+    /// <returns>总为真，表示这个筛选认得</returns>
     private static bool Add(List<Func<JobRunView, bool>> predicates, Func<JobRunView, bool> predicate)
     {
         predicates.Add(predicate);
         return true;
     }
 
+    /// <summary>
+    /// 读出筛选里的时间
+    /// </summary>
+    /// <param name="value">时间文本，没写时区按 UTC</param>
+    /// <returns>时间；认不出为空</returns>
     private static DateTimeOffset? TimeOf(string value)
         => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
 }

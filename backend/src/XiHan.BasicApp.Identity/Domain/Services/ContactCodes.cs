@@ -61,12 +61,14 @@ public sealed class ContactCodes(VerificationCodes codes, IEnumerable<IMessageSe
         ArgumentException.ThrowIfNullOrWhiteSpace(to);
         ArgumentNullException.ThrowIfNull(code);
         var kind = channel == ContactChannel.Email ? MessageKind.Email : MessageKind.Sms;
+        // 先确认这条渠道发得出去：发不出去就不签发，免得白占限频
         var sender = senders.FirstOrDefault();
         if (sender is null || !await sender.CanSendAsync(context, kind, template.Code).ConfigureAwait(false))
         {
             return Error.Unavailable(IdentityErrors.CodeChannelUnavailable, IdentityMessages.CodeChannelUnavailable, MessageArguments.Of(("channel", channel)));
         }
 
+        // 每日上限按业务日计，没装 Settings 用 UTC 日
         var now = clock.GetUtcNow();
         Result<BusinessDay> day = businessClocks.FirstOrDefault() is { } businessClock
             ? await businessClock.DayOfAsync(now, context).ConfigureAwait(false)
@@ -76,12 +78,14 @@ public sealed class ContactCodes(VerificationCodes codes, IEnumerable<IMessageSe
             return day.Error!;
         }
 
+        // 被锁定、间隔太短或到了每日上限都在这里拒绝，签发成功即计数
         var issued = await codes.IssueAsync(code.Purpose, code.Subject, to, code.Payload, SessionClient.AddressOf(context), today, context.CancellationToken).ConfigureAwait(false);
         if (!issued.TryGetValue(out var sent))
         {
             return issued.Error!;
         }
 
+        // 账号不在时也走到这里，回答与真发了的一样
         if (!deliver)
         {
             return sent.ExpiresInSeconds;
@@ -97,6 +101,7 @@ public sealed class ContactCodes(VerificationCodes codes, IEnumerable<IMessageSe
             parameters.Add(new("title", title));
         }
 
+        // 进发件箱，随调用的工作单元一起提交，调用失败即不发
         var queued = await sender.EnqueueAsync(context, new OutgoingMessage(kind, to, template.Code, parameters, receiverId, BusinessType, null)).ConfigureAwait(false);
         return queued.IsFailure ? queued.Error! : sent.ExpiresInSeconds;
     }

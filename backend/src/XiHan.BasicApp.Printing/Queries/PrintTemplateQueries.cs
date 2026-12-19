@@ -39,6 +39,7 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
     /// </summary>
     /// <param name="request">分页请求</param>
     /// <param name="context">调用上下文</param>
+    /// <returns>一页模板；平台用 <c>Tenant</c> 即 <c>PRINTING_VALIDATION_004</c>，筛选或排序不支持 <c>PRINTING_VALIDATION_001</c></returns>
     public async ValueTask<Result<PageResult<PrintTemplateResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -50,18 +51,21 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
             return scoped.Error!;
         }
 
+        // 平台一侧没有「本租户的模板」可看
         if (PrintTemplateService.IsPlatform(side) && scope == PrintTemplateScope.Tenant)
         {
             return Error.Validation(PrintingErrors.ScopeInvalid, PrintingMessages.ScopeInvalid);
         }
 
         var query = await TenantScopedQuery.ForAsync<SysPrintTemplate>(unitOfWork.ConnectionFor(typeof(SysPrintTemplate)), context).ConfigureAwait(false);
+        // 关键字在编码、名称、数据源与备注里模糊匹配
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
             var keyword = request.Keyword.Trim();
             query = query.Where(t => t.TemplateCode.Contains(keyword) || t.TemplateName.Contains(keyword) || (t.DataSourceCode != null && t.DataSourceCode.Contains(keyword)) || (t.Remark != null && t.Remark.Contains(keyword)));
         }
 
+        // 作用域上面已经单独读过，其余筛选逐项叠加，不支持的直接拒绝
         foreach (var filter in request.Filters.Where(static f => !string.Equals(f.Field, FieldScope, StringComparison.Ordinal)))
         {
             var filtered = Apply(query, filter);
@@ -71,6 +75,7 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
+        // 可见范围最后追加：平台看全部全局模板，租户看启用且开放的全局模板或自己的模板
         const string platform = TenantIds.Platform;
         if (PrintTemplateService.IsPlatform(side))
         {
@@ -85,6 +90,7 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
             query = query.Where(t => t.OwnerTenantId == side);
         }
 
+        // 没指定排序时按排序号再按编码，指定了就按给的先后排
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(t => t.Order, OrderByType.Asc).OrderBy(t => t.TemplateCode, OrderByType.Asc);
@@ -119,9 +125,12 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
     /// <summary>
     /// 请求里的作用域：没写即 <c>Auto</c>（平台是全局，租户是本租户）
     /// </summary>
+    /// <param name="request">分页请求</param>
+    /// <returns>作用域；操作符或取值写错 <c>PRINTING_VALIDATION_001</c></returns>
     private static Result<PrintTemplateScope> ScopeOf(PageRequest request)
     {
         var scope = PrintTemplateScope.Auto;
+        // 写了几条时每条都要合格，以最后一条为准
         foreach (var filter in request.Filters.Where(static f => string.Equals(f.Field, FieldScope, StringComparison.Ordinal)))
         {
             if (!string.Equals(filter.Operator, "eq", StringComparison.Ordinal) || !Enum.TryParse(filter.Value, ignoreCase: true, out scope) || !Enum.IsDefined(scope))
@@ -133,6 +142,12 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
         return scope;
     }
 
+    /// <summary>
+    /// 套上一项筛选
+    /// </summary>
+    /// <param name="query">已套上前面条件的查询</param>
+    /// <param name="filter">一项筛选</param>
+    /// <returns>加了条件的查询；字段、操作符或取值不支持 <c>PRINTING_VALIDATION_001</c></returns>
     private static Result<ISugarQueryable<SysPrintTemplate>> Apply(ISugarQueryable<SysPrintTemplate> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;

@@ -32,10 +32,14 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
     /// <summary>
     /// 分页列出
     /// </summary>
+    /// <param name="request">分页、关键字、筛选与排序</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>一页主体，带主账号与外部账号数；筛选、排序的字段或取值不支持时为失败</returns>
     public async ValueTask<Result<PageResult<ExternalPartyResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只看当前一侧的主体，关键字与筛选都只在这里面收窄
         var owner = ExternalPartyService.OwnerOf(context);
         var query = (await TenantScopedQuery.ForAsync<SysExternalParty>(unitOfWork.ConnectionFor(typeof(SysExternalParty)), context).ConfigureAwait(false))
             .Where(p => p.OwnerTenantId == owner);
@@ -45,6 +49,7 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
             query = query.Where(p => p.Code.Contains(keyword) || p.Name.Contains(keyword));
         }
 
+        // 认不出的字段、运算符或取值直接报错，不悄悄忽略
         foreach (var filter in request.Filters)
         {
             var value = filter.Value;
@@ -61,6 +66,7 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
+        // 没指定排序按创建时间倒序，指定了多个就依次生效
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(p => p.CreatedAt, OrderByType.Desc);
@@ -85,6 +91,7 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
 
         var total = new RefAsync<int>();
         var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        // 按这一页的主体批量取它们的外部账号（已删除的不算），不逐行查
         var partyIds = rows.Select(static p => p.Id).ToList();
         var accounts = partyIds.Count == 0
             ? []
@@ -92,6 +99,7 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
                 .Where(u => u.ExternalPartyId != null && partyIds.Contains(u.ExternalPartyId.Value) && !u.IsDeleted)
                 .Select(u => new AccountRow { PartyId = u.ExternalPartyId!.Value, UserId = u.Id, UserName = u.UserName })
                 .ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        // 按主体分组，数出账号数、找出主账号的登录名
         var byParty = accounts.GroupBy(static a => a.PartyId).ToDictionary(static g => g.Key, static g => g.ToList());
         return new PageResult<ExternalPartyResponse>([.. rows.Select(p =>
         {
@@ -103,6 +111,10 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
     /// <summary>
     /// 编码在本侧是否已被占用（软删除的不算）
     /// </summary>
+    /// <param name="owner">所属侧：平台为 <c>platform</c>，否则是租户 ID</param>
+    /// <param name="code">编码</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>已被占用为真</returns>
     public async Task<bool> CodeTakenAsync(string owner, string code, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -116,10 +128,19 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
     /// </summary>
     private sealed class AccountRow
     {
+        /// <summary>
+        /// 所属的外部主体
+        /// </summary>
         public Guid PartyId { get; set; }
 
+        /// <summary>
+        /// 用户 ID
+        /// </summary>
         public Guid UserId { get; set; }
 
+        /// <summary>
+        /// 登录名
+        /// </summary>
         public string UserName { get; set; } = string.Empty;
     }
 }

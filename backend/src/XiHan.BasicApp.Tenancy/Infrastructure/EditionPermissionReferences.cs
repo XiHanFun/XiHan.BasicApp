@@ -30,11 +30,13 @@ public sealed class EditionPermissionReferences(IRepository<SysEditionGrant, Gui
     {
         ArgumentNullException.ThrowIfNull(codes);
         var listed = await ListAsync(codes, cancellationToken).ConfigureAwait(false);
+        // 没有套餐放了这些权限码，就没有引用
         if (listed.Count == 0)
         {
             return Result.Success<IReadOnlyList<PermissionReference>>([]);
         }
 
+        // 引用方写套餐编码，套餐已删除的写它的主键
         var names = (await editions.FindManyAsync([.. listed.Select(static g => g.EditionId).Distinct()], cancellationToken).ConfigureAwait(false)).ToDictionary(static e => e.Id, static e => e.Code);
         return Result.Success<IReadOnlyList<PermissionReference>>([.. listed.Select(g => new PermissionReference(PermissionReferenceKind.Edition, PlatformSide, names.GetValueOrDefault(g.EditionId, g.EditionId.ToString("D")), g.PermissionCode))]);
     }
@@ -49,6 +51,7 @@ public sealed class EditionPermissionReferences(IRepository<SysEditionGrant, Gui
             return Result.Success();
         }
 
+        // 先把这些权限码从白名单里删掉
         foreach (var outcome in await grants.RemoveRangeAsync(listed, cancellationToken).ConfigureAwait(false))
         {
             if (outcome.IsFailure)
@@ -57,6 +60,7 @@ public sealed class EditionPermissionReferences(IRepository<SysEditionGrant, Gui
             }
         }
 
+        // 再让用到这些套餐的租户重新算门控，缓存的失效推到提交之后
         foreach (var editionId in listed.Select(static g => g.EditionId).Distinct())
         {
             await gate.InvalidateAsync(await service.TenantsUsingAsync(editionId, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
@@ -65,6 +69,12 @@ public sealed class EditionPermissionReferences(IRepository<SysEditionGrant, Gui
         return Result.Success();
     }
 
+    /// <summary>
+    /// 取放了这些权限码的白名单行
+    /// </summary>
+    /// <param name="codes">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>白名单行；没给权限码就不查库，直接是空列表</returns>
     private ValueTask<IReadOnlyList<SysEditionGrant>> ListAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => codes.Count == 0
             ? ValueTask.FromResult<IReadOnlyList<SysEditionGrant>>([])

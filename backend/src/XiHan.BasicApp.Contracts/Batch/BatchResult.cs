@@ -16,5 +16,7 @@ public sealed record BatchResult(IReadOnlyList<Guid> Succeeded, IReadOnlyList<Ba
     /// <summary>
     /// 全部成功
     /// </summary>
+    /// <param name="ids">成功的对象 ID</param>
+    /// <returns>失败列表为空的结果</returns>
     public static BatchResult AllSucceeded(IReadOnlyList<Guid> ids) => new(ids, []);
 }

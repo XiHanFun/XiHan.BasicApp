@@ -36,6 +36,7 @@ public static class TelegramCommands
         }
 
         var value = token.Trim();
+        // 群里点名的写法是「/命令@机器人名」，只留前面的命令
         var at = value.IndexOf('@', StringComparison.Ordinal);
         if (at >= 0)
         {
@@ -59,6 +60,7 @@ public static class TelegramCommands
     {
         ArgumentNullException.ThrowIfNull(token);
         var at = token.IndexOf('@', StringComparison.Ordinal);
+        // @ 后面没有字的不算点名
         return at >= 0 && at < token.Length - 1 ? token[(at + 1)..].Trim() : null;
     }
 
@@ -157,6 +159,7 @@ public sealed class TelegramCatalog
             var aliases = (command.Aliases ?? []).Select(TelegramCommands.Normalize).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
             var pattern = string.IsNullOrWhiteSpace(command.Pattern) ? null : new Regex(command.Pattern, RegexOptions.Compiled | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
             var route = new TelegramCommandRoute(command with { Name = name }, handler, aliases, pattern);
+            // 主命令与别名共用一张表，两个处理器占同一个名字就是登记写错了
             foreach (var key in aliases.Prepend(name))
             {
                 if (!_commands.TryAdd(key, route))
@@ -171,6 +174,7 @@ public sealed class TelegramCatalog
         foreach (var handler in callbacks)
         {
             var action = handler.Action?.Trim();
+            // action 不能为空，也不能被两个不同的处理器占用；同一个处理器登记两次只算一次
             if (string.IsNullOrEmpty(action) || !_callbacks.TryAdd(action, handler) && _callbacks[action].GetType() != handler.GetType())
             {
                 throw new InvalidOperationException($"Telegram callback action '{action}' is empty or registered twice.");
@@ -237,6 +241,7 @@ public sealed class TelegramCatalog
             }
             catch (RegexMatchTimeoutException)
             {
+                // 匹配超时的当作没匹配上，不拖住后面的路由
                 continue;
             }
 
@@ -245,6 +250,7 @@ public sealed class TelegramCatalog
                 continue;
             }
 
+            // 第 0 组是整段匹配，从第 1 组起才是捕获组
             var groups = match.Groups.Values.Skip(1).Where(static g => g.Success && g.Value.Length > 0).Select(static g => g.Value).ToList();
             return (route, groups.Count > 0 ? groups : [match.Value]);
         }

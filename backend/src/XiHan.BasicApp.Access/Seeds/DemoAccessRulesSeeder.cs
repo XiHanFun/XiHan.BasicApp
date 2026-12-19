@@ -149,11 +149,18 @@ public sealed class DemoAccessRulesSeeder(ITenantScopeRunner runner, SeedOptions
         return platform.IsFailure ? platform : await SeedStepUpsAsync(context).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 写入一侧的访问策略、约束与字段安全规则
+    /// </summary>
+    /// <param name="owner">所属侧：平台或演示租户</param>
+    /// <param name="context">这一侧的调用上下文</param>
+    /// <returns>哪一条写入失败就返回那个失败</returns>
     private async Task<Result> SeedSideAsync(string owner, InvocationContext context)
     {
         var services = context.Services;
         var cancellationToken = context.CancellationToken;
         var now = clock.GetUtcNow();
+        // 计划里写的是编码与登录名，先取这一侧的角色、用户与部门换成 ID。平台一侧没有部门
         var roles = (await services.GetRequiredService<IRepository<SysRole, Guid>>().ListAsync(EntityQuery.All<SysRole>().Where(new Specification<SysRole>(r => r.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false))
             .ToDictionary(static r => r.Code, static r => r.Id, StringComparer.Ordinal);
         var users = (await services.GetRequiredService<IRepository<SysUser, Guid>>().ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == owner)), cancellationToken).ConfigureAwait(false))
@@ -162,6 +169,7 @@ public sealed class DemoAccessRulesSeeder(ITenantScopeRunner runner, SeedOptions
             ? new Dictionary<string, Guid>(StringComparer.Ordinal)
             : (await (await TenantScopedQuery.ForAsync<SysDepartment>(context).ConfigureAwait(false)).ToListAsync(cancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Code, static d => d.Id, StringComparer.Ordinal);
 
+        // 三类规则依次写，各自判定哪些已经写过
         var policies = await SeedPoliciesAsync(owner, services, now, cancellationToken).ConfigureAwait(false);
         if (policies.IsFailure)
         {
@@ -172,11 +180,20 @@ public sealed class DemoAccessRulesSeeder(ITenantScopeRunner runner, SeedOptions
         return constraints.IsFailure ? constraints : await SeedFieldRulesAsync(owner, services, roles, users, departments, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 写入演示访问策略
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="services">当前作用域的服务</param>
+    /// <param name="now">当前时间，计划里的天数都从它推算</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一条写入失败就返回那个失败</returns>
     private static async Task<Result> SeedPoliciesAsync(string owner, IServiceProvider services, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var plans = _policies.Where(p => p.Owner == owner).ToList();
         string[] codes = [.. plans.Select(static p => p.Code)];
         var repository = services.GetRequiredService<IRepository<SysAccessPolicy, Guid>>();
+        // 连已删除的一起取：写过的编码不再碰，运营删掉的也不会再长回来
         var written = (await repository.ListAsync(EntityQuery.All<SysAccessPolicy>().Where(new Specification<SysAccessPolicy>(p => p.OwnerTenantId == owner && codes.Contains(p.Code))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false))
             .Select(static p => p.Code)
             .ToHashSet(StringComparer.Ordinal);
@@ -205,14 +222,26 @@ public sealed class DemoAccessRulesSeeder(ITenantScopeRunner runner, SeedOptions
             }
         }
 
+        // 动作与启停是直接改仓储的，没经策略服务，缓存要自己失效
         await services.GetRequiredService<Infrastructure.AccessPolicies>().InvalidateAsync(owner, cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
 
+    /// <summary>
+    /// 写入演示约束规则
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="services">当前作用域的服务</param>
+    /// <param name="roles">角色 ID，按编码索引</param>
+    /// <param name="users">用户 ID，按登录名索引</param>
+    /// <param name="now">当前时间，计划里的天数都从它推算</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一条写入失败就返回那个失败</returns>
     private static async Task<Result> SeedConstraintsAsync(string owner, IServiceProvider services, Dictionary<string, Guid> roles, Dictionary<string, Guid> users, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var plans = _constraints.Where(p => p.Owner == owner).ToList();
         string[] codes = [.. plans.Select(static p => p.Code)];
+        // 连已删除的一起取：写过的编码不再碰
         var written = (await services.GetRequiredService<IRepository<SysConstraintRule, Guid>>().ListAsync(EntityQuery.All<SysConstraintRule>().Where(new Specification<SysConstraintRule>(r => r.OwnerTenantId == owner && codes.Contains(r.Code))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false))
             .Select(static r => r.Code)
             .ToHashSet(StringComparer.Ordinal);
@@ -222,6 +251,7 @@ public sealed class DemoAccessRulesSeeder(ITenantScopeRunner runner, SeedOptions
             var items = new List<ConstraintItemDefinition>();
             foreach (var target in plan.Targets)
             {
+                // 规则项存的是目标 ID：角色与用户换成 ID，权限码原样用
                 var id = plan.TargetType switch
                 {
                     ConstraintTargetType.Role => roles.TryGetValue(target, out var role) ? role.ToString("D") : null,
@@ -250,20 +280,33 @@ public sealed class DemoAccessRulesSeeder(ITenantScopeRunner runner, SeedOptions
         return Result.Success();
     }
 
+    /// <summary>
+    /// 写入演示字段安全规则
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="services">当前作用域的服务</param>
+    /// <param name="roles">角色 ID，按编码索引</param>
+    /// <param name="users">用户 ID，按登录名索引</param>
+    /// <param name="departments">部门 ID，按编码索引，平台一侧为空</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一条写入失败就返回那个失败</returns>
     private static async Task<Result> SeedFieldRulesAsync(string owner, IServiceProvider services, Dictionary<string, Guid> roles, Dictionary<string, Guid> users, Dictionary<string, Guid> departments, CancellationToken cancellationToken)
     {
+        // 连已删除的一起取：同一目标同一字段写过就不再碰
         var existing = (await services.GetRequiredService<IRepository<SysFieldSecurityRule, Guid>>().ListAsync(EntityQuery.All<SysFieldSecurityRule>().Where(new Specification<SysFieldSecurityRule>(r => r.OwnerTenantId == owner)) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false))
             .Select(static r => (r.TargetKind, r.TargetId, r.Entity, r.Field))
             .ToHashSet();
         var service = services.GetRequiredService<FieldSecurityService>();
         foreach (var plan in _fields.Where(p => p.Owner == owner))
         {
+            // 按目标类型挑对照表，把编码或登录名换成 ID
             var lookup = plan.Kind switch
             {
                 FieldSecurityTargetKind.Role => roles,
                 FieldSecurityTargetKind.User => users,
                 _ => departments,
             };
+            // 目标已不在，或这个目标的这个字段写过，跳过
             if (!lookup.TryGetValue(plan.Target, out var targetId) || existing.Contains((plan.Kind, targetId, plan.Entity, plan.Field)))
             {
                 continue;
@@ -279,10 +322,16 @@ public sealed class DemoAccessRulesSeeder(ITenantScopeRunner runner, SeedOptions
         return Result.Success();
     }
 
+    /// <summary>
+    /// 写入演示二次验证规则
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>哪一条写入失败就返回那个失败</returns>
     private static async Task<Result> SeedStepUpsAsync(InvocationContext context)
     {
         var cancellationToken = context.CancellationToken;
         string[] operations = [.. _stepUps.Select(static s => s.OperationId)];
+        // 一个操作只有一条规则，按操作判定写过没有，已删除的也算
         var written = (await context.Services.GetRequiredService<IRepository<SysStepUpRule, Guid>>().ListAsync(EntityQuery.All<SysStepUpRule>().Where(new Specification<SysStepUpRule>(r => operations.Contains(r.OperationId))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false))
             .Select(static r => r.OperationId)
             .ToHashSet(StringComparer.Ordinal);
@@ -299,11 +348,64 @@ public sealed class DemoAccessRulesSeeder(ITenantScopeRunner runner, SeedOptions
         return Result.Success();
     }
 
+    /// <summary>
+    /// 把相对天数换算成时刻
+    /// </summary>
+    /// <param name="now">当前时间</param>
+    /// <param name="days">几天后，负数是已经过去，为空即不限</param>
+    /// <returns>时刻，天数为空时为空</returns>
     private static DateTimeOffset? DaysFrom(DateTimeOffset now, int? days) => days is { } value ? now.AddDays(value) : null;
 
+    /// <summary>
+    /// 一条演示访问策略的计划
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="Code">编码</param>
+    /// <param name="Name">名称</param>
+    /// <param name="Description">说明</param>
+    /// <param name="Action">命中后的动作</param>
+    /// <param name="Status">启停状态</param>
+    /// <param name="Priority">优先级，小的先求值</param>
+    /// <param name="EffectiveDays">几天后生效，负数是已经过去，为空即不限</param>
+    /// <param name="ExpiresDays">几天后失效，负数是已失效，为空即不限</param>
+    /// <param name="TemplateCode">来自哪个预置模板，自己写的为空</param>
+    /// <param name="Remark">备注</param>
+    /// <param name="Conditions">条件</param>
+    /// <param name="RateLimit">限流的额度，动作不是限流时为空</param>
     private sealed record PolicyPlan(string Owner, string Code, string Name, string Description, AccessPolicyAction Action, AccessPolicyStatus Status, int Priority, int? EffectiveDays, int? ExpiresDays, string? TemplateCode, string Remark, IReadOnlyList<PolicyConditionDefinition> Conditions, AccessPolicyRateLimit? RateLimit);
 
+    /// <summary>
+    /// 一条演示约束规则的计划
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="Code">编码</param>
+    /// <param name="Name">名称</param>
+    /// <param name="Type">约束类型</param>
+    /// <param name="TargetType">目标类型</param>
+    /// <param name="MaxAllowed">数量上限</param>
+    /// <param name="ViolationAction">违规处理方式</param>
+    /// <param name="Priority">优先级，大的先求值</param>
+    /// <param name="Status">启停状态</param>
+    /// <param name="EffectiveDays">几天后生效，负数是已经过去，为空即不限</param>
+    /// <param name="ExpiresDays">几天后失效，负数是已失效，为空即不限</param>
+    /// <param name="Description">说明</param>
+    /// <param name="Targets">目标：角色码、权限码或登录名，随目标类型</param>
+    /// <param name="Conditions">条件类的条件，别的类型为空</param>
     private sealed record ConstraintPlan(string Owner, string Code, string Name, ConstraintType Type, ConstraintTargetType TargetType, int MaxAllowed, ConstraintViolationAction ViolationAction, int Priority, ConstraintRuleStatus Status, int? EffectiveDays, int? ExpiresDays, string Description, IReadOnlyList<string> Targets, IReadOnlyList<PolicyConditionDefinition> Conditions);
 
+    /// <summary>
+    /// 一条演示字段安全规则的计划
+    /// </summary>
+    /// <param name="Owner">所属侧</param>
+    /// <param name="Kind">目标类型</param>
+    /// <param name="Target">角色码、登录名或部门编码，随目标类型</param>
+    /// <param name="Entity">实体码</param>
+    /// <param name="Field">字段名</param>
+    /// <param name="Strategy">读取方式</param>
+    /// <param name="KeepHead">部分脱敏保留前几位，别的方式为空</param>
+    /// <param name="KeepTail">部分脱敏保留后几位，别的方式为空</param>
+    /// <param name="Replacement">固定文本，别的方式为空</param>
+    /// <param name="Status">启停状态</param>
+    /// <param name="Remark">备注</param>
     private sealed record FieldPlan(string Owner, FieldSecurityTargetKind Kind, string Target, string Entity, string Field, FieldMaskStrategy Strategy, int? KeepHead, int? KeepTail, string? Replacement, FieldRuleStatus Status, string? Remark);
 }

@@ -28,11 +28,20 @@ public sealed class SessionHistory(SqlSugarUnitOfWork unitOfWork) : ISessionHist
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
         var query = unitOfWork.ConnectionFor(typeof(SysUserSession)).Queryable<SysUserSession>().Where(s => s.UserId == userId && s.RefreshExpiresAt >= since);
+        // 平台一侧的会话，库里的租户列是空的
         query = string.Equals(side, TenantIds.Platform, StringComparison.Ordinal) ? query.Where(s => s.ActiveTenantId == null) : query.Where(s => s.ActiveTenantId == side);
         return Spans(await query.ToListAsync(cancellationToken).ConfigureAwait(false), since);
     }
 
-    // 模仿会话与那之前就结束的在内存里筛（一个人的会话不多）
+    /// <summary>
+    /// 留下算得上的会话，换成时间段
+    /// </summary>
+    /// <remarks>
+    /// 模仿会话与那之前就结束的在内存里筛（一个人的会话不多）
+    /// </remarks>
+    /// <param name="rows">查到的会话</param>
+    /// <param name="since">起点</param>
+    /// <returns>每个会话的开始、最近活动与结束时间</returns>
     private static List<SessionSpan> Spans(List<SysUserSession> rows, DateTimeOffset since)
         => rows
             .Where(s => s.ImpersonatorUserId is null && (s.RevokedAt is null || s.RevokedAt >= since))

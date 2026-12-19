@@ -47,6 +47,7 @@ public sealed class CopyWorkflowDefinition(IWorkflowDefinitionCatalog catalog, W
         }
 
         var name = new WorkflowName(request.Name);
+        // 只能复制成没用过的名字：任何状态的同名定义都算占用
         var taken = await catalog.QueryAsync(new WorkflowDefinitionQuery { Name = name, Take = 1 }, context.CancellationToken).ConfigureAwait(false);
         if (!taken.TryGetValue(out var page))
         {
@@ -58,11 +59,13 @@ public sealed class CopyWorkflowDefinition(IWorkflowDefinitionCatalog catalog, W
             return Error.Conflict(WorkflowErrors.DefinitionNameTaken, WorkflowMessages.DefinitionNameTaken, MessageArguments.Of(("name", request.Name)));
         }
 
+        // 只换名字与显示名，其余原样；ID、版本与状态由目录重新分配
         var copy = source with
         {
             Name = name,
             DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? source.DisplayName : request.DisplayName.Trim(),
         };
+        // 换了名字要重新核对：新名字可能是审批业务的业务码，原来的模板也可能停用了
         var bound = await forms.BindAsync(copy, context).ConfigureAwait(false);
         if (bound.IsFailure)
         {
@@ -99,6 +102,7 @@ public sealed class ExportWorkflowDefinitions(IWorkflowDefinitionCatalog catalog
         var definitions = new List<WorkflowDefinition>();
         foreach (var id in request.Ids.Distinct())
         {
+            // 有一个找不到就整个不导出，不给少了几份的文件
             var found = await WorkflowDefinitions.FindAsync(catalog, id, context.CancellationToken).ConfigureAwait(false);
             if (!found.TryGetValue(out var definition))
             {
@@ -109,6 +113,7 @@ public sealed class ExportWorkflowDefinitions(IWorkflowDefinitionCatalog catalog
         }
 
         var now = clock.GetUtcNow();
+        // 单个按名字与版本起名，多个按时间
         var fileName = definitions.Count == 1
             ? string.Create(CultureInfo.InvariantCulture, $"{definitions[0].Name.Value}-v{definitions[0].Version}.json")
             : string.Create(CultureInfo.InvariantCulture, $"workflow-definitions-{now:yyyyMMddHHmmss}.json");
@@ -147,6 +152,7 @@ public sealed class ImportWorkflowDefinitions(IWorkflowDefinitionCatalog catalog
 
         var succeeded = new List<ImportedWorkflowDefinition>();
         var failed = new List<WorkflowDefinitionImportFailure>();
+        // 一份一份地导，哪份不对只记那一份，其余照常建成草稿
         for (var index = 0; index < documents.Count; index++)
         {
             var document = documents[index];
@@ -165,6 +171,7 @@ public sealed class ImportWorkflowDefinitions(IWorkflowDefinitionCatalog catalog
                 continue;
             }
 
+            // 同名已有定义时目录接着编版本号，不覆盖现有的
             var created = await catalog.CreateAsync(definition, context.CancellationToken).ConfigureAwait(false);
             if (created.TryGetValue(out var draft))
             {
@@ -235,6 +242,7 @@ public static class WorkflowDefinitionPackage
         foreach (var definition in definitions)
         {
             var document = (JsonObject)JsonNode.Parse(WorkflowJson.Serialize(definition))!;
+            // 去掉由目录分配的字段，导入时会重新分配
             Strip(document);
             items.Add(document);
         }
@@ -258,6 +266,7 @@ public static class WorkflowDefinitionPackage
     {
         ArgumentNullException.ThrowIfNull(content);
         JsonObject? package;
+        // 不是 JSON 与不是对象一视同仁，都当作不认识的文件
         try
         {
             package = JsonNode.Parse(content) as JsonObject;
@@ -267,6 +276,7 @@ public static class WorkflowDefinitionPackage
             package = null;
         }
 
+        // 格式标识、修订号与定义数组都对得上才收，修订号不同的不猜着读
         if (package is null
             || !(package["format"] is JsonValue format && format.TryGetValue<string>(out var formatText) && string.Equals(formatText, Format, StringComparison.Ordinal))
             || !(package["revision"] is JsonValue revision && revision.TryGetValue<int>(out var revisionNumber) && revisionNumber == Revision)
@@ -285,6 +295,7 @@ public static class WorkflowDefinitionPackage
         foreach (var item in items)
         {
             var document = (JsonObject)item!;
+            // 手改过的文件可能带着这些字段，同样去掉
             Strip(document);
             documents.Add(document);
         }
@@ -292,6 +303,10 @@ public static class WorkflowDefinitionPackage
         return documents;
     }
 
+    /// <summary>
+    /// 去掉由目录分配的字段
+    /// </summary>
+    /// <param name="document">定义文档，就地改</param>
     private static void Strip(JsonObject document)
     {
         foreach (var field in SystemFields)

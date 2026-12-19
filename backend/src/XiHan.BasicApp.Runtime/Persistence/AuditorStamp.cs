@@ -28,6 +28,7 @@ public static class AuditorStamp
     /// <summary>
     /// 进入一段以指定主体为操作人的范围
     /// </summary>
+    /// <param name="actor">操作人的主体 ID，未认证为空</param>
     /// <returns>范围句柄，释放即还原之前的值</returns>
     public static IDisposable Enter(string? actor)
     {
@@ -70,8 +71,13 @@ public static class AuditorStamp
         }
     }
 
+    /// <summary>
+    /// 一段指定了操作人的范围
+    /// </summary>
+    /// <param name="previous">进入之前的操作人，没有为空</param>
     private sealed class Scope(string? previous) : IDisposable
     {
+        /// <inheritdoc />
         public void Dispose() => _actor.Value = previous;
     }
 }

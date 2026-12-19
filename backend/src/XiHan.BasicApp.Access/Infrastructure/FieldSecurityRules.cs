@@ -30,6 +30,7 @@ public sealed record FieldSecurityRuleView(FieldSecurityTargetKind TargetKind, G
     /// <summary>
     /// 转成契约里的单条规则（合并前）
     /// </summary>
+    /// <returns>契约里的规则</returns>
     public FieldRule ToRule() => new(Field, Strategy, KeepHead, KeepTail, Replacement, IsEditable);
 }
 
@@ -48,6 +49,10 @@ public sealed class FieldSecurityRules(ISharedCache cache, IServiceScopeFactory 
     /// <summary>
     /// 一侧在一个实体上的全部启用规则
     /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="entity">实体码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>启用的规则，按创建先后排列</returns>
     public async Task<IReadOnlyList<FieldSecurityRuleView>> OfAsync(string owner, string entity, CancellationToken cancellationToken)
     {
         var raw = await cache.GetOrCreateAsync(KeyOf(owner, entity), ct => LoadAsync(owner, entity, ct), CacheEntryOptions.Expires(_timeToLive), cancellationToken).ConfigureAwait(false);
@@ -60,17 +65,37 @@ public sealed class FieldSecurityRules(ISharedCache cache, IServiceScopeFactory 
     /// <remarks>
     /// 调用里推到工作单元结束之后再删除（<see cref="CacheInvalidation"/>），提交前的旧数据不会被回填进缓存
     /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="entity">实体码</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task InvalidateAsync(string owner, string entity, CancellationToken cancellationToken)
         => await CacheInvalidation.RemoveAsync(cache, KeyOf(owner, entity), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 一侧在一个实体上的缓存键
+    /// </summary>
+    /// <param name="owner">所属侧</param>
+    /// <param name="entity">实体码</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string owner, string entity) => new($"access:field-rules:{owner}:{entity}");
 
+    /// <summary>
+    /// 从主库读一侧在一个实体上启用的规则
+    /// </summary>
+    /// <remarks>
+    /// 缓存没命中时调用。结果决定字段给不给看，配了从库也读主库
+    /// </remarks>
+    /// <param name="owner">所属侧</param>
+    /// <param name="entity">实体码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>规则的 JSON 文本</returns>
     private async ValueTask<string> LoadAsync(string owner, string entity, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var rows = await services.GetRequiredService<IRepository<SysFieldSecurityRule, Guid>>()
                 .ListAsync(EntityQuery.All<SysFieldSecurityRule>().Where(new Specification<SysFieldSecurityRule>(r => r.OwnerTenantId == owner && r.Entity == entity && r.Status == FieldRuleStatus.Active)), ct)
                 .ConfigureAwait(false);
+            // 按创建先后排好：同一字段几条规则合并时，固定文本取最早那条的
             var views = rows.OrderBy(static r => r.CreatedAt).ThenBy(static r => r.Id)
                 .Select(static r => new FieldSecurityRuleView(r.TargetKind, r.TargetId, r.Field, r.Strategy, r.KeepHead, r.KeepTail, r.Replacement, r.IsEditable))
                 .ToList();

@@ -57,6 +57,7 @@ public sealed partial class WorkflowDelegations(
     /// <param name="side">侧</param>
     /// <param name="userId">委托人</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>没设过时为空</returns>
     public async Task<IReadOnlyList<SysWorkflowDelegation>> ListAsync(string side, Guid userId, CancellationToken cancellationToken)
         => await rows.Query<SysWorkflowDelegation>(side)
             .Where(d => d.UserId == userId)
@@ -70,6 +71,7 @@ public sealed partial class WorkflowDelegations(
     /// <param name="userId">委托人</param>
     /// <param name="id">代理设置</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>不存在与不是本人的都按找不到处理</returns>
     public async Task<Result<SysWorkflowDelegation>> FindOwnedAsync(string side, Guid userId, Guid id, CancellationToken cancellationToken)
     {
         var found = await rows.FindAsync<SysWorkflowDelegation>(side, id, cancellationToken).ConfigureAwait(false);
@@ -85,6 +87,7 @@ public sealed partial class WorkflowDelegations(
     /// <param name="userId">委托人</param>
     /// <param name="draft">内容</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>新建的代理设置；时段、代理人或重叠核对不过时失败</returns>
     public async Task<Result<SysWorkflowDelegation>> CreateAsync(string side, Guid userId, WorkflowDelegationDraft draft, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(draft);
@@ -106,6 +109,7 @@ public sealed partial class WorkflowDelegations(
     /// <param name="delegation">代理设置</param>
     /// <param name="draft">内容</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>时段、代理人或重叠核对不过时失败，原设置不变</returns>
     public async Task<Result> UpdateAsync(SysWorkflowDelegation delegation, WorkflowDelegationDraft draft, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(delegation);
@@ -128,6 +132,7 @@ public sealed partial class WorkflowDelegations(
     /// <param name="userId">委托人</param>
     /// <param name="delegationIds">代理设置</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>删掉的与没删成的；已经转出去的待办不收回</returns>
     public async Task<BatchResult> DeleteAsync(string side, Guid userId, IReadOnlyList<Guid> delegationIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(delegationIds);
@@ -136,6 +141,7 @@ public sealed partial class WorkflowDelegations(
         foreach (var id in delegationIds.Distinct())
         {
             var found = await FindOwnedAsync(side, userId, id, cancellationToken).ConfigureAwait(false);
+            // 不存在或不是本人的只记这一项失败，其余照删
             if (!found.TryGetValue(out var delegation))
             {
                 failed.Add(BatchFailure.From(id, found.Error!));
@@ -165,6 +171,7 @@ public sealed partial class WorkflowDelegations(
         ArgumentNullException.ThrowIfNull(context);
         var side = SideRows.SideOf(context);
         var now = clock.GetUtcNow();
+        // 委托人此刻生效的代理：同一人的时段不重叠，至多一条
         var active = await rows.Query<SysWorkflowDelegation>(side)
             .Where(d => d.UserId == assignee && d.StartsAt <= now && d.EndsAt > now)
             .Take(1)
@@ -175,6 +182,7 @@ public sealed partial class WorkflowDelegations(
         }
 
         var delegation = active[0];
+        // 依次核对代理人在用、实例还在、业务许可转办，再交给引擎；任何一步不成都记日志，待办留给委托人
         var assignable = await WorkflowOwnTasks.RequireAssignableAsync(users, side, [delegation.DelegateUserId], context.CancellationToken).ConfigureAwait(false);
         if (assignable.IsFailure)
         {
@@ -196,6 +204,7 @@ public sealed partial class WorkflowDelegations(
             return false;
         }
 
+        // 操作者记为委托人，与本人手动转办走同一条路
         var transfer = new UserTaskTransfer(WorkflowIds.ToEngine(task.TaskId), WorkflowIds.ToEngineUser(assignee)) { TargetAssigneeId = WorkflowIds.ToEngineUser(delegation.DelegateUserId) };
         var transferred = await tasks.TransferAsync([transfer], context.CancellationToken).ConfigureAwait(false);
         if (transferred[0].IsFailure)
@@ -204,12 +213,23 @@ public sealed partial class WorkflowDelegations(
             return false;
         }
 
+        // 转办通知靠这条记录认出待办是代理来的，通知里写明委托人
         await records.AppendAsync(side, task, [assignee], WorkflowTaskRecordAction.Delegated, null, delegation.Remark, [delegation.DelegateUserId], context.CancellationToken).ConfigureAwait(false);
         return true;
     }
 
+    /// <summary>
+    /// 核对一段代理能不能保存
+    /// </summary>
+    /// <param name="side">侧</param>
+    /// <param name="userId">委托人</param>
+    /// <param name="exceptId">正在修改的那条，查重叠时不跟自己比；新建时为空</param>
+    /// <param name="draft">内容</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一条不满足就返回哪一条的错误</returns>
     private async Task<Result> ValidateAsync(string side, Guid userId, Guid? exceptId, WorkflowDelegationDraft draft, CancellationToken cancellationToken)
     {
+        // 时段要成立、还没过去，也不能交给自己
         if (draft.EndsAt <= draft.StartsAt)
         {
             return Error.Validation(WorkflowErrors.DelegationPeriodInvalid, WorkflowMessages.DelegationPeriodInvalid);
@@ -225,12 +245,14 @@ public sealed partial class WorkflowDelegations(
             return Error.Validation(WorkflowErrors.DelegationToSelf, WorkflowMessages.DelegationToSelf);
         }
 
+        // 代理人要是这一侧的在用账号，不然到时候也转不过去
         var assignable = await WorkflowOwnTasks.RequireAssignableAsync(users, side, [draft.DelegateUserId], cancellationToken).ConfigureAwait(false);
         if (assignable.IsFailure)
         {
             return assignable;
         }
 
+        // 同一个人的时段不能重叠，否则新到的待办不知道该转给谁
         var (startsAt, endsAt) = (draft.StartsAt, draft.EndsAt);
         var overlaps = await rows.Query<SysWorkflowDelegation>(side)
             .Where(d => d.UserId == userId && d.StartsAt < endsAt && d.EndsAt > startsAt)
@@ -240,6 +262,11 @@ public sealed partial class WorkflowDelegations(
             : Result.Success();
     }
 
+    /// <summary>
+    /// 把内容写到代理设置上
+    /// </summary>
+    /// <param name="delegation">代理设置</param>
+    /// <param name="draft">内容；备注只有空白时存为空</param>
     private static void Apply(SysWorkflowDelegation delegation, WorkflowDelegationDraft draft)
     {
         delegation.DelegateUserId = draft.DelegateUserId;
@@ -248,6 +275,12 @@ public sealed partial class WorkflowDelegations(
         delegation.Remark = string.IsNullOrWhiteSpace(draft.Remark) ? null : draft.Remark.Trim();
     }
 
+    /// <summary>
+    /// 记一条待办没能转给代理人
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="taskId">任务</param>
+    /// <param name="code">转不了的错误码</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Information, Message = "Task {TaskId} stays with its assignee instead of going to the delegate ({Code}).")]
     private static partial void LogNotDelegated(ILogger logger, Guid taskId, string code);
 }

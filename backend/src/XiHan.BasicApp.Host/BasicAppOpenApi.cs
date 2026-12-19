@@ -47,6 +47,13 @@ public static class BasicAppOpenApi
         ],
     };
 
+    /// <summary>
+    /// 一个包对应的文档分组
+    /// </summary>
+    /// <param name="name">包名小写，也是组名</param>
+    /// <param name="order">组的先后</param>
+    /// <param name="tags">按标签归入这一组的普通端点，没有时为空</param>
+    /// <returns>文档分组</returns>
     private static OpenApiGroup Group(string name, int order, IReadOnlyList<string>? tags = null)
         => new(name, order, [AppInfo.ManifestIdPrefix + name], tags);
 }

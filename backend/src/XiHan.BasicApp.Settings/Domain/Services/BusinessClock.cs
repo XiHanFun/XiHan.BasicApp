@@ -49,7 +49,9 @@ public sealed class BusinessClock(IConfigValueReader reader) : IBusinessClock
             return configured.Error!;
         }
 
+        // 没建参数或值是空白，按缺省时区切日
         var id = value.TryGetValue(out var text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : DefaultTimeZone;
+        // 配了却认不出的时区要报错，不悄悄换成缺省时区
         return NumberingFormatter.TryResolveTimeZone(id, out var zone)
             ? BusinessDay.Of(instant, zone)
             : Error.Validation(SettingsErrors.TimeZoneInvalid, SettingsMessages.TimeZoneInvalid, MessageArguments.Of(("timeZone", id)));

@@ -29,11 +29,13 @@ public sealed class AccessPermissionFilter(GrantEvaluator evaluator, PermissionC
     {
         ArgumentNullException.ThrowIfNull(security);
         ArgumentException.ThrowIfNullOrWhiteSpace(permission);
+        // 作用侧不符的、模仿登录时不许碰的权限码，对任何主体都拒绝，持 * 也不例外
         if (!catalog.AllowsSide(permission, platformSide: security.Tenant is null) || ImpersonationLimits.Denies(security, permission))
         {
             return false;
         }
 
+        // 外部账号先过一道收窄，这一道不放行就不用往下看
         if (ExternalAccounts.PartyOf(security).TryGetValue(out var partyId))
         {
             var external = await AllowsExternalAsync(security, partyId, permission, cancellationToken).ConfigureAwait(false);
@@ -43,6 +45,7 @@ public sealed class AccessPermissionFilter(GrantEvaluator evaluator, PermissionC
             }
         }
 
+        // 再按授予全貌判拒绝、有效期与继承；没有全貌的是外部签发的令牌，不收窄
         var view = await evaluator.ViewAsync(security, cancellationToken).ConfigureAwait(false);
         return view.Map(found => !found.TryGetValue(out var grants) || grants.Allows(permission));
     }
@@ -53,6 +56,11 @@ public sealed class AccessPermissionFilter(GrantEvaluator evaluator, PermissionC
     /// <remarks>
     /// 只放行对外开放的码；主体停用即一个都不放行；子账号再要主账号此刻持有这个码（按指派判定）
     /// </remarks>
+    /// <param name="security">安全上下文</param>
+    /// <param name="partyId">账号所属的外部主体</param>
+    /// <param name="permission">权限码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>能持有为真；授予读不到即失败</returns>
     private async Task<Result<bool>> AllowsExternalAsync(SecurityContext security, Guid partyId, string permission, CancellationToken cancellationToken)
     {
         if (catalog.Find(permission) is not { External: true })
@@ -65,11 +73,13 @@ public sealed class AccessPermissionFilter(GrantEvaluator evaluator, PermissionC
             return false;
         }
 
+        // 主体没有主账号，或这个账号就是主账号：没有上限可比
         if (party.MasterUserId is not { } master || string.Equals(master.ToString("D"), security.Principal.Id, StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
+        // 子账号：主账号此刻正常，且自己持有这个码才放行
         return party.MasterActive
             ? await evaluator.HoldsAsync(party.OwnerTenantId, master, permission, null, cancellationToken).ConfigureAwait(false)
             : false;

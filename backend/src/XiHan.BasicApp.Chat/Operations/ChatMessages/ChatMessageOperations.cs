@@ -36,6 +36,7 @@ public sealed class ChatMessageHistory(ChatQueries queries) : IOperation<ChatMes
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先认出发起调用的用户与所在的一侧，认不出即失败；是不是会话成员由查询核对
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await queries.HistoryAsync(context, me, request).ConfigureAwait(false) : caller.Error!;
     }
@@ -61,6 +62,7 @@ public sealed class SearchChatMessages(ChatQueries queries) : IOperation<ChatMes
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先认出发起调用的用户，认不出即失败；是不是会话成员由查询核对
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await queries.SearchAsync(context, me, request).ConfigureAwait(false) : caller.Error!;
     }
@@ -86,6 +88,7 @@ public sealed class SearchAllChatMessages(ChatQueries queries) : IOperation<Chat
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先认出发起调用的用户，认不出即失败；查询只在他所在的会话里找
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await queries.SearchAllAsync(context, me, request).ConfigureAwait(false) : caller.Error!;
     }
@@ -111,6 +114,7 @@ public sealed class ListChatMessageMedia(ChatQueries queries) : IOperation<ChatM
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先认出发起调用的用户，认不出即失败；是不是会话成员由查询核对
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await queries.MediaAsync(context, me, request).ConfigureAwait(false) : caller.Error!;
     }
@@ -136,6 +140,7 @@ public sealed class ListPinnedChatMessages(ChatQueries queries) : IOperation<Cha
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先认出发起调用的用户，认不出即失败；是不是会话成员由查询核对
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await queries.PinnedAsync(context, me, request.ConversationId).ConfigureAwait(false) : caller.Error!;
     }
@@ -161,6 +166,7 @@ public sealed class SendChatMessage(ChatMessageService service) : IOperation<Sen
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 以发起调用的用户为发送人，认不出即失败；成员、禁言与内容都由服务核对
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await service.SendAsync(context, me, request).ConfigureAwait(false) : caller.Error!;
     }
@@ -186,6 +192,7 @@ public sealed class RecallChatMessage(ChatMessageService service) : IOperation<C
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认不出用户即失败；是不是本人、过没过时限由服务核对
         var caller = ChatCaller.Of(context);
         if (!caller.TryGetValue(out var me))
         {
@@ -217,6 +224,7 @@ public sealed class EditChatMessage(ChatMessageService service) : IOperation<Edi
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认不出用户即失败；是不是本人、过没过时限由服务核对
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await service.EditAsync(context, me, request.MessageId, request.Content).ConfigureAwait(false) : caller.Error!;
     }
@@ -242,6 +250,7 @@ public sealed class ReactChatMessage(ChatMessageService service) : IOperation<Re
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认不出用户即失败；点过的再点即取消，由服务判断这次是加上还是取消
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await service.ReactAsync(context, me, request.MessageId, request.Emoji).ConfigureAwait(false) : caller.Error!;
     }
@@ -267,6 +276,7 @@ public sealed class PinChatMessage(ChatMessageService service) : IOperation<Chat
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认不出用户即失败；能不能置顶（成员、群主或管理员、条数上限）由服务核对
         var caller = ChatCaller.Of(context);
         if (!caller.TryGetValue(out var me))
         {
@@ -298,6 +308,7 @@ public sealed class UnpinChatMessage(ChatMessageService service) : IOperation<Ch
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认不出用户即失败；与置顶走同一个方法，只是方向相反
         var caller = ChatCaller.Of(context);
         if (!caller.TryGetValue(out var me))
         {
@@ -330,6 +341,7 @@ public sealed class ForwardChatMessage(ChatMessageService service) : IOperation<
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认不出用户即失败；源会话与每个目标会话的成员资格由服务核对
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await service.ForwardAsync(context, me, request).ConfigureAwait(false) : caller.Error!;
     }
@@ -364,7 +376,7 @@ public sealed class FastUploadChatAttachment(ChatMessageService service) : IOper
 /// 凭会话换附件的下载地址
 /// </summary>
 /// <remarks>
-/// <c>GET /api/chat-messages:presign?conversationId=&amp;fileId=&amp;download=</c>。须是会话成员，附件须出现在这个会话的消息里，
+/// <c>GET /api/chat-messages:presign?conversationId=&amp;fileId=&amp;download=</c>。须是会话成员，附件须出现在这个会话的消息里、是会话现在的头像，
 /// 或是自己在聊天里上传、还没发出的文件（方案 H2）。地址原样使用、不能再拼参数
 /// </remarks>
 /// <param name="service">消息服务</param>
@@ -381,6 +393,7 @@ public sealed class PresignChatAttachment(ChatMessageService service) : IOperati
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认不出用户即失败；看不看得到这个附件由服务核对
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await service.PresignAsync(context, me, request).ConfigureAwait(false) : caller.Error!;
     }
@@ -408,6 +421,7 @@ public sealed class ReplyAssistantChatMessage(ChatAssistantService service) : IO
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认不出用户即失败；回复以他的身份生成，增量也只推给他
         var caller = ChatCaller.Of(context);
         return caller.TryGetValue(out var me) ? await service.ReplyAsync(context, me, request.ConversationId, request.ReplyId).ConfigureAwait(false) : caller.Error!;
     }

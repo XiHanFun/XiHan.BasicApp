@@ -50,10 +50,17 @@ public sealed class ExternalPartyDimension(IRepository<SysExternalParty, Guid> p
     /// <summary>
     /// 按关键字或键查一侧的主体
     /// </summary>
+    /// <param name="parties">主体仓储</param>
+    /// <param name="owner">主体所属的一侧</param>
+    /// <param name="keyword">关键字，匹配编码或名称；为空即不筛</param>
+    /// <param name="keys">要回显的键；给了即只按它查</param>
+    /// <param name="limit">条数上限</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>键（主键 <c>D</c> 格式）与显示名「名称 (编码)」</returns>
     internal static async Task<IReadOnlyList<(string Key, string Label)>> SearchPartiesAsync(IRepository<SysExternalParty, Guid> parties, string owner, string? keyword, IReadOnlyList<string>? keys, int limit, CancellationToken cancellationToken)
     {
         Specification<SysExternalParty> spec;
+        // 给了键是回显已选的，不看关键字，写得不对的键跳过；没给键再按关键字搜
         if (keys is { Count: > 0 })
         {
             var ids = keys.Select(static k => Guid.TryParse(k, out var id) ? id : (Guid?)null).OfType<Guid>().ToList();

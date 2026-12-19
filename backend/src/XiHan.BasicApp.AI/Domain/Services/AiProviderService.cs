@@ -68,6 +68,9 @@ public sealed class AiProviderService(IRepository<SysAiProvider, Guid> providers
     /// <remarks>
     /// 厂商只用于分组，不决定地址：端点留空走 SDK 缺省的 OpenAI 官方地址，别家的密钥就发给了 OpenAI
     /// </remarks>
+    /// <param name="vendor">厂商，空白不算漏写端点</param>
+    /// <param name="endpoint">端点</param>
+    /// <returns>厂商不是 OpenAI 且端点空白为真</returns>
     public static bool MissesEndpoint(string? vendor, string? endpoint)
         => string.IsNullOrWhiteSpace(endpoint)
            && !string.IsNullOrWhiteSpace(vendor)
@@ -84,6 +87,7 @@ public sealed class AiProviderService(IRepository<SysAiProvider, Guid> providers
         ArgumentNullException.ThrowIfNull(provider);
         ArgumentNullException.ThrowIfNull(secrets);
         string? apiKey = null;
+        // 没配密钥的（自建服务）照常往下走；配了却解不开即失败，不当成没配
         if (!string.IsNullOrEmpty(provider.ApiKey) && !secrets.TryUnprotect(ApiKeyPurpose, provider.ApiKey, out apiKey))
         {
             return Error.Unavailable(AIErrors.ProviderSecretUnreadable, AIMessages.ProviderSecretUnreadable, MessageArguments.Of(("code", provider.Code)));
@@ -96,6 +100,7 @@ public sealed class AiProviderService(IRepository<SysAiProvider, Guid> providers
             ChatModel = provider.ChatModel,
             EmbeddingModel = provider.EmbeddingModel,
         };
+        // 没设超时就用框架的缺省
         return provider.TimeoutSeconds is > 0 and var seconds ? options with { Timeout = TimeSpan.FromSeconds(seconds) } : options;
     }
 

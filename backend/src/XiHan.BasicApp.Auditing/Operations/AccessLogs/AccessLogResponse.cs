@@ -55,6 +55,8 @@ public sealed record AccessLogResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="log">访问日志</param>
+    /// <returns>列表与详情共用的响应</returns>
     public static AccessLogResponse From(SysAccessLog log)
     {
         ArgumentNullException.ThrowIfNull(log);

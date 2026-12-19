@@ -21,7 +21,7 @@ public enum CodeGenSide
     Frontend = 1,
 
     /// <summary>
-    /// 登记片段：只在产物包里，不写进项目
+    /// 登记片段：放在根目录的 _registration
     /// </summary>
     Registration = 2,
 }

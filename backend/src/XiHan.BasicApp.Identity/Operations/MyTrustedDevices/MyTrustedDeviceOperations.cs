@@ -42,6 +42,7 @@ public sealed class ListMyTrustedDevices(IRepository<SysUser, Guid> users, UserA
             return subject.Error!;
         }
 
+        // 信任有没有过期按系统参数此刻的天数算
         var policy = await TwoFactorPolicy.ReadAsync(context).ConfigureAwait(false);
         if (!policy.TryGetValue(out var read))
         {
@@ -83,6 +84,7 @@ public sealed class DeleteMyTrustedDevices(IRepository<SysUser, Guid> users, Use
             return subject.Error!;
         }
 
+        // 只取消信任，设备记录留着，新设备提醒照旧认得它
         var ids = request.Ids.ToHashSet();
         var untrusted = await devices.UntrustAsync(found.User.Id, ids, context.CancellationToken).ConfigureAwait(false);
         if (!untrusted.TryGetValue(out var done))
@@ -90,6 +92,7 @@ public sealed class DeleteMyTrustedDevices(IRepository<SysUser, Guid> users, Use
             return untrusted.Error!;
         }
 
+        // 没取消到的（不是本人的、没有信任记录）逐项报不存在
         var succeeded = done.Select(static d => d.Id).ToList();
         var failed = ids.Except(succeeded)
             .Select(id => BatchFailure.From(id, Error.NotFound(IdentityErrors.TrustedDeviceNotFound, IdentityMessages.TrustedDeviceNotFound, MessageArguments.Of(("id", id)))))

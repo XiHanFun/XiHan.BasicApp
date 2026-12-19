@@ -30,6 +30,7 @@ public sealed class ListMemberships(MembershipQueries queries) : IOperation<Page
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 归属只在租户侧，平台一侧直接拒绝，不去查库
         var scope = OrganizationScope.RequireTenant(context);
         return scope.IsFailure ? ValueTask.FromResult(Result.Failure<PageResult<MembershipResponse>>(scope.Error!)) : queries.ListAsync(request, context);
     }

@@ -64,6 +64,7 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(context);
         var cancellationToken = context.CancellationToken;
+        // 保留天数读不出来就不删，不拿错误的保留期冒险
         var settings = await policy.ReadAsync(context).ConfigureAwait(false);
         if (!settings.TryGetValue(out var configured))
         {
@@ -80,6 +81,7 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
             return listedSides.Error!;
         }
 
+        // 逐侧清理：一侧出错记日志、计数，接着清下一侧；批数用满没删完的留给下次
         foreach (var side in sideIds)
         {
             try
@@ -105,11 +107,15 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
     /// <summary>
     /// 一个作用域的清理：先逐批删消息，再逐批删通话
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="cutoff">保留期的起点，早于它的要删</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>删除的条数；批数用满还没删完时 <c>Finished</c> 为假</returns>
     private async Task<(Purged Purged, bool Finished)> PurgeSideAsync(string side, DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
         var purged = new Purged(0, 0, 0, 0, 0);
         var batches = 0;
+        // 先删消息，不满一批即删完了；两段共用一个批数上限，免得一侧占住整次作业
         while (batches < MaxBatchesPerSide)
         {
             var batch = await InScopeAsync(side, (client, files) => PurgeMessagesAsync(client, files, side, cutoff, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -121,6 +127,7 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
             }
         }
 
+        // 剩下的批数删通话，通话也不满一批才算这一侧清完
         while (batches < MaxBatchesPerSide)
         {
             var batch = await InScopeAsync(side, (client, _) => PurgeCallsAsync(client, side, cutoff, cancellationToken), cancellationToken).ConfigureAwait(false);
@@ -138,8 +145,13 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
     /// <summary>
     /// 在独立作用域、带租户的工作单元里处理一批：成功即提交，抛出即回滚
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="work">处理一批，拿到这一侧的连接与附件文件（没装 Files 为空）</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>这一批删除的条数</returns>
     private async Task<Purged> InScopeAsync(string side, Func<ISqlSugarClient, IAttachmentFiles?, Task<Purged>> work, CancellationToken cancellationToken)
     {
+        // 先绑定分片再开工作单元：独立库的租户要连到它自己的库
         await using var scope = scopes.CreateAsyncScope();
         (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>();
@@ -169,8 +181,15 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
     /// 转发与聊天记录沿用原来的文件，同一个文件可能挂在多条消息上：只有留存的消息（发出时间不早于保留期）都不再引用、也不是会话头像的才删
     /// 还没轮到的过期消息不算引用，它们随后同样被删。没装 Files 就没有附件文件
     /// </remarks>
+    /// <param name="client">这一侧的数据库连接</param>
+    /// <param name="files">附件文件，没装 Files 为空</param>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="cutoff">保留期的起点，早于它的要删</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>这一批删除的条数，没有过期的消息时全为 0</returns>
     private static async Task<Purged> PurgeMessagesAsync(ISqlSugarClient client, IAttachmentFiles? files, string side, DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
+        // 取最早的一批过期消息，只要主键与附件两列
         var expired = await client.Queryable<SysChatMessage>()
             .Where(m => m.TenantId == side && m.CreatedAt < cutoff)
             .OrderBy(m => m.CreatedAt)
@@ -185,6 +204,7 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
         }
 
         var removedFiles = 0;
+        // 趁消息还在，找出它们带的文件里不再有人用的，先删掉
         var attached = expired.SelectMany(static m => ChatAttachmentsJson.Deserialize(m.Attachments)).Select(static a => a.FileId).Distinct().ToList();
         if (files is not null && attached.Count > 0)
         {
@@ -196,6 +216,7 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
             }
         }
 
+        // 再删表情回应与消息本身
         var ids = expired.Select(static m => m.Id).ToList();
         var reactions = await client.Deleteable<SysChatMessageReaction>()
             .Where(r => r.TenantId == side && ids.Contains(r.MessageId))
@@ -212,9 +233,16 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
     /// <remarks>
     /// 逐个文件按文本查留存消息的附件 JSON：JSON 里还有上传方给的文件名，名字里写着别的文件 ID 也算在用，宁可多留一个文件；头像列存的就是文件 ID 的文本
     /// </remarks>
+    /// <param name="client">这一侧的数据库连接</param>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="cutoff">保留期的起点，不早于它的是留存消息</param>
+    /// <param name="fileIds">要核对的文件</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>其中还在用的文件</returns>
     private static async Task<HashSet<Guid>> StillUsedAsync(ISqlSugarClient client, string side, DateTimeOffset cutoff, List<Guid> fileIds, CancellationToken cancellationToken)
     {
         var used = new HashSet<Guid>();
+        // 留存的消息还带着它，就算在用
         foreach (var id in fileIds)
         {
             var marker = id.ToString();
@@ -227,6 +255,7 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
             }
         }
 
+        // 会话拿它当头像也算在用，已解散的群同样算；这一列是整列相等，可以成批查
         foreach (var chunk in fileIds.Chunk(AvatarChunk))
         {
             var markers = chunk.Select(static id => id.ToString()).ToList();
@@ -246,8 +275,14 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
     /// <summary>
     /// 一批结束早于保留期的通话，连同参与者
     /// </summary>
+    /// <param name="client">这一侧的数据库连接</param>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="cutoff">保留期的起点，早于它结束的要删</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>这一批删除的条数，没有到期的通话时全为 0</returns>
     private static async Task<Purged> PurgeCallsAsync(ISqlSugarClient client, string side, DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
+        // 按结束时间算，还没结束的通话不会被删
         var ids = await client.Queryable<SysChatCall>()
             .ClearFilter()
             .Where(c => c.TenantId == side && c.EndedAt.HasValue && c.EndedAt.Value < cutoff)
@@ -270,9 +305,28 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
         return new Purged(0, 0, 0, calls, participants);
     }
 
+    /// <summary>
+    /// 记下这次清理的总数
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="days">保留天数</param>
+    /// <param name="cutoff">保留期的起点</param>
+    /// <param name="messages">删除的消息数</param>
+    /// <param name="reactions">删除的表情回应数</param>
+    /// <param name="files">删除的附件文件数</param>
+    /// <param name="calls">删除的通话数</param>
+    /// <param name="participants">删除的通话参与者数</param>
+    /// <param name="deferred">批数用满、留给下次接着删的侧数</param>
+    /// <param name="failures">失败的侧数</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Chat retention ({Days} days, before {Cutoff:O}) removed {Messages} messages, {Reactions} reactions, {Files} attachment files, {Calls} calls and {Participants} call participants; {Deferred} scopes continue next run, {Failures} failures.")]
     private static partial void LogPurged(ILogger logger, int days, DateTimeOffset cutoff, long messages, long reactions, long files, long calls, long participants, int deferred, int failures);
 
+    /// <summary>
+    /// 记一条某一侧清理失败的错误
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
+    /// <param name="scope">侧（租户 ID 或 <c>platform</c>）</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Chat retention failed for scope '{Scope}'.")]
     private static partial void LogPurgeFailed(ILogger logger, Exception exception, string scope);
 
@@ -289,6 +343,9 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
         /// <summary>
         /// 两份计数相加
         /// </summary>
+        /// <param name="left">一份计数</param>
+        /// <param name="right">另一份计数</param>
+        /// <returns>逐项相加的计数</returns>
         public static Purged operator +(Purged left, Purged right)
             => new(left.Messages + right.Messages, left.Reactions + right.Reactions, left.Files + right.Files, left.Calls + right.Calls, left.Participants + right.Participants);
     }

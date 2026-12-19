@@ -28,6 +28,8 @@ public sealed record PositionResponse(
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="position">岗位</param>
+    /// <returns>响应</returns>
     public static PositionResponse From(SysPosition position)
     {
         ArgumentNullException.ThrowIfNull(position);

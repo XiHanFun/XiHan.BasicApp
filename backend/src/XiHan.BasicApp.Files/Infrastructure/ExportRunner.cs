@@ -106,6 +106,7 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
     {
         try
         {
+            // 一个作业抛异常只把它自己的任务记为失败，循环接着取后面的作业
             await Parallel.ForEachAsync(queue.ReadAllAsync(cancellationToken), new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = cancellationToken }, async (job, token) =>
             {
                 try
@@ -148,15 +149,25 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// 执行一个导出：领取、写临时文件、存成结果文件
+    /// </summary>
+    /// <remarks>
+    /// 任一步失败都把任务记为失败并告诉发起人，临时文件不论成败都删
+    /// </remarks>
+    /// <param name="job">导出作业</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task ExecuteAsync(ExportJob job, CancellationToken cancellationToken)
     {
         var claimed = await ClaimAsync(job, cancellationToken).ConfigureAwait(false);
+        // 没领到：任务已取消、已删除或一直没提交，失败的情况里面已经记过
         if (claimed is null)
         {
             return;
         }
 
         var (task, columns) = claimed.Value;
+        // 先把全部行写进本机临时文件，写完整了再存进文件库，中途失败不会留下半份结果
         var temp = Path.Combine(Path.GetTempPath(), "xihan-export-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -188,19 +199,25 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
     /// <remarks>
     /// 任务可能还没随提交调用一起提交，读不到时稍等再读；只领排队中的（取消的不再执行）
     /// </remarks>
+    /// <param name="job">导出作业</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>领到的任务与解析好的列；不用执行时为空</returns>
     private async Task<(SysExportTask Task, IReadOnlyList<ExportColumn> Columns)?> ClaimAsync(ExportJob job, CancellationToken cancellationToken)
     {
+        // 最多等 10 秒（40 次、每次隔 250 毫秒），等提交调用的事务落库
         for (var attempt = 0; attempt < 40; attempt++)
         {
             SysExportTask? found = null;
             var outcome = await InCallAsync(job, async context =>
             {
                 var rows = context.Services.GetRequiredService<SideRows>();
+                // 还读不到：这次按成功收尾，由外面稍等再读
                 if (!(await rows.FindAsync<SysExportTask>(job.Side, job.TaskId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var task))
                 {
                     return Result.Success();
                 }
 
+                // 排队中 → 执行中，并推第一条进度；别的状态（已取消）不动，外面据此放弃
                 if (task.Status == ExportTaskStatus.Pending)
                 {
                     task.Status = ExportTaskStatus.Processing;
@@ -212,12 +229,14 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
                 found = task;
                 return Result.Success();
             }, cancellationToken).ConfigureAwait(false);
+            // 开不了调用（凭据过期、会话吊销）就不再重试，直接记失败
             if (outcome.IsFailure)
             {
                 await FailAsync(job, outcome.Error!.Message, cancellationToken).ConfigureAwait(false);
                 return null;
             }
 
+            // 只有刚刚转成执行中的才往下执行
             if (found is not null)
             {
                 return found.Status == ExportTaskStatus.Processing && found.StartedAt is not null ? (found, ExportColumn.Parse(found.FieldsSnapshot)) : null;
@@ -226,12 +245,26 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
             await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false);
         }
 
+        // 等完仍没有：提交调用回滚了，或排队时就被删了，丢弃这个作业
         LogTaskNotFound(logger, job.TaskId);
         return null;
     }
 
+    /// <summary>
+    /// 逐页调列表操作，把行写进临时文件
+    /// </summary>
+    /// <remarks>
+    /// 每写完一页就更新任务上的行数与进度，满一千行或到 99% 再推给发起人
+    /// </remarks>
+    /// <param name="job">导出作业</param>
+    /// <param name="task">导出任务</param>
+    /// <param name="columns">要导出的列</param>
+    /// <param name="temp">临时文件路径</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一页取不到或进度写不进就返回那个失败</returns>
     private async Task<Result> WriteAsync(ExportJob job, SysExportTask task, IReadOnlyList<ExportColumn> columns, string temp, CancellationToken cancellationToken)
     {
+        // 以提交时的查询快照为底；范围是全部时去掉筛选与关键字，只留排序
         var query = (string.IsNullOrWhiteSpace(task.QuerySnapshot) ? null : JsonNode.Parse(task.QuerySnapshot) as JsonObject) ?? [];
         if (task.Scope == ExportScope.All)
         {
@@ -239,6 +272,7 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
             query["keyword"] = null;
         }
 
+        // 只导当前页：照快照里的页码与页大小取一页；其余从第一页起、按最大页一直取到底
         var single = task.Scope == ExportScope.CurrentPage;
         var startIndex = single && query["page"]?["index"]?.GetValue<int>() is { } index and > 0 ? index : 1;
         var size = single && query["page"]?["size"]?.GetValue<int>() is { } given and > 0 ? Math.Min(given, PageSize) : PageSize;
@@ -248,6 +282,7 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
             var sink = ExportSinks.Create(task.Format, output);
             await using (sink.ConfigureAwait(false))
             {
+                // 表头先写，再一页一页写数据行
                 await sink.WriteRowAsync([.. columns.Select(static c => c.Title)], cancellationToken).ConfigureAwait(false);
                 long processed = 0;
                 long total = 0;
@@ -261,6 +296,7 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
                         return fetched.Error!;
                     }
 
+                    // 总行数封顶在一次导出的上限，多出来的行不写
                     total = single ? result.Items.Count : Math.Min(result.Total, MaxRows);
                     foreach (var item in result.Items)
                     {
@@ -273,8 +309,10 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
                         processed++;
                     }
 
+                    // 进度写到 99 为止，100 留给结果文件存好之后
                     var progress = total == 0 ? 100 : (int)Math.Min(99, processed * 100 / total);
                     var notify = processed - notified >= ProgressStep || progress >= 99;
+                    // 每页都更新任务表，推送按步长来，免得行数多时刷屏；任务行不在了就只是不更新
                     var reported = await InCallAsync(job, async context =>
                     {
                         var rows = context.Services.GetRequiredService<SideRows>();
@@ -303,12 +341,14 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
                         notified = processed;
                     }
 
+                    // 取完的三种情况：只要一页、这一页没装满、写够总行数
                     if (single || result.Items.Count < size || processed >= total)
                     {
                         break;
                     }
                 }
 
+                // 收尾补齐文件结构，没有这一步 XLSX 打不开
                 await sink.CompleteAsync(cancellationToken).ConfigureAwait(false);
             }
         }
@@ -316,9 +356,21 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
         return Result.Success();
     }
 
+    /// <summary>
+    /// 把临时文件存成结果文件，任务记为成功
+    /// </summary>
+    /// <remarks>
+    /// 存文件与改任务在同一次调用里，一起提交或一起回滚
+    /// </remarks>
+    /// <param name="job">导出作业</param>
+    /// <param name="task">导出任务</param>
+    /// <param name="temp">写好的临时文件路径</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>文件存不进就返回那个失败</returns>
     private async Task<Result> SaveAsync(ExportJob job, SysExportTask task, string temp, CancellationToken cancellationToken)
     {
         var extension = ExportSinks.ExtensionOf(task.Format);
+        // 用任务名起文件名：去掉不能做文件名的字符，去完为空就叫 export，太长截到 200 个字符
         var name = string.Concat(task.TaskName.Split(Path.GetInvalidFileNameChars())).Trim();
         var fileName = (name.Length == 0 ? "export" : name[..Math.Min(name.Length, 200)]) + extension;
         return await InCallAsync(job, async context =>
@@ -328,6 +380,7 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
             var source = new FileStream(temp, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous | FileOptions.SequentialScan);
             await using (source.ConfigureAwait(false))
             {
+                // 结果文件是临时文件，到期由清理作业删；同一侧已登录即可换取下载地址
                 var details = new FileDetails(FileAccessLevel.Authenticated, IsTemporary: true, clock.GetUtcNow().Add(ResultLifetime), "export", context.Localize(FilesMessages.ExportResultRemark, new Dictionary<string, object?> { ["name"] = task.TaskName }));
                 var uploaded = await files.UploadAsync(context, source, fileName, ExportSinks.ContentTypeOf(task.Format), details, FileTypeRule.Trusted).ConfigureAwait(false);
                 if (!uploaded.TryGetValue(out var file))
@@ -335,11 +388,13 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
                     return uploaded.Error!;
                 }
 
+                // 任务行已经不在：没有可改的，文件到期由清理作业删
                 if (!(await rows.FindAsync<SysExportTask>(job.Side, job.TaskId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var current))
                 {
                     return Result.Success();
                 }
 
+                // 执行中 → 成功，记下结果文件，再推完成；点开落到导出中心
                 current.Status = ExportTaskStatus.Success;
                 current.Progress = 100;
                 current.FileId = file.Id;
@@ -361,10 +416,16 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
     /// <remarks>
     /// 一次返回整份的列表没有 <c>total</c>，按取到的行数算；树形列表（项带 <c>children</c> 数组）按先序展开成行
     /// </remarks>
+    /// <param name="job">导出作业</param>
+    /// <param name="operationId">要调的列表操作 ID</param>
+    /// <param name="query">分页请求</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>这一页的行与总行数；操作被拒（没有权限、凭据过期）时返回翻译好的失败</returns>
     private async Task<Result<(IReadOnlyList<JsonElement> Items, long Total)>> PageAsync(ExportJob job, string operationId, JsonObject query, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         var context = ContextOf(scope.ServiceProvider, job, cancellationToken);
+        // 带上发起人的凭据，权限与数据范围由列表操作自己判定
         context.SetCredential(job.Credential);
         var invoker = scope.ServiceProvider.GetRequiredService<IOperationInvoker>();
         var response = await invoker.InvokeAsync(context, new OperationRequest(operationId, Encoding.UTF8.GetBytes(query.ToJsonString()))).ConfigureAwait(false);
@@ -381,14 +442,21 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
             Flatten(array, items);
         }
 
+        // 没有 total 的是一次给全的列表，取到多少就是多少
         var total = root.TryGetProperty("total", out var count) && count.TryGetInt64(out var value) ? value : items.Count;
         return (items, total);
     }
 
+    /// <summary>
+    /// 把树形的行按先序展开成平的行
+    /// </summary>
+    /// <param name="nodes">同一层的行</param>
+    /// <param name="rows">展开的结果，往里追加</param>
     private static void Flatten(JsonElement nodes, List<JsonElement> rows)
     {
         foreach (var node in nodes.EnumerateArray())
         {
+            // 复制一份：外面的 JSON 文档用完就释放，原节点随之失效。上级在前，下级紧跟其后
             rows.Add(node.Clone());
             if (node.ValueKind == JsonValueKind.Object && node.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
             {
@@ -403,11 +471,16 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
     /// <remarks>
     /// 全管道、自带工作单元；失败时错误信息按发起人提交时的区域翻译
     /// </remarks>
+    /// <param name="job">导出作业</param>
+    /// <param name="action">在调用里执行的动作</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>调用的结果；失败时错误信息已翻译</returns>
     private async Task<Result> InCallAsync(ExportJob job, Func<InvocationContext, Task<Result>> action, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         var context = ContextOf(scope.ServiceProvider, job, cancellationToken);
         context.SetCredential(job.Credential);
+        // 动作的结果交给管道：成功提交，失败回滚
         var outcome = await app.InvokeAsync(context, async inner => inner.SetOutcome(await action(inner).ConfigureAwait(false))).ConfigureAwait(false);
         if (outcome.IsFailure)
         {
@@ -423,6 +496,9 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
     /// <remarks>
     /// 独立的短事务，按 ID 改，不依赖发起人的凭据。任务已经成功或已删除时没有改到行，不再推失败；记不下来也照推，灵动岛那一条要收尾
     /// </remarks>
+    /// <param name="job">导出作业</param>
+    /// <param name="message">失败原因，超过 1000 个字符截断</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task FailAsync(ExportJob job, string message, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
@@ -433,12 +509,14 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
         {
             var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
             await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
+            // 已成功的不改回失败：结果文件已经可用
             updated = await unitOfWork.ConnectionFor(typeof(SysExportTask)).Updateable<SysExportTask>()
                 .SetColumns(t => new SysExportTask { Status = ExportTaskStatus.Failed, ErrorMessage = reason, FinishedAt = now })
                 .Where(t => t.Id == taskId && t.Status != ExportTaskStatus.Success)
                 .ExecuteCommandAsync(ct).ConfigureAwait(false);
             return Result.Success();
         }, cancellationToken).ConfigureAwait(false);
+        // 记不进只写日志、仍往下推；一行都没改到说明任务已经成功，不推失败
         if (written.IsFailure)
         {
             LogFailNotRecorded(logger, taskId, written.Error!.Code);
@@ -448,19 +526,38 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
             return;
         }
 
+        // 在管道外推送，立即发出；用不取消的令牌，应用停止时也让发起人收到结局
         await using var scope = scopes.CreateAsyncScope();
         var context = ContextOf(scope.ServiceProvider, job, CancellationToken.None);
         await PushAsync(scope.ServiceProvider, job, TaskProgressPayload.Failed(TaskIdOf(job), context.Localize(FilesMessages.ExportProgressFailed, MessageArguments.Of(("name", job.TaskName))), reason)).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 进度推送用的任务标识
+    /// </summary>
+    /// <remarks>
+    /// 带 <c>export:</c> 前缀，与导入的任务区分开；同一标识的进度在前端收成一条
+    /// </remarks>
+    /// <param name="job">导出作业</param>
+    /// <returns>任务标识</returns>
     private static string TaskIdOf(ExportJob job) => $"export:{job.TaskId}";
 
+    /// <summary>
+    /// 「正在导出」的进度标题，按发起人的区域
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="job">导出作业</param>
+    /// <returns>标题</returns>
     private static string RunningLabel(InvocationContext context, ExportJob job)
         => context.Localize(FilesMessages.ExportProgressRunning, MessageArguments.Of(("name", job.TaskName)));
 
     /// <summary>
     /// 开一个带发起人区域的调用上下文
     /// </summary>
+    /// <param name="services">这次调用的服务作用域</param>
+    /// <param name="job">导出作业，取它的区域</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>调用上下文；还没带凭据</returns>
     private static InvocationContext ContextOf(IServiceProvider services, ExportJob job, CancellationToken cancellationToken)
         => App.CreateContext(services, new InvocationContextOptions { Baggage = job.Locale is null ? null : new Dictionary<string, string>(StringComparer.Ordinal) { [BaggageKeys.Locale] = job.Locale } }, cancellationToken);
 
@@ -470,6 +567,9 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
     /// <remarks>
     /// 调用管道里随提交发出，管道外立即发出；推送只改善观感，取消令牌不传进去
     /// </remarks>
+    /// <param name="services">服务作用域</param>
+    /// <param name="job">导出作业，取所在的侧与发起人</param>
+    /// <param name="payload">进度内容</param>
     private static async Task PushAsync(IServiceProvider services, ExportJob job, TaskProgressPayload payload)
     {
         foreach (var push in services.GetServices<IRealtimePush>())
@@ -478,12 +578,29 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
         }
     }
 
+    /// <summary>
+    /// 记一条错误：导出任务抛了异常
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">异常</param>
+    /// <param name="taskId">任务 ID</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Export task {TaskId} crashed.")]
     private static partial void LogExportCrashed(ILogger logger, Exception exception, Guid taskId);
 
+    /// <summary>
+    /// 记一条警告：一直等不到任务，作业丢弃
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="taskId">任务 ID</param>
     [LoggerMessage(EventId = 2, Level = LogLevel.Warning, Message = "Export task {TaskId} was never committed by its submitting call; the job is dropped.")]
     private static partial void LogTaskNotFound(ILogger logger, Guid taskId);
 
+    /// <summary>
+    /// 记一条警告：失败没能记到任务上
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="taskId">任务 ID</param>
+    /// <param name="code">没记进去的错误码</param>
     [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "The failure of export task {TaskId} was not recorded ({Code}).")]
     private static partial void LogFailNotRecorded(ILogger logger, Guid taskId, string code);
 }

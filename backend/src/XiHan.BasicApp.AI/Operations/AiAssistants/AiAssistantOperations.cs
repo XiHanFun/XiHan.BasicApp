@@ -89,16 +89,19 @@ public sealed class CreateAiAssistant(IRepository<SysAiAssistant, Guid> assistan
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var code = request.Code.Trim();
+        // 先查一遍占用，给出说得清的错误；两个请求同时建同一编码由唯一索引兜住
         if (await service.CodeTakenAsync(code, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(AIErrors.AssistantCodeTaken, AIMessages.AssistantCodeTaken, MessageArguments.Of(("code", code)));
         }
 
+        // 停用的助手聊天里选不到，不能当缺省
         if (request.IsDefault && request.Status != AiStatus.Active)
         {
             return Error.Conflict(AIErrors.AssistantDisabled, AIMessages.AssistantDisabled, MessageArguments.Of(("code", code)));
         }
 
+        // 引用的提示词、提供商与工具配错当场报，不等到回复时才失败
         var promptCode = AiProviderService.Trimmed(request.PromptCode);
         var providerCode = AiProviderService.Trimmed(request.ProviderCode);
         var knowledgeProviderCode = AiProviderService.Trimmed(request.KnowledgeProviderCode);
@@ -135,6 +138,7 @@ public sealed class CreateAiAssistant(IRepository<SysAiAssistant, Guid> assistan
             return added.Error!;
         }
 
+        // 缺省最多一个：这一个要当，别的就取消
         if (assistant.IsDefault)
         {
             var cleared = await service.ClearOtherDefaultsAsync(assistant.Id, context.CancellationToken).ConfigureAwait(false);
@@ -175,11 +179,13 @@ public sealed class UpdateAiAssistant(IRepository<SysAiAssistant, Guid> assistan
             return found.Error!;
         }
 
+        // 停用的不能当缺省；启停另有操作，这里看库里现在的状态
         if (request.IsDefault && assistant.Status != AiStatus.Active)
         {
             return Error.Conflict(AIErrors.AssistantDisabled, AIMessages.AssistantDisabled, MessageArguments.Of(("code", assistant.Code)));
         }
 
+        // 引用照新建时一样核对
         var promptCode = AiProviderService.Trimmed(request.PromptCode);
         var providerCode = AiProviderService.Trimmed(request.ProviderCode);
         var knowledgeProviderCode = AiProviderService.Trimmed(request.KnowledgeProviderCode);
@@ -212,6 +218,7 @@ public sealed class UpdateAiAssistant(IRepository<SysAiAssistant, Guid> assistan
             return updated.Error!;
         }
 
+        // 缺省最多一个：这一个要当，别的就取消
         if (assistant.IsDefault)
         {
             var cleared = await service.ClearOtherDefaultsAsync(assistant.Id, context.CancellationToken).ConfigureAwait(false);
@@ -253,8 +260,10 @@ public sealed class SetAiAssistantStatus(IRepository<SysAiAssistant, Guid> assis
             return found.Error!;
         }
 
+        // 带上读到的并发戳：与当前行不同即由仓储报冲突
         assistant.ConcurrencyStamp = request.ConcurrencyStamp;
         assistant.Status = request.Status;
+        // 备注没给就保留原来的
         assistant.Remark = AiProviderService.Trimmed(request.Remark) ?? assistant.Remark;
         var updated = await assistants.UpdateAsync(assistant, context.CancellationToken).ConfigureAwait(false);
         return updated.IsSuccess ? AiAssistantResponse.From(assistant) : updated.Error!;
@@ -288,11 +297,13 @@ public sealed class SetDefaultAiAssistant(IRepository<SysAiAssistant, Guid> assi
             return found.Error!;
         }
 
+        // 停用的助手聊天里选不到，不能当缺省
         if (assistant.Status != AiStatus.Active)
         {
             return Error.Conflict(AIErrors.AssistantDisabled, AIMessages.AssistantDisabled, MessageArguments.Of(("code", assistant.Code)));
         }
 
+        // 先取消别的再标记这一个；本来就是缺省的不重复写
         var cleared = await service.ClearOtherDefaultsAsync(assistant.Id, context.CancellationToken).ConfigureAwait(false);
         if (cleared.IsFailure)
         {
@@ -336,6 +347,7 @@ public sealed class DeleteAiAssistants(IRepository<SysAiAssistant, Guid> assista
         var found = (await assistants.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static a => a.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 逐项删除：找不到的记进失败，不影响其余；写库出错才让整个调用失败，已删的一并回滚
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var assistant))

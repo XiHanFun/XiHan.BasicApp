@@ -20,6 +20,8 @@ public sealed record ImpersonationCandidateResponse(Guid Id, string UserName, st
     /// <summary>
     /// 由实体投影
     /// </summary>
+    /// <param name="user">用户</param>
+    /// <returns>候选的一行</returns>
     public static ImpersonationCandidateResponse From(SysUser user)
     {
         ArgumentNullException.ThrowIfNull(user);

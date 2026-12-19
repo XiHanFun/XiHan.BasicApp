@@ -56,12 +56,14 @@ public sealed class CreateTelegramChatBinding(TelegramChatBindingService service
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 库里只存绑定码的散列，明文只有这一次拿得到
         var issued = await service.IssueAsync(SideRows.SideOf(context), request.ToDraft(), context).ConfigureAwait(false);
         if (!issued.TryGetValue(out var created))
         {
             return issued.Error!;
         }
 
+        // 拼出能直接发到群里的命令；本实例没在运行这个机器人就不知道用户名，只能不点名
         var botId = created.Binding.BotId;
         var username = runtime.Bots.FirstOrDefault(b => b.Id == botId)?.Username;
         var command = string.IsNullOrEmpty(username) ? "/bind" : "/bind@" + username;
@@ -167,11 +169,13 @@ public sealed class SearchTelegramChatBindingOwners(TelegramChatBindingService s
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 主体类型由业务包登记，没登记的无从查起
         if (service.OwnerOf(request.OwnerKind) is not { } owner)
         {
             return Error.NotFound(NotificationErrors.TelegramBindingOwnerKindNotFound, NotificationMessages.TelegramBindingOwnerKindNotFound, MessageArguments.Of(("kind", request.OwnerKind)));
         }
 
+        // 给了键是回显已选的，只按键取；没给键是按关键字搜，限制条数
         var keys = request.Keys is { Count: > 0 } ? request.Keys : null;
         var limit = keys?.Count ?? Limit;
         var found = await owner.SearchAsync(new TelegramBindingOwnerQuery(request.Keyword?.Trim(), keys, limit), context).ConfigureAwait(false);

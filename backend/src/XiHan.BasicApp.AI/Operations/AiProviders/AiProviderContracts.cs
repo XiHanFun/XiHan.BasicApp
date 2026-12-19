@@ -144,6 +144,7 @@ public sealed record CreateAiProviderRequest(
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // 只有空白的也算没填
         foreach (var (value, member) in new[] { (Name, nameof(Name)), (Vendor, nameof(Vendor)), (ChatModel, nameof(ChatModel)) })
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -152,11 +153,13 @@ public sealed record CreateAiProviderRequest(
             }
         }
 
+        // 端点写了就得是绝对的 http 或 https 地址
         if (!AiProviderService.IsEndpoint(Endpoint))
         {
             yield return new ValidationResult(AIMessages.ProviderEndpointInvalid.L(), [nameof(Endpoint)]);
         }
 
+        // 不是 OpenAI 的厂商必须写端点：留空会连到 OpenAI 官方地址，把别家的密钥发过去
         if (AiProviderService.MissesEndpoint(Vendor, Endpoint))
         {
             yield return new ValidationResult(AIMessages.ProviderEndpointRequired.L(), [nameof(Endpoint)]);
@@ -203,6 +206,7 @@ public sealed record UpdateAiProviderRequest(
     /// <inheritdoc />
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        // 只有空白的也算没填
         foreach (var (value, member) in new[] { (Name, nameof(Name)), (Vendor, nameof(Vendor)), (ChatModel, nameof(ChatModel)) })
         {
             if (string.IsNullOrWhiteSpace(value))
@@ -211,11 +215,13 @@ public sealed record UpdateAiProviderRequest(
             }
         }
 
+        // 端点写了就得是绝对的 http 或 https 地址
         if (!AiProviderService.IsEndpoint(Endpoint))
         {
             yield return new ValidationResult(AIMessages.ProviderEndpointInvalid.L(), [nameof(Endpoint)]);
         }
 
+        // 不是 OpenAI 的厂商必须写端点：留空会连到 OpenAI 官方地址，把别家的密钥发过去
         if (AiProviderService.MissesEndpoint(Vendor, Endpoint))
         {
             yield return new ValidationResult(AIMessages.ProviderEndpointRequired.L(), [nameof(Endpoint)]);

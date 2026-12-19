@@ -70,6 +70,11 @@ public sealed class FieldSecurityBuilder
     private readonly JsonSerializerContext _json;
     private readonly List<FieldSecurityEntityBuilder> _entities = [];
 
+    /// <summary>
+    /// 构造一个包的登记
+    /// </summary>
+    /// <param name="package">包名（实体码的首段）</param>
+    /// <param name="json">该包的序列化上下文</param>
     internal FieldSecurityBuilder(string package, JsonSerializerContext json)
     {
         _package = package;
@@ -94,20 +99,42 @@ public sealed class FieldSecurityBuilder
         return entity;
     }
 
+    /// <summary>
+    /// 该包的序列化上下文
+    /// </summary>
     internal JsonSerializerContext Json => _json;
 
+    /// <summary>
+    /// 取类型的 JSON 元数据
+    /// </summary>
+    /// <param name="type">响应类型</param>
+    /// <returns>JSON 元数据；该包的序列化上下文里没有这个类型即抛出</returns>
     internal JsonTypeInfo TypeInfoOf(Type type)
         => _json.GetTypeInfo(type) ?? throw new InvalidOperationException($"{type.Name} is not in {_json.GetType().Name}; add it to the package's JSON context.");
 
+    /// <summary>
+    /// 把登记好的实体与操作绑定写进服务集合
+    /// </summary>
+    /// <param name="services">服务集合</param>
     internal void Register(IServiceCollection services)
     {
+        // 实体进目录，供管理员配规则
         services.AddFieldSecurityCatalog(_package, [.. _entities.Select(static e => e.Describe())]);
+        // 绑定一个操作一条，Access 的中间件按操作 ID 找到它，知道该套哪个实体的规则
         foreach (var binding in _entities.SelectMany(static e => e.Bindings))
         {
             services.AddSingleton(binding);
         }
     }
 
+    /// <summary>
+    /// 是不是框架列
+    /// </summary>
+    /// <remarks>
+    /// 主键、租户、并发戳与软删除这些列缺省不进字段安全的目录
+    /// </remarks>
+    /// <param name="name">字段名（JSON 名）</param>
+    /// <returns>是框架列为 <see langword="true"/></returns>
     internal static bool IsFrameworkField(string name) => _frameworkFields.Contains(name);
 }
 
@@ -130,6 +157,14 @@ public sealed class FieldSecurityEntityBuilder
     private readonly List<string> _keyword = [];
     private readonly List<(string Operation, FieldSecurityUse Use, string? Path, Func<object, InvocationContext, ValueTask<object?>>? Original)> _operations = [];
 
+    /// <summary>
+    /// 构造一个实体的登记
+    /// </summary>
+    /// <param name="owner">所属包的登记</param>
+    /// <param name="code">实体码</param>
+    /// <param name="titleKey">实体显示名的文案键</param>
+    /// <param name="fieldTitlePrefix">字段显示名文案键的前缀</param>
+    /// <param name="response">响应类型的 JSON 元数据</param>
     internal FieldSecurityEntityBuilder(FieldSecurityBuilder owner, string code, string titleKey, string fieldTitlePrefix, JsonTypeInfo response)
     {
         _owner = owner;
@@ -267,11 +302,19 @@ public sealed class FieldSecurityEntityBuilder
     /// <returns>下一个实体的构建器</returns>
     public FieldSecurityEntityBuilder Entity<TResponse>(string code, string titleKey, string fieldTitlePrefix) => _owner.Entity<TResponse>(code, titleKey, fieldTitlePrefix);
 
+    /// <summary>
+    /// 声明过的各个操作与这个实体的绑定
+    /// </summary>
     internal IEnumerable<FieldSecurityBinding> Bindings
         => _operations.Select(o => new FieldSecurityBinding(_code, o.Operation, o.Use, _owner.Json, o.Path, _keyword, o.Original));
 
+    /// <summary>
+    /// 由响应类型生成实体的目录描述
+    /// </summary>
+    /// <returns>实体描述；声明里写了响应没有的字段即抛出</returns>
     internal FieldSecurityEntityDescriptor Describe()
     {
+        // 只收标量属性：框架列缺省不收、点名收进来的除外，点名排除的不收。显示名没单独指定就用前缀拼
         var fields = _response.Properties
             .Where(p => (_included.Contains(p.Name) || !FieldSecurityBuilder.IsFrameworkField(p.Name)) && !_excluded.Contains(p.Name) && IsScalar(p.PropertyType))
             .Select(p => new FieldSecurityFieldDescriptor(
@@ -280,6 +323,7 @@ public sealed class FieldSecurityEntityBuilder
                 p.PropertyType == typeof(string),
                 Nullable.GetUnderlyingType(p.PropertyType) is not null || (!p.PropertyType.IsValueType && p.IsGetNullable)))
             .ToList();
+        // 声明里点到的字段名都要在响应里找得到，写错的在启动时就抛出，否则规则会悄悄不生效
         foreach (var field in _keyword.Concat(_titles.Keys).Concat(_excluded).Concat(_included))
         {
             if (_response.Properties.All(p => !string.Equals(p.Name, field, StringComparison.Ordinal)))
@@ -291,6 +335,14 @@ public sealed class FieldSecurityEntityBuilder
         return new FieldSecurityEntityDescriptor(_code, _titleKey, fields);
     }
 
+    /// <summary>
+    /// 是不是标量类型，可空的按里面的类型算
+    /// </summary>
+    /// <remarks>
+    /// 嵌套对象与集合不算，不进字段安全的目录
+    /// </remarks>
+    /// <param name="type">属性类型</param>
+    /// <returns>是标量为 <see langword="true"/></returns>
     private static bool IsScalar(Type type)
     {
         var t = Nullable.GetUnderlyingType(type) ?? type;
@@ -298,11 +350,17 @@ public sealed class FieldSecurityEntityBuilder
             || t == typeof(DateOnly) || t == typeof(TimeOnly) || t == typeof(TimeSpan) || t == typeof(Guid);
     }
 
+    /// <summary>
+    /// 字段名换成 snake_case，用来拼文案键
+    /// </summary>
+    /// <param name="name">字段名（camelCase）</param>
+    /// <returns>snake_case 的字段名</returns>
     private static string Snake(string name)
     {
         var builder = new StringBuilder(name.Length + 4);
         foreach (var c in name)
         {
+            // 遇到大写字母就断词，开头的不加下划线
             if (char.IsUpper(c))
             {
                 if (builder.Length > 0)
@@ -343,6 +401,7 @@ public static class FieldSecurityRegistrationExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(package);
         ArgumentNullException.ThrowIfNull(json);
         ArgumentNullException.ThrowIfNull(build);
+        // 先让包声明完全部实体与操作，再一次写进服务集合
         var builder = new FieldSecurityBuilder(package, json);
         build(builder);
         builder.Register(services);

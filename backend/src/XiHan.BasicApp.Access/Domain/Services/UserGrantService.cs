@@ -46,13 +46,16 @@ public sealed class UserGrantService(SideUsers users, PermissionCatalog catalog,
         var needApproval = new List<ApprovalNeeded>();
         var granted = await UserGrantBatch.RunAsync(request, context, users, catalog, PermissionChangeType.UserGrant, async (user, owner, permissions, ct) =>
         {
+            // 写入：先写框架的授予，真正写成的权限码才接着处理
             var outcomes = await grants.GrantAsync(user.Id, owner, permissions, ct).ConfigureAwait(false);
             var ok = outcomes.Where(static o => o.Outcome.IsSuccess).Select(static o => o.Grant.Permission).ToList();
+            // 有效期与理由记到规则行，同码的禁止随之改成授予；挂在禁止上的条件没了依附，一起删掉
             (await rules.SetAsync(owner, GrantSubjectKind.User, user.Id, ok, PermissionAction.Grant, request.EffectiveAt, request.ExpiresAt, request.Reason, ct).ConfigureAwait(false)).ThrowIfFailure();
             (await conditions.RemoveBindingsAsync(owner, GrantSubjectKind.User, user.Id, ok, PermissionAction.Deny, ct).ConfigureAwait(false)).ThrowIfFailure();
             return outcomes;
         }, async (user, owner, accepted, ct) =>
         {
+            // 筛查（先于上面的写入执行）：逐个过权限互斥，拦下的不写；要求审批的另外记下
             var blocked = await enforcer.ScreenPermissionsAsync(owner, [.. (await grants.ListAsync(user.Id, owner, ct).ConfigureAwait(false)).ValueOrThrow()], accepted, context, userId: user.Id, approvedBy: approvedBy).ConfigureAwait(false);
             needApproval.AddRange(blocked.Where(static b => b.Reason.Code == AccessErrors.ConstraintApprovalRequired).Select(b => new ApprovalNeeded(user.Id, b.Permission, b.Reason)));
             return blocked;

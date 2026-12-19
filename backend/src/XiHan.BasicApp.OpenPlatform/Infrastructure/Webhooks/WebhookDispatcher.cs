@@ -55,12 +55,14 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(owner);
+        // 订阅只能选公开事件，别的类型发出去也没人收，直接拒绝
         if (PublicEvents.Find(eventType) is null)
         {
             return Error.Validation(OpenPlatformErrors.WebhookEventTypeUnsupported, OpenPlatformMessages.WebhookEventTypeUnsupported, MessageArguments.Of(("value", eventType)));
         }
 
         string? target = null;
+        // 临时改投的地址与订阅地址过同一道核对
         if (urlOverride is not null)
         {
             var checkedUrl = urls.Check(urlOverride.OriginalString);
@@ -73,14 +75,17 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
         }
 
         var subscriptions = await MatchAsync(context, eventType, owner.UserId).ConfigureAwait(false);
+        // 没人订阅就没有投递，不算失败
         if (subscriptions.Count == 0)
         {
             return Result.Success<IReadOnlyList<Guid>>([]);
         }
 
+        // 时刻截到毫秒，入队时间才与主键里的时间戳一致，日后按主键找得到月表
         var now = Truncate(clock.GetUtcNow());
         var eventId = WebhookProtocol.IdAt(now).ToString("D");
         var body = WebhookProtocol.Envelope(eventId, eventType, now, Encoding.UTF8.GetBytes(payload.GetRawText()));
+        // 每个订阅一条投递，同一次入队的共用事件 ID 与请求体
         var rows = subscriptions.Select(s => NewDelivery(s, WebhookProtocol.IdAt(now), now, eventId, eventType, body, null, target ?? s.Url)).ToList();
         var written = await WriteAsync(rows, context.CancellationToken).ConfigureAwait(false);
         return written.IsFailure ? written.Error! : Result.Success<IReadOnlyList<Guid>>([.. rows.Select(static r => r.Id)]);
@@ -108,6 +113,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
         var body = WebhookProtocol.Envelope(envelope.Id, eventType, occurredAt, envelope.Data.Span);
         var businessKey = WebhookProtocol.Clip(envelope.Subject, 128);
         var rows = subscriptions.Select(s => NewDelivery(s, WebhookProtocol.IdAt(occurredAt, $"{envelope.Id}\n{s.Id:N}"), occurredAt, envelope.Id, eventType, body, businessKey, s.Url)).ToList();
+        // 主键是派生的，先按主键查一遍：这条消息重投时已经写过的不再写
         var candidates = rows.Select(static r => r.Id).ToList();
         var existing = await ClientOf<SysWebhookDelivery>().Queryable<SysWebhookDelivery>()
             .Where(d => candidates.Contains(d.Id))
@@ -133,6 +139,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
         ArgumentNullException.ThrowIfNull(deliveryIds);
         var side = WebhookSubscriptionService.SideOf(context);
         var keys = deliveryIds.Distinct().ToList();
+        // 别的侧的投递当作不存在，不透露它在
         var found = (await FindManyAsync(keys, context.CancellationToken).ConfigureAwait(false))
             .Where(d => string.Equals(d.OwnerTenantId, side, StringComparison.Ordinal))
             .ToDictionary(static d => d.Id);
@@ -146,6 +153,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         var rows = new List<SysWebhookDelivery>();
+        // 逐项判定：不存在、还在等待、订阅已删除、订阅没启用的记成失败，其余另起一条新投递
         foreach (var id in keys)
         {
             if (!found.TryGetValue(id, out var original))
@@ -166,6 +174,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
             }
             else
             {
+                // 事件、请求体与地址照原来那条，主键与入队时间是新的，并记下重推自哪条
                 var row = NewDelivery(subscription, WebhookProtocol.IdAt(now), now, original.EventId, original.EventType, original.Payload, original.BusinessKey, original.TargetUrl);
                 row.RedeliveryOf = original.Id;
                 rows.Add(row);
@@ -173,6 +182,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
             }
         }
 
+        // 判定完一次写入；写入或排期失败则整次失败，不给部分成功
         if (rows.Count > 0)
         {
             var written = await WriteAsync(rows, context.CancellationToken).ConfigureAwait(false);
@@ -205,11 +215,15 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     /// <remarks>
     /// 主键里带着入队时刻，只查涉及的月表；不是 v7 的主键查全部月表
     /// </remarks>
+    /// <param name="deliveryIds">投递主键</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>找到的投递，两侧的都在内；找不到的不在结果里</returns>
     public async Task<List<SysWebhookDelivery>> FindManyAsync(IReadOnlyCollection<Guid> deliveryIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(deliveryIds);
         var client = ClientOf<SysWebhookDelivery>();
         var found = new List<SysWebhookDelivery>();
+        // 主键带着入队时刻的，只扫那一段的月表
         var timed = deliveryIds.Where(static k => WebhookProtocol.TimeOf(k) is not null).ToList();
         if (timed.Count > 0)
         {
@@ -217,6 +231,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
             found.AddRange(await client.Queryable<SysWebhookDelivery>().Where(d => timed.Contains(d.Id)).SplitTable(times.Min() - Slack, times.Max() + Slack).ToListAsync(cancellationToken).ConfigureAwait(false));
         }
 
+        // 主键里没有时刻的，只好扫全部月表
         var untimed = deliveryIds.Where(static k => WebhookProtocol.TimeOf(k) is null).ToList();
         if (untimed.Count > 0)
         {
@@ -229,6 +244,8 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     /// <summary>
     /// 回写一条投递（所在的月表由入队时间定）
     /// </summary>
+    /// <param name="row">投递行，并发戳会换成新的</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task UpdateAsync(SysWebhookDelivery row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -241,6 +258,8 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     /// <summary>
     /// 投递不存在
     /// </summary>
+    /// <param name="id">投递 ID</param>
+    /// <returns><c>OPENPLATFORM_NOTFOUND_006</c></returns>
     public static Error NotFound(Guid id)
         => Error.NotFound(OpenPlatformErrors.WebhookDeliveryNotFound, OpenPlatformMessages.WebhookDeliveryNotFound, MessageArguments.Of(("id", id)));
 
@@ -250,6 +269,10 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     /// <remarks>
     /// 事件类型先按包含粗筛、再逐个核对（存的是空格分隔的主题）；按主键分页读完
     /// </remarks>
+    /// <param name="context">调用上下文，决定看哪一侧</param>
+    /// <param name="eventType">事件类型（主题）</param>
+    /// <param name="userId">只看这个账号的订阅；为空即本侧全部</param>
+    /// <returns>匹配的订阅，没有为空集合</returns>
     private static async Task<List<SysWebhookSubscription>> MatchAsync(InvocationContext context, string eventType, Guid? userId)
     {
         var side = WebhookSubscriptionService.SideOf(context);
@@ -264,6 +287,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
             }
 
             var rows = await query.OrderBy(s => s.Id).ToPageListAsync(page, PageSize, context.CancellationToken).ConfigureAwait(false);
+            // 库里按包含只能粗筛，主题恰好是另一个主题的一部分时在这里剔掉
             matched.AddRange(rows.Where(s => WebhookSubscriptionService.EventTypesOf(s).Contains(eventType, StringComparer.Ordinal)));
             if (rows.Count < PageSize)
             {
@@ -275,8 +299,12 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     /// <summary>
     /// 写下投递并为每一条排期首次尝试
     /// </summary>
+    /// <param name="rows">待写入的投递</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪条排期失败就返回那个失败</returns>
     private async Task<Result> WriteAsync(List<SysWebhookDelivery> rows, CancellationToken cancellationToken)
     {
+        // 投递记录与排期消息在同一个事务里：提交之后消息才发出，轮到它时一定查得到记录
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         await ClientOf<SysWebhookDelivery>().Insertable(rows).SplitTable().ExecuteCommandAsync().ConfigureAwait(false);
         var results = await scheduler.ScheduleManyAsync(DeliverTopic, [.. rows.Select(r => Message(r.Id, 1, r.NextAt!.Value))], cancellationToken).ConfigureAwait(false);
@@ -291,6 +319,18 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
         return Result.Success();
     }
 
+    /// <summary>
+    /// 拼出一条等待首次尝试的投递
+    /// </summary>
+    /// <param name="subscription">订阅</param>
+    /// <param name="id">投递主键，里面带着入队时刻</param>
+    /// <param name="at">入队时间，也是首次尝试的时间</param>
+    /// <param name="eventId">事件 ID</param>
+    /// <param name="eventType">事件类型（主题）</param>
+    /// <param name="body">请求体（事件信封）</param>
+    /// <param name="businessKey">业务键；没有为空</param>
+    /// <param name="targetUrl">推送地址</param>
+    /// <returns>还没写库的投递</returns>
     private static SysWebhookDelivery NewDelivery(SysWebhookSubscription subscription, Guid id, DateTimeOffset at, string eventId, string eventType, string body, string? businessKey, string targetUrl) => new()
     {
         Id = id,
@@ -307,6 +347,13 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
         CreatedAt = WebhookProtocol.TimeOf(id) ?? at.UtcDateTime,
     };
 
+    /// <summary>
+    /// 拼出一次尝试的内部消息
+    /// </summary>
+    /// <param name="deliveryId">投递 ID</param>
+    /// <param name="attempt">第几次尝试（从 1 起）</param>
+    /// <param name="notBefore">最早什么时候发出</param>
+    /// <returns>待排期的消息</returns>
     private static ScheduledMessage Message(Guid deliveryId, int attempt, DateTimeOffset notBefore)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -318,6 +365,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
             writer.WriteEndObject();
         }
 
+        // 消息 ID 由投递与第几次尝试拼成，同一次尝试排多少遍都是同一个 ID
         var envelope = new MessageEnvelope
         {
             Id = string.Create(CultureInfo.InvariantCulture, $"{deliveryId:N}.{attempt}"),
@@ -332,8 +380,14 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     /// <summary>
     /// 截到毫秒：与 UUID v7 的时间戳同一精度
     /// </summary>
+    /// <param name="value">时刻</param>
+    /// <returns>截断后的时刻</returns>
     private static DateTimeOffset Truncate(DateTimeOffset value) => DateTimeOffset.FromUnixTimeMilliseconds(value.ToUnixTimeMilliseconds());
 
+    /// <summary>
+    /// 实体所在的连接
+    /// </summary>
+    /// <returns>连接</returns>
     private ISqlSugarClient ClientOf<TEntity>() => unitOfWork.ConnectionFor(typeof(TEntity));
 
     /// <summary>
@@ -342,6 +396,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     /// <remarks>
     /// 消息只由本类写出，格式不对是缺陷：抛出，投递失败由代理重试直至死信
     /// </remarks>
+    /// <param name="data">消息数据（JSON）</param>
     /// <returns>投递 ID 与第几次尝试</returns>
     /// <exception cref="InvalidOperationException">格式不对</exception>
     public static (Guid DeliveryId, int Attempt) ReadMessage(ReadOnlyMemory<byte> data)

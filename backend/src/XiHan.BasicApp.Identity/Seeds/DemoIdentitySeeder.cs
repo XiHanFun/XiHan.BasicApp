@@ -61,6 +61,7 @@ public sealed class DemoIdentitySeeder(
     TimeProvider clock,
     IIdGenerator<Guid> ids) : ISeeder
 {
+    // 随机生成 AppKey 与密钥用的字符
     private const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 
     // 访客常用的演示账号：不开双因素、不锁、不限多端，也不登记设备（真实登录记成首台设备，不触发新设备提醒）
@@ -166,6 +167,7 @@ public sealed class DemoIdentitySeeder(
         ("chenjing", 8, 40, 30),
     ];
 
+    // 开了双因素的人：用哪些方式、几天前开的、有没有恢复码
     private static readonly (string UserName, TwoFactorMethods Methods, int EnabledDaysAgo, bool RecoveryCodes)[] _twoFactor =
     [
         ("denghui", TwoFactorMethods.Totp, 25, true),
@@ -185,6 +187,7 @@ public sealed class DemoIdentitySeeder(
         ("zhoujie", -1, 144),
     ];
 
+    // 多端登录限制：只许一端，或最多几台设备（0 即不限）
     private static readonly (string UserName, bool DenyMultiLogin, int MaxLoginDevices)[] _loginPolicies =
     [
         ("jiangbo", true, 0),
@@ -192,6 +195,7 @@ public sealed class DemoIdentitySeeder(
         ("songtao", false, 3),
     ];
 
+    // 开放接口凭证：启用与停用、有没有单独限流、用过与从未调用，几个 AppKey 固定的供演示日志引用
     private static readonly CredentialPlan[] _credentials =
     [
         new(DemoRoster.TenantId, "wuting", "订单同步服务", true, 0.2, 60, (1200, 60)),
@@ -217,6 +221,7 @@ public sealed class DemoIdentitySeeder(
         ("sample-tech", "qianlei", ApiSignatureAlgorithms.HmacSha256, ["203.0.113.40"]),
     ];
 
+    // 外部主体与各自的外部账号，每个主体的第一个账号是主账号
     private static readonly PartyPlan[] _parties =
     [
         new(DemoRoster.TenantId, "huaxin", "华信物流有限公司", "supplier", true, 120, "干线运输与仓储外包，对接人可查看发货单。",
@@ -250,6 +255,7 @@ public sealed class DemoIdentitySeeder(
         new("sample-tech", "tianhe", "天河软件", "customer", true, 20, null, []),
     ];
 
+    // 第三方账号绑定：上次用它登录在几小时前（空即没用过）、几天前绑定的
     private static readonly (string TenantId, string UserName, string Provider, string ProviderKey, string DisplayName, double? LastLoginHours, int BoundDaysAgo)[] _externalLogins =
     [
         (DemoRoster.TenantId, "lead", "github", "48213907", "lmx-dev", 30, 200),
@@ -286,12 +292,14 @@ public sealed class DemoIdentitySeeder(
 
         var now = clock.GetUtcNow();
         var cancellationToken = context.CancellationToken;
+        // 先写外部主体：它们的外部账号也有演示会话，要赶在取人员名单之前建好
         var partiesWritten = await EnsurePartiesAsync(now, cancellationToken).ConfigureAwait(false);
         if (partiesWritten.IsFailure)
         {
             return partiesWritten;
         }
 
+        // 取齐平台与各演示租户的人和他们的账号安全，后面按（租户, 登录名）找人
         string[] tenants = [TenantIds.Platform, DemoRoster.TenantId, .. DemoRoster.OtherTenants.Select(static t => t.TenantId)];
         var people = (await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => tenants.Contains(u.HomeTenantId))), cancellationToken).ConfigureAwait(false))
             .ToDictionary(static u => Key(u.HomeTenantId, u.UserName), StringComparer.Ordinal);
@@ -306,13 +314,17 @@ public sealed class DemoIdentitySeeder(
                 .Distinct()
                 .ToListAsync(cancellationToken).ConfigureAwait(false))
             .ToHashSet();
+        // 改过的账号安全先攒在这里，最后一次写回
         var changed = new HashSet<SysUserSecurity>();
+        // 能写会话的人：在名单里、有账号安全、还没有过任何会话，否则为空
         SysUser? Fresh(string tenantId, string userName)
             => people.TryGetValue(Key(tenantId, userName), out var user) && !used.Contains(user.Id) && securityOf.ContainsKey(user.Id) ? user : null;
 
+        // 能调安全设置的人：在上面的基础上再去掉访客常用的演示账号
         SysUser? Tunable(string tenantId, string userName)
             => _guestAccounts.Contains(userName) ? null : Fresh(tenantId, userName);
 
+        // 先调安全设置再写会话：开双因素会换安全戳，会话与可信设备要记换过的那个
         TuneSecurity(Tunable, securityOf, changed, now);
         var credentialsWritten = await EnsureCredentialsAsync(people, securityOf, changed, now, cancellationToken).ConfigureAwait(false);
         if (credentialsWritten.IsFailure)
@@ -340,12 +352,35 @@ public sealed class DemoIdentitySeeder(
         return await EnsureExternalLoginsAsync(people, now, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 在一侧里定位一个人或一个主体的键
+    /// </summary>
+    /// <param name="tenantId">用户的注册地，或主体的所属侧</param>
+    /// <param name="userName">登录名，或主体编码</param>
+    /// <returns>两段以 <c>/</c> 相连的键</returns>
     private static string Key(string tenantId, string userName) => $"{tenantId}/{userName}";
 
+    /// <summary>
+    /// 从现在往前推几小时
+    /// </summary>
+    /// <param name="now">现在</param>
+    /// <param name="hours">小时数，可以带小数</param>
+    /// <returns>那个时刻，按整分钟推</returns>
     private static DateTimeOffset HoursAgo(DateTimeOffset now, double hours) => now.AddMinutes(-Math.Round(hours * 60));
 
+    /// <summary>
+    /// 按演示名单调整账号安全
+    /// </summary>
+    /// <remarks>
+    /// 开双因素、记失败计数与临时锁定、设多端登录限制，只改内存里的行，由调用方写回
+    /// </remarks>
+    /// <param name="fresh">按租户与登录名找能调整的人；不该动的为空</param>
+    /// <param name="securityOf">账号安全，按用户 ID 索引</param>
+    /// <param name="changed">改过的账号安全，改动的行补进来</param>
+    /// <param name="now">现在</param>
     private void TuneSecurity(Func<string, string, SysUser?> fresh, Dictionary<Guid, SysUserSecurity> securityOf, HashSet<SysUserSecurity> changed, DateTimeOffset now)
     {
+        // 双因素：密钥与恢复码随机生成、明文不留；同真的开启一样换安全戳
         foreach (var (userName, methods, enabledDaysAgo, recovery) in _twoFactor)
         {
             if (fresh(DemoRoster.TenantId, userName) is not { } user)
@@ -368,6 +403,7 @@ public sealed class DemoIdentitySeeder(
             changed.Add(security);
         }
 
+        // 失败计数：负数即输错到了阈值，从那次失败起临时锁定，久远的那次早已到点解除
         foreach (var (userName, failures, hoursAgo) in _failures)
         {
             if (fresh(DemoRoster.TenantId, userName) is not { } user)
@@ -383,6 +419,7 @@ public sealed class DemoIdentitySeeder(
             changed.Add(security);
         }
 
+        // 多端登录限制：这里只写策略，被它挤掉的会话已在演示会话的计划里
         foreach (var (userName, denyMultiLogin, maxLoginDevices) in _loginPolicies)
         {
             if (fresh(DemoRoster.TenantId, userName) is not { } user)
@@ -397,12 +434,25 @@ public sealed class DemoIdentitySeeder(
         }
     }
 
+    /// <summary>
+    /// 写会话、设备与最近登录
+    /// </summary>
+    /// <remarks>
+    /// 只给还没有过任何会话的人写；模仿会话挂在发起人的平台会话上，发起人没有有效会话就不写
+    /// </remarks>
+    /// <param name="people">演示人员，按注册地与登录名拼成的键索引</param>
+    /// <param name="fresh">按租户与登录名找能写会话的人；不该写的为空</param>
+    /// <param name="securityOf">账号安全，按用户 ID 索引</param>
+    /// <param name="now">现在</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一行写入失败就返回那个失败</returns>
     private async Task<Result> WriteSessionsAsync(Dictionary<string, SysUser> people, Func<string, string, SysUser?> fresh, Dictionary<Guid, SysUserSecurity> securityOf, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var rows = new List<SysUserSession>();
         var deviceRows = new Dictionary<(Guid UserId, int Client), SysUserDevice>();
         var latest = new Dictionary<Guid, SysUserSession>();
         var impersonated = new List<(SysUserSession Session, string Impersonator)>();
+        // 逐条把计划变成会话，时间都从现在往前推
         foreach (var plan in _sessions)
         {
             if (fresh(plan.TenantId, plan.UserName) is not { } user)
@@ -416,7 +466,9 @@ public sealed class DemoIdentitySeeder(
             var issuedAt = HoursAgo(now, plan.IssuedHours);
             var seenAt = HoursAgo(now, plan.SeenHours);
             var family = RefreshTokens.Generate();
+            // 续签顺延一个刷新令牌有效期，但不越过登录起算的最长存活时间
             var expiresAt = Min(seenAt.Add(identity.RefreshTokenLifetime), issuedAt.Add(identity.SessionMaxLifetime));
+            // 刷新令牌只存随机值的散列，没人能拿它登录；因开双因素或改密下线的，安全戳记成与现在对不上的
             var session = new SysUserSession
             {
                 Id = ids.NewId(),
@@ -437,6 +489,7 @@ public sealed class DemoIdentitySeeder(
                 AuthenticatedAt = plan.Impersonator is null ? issuedAt : null,
                 SecurityStamp = plan.Reason is "two-factor-enabled" or "password-changed" ? UserAccountService.NewStamp() : security.SecurityStamp,
             };
+            // 补上锁屏与吊销的痕迹，已过期的靠上面的到期时间体现
             switch (plan.End)
             {
                 case SessionEnd.Locked:
@@ -450,22 +503,26 @@ public sealed class DemoIdentitySeeder(
             }
 
             rows.Add(session);
+            // 模仿会话不算本人登录，也不登记设备，先攒着，等发起人的会话齐了再挂
             if (plan.Impersonator is { } impersonator)
             {
                 impersonated.Add((session, impersonator));
                 continue;
             }
 
+            // 记下这个人最近的一次登录
             if (!latest.TryGetValue(user.Id, out var last) || last.IssuedAt < issuedAt)
             {
                 latest[user.Id] = session;
             }
 
+            // 访客常用的演示账号不登记设备，留给真实登录登记首台设备
             if (_guestAccounts.Contains(user.UserName))
             {
                 continue;
             }
 
+            // 同一个人在同一客户端上的多次会话算一台设备，最后登录取最近的那次
             if (!deviceRows.TryGetValue((user.Id, plan.Client), out var device))
             {
                 device = new SysUserDevice
@@ -503,6 +560,7 @@ public sealed class DemoIdentitySeeder(
             }
         }
 
+        // 给名单里的设备打上信任：起止时间与当前的安全戳
         foreach (var (userName, clientIndex, trustedDaysAgo, trustedForDays) in _trusted)
         {
             if (people.TryGetValue(Key(DemoRoster.TenantId, userName), out var user) && deviceRows.TryGetValue((user.Id, clientIndex), out var device))
@@ -513,6 +571,7 @@ public sealed class DemoIdentitySeeder(
             }
         }
 
+        // 这些人都有过会话了，没有要写的
         if (rows.Count == 0)
         {
             return Result.Success();
@@ -557,14 +616,28 @@ public sealed class DemoIdentitySeeder(
         return Result.Success();
     }
 
+    /// <summary>
+    /// 写开放接口凭证与调用安全设置
+    /// </summary>
+    /// <remarks>
+    /// 按人首写：有过凭证的（含已删除的）整个人跳过，调用安全设置也不动
+    /// </remarks>
+    /// <param name="people">演示人员，按注册地与登录名拼成的键索引</param>
+    /// <param name="securityOf">账号安全，按用户 ID 索引</param>
+    /// <param name="changed">改过的账号安全，写了调用安全设置的行补进来</param>
+    /// <param name="now">现在</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>设置不合规或哪一行写入失败就返回那个失败</returns>
     private async Task<Result> EnsureCredentialsAsync(Dictionary<string, SysUser> people, Dictionary<Guid, SysUserSecurity> securityOf, HashSet<SysUserSecurity> changed, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // 归属人一个都不在，就没有要写的
         var owners = _credentials.Select(c => people.GetValueOrDefault(Key(c.TenantId, c.UserName))).OfType<SysUser>().Select(static u => u.Id).Distinct().ToList();
         if (owners.Count == 0)
         {
             return Result.Success();
         }
 
+        // 有过凭证的人不再写，删掉的也算，不会再长回来
         var holding = (await credentials.ListAsync(EntityQuery.All<SysUserApiCredential>().Where(new Specification<SysUserApiCredential>(c => owners.Contains(c.UserId))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false))
             .Select(static c => c.UserId)
             .ToHashSet();
@@ -576,6 +649,7 @@ public sealed class DemoIdentitySeeder(
                 continue;
             }
 
+            // 密钥随机生成、只存密文；没指定 AppKey 的也随机生成
             var createdAt = now.AddDays(-plan.CreatedDaysAgo);
             rows.Add((new SysUserApiCredential
             {
@@ -591,6 +665,7 @@ public sealed class DemoIdentitySeeder(
             }, createdAt));
         }
 
+        // 签名算法与 IP 白名单存在账号安全上，由调用方连同别的改动一起写回
         foreach (var (tenantId, userName, algorithm, allowList) in _apiSettings)
         {
             if (people.TryGetValue(Key(tenantId, userName), out var user) && !holding.Contains(user.Id) && securityOf.TryGetValue(user.Id, out var security))
@@ -618,13 +693,23 @@ public sealed class DemoIdentitySeeder(
             }
         }
 
+        // 仓储把创建时间写成了此刻，改回计划里的时间
         await DemoTimeline.BackdateAsync<SysUserApiCredential>(unitOfWork, [.. rows.Select(static r => (r.Row.Id, r.CreatedAt))], cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
 
-    // 主体按所属侧与编码只首写；外部账号只随新写的主体一起建，注册地与登录名已占用的跳过
+    /// <summary>
+    /// 写外部主体与它们的外部账号
+    /// </summary>
+    /// <remarks>
+    /// 主体按所属侧与编码只首写；外部账号只随新写的主体一起建，注册地与登录名已占用的跳过
+    /// </remarks>
+    /// <param name="now">现在</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一行写入失败就返回那个失败</returns>
     private async Task<Result> EnsurePartiesAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // 写过的主体（含已删除的）不再写，全写过就到此为止
         string[] owners = [.. _parties.Select(static p => p.TenantId).Distinct()];
         var written = (await parties.ListAsync(EntityQuery.All<SysExternalParty>().Where(new Specification<SysExternalParty>(p => owners.Contains(p.OwnerTenantId))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false))
             .Select(static p => Key(p.OwnerTenantId, p.Code))
@@ -635,6 +720,7 @@ public sealed class DemoIdentitySeeder(
             return Result.Success();
         }
 
+        // 登录名在注册地里已被占用的（含已删除的），账号跳过
         string[] names = [.. plans.SelectMany(static p => p.Accounts).Select(static a => a.UserName)];
         var taken = (await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => owners.Contains(u.HomeTenantId) && names.Contains(u.UserName))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false))
             .Select(static u => Key(u.HomeTenantId, u.UserName))
@@ -656,8 +742,10 @@ public sealed class DemoIdentitySeeder(
                 Remark = plan.Remark ?? DemoRoster.Remark,
             };
             partyRows.Add((party, createdAt));
+            // 第一个新建的账号当主账号，账号比主体晚一天建
             foreach (var account in plan.Accounts)
             {
+                // 跳过的账号也占一个号，后面账号的手机号不随之变动
                 phone++;
                 if (taken.Contains(Key(plan.TenantId, account.UserName)))
                 {
@@ -686,6 +774,7 @@ public sealed class DemoIdentitySeeder(
             }
         }
 
+        // 先写主体再写账号，各自把创建时间改回计划里的时间
         foreach (var outcome in await parties.AddRangeAsync([.. partyRows.Select(static p => p.Row)], cancellationToken).ConfigureAwait(false))
         {
             if (outcome.IsFailure)
@@ -709,17 +798,30 @@ public sealed class DemoIdentitySeeder(
         }
 
         await DemoTimeline.BackdateAuditedAsync<SysUser>(unitOfWork, [.. accountRows.Select(static a => (a.Row.Id, a.CreatedAt, (DateTimeOffset?)null))], cancellationToken).ConfigureAwait(false);
+        // 账号安全随账号一起建：共用演示密码，标记为须改密
         return await accounts.AddInitialPasswordsAsync([.. accountRows.Select(static a => a.Row.Id)], DemoRoster.Password, mustChange: true, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 写第三方账号绑定
+    /// </summary>
+    /// <remarks>
+    /// 按用户与提供商首写，绑过的（含已解绑的）不再写
+    /// </remarks>
+    /// <param name="people">演示人员，按注册地与登录名拼成的键索引</param>
+    /// <param name="now">现在</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>哪一行写入失败就返回那个失败</returns>
     private async Task<Result> EnsureExternalLoginsAsync(Dictionary<string, SysUser> people, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        // 要绑定的人一个都不在，就没有要写的
         var holders = _externalLogins.Select(l => people.GetValueOrDefault(Key(l.TenantId, l.UserName))).OfType<SysUser>().Select(static u => u.Id).Distinct().ToList();
         if (holders.Count == 0)
         {
             return Result.Success();
         }
 
+        // 这些人绑过哪些提供商，解绑了的也算
         var bound = (await externalLogins.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(new Specification<SysUserExternalLogin>(l => holders.Contains(l.UserId))) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false))
             .Select(static l => (l.UserId, l.Provider))
             .ToHashSet();
@@ -757,27 +859,99 @@ public sealed class DemoIdentitySeeder(
             }
         }
 
+        // 仓储把创建时间写成了此刻，改回计划里的绑定时间
         await DemoTimeline.BackdateAuditedAsync<SysUserExternalLogin>(unitOfWork, [.. rows.Select(static r => (r.Row.Id, r.CreatedAt, (DateTimeOffset?)null))], cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
 
+    /// <summary>
+    /// 两个时刻里较早的一个
+    /// </summary>
+    /// <param name="left">一个时刻</param>
+    /// <param name="right">另一个时刻</param>
+    /// <returns>较早的时刻</returns>
     private static DateTimeOffset Min(DateTimeOffset left, DateTimeOffset right) => left <= right ? left : right;
 
+    /// <summary>
+    /// 演示会话现在的状态
+    /// </summary>
     private enum SessionEnd
     {
+        /// <summary>
+        /// 有效
+        /// </summary>
         Active,
+        /// <summary>
+        /// 锁屏中
+        /// </summary>
         Locked,
+        /// <summary>
+        /// 已吊销
+        /// </summary>
         Revoked,
+        /// <summary>
+        /// 已过期
+        /// </summary>
         Expired,
     }
 
+    /// <summary>
+    /// 登录用的一种客户端
+    /// </summary>
+    /// <param name="Agent">浏览器标识（User-Agent），设备类型、浏览器与系统从这里认出</param>
+    /// <param name="Ip">登录 IP</param>
+    /// <param name="Location">登录地点；内网地址查不到属地为空</param>
     private sealed record DemoClient(string Agent, string Ip, string? Location);
 
+    /// <summary>
+    /// 一条演示会话的计划
+    /// </summary>
+    /// <param name="TenantId">用户的注册地；平台账号为 <c>platform</c></param>
+    /// <param name="UserName">登录名</param>
+    /// <param name="Client">用哪种客户端，<c>_clients</c> 的下标</param>
+    /// <param name="IssuedHours">几小时前登录</param>
+    /// <param name="SeenHours">几小时前最后活动</param>
+    /// <param name="End">现在的状态</param>
+    /// <param name="Reason">吊销原因，只用于已吊销的</param>
+    /// <param name="Side">会话当前所在的租户；为空即在注册地</param>
+    /// <param name="Impersonator">发起人在平台的登录名，有值即模仿会话</param>
     private sealed record SessionPlan(string TenantId, string UserName, int Client, double IssuedHours, double SeenHours, SessionEnd End = SessionEnd.Active, string? Reason = null, string? Side = null, string? Impersonator = null);
 
+    /// <summary>
+    /// 一个演示凭证的计划
+    /// </summary>
+    /// <param name="TenantId">归属人的注册地</param>
+    /// <param name="UserName">归属人的登录名</param>
+    /// <param name="Name">凭证名</param>
+    /// <param name="Enabled">是否启用</param>
+    /// <param name="LastUsedHours">几小时前最后调用；从未调用为空</param>
+    /// <param name="CreatedDaysAgo">几天前创建</param>
+    /// <param name="RateLimit">单独的限流：多少秒内最多几次；为空即用缺省</param>
+    /// <param name="AppKey">固定的 AppKey；为空即随机生成</param>
     private sealed record CredentialPlan(string TenantId, string UserName, string Name, bool Enabled, double? LastUsedHours, int CreatedDaysAgo, (int Permits, int PeriodSeconds)? RateLimit, string? AppKey = null);
 
+    /// <summary>
+    /// 一个演示外部主体的计划
+    /// </summary>
+    /// <param name="TenantId">所属侧；平台为 <c>platform</c></param>
+    /// <param name="Code">编码</param>
+    /// <param name="Name">名称</param>
+    /// <param name="Category">类别，外部主体类别字典里的值</param>
+    /// <param name="Active">是否启用</param>
+    /// <param name="CreatedDaysAgo">几天前创建</param>
+    /// <param name="Remark">备注；为空即统一的演示备注</param>
+    /// <param name="Accounts">外部账号，第一个是主账号</param>
     private sealed record PartyPlan(string TenantId, string Code, string Name, string Category, bool Active, int CreatedDaysAgo, string? Remark, IReadOnlyList<AccountPlan> Accounts);
 
+    /// <summary>
+    /// 一个演示外部账号的计划
+    /// </summary>
+    /// <param name="UserName">登录名</param>
+    /// <param name="DisplayName">显示名</param>
+    /// <param name="Email">邮箱</param>
+    /// <param name="Gender">性别</param>
+    /// <param name="Status">账号状态</param>
+    /// <param name="LastLoginHours">几小时前最近登录；没登录过为空</param>
+    /// <param name="Remark">备注</param>
     private sealed record AccountPlan(string UserName, string DisplayName, string Email, UserGender Gender, UserStatus Status, double? LastLoginHours, string? Remark);
 }

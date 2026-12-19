@@ -74,6 +74,8 @@ public sealed class DeviceCookie
     /// <summary>
     /// 是不是签发出去的格式：32 字节随机数的 base64url（43 个字符）
     /// </summary>
+    /// <param name="value">请求带来的 Cookie 值</param>
+    /// <returns>格式对得上为真</returns>
     internal static bool IsWellFormed(string? value)
         => value is { Length: 43 } && Base64Url.IsValid(value, out var length) && length == 32;
 }
@@ -96,11 +98,14 @@ public static class DeviceCookieBridge
         ArgumentNullException.ThrowIfNull(app);
         return app.Use(async (httpContext, next) =>
         {
+            // 只管用得着设备 Cookie 的几个操作，其余请求原样放过
             if (httpContext.GetEndpoint()?.Metadata.GetMetadata<OperationDescriptor>() is { } operation && DeviceCookie.Operations.Contains(operation.Id))
             {
                 var cookie = httpContext.RequestServices.GetRequiredService<DeviceCookie>();
+                // 格式不对的当作没带，不拿它去认设备
                 var raw = httpContext.Request.Cookies[DeviceCookie.Name];
                 cookie.Incoming = DeviceCookie.IsWellFormed(raw) ? raw : null;
+                // 响应开始发送后就加不了头，所以挂在发送之前写回；操作没给新值就不写
                 httpContext.Response.OnStarting(() =>
                 {
                     if (cookie.Outgoing is { } token)

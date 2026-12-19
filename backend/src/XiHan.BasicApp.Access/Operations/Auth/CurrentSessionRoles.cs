@@ -56,11 +56,13 @@ public sealed class CurrentSessionRoles(IUserRoleResolver resolver, IRepository<
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var security = context.GetSecurity();
+        // 不是本应用用户的主体没有角色可切换
         if (!Guid.TryParse(security.Principal.Id, out var userId))
         {
             return new SessionRolesResponse([]);
         }
 
+        // 列出此刻持有的角色，在令牌里的就是本会话激活着的
         var held = (await resolver.ResolveAsync(userId, security.Tenant?.Id, context.CancellationToken).ConfigureAwait(false))
             .Select(static v => Guid.TryParse(v, out var id) ? id : (Guid?)null).OfType<Guid>().Distinct().ToList();
         var active = security.Principal.ClaimValues(options.RoleClaim).ToHashSet(StringComparer.OrdinalIgnoreCase);

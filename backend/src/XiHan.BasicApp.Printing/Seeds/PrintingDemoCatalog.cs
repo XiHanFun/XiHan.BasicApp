@@ -67,16 +67,24 @@ public static class PrintingDemoCatalog
     /// <exception cref="InvalidOperationException">资源缺失</exception>
     public static string LoadTemplateJson(string code) => ReadResource("Templates", code);
 
+    /// <summary>
+    /// 解析一份演示数据源
+    /// </summary>
+    /// <param name="code">数据源编码</param>
+    /// <param name="json">资源的 JSON 原文</param>
+    /// <returns>数据源的字段定义与样例</returns>
     private static PrintDataSourceDefinition ParseDataSource(string code, string json)
     {
         using var document = JsonDocument.Parse(json);
         var root = document.RootElement;
         var declared = root.GetProperty("code").GetString();
+        // 文件里写的编码要与文件名一致，放错了直接抛出
         if (!string.Equals(declared, code, StringComparison.Ordinal))
         {
             throw new InvalidOperationException($"Print demo data source resource '{code}' declares code '{declared}'.");
         }
 
+        // 字段种类没写按文本，明细表字段另带各列的定义
         var fields = root.GetProperty("fields").EnumerateArray().Select(static field => new PrintDataSourceField(
             field.GetProperty("key").GetString()!,
             field.GetProperty("label").GetString()!,
@@ -92,9 +100,21 @@ public static class PrintingDemoCatalog
         return new PrintDataSourceDefinition(code, root.GetProperty("name").GetString()!, fields, root.GetProperty("sample").GetRawText());
     }
 
+    /// <summary>
+    /// 读一个可以不写的文本属性
+    /// </summary>
+    /// <param name="element">JSON 对象</param>
+    /// <param name="property">属性名</param>
+    /// <returns>没写为空</returns>
     private static string? Text(JsonElement element, string property)
         => element.TryGetProperty(property, out var value) ? value.GetString() : null;
 
+    /// <summary>
+    /// 读一份嵌入的演示资源
+    /// </summary>
+    /// <param name="folder">资源目录：<c>DataSources</c> 或 <c>Templates</c></param>
+    /// <param name="code">编码，也是文件名</param>
+    /// <returns>资源的 JSON 原文，缺资源时抛出</returns>
     private static string ReadResource(string folder, string code)
     {
         var name = $"Demo/{folder}/{code}.json";

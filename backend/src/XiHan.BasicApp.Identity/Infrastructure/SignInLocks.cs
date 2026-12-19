@@ -43,6 +43,7 @@ public static class SignInLocks
     {
         ArgumentNullException.ThrowIfNull(locks);
         var acquired = await locks.TryAcquireAsync(resource, Lease, cancellationToken).ConfigureAwait(false);
+        // 拿不到说明同一资源正在核对，让对方一秒后再试，不在这里排队等
         return acquired.TryGetValue(out var handle)
             ? handle
             : Error.Unavailable(IdentityErrors.LoginThrottled, IdentityMessages.LoginThrottled, MessageArguments.Of(("retryAfter", 1)));

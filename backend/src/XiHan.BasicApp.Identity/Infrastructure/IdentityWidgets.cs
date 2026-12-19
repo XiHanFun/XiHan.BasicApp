@@ -50,10 +50,12 @@ public sealed class IdentityWidgets(SessionQueries sessions) : IWorkbenchWidgetP
                 return new WorkbenchWidgetData(Value: summary.RealtimeOnlineUsers);
             case SessionDevices:
                 var active = await sessions.ActiveAsync(context).ConfigureAwait(false);
+                // 先在库里按设备类型计数
                 var rows = await active
                     .GroupBy(s => s.Device)
                     .Select(s => new { s.Device, Count = SqlFunc.AggregateCount(s.Id) })
                     .ToListAsync(context.CancellationToken).ConfigureAwait(false);
+                // 没记下设备类型的并成一项，再按数量从多到少排
                 var slices = rows
                     .GroupBy(static r => string.IsNullOrWhiteSpace(r.Device) ? Unknown : r.Device!, StringComparer.Ordinal)
                     .Select(static g => new WorkbenchSlice(g.Key, g.Sum(static r => (long)r.Count)))

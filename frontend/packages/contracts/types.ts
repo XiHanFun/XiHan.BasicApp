@@ -17488,7 +17488,7 @@ export interface components {
              * @description 代理人
              */
             delegateUserId: string;
-            /** @description 代理人的显示名（账号已删即空） */
+            /** @description 代理人的显示名（注册在别处、又不再是本侧成员的为空） */
             delegateUserName?: string | null;
             /**
              * Format: date-time
@@ -43158,7 +43158,7 @@ export interface operations {
                          * @description 代理人
                          */
                         delegateUserId: string;
-                        /** @description 代理人的显示名（账号已删即空） */
+                        /** @description 代理人的显示名（注册在别处、又不再是本侧成员的为空） */
                         delegateUserName?: string | null;
                         /**
                          * Format: date-time
@@ -43285,7 +43285,7 @@ export interface operations {
                          * @description 代理人
                          */
                         delegateUserId: string;
-                        /** @description 代理人的显示名（账号已删即空） */
+                        /** @description 代理人的显示名（注册在别处、又不再是本侧成员的为空） */
                         delegateUserName?: string | null;
                         /**
                          * Format: date-time

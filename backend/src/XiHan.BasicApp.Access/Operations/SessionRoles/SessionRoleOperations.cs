@@ -77,6 +77,7 @@ public sealed class GetSessionRole(SessionRoleQueries queries) : IOperation<GetS
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只取当前一侧的，别的侧的会话角色等同不存在
         return await queries.GetAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false) is { } found
             ? found
             : Error.NotFound(AccessErrors.SessionRoleNotFound, AccessMessages.SessionRoleNotFound, MessageArguments.Of(("id", request.Id)));

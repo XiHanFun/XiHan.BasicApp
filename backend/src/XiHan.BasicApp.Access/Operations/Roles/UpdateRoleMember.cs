@@ -54,6 +54,7 @@ public sealed class UpdateRoleMember(RoleService service, IRepository<SysUserRol
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 先看有效期本身合不合理，再查角色与成员
         var window = GrantWindow.Validate(request.EffectiveAt, request.ExpiresAt);
         if (window.IsFailure)
         {
@@ -69,6 +70,7 @@ public sealed class UpdateRoleMember(RoleService service, IRepository<SysUserRol
         var roleId = role.Id;
         var userId = request.UserId;
         var rows = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId && m.UserId == userId)), context.CancellationToken).ConfigureAwait(false);
+        // 只能改已有的指派：没指派过，或人已不在这一侧，都按不是成员处理
         if (rows.Count == 0 || !(await users.FindWithSupportAsync(userId, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user))
         {
             return Error.NotFound(AccessErrors.MemberNotFound, AccessMessages.MemberNotFound, MessageArguments.Of(("id", userId)));
@@ -76,8 +78,10 @@ public sealed class UpdateRoleMember(RoleService service, IRepository<SysUserRol
 
         var row = rows[0];
         var now = clock.GetUtcNow();
+        // 指派已到期、又改成没到期的，等于重新持有这个角色，要再过一遍约束规则
         if (row.ExpiresAt is { } expired && expired <= now && (request.ExpiresAt is null || request.ExpiresAt > now))
         {
+            // 按改完之后的样子判定：持有的角色加上这个，角色的成员数加一
             var held = await enforcer.HeldRolesAsync(owner, userId, context.CancellationToken).ConfigureAwait(false);
             held.Add(roleId);
             var violations = new List<ConstraintViolation>(await enforcer.CheckUserRolesAsync(owner, userId, user.UserName, held, [roleId], context).ConfigureAwait(false));
@@ -88,6 +92,7 @@ public sealed class UpdateRoleMember(RoleService service, IRepository<SysUserRol
             }
         }
 
+        // 整体覆盖有效期：留空的生效时间即立即生效，留空的到期时间即长期有效
         row.EffectiveAt = request.EffectiveAt;
         row.ExpiresAt = request.ExpiresAt;
         var updated = await members.UpdateAsync(row, context.CancellationToken).ConfigureAwait(false);
@@ -96,6 +101,7 @@ public sealed class UpdateRoleMember(RoleService service, IRepository<SysUserRol
             return updated.Error!;
         }
 
+        // 失效这个人的指派缓存，改成到期或未来生效的立即从判定里拿掉
         await assignments.InvalidateAsync(owner, userId, context.CancellationToken).ConfigureAwait(false);
         context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.RoleAssignmentWindow)
         {

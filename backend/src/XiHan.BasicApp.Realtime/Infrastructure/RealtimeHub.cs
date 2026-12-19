@@ -34,6 +34,7 @@ public abstract class RealtimeHub(RealtimeHubServices realtime) : Hub
     public override async Task OnConnectedAsync()
     {
         var user = Context.User;
+        // 令牌里说不出用户或会话的连接不收
         if (!Guid.TryParse(user?.FindFirstValue(SubjectClaim), out var userId)
             || !Guid.TryParse(user?.FindFirstValue(SessionClaim), out var sessionId))
         {
@@ -41,6 +42,7 @@ public abstract class RealtimeHub(RealtimeHubServices realtime) : Hub
             return;
         }
 
+        // 令牌没带租户的是平台账号。先进组再登记：别人看到在线时，它一定已经收得到推送
         var side = user?.FindFirstValue(TenantClaim) is { Length: > 0 } tenant ? tenant : TenantIds.Platform;
         foreach (var group in RealtimeGroups.Of(sessionId, userId, side))
         {
@@ -49,6 +51,7 @@ public abstract class RealtimeHub(RealtimeHubServices realtime) : Hub
 
         var connection = new RealtimeConnection(Context.ConnectionId, realtime.HubPathOf(GetType()), sessionId, userId, side, Context);
         Context.Items[ConnectionItem] = connection;
+        // 这个用户在这一侧的第一条连接到了，发布上线
         if (await realtime.Registry.AddAsync(connection, Context.ConnectionAborted).ConfigureAwait(false))
         {
             await realtime.Announcer.ArrivedAsync(side, userId).ConfigureAwait(false);
@@ -100,6 +103,12 @@ public abstract class RealtimeHub(RealtimeHubServices realtime) : Hub
 /// </remarks>
 public sealed class RealtimeHubServices
 {
+    /// <summary>
+    /// 收下 Hub 用到的服务
+    /// </summary>
+    /// <param name="registry">本实例的连接登记</param>
+    /// <param name="catalog">Hub 登记表</param>
+    /// <param name="announcer">上线与离线的发布</param>
     internal RealtimeHubServices(ConnectionRegistry registry, RealtimeHubCatalog catalog, PresenceAnnouncer announcer)
     {
         Registry = registry;
@@ -107,12 +116,26 @@ public sealed class RealtimeHubServices
         Announcer = announcer;
     }
 
+    /// <summary>
+    /// 本实例的连接登记
+    /// </summary>
     internal ConnectionRegistry Registry { get; }
 
+    /// <summary>
+    /// 上线与离线的发布
+    /// </summary>
     internal PresenceAnnouncer Announcer { get; }
 
+    /// <summary>
+    /// Hub 登记表
+    /// </summary>
     internal RealtimeHubCatalog Catalog { get; }
 
+    /// <summary>
+    /// 一个 Hub 类型登记的路径
+    /// </summary>
+    /// <param name="hubType">Hub 类型</param>
+    /// <returns>Hub 路径，没登记过时抛出</returns>
     internal string HubPathOf(Type hubType) => Catalog.PathOf(hubType);
 }
 

@@ -135,8 +135,10 @@ internal static class DemoChatContent
     /// <summary>
     /// 演示租户的聊天
     /// </summary>
+    /// <param name="p">剧本，会话依次追加进去</param>
     public static void Tenant(DemoChatPlan p)
     {
+        // 附件先准备好，同一份可以在几个会话里用
         var design = DemoChatFiles.DesignDraft();
         var loadTest = DemoChatFiles.LoadTest();
         var photo = DemoChatFiles.BadmintonPhoto();
@@ -151,6 +153,7 @@ internal static class DemoChatContent
         var resultSample = DemoChatFiles.Text("接口返回示例.json", "application/json", ResultSample);
         var invitations = DemoChatFiles.Text("展会邀约名单.csv", "text/csv", Invitations);
 
+        // 单聊：每段先设成员状态（置顶、未读、隐藏），再按先后写消息
         var bossManager = p.Single("admin", "manager").Pinned("admin").Unread("admin", 2);
         bossManager.Say(p.At(6, 9, 12), "manager", "林总早，6.0 正式版的发布计划整理好了，下午发您过目。");
         bossManager.Say(p.At(6, 9, 15), "admin", "好的，重点把风险项和回滚预案写清楚。");
@@ -181,6 +184,7 @@ internal static class DemoChatContent
         bossFinance.Say(p.At(4, 16, 18), "denghui", "可以，聊天审计里能按会话、发送人和时间筛，撤回的消息和通话记录也查得到。");
         bossFinance.Say(p.At(4, 16, 19), "admin", "那就好。").React("👍", "denghui");
 
+        // 种类最全的一段：代码块、回复、回应、语音、撤回，加上未接、拒接与接通的通话；cause 与 fix 留给后面合并转发
         var rdPair = p.Single("manager", "lead").Pinned("manager").Unread("lead", 2);
         rdPair.Say(p.At(12, 10, 15), "manager", "明轩，SQL Server 上集成测试慢的问题查得怎么样了？");
         var cause = rdPair.Say(p.At(12, 10, 21), "lead", "定位到了，每条语句都在现编译执行计划，测试库开强制参数化就好。");
@@ -236,6 +240,7 @@ internal static class DemoChatContent
         bossSales.Call(p.At(1, 16, 30), "songtao", ChatCallMedia.Video, ChatCallEndReason.Cancelled);
         bossSales.Say(p.At(1, 16, 32), "songtao", "林总在忙就不打扰了，明天的客户拜访我先带唐敏去。");
 
+        // 对方已离职停用，会话从列表里隐藏
         var farewell = p.Single("admin", "duwei").Hidden("admin");
         farewell.Say(p.At(13, 9, 30), "duwei", "林总，信息中心的交接文档都放在共享盘了，后续有问题可以找蒋波。");
         farewell.Say(p.At(13, 9, 45), "admin", "辛苦了，祝一切顺利。").React("🙏", "duwei");
@@ -298,6 +303,7 @@ internal static class DemoChatContent
         onboarding.Say(p.At(11, 11, 5), "caixin", "明天上午到前台领。");
         onboarding.Say(p.At(10, 9, 20), "zhaolei", "工牌领到了 🙏").React("👍", "caixin");
 
+        // 群聊。发布攻坚群：管理员、公告、邀请、置顶、多人通话与合并转发
         var release = p.Group(ReleaseGroup, "manager", p.At(13, 10, 0), "lead", "chenjing", "admin", "zhangwei", "liuyang", "sunhao", "wangfang", "xuming", "huangli", "jiangbo")
             .Admins("lead", "chenjing")
             .Describe("6.0 正式版发布协同：进度、风险与值班安排都在这里同步")
@@ -338,6 +344,7 @@ internal static class DemoChatContent
         release.Say(p.Ago(118), "chenjing", "@manager 可以通知市场部准备发布公告了。").Mention("manager");
         release.Say(p.Ago(30), "huangli", "发布说明初稿放在文档中心了，大家帮忙看看有没有漏的。");
 
+        // 兴趣群：免打扰、发广告被禁言、退群与一条消息多张图
         var club = p.Group("羽毛球俱乐部", "hejun", p.At(13, 12, 10), "tangmin", "wangfang", "lina", "sunhao", "xuming", "caixin", "hanbing", "luoqian", "zhengkai", "hr")
             .Admins("tangmin")
             .Describe("每周三晚上打球，新手老手都欢迎")
@@ -364,6 +371,7 @@ internal static class DemoChatContent
         club.Voice(p.At(3, 20, 0), "luoqian", longVoice);
         club.Say(p.Ago(200), "hejun", "本周三照常开场，新球已经到了。");
 
+        // 全员群：全部演示人员，去掉已是群主的管理员与离职的；另有移出群与从没打开过的成员
         string[] everyone = [.. DemoRoster.People.Select(static person => person.UserName).Where(static name => name is not (DemoRoster.AdminUserName or "duwei"))];
         var company = p.Group("公司全员群", DemoRoster.AdminUserName, p.At(13, 8, 50), everyone)
             .Admins("hr", "yangqing")
@@ -389,6 +397,7 @@ internal static class DemoChatContent
         company.Say(p.Ago(240), "yangqing", "@所有人 下周起实行弹性上班，早上九点到十点之间打卡即可。").MentionAll();
         company.Say(p.Ago(150), "hr", "年会节目报名开始了，每个部门至少出一个节目，报名找蔡欣。");
 
+        // 解散了的群：成员看不到，聊天审计里查得到
         var party = p.Group(DissolvedGroup, "yangqing", p.At(13, 15, 0), "hr", "caixin", "maxiaoyu", "lina", "tangmin");
         party.Say(p.At(13, 15, 5), "yangqing", "年会筹备小组成立，场地、节目、抽奖三块分别由马晓宇、李娜、唐敏牵头。");
         party.Say(p.At(12, 11, 0), "maxiaoyu", "场地订好了，市中心酒店的宴会厅，能容纳 200 人。").React("👍", "yangqing");
@@ -396,6 +405,7 @@ internal static class DemoChatContent
         party.Say(p.At(10, 16, 0), "yangqing", "公司决定年会和全员大会合并，筹备工作转到全员群统一安排，这个群先解散了，辛苦大家。");
         party.Dissolve(p.At(10, 16, 1), "yangqing");
 
+        // 中途转让群主
         var delivery = p.Group("华东客户交付项目组", "songtao", p.At(9, 10, 0), "tangmin", "hanbing", "fengyu", "hejun", "huangli")
             .Admins("hejun")
             .NeverRead("fengyu");
@@ -425,6 +435,7 @@ internal static class DemoChatContent
         expo.Say(p.At(5, 15, 40), "maxiaoyu", "方案定了，物料周三前下单。").React("👍", "hejun", "luoqian");
         expo.Say(p.Ago(260), "luoqian", "第二轮邀请函发出去了，已经有 23 家确认参加。");
 
+        // 部门群：成员取部门现有的归属，这里只设状态与写消息
         var rd = p.Department("rd", p.At(12, 8, 50)).Pinned("manager").Unread("manager", 2);
         rd.Say(p.At(12, 9, 0), "manager", "本周研发中心周会改到周五下午三点，地点三楼会议室。");
         rd.Say(p.At(12, 9, 10), "huangli", "产品这边会带下个版本的需求初稿过来。");
@@ -490,8 +501,10 @@ internal static class DemoChatContent
     /// <summary>
     /// 平台一侧的聊天
     /// </summary>
+    /// <param name="p">剧本，会话依次追加进去</param>
     public static void Platform(DemoChatPlan p)
     {
+        // 平台一侧只有平台人员：两段单聊，一个值班群（有人被移出群）；没有部门，也就没有部门群
         var dashboard = DemoChatFiles.Dashboard();
         var inspection = DemoChatFiles.Text("租户巡检报告.csv", "text/csv", Inspection);
 

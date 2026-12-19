@@ -30,10 +30,14 @@ public sealed class StepUpRuleQueries(SqlSugarUnitOfWork unitOfWork, StepUpRuleS
     /// <summary>
     /// 分页列出规则
     /// </summary>
+    /// <param name="request">分页、关键字、筛选与排序</param>
+    /// <param name="context">调用上下文（操作的显示名取调用方的区域）</param>
+    /// <returns>一页规则与总数。筛选或排序用了不支持的字段时失败</returns>
     public async ValueTask<Result<PageResult<StepUpRuleResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 规则是全平台一份，不按所属侧收窄
         var query = await TenantScopedQuery.ForAsync<SysStepUpRule>(unitOfWork.ConnectionFor(typeof(SysStepUpRule)), context).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
@@ -41,6 +45,7 @@ public sealed class StepUpRuleQueries(SqlSugarUnitOfWork unitOfWork, StepUpRuleS
             query = query.Where(r => r.OperationId.Contains(keyword) || (r.Remark != null && r.Remark.Contains(keyword)));
         }
 
+        // 逐个叠加筛选，只支持操作 ID，其余报错而不是悄悄忽略
         foreach (var filter in request.Filters)
         {
             var value = filter.Value ?? string.Empty;
@@ -58,11 +63,13 @@ public sealed class StepUpRuleQueries(SqlSugarUnitOfWork unitOfWork, StepUpRuleS
             query = filtered;
         }
 
+        // 没指定排序就按操作 ID，同一资源的操作挨在一起
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(r => r.OperationId, OrderByType.Asc);
         }
 
+        // 指定了排序就按给出的先后叠加，不支持的字段同样报错
         foreach (var sort in request.Sorts)
         {
             var direction = sort.Descending ? OrderByType.Desc : OrderByType.Asc;
@@ -81,6 +88,7 @@ public sealed class StepUpRuleQueries(SqlSugarUnitOfWork unitOfWork, StepUpRuleS
             query = sorted;
         }
 
+        // 取出这一页，操作的显示名与代码里声明的有效期取自文案与操作登记，不用再查库
         var total = new RefAsync<int>();
         var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<StepUpRuleResponse>(rows.Select(r => StepUpRuleProjection.From(r, service, context)).ToList(), total.Value, request.Page);

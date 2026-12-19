@@ -26,6 +26,9 @@ public sealed partial class SeedRunner
     /// <summary>
     /// 构造运行器
     /// </summary>
+    /// <param name="app">应用，种子经它的管道执行</param>
+    /// <param name="scopes">服务作用域工厂</param>
+    /// <param name="logger">日志</param>
     public SeedRunner(App app, IServiceScopeFactory scopes, ILogger<SeedRunner> logger)
     {
         _app = app ?? throw new ArgumentNullException(nameof(app));
@@ -36,6 +39,8 @@ public sealed partial class SeedRunner
     /// <summary>
     /// 已登记的种子名与顺序（按执行顺序）
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>种子名与顺序，顺序相同的按名字排</returns>
     public async Task<IReadOnlyList<(string Name, int Order)>> DescribeAsync(CancellationToken cancellationToken)
     {
         // 种子是作用域服务（带仓储与工作单元，只能异步释放）：列出也要开一个异步作用域
@@ -49,10 +54,12 @@ public sealed partial class SeedRunner
     /// </summary>
     /// <param name="only">非空时只执行名字在其中的种子</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>全部成功即成功；碰到失败即停，返回那个失败</returns>
     public async Task<Result> RunAsync(IReadOnlyCollection<string>? only, CancellationToken cancellationToken)
     {
         foreach (var (name, order) in await DescribeAsync(cancellationToken).ConfigureAwait(false))
         {
+            // 点了名的只跑点到的，其余跳过；没点名就全跑
             if (only is { Count: > 0 } && !only.Contains(name, StringComparer.Ordinal))
             {
                 continue;
@@ -63,6 +70,7 @@ public sealed partial class SeedRunner
             var seeder = scope.ServiceProvider.GetServices<ISeeder>().First(s => string.Equals(s.Name, name, StringComparison.Ordinal));
             var context = App.CreateContext(scope.ServiceProvider, new InvocationContextOptions { Baggage = new Dictionary<string, string>(StringComparer.Ordinal) { [BaggageKeys.Correlation] = SeedCorrelation.For(name) } }, cancellationToken);
             var outcome = await _app.InvokeAsync(context, async ctx => ctx.SetOutcome(await seeder.SeedAsync(ctx).ConfigureAwait(false))).ConfigureAwait(false);
+            // 一个失败就停下，后面的种子不再执行
             if (outcome.IsFailure)
             {
                 LogFailed(_logger, name, order, outcome.Error!.Code);
@@ -75,9 +83,22 @@ public sealed partial class SeedRunner
         return Result.Success();
     }
 
+    /// <summary>
+    /// 记下一个种子执行完了
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="name">种子名</param>
+    /// <param name="order">顺序</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "Seeder '{Name}' (order {Order}) completed.")]
     private static partial void LogSucceeded(ILogger logger, string name, int order);
 
+    /// <summary>
+    /// 记下一个种子失败、后面的不再执行
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="name">种子名</param>
+    /// <param name="order">顺序</param>
+    /// <param name="code">错误码</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Seeder '{Name}' (order {Order}) failed with '{Code}'; later seeders were not run.")]
     private static partial void LogFailed(ILogger logger, string name, int order, string code);
 }

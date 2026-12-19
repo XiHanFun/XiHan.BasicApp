@@ -50,10 +50,13 @@ public sealed record ForwardedHeadersSettings
     /// <remarks>
     /// 没写即只信本机回环、认一层；地址、网段或层数写错抛出 <see cref="ArgumentException"/>
     /// </remarks>
+    /// <param name="configuration">宿主配置</param>
+    /// <returns>转发头设置</returns>
     public static ForwardedHeadersSettings FromConfiguration(IConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(ConfigurationSection);
+        // 受信的代理与网段有一条写错就启动失败：漏信一个代理，经它来的请求拿到的都是代理的地址
         var proxies = new List<IPAddress>();
         foreach (var value in Values(section, nameof(KnownProxies)))
         {
@@ -70,6 +73,7 @@ public sealed record ForwardedHeadersSettings
                 : throw new ArgumentException($"'{ConfigurationSection}:{nameof(KnownNetworks)}' contains '{value}', which is not a CIDR network with a zero host part; put single addresses in {nameof(KnownProxies)}."));
         }
 
+        // 层数没写只认最近的一层
         var limit = 1;
         var rawLimit = section[nameof(ForwardLimit)];
         if (!string.IsNullOrEmpty(rawLimit) && (!int.TryParse(rawLimit, out limit) || limit < 1))
@@ -77,6 +81,7 @@ public sealed record ForwardedHeadersSettings
             throw new ArgumentException($"'{ConfigurationSection}:{nameof(ForwardLimit)}' must be a positive integer, but was '{rawLimit}'.");
         }
 
+        // 没写即照常读 X-Forwarded-For；写了要是合法的头名
         var header = section[nameof(ClientIpHeader)]?.Trim();
         if (!string.IsNullOrEmpty(header) && (header.Length > MaxHeaderLength || !header.All(static c => char.IsAsciiLetterOrDigit(c) || c == '-')))
         {
@@ -92,11 +97,13 @@ public sealed record ForwardedHeadersSettings
     /// <remarks>
     /// 受信列表追加在框架缺省的本机回环之后
     /// </remarks>
+    /// <param name="options">ASP.NET Core 的转发头选项</param>
     public void Apply(ForwardedHeadersOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
         options.ForwardLimit = ForwardLimit;
+        // 经 CDN 回源：客户端地址改从 CDN 写的头里读
         if (ClientIpHeader is { } header)
         {
             options.ForwardedForHeaderName = header;
@@ -118,13 +125,26 @@ public sealed record ForwardedHeadersSettings
     /// </summary>
     private const int MaxHeaderLength = 64;
 
+    /// <summary>
+    /// 读一组文本
+    /// </summary>
+    /// <param name="section">转发头的配置节</param>
+    /// <param name="key">键</param>
+    /// <returns>去掉首尾空白与空项后的值，没写为空</returns>
     private static IEnumerable<string> Values(IConfigurationSection section, string key)
         => section.GetSection(key).GetChildren().Select(static child => child.Value?.Trim()).Where(static value => !string.IsNullOrEmpty(value))!;
 
+    /// <summary>
+    /// 解析一个 CIDR 网段
+    /// </summary>
+    /// <param name="value">文本</param>
+    /// <param name="network">解析出的网段</param>
+    /// <returns>写了前缀长度且主机位为 0 才为真</returns>
     private static bool TryParseNetwork(string value, out System.Net.IPNetwork network)
     {
         var slash = value.IndexOf('/', StringComparison.Ordinal);
         return System.Net.IPNetwork.TryParse(value, out network)
+            // 单个地址该写进受信代理；主机位不为 0 说明网段写错了
             && slash > 0
             && IPAddress.TryParse(value[..slash], out var address)
             && address.Equals(network.BaseAddress);

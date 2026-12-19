@@ -106,6 +106,7 @@ internal sealed class PluginListener
     public void Listen(KestrelServerOptions kestrel)
     {
         ArgumentNullException.ThrowIfNull(kestrel);
+        // 命名管道只要名字，去掉路径前缀；套接字用完整路径
         if (Network == "npipe")
         {
             kestrel.ListenNamedPipe(Address[PipePrefix.Length..], static listen => listen.Protocols = HttpProtocols.Http2);

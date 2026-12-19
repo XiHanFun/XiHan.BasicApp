@@ -16,6 +16,8 @@ public interface ICaptchaCodeSource
     /// <summary>
     /// 取一个指定长度的数字码
     /// </summary>
+    /// <param name="length">位数，须大于 0</param>
+    /// <returns>数字码，可能以 0 开头</returns>
     string Generate(int length);
 }
 

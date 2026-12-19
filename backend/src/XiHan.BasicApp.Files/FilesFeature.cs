@@ -154,11 +154,13 @@ public sealed class FilesFeature : IHostedFeature, IDisposable
     /// <inheritdoc />
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        // 没启动完或已经停过，没有循环要停
         if (_stopping is null || _loop is null || _importLoop is null)
         {
             return;
         }
 
+        // 先发出停止信号，再等导出与导入两个循环退出；没执行完的任务下次启动时记为中断
         await _stopping.CancelAsync().ConfigureAwait(false);
         await _loop.ConfigureAwait(false);
         await _importLoop.ConfigureAwait(false);

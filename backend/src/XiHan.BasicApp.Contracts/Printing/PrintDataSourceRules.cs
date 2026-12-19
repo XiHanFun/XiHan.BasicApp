@@ -38,6 +38,7 @@ public static class PrintDataSourceRules
     public static string? Problem(PrintDataSourceDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        // 依次核对，遇到第一处不合规则就返回：先看数据源自身的编码、名称与样例，再逐个看字段
         if (string.IsNullOrWhiteSpace(definition.Code) || definition.Code.Length > MaxCodeLength || definition.Code.Any(char.IsWhiteSpace))
         {
             return $"Print data source code '{definition.Code}' must be at most {MaxCodeLength} characters without whitespace.";
@@ -58,10 +59,19 @@ public static class PrintDataSourceRules
             return $"Print data source '{definition.Code}' needs at least one field.";
         }
 
+        // keys 记下见过的字段键，逐个核对时顺带查重；找到第一处问题就不再往后看
         var keys = new HashSet<string>(StringComparer.Ordinal);
         return definition.Fields.Select(field => FieldProblem(definition.Code, field, keys)).FirstOrDefault(static p => p is not null);
     }
 
+    /// <summary>
+    /// 核对样例数据
+    /// </summary>
+    /// <remarks>
+    /// 要是根为对象或数组的 JSON
+    /// </remarks>
+    /// <param name="definition">数据源定义</param>
+    /// <returns>合规为 <see langword="null"/>，否则是一句说明</returns>
     private static string? SampleProblem(PrintDataSourceDefinition definition)
     {
         if (string.IsNullOrWhiteSpace(definition.SampleDataJson))
@@ -69,6 +79,7 @@ public static class PrintDataSourceRules
             return $"The sample data of print data source '{definition.Code}' is empty.";
         }
 
+        // 解析只为核对，内容不留。写得不是 JSON 也按不合规则回答，不让解析异常往上抛
         try
         {
             using var document = JsonDocument.Parse(definition.SampleDataJson);
@@ -82,8 +93,16 @@ public static class PrintDataSourceRules
         }
     }
 
+    /// <summary>
+    /// 核对一个字段，明细表连同它的列
+    /// </summary>
+    /// <param name="source">数据源编码（说明里用）</param>
+    /// <param name="field">字段</param>
+    /// <param name="keys">见过的字段键，这个字段的键会加进去</param>
+    /// <returns>合规为 <see langword="null"/>，否则是一句说明</returns>
     private static string? FieldProblem(string source, PrintDataSourceField? field, HashSet<string> keys)
     {
+        // 各种字段都要过的规则：键与标题齐全、键的写法、种类认识、键不重复、样例控件支持
         if (field is null || string.IsNullOrWhiteSpace(field.Key) || string.IsNullOrWhiteSpace(field.Label))
         {
             return $"Every field of print data source '{source}' needs a key and a label.";
@@ -115,6 +134,7 @@ public static class PrintDataSourceRules
             return field.Columns is { Count: > 0 } ? $"Print field '{field.Key}' of '{source}' is '{field.Kind}' and cannot declare table columns." : null;
         }
 
+        // 明细表至少要有一列，每列的字段名与标题齐全、字段名不重复、样例控件支持
         if (field.Columns is not { Count: > 0 })
         {
             return $"Table field '{field.Key}' of '{source}' needs at least one column.";
@@ -142,6 +162,12 @@ public static class PrintDataSourceRules
         return null;
     }
 
+    /// <summary>
+    /// 核对样例控件的种类
+    /// </summary>
+    /// <param name="inputType">控件种类；为空即没指定，不核对</param>
+    /// <param name="label">说明里怎么称呼这一处</param>
+    /// <returns>合规为 <see langword="null"/>，否则是一句说明</returns>
     private static string? InputTypeProblem(string? inputType, string label)
         => inputType is not null && !_inputTypes.Contains(inputType) ? $"The sample input type '{inputType}' of {label} is not supported." : null;
 }

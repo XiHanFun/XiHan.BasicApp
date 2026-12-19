@@ -26,16 +26,24 @@ public sealed class NumberingAllocationQueries(SqlSugarUnitOfWork unitOfWork)
     /// <remarks>
     /// <paramref name="requester"/> 不为空时只列这一侧发起的
     /// </remarks>
+    /// <param name="ruleId">规则主键</param>
+    /// <param name="requester">只看这一侧发起的：平台或租户 ID，为空看全部</param>
+    /// <param name="keyword">关键字，为空不筛</param>
+    /// <param name="page">页码与每页条数</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>一页发号记录，新的在前</returns>
     public async ValueTask<Result<PageResult<NumberingAllocationResponse>>> ListAsync(Guid ruleId, string? requester, string? keyword, PageInfo page, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(page);
         ArgumentNullException.ThrowIfNull(context);
         var query = (await TenantScopedQuery.ForAsync<SysNumberingAllocation>(unitOfWork.ConnectionFor(typeof(SysNumberingAllocation)), context).ConfigureAwait(false)).Where(a => a.RuleId == ruleId);
+        // 租户看平台规则时只看自己发起的
         if (requester is not null)
         {
             query = query.Where(a => a.RequestTenantId == requester);
         }
 
+        // 关键字命中幂等键、业务类型或业务单据
         if (!string.IsNullOrWhiteSpace(keyword))
         {
             var text = keyword.Trim();

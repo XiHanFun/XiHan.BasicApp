@@ -33,6 +33,13 @@ namespace XiHan.BasicApp.CodeGeneration.Domain.Services;
 /// <param name="entities">已登记的实体（应用自己的表）</param>
 public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, CodeGenDataSourceService dataSources, SqlSugarUnitOfWork unitOfWork, IEntityCatalog entities)
 {
+    /// <summary>
+    /// 表名允许的写法
+    /// </summary>
+    /// <remarks>
+    /// 首字符是字母、数字、<c>_</c> 或 <c>$</c>，其余还可以有空格、点与连字符；括号与引号不放行
+    /// </remarks>
+    /// <returns>正则</returns>
     [GeneratedRegex(@"^[\p{L}\p{N}_$][\p{L}\p{N}_$ .-]*$")]
     private static partial Regex SafeTableName();
 
@@ -42,6 +49,9 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
     /// <remarks>
     /// 分表登记的是逻辑名（如 <c>sys_access_log_{year}{month}{day}</c>），物理表按占位符之前的前缀认
     /// </remarks>
+    /// <param name="entity">已登记的实体</param>
+    /// <param name="table">表配置里的表名</param>
+    /// <returns>是这个实体的表为真</returns>
     private static bool IsTableOf(EntityMapping entity, string table)
     {
         var placeholder = entity.Table.IndexOf('{', StringComparison.Ordinal);
@@ -55,6 +65,7 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
     /// </summary>
     /// <param name="id">表配置 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>表与列的结构；表配置不存在或已停用为失败</returns>
     public async Task<Result<CodegenRuntimeSchemaResponse>> SchemaAsync(Guid id, CancellationToken cancellationToken)
     {
         var enabled = await EnabledAsync(id, cancellationToken).ConfigureAwait(false);
@@ -81,6 +92,7 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
     /// </summary>
     /// <param name="request">请求</param>
     /// <param name="context">调用上下文</param>
+    /// <returns>一页数据；表配置停用、表不允许读或库里读不出为失败</returns>
     public async Task<Result<PageResult<IReadOnlyDictionary<string, JsonElement>>>> ListAsync(ListCodegenRuntimeRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -93,6 +105,7 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
 
         var columns = await tables.ColumnsOfAsync(table.Id, context.CancellationToken).ConfigureAwait(false);
         ISqlSugarClient client;
+        // 外部库的表用数据源的连接，主库的表用应用自己的连接
         if (table.DataSourceId is { } sourceId)
         {
             var connected = await dataSources.ConnectAsync(sourceId, context.CancellationToken).ConfigureAwait(false);
@@ -108,6 +121,7 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
             client = unitOfWork.ConnectionFor(typeof(SysCodeGenTable));
         }
 
+        // 一列都没配就没有可取的，给空页
         if (columns.Count == 0)
         {
             return new PageResult<IReadOnlyDictionary<string, JsonElement>>([], 0, request.Page);
@@ -149,11 +163,13 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
         {
             data = await query.ToDataTablePageAsync(request.Page.Index, request.Page.Size, total).ConfigureAwait(false);
         }
+        // 表或列在库里已经没有、外部库连不上都落在这里，带上原因报不可用
         catch (Exception exception) when (exception is SqlSugarException or DbException)
         {
             return Error.Unavailable(CodeGenerationErrors.RuntimeReadFailed, CodeGenerationMessages.RuntimeReadFailed, MessageArguments.Of(("table", table.TableName), ("reason", exception.Message)));
         }
 
+        // 数据行按属性名给键，前端按同一个名字取
         var keys = columns
             .Select(static c => (Column: c.ColumnName, Key: PropertyOf(c)))
             .Where(c => data.Columns.Contains(c.Column))
@@ -175,7 +191,12 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
         return new PageResult<IReadOnlyDictionary<string, JsonElement>>(rows, total.Value, request.Page);
     }
 
-    // 已配置且启用的表配置（停用的不能访问）
+    /// <summary>
+    /// 取启用着的表配置
+    /// </summary>
+    /// <param name="id">表配置 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>表配置；不存在或已停用（停用的不能访问）为失败</returns>
     private async Task<Result<SysCodeGenTable>> EnabledAsync(Guid id, CancellationToken cancellationToken)
     {
         var found = await tables.FindAsync(id, cancellationToken).ConfigureAwait(false);
@@ -189,13 +210,33 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
             : Error.Conflict(CodeGenerationErrors.TableDisabled, CodeGenerationMessages.RuntimeTableDisabled, MessageArguments.Of(("name", table.TableName)));
     }
 
+    /// <summary>
+    /// 列在数据行里的键
+    /// </summary>
+    /// <param name="column">列配置</param>
+    /// <returns>配置的属性名，没填按列名换算，首字母小写</returns>
     private static string PropertyOf(SysCodeGenTableColumn column)
         => CodeGenNaming.Camelize(CodeGenDataSourceService.Trimmed(column.CSharpProperty) ?? CodeGenNaming.Pascalize(column.ColumnName));
 
+    /// <summary>
+    /// 按候选名找列
+    /// </summary>
+    /// <param name="columns">列配置</param>
+    /// <param name="names">候选列名，不分大小写</param>
+    /// <returns>列配置里的原名，没有为空</returns>
     private static string? Find(IReadOnlyList<SysCodeGenTableColumn> columns, params string[] names)
         => columns.Select(static c => c.ColumnName).FirstOrDefault(name => names.Contains(name, StringComparer.OrdinalIgnoreCase));
 
-    // 单元格 → JSON：数字、布尔、时间与 Guid 按原类型，非有限的浮点、二进制（Base64）与其余按文本
+    /// <summary>
+    /// 单元格 → JSON
+    /// </summary>
+    /// <remarks>
+    /// 数字、布尔、时间与 Guid 按原类型，非有限的浮点、二进制（Base64）与其余按文本
+    /// </remarks>
+    /// <param name="value">单元格的值</param>
+    /// <param name="buffer">整页共用的缓冲，每格先清空</param>
+    /// <param name="writer">写到 <paramref name="buffer"/> 的写入器，整页共用</param>
+    /// <returns>JSON 值</returns>
     private static JsonElement ElementOf(object? value, ArrayBufferWriter<byte> buffer, Utf8JsonWriter writer)
     {
         buffer.ResetWrittenCount();
@@ -243,6 +284,7 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
                 break;
         }
 
+        // 读成自带数据的元素再返回，缓冲才能给下一格用
         writer.Flush();
         var reader = new Utf8JsonReader(buffer.WrittenSpan);
         return JsonElement.ParseValue(ref reader);

@@ -161,6 +161,7 @@ public sealed record TelegramUpdate
             return null;
         }
 
+        // 新消息、编辑过的消息与两种频道贴文的结构相同，合在一起解析
         foreach (var (name, kind) in new[] { ("message", TelegramUpdateKind.Message), ("edited_message", TelegramUpdateKind.EditedMessage), ("channel_post", TelegramUpdateKind.ChannelPost), ("edited_channel_post", TelegramUpdateKind.EditedChannelPost) })
         {
             if (root.TryGetProperty(name, out var message) && message.ValueKind == JsonValueKind.Object)
@@ -169,6 +170,7 @@ public sealed record TelegramUpdate
             }
         }
 
+        // 按钮回调：会话与消息 ID 取自按钮所在的那条消息，没带那条消息的留 0
         if (root.TryGetProperty("callback_query", out var callback) && callback.ValueKind == JsonValueKind.Object)
         {
             var from = Object(callback, "from");
@@ -189,6 +191,7 @@ public sealed record TelegramUpdate
             };
         }
 
+        // 内联查询：在输入框里直接点名机器人，没有会话
         if (root.TryGetProperty("inline_query", out var inline) && inline.ValueKind == JsonValueKind.Object)
         {
             var from = Object(inline, "from");
@@ -203,9 +206,17 @@ public sealed record TelegramUpdate
             };
         }
 
+        // 其余种类不处理，但仍交回 Update ID，长轮询要靠它往后推进
         return new TelegramUpdate { UpdateId = updateId, Kind = TelegramUpdateKind.Other };
     }
 
+    /// <summary>
+    /// 把一条消息解析成 Update
+    /// </summary>
+    /// <param name="updateId">Update ID</param>
+    /// <param name="kind">种类</param>
+    /// <param name="message">消息的 JSON</param>
+    /// <returns>Update；缺的成员留 0 或空，没有正文的取图片等的说明文字</returns>
     private static TelegramUpdate FromMessage(long updateId, TelegramUpdateKind kind, JsonElement message)
     {
         var chat = Object(message, "chat");
@@ -227,9 +238,27 @@ public sealed record TelegramUpdate
         };
     }
 
+    /// <summary>
+    /// 取一个对象成员
+    /// </summary>
+    /// <param name="parent">上级对象</param>
+    /// <param name="name">成员名</param>
+    /// <returns>成员；没有或不是对象为空</returns>
     private static JsonElement? Object(JsonElement parent, string name) => parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Object ? value : null;
 
+    /// <summary>
+    /// 取一个字符串成员
+    /// </summary>
+    /// <param name="parent">上级对象</param>
+    /// <param name="name">成员名</param>
+    /// <returns>文本；没有或不是字符串为空</returns>
     private static string? String(JsonElement parent, string name) => parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
+    /// <summary>
+    /// 取一个整数成员
+    /// </summary>
+    /// <param name="parent">上级对象</param>
+    /// <param name="name">成员名</param>
+    /// <returns>整数；没有这个成员或数值超出范围为 0</returns>
     private static long Int64(JsonElement parent, string name) => parent.TryGetProperty(name, out var value) && value.TryGetInt64(out var number) ? number : 0;
 }

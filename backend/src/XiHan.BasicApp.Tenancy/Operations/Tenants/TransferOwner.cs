@@ -61,6 +61,7 @@ public sealed class TransferOwner(
             return Error.NotFound(TenancyErrors.TenantNotFound, TenancyMessages.TenantNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 还没有所有者的租户要先初始化管理员，谈不上转移
         if (tenant.AdminUserId is not { } previousId)
         {
             return Error.Conflict(TenancyErrors.OwnerMissing, TenancyMessages.OwnerMissing, MessageArguments.Of(("tenantId", tenant.TenantId)));
@@ -71,12 +72,14 @@ public sealed class TransferOwner(
             return Error.Conflict(TenancyErrors.AlreadyOwner, TenancyMessages.AlreadyOwner, MessageArguments.Of(("tenantId", tenant.TenantId), ("userId", request.UserId)));
         }
 
+        // 新所有者要是这个租户的人，账号启用且没被锁
         var eligible = await EligibleAsync(tenant.TenantId, request.UserId, context.CancellationToken).ConfigureAwait(false);
         if (!eligible.TryGetValue(out var owner))
         {
             return Error.Validation(TenancyErrors.OwnerIneligible, TenancyMessages.OwnerIneligible, MessageArguments.Of(("tenantId", tenant.TenantId), ("userId", request.UserId)));
         }
 
+        // 先改写所有者，再让上层包给新所有者管理员角色、失效两人的授权缓存
         tenant.AdminUserId = owner.Id;
         var updated = await tenants.UpdateAsync(tenant, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
@@ -95,11 +98,13 @@ public sealed class TransferOwner(
             }
         }
 
+        // 没有任何实现就没人给新所有者角色，按失败处理，上面的改写随之回滚
         if (!ran)
         {
             return Error.Unavailable(TenancyErrors.NoInitializer, TenancyMessages.NoInitializer);
         }
 
+        // 原所有者的账号已删除时，日志里只写主键
         var previousName = (await users.FindAsync(previousId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var previous) ? previous.UserName : null;
         context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.TenantOwner)
         {
@@ -117,6 +122,10 @@ public sealed class TransferOwner(
     /// <remarks>
     /// 注册地在该租户的用户，或生效中的普通成员；启用且没有处在锁定期
     /// </remarks>
+    /// <param name="tenantId">租户 ID（目录键）</param>
+    /// <param name="userId">要成为所有者的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>合格的用户；不合格为空</returns>
     private async Task<Maybe<SysUser>> EligibleAsync(string tenantId, Guid userId, CancellationToken cancellationToken)
     {
         if (!(await users.FindAsync(userId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var user) || user.Status != UserStatus.Active)
@@ -125,6 +134,7 @@ public sealed class TransferOwner(
         }
 
         var now = clock.GetUtcNow();
+        // 注册地不在这里的，要有生效中的普通成员关系；运维支持成员不行
         if (!string.Equals(user.HomeTenantId, tenantId, StringComparison.Ordinal))
         {
             var rows = await members.ListAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.UserId == userId && m.MemberType == TenantMemberType.Member)), cancellationToken).ConfigureAwait(false);
@@ -134,6 +144,7 @@ public sealed class TransferOwner(
             }
         }
 
+        // 登录锁定还没过期的也不行
         var security = await accounts.SecurityOfAsync(user.Id, cancellationToken).ConfigureAwait(false);
         return security.TryGetValue(out var record) && record.LockoutEndAt is { } until && until > now ? Maybe.None<SysUser>() : Maybe.Some(user);
     }

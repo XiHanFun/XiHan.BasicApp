@@ -47,6 +47,7 @@ public sealed class GetEmail(IRepository<SysEmail, Guid> emails) : IOperation<Me
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 仓储按主键找不分侧，取到之后再核对：别侧的记录当作不存在
         var found = await emails.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var record) && string.Equals(record.OwnerTenantId, SideRows.SideOf(context), StringComparison.Ordinal)
             ? EmailRecordResponse.From(record)

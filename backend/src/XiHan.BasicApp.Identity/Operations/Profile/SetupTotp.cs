@@ -36,19 +36,23 @@ public sealed class SetupTotp(IRepository<SysUser, Guid> users, UserAccountServi
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 认出本人；模仿者不能替别人绑定认证器
         var subject = await ProfileSubject.ResolveAsync(users, accounts, context, rejectImpersonation: true).ConfigureAwait(false);
         if (!subject.TryGetValue(out var found))
         {
             return subject.Error!;
         }
 
+        // 已经开着认证器的要先关闭再重新绑定
         if (found.Security.TwoFactorMethods.HasFlag(TwoFactorMethods.Totp))
         {
             return Error.Conflict(IdentityErrors.TotpAlreadyEnabled, IdentityMessages.TotpAlreadyEnabled);
         }
 
+        // 新密钥只暂存，本人输对认证器出的码才写进账号
         var secret = Totp.GenerateSecret();
         await enrollments.StashAsync(found.User.Id, secret, context.CancellationToken).ConfigureAwait(false);
+        // 每 4 个字符一组，扫不了码时方便手工输入
         var grouped = string.Join(' ', secret.Chunk(4).Select(static chunk => new string(chunk)));
         return new TotpSetupResponse(grouped, Totp.AuthenticatorUri(options.TotpIssuer, found.User.UserName, secret), clock.GetUtcNow() + TotpEnrollments.Lifetime);
     }

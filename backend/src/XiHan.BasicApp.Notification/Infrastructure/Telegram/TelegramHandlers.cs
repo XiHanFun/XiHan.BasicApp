@@ -222,6 +222,7 @@ public sealed class TelegramConversationStore(ISharedCache cache)
         }
         catch (JsonException)
         {
+            // 存的内容读不懂就当没有状态，会话从头开始
             return null;
         }
     }
@@ -253,6 +254,13 @@ public sealed class TelegramConversationStore(ISharedCache cache)
     public async Task ClearAsync(string bot, long chatId, long userId, CancellationToken cancellationToken)
         => await cache.RemoveAsync(KeyOf(bot, chatId, userId), cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 一段会话的缓存键
+    /// </summary>
+    /// <param name="bot">机器人名称，不区分大小写</param>
+    /// <param name="chatId">会话</param>
+    /// <param name="userId">用户</param>
+    /// <returns>缓存键</returns>
     private static CacheKey KeyOf(string bot, long chatId, long userId) => new($"notification:telegram:conversation:{bot.ToLowerInvariant()}:{chatId}:{userId}");
 }
 

@@ -39,10 +39,12 @@ public sealed class CodeGenProjectWriter(CodeGenerationOptions options, IHostEnv
     /// <param name="ns">包的命名空间</param>
     /// <param name="artifacts">产物</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>写了几个、跳过哪些、写到哪里；开关没开或有一处位置不合时为失败，磁盘不动</returns>
     public async Task<Result<CodeGenWriteResult>> WriteAsync(SysCodeGenTable table, string ns, IReadOnlyList<CodeGenArtifact> artifacts, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(table);
         ArgumentNullException.ThrowIfNull(artifacts);
+        // 只在开发环境且打开了开关才能写，别的环境改用打包下载
         if (!environment.IsDevelopment() || !options.EnableGenerateToProject)
         {
             return Rejected(CodeGenerationMessages.ProjectDisabled);
@@ -50,6 +52,7 @@ public sealed class CodeGenProjectWriter(CodeGenerationOptions options, IHostEnv
 
         string? backend = null;
         string? frontend = null;
+        // 先定两侧的根目录，用得到哪一侧才要求配哪一侧；登记片段跟后端走，只生成前端时跟前端走
         if (artifacts.Any(static a => a.Side == CodeGenSide.Backend) || (artifacts.Any(static a => a.Side == CodeGenSide.Registration) && table.Scope != CodeGenScope.FrontendOnly))
         {
             var resolved = Root(options.BackendRootPath, BackendKey, static root => Directory.Exists(Path.Combine(root, "src")), CodeGenerationMessages.ProjectBackendRootInvalid);
@@ -58,6 +61,7 @@ public sealed class CodeGenProjectWriter(CodeGenerationOptions options, IHostEnv
                 return resolved.Error!;
             }
 
+            // 加入已有包：包的工程得先在，否则写出的文件没有工程收
             var project = Path.Combine(backend, "src", ns, ns + ".csproj");
             if (table.Target == CodeGenTarget.ExistingPackage && !File.Exists(project))
             {
@@ -74,6 +78,7 @@ public sealed class CodeGenProjectWriter(CodeGenerationOptions options, IHostEnv
             }
         }
 
+        // 全部产物先定好位置、不动磁盘：有一个落到根目录外面就整体拒绝
         var plans = new List<(CodeGenArtifact Artifact, string Relative, string FullPath)>(artifacts.Count);
         foreach (var artifact in artifacts)
         {
@@ -93,6 +98,7 @@ public sealed class CodeGenProjectWriter(CodeGenerationOptions options, IHostEnv
             plans.Add((artifact, relative, full));
         }
 
+        // 目标位置有项目里原有的手写文件也整体拒绝，写下去会重复定义
         var foreign = ForeignManual(plans);
         if (foreign is not null)
         {
@@ -101,6 +107,7 @@ public sealed class CodeGenProjectWriter(CodeGenerationOptions options, IHostEnv
 
         var written = 0;
         var skipped = new List<string>();
+        // 位置都合规才开始写：只首次写的已存在就跳过，其余直接覆盖
         foreach (var (artifact, relative, full) in plans)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -118,10 +125,26 @@ public sealed class CodeGenProjectWriter(CodeGenerationOptions options, IHostEnv
         return new CodeGenWriteResult(written, skipped, [.. new[] { backend, frontend }.OfType<string>()]);
     }
 
+    /// <summary>
+    /// 写进项目被拒绝
+    /// </summary>
+    /// <param name="message">消息键</param>
+    /// <param name="arguments">消息的参数</param>
+    /// <returns>校验类错误；错误码固定，具体原因看消息</returns>
     private static Error Rejected(string message, params (string Name, object? Value)[] arguments)
         => Error.Validation(CodeGenerationErrors.ProjectWriteRejected, message, MessageArguments.Of(arguments));
 
-    // 配置的根目录：相对路径按宿主的内容根目录展开，要已存在且像那一侧的根目录
+    /// <summary>
+    /// 核对并展开配置的根目录
+    /// </summary>
+    /// <remarks>
+    /// 相对路径按宿主的内容根目录展开；目录要已存在，且像那一侧的根目录
+    /// </remarks>
+    /// <param name="configured">配置的路径，没配为空</param>
+    /// <param name="key">配置键，报错时指明该配哪一项</param>
+    /// <param name="looksRight">像不像那一侧的根目录（后端要有 <c>src</c>，前端要有 <c>package.json</c>）</param>
+    /// <param name="invalid">路径不对时的消息键</param>
+    /// <returns>展开后的绝对路径；没配、写法不合法、不存在或不像根目录为失败</returns>
     private Result<string> Root(string? configured, string key, Func<string, bool> looksRight, string invalid)
     {
         if (string.IsNullOrWhiteSpace(configured))
@@ -136,9 +159,11 @@ public sealed class CodeGenProjectWriter(CodeGenerationOptions options, IHostEnv
         }
         catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
         {
+            // 路径写法本身不合法，同样报成配置不对
             return Rejected(invalid, ("key", key), ("path", configured));
         }
 
+        // 目录要在、还要像那一侧的根目录，免得配错路径写到别处去
         if (!Directory.Exists(root) || !looksRight(root))
         {
             return Rejected(invalid, ("key", key), ("path", root));
@@ -147,17 +172,26 @@ public sealed class CodeGenProjectWriter(CodeGenerationOptions options, IHostEnv
         return root;
     }
 
-    // 只首次写的文件已在、对应的生成部分（模板编码去掉 .manual）却没有：是项目里原有的手写文件
+    /// <summary>
+    /// 找出会与产物冲突的原有手写文件
+    /// </summary>
+    /// <remarks>
+    /// 只首次写的文件已在、对应的生成部分（模板编码去掉 <c>.manual</c>）却没有，说明它不是生成出来的，是项目里原有的
+    /// </remarks>
+    /// <param name="plans">全部产物与它们的落点</param>
+    /// <returns>有冲突为拒绝的错误，没有为空</returns>
     private static Error? ForeignManual(IReadOnlyList<(CodeGenArtifact Artifact, string Relative, string FullPath)> plans)
     {
         foreach (var (artifact, relative, full) in plans)
         {
+            // 只看已经在磁盘上的手写部分，其余不会撞上
             if (artifact.WriteMode != CodeGenWriteMode.WriteOnce || artifact.TemplateCode?.EndsWith(ManualSuffix, StringComparison.Ordinal) != true || !File.Exists(full))
             {
                 continue;
             }
 
             var generatedCode = artifact.TemplateCode[..^ManualSuffix.Length];
+            // 对应的生成部分这次要写、磁盘上却还没有：写下去就与原有的手写文件重复定义
             var generated = plans.FirstOrDefault(p => p.Artifact.TemplateCode == generatedCode);
             if (generated.Artifact is not null && !File.Exists(generated.FullPath))
             {
@@ -168,6 +202,15 @@ public sealed class CodeGenProjectWriter(CodeGenerationOptions options, IHostEnv
         return null;
     }
 
+    /// <summary>
+    /// 路径是否在根目录之内
+    /// </summary>
+    /// <remarks>
+    /// 补上分隔符再比前缀，免得 <c>backend2</c> 被当成在 <c>backend</c> 里
+    /// </remarks>
+    /// <param name="root">根目录</param>
+    /// <param name="candidate">已展开的绝对路径</param>
+    /// <returns>在根目录之内为真</returns>
     private static bool IsWithin(string root, string candidate)
         => candidate.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
 }

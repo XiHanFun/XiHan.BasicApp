@@ -50,6 +50,9 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
     /// <remarks>
     /// 筛选只接受 <c>userName / displayName / email</c> 的 <c>eq / contains</c> 、<c>status</c> 的 <c>eq</c> 、<c>homeTenantId</c> 的 <c>eq / ne</c>（平台侧挑某租户的用户或平台账号；租户侧只在本租户的用户与成员里挑）与 <c>isSupportMember</c> 的 <c>eq</c>（取值 <c>true / false</c>，只能配角色的人不该出现在别的选人入口）；排序只接受 <c>userName / displayName / createdAt</c>，缺省按创建时间倒序
     /// </remarks>
+    /// <param name="request">分页、关键字、筛选与排序</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>一页用户；筛选、排序的字段或取值不支持时为失败</returns>
     public async ValueTask<Result<PageResult<UserListItemResponse>>> ListAsync(PageRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -108,6 +111,7 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
                 continue;
             }
 
+            // 按运维支持成员筛：这一侧一个都没有时，要「是」的必然是空页，要「否」的等于没筛
             if (filter.Field == FieldIsSupportMember)
             {
                 if (filter.Operator != "eq" || !bool.TryParse(filter.Value, out var wanted))
@@ -136,6 +140,7 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
             }
         }
 
+        // 没指定排序按创建时间倒序，指定了多个就依次生效
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(u => u.CreatedAt, OrderByType.Desc);
@@ -170,6 +175,11 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
     /// <remarks>
     /// 每种各一次批量查询，不随行数增加；角色与部门没装对应的包即没有
     /// </remarks>
+    /// <param name="rows">这一页的用户</param>
+    /// <param name="tenantId">当前租户；平台一侧为空，这时不取部门</param>
+    /// <param name="support">当前租户的运维支持成员；平台一侧为空集合</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>列表行，与 <paramref name="rows"/> 同序</returns>
     private async Task<List<UserListItemResponse>> ComposeAsync(List<SysUser> rows, string? tenantId, IReadOnlySet<Guid> support, InvocationContext context)
     {
         if (rows.Count == 0)
@@ -187,6 +197,7 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
                 .ToListAsync(context.CancellationToken).ConfigureAwait(false))
             .ToDictionary(static s => s.UserId);
         var now = clock.GetUtcNow();
+        // 锁定有两种：管理员锁定的，和登录失败还在锁定期内的
         return rows.Select(user =>
         {
             var security = securities.GetValueOrDefault(user.Id);
@@ -200,6 +211,15 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
         }).ToList();
     }
 
+    /// <summary>
+    /// 套上一个按用户自身字段的筛选条件
+    /// </summary>
+    /// <remarks>
+    /// 角色、部门与运维支持成员不是用户表的列，不走这里
+    /// </remarks>
+    /// <param name="query">查询</param>
+    /// <param name="filter">筛选条件</param>
+    /// <returns>收窄后的查询；字段、运算符或取值不支持时为失败</returns>
     private static Result<ISugarQueryable<SysUser>> Apply(ISugarQueryable<SysUser> query, PageFilter filter)
     {
         var value = filter.Value ?? string.Empty;
@@ -226,17 +246,23 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
             _ => Error.Validation(IdentityErrors.QueryUnsupported, IdentityMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }
+
     /// <summary>
     /// 按角色或部门筛选时，经对应来源找出的用户
     /// </summary>
     /// <remarks>
     /// 取值是一个 ID（<c>eq</c>）或逗号分隔的多个（<c>in</c>）；没装对应的包即不支持这个筛选
     /// </remarks>
+    /// <param name="filter">筛选条件，字段是角色或部门</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>这些角色或部门里的用户 ID；不支持或取值不是 ID 时为失败</returns>
     private async ValueTask<Result<List<Guid>>> MembersAsync(PageFilter filter, InvocationContext context)
     {
+        // 按要筛的是角色还是部门，找由 Access 还是 Organization 提供的来源
         var kind = filter.Field == FieldRoleId ? RecipientKind.Role : RecipientKind.Department;
         var source = recipients.FirstOrDefault(r => r.Kind == kind);
         var targets = (filter.Value ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(static v => Guid.TryParse(v, out var id) ? id : (Guid?)null).ToList();
+        // 没装对应的包、运算符不支持、取值里有不是 ID 的，或单值筛选给了不止一个，都算不支持
         if (source is null || filter.Operator is not ("eq" or "in") || targets.Count == 0 || targets.Any(static id => id is null) || (filter.Operator == "eq" && targets.Count != 1))
         {
             return Error.Validation(IdentityErrors.QueryUnsupported, IdentityMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator)));
@@ -249,6 +275,8 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
     /// <summary>
     /// 逗号分隔的枚举值，有一个认不出即为空
     /// </summary>
+    /// <param name="value">逗号分隔的枚举名，不分大小写</param>
+    /// <returns>全部取值；有一个认不出或一个都没有为空</returns>
     private static List<TEnum>? ParseAll<TEnum>(string value)
         where TEnum : struct, Enum
     {
@@ -260,6 +288,9 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
     /// <summary>
     /// ISO 8601 时间（没写时区按 UTC）
     /// </summary>
+    /// <param name="value">时间文本</param>
+    /// <param name="time">读出的时间</param>
+    /// <returns>能解析为真</returns>
     private static bool TryParseTime(string value, out DateTimeOffset time)
         => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out time);
 }

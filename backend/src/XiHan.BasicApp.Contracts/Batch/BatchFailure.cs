@@ -16,6 +16,9 @@ public sealed record BatchFailure(Guid Id, string Code, string Message)
     /// <summary>
     /// 由失败结果得出错误码与文案
     /// </summary>
+    /// <param name="id">目标对象 ID</param>
+    /// <param name="error">这一项的失败</param>
+    /// <returns>失败的一项，文案已按这次调用的区域本地化</returns>
     public static BatchFailure From(Guid id, Error error)
     {
         ArgumentNullException.ThrowIfNull(error);

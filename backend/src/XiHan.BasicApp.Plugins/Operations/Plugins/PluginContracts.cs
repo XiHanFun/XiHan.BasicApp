@@ -178,6 +178,7 @@ public sealed record PluginInspectionResponse(
     /// 从核对结果投影
     /// </summary>
     /// <param name="inspection">核对结果</param>
+    /// <returns>核对结果的响应，新装时不带与当前版本的对照</returns>
     public static PluginInspectionResponse From(PluginInspection inspection)
     {
         ArgumentNullException.ThrowIfNull(inspection);

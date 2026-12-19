@@ -42,12 +42,14 @@ public sealed class GetDepartment(DepartmentService service, IRepository<SysUser
             return Error.NotFound(OrganizationErrors.DepartmentNotFound, OrganizationMessages.DepartmentNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 负责人的账号在平台库，单独取；没设负责人或账号已不存在就没有登录名
         string? leaderUserName = null;
         if (department.LeaderUserId is { } leaderId && (await users.FindAsync(leaderId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var leader))
         {
             leaderUserName = leader.UserName;
         }
 
+        // 祖先链与子部门数查闭包表，成员数查归属行
         var ancestors = await service.AncestorsAsync(department.Id, context.CancellationToken).ConfigureAwait(false);
         var childCount = await service.ChildCountAsync(department.Id, context.CancellationToken).ConfigureAwait(false);
         var memberCount = await service.MemberCountAsync(department.Id, context.CancellationToken).ConfigureAwait(false);

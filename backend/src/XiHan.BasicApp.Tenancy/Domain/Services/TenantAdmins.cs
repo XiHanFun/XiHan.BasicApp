@@ -33,11 +33,13 @@ public sealed class TenantAdmins(IEnumerable<IRoleMemberDirectory> members)
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(roleCodes);
         var admins = new List<Guid>();
+        // 所有者排在最前，不看他有没有管理员角色
         if (ownerId is { } owner && owner != Guid.Empty)
         {
             admins.Add(owner);
         }
 
+        // 再加上这些角色的成员；没装 Access 就没有实现，只剩所有者
         if (roleCodes.Count > 0)
         {
             foreach (var directory in members)
@@ -46,6 +48,7 @@ public sealed class TenantAdmins(IEnumerable<IRoleMemberDirectory> members)
             }
         }
 
+        // 所有者通常也有管理员角色，去掉重复的
         return [.. admins.Distinct()];
     }
 }

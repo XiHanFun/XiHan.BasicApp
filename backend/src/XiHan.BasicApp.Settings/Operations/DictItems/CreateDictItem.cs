@@ -36,6 +36,7 @@ public sealed class CreateDictItem(IRepository<SysDictItem, Guid> items, DictSer
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
+        // 字典看不见当作不存在；看得见却不归自己（租户看平台的）不能加项；停用的字典不再加项
         if (!(await service.FindVisibleAsync(request.DictId, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var dict))
         {
             return Error.NotFound(SettingsErrors.DictNotFound, SettingsMessages.DictNotFound, MessageArguments.Of(("id", request.DictId)));
@@ -58,6 +59,7 @@ public sealed class CreateDictItem(IRepository<SysDictItem, Guid> items, DictSer
             return Error.Conflict(SettingsErrors.DictItemCodeTaken, SettingsMessages.DictItemCodeTaken, MessageArguments.Of(("code", code)));
         }
 
+        // 新建的项还没有下级，上级在这本字典里就行
         var checkedParent = DictService.CheckParent(request.ParentId, null, all);
         if (checkedParent.IsFailure)
         {
@@ -92,6 +94,7 @@ public sealed class CreateDictItem(IRepository<SysDictItem, Guid> items, DictSer
 
         await sets.InvalidateAsync(dict.OwnerTenantId, dict.Code, context.CancellationToken).ConfigureAwait(false);
 
+        // 一本字典只有一个缺省项，新的设为缺省就取消原来的
         if (item.IsDefault)
         {
             var cleared = await service.ClearOtherDefaultsAsync(dict.Id, item.Id, context.CancellationToken).ConfigureAwait(false);
@@ -101,6 +104,7 @@ public sealed class CreateDictItem(IRepository<SysDictItem, Guid> items, DictSer
             }
         }
 
+        // 层级要把新项算进去再数
         return DictItemResponse.From(item, DictService.DepthOf(item, [.. all, item]));
     }
 }

@@ -50,6 +50,7 @@ public sealed class CreateMembership(
             return OrganizationScope.RequireTenant(context).Error!;
         }
 
+        // 依次核对：用户在本租户，部门存在，填了岗位就要存在，用户还不在这个部门
         if (!(await service.FindUserInTenantAsync(request.UserId, tenantId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user))
         {
             return Error.Validation(OrganizationErrors.UserNotInTenant, OrganizationMessages.UserNotInTenant, MessageArguments.Of(("userId", request.UserId)));
@@ -82,6 +83,7 @@ public sealed class CreateMembership(
             Order = request.Order,
             Remark = string.IsNullOrWhiteSpace(request.Remark) ? null : request.Remark.Trim(),
         };
+        // 用户的第一条归属自动成为主部门；指定为主部门时，别的归属取消主标记
         var existing = await service.OfUserAsync(request.UserId, context.CancellationToken).ConfigureAwait(false);
         if (request.IsPrimary || existing.Count == 0)
         {
@@ -92,6 +94,7 @@ public sealed class CreateMembership(
             }
         }
 
+        // 加入事件随写入一起发出，部门群据此加人
         membership.RecordJoined(clock.GetUtcNow());
         var added = await memberships.AddAsync(membership, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
@@ -99,8 +102,10 @@ public sealed class CreateMembership(
             return added.Error!;
         }
 
+        // 部门的成员数变了，缓存失效
         await snapshots.InvalidateAsync(tenantId, context.CancellationToken).ConfigureAwait(false);
 
+        // 配上用户、部门与岗位的名称再返回
         return (await service.ComposeAsync([membership], context.CancellationToken).ConfigureAwait(false))[0];
     }
 }

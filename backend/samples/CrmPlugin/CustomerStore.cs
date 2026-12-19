@@ -48,6 +48,7 @@ internal sealed class CustomerStore
     /// <returns>改后的客户；这个租户下没有它时为空</returns>
     public Customer? Update(string tenant, Guid id, string name, string? email)
     {
+        // 只在自己租户里找：别的租户的客户按不存在处理，改不到
         if (!_byTenant.TryGetValue(tenant, out var customers) || !customers.ContainsKey(id))
         {
             return null;

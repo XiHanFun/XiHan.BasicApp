@@ -40,12 +40,14 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
         ArgumentNullException.ThrowIfNull(context);
         var owner = SettingsScope.OwnerOf(context);
         var key = request.Key.Trim();
+        // 键只在自己这一侧唯一，租户可以与平台同键
         if (await configs.CountAsync(EntityQuery.All<SysConfig>().Where(new Specification<SysConfig>(c => c.OwnerTenantId == owner && c.Key == key)), context.CancellationToken).ConfigureAwait(false) > 0)
         {
             return Error.Conflict(SettingsErrors.ConfigKeyTaken, SettingsMessages.ConfigKeyTaken, MessageArguments.Of(("key", key)));
         }
 
         var platform = SettingsScope.IsPlatform(owner);
+        // 租户用了平台已有的键就是覆盖它，平台没放开覆盖的不让建
         if (!platform)
         {
             const string platformOwner = TenantIds.Platform;
@@ -56,6 +58,7 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
             }
         }
 
+        // 空串当作没有值；先按数据类型校验，再按内建参数登记的要求核对，存加密值之前都用明文判
         var value = string.IsNullOrEmpty(request.Value) ? null : request.Value;
         var defaultValue = string.IsNullOrEmpty(request.DefaultValue) ? null : request.DefaultValue;
         var valid = ConfigValues.Validate(request.DataType, value, defaultValue);
@@ -91,6 +94,7 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
             return added.Error!;
         }
 
+        // 建之前可能缓存过「这一侧没有这个键」，要让它失效
         await entries.InvalidateAsync(owner, key, context.CancellationToken).ConfigureAwait(false);
         return ConfigResponse.From(config);
     }

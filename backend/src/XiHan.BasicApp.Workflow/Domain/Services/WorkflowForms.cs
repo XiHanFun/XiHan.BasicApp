@@ -75,12 +75,14 @@ public static class WorkflowFormDocument
     public static Result<Maybe<WorkflowFormBinding>> BindingOf(WorkflowDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        // 没写 form 属性就是没绑定表单
         if (definition.Properties is null || !definition.Properties.TryGetPropertyValue(FormProperty, out var node) || node is null)
         {
             return Maybe.None<WorkflowFormBinding>();
         }
 
         var invalid = Error.Validation(WorkflowErrors.FormBindingInvalid, WorkflowMessages.FormBindingInvalid);
+        // 模板编码必填
         if (node is not JsonObject form
             || !form.TryGetPropertyValue("template", out var template) || template?.GetValueKind() != JsonValueKind.String
             || string.IsNullOrWhiteSpace(template.GetValue<string>()))
@@ -88,6 +90,7 @@ public static class WorkflowFormDocument
             return invalid;
         }
 
+        // 版本可以不写，保存时补上；写了就得是正整数
         var version = 0;
         if (form.TryGetPropertyValue("version", out var given) && given is not null
             && (given.GetValueKind() != JsonValueKind.Number || !given.AsValue().TryGetValue(out version) || version < 1))
@@ -106,6 +109,7 @@ public static class WorkflowFormDocument
     public static Result<WorkflowStarters> StartersOf(WorkflowDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        // 没写可发起范围就是人人可发起
         if (definition.Properties is null || !definition.Properties.TryGetPropertyValue(StartersProperty, out var node) || node is null)
         {
             return WorkflowStarters.Everyone;
@@ -120,6 +124,7 @@ public static class WorkflowFormDocument
             return invalid;
         }
 
+        // 用户按 ID 写，有一个不是 ID 就整个不收
         var ids = new List<Guid>();
         foreach (var user in users)
         {
@@ -142,6 +147,7 @@ public static class WorkflowFormDocument
     public static Result<FormAccess> AccessOf(WorkflowNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
+        // 没列出的字段取缺省权限：开始节点是发起人填表，可写；其余节点只读
         var fallback = node.ActivityType.Value == ActivityTypes.Start ? FormFieldAccess.Write : FormFieldAccess.Read;
         if (!node.Properties.TryGetPropertyValue(FieldsProperty, out var value) || value is null)
         {
@@ -156,6 +162,7 @@ public static class WorkflowFormDocument
         var access = new Dictionary<string, FormFieldAccess>(StringComparer.Ordinal);
         foreach (var (key, given) in fields)
         {
+            // 只收 Write、Read、Hidden 三个名字，大小写不同或写成数字都算写错
             if (given?.GetValueKind() != JsonValueKind.String || !Enum.TryParse<FormFieldAccess>(given.GetValue<string>(), ignoreCase: false, out var parsed)
                 || !Enum.IsDefined(parsed) || !string.Equals(parsed.ToString(), given.GetValue<string>(), StringComparison.Ordinal))
             {
@@ -190,8 +197,20 @@ public static class WorkflowFormDocument
         return definition.Nodes.FirstOrDefault(static n => n.ActivityType.Value == ActivityTypes.Start);
     }
 
+    /// <summary>
+    /// 节点的字段权限写法不对
+    /// </summary>
+    /// <param name="node">节点</param>
+    /// <returns>带上节点 ID 的校验错误</returns>
     private static Error FieldsInvalid(WorkflowNode node) => Error.Validation(WorkflowErrors.FormBindingInvalid, WorkflowMessages.FormFieldsInvalid, MessageArguments.Of(("node", node.Id)));
 
+    /// <summary>
+    /// 读对象里的一个字符串数组
+    /// </summary>
+    /// <param name="source">对象</param>
+    /// <param name="name">属性名</param>
+    /// <param name="values">去掉首尾空白与重复后的各项；没写这个属性或写法不对时为空</param>
+    /// <returns>写法对（含没写这个属性）为真</returns>
     private static bool TextsOf(JsonObject source, string name, out IReadOnlyList<string> values)
     {
         values = [];
@@ -208,6 +227,7 @@ public static class WorkflowFormDocument
         var texts = new List<string>();
         foreach (var item in items)
         {
+            // 有一项不是文本或只有空白就整个不收
             if (item?.GetValueKind() != JsonValueKind.String || string.IsNullOrWhiteSpace(item.GetValue<string>()))
             {
                 return false;
@@ -274,22 +294,26 @@ public sealed class WorkflowForms(IEnumerable<IFormRecords> forms, IRoleMemberDi
 
         if (!maybe.TryGetValue(out var binding))
         {
+            // 没绑定表单就没有字段可管，节点上也不能写字段权限
             var stray = definition.Nodes.FirstOrDefault(WorkflowFormDocument.HasFields);
             return stray is null
                 ? Result.Success()
                 : Error.Validation(WorkflowErrors.FormBindingInvalid, WorkflowMessages.FormFieldsUnbound, MessageArguments.Of(("node", stray.Id)));
         }
 
+        // 表单模块没装，绑定了也发起不了
         if (_records is null)
         {
             return Error.Validation(WorkflowErrors.FormBindingInvalid, WorkflowMessages.FormsDisabled);
         }
 
+        // 审批业务的流程由业务自己的单据发起，不能再绑一张表单
         if (business.Find(definition.Name.Value) is not null)
         {
             return Error.Validation(WorkflowErrors.FormBindingInvalid, WorkflowMessages.FormBusinessForbidden, MessageArguments.Of(("name", definition.Name.Value)));
         }
 
+        // 模板要启用，且有指定的已发布版本；没写版本就取最新的
         var found = await _records.FindPublishedAsync(binding.Template, binding.Version == 0 ? null : binding.Version, context).ConfigureAwait(false);
         if (!found.TryGetValue(out var form))
         {
@@ -298,6 +322,7 @@ public sealed class WorkflowForms(IEnumerable<IFormRecords> forms, IRoleMemberDi
                 : Error.Validation(WorkflowErrors.FormBindingInvalid, WorkflowMessages.FormVersionUnavailable, MessageArguments.Of(("template", binding.Template), ("version", binding.Version)));
         }
 
+        // 各节点配了权限的字段都要在这个版本的表单里
         var keys = form.Fields.Select(static f => f.Key).ToHashSet(StringComparer.Ordinal);
         foreach (var node in definition.Nodes)
         {
@@ -313,6 +338,7 @@ public sealed class WorkflowForms(IEnumerable<IFormRecords> forms, IRoleMemberDi
             }
         }
 
+        // 把取到的版本写进定义：模板以后再发新版，也不影响这一版流程
         if (binding.Version == 0)
         {
             definition.Properties![WorkflowFormDocument.FormProperty]!["version"] = form.Version;
@@ -331,6 +357,7 @@ public sealed class WorkflowForms(IEnumerable<IFormRecords> forms, IRoleMemberDi
     public async Task<bool> AllowsAsync(WorkflowStarters starters, Guid userId, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(starters);
+        // 角色、部门、用户命中一个即可；先看不用查库的
         if (starters.IsEveryone || starters.Users.Contains(userId))
         {
             return true;
@@ -361,6 +388,7 @@ public sealed class WorkflowForms(IEnumerable<IFormRecords> forms, IRoleMemberDi
     public async Task<Result<Maybe<JsonObject>>> CompletingAsync(WorkflowOwnTask task, Maybe<WorkflowDefinition> definition, string outcome, Maybe<JsonObject> submitted, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(task);
+        // 子流程、定义已不存在与没绑定表单的都不涉及单据，附加变量原样交给引擎
         if (task.Instance.ParentInstanceId is not null || !definition.TryGetValue(out var used))
         {
             return submitted;
@@ -372,11 +400,13 @@ public sealed class WorkflowForms(IEnumerable<IFormRecords> forms, IRoleMemberDi
             return submitted;
         }
 
+        // 驳回又没带表单数据：不要求把表单填完，直接办理
         if (string.Equals(outcome, UserTaskOutcomes.Rejected, StringComparison.Ordinal) && (!submitted.TryGetValue(out var rejecting) || rejecting.Count == 0))
         {
             return submitted;
         }
 
+        // 表单模块关掉了：带了数据却没处可写就报不可用，没带的照常办理
         if (_records is null)
         {
             return submitted.TryGetValue(out var given) && given.Count > 0
@@ -384,12 +414,14 @@ public sealed class WorkflowForms(IEnumerable<IFormRecords> forms, IRoleMemberDi
                 : submitted;
         }
 
+        // 按待办所在节点的字段权限收数据；定义里找不到这个节点时一律只读
         var access = used.FindNode(task.Snapshot.NodeId).TryGetValue(out var node) ? WorkflowFormDocument.AccessOf(node) : FormAccess.ReadOnly;
         if (!access.TryGetValue(out var fields))
         {
             return access.Error!;
         }
 
+        // 校验并写回单据，只有这次改动了的字段交给引擎当流程变量
         var applied = await _records.ApplyAsync(task.Snapshot.InstanceId, fields, submitted.ValueOr(new JsonObject()), context).ConfigureAwait(false);
         if (!applied.TryGetValue(out var changed))
         {

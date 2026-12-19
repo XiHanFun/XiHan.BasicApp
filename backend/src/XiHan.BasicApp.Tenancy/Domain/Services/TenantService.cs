@@ -28,6 +28,8 @@ public sealed class TenantService(IRepository<SysTenant, Guid> tenants, TenantRe
     /// <summary>
     /// 租户管理只对平台主体开放：带租户声明的调用一律拒绝（权限码本身也只在平台侧）
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>平台主体为空；租户主体为拒绝的错误</returns>
     public static Error? RequirePlatform(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -37,11 +39,17 @@ public sealed class TenantService(IRepository<SysTenant, Guid> tenants, TenantRe
     /// <summary>
     /// 按主键找租户
     /// </summary>
+    /// <param name="id">租户主键</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>租户；没有即空</returns>
     public ValueTask<Maybe<SysTenant>> FindAsync(Guid id, CancellationToken cancellationToken) => tenants.FindAsync(id, cancellationToken);
 
     /// <summary>
     /// 按租户 ID（目录键）找租户
     /// </summary>
+    /// <param name="tenantId">租户 ID（目录键）</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>租户；没有即空</returns>
     public async Task<Maybe<SysTenant>> FindByTenantIdAsync(string tenantId, CancellationToken cancellationToken)
     {
         var rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.TenantId == tenantId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
@@ -54,6 +62,9 @@ public sealed class TenantService(IRepository<SysTenant, Guid> tenants, TenantRe
     /// <remarks>
     /// 目录缓存随之失效
     /// </remarks>
+    /// <param name="tenant">改动之后的租户</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>目录写入失败即返回那个失败</returns>
     public async Task<Result> SyncDirectoryAsync(SysTenant tenant, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(tenant);
@@ -94,6 +105,9 @@ public sealed class TenantService(IRepository<SysTenant, Guid> tenants, TenantRe
     /// <remarks>
     /// 目录里本来没有也算成功
     /// </remarks>
+    /// <param name="tenantId">租户 ID（目录键）</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>目录删除失败即返回那个失败</returns>
     public async Task<Result> RemoveFromDirectoryAsync(string tenantId, CancellationToken cancellationToken)
     {
         foreach (var outcome in await directory.RemoveAsync([tenantId], cancellationToken).ConfigureAwait(false))

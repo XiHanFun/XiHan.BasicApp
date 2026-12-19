@@ -67,6 +67,7 @@ public sealed class RescheduleJob(IJobScheduler scheduler, JobTypeRegistry types
             return denied;
         }
 
+        // 先核对请求本身：计划解析不了就不用去查作业；名字不合规则的作业不可能登记过，按不存在处理
         if (!JobViews.TryParse(request.Expression, request.TimeZone, out var schedule))
         {
             return Error.Validation(MaintenanceErrors.ScheduleInvalid, MaintenanceMessages.ScheduleInvalid, MessageArguments.Of(("expression", request.Expression)));
@@ -77,6 +78,7 @@ public sealed class RescheduleJob(IJobScheduler scheduler, JobTypeRegistry types
             return JobViews.NotFound(request.Id);
         }
 
+        // 取作业现在的登记：只换计划、重试与时限，其余照旧
         var name = new JobName(request.Id);
         var found = await scheduler.FindStatusAsync(name, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var maybe))
@@ -91,16 +93,19 @@ public sealed class RescheduleJob(IJobScheduler scheduler, JobTypeRegistry types
 
         // 立即执行与故障恢复留下的临时触发器不算（框架重新登记时保留它们，不会冲掉还没执行的立即执行）
         var active = status.Triggers.Where(static t => !IsTransient(t.Name)).ToList();
+        // 有多个计划触发器时不知道该换哪个，拒绝
         if (active.Count > 1)
         {
             return Error.Conflict(MaintenanceErrors.JobTriggersMany, MaintenanceMessages.JobTriggersMany, MessageArguments.Of(("id", request.Id), ("count", active.Count)));
         }
 
+        // 作业类型不在本应用的登记里（如登记它的包没装），重新登记不了
         if (!types.Find(status.Job.JobTypeName).TryGetValue(out var jobType))
         {
             return Error.Conflict(MaintenanceErrors.JobTypeUnknown, MaintenanceMessages.JobTypeUnknown, MessageArguments.Of(("id", request.Id), ("type", status.Job.JobTypeName)));
         }
 
+        // 沿用原触发器的名字；重试与时限按请求整体替换，没填即不重试、不限时
         var trigger = active.Count == 1 ? active[0].Name : JobTriggerDefinition.DefaultName;
         var definition = new JobDefinition(name, jobType)
         {
@@ -119,6 +124,7 @@ public sealed class RescheduleJob(IJobScheduler scheduler, JobTypeRegistry types
             return scheduled.Error!;
         }
 
+        // 再读一次，返回重新登记之后的状态
         var updated = await scheduler.FindStatusAsync(name, context.CancellationToken).ConfigureAwait(false);
         return updated.TryGetValue(out var after) && after.TryGetValue(out var current) ? JobViews.From(current, context) : JobViews.NotFound(request.Id);
     }
@@ -126,6 +132,8 @@ public sealed class RescheduleJob(IJobScheduler scheduler, JobTypeRegistry types
     /// <summary>
     /// 是否框架排进的临时触发器（立即执行、故障恢复）
     /// </summary>
+    /// <param name="trigger">触发器名</param>
+    /// <returns>名字带立即执行或故障恢复的前缀为真</returns>
     private static bool IsTransient(string trigger) =>
         trigger.StartsWith(JobSchedulerEngine.ManualTriggerPrefix, StringComparison.Ordinal) || trigger.StartsWith(JobSchedulerEngine.RecoveryTriggerPrefix, StringComparison.Ordinal);
 }
@@ -175,6 +183,7 @@ public sealed class ListJobTypes(JobTypeRegistry types) : IOperation<JobTypesReq
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 只在平台一侧；类型来自启动时的登记，不查库
         return JobViews.RequirePlatform(context) is { } denied
             ? ValueTask.FromResult(Result.Failure<JobTypesResponse>(denied))
             : ValueTask.FromResult(Result.Success(new JobTypesResponse(types.Keys)));

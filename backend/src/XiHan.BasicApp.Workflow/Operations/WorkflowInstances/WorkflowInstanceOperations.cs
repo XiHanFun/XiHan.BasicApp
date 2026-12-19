@@ -90,6 +90,7 @@ public sealed class GetWorkflowInstance(IWorkflowEngine engine, IWorkflowDefinit
             return found.Error!;
         }
 
+        // 详情的几块：走过的节点、还在等什么、用的是哪一版定义
         var nodes = await engine.NodeInstancesAsync(instance.Id, context.CancellationToken).ConfigureAwait(false);
         if (!nodes.TryGetValue(out var history))
         {
@@ -150,6 +151,7 @@ public sealed class StartWorkflowInstance(IWorkflowEngine engine, IUserDirectory
             return variables.Error!;
         }
 
+        // 绑定了表单的流程要到发起中心填表发起，这里发起没有单据；定义找不到的留给引擎报错
         var target = await catalog.FindPublishedAsync(new WorkflowName(request.Name), request.Version, context.CancellationToken).ConfigureAwait(false);
         if (!target.TryGetValue(out var maybe))
         {
@@ -342,6 +344,7 @@ public sealed class SignalWorkflowInstances(IWorkflowEngine engine) : IOperation
             return payload.Error!;
         }
 
+        // 没给关联 ID 就唤醒这一侧所有在等这个信号的实例
         var resumed = await engine.SignalAsync(request.Name.Trim(), values.TryGetValue(out var given) ? given : null, string.IsNullOrWhiteSpace(request.CorrelationId) ? null : request.CorrelationId.Trim(), context.CancellationToken).ConfigureAwait(false);
         return resumed.TryGetValue(out var count) ? new SignalWorkflowInstancesResponse(count) : resumed.Error!;
     }
@@ -352,6 +355,13 @@ public sealed class SignalWorkflowInstances(IWorkflowEngine engine) : IOperation
 /// </summary>
 internal static class WorkflowInstances
 {
+    /// <summary>
+    /// 按 ID 取本侧的实例
+    /// </summary>
+    /// <param name="engine">引擎</param>
+    /// <param name="id">实例 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>不存在或在别的一侧时按找不到处理</returns>
     public static async Task<Result<WorkflowInstance>> FindAsync(IWorkflowEngine engine, Guid id, CancellationToken cancellationToken)
     {
         var found = await engine.FindInstanceAsync(WorkflowIds.ToEngine(id), cancellationToken).ConfigureAwait(false);
@@ -365,12 +375,28 @@ internal static class WorkflowInstances
             : Error.NotFound(WorkflowErrors.InstanceNotFound, WorkflowMessages.InstanceNotFound, MessageArguments.Of(("id", id)));
     }
 
+    /// <summary>
+    /// 取一批实例的发起人摘要
+    /// </summary>
+    /// <param name="users">用户目录</param>
+    /// <param name="instances">实例</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>按用户 ID 索引，查不到的不在里面</returns>
     public static async Task<IReadOnlyDictionary<Guid, UserSummary>> StartersAsync(IUserDirectory users, IEnumerable<WorkflowInstance> instances, CancellationToken cancellationToken)
     {
         var ids = instances.Select(static i => WorkflowIds.UserOf(i.StarterId)).OfType<Guid>().Distinct().ToList();
         return ids.Count == 0 ? new Dictionary<Guid, UserSummary>() : await users.FindAsync(ids, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// 取消或终止之后逐个通知业务，合成批量结果
+    /// </summary>
+    /// <param name="ids">实例 ID</param>
+    /// <param name="outcomes">与 <paramref name="ids"/> 同序的逐项结果</param>
+    /// <param name="reason">原因</param>
+    /// <param name="aborts">中止回写</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>引擎或业务任一方失败都记为那一项失败</returns>
     public static async Task<BatchResult> AbortedAsync(IReadOnlyList<Guid> ids, IReadOnlyList<Result<WorkflowInstance>> outcomes, string? reason, WorkflowBusinessAborts aborts, InvocationContext context)
     {
         var succeeded = new List<Guid>();
@@ -383,6 +409,7 @@ internal static class WorkflowInstances
                 continue;
             }
 
+            // 实例已经中止，业务回写失败只把这一项报成失败
             var notified = await aborts.NotifyAsync(instance, reason, context).ConfigureAwait(false);
             if (notified.IsSuccess)
             {
@@ -397,6 +424,12 @@ internal static class WorkflowInstances
         return new BatchResult(succeeded, failed);
     }
 
+    /// <summary>
+    /// 把逐项结果合成批量结果
+    /// </summary>
+    /// <param name="ids">实例 ID</param>
+    /// <param name="outcomes">与 <paramref name="ids"/> 同序的逐项结果</param>
+    /// <returns>成功的 ID 与失败的原因</returns>
     public static BatchResult Batch(IReadOnlyList<Guid> ids, IReadOnlyList<Result<WorkflowInstance>> outcomes)
     {
         var succeeded = new List<Guid>();

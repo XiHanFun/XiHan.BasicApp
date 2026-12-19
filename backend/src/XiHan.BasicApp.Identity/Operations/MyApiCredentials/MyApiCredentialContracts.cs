@@ -28,6 +28,8 @@ public sealed record MyApiCredentialResponse(Guid Id, string Name, string AppKey
     /// <summary>
     /// 从实体投影
     /// </summary>
+    /// <param name="credential">凭证</param>
+    /// <returns>给本人看的凭证，不带密钥</returns>
     public static MyApiCredentialResponse From(SysUserApiCredential credential)
     {
         ArgumentNullException.ThrowIfNull(credential);

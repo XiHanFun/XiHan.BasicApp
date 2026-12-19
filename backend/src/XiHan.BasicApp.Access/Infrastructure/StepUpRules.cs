@@ -29,6 +29,8 @@ public sealed class StepUpRules(ISharedCache cache, IServiceScopeFactory scopes)
     /// <summary>
     /// 操作配置的有效期（秒）
     /// </summary>
+    /// <param name="operationId">操作 ID</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>没有规则为 <see langword="null"/></returns>
     public async Task<int?> MaxAgeOfAsync(string operationId, CancellationToken cancellationToken)
     {
@@ -44,9 +46,18 @@ public sealed class StepUpRules(ISharedCache cache, IServiceScopeFactory scopes)
     /// <remarks>
     /// 调用里推到工作单元结束之后再删除（<see cref="CacheInvalidation"/>），提交前的旧数据不会被回填进缓存
     /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
     public async Task InvalidateAsync(CancellationToken cancellationToken)
         => await CacheInvalidation.RemoveAsync(cache, _key, cancellationToken).ConfigureAwait(false);
 
+    /// <summary>
+    /// 从主库读全部规则
+    /// </summary>
+    /// <remarks>
+    /// 缓存没命中时调用。规则决定要不要重新验证，配了从库也读主库
+    /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>操作 ID → 有效期（秒）的 JSON 文本</returns>
     private async ValueTask<string> LoadAsync(CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {

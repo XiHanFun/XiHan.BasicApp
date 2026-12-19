@@ -67,8 +67,17 @@ internal sealed class DemoWorkflowClock(InvocationContext context) : TimeProvide
         return Rebuild<WorkflowForms>([records]);
     }
 
+    /// <summary>
+    /// 走这个时钟的按侧读写
+    /// </summary>
+    /// <returns>按侧读写</returns>
     private SideRows Rows() => Rebuild<SideRows>(this);
 
+    /// <summary>
+    /// 照容器里的实现另建一份
+    /// </summary>
+    /// <param name="arguments">换进去的依赖，其余从容器里取</param>
+    /// <returns>另建的那一份</returns>
     private T Rebuild<T>(params object[] arguments)
         where T : notnull
         => (T)ActivatorUtilities.CreateInstance(context.Services, context.Services.GetRequiredService<T>().GetType(), arguments);

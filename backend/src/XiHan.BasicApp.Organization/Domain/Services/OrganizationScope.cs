@@ -17,6 +17,8 @@ public static class OrganizationScope
     /// <summary>
     /// 当前租户 ID，或拒绝
     /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <returns>当前租户 ID；平台一侧的调用是 <c>ORGANIZATION_DENIED_001</c></returns>
     public static Result<string> RequireTenant(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);

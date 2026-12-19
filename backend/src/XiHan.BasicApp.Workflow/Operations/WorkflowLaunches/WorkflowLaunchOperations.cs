@@ -40,11 +40,13 @@ public sealed class ListWorkflowLaunches(IWorkflowDefinitionCatalog catalog, Wor
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 表单模块关着：如实告诉前端未启用，不报错
         if (!forms.Records().TryGetValue(out var records))
         {
             return new WorkflowLaunchesResponse(false, []);
         }
 
+        // 不是本系统的用户，谈不上在不在可发起范围里
         if (WorkflowCaller.Of(context).UserId is not { } userId)
         {
             return new WorkflowLaunchesResponse(true, []);
@@ -64,6 +66,7 @@ public sealed class ListWorkflowLaunches(IWorkflowDefinitionCatalog catalog, Wor
         }
 
         var items = new List<WorkflowLaunchResponse>();
+        // 审批业务的流程由各业务的单据发起，不列在这里
         foreach (var summary in summaries.Where(s => business.Find(s.Name.Value) is null))
         {
             var found = await catalog.FindAsync(summary.Id, context.CancellationToken).ConfigureAwait(false);
@@ -72,6 +75,7 @@ public sealed class ListWorkflowLaunches(IWorkflowDefinitionCatalog catalog, Wor
                 return found.Error!;
             }
 
+            // 定义还在、绑了表单、模板能用、调用方在可发起范围里，四样都满足才列出；不满足的略过，不报错
             if (!maybe.TryGetValue(out var definition)
                 || !WorkflowFormDocument.BindingOf(definition).TryGetValue(out var bound) || !bound.TryGetValue(out var binding)
                 || !names.TryGetValue(binding.Template, out var templateName)
@@ -90,11 +94,14 @@ public sealed class ListWorkflowLaunches(IWorkflowDefinitionCatalog catalog, Wor
     /// <summary>
     /// 当前一侧每个名字的最新已发布版本
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>每个名字一条；查询失败时返回那个失败</returns>
     private async Task<Result<IReadOnlyList<WorkflowDefinitionSummary>>> PublishedAsync(CancellationToken cancellationToken)
     {
         var all = new List<WorkflowDefinitionSummary>();
         while (true)
         {
+            // 一页页取完全部已发布的，再按名字留版本号最大的
             var page = await catalog.QueryAsync(new WorkflowDefinitionQuery { Status = WorkflowDefinitionStatus.Published, Skip = all.Count, Take = WorkflowDefinitionQuery.MaxTake }, cancellationToken).ConfigureAwait(false);
             if (!page.TryGetValue(out var found))
             {
@@ -179,12 +186,14 @@ public sealed class StartWorkflowLaunch(IWorkflowDefinitionCatalog catalog, Work
             return read.Error!;
         }
 
+        // 按取表单时的那一版发起，填表期间发了新版也不影响；那一版停用了就不能发起
         var found = await WorkflowLaunches.FindAsync(catalog, forms, business, request.Name, request.Version, context).ConfigureAwait(false);
         if (!found.TryGetValue(out var launch))
         {
             return found.Error!;
         }
 
+        // 按开始节点的字段权限校验并合并表单，不合格就不发起
         var prepared = launch.Records.Prepare(launch.Form, launch.Access, given.ValueOr(new JsonObject()));
         if (!prepared.TryGetValue(out var data))
         {
@@ -192,6 +201,7 @@ public sealed class StartWorkflowLaunch(IWorkflowDefinitionCatalog catalog, Work
         }
 
         var caller = WorkflowCaller.Of(context);
+        // 整份表单数据作为流程变量，供条件分支取用
         var started = await engine.StartAsync(
             new WorkflowStartRequest
             {
@@ -207,11 +217,13 @@ public sealed class StartWorkflowLaunch(IWorkflowDefinitionCatalog catalog, Work
             return started.Error!;
         }
 
+        // 发起即故障（如首个审批节点找不到人）：按失败返回，事务回滚，不留半截实例
         if (instance.Status == WorkflowInstanceStatus.Faulted)
         {
             return Error.Conflict(WorkflowErrors.StartFaulted, WorkflowMessages.StartFaulted, MessageArguments.Of(("reason", instance.Fault?.Localize() ?? string.Empty)));
         }
 
+        // 单据挂在实例上，要等实例有了 ID 才能建
         var created = await launch.Records.CreateRecordAsync(new FormRecordDraft(WorkflowIds.ToContract(instance.Id), launch.Definition.Name.Value, launch.Form, instance.Title, data, caller.UserId!.Value), context).ConfigureAwait(false);
         if (created.IsFailure)
         {
@@ -236,6 +248,16 @@ internal sealed record WorkflowLaunch(WorkflowDefinition Definition, FormTemplat
 /// </summary>
 internal static class WorkflowLaunches
 {
+    /// <summary>
+    /// 取一个能在发起中心发起的流程
+    /// </summary>
+    /// <param name="catalog">定义目录</param>
+    /// <param name="forms">流程与表单的衔接</param>
+    /// <param name="business">审批业务登记表</param>
+    /// <param name="name">流程名</param>
+    /// <param name="version">版本；为空时取最新的已发布版本</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>不在发起中心的按找不到处理，不在可发起范围里的为拒绝</returns>
     public static async Task<Result<WorkflowLaunch>> FindAsync(IWorkflowDefinitionCatalog catalog, WorkflowForms forms, WorkflowBusinessRegistry business, string name, int? version, InvocationContext context)
     {
         if (!forms.Records().TryGetValue(out var records))
@@ -250,6 +272,7 @@ internal static class WorkflowLaunches
             return found.Error!;
         }
 
+        // 没发布的，与由业务单据发起的审批业务，在这里都算没有
         if (!maybe.TryGetValue(out var definition) || business.Find(definition.Name.Value) is not null)
         {
             return notFound;
@@ -261,6 +284,7 @@ internal static class WorkflowLaunches
             return bound.Error!;
         }
 
+        // 没绑定表单的不能在这里发起
         if (!binding.TryGetValue(out var form) || form.Version == 0)
         {
             return notFound;
@@ -272,6 +296,7 @@ internal static class WorkflowLaunches
             return starters.Error!;
         }
 
+        // 列表已经按范围过滤，这里再核对一次，直接调接口也绕不过
         if (WorkflowCaller.Of(context).UserId is not { } userId || !await forms.AllowsAsync(allowed, userId, context).ConfigureAwait(false))
         {
             return Error.Denied(WorkflowErrors.LaunchDenied, WorkflowMessages.LaunchDenied, MessageArguments.Of(("name", name)));
@@ -283,6 +308,7 @@ internal static class WorkflowLaunches
             return template.Error!;
         }
 
+        // 发起人填的是开始节点可写的字段
         var access = WorkflowFormDocument.StartNode(definition) is { } start ? WorkflowFormDocument.AccessOf(start) : new FormAccess(FormFieldAccess.Write, new Dictionary<string, FormFieldAccess>());
         if (!access.TryGetValue(out var fields))
         {

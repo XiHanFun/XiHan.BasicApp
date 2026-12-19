@@ -87,11 +87,13 @@ public sealed class DemoFormLibrarySeeder(ITenantScopeRunner runner, SeedOptions
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
+        // 没开演示数据就不写
         if (!options.EnableDemoData)
         {
             return Result.Success();
         }
 
+        // 每一侧另起一次调用，以那一侧的身份写入
         foreach (var side in Templates.Keys)
         {
             var seeded = await runner.RunAsync(side, SeedSideAsync, context.CancellationToken).ConfigureAwait(false);
@@ -104,6 +106,11 @@ public sealed class DemoFormLibrarySeeder(ITenantScopeRunner runner, SeedOptions
         return Result.Success();
     }
 
+    /// <summary>
+    /// 给一侧补上还没写过的演示模板
+    /// </summary>
+    /// <param name="context">那一侧的调用上下文</param>
+    /// <returns>哪张模板的文档解析不了就返回那个失败</returns>
     private static async ValueTask<Result> SeedSideAsync(InvocationContext context)
     {
         var side = SideRows.SideOf(context);
@@ -112,6 +119,7 @@ public sealed class DemoFormLibrarySeeder(ITenantScopeRunner runner, SeedOptions
         var ids = context.Services.GetRequiredService<IIdGenerator<Guid>>();
         var cancellationToken = context.CancellationToken;
         var codes = plan.Select(static t => t.Code).ToList();
+        // 清掉过滤器，连已软删除的一起查：写过一次就不再写，删掉的不补回
         var existing = (await unitOfWork.ConnectionFor(typeof(SysFormTemplate)).Queryable<SysFormTemplate>().ClearFilter()
                 .Where(t => t.TenantId == side && codes.Contains(t.TemplateCode))
                 .Select(t => t.TemplateCode)
@@ -122,12 +130,14 @@ public sealed class DemoFormLibrarySeeder(ITenantScopeRunner runner, SeedOptions
             return Result.Success();
         }
 
+        // 维护人按登录名对到这一侧的用户主键，名册里没有的留空
         var users = (await context.Services.GetRequiredService<IUserDirectory>().SearchInSideAsync(side, null, 200, cancellationToken).ConfigureAwait(false))
             .GroupBy(static u => u.UserName, StringComparer.Ordinal)
             .ToDictionary(static g => g.Key, static g => g.First().Id.ToString(), StringComparer.Ordinal);
         var now = context.Services.GetRequiredService<TimeProvider>().GetUtcNow();
         var templates = new List<SysFormTemplate>();
         var versions = new List<SysFormTemplateVersion>();
+        // 建立与发布时间要往前推，不走模板规则的新建与发布，直接铺出模板行与各版本
         foreach (var demo in plan.Where(t => !existing.Contains(t.Code)))
         {
             var built = Build(demo, side, users.GetValueOrDefault(demo.Author), now, ids);
@@ -140,6 +150,7 @@ public sealed class DemoFormLibrarySeeder(ITenantScopeRunner runner, SeedOptions
             versions.AddRange(rows.Versions);
         }
 
+        // 全部铺好再一次写入，先模板后版本
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         await unitOfWork.ConnectionFor(typeof(SysFormTemplate)).Insertable(templates).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
         if (versions.Count > 0)
@@ -150,6 +161,15 @@ public sealed class DemoFormLibrarySeeder(ITenantScopeRunner runner, SeedOptions
         return Result.Success();
     }
 
+    /// <summary>
+    /// 铺出一张模板与它的各个版本
+    /// </summary>
+    /// <param name="demo">模板登记</param>
+    /// <param name="side">侧</param>
+    /// <param name="author">维护人的用户主键，找不到时为空</param>
+    /// <param name="now">现在的时间</param>
+    /// <param name="ids">标识生成器</param>
+    /// <returns>模板行与版本行，文档解析不了即失败</returns>
     private static Result<(SysFormTemplate Template, List<SysFormTemplateVersion> Versions)> Build(FormsDemoLibraryTemplate demo, string side, string? author, DateTimeOffset now, IIdGenerator<Guid> ids)
     {
         var draft = DemoFormTemplateSeeder.Load(demo.Code);
@@ -204,6 +224,12 @@ public sealed class DemoFormLibrarySeeder(ITenantScopeRunner runner, SeedOptions
         return (template, versions);
     }
 
+    /// <summary>
+    /// 只留文档顶层的前几个字段
+    /// </summary>
+    /// <param name="document">完整的文档</param>
+    /// <param name="kept">留下的字段数</param>
+    /// <returns>去掉末尾字段后的文档</returns>
     private static string Trim(string document, int kept)
     {
         var root = JsonNode.Parse(document)!.AsObject();

@@ -32,6 +32,8 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
     /// <remarks>
     /// 权限是平台侧的；不受套餐限制的租户持有 <c>*</c> 也在这里拒绝
     /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <returns>平台侧为空；租户侧是拒绝的错误</returns>
     public static Error? RequirePlatform(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -41,21 +43,28 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
     /// <summary>
     /// 运营节点的编码
     /// </summary>
+    /// <param name="name">运营填写的名</param>
+    /// <returns><c>custom.&lt;名&gt;</c></returns>
     public static string CustomCode(string name) => $"{CustomPackage}.{name}";
 
     /// <summary>
     /// 内嵌节点的路由：编码 <c>custom.&lt;名&gt;</c> 对应 <c>/embed/&lt;名&gt;</c>
     /// </summary>
+    /// <param name="code">内嵌节点的编码</param>
+    /// <returns>前端路由</returns>
     public static string EmbedRoute(string code) => $"/embed/{code[(CustomPackage.Length + 1)..]}";
 
     /// <summary>
     /// 全部菜单行
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>没删除的菜单行，含停用与隐藏的</returns>
     public ValueTask<IReadOnlyList<SysMenu>> ListAsync(CancellationToken cancellationToken) => menus.ListAsync(EntityQuery.All<SysMenu>(), cancellationToken);
 
     /// <summary>
     /// 在页面登记里找页面
     /// </summary>
+    /// <param name="code">页面码</param>
     /// <returns>登记与父页面码（顶层为空）；登记里没有即空</returns>
     public (PageDescriptor Page, string? ParentCode)? FindRegistered(string code)
     {
@@ -69,6 +78,7 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
 
         return null;
 
+        // 在一层页面与它们的子页面里逐层找，parent 是这一层的父页面码
         (PageDescriptor, string?)? Find(IReadOnlyList<PageDescriptor> pages, string? parent)
         {
             foreach (var page in pages)
@@ -95,9 +105,17 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
     /// 种类为 <paramref name="kind"/> 的节点改挂到 <paramref name="parentId"/> 是否合规（见类说明）；<paramref name="registeredChild"/> 为真时只能留在 <paramref name="currentParentId"/>
     /// <paramref name="selfId"/> 是已有节点的主键（新建为空）：目录沿上级链往上走，碰到自己即成环
     /// </remarks>
+    /// <param name="kind">节点的种类</param>
+    /// <param name="registeredChild">是不是登记在父页面下的子页面</param>
+    /// <param name="currentParentId">现在的上级</param>
+    /// <param name="parentId">要改挂到的上级，为空即顶层</param>
+    /// <param name="rows">全部菜单行</param>
+    /// <param name="selfId">已有节点的主键，新建为空</param>
+    /// <returns>不合规的错误；合规为空</returns>
     public static Error? CheckParent(MenuKind kind, bool registeredChild, Guid? currentParentId, Guid? parentId, IReadOnlyList<SysMenu> rows, Guid? selfId = null)
     {
         ArgumentNullException.ThrowIfNull(rows);
+        // 登记的子页面钉在父页面下，上级不能变
         if (registeredChild)
         {
             return parentId == currentParentId ? null : Error.Validation(AccessErrors.MenuParentInvalid, AccessMessages.MenuParentInvalid);
@@ -109,11 +127,13 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
         }
 
         var byId = rows.ToDictionary(static r => r.Id);
+        // 上级要存在，而且只能是目录
         if (!byId.TryGetValue(parentId.Value, out var parent) || parent.Kind != MenuKind.Directory)
         {
             return Error.Validation(AccessErrors.MenuParentInvalid, AccessMessages.MenuParentInvalid);
         }
 
+        // 不是目录当不了上级，新建的还没有下级，都不会成环
         if (kind != MenuKind.Directory || selfId is null)
         {
             return null;
@@ -139,6 +159,8 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
     /// <summary>
     /// 外链地址须是 http / https 的绝对地址
     /// </summary>
+    /// <param name="url">外链地址</param>
+    /// <returns>合法为真</returns>
     public static bool IsValidUrl(string? url)
         => !string.IsNullOrWhiteSpace(url)
            && Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)
@@ -147,6 +169,8 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
     /// <summary>
     /// 顶层页面的缺省上级：登记的目录
     /// </summary>
+    /// <param name="page">页面登记</param>
+    /// <param name="rows">现有的菜单行</param>
     /// <returns>目录节点的主键；页面没登记目录或目录不在（运营删了）即空</returns>
     public static Guid? DirectoryOf(PageDescriptor page, IEnumerable<SysMenu> rows)
     {
@@ -160,10 +184,14 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
     /// <summary>
     /// 把页面节点的展示字段恢复为登记的值并清掉定制标记
     /// </summary>
+    /// <param name="row">要恢复的页面节点</param>
+    /// <param name="page">页面登记</param>
+    /// <param name="parentId">登记对应的上级；顶层为空</param>
     public static void ResetPresentation(SysMenu row, PageDescriptor page, Guid? parentId)
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(page);
+        // 登记里有的取登记的值；标题、显示、缓存与启停登记里没有，回到缺省
         row.Title = null;
         row.Icon = page.Icon;
         row.Order = page.Order;
@@ -175,6 +203,7 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
         row.Badge = page.Badge?.Text;
         row.BadgeType = page.Badge?.Tone;
         row.BadgeDot = page.Badge?.Dot ?? false;
+        // 清掉定制标记，之后又随登记对齐
         row.IsCustomized = false;
     }
 }

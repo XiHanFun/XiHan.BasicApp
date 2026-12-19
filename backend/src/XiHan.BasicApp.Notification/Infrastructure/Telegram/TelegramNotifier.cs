@@ -187,9 +187,25 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
         _ => null,
     };
 
+    /// <summary>
+    /// 发出一条消息：失败退避重试，最后记审计、告警管理员
+    /// </summary>
+    /// <param name="bot">机器人</param>
+    /// <param name="chatId">会话</param>
+    /// <param name="method">Bot API 的方法名</param>
+    /// <param name="messageType">审计里记的消息类型</param>
+    /// <param name="content">审计里记的内容</param>
+    /// <param name="parseMode">解析模式，认不出按纯文本</param>
+    /// <param name="payload">载荷，方法里补上解析模式、引用与按钮</param>
+    /// <param name="replyToMessageId">要引用的消息，不引用为空</param>
+    /// <param name="replyMarkup">按钮，没有为空</param>
+    /// <param name="alert">最终失败时是否告警管理员，发告警本身传假</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>最后一次调用的结果</returns>
     private async Task<TelegramApiResult> SendAsync(TelegramBot bot, long chatId, string method, string messageType, string? content, string? parseMode, JsonObject payload, long? replyToMessageId, JsonObject? replyMarkup, bool alert, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(bot);
+        // 补上可选的部分：解析模式、引用（原消息已不在也照发）、按钮
         var mode = ParseModeOf(parseMode);
         if (mode is not null)
         {
@@ -214,14 +230,17 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
         {
             attempt++;
             result = await api.CallAsync(runtime.Settings.Network, bot.Token, method, payload, cancellationToken).ConfigureAwait(false);
+            // 成功、重试也没用的失败（参数不对、机器人被移出等）或次数用完，都到此为止
             if (result.Ok || !result.Transient || attempt > retry.MaxRetries)
             {
                 break;
             }
 
+            // 429 按对方给的秒数等，其余每次翻倍、不超过上限
             var delay = result.ErrorCode == 429 && result.RetryAfter is { } after
                 ? TimeSpan.FromSeconds(after)
                 : TimeSpan.FromMilliseconds(Math.Min(retry.MaxDelayMs, retry.BaseDelayMs * Math.Pow(2, attempt - 1)));
+            // 要等太久就按失败处理，不占着分发的并发
             if (delay > TimeSpan.FromSeconds(retry.MaxRetryAfterSeconds))
             {
                 break;
@@ -231,6 +250,7 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
         }
 
         watch.Stop();
+        // 成功与最终失败都只记一条审计，中间的重试不单独记
         await AuditAsync(bot, chatId, method, messageType, content, mode ?? "None", result, watch.ElapsedMilliseconds, cancellationToken).ConfigureAwait(false);
         if (!result.Ok)
         {
@@ -244,21 +264,44 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
         return result;
     }
 
+    /// <summary>
+    /// 最终失败时私发每个管理员一条告警
+    /// </summary>
+    /// <param name="bot">机器人</param>
+    /// <param name="chatId">没发出去的会话</param>
+    /// <param name="method">失败的方法名</param>
+    /// <param name="failure">最后一次的结果</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task AlertAdminsAsync(TelegramBot bot, long chatId, string method, TelegramApiResult failure, CancellationToken cancellationToken)
     {
         var text = string.Create(CultureInfo.InvariantCulture, $"{options.Texts.SendFailureAdminNotifyTitle}\nBot: {bot.Name}\nChatId: {chatId}\nApi: {method}\nError: {failure.Description}");
+        // 没发出去的就是给这个管理员的，告警也到不了他，跳过
         foreach (var admin in bot.AdminUsers.Where(a => a != chatId))
         {
             var payload = new JsonObject { ["chat_id"] = admin, ["text"] = text };
+            // 告警失败不再告警，免得越发越多
             await SendAsync(bot, admin, "sendMessage", "text", text, null, payload, null, null, alert: false, cancellationToken).ConfigureAwait(false);
         }
     }
 
+    /// <summary>
+    /// 记一条出站审计
+    /// </summary>
+    /// <param name="bot">机器人</param>
+    /// <param name="chatId">会话</param>
+    /// <param name="method">Bot API 的方法名</param>
+    /// <param name="messageType">消息类型</param>
+    /// <param name="content">内容</param>
+    /// <param name="parseMode">解析模式，纯文本记 <c>None</c></param>
+    /// <param name="result">发送结果</param>
+    /// <param name="elapsed">连同重试与等待的总毫秒数</param>
+    /// <param name="cancellationToken">取消令牌；写库不跟它取消</param>
     private async Task AuditAsync(TelegramBot bot, long chatId, string method, string messageType, string? content, string parseMode, TelegramApiResult result, long elapsed, CancellationToken cancellationToken)
     {
         try
         {
             var now = clock.GetUtcNow();
+            // 在独立工作单元里写，也不跟着取消：消息已经发出去了，记录要留下
             await StoreScope.WriteAsync(scopes, async (services, ct) =>
             {
                 var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
@@ -293,11 +336,33 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
         }
     }
 
+    /// <summary>
+    /// 截到列放得下的长度
+    /// </summary>
+    /// <param name="value">原文</param>
+    /// <param name="max">最多保留的字符数</param>
+    /// <returns>没超长原样返回，超长只留前面的部分；原文为空即为空</returns>
     private static string? Clip(string? value, int max) => value is null || value.Length <= max ? value : value[..max];
 
+    /// <summary>
+    /// 记下一条消息最终没发出去
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="bot">机器人名称</param>
+    /// <param name="method">Bot API 的方法名</param>
+    /// <param name="chatId">会话</param>
+    /// <param name="code">Bot API 的错误码，网络错误为空</param>
+    /// <param name="description">失败说明</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Telegram bot {Bot} {Method} to {ChatId} failed: {Code} {Description}")]
     private static partial void LogSendFailed(ILogger logger, string bot, string method, long chatId, int? code, string? description);
 
+    /// <summary>
+    /// 记下出站审计没写进库
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">抛出的异常</param>
+    /// <param name="bot">机器人名称</param>
+    /// <param name="method">Bot API 的方法名</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Writing the Telegram outbound audit of bot {Bot} {Method} failed.")]
     private static partial void LogAuditFailed(ILogger logger, Exception exception, string bot, string method);
 }

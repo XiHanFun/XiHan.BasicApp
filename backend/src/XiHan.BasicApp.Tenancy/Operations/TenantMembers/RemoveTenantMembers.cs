@@ -49,12 +49,14 @@ public sealed class RemoveTenantMembers(IRepository<SysTenantMember, Guid> membe
         var tenantIds = found.Values.Select(static m => m.TenantId).Distinct().ToList();
         var owners = (await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => tenantIds.Contains(t.TenantId))), context.CancellationToken).ConfigureAwait(false))
             .Where(static t => t.AdminUserId is not null).ToDictionary(static t => t.TenantId, static t => t.AdminUserId!.Value, StringComparer.Ordinal);
+        // 拒绝时要提示所有者是谁，先取他们的显示名
         var ownerIds = found.Values.Where(m => owners.TryGetValue(m.TenantId, out var ownerId) && ownerId == m.UserId).Select(static m => m.UserId).Distinct().ToList();
         var ownerNames = ownerIds.Count == 0
             ? new Dictionary<Guid, string>()
             : (await users.FindManyAsync(ownerIds, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static u => u.Id, static u => u.DisplayName);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
+        // 找不到的、是所有者的记为逐项失败，其余照移；写库失败则整批失败
         foreach (var id in request.Ids.Distinct())
         {
             if (!found.TryGetValue(id, out var member))
@@ -75,6 +77,7 @@ public sealed class RemoveTenantMembers(IRepository<SysTenantMember, Guid> membe
                 return removed.Error!;
             }
 
+            // 让上层包解除他在这个租户的角色，以后再被加回来也不带旧角色
             foreach (var initializer in initializers)
             {
                 var left = await initializer.RemoveMemberAsync(member.TenantId, member.UserId, context).ConfigureAwait(false);

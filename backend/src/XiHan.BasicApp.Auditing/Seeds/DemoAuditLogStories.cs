@@ -14,6 +14,9 @@ using static XiHan.BasicApp.Auditing.Seeds.DemoAuditLogBuilder;
 
 namespace XiHan.BasicApp.Auditing.Seeds;
 
+/// <summary>
+/// 演示日志的情节：演示租户
+/// </summary>
 internal sealed partial class DemoAuditLogScenes
 {
     private const string UserEntity = "XiHan.BasicApp.Identity.Domain.Entities.SysUser";
@@ -25,6 +28,9 @@ internal sealed partial class DemoAuditLogScenes
     private const string UserStatusChanged = "basicapp.identity.user-status-changed";
     private const string ReportsRead = "reporting.reports.read";
 
+    /// <summary>
+    /// 排演示租户的全部情节
+    /// </summary>
     private void DemoStories()
     {
         Lockout();
@@ -44,7 +50,12 @@ internal sealed partial class DemoAuditLogScenes
         Crashes();
     }
 
-    // 周杰：最后一次登录后的那个工作日连输五次密码被锁 15 分钟，管理员随即锁定账号，之后再登录提示账号已锁定
+    /// <summary>
+    /// 排周杰连输密码、被锁定账号的情节
+    /// </summary>
+    /// <remarks>
+    /// 最后一次登录后的那个工作日连输五次密码被锁 15 分钟，管理员随即锁定账号，之后再登录提示账号已锁定
+    /// </remarks>
     private void Lockout()
     {
         if (A("zhoujie") is not { } zhoujie || U("zhoujie") is not { LastLoginAt: { } last } user || A(Admin) is not { } admin)
@@ -52,6 +63,7 @@ internal sealed partial class DemoAuditLogScenes
             return;
         }
 
+        // 从最后一次登录的第二天往今天找第一个工作日，找不到就不排
         var finalDay = _b.DaysAgo(last.UtcDateTime);
         var day = Enumerable.Range(0, Math.Max(0, finalDay)).Reverse().FirstOrDefault(_b.IsWorkday, -1);
         if (day < 0)
@@ -59,6 +71,7 @@ internal sealed partial class DemoAuditLogScenes
             return;
         }
 
+        // 前四次提示密码不对，第五次触发 15 分钟的临时锁定
         var start = _b.Local(day, 9.05);
         for (var i = 0; i < 5; i++)
         {
@@ -67,9 +80,11 @@ internal sealed partial class DemoAuditLogScenes
             _b.At(at, () => _b.FailedSignIn(Demo, zhoujie.Ip, zhoujie.UserAgent, at, error, zhoujie.UserName, Demo, zhoujie.Id));
         }
 
+        // 临时锁定期间再试，提示里的剩余时间变短
         var retry = start.AddMinutes(4);
         _b.At(retry, () => _b.FailedSignIn(Demo, zhoujie.Ip, zhoujie.UserAgent, retry, Fail(IdentityErrors.AccountUnavailable, IdentityMessages.LockedOut, ("seconds", 680)), zhoujie.UserName, Demo, zhoujie.Id));
 
+        // 管理员把账号改成锁定；状态变更投递给两个订阅方，CRM 第一次返回 500、五分钟后重试成功
         var locked = start.AddMinutes(22);
         var row = new DemoRow(("user_name", user.UserName), ("display_name", user.DisplayName), ("home_tenant_id", Demo), ("status", UserStatus.Active));
         Change(admin, locked, "users.lock", null, UserEntity, "sys_user", user.Id, DiffKind.Update, row, row.With(("status", UserStatus.Locked)));
@@ -78,6 +93,7 @@ internal sealed partial class DemoAuditLogScenes
             (CrmHook, 500, null, 312, "{\"error\":\"internal_error\"}", 2.4),
             (CrmHook, 200, null, 140, "{\"ok\":true}", 302));
 
+        // 过后再登录提示账号已锁定；找到的日子不晚于锁定时间就不排这一次
         var later = _b.Local(day > 0 ? _b.Workday(Math.Max(0, day - 1)) : 0, 9.2);
         if (later > locked)
         {
@@ -85,7 +101,12 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 林雪离职：管理员停用账号，之后她两次尝试登录被拒；冯宇从没登录成功过，输错一次密码后由管理员重置
+    /// <summary>
+    /// 排林雪离职停用与冯宇输错密码的情节
+    /// </summary>
+    /// <remarks>
+    /// 林雪离职：管理员停用账号，之后两次尝试登录被拒；冯宇从没登录成功过，输错一次密码后由管理员重置
+    /// </remarks>
     private void Departure()
     {
         if (A(Admin) is not { } admin)
@@ -98,6 +119,7 @@ internal sealed partial class DemoAuditLogScenes
             var disabled = _b.Local(_b.Workday(12), 15.4);
             var row = new DemoRow(("user_name", user.UserName), ("display_name", user.DisplayName), ("home_tenant_id", Demo), ("status", UserStatus.Active));
             Change(admin, disabled, "users.disable", null, UserEntity, "sys_user", user.Id, DiffKind.Update, row, row.With(("status", UserStatus.Disabled)));
+            // 停用事件投递给两个订阅方，CRM 第一次超时、重试成功
             Webhook(disabled, UserStatusChanged, $"{{\"userId\":\"{user.Id:D}\",\"userName\":\"{user.UserName}\",\"status\":\"Disabled\"}}",
                 (ErpHook, 200, null, 64, "{\"received\":true}", 2),
                 (CrmHook, null, "TaskCanceledException: The request was canceled due to the configured HttpClient.Timeout of 10 seconds elapsing.", 10003, null, 2.2),
@@ -109,6 +131,7 @@ internal sealed partial class DemoAuditLogScenes
             }
         }
 
+        // 这里只排输错密码，管理员重置排在 StepUpAndImpersonation
         if (A("fengyu") is { } fengyu)
         {
             var at = _b.Local(_b.Workday(3), 10.1);
@@ -116,7 +139,12 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 邓辉开启双因素（审计员角色要求），之后登录都要二次验证；有一次验证码输错，手机换了之后由管理员重置再重新开启
+    /// <summary>
+    /// 排邓辉开启与重置双因素的情节
+    /// </summary>
+    /// <remarks>
+    /// 审计员角色要求双因素，开启后登录都要二次验证；有一次验证码输错，手机换了之后由管理员重置再重新开启
+    /// </remarks>
     private void TwoFactor()
     {
         if (A("denghui") is not { } denghui)
@@ -124,22 +152,26 @@ internal sealed partial class DemoAuditLogScenes
             return;
         }
 
+        // 开启分三步：取密钥、验证通过后启用、生成恢复码
         var enabled = TwoFactorEnabledAt;
         _b.At(enabled.AddMinutes(-3), () => _b.Call(denghui, enabled.AddMinutes(-3), "profile.setup-totp"));
         _b.At(enabled, () => _b.Event(_b.Call(denghui, enabled, "profile.enable-two-factor"), LoginEvent.TwoFactorEnable, detail: "Totp"));
         _b.At(enabled.AddMinutes(1), () => _b.Event(_b.Call(denghui, enabled.AddMinutes(1), "profile.generate-recovery-codes"), LoginEvent.RecoveryCodesGenerate));
 
+        // 密码通过后验证码输错一次，改用恢复码才登录成功
         var wrong = _b.Local(_b.Workday(8), 8.75);
         _b.At(wrong, () => _b.Challenge(denghui, wrong));
         _b.At(wrong.AddSeconds(30), () => _b.FailedSignIn(Demo, denghui.Ip, denghui.UserAgent, wrong.AddSeconds(30), Fail(IdentityErrors.TwoFactorCodeInvalid, IdentityMessages.TwoFactorCodeInvalid), denghui.UserName, Demo, denghui.Id, "auth.verify-two-factor"));
         Enter(denghui, wrong.AddSeconds(75), detail: "RecoveryCode");
 
+        // 在会话里激活财务与审计员两个角色
         var activation = _b.Local(_b.Workday(5), 10.5);
         if (Role(DemoRoster.AuditorRole) is { } auditor && Role(DemoRoster.FinanceRole) is { } finance)
         {
             _b.At(activation, () => _b.Event(_b.Call(denghui, activation, "auth.activate-roles"), LoginEvent.RoleActivation, detail: $"{finance.Id:D},{auditor.Id:D}"));
         }
 
+        // 换了手机：管理员先二次确认再重置邓辉的双因素，十几分钟后本人重新开启
         if (A(Admin) is { } admin && A("hejun") is { } hejun)
         {
             var day = _b.Workday(3);
@@ -158,6 +190,7 @@ internal sealed partial class DemoAuditLogScenes
             _b.At(tried.AddMinutes(9), () => _b.Event(_b.Call(hejun, tried.AddMinutes(9), "profile.disable-two-factor"), LoginEvent.TwoFactorDisable));
         }
 
+        // 李娜自己改了密码
         if (A("lina") is { } lina)
         {
             var at = _b.Local(StoryDay("lina", 6), 11.4);
@@ -165,7 +198,12 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 管理员：重置密码要求二次确认，确认后重置冯雨的密码，再模仿王芳排查她看不到待办的问题
+    /// <summary>
+    /// 排管理员重置密码与模仿登录的情节
+    /// </summary>
+    /// <remarks>
+    /// 重置密码要求二次确认，确认后重置冯宇的密码，再模仿王芳排查看不到待办的问题
+    /// </remarks>
     private void StepUpAndImpersonation()
     {
         if (A(Admin) is not { } admin)
@@ -176,6 +214,7 @@ internal sealed partial class DemoAuditLogScenes
         var day = _b.Workday(3);
         var start = _b.Local(day, 14.1);
         var stepUpRequired = Fail(SecurityErrors.StepUpRequired, SecurityMessages.StepUpRequired, ("maxAge", 300));
+        // 第一次重置被要求二次确认，确认后再做一次才成功
         if (A("fengyu") is { } fengyu)
         {
             Reject(admin, start, "users.reset-password", stepUpRequired, fengyu.Id.ToString("D"));
@@ -188,6 +227,7 @@ internal sealed partial class DemoAuditLogScenes
             return;
         }
 
+        // 模仿用新会话，身份是王芳、地址与客户端仍是管理员的；登录日志带上发起的管理员
         var begin = start.AddMinutes(3);
         var target = new DemoAuditActor(wangfang.Id, wangfang.UserName, Demo, admin.Ip, admin.UserAgent);
         _b.At(begin, () =>
@@ -196,6 +236,7 @@ internal sealed partial class DemoAuditLogScenes
             target.SessionId = _b.NewId();
             _b.Login(call, Demo, LoginEvent.ImpersonationStart, wangfang.Id, wangfang.UserName, target.SessionId, Demo, detail: admin.UserName, impersonatorUserId: admin.Id);
         });
+        // 以王芳的身份依次看工作台、待办与流程
         var at = begin.AddSeconds(2);
         foreach (var op in new[] { "auth.me", "auth.permissions", "workbench.widgets", "tasks.list", "approvals.list-started", "workflow-instances.list" })
         {
@@ -204,11 +245,17 @@ internal sealed partial class DemoAuditLogScenes
             at = at.AddSeconds(_b.Between(20, 90));
         }
 
+        // 看完结束模仿
         var stop = at.AddMinutes(2);
         _b.At(stop, () => _b.Login(_b.Call(target, stop, "impersonation.stop"), Demo, LoginEvent.ImpersonationStop, wangfang.Id, wangfang.UserName, target.SessionId, Demo, impersonatorUserId: admin.Id));
     }
 
-    // 研发中心经理是示例科技的跨租户成员：切过去看了一会儿再切回；宋涛在零售集团的成员资格已过期、租户也已暂停，切换被拒
+    /// <summary>
+    /// 排跨租户成员切换租户的情节
+    /// </summary>
+    /// <remarks>
+    /// 研发中心经理是示例科技的跨租户成员：切过去看了一会儿再切回；宋涛在零售集团的成员资格已过期、租户也已暂停，切换被拒
+    /// </remarks>
     private void TenantSwitches()
     {
         if (A("manager") is { } manager)
@@ -216,6 +263,7 @@ internal sealed partial class DemoAuditLogScenes
             var at = _b.Local(_b.Workday(4), 15.1);
             _b.At(at, () =>
             {
+                // 切换请求还算在演示租户；成功之后所在一侧改成示例科技，后面的调用都落在那边
                 var call = _b.Call(manager, at, "auth.switch-tenant");
                 manager.Side = "sample-tech";
                 _b.Login(call, "sample-tech", LoginEvent.SwitchTenant, manager.Id, manager.UserName, manager.SessionId, Demo, detail: Demo);
@@ -228,6 +276,7 @@ internal sealed partial class DemoAuditLogScenes
                 t = t.AddMinutes(_b.Between(1, 4));
             }
 
+            // 切回演示租户，前端重新加载壳层
             var back = t.AddMinutes(3);
             _b.At(back, () =>
             {
@@ -238,6 +287,7 @@ internal sealed partial class DemoAuditLogScenes
             Shell(manager, back.AddSeconds(2));
         }
 
+        // 切换被拒：登录日志记一次失败，仍留在演示租户
         if (A("songtao") is { } songtao)
         {
             var at = _b.Local(_b.Workday(2), 16.4);
@@ -245,7 +295,12 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 人事维护资料：改联系方式与显示名、建错账号后删除、临时兼岗；本人在个人中心改资料
+    /// <summary>
+    /// 排人事维护与本人修改资料的情节
+    /// </summary>
+    /// <remarks>
+    /// 改联系方式与显示名、建错账号后删除、临时兼岗；本人在个人中心改资料
+    /// </remarks>
     private void PeopleChanges()
     {
         if (A(Admin) is not { } admin || A("hr") is not { } hr || A("yangqing") is not { } yangqing)
@@ -253,6 +308,7 @@ internal sealed partial class DemoAuditLogScenes
             return;
         }
 
+        // 人事与管理员替别人改资料
         var edits = new (DemoAuditActor Actor, string UserName, int Day, double Hour, string Column)[]
         {
             (hr, "lead", 13, 10.4, "phone_number"),
@@ -309,6 +365,7 @@ internal sealed partial class DemoAuditLogScenes
         Webhook(created, "basicapp.identity.user-created", $"{{\"userId\":\"{temp:D}\",\"userName\":\"temp.reviewer\"}}",
             (ErpHook, 202, null, 92, "{\"accepted\":true}", 2),
             (CrmHook, 410, null, 58, "{\"error\":\"endpoint_removed\"}", 2.3));
+        // 又用同一个登录名建了一次，提示已被占用
         Reject(hr, created.AddMinutes(2), "users.create", Fail(IdentityErrors.UserNameTaken, IdentityMessages.UserNameTaken, ("userName", "temp.reviewer"), ("tenant", Demo)));
         var deleted = _b.Local(_b.Workday(10), 9.6);
         var gone = row.With(("is_deleted", true), ("deleted_at", Iso(deleted)), ("deleted_by", admin.Id));
@@ -336,7 +393,15 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 某一列改前改后：改后是账号上现在的值
+    /// <summary>
+    /// 造出某一列改前改后的两行
+    /// </summary>
+    /// <remarks>
+    /// 改后是账号上现在的值，改前的值是编的
+    /// </remarks>
+    /// <param name="user">账号</param>
+    /// <param name="column">改哪一列</param>
+    /// <returns>改前与改后的行</returns>
     private (DemoRow Before, DemoRow After) UserColumn(SysUser user, string column)
     {
         object? current = column switch
@@ -357,6 +422,7 @@ internal sealed partial class DemoAuditLogScenes
             "gender" => UserGender.Unknown,
             _ => null,
         };
+        // 编的旧值碰巧与现在的一样就换一个，否则看不出改了什么
         if (Equals(previous, current))
         {
             previous = column == "gender" ? UserGender.Male : string.Empty;
@@ -366,7 +432,12 @@ internal sealed partial class DemoAuditLogScenes
         return (row.With((column, previous)), row.With((column, current)));
     }
 
-    // 组织：调整部门负责人、名称与排序，撤并信息中心、停用外包顾问职位；几次没成功的调整
+    /// <summary>
+    /// 排部门与职位调整的情节
+    /// </summary>
+    /// <remarks>
+    /// 调整部门负责人、名称与排序，撤并信息中心、停用外包顾问职位；几次没成功的调整
+    /// </remarks>
     private void OrganizationChanges()
     {
         if (A(Admin) is not { } admin)
@@ -374,12 +445,14 @@ internal sealed partial class DemoAuditLogScenes
             return;
         }
 
+        // 后端组换负责人
         if (Department("rd-be") is { } backend && U("lead") is { } lead && U("liuyang") is { } liuyang)
         {
             var row = new DemoRow(("code", backend.Code), ("name", backend.Name), ("parent_id", backend.ParentId));
             Change(admin, _b.Local(_b.Workday(13), 15.6), "departments.update", backend.Id.ToString("D"), DepartmentEntity, "sys_department", backend.Id, DiffKind.Update, row.With(("leader_user_id", lead.Id)), row.With(("leader_user_id", liuyang.Id)));
         }
 
+        // 改名称与排序：改前是编的旧值，改后是部门现在的值
         foreach (var (code, day, hour, before) in new[] { ("mkt-south", 12, 10.2, ("name", (object?)"华南区")), ("product", 9, 16.7, ("order", (object?)25)), ("rd-qa", 6, 11.9, ("name", (object?)"质量保障组")) })
         {
             if (Department(code) is not { } dept)
@@ -391,6 +464,7 @@ internal sealed partial class DemoAuditLogScenes
             Change(admin, _b.Local(_b.Workday(day), hour), "departments.update", dept.Id.ToString("D"), DepartmentEntity, "sys_department", dept.Id, DiffKind.Update, row.With(before), row);
         }
 
+        // 撤并信息中心：改名并停用，接着想删除，因为还有子部门或成员被拒
         if (Department("it-legacy") is { } legacy)
         {
             var row = new DemoRow(("code", legacy.Code), ("name", legacy.Name), ("parent_id", legacy.ParentId), ("status", legacy.IsActive ? 0 : 1));
@@ -399,12 +473,14 @@ internal sealed partial class DemoAuditLogScenes
             Reject(admin, at.AddMinutes(6), "departments.delete", Fail("ORGANIZATION_CONFLICT_002", "organization.department.in_use", ("name", legacy.Name)));
         }
 
+        // 没成功的两次：移动部门会绕成环、部门编码重复
         if (Department("rd") is { } rd)
         {
             Reject(admin, _b.Local(_b.Workday(8), 15.3), "departments.move", Fail("ORGANIZATION_VALIDATION_002", "organization.department.cyclic_move", ("name", rd.Name)), rd.Id.ToString("D"));
             Reject(admin, _b.Local(_b.Workday(8), 15.5), "departments.create", Fail("ORGANIZATION_CONFLICT_001", "organization.department.code_taken", ("code", "rd-qa")));
         }
 
+        // 职位同样，改后是现在的值；职位清单不带排序与启停，从名册取
         foreach (var (code, day, hour, before) in new[] { ("consultant", 10, 9.7, ("status", (object?)0)), ("intern", 7, 10.3, ("name", (object?)"实习")), ("designer", 5, 15.8, ("order", (object?)21)) })
         {
             if (Position(code) is not { } position)
@@ -418,7 +494,12 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 授权：按演示角色的现状倒推出这两周的授予、指派、继承、限时指派、数据范围、委托、个人授予与字段安全
+    /// <summary>
+    /// 排两周内的授权变化
+    /// </summary>
+    /// <remarks>
+    /// 按演示角色的现状倒推出这两周的授予、指派、继承、限时指派、数据范围、委托、个人授予与字段安全
+    /// </remarks>
     private void RoleChanges()
     {
         if (A(Admin) is not { } admin)
@@ -434,6 +515,7 @@ internal sealed partial class DemoAuditLogScenes
         var auditor = Role(DemoRoster.AuditorRole);
         var intern = Role(DemoRoster.InternRole);
 
+        // 排一次给角色授予或撤销权限；没有这个角色就跳过
         void Grant(RoleOption? role, int day, double hour, string operationId, PermissionChangeType type, params string[] permissions)
         {
             if (role is null)
@@ -445,6 +527,7 @@ internal sealed partial class DemoAuditLogScenes
             _b.At(at, () => _b.Change(_b.Call(admin, at, operationId, role.Id.ToString("D")), type, role.Id, role.Name, permissions: permissions));
         }
 
+        // 排一次把角色指派给用户或取消指派；没有这个角色或用户就跳过
         void Assign(RoleOption? role, string userName, int day, double hour, bool assign = true)
         {
             if (role is null || U(userName) is not { } user)
@@ -465,12 +548,14 @@ internal sealed partial class DemoAuditLogScenes
         Assign(sales, "songtao", 9, 11.2);
         Assign(auditor, "pengfei", 8, 9.9, assign: false);
 
+        // 部门经理角色继承员工角色
         if (manager is not null && employee is not null)
         {
             var at = _b.Local(_b.Workday(12), 14.2);
             _b.At(at, () => _b.Change(_b.Call(admin, at, "roles.set-parents", manager.Id.ToString("D")), PermissionChangeType.RoleInheritance, manager.Id, manager.Name, detail: $"add:[{employee.Code}] remove:[]"));
         }
 
+        // 人事专员的数据范围从本部门及下级改成自定义，数据变更与权限变更挂在同一次调用上
         if (hrRole is not null)
         {
             var at = _b.Local(_b.Workday(10), 11.8);
@@ -483,6 +568,7 @@ internal sealed partial class DemoAuditLogScenes
             });
         }
 
+        // 审计员角色改成必须开双因素，实习生角色停用
         foreach (var (role, day, hour, column, before, after) in new[] { (auditor, 12, 9.5, "require_two_factor", (object)false, (object)true), (intern, 9, 17.1, "status", 0, 1) })
         {
             if (role is null)
@@ -555,7 +641,12 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 权限条件：财务角色的报表浏览限定 9–18 点，期间晚上加班的财务被拦下，几天后撤掉条件
+    /// <summary>
+    /// 排报表浏览按时段限制的情节
+    /// </summary>
+    /// <remarks>
+    /// 财务角色的报表浏览限定 9–18 点，期间晚上加班的财务被拦下，几天后撤掉条件
+    /// </remarks>
     private void ReportCondition()
     {
         if (A(Admin) is not { } admin || Role(DemoRoster.FinanceRole) is not { } finance)
@@ -566,6 +657,7 @@ internal sealed partial class DemoAuditLogScenes
         const string Detail = "{0} Grant group:1 environment.hour Between 9,18 Active";
         var created = _b.Local(_b.Workday(9), 11.1);
         _b.At(created, () => _b.Change(_b.Call(admin, created, "permission-conditions.create"), PermissionChangeType.ConditionChange, finance.Id, finance.Name, permissions: [ReportsRead], detail: string.Format(System.Globalization.CultureInfo.InvariantCulture, Detail, "create")));
+        // 条件生效期间，傍晚之后来看报表的都被拒，并各记一条拦截的条件命中
         var denied = Fail(AccessDeniedConditionCode, "access.condition.not_met", ("permission", ReportsRead));
         foreach (var (userName, preferred, hour) in new[] { ("xiaoyan", 8, 19.1), ("pengfei", 8, 19.4), ("xiaoyan", 7, 19.6), ("pengfei", 9, 19.25) })
         {
@@ -578,13 +670,19 @@ internal sealed partial class DemoAuditLogScenes
             _b.At(at, () => _b.Hit(_b.Call(actor, at, "reports.list", error: denied), ConditionHitSource.PermissionCondition, ReportsRead, null, ConditionHitAction.Deny, ConditionHitPhase.Authorization, true, [ReportsRead]));
         }
 
+        // 撤掉条件，同样记一条权限变更
         var removed = _b.Local(_b.Workday(5), 9.8);
         _b.At(removed, () => _b.Change(_b.Call(admin, removed, "permission-conditions.delete"), PermissionChangeType.ConditionChange, finance.Id, finance.Name, permissions: [ReportsRead], detail: string.Format(System.Globalization.CultureInfo.InvariantCulture, Detail, "delete")));
     }
 
     private const string AccessDeniedConditionCode = "ACCESS_DENIED_003";
 
-    // 出差：宋涛在东京、韩冰在新加坡用手机登录办事（境外地址按地址库命中境外访问策略）
+    /// <summary>
+    /// 排出差时在境外用手机登录的情节
+    /// </summary>
+    /// <remarks>
+    /// 宋涛在东京、韩冰在新加坡用手机登录办事，境外地址按地址库命中境外访问策略
+    /// </remarks>
     private void Travel()
     {
         foreach (var (userName, preferred, ip) in new[] { ("songtao", 6, "52.68.33.120"), ("hanbing", 4, "13.250.18.9") })
@@ -595,6 +693,7 @@ internal sealed partial class DemoAuditLogScenes
             }
 
             var day = StoryDay(userName, preferred);
+            // 登录前换成境外地址与手机，晚上换回原来的；换地址也排进日程，别的时段才不受影响
             var office = (actor.Ip, actor.UserAgent);
             var start = _b.Local(day, 10.2);
             _b.At(start.AddMinutes(-1), () => (actor.Ip, actor.UserAgent) = (ip, IPhone));
@@ -605,11 +704,17 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 深夜与周末：运维经理夜里处理故障、财务总监周六上来查日志
+    /// <summary>
+    /// 排深夜与周末访问的情节
+    /// </summary>
+    /// <remarks>
+    /// 运维经理夜里处理故障、财务总监周六上来查日志
+    /// </remarks>
     private void OffHoursWork()
     {
         if (A("jiangbo") is { } jiangbo)
         {
+            // 夜里访问令牌已过期，先续签再查日志
             var at = _b.Local(_b.Workday(5), 23.2);
             _b.At(at, () =>
             {
@@ -621,6 +726,7 @@ internal sealed partial class DemoAuditLogScenes
 
         if (A("denghui") is { } denghui)
         {
+            // 找最近两周里的一个周六，同样先续签再查日志
             var saturday = Enumerable.Range(1, 12).FirstOrDefault(d => !_b.IsWorkday(d) && _b.Local(d, 12).DayOfWeek == DayOfWeek.Saturday, -1);
             if (saturday > 0)
             {
@@ -643,7 +749,12 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 聊天里的 AI 助手：调用模型服务，限流与服务端错误时重试，有一次网关返回 HTML 导致解析失败
+    /// <summary>
+    /// 排聊天里 AI 助手调用模型服务的情节
+    /// </summary>
+    /// <remarks>
+    /// 限流与服务端错误时重试，有一次网关返回 HTML 导致解析失败
+    /// </remarks>
     private void Assistants()
     {
         var cases = new (string UserName, int Day, double Hour, (int? Status, string? Error, long Ms)[] Attempts)[]
@@ -663,6 +774,7 @@ internal sealed partial class DemoAuditLogScenes
             var at = _b.Local(StoryDay(userName, preferred), hour);
             _b.At(at, () =>
             {
+                // 一次回复里的几次模型调用都挂在这次调用的 trace-id 上，总耗时把每次都算进去
                 var total = attempts.Sum(static a => a.Ms) + 40;
                 var call = _b.Call(actor, at, "chat-messages.reply-assistant", durationMs: total);
                 var t = at.AddMilliseconds(20);
@@ -674,6 +786,7 @@ internal sealed partial class DemoAuditLogScenes
             });
         }
 
+        // 网关返回 502 的 HTML 页：当成 JSON 解析失败，这次回复以未处理异常结束
         if (A("sunhao") is { } sunhao)
         {
             var at = _b.Local(StoryDay("sunhao", 6), 17.2);
@@ -691,6 +804,11 @@ internal sealed partial class DemoAuditLogScenes
 
     private const string LlmRequest = "{\"model\":\"gpt-4o-mini\",\"stream\":false,\"messages\":[{\"role\":\"system\",\"content\":\"你是企业内部助手\"},{\"role\":\"user\",\"content\":\"帮我总结一下本周的项目进度\"}]}";
 
+    /// <summary>
+    /// 模型服务按状态码返回的正文
+    /// </summary>
+    /// <param name="status">状态码；没拿到响应为空</param>
+    /// <returns>响应正文；没有为空</returns>
     private static string? LlmResponse(int? status) => status switch
     {
         200 => "{\"id\":\"chatcmpl-demo\",\"object\":\"chat.completion\",\"choices\":[{\"index\":0,\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":412,\"completion_tokens\":186}}",
@@ -699,7 +817,12 @@ internal sealed partial class DemoAuditLogScenes
         _ => null,
     };
 
-    // 审批：经理们处理待办，审批完成的事件投递给 ERP
+    /// <summary>
+    /// 排经理处理待办的情节
+    /// </summary>
+    /// <remarks>
+    /// 审批完成的事件投递给 ERP
+    /// </remarks>
     private void Approvals()
     {
         var cases = new (string UserName, int Day, double Hour, (int? Status, string? Error, long Ms, double After)[] Attempts)[]
@@ -716,6 +839,7 @@ internal sealed partial class DemoAuditLogScenes
                 continue;
             }
 
+            // 先看待办，一分钟后批准，再按上面列的各次尝试投递事件
             var at = _b.Local(StoryDay(userName, preferred), hour);
             _b.At(at, () => _b.Call(actor, at, "tasks.list"));
             _b.At(at.AddMinutes(1), () => _b.Call(actor, at.AddMinutes(1), "tasks.approve"));
@@ -724,9 +848,15 @@ internal sealed partial class DemoAuditLogScenes
         }
     }
 
-    // 没成功的调用：没有权限、找不到、校验不过、冲突、超时、中途取消、限流
+    /// <summary>
+    /// 排各种没成功的调用
+    /// </summary>
+    /// <remarks>
+    /// 没有权限、找不到、校验不过、超时、中途取消、限流
+    /// </remarks>
     private void Failures()
     {
+        // 在这个人还有登录的日子里排一次失败的调用；没有这个人就跳过
         void Try(string userName, int preferred, double hour, string operationId, Error error, string? routeId = null, long? ms = null)
         {
             if (A(userName) is { } actor)
@@ -735,6 +865,7 @@ internal sealed partial class DemoAuditLogScenes
             }
         }
 
+        // 缺少某个权限码的失败
         Error Missing(string permission) => Fail(SecurityErrors.PermissionMissing, SecurityMessages.PermissionMissing, ("permission", permission));
         Try("lina", 11, 10.3, "users.list", Missing("identity.users.read"));
         Try("zhaolei", 10, 14.8, "roles.list", Missing("access.roles.read"));
@@ -752,9 +883,15 @@ internal sealed partial class DemoAuditLogScenes
         Try("lead", 6, 14.1, "chat-messages.send", Fail(KernelErrors.RateLimited, KernelMessages.RateLimited, ("id", "chat-messages.send"), ("retryAfter", 12)));
     }
 
-    // 未处理的异常：数据库超时、缓存超时、对象存储连不上、导入文件损坏等，各带堆栈与请求信息
+    /// <summary>
+    /// 排各种以未处理异常结束的调用
+    /// </summary>
+    /// <remarks>
+    /// 数据库超时、缓存超时、对象存储连不上、导入文件损坏等，各带堆栈与请求信息
+    /// </remarks>
     private void Crashes()
     {
+        // 在这个人还有登录的日子里排一次抛出异常的调用；没有这个人就跳过
         void Throw(string userName, int preferred, double hour, string operationId, string? routeId, string type, string message, string source, params string[] frames)
         {
             if (A(userName) is { } actor)

@@ -67,6 +67,7 @@ public sealed class GetUserDataScope(SideUsers users, UserDataScopeService scope
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = RoleService.OwnerOf(context);
+        // 数据范围按部门收窄，平台一侧没有部门，这类覆盖只在租户侧有
         if (RoleService.IsPlatform(owner))
         {
             return Error.Validation(AccessErrors.UserDataScopeTenantOnly, AccessMessages.UserDataScopeTenantOnly);
@@ -78,6 +79,7 @@ public sealed class GetUserDataScope(SideUsers users, UserDataScopeService scope
             return found.Error!;
         }
 
+        // 有覆盖就带出范围、部门与业务维度的取值，没有覆盖时范围为空，表示按角色
         return (await scopes.FindAsync(owner, user.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var view)
             ? new UserDataScopeResponse(user.Id, view.Scope.DataScope, view.Departments.Select(static d => new DataScopeDepartmentRequest(d.DepartmentId, d.IncludeChildren)).ToList(), await dimensions.ListAsync(owner, DataScopeSubjectKind.User, user.Id, context.CancellationToken).ConfigureAwait(false))
             : new UserDataScopeResponse(user.Id, null, [], []);
@@ -107,6 +109,7 @@ public sealed class SetUserDataScope(SideUsers users, UserDataScopeService scope
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = RoleService.OwnerOf(context);
+        // 数据范围按部门收窄，平台一侧没有部门，不能设
         if (RoleService.IsPlatform(owner))
         {
             return Error.Validation(AccessErrors.UserDataScopeTenantOnly, AccessMessages.UserDataScopeTenantOnly);
@@ -118,13 +121,16 @@ public sealed class SetUserDataScope(SideUsers users, UserDataScopeService scope
             return found.Error!;
         }
 
+        // 范围留空即清除覆盖、回到按角色，这时业务维度的取值也一起清掉
         var departments = request.Departments ?? [];
         var dimensionValues = request.DataScope is null ? [] : request.Dimensions ?? [];
+        // 要清除覆盖却又给了维度取值，前后矛盾，报错而不是悄悄丢掉
         if (request.DataScope is null && request.Dimensions is { } ignored && ignored.Any(static d => d.Keys is { Count: > 0 }))
         {
             return Error.Validation(AccessErrors.UserDataScopeDimensionsWithoutOverride, AccessMessages.UserDataScopeDimensionsWithoutOverride);
         }
 
+        // 维度取值先校验，再依次整体替换范围与部门、维度取值
         var validDimensions = dimensions.Validate(dimensionValues);
         if (validDimensions.IsFailure)
         {
@@ -143,7 +149,9 @@ public sealed class SetUserDataScope(SideUsers users, UserDataScopeService scope
             return dimensionsSet.Error!;
         }
 
+        // 留一条权限变更日志，清除覆盖的记成 roles，括号里是部门个数
         context.AddAuditLog(new PermissionChangeLogEntry(PermissionChangeType.UserDataScope) { TargetUserId = user.Id, TargetUserName = user.UserName, Detail = $"{request.DataScope?.ToString() ?? "roles"} ({departments.Count})" });
+        // 同一部门给了几次以最后一次为准，与写入时一致
         return new UserDataScopeResponse(user.Id, request.DataScope, departments.GroupBy(static d => d.DepartmentId).Select(static g => g.Last()).ToList(), await dimensions.ListAsync(owner, DataScopeSubjectKind.User, user.Id, context.CancellationToken).ConfigureAwait(false));
     }
 }

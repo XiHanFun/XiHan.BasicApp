@@ -30,6 +30,7 @@ public sealed class WorkflowRecordQueries(SideRows rows)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 按时间排、没有筛选项，带了排序或筛选就报不支持，不悄悄忽略
         if (request.Sorts.Count > 0)
         {
             return Error.Validation(WorkflowErrors.QueryUnsupported, WorkflowMessages.SortUnsupported, MessageArguments.Of(("field", request.Sorts[0].Field)));
@@ -41,12 +42,14 @@ public sealed class WorkflowRecordQueries(SideRows rows)
         }
 
         var caller = WorkflowCaller.Of(context);
+        // 不是本系统的用户没有审批记录
         if (caller.UserId is not { } me)
         {
             return new PageResult<SysWorkflowTaskRecord>([], 0, request.Page);
         }
 
         var query = rows.Records<SysWorkflowTaskRecord>(caller.Side).Where(r => r.UserId == me);
+        // 我已审批只算自己经手的与按代理转出的，抄送、催办、被改派与因跳转作废的都去掉
         query = copied
             ? query.Where(static r => r.Action == WorkflowTaskRecordAction.CarbonCopied)
             : query.Where(static r => r.Action != WorkflowTaskRecordAction.CarbonCopied && r.Action != WorkflowTaskRecordAction.Urged && r.Action != WorkflowTaskRecordAction.Reassigned && r.Action != WorkflowTaskRecordAction.Jumped);

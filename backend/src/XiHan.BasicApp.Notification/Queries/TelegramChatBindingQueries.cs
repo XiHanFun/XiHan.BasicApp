@@ -34,6 +34,7 @@ public sealed class TelegramChatBindingQueries(TelegramChatBindingService servic
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
+        // 群绑定落平台库、按归属侧区分，只取当前一侧的
         var query = (await TenantScopedQuery.ForAsync<SysTelegramChatBinding>(context).ConfigureAwait(false)).OwnedByCurrentTenant(context);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
         {
@@ -41,6 +42,7 @@ public sealed class TelegramChatBindingQueries(TelegramChatBindingService servic
             query = query.Where(b => b.OwnerName.Contains(keyword) || b.OwnerKey.Contains(keyword) || (b.ChatTitle != null && b.ChatTitle.Contains(keyword)));
         }
 
+        // 筛选逐个套上；字段、运算符没登记或值解析不出来都得 null，整次查询报错而不是悄悄忽略
         foreach (var f in request.Filters)
         {
             var value = f.Value ?? string.Empty;
@@ -59,6 +61,7 @@ public sealed class TelegramChatBindingQueries(TelegramChatBindingService servic
             query = filtered;
         }
 
+        // 没指定排序即按生成时间倒序，指定了就按给的先后逐个套上
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(b => b.CreatedAt, OrderByType.Desc);
@@ -84,6 +87,7 @@ public sealed class TelegramChatBindingQueries(TelegramChatBindingService servic
 
         var total = new RefAsync<int>();
         var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        // 绑定里只存机器人 ID，名称按这一页用到的一次查出
         var botIds = rows.Select(static b => b.BotId).Distinct().ToList();
         var botNames = new Dictionary<Guid, string>();
         if (botIds.Count > 0)
@@ -92,6 +96,7 @@ public sealed class TelegramChatBindingQueries(TelegramChatBindingService servic
             botNames = bots.ToDictionary(static b => b.Id, static b => b.Name);
         }
 
+        // 主体类型的名称按查看人的语言翻；类型已没有业务包登记时显示类型本身
         var labels = service.Owners().ToDictionary(static o => o.Kind, o => context.Localize(o.LabelKey), StringComparer.Ordinal);
         var items = rows.Select(b => TelegramChatBindingResponse.From(b, botNames.GetValueOrDefault(b.BotId), labels.GetValueOrDefault(b.OwnerKind) ?? b.OwnerKind)).ToList();
         return new PageResult<TelegramChatBindingResponse>(items, total.Value, request.Page);

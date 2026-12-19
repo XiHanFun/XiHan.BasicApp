@@ -122,6 +122,11 @@ public sealed class ChatPush(IRealtimePush push)
     /// <summary>
     /// 推一条消息
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="message">消息</param>
+    /// <param name="conversation">消息所在的会话，取它的名称与最后消息作摘要</param>
+    /// <param name="recipients">收件的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public ValueTask MessageAsync(string side, ChatMessageItem message, SysChatConversation conversation, IReadOnlyCollection<Guid> recipients, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(conversation);
@@ -135,36 +140,69 @@ public sealed class ChatPush(IRealtimePush push)
     /// <remarks>
     /// 增量不落库、不等提交：回复操作在写库之前没有开事务（方案 D10）
     /// </remarks>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">助手会话</param>
+    /// <param name="replyId">前端生成的回复标识</param>
+    /// <param name="delta">增量文本</param>
+    /// <param name="userId">提问的本人</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public ValueTask AssistantDeltaAsync(string side, Guid conversationId, string replyId, string delta, Guid userId, CancellationToken cancellationToken)
         => push.SendNowAsync(RealtimeHubs.Chat, RealtimeAudience.UsersIn(side, [userId]), ChatRealtimeMethods.ChatAssistantDelta, new ChatAssistantDeltaPayload(conversationId, replyId, delta), ChatJsonContext.Default.ChatAssistantDeltaPayload, cancellationToken);
 
     /// <summary>
     /// 立即推助手回复失败：调用随后回滚，等不到提交
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">助手会话</param>
+    /// <param name="replyId">前端生成的回复标识</param>
+    /// <param name="errorCode">失败的错误码</param>
+    /// <param name="error">失败的原因（调用方的区域）</param>
+    /// <param name="userId">提问的本人</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public ValueTask AssistantFailedAsync(string side, Guid conversationId, string replyId, string errorCode, string error, Guid userId, CancellationToken cancellationToken)
         => push.SendNowAsync(RealtimeHubs.Chat, RealtimeAudience.UsersIn(side, [userId]), ChatRealtimeMethods.ChatAssistantCompleted, new ChatAssistantCompletedPayload(conversationId, replyId, null, errorCode, error), ChatJsonContext.Default.ChatAssistantCompletedPayload, cancellationToken);
 
     /// <summary>
     /// 推助手回复完成：提交之后发出，排在落库消息的推送之后
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">助手会话</param>
+    /// <param name="replyId">前端生成的回复标识</param>
+    /// <param name="messageId">落库的助手消息</param>
+    /// <param name="userId">提问的本人</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public ValueTask AssistantCompletedAsync(string side, Guid conversationId, string replyId, Guid messageId, Guid userId, CancellationToken cancellationToken)
         => push.SendAsync(RealtimeHubs.Chat, RealtimeAudience.UsersIn(side, [userId]), ChatRealtimeMethods.ChatAssistantCompleted, new ChatAssistantCompletedPayload(conversationId, replyId, messageId, null, null), ChatJsonContext.Default.ChatAssistantCompletedPayload, cancellationToken);
 
     /// <summary>
     /// 推撤回
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="messageId">被撤回的消息</param>
+    /// <param name="recipients">收件的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public ValueTask RecalledAsync(string side, Guid conversationId, Guid messageId, IReadOnlyCollection<Guid> recipients, CancellationToken cancellationToken)
         => push.SendAsync(RealtimeHubs.Chat, RealtimeAudience.UsersIn(side, recipients), ChatRealtimeMethods.ChatMessageRecalled, new ChatMessageRecalledPayload(conversationId, messageId), ChatJsonContext.Default.ChatMessageRecalledPayload, cancellationToken);
 
     /// <summary>
     /// 推会话变更
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="conversationId">会话</param>
+    /// <param name="changeType">变更种类（<see cref="ChatRealtimeMethods.ChangeTypes"/>）</param>
+    /// <param name="recipients">收件的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public ValueTask ChangedAsync(string side, Guid conversationId, string changeType, IReadOnlyCollection<Guid> recipients, CancellationToken cancellationToken)
         => push.SendAsync(RealtimeHubs.Chat, RealtimeAudience.UsersIn(side, recipients), ChatRealtimeMethods.ChatConversationChanged, new ChatConversationChangedPayload(conversationId, changeType), ChatJsonContext.Default.ChatConversationChangedPayload, cancellationToken);
 
     /// <summary>
     /// 推编辑
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="message">编辑之后的消息</param>
+    /// <param name="recipients">收件的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public ValueTask EditedAsync(string side, SysChatMessage message, IReadOnlyCollection<Guid> recipients, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(message);
@@ -174,6 +212,10 @@ public sealed class ChatPush(IRealtimePush push)
     /// <summary>
     /// 推表情回应
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="payload">谁对哪条消息加上或取消了哪个表情</param>
+    /// <param name="recipients">收件的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public ValueTask ReactionAsync(string side, ChatReactionChangedPayload payload, IReadOnlyCollection<Guid> recipients, CancellationToken cancellationToken)
         => push.SendAsync(RealtimeHubs.Chat, RealtimeAudience.UsersIn(side, recipients), ChatRealtimeMethods.ChatReactionChanged, payload, ChatJsonContext.Default.ChatReactionChangedPayload, cancellationToken);
 
@@ -183,6 +225,11 @@ public sealed class ChatPush(IRealtimePush push)
     /// <remarks>
     /// 单聊的对端按人点发；群与部门群只发给此刻在那个会话组里的连接（正开着它的人），不按全体成员扇出
     /// </remarks>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="payload">谁上线或离线了</param>
+    /// <param name="peers">他的单聊对端</param>
+    /// <param name="conversationIds">他所在的群与部门群</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async ValueTask PresenceAsync(string side, ChatPresenceChangedPayload payload, IReadOnlyCollection<Guid> peers, IReadOnlyCollection<Guid> conversationIds, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(conversationIds);
@@ -197,6 +244,11 @@ public sealed class ChatPush(IRealtimePush push)
     /// 发给参与者的全部连接：没在处理这通电话的端据此停铃
     /// 群通话另发给正开着这个会话的连接（会话组）：没被邀请的成员看得到有通话在进行、能加入；不按群的全体成员扇出
     /// </remarks>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="call">通话此刻的样子</param>
+    /// <param name="recipients">通话的全部参与者</param>
+    /// <param name="openConversationId">另发给哪个会话的会话组，单聊为空即不发</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public async ValueTask CallChangedAsync(string side, ChatCallItem call, IReadOnlyCollection<Guid> recipients, Guid? openConversationId, CancellationToken cancellationToken)
     {
         await push.SendAsync(RealtimeHubs.Chat, RealtimeAudience.UsersIn(side, recipients), ChatRealtimeMethods.ChatCallChanged, call, ChatJsonContext.Default.ChatCallItem, cancellationToken).ConfigureAwait(false);
@@ -209,12 +261,20 @@ public sealed class ChatPush(IRealtimePush push)
     /// <summary>
     /// 转发一条通话信令
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="payload">信令与发出它的用户</param>
+    /// <param name="recipients">该转给的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public ValueTask CallSignalAsync(string side, ChatCallSignalPayload payload, IReadOnlyCollection<Guid> recipients, CancellationToken cancellationToken)
         => push.SendAsync(RealtimeHubs.Chat, RealtimeAudience.UsersIn(side, recipients), ChatRealtimeMethods.ChatCallSignal, payload, ChatJsonContext.Default.ChatCallSignalPayload, cancellationToken);
 
     /// <summary>
     /// 推已读位
     /// </summary>
+    /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
+    /// <param name="payload">谁读到了哪里</param>
+    /// <param name="recipients">收件的用户</param>
+    /// <param name="cancellationToken">取消令牌</param>
     public ValueTask ReadPositionAsync(string side, ChatReadPositionChangedPayload payload, IReadOnlyCollection<Guid> recipients, CancellationToken cancellationToken)
         => push.SendAsync(RealtimeHubs.Chat, RealtimeAudience.UsersIn(side, recipients), ChatRealtimeMethods.ChatReadPositionChanged, payload, ChatJsonContext.Default.ChatReadPositionChangedPayload, cancellationToken);
 }

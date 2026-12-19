@@ -26,11 +26,13 @@ public sealed class EditionPermissionFilter(IEnumerable<IEditionGate> gates) : I
     {
         ArgumentNullException.ThrowIfNull(security);
         ArgumentException.ThrowIfNullOrWhiteSpace(permission);
+        // 平台主体不受套餐限制
         if (security.Tenant?.Id is not { } tenant)
         {
             return true;
         }
 
+        // 门控给出了白名单、而权限码不在里面就不放行；白名单为空值表示租户没绑套餐，不受限
         foreach (var gate in _gates)
         {
             if (await gate.AllowedAsync(tenant, cancellationToken).ConfigureAwait(false) is { } allowed && !allowed.Contains(permission))

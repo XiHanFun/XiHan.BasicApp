@@ -29,14 +29,17 @@ public sealed class MessageBrand(IEnumerable<ISiteBrand> brands)
     /// <param name="parameters">调用方给的参数</param>
     /// <param name="owner">发送这一侧</param>
     /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>带品牌名的参数；读不到站点设置即失败</returns>
     public async ValueTask<Result<IReadOnlyList<KeyValuePair<string, string?>>>> CompleteAsync(IReadOnlyList<KeyValuePair<string, string?>> parameters, string owner, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(parameters);
+        // 调用方自己给了就照用
         if (parameters.Any(static p => string.Equals(p.Key, Parameter, StringComparison.Ordinal)))
         {
             return Result.Success(parameters);
         }
 
+        // 没装站点设置用应用名，装了用这一侧的系统名
         var name = AppInfo.Name;
         if (_brand is not null)
         {

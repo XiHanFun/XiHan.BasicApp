@@ -64,8 +64,14 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
     /// </summary>
     public bool IsPollingLeader => _lease is { IsHeld: true };
 
+    /// <summary>
+    /// 租约的续约间隔，存活时长的三分之一
+    /// </summary>
     private TimeSpan RenewInterval => options.PollingLeaseTimeToLive / 3;
 
+    /// <summary>
+    /// 是否走长轮询：总开关开着、没配 Webhook 根地址
+    /// </summary>
     private bool Polls => _settings.Enabled && !_settings.UsesWebhook;
 
     /// <summary>
@@ -100,13 +106,16 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             try
             {
                 var now = clock.GetUtcNow();
+                // 到了刷新周期，或长轮询时本实例没持有租约（没选上、续不上），都整轮刷新
                 if (now >= nextRefresh || (Polls && !await RenewAsync(stopping).ConfigureAwait(false)))
                 {
                     loaded = await RefreshAsync(stopping).ConfigureAwait(false) || loaded;
                     var seconds = _settings.ManagerRefreshSeconds;
+                    // 刷新周期不大于 0 即只加载一次；一次都没加载成功的过一会儿再试
                     nextRefresh = seconds > 0 ? now.AddSeconds(seconds) : loaded ? DateTimeOffset.MaxValue : now + _initialRetry;
                 }
 
+                // 睡到下次刷新或下次续约，取近的那个
                 var untilRefresh = nextRefresh - clock.GetUtcNow();
                 await Task.Delay(untilRefresh < RenewInterval ? (untilRefresh > TimeSpan.Zero ? untilRefresh : TimeSpan.Zero) : RenewInterval, clock, stopping).ConfigureAwait(false);
             }
@@ -136,11 +145,13 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
     /// <returns>停止</returns>
     public async Task StopAsync()
     {
+        // 等进行中的刷新做完再停，免得它又把机器人启动起来
         await _refreshing.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
             await StopAllAsync(deleteWebhooks: false).ConfigureAwait(false);
             await ReleaseLeadershipAsync().ConfigureAwait(false);
+            // 标成没在运行，之后到的 Update 不再处理
             runtime.Publish(_settings, [], running: false);
         }
         finally
@@ -160,6 +171,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         try
         {
             var loaded = await LoadAsync(cancellationToken).ConfigureAwait(false);
+            // 设置读不到就维持现状，下个周期再来
             if (loaded is not { } snapshot)
             {
                 return false;
@@ -168,6 +180,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             var (settings, bots) = snapshot;
             var previous = _settings;
             _settings = settings;
+            // 总开关关着：全部停下；原来走 Webhook 的还要删掉，不然 Telegram 继续推、Update 丢失
             if (!settings.Enabled)
             {
                 await StopAllAsync(deleteWebhooks: previous.Enabled && previous.UsesWebhook).ConfigureAwait(false);
@@ -178,6 +191,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
 
             // 先换上新设置（网络与密钥），再按差异启停
             runtime.Publish(settings, _running.Values.Where(static r => !r.Stopped).Select(static r => r.Bot), running: true);
+            // 根地址、密钥或网络变了，运行中的全部停下，后面按新设置重新启动
             var transportChanged = previous.Enabled && (!string.Equals(previous.WebhookBaseUrl, settings.WebhookBaseUrl, StringComparison.Ordinal) || !string.Equals(previous.SecretToken, settings.SecretToken, StringComparison.Ordinal) || previous.Network != settings.Network);
             if (transportChanged)
             {
@@ -197,6 +211,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             }
 
             var desired = bots.ToDictionary(static b => b.Name, StringComparer.Ordinal);
+            // 删除或停用的机器人：停下并删掉它的 Webhook
             foreach (var name in _running.Keys.Where(n => !desired.ContainsKey(n)).ToList())
             {
                 await StopAsync(name, deleteWebhook: true).ConfigureAwait(false);
@@ -204,6 +219,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
 
             foreach (var bot in bots)
             {
+                // 在运行且配置没变的不动；新增的、配置变了的、上次启动失败或轮询冲突停下的都往下走
                 if (_running.TryGetValue(bot.Name, out var current) && !current.Stopped && current.Bot.SameConfigAs(bot))
                 {
                     continue;
@@ -211,6 +227,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
 
                 if (current is not null)
                 {
+                    // 换了令牌就是换了一个机器人，旧令牌那边的 Webhook 要删
                     await StopAsync(bot.Name, deleteWebhook: !string.Equals(current.Bot.Token, bot.Token, StringComparison.Ordinal)).ConfigureAwait(false);
                 }
 
@@ -245,6 +262,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
 
         var stopping = _stopping;
         Task? task = null;
+        // 放到后台就返回：Webhook 要马上应答，长轮询要接着拉下一批；占满并发上限的在里面等
         task = Task.Run(async () =>
         {
             await _concurrency.WaitAsync(stopping).ConfigureAwait(false);
@@ -263,6 +281,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
                 _concurrency.Release();
             }
         }, CancellationToken.None);
+        // 记进在处理的集合，做完移除，等全部处理完时靠它
         _inflight.TryAdd(task, 0);
         _ = task.ContinueWith(t => _inflight.TryRemove(t, out _), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     }
@@ -294,6 +313,9 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
     /// <summary>
     /// 规整一个机器人（令牌解不开、名称或令牌为空即跳过）
     /// </summary>
+    /// <param name="row">机器人记录</param>
+    /// <param name="secrets">密钥保护，用来解令牌</param>
+    /// <returns>规整后的机器人；要跳过的为空</returns>
     private static TelegramBot? Normalize(SysTelegramBot row, ISecretProtector secrets)
     {
         var name = row.Name.Trim();
@@ -302,14 +324,21 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             return null;
         }
 
+        // 不是整数的项记成 0 再筛掉；管理员只认正数的用户 ID，群与频道的 chat ID 可以是负数
         var admins = TelegramBotService.Split(row.AdminUsers).Select(static s => long.TryParse(s, out var v) ? v : 0).Where(static v => v > 0).Distinct().ToList();
         var groups = TelegramBotService.Split(row.AllowedGroupChatIds).Select(static s => long.TryParse(s, out var v) ? v : 0).Where(static v => v != 0).Distinct().ToList();
         var commands = TelegramBotService.Split(row.AllowedCommands).Select(TelegramCommands.Normalize).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         return new TelegramBot(row.Id, name, token.Trim(), admins, groups, commands, row.EnableFallbackReply);
     }
 
+    /// <summary>
+    /// 读平台设置与启用的机器人
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>设置与规整后的机器人；读取失败只记日志、返回空</returns>
     private async Task<(TelegramSettings Settings, IReadOnlyList<TelegramBot> Bots)?> LoadAsync(CancellationToken cancellationToken)
     {
+        // 后台循环没有现成的调用，自己发起一次平台调用来读参数与仓储
         await using var scope = scopes.CreateAsyncScope();
         var context = App.CreateContext(scope.ServiceProvider, cancellationToken);
         (TelegramSettings, IReadOnlyList<TelegramBot>)? loaded = null;
@@ -323,6 +352,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             }
 
             IReadOnlyList<TelegramBot> bots = [];
+            // 总开关关着就不用读机器人
             if (value.Enabled)
             {
                 var rows = await invocation.Services.GetRequiredService<IRepository<SysTelegramBot, Guid>>()
@@ -346,8 +376,18 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         return loaded;
     }
 
+    /// <summary>
+    /// 启动一个机器人，并记进运行中的集合
+    /// </summary>
+    /// <remarks>
+    /// 中途的失败都只记日志、不抛出，一个机器人起不来不影响其他
+    /// </remarks>
+    /// <param name="bot">规整后的机器人</param>
+    /// <param name="settings">当前设置</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task StartAsync(TelegramBot bot, TelegramSettings settings, CancellationToken cancellationToken)
     {
+        // 先用 getMe 核对令牌并取用户名；失败的标成已停止，下个刷新周期再试
         var me = await notifier.CallAsync(bot, "getMe", new JsonObject(), cancellationToken).ConfigureAwait(false);
         if (!me.Ok)
         {
@@ -367,6 +407,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
 
         // 先让 Webhook 端点与轮询认得这个机器人，再注册 Webhook / 开始拉取（否则头几条 Update 会因找不到机器人被丢掉）
         runtime.Publish(settings, _running.Values.Where(r => !r.Stopped && !string.Equals(r.Bot.Name, bot.Name, StringComparison.Ordinal)).Select(static r => r.Bot).Append(started), running: true);
+        // Webhook 模式登记回调地址；长轮询模式先删掉 Webhook（两种收法不能并存）再开始拉取
         if (settings.UsesWebhook)
         {
             if (string.IsNullOrEmpty(settings.SecretToken))
@@ -390,12 +431,22 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             loop = PollAsync(started, polling.Token);
         }
 
+        // 最后同步命令菜单、记成运行中；菜单没同步上不影响收发
         await SyncMenuAsync(started, cancellationToken).ConfigureAwait(false);
         _running[bot.Name] = new Running(started, polling, loop);
     }
 
+    /// <summary>
+    /// 把命令菜单同步给 Telegram
+    /// </summary>
+    /// <remarks>
+    /// 失败只记日志，机器人照常收发
+    /// </remarks>
+    /// <param name="bot">机器人</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task SyncMenuAsync(TelegramBot bot, CancellationToken cancellationToken)
     {
+        // 命令处理器是作用域服务，从新作用域里建一份目录来列菜单
         await using var scope = scopes.CreateAsyncScope();
         var services = scope.ServiceProvider;
         var catalog = new TelegramCatalog(
@@ -406,6 +457,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             services.GetServices<ITelegramReplyHandler>(),
             services.GetServices<ITelegramMessageHandler>(),
             services.GetServices<ITelegramStateHandler>());
+        // 两份菜单：缺省的用主命令，群里的用第一个别名；一条命令都没有就删掉原来的菜单
         foreach (var (scopeType, preferAlias) in new[] { ("default", false), ("all_group_chats", true) })
         {
             var menu = catalog.Menu(bot, preferAlias);
@@ -420,6 +472,11 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         }
     }
 
+    /// <summary>
+    /// 长轮询一个机器人，直到停止或与别处冲突
+    /// </summary>
+    /// <param name="bot">机器人</param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task PollAsync(TelegramBot bot, CancellationToken cancellationToken)
     {
         long offset = 0;
@@ -427,6 +484,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         while (!cancellationToken.IsCancellationRequested)
         {
             var payload = new JsonObject { ["timeout"] = options.PollingTimeoutSeconds, ["allowed_updates"] = allowed.DeepClone() };
+            // 带上已收到的最大 ID 加一，Telegram 就不再重复给前面的
             if (offset > 0)
             {
                 payload["offset"] = offset;
@@ -452,6 +510,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
                     return;
                 }
 
+                // 网络错误等其他失败：歇 5 秒再拉
                 await Task.Delay(TimeSpan.FromSeconds(5), clock, cancellationToken).ConfigureAwait(false);
                 continue;
             }
@@ -466,6 +525,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
                 if (TelegramUpdate.Parse(element) is { } update)
                 {
                     offset = Math.Max(offset, update.UpdateId + 1);
+                    // 交给当前生效的那份配置处理；刚被停掉的找不到，直接丢弃
                     if (runtime.Find(bot.Name) is { } current)
                     {
                         QueueDispatch(current, update);
@@ -475,6 +535,11 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         }
     }
 
+    /// <summary>
+    /// 停下一个机器人，并移出运行中的集合
+    /// </summary>
+    /// <param name="name">机器人名称，不在运行即什么也不做</param>
+    /// <param name="deleteWebhook">是否删掉它的 Webhook，长轮询的用不着</param>
     private async Task StopAsync(string name, bool deleteWebhook)
     {
         if (!_running.Remove(name, out var running))
@@ -482,6 +547,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             return;
         }
 
+        // 长轮询：取消后等循环真正退出，重新启动时才不会两个循环抢着拉
         if (running.Polling is { } polling)
         {
             await polling.CancelAsync().ConfigureAwait(false);
@@ -501,10 +567,15 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         }
         else if (deleteWebhook)
         {
+            // 用运行中的那份去删：令牌可能已经换了，要删的是旧令牌那边的
             await notifier.CallAsync(running.Bot, "deleteWebhook", new JsonObject(), CancellationToken.None).ConfigureAwait(false);
         }
     }
 
+    /// <summary>
+    /// 停下全部机器人
+    /// </summary>
+    /// <param name="deleteWebhooks">是否一并删掉它们的 Webhook</param>
     private async Task StopAllAsync(bool deleteWebhooks)
     {
         foreach (var name in _running.Keys.ToList())
@@ -516,9 +587,11 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
     /// <summary>
     /// 两次刷新之间续约
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>是否仍持有；没持有或续不上为假，调用方随即整轮刷新、重新争取</returns>
     private async Task<bool> RenewAsync(CancellationToken cancellationToken)
     {
+        // 租约只在持有刷新互斥时读写，不与刷新、停止撞上
         await _refreshing.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -532,6 +605,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
                 return true;
             }
 
+            // 续不上就当已经失去：摘下来，让调用方整轮刷新、重新争取
             LogLeadershipLost(logger, PollingLease.Value);
             _lease = null;
             return false;
@@ -545,9 +619,11 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
     /// <summary>
     /// 续约或争取长轮询的领导租约（调用方持有刷新互斥）
     /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>本实例是否持有</returns>
     private async Task<bool> LeadAsync(CancellationToken cancellationToken)
     {
+        // 已持有的先续约；续不上就当已经失去，接着与别的实例一起争取
         if (_lease is not null)
         {
             if ((await _lease.RenewAsync(cancellationToken).ConfigureAwait(false)).IsSuccess)
@@ -598,41 +674,112 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         }
     }
 
+    /// <summary>
+    /// 记下一轮刷新整体出错
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">抛出的异常</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Refreshing the Telegram bots failed.")]
     private static partial void LogRefreshFailed(ILogger logger, Exception exception);
 
+    /// <summary>
+    /// 记下本实例争取到了长轮询的租约
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="resource">租约资源</param>
     [LoggerMessage(Level = LogLevel.Information, Message = "This instance now holds the Telegram long-polling lease {Resource} and polls.")]
     private static partial void LogLeadershipAcquired(ILogger logger, string resource);
 
+    /// <summary>
+    /// 记下本实例失去了长轮询的租约
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="resource">租约资源</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "This instance lost the Telegram long-polling lease {Resource}; polling stops until it is acquired again.")]
     private static partial void LogLeadershipLost(ILogger logger, string resource);
 
+    /// <summary>
+    /// 记下租约争取或释放时出错（不含被别人持有）
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="resource">租约资源</param>
+    /// <param name="code">错误码</param>
+    /// <param name="message">错误信息</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "The Telegram long-polling lease {Resource} is unavailable: {Code} {Message}")]
     private static partial void LogLeaseUnavailable(ILogger logger, string resource, string code, string message);
 
+    /// <summary>
+    /// 记下设置或机器人读取失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="code">错误码</param>
+    /// <param name="message">错误信息</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Loading the Telegram settings failed: {Code} {Message}")]
     private static partial void LogLoadFailed(ILogger logger, string code, string message);
 
+    /// <summary>
+    /// 记下启动过程中某个 Bot API 调用失败
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="bot">机器人名称</param>
+    /// <param name="method">失败的方法名</param>
+    /// <param name="code">Bot API 的错误码，网络错误为空</param>
+    /// <param name="description">失败说明</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Starting Telegram bot {Bot} failed at {Method}: {Code} {Description}")]
     private static partial void LogStartFailed(ILogger logger, string bot, string method, int? code, string? description);
 
+    /// <summary>
+    /// 记下没配密钥、Webhook 没有登记
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="bot">机器人名称</param>
     [LoggerMessage(Level = LogLevel.Error, Message = "Telegram bot {Bot} uses a webhook but no secret token is configured; the webhook is not registered.")]
     private static partial void LogSecretMissing(ILogger logger, string bot);
 
+    /// <summary>
+    /// 记下长轮询与别处冲突而停下
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="bot">机器人名称</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Telegram bot {Bot} long polling conflicts with another consumer (409); stopped until the next refresh.")]
     private static partial void LogPollingConflict(ILogger logger, string bot);
 
+    /// <summary>
+    /// 记下后台处理一条 Update 时抛了异常
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">抛出的异常</param>
+    /// <param name="bot">机器人名称</param>
+    /// <param name="updateId">Update ID</param>
     [LoggerMessage(Level = LogLevel.Warning, Message = "Dispatching update {UpdateId} of Telegram bot {Bot} failed.")]
     private static partial void LogDispatchFailed(ILogger logger, Exception exception, string bot, long updateId);
 
+    /// <summary>
+    /// 运行中的一个机器人
+    /// </summary>
+    /// <param name="bot">机器人，启动成功的已回填用户名</param>
+    /// <param name="polling">停掉长轮询用的取消源，Webhook 模式为空</param>
+    /// <param name="loop">长轮询的循环，Webhook 模式为空</param>
     private sealed class Running(TelegramBot bot, CancellationTokenSource? polling, Task? loop)
     {
+        /// <summary>
+        /// 机器人
+        /// </summary>
         public TelegramBot Bot { get; } = bot;
 
+        /// <summary>
+        /// 停掉长轮询用的取消源，Webhook 模式为空
+        /// </summary>
         public CancellationTokenSource? Polling { get; } = polling;
 
+        /// <summary>
+        /// 长轮询的循环，Webhook 模式为空
+        /// </summary>
         public Task? Loop { get; } = loop;
 
+        /// <summary>
+        /// 启动失败或轮询冲突，下个刷新周期重新启动
+        /// </summary>
         public bool Stopped { get; set; }
     }
 }

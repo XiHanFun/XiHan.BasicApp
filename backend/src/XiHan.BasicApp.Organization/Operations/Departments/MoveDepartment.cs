@@ -40,17 +40,20 @@ public sealed class MoveDepartment(DepartmentService service, DepartmentSnapshot
             return Error.NotFound(OrganizationErrors.DepartmentNotFound, OrganizationMessages.DepartmentNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
+        // 填了新上级就要存在，没填即移到顶层
         if (request.ParentId is { } parentId && !(await service.FindAsync(parentId, context.CancellationToken).ConfigureAwait(false)).HasValue)
         {
             return Error.NotFound(OrganizationErrors.DepartmentNotFound, OrganizationMessages.DepartmentNotFound, MessageArguments.Of(("id", parentId)));
         }
 
+        // 移到自己或子孙之下由域服务拒绝，其余情况重算整棵子树的闭包行
         var moved = await service.MoveAsync(department, request.ParentId, context.CancellationToken).ConfigureAwait(false);
         if (moved.IsFailure)
         {
             return moved.Error!;
         }
 
+        // 部门的上下级变了，缓存失效
         if (scope.TryGetValue(out var tenantId))
         {
             await snapshots.InvalidateAsync(tenantId, context.CancellationToken).ConfigureAwait(false);

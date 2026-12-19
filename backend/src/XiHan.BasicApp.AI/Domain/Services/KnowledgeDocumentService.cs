@@ -152,9 +152,16 @@ public sealed partial class KnowledgeDocumentService(
         return replied.TryGetValue(out var response) ? response.Text : replied.Error!;
     }
 
+    /// <summary>
+    /// 切块嵌入写进向量库，再把结果回写到行上
+    /// </summary>
+    /// <param name="document">文档，索引结果记在它上面</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>文档；索引失败也成功返回，状态为 <see cref="KnowledgeIndexStatus.Failed"/></returns>
     private async Task<Result<SysKnowledgeDocument>> IndexAsync(SysKnowledgeDocument document, InvocationContext context)
     {
         var collection = CollectionOf(document.TenantId);
+        // 标题与来源随每个块存进向量库，检索命中时用来给出出处
         var metadata = new Dictionary<string, string>(StringComparer.Ordinal) { [KnowledgeMetadataKeys.Title] = document.Title };
         if (document.Source is { } source)
         {
@@ -171,6 +178,7 @@ public sealed partial class KnowledgeDocumentService(
                 Provider = document.EmbeddingProviderCode,
             },
             context.CancellationToken).ConfigureAwait(false);
+        // 成败都先记到行上再回写，失败的文档留在库里等重建
         var written = Record(document, outcome, context);
         try
         {
@@ -194,15 +202,20 @@ public sealed partial class KnowledgeDocumentService(
     /// <summary>
     /// 把索引结果记到行上
     /// </summary>
+    /// <param name="document">文档，状态、块数与失败原因写在它上面</param>
+    /// <param name="outcome">摄入结果，成功时是块数</param>
+    /// <param name="context">调用上下文</param>
     /// <returns>写入向量库的块数</returns>
     private static int Record(SysKnowledgeDocument document, Result<int> outcome, InvocationContext context)
     {
+        // 摄入失败：块数不动，旧块还在向量库里、照常可检索
         if (!outcome.TryGetValue(out var count))
         {
             Fail(document, outcome.Error!, context);
             return 0;
         }
 
+        // 一个块都没切出来（空文本）：旧块已经被清掉，块数归零、按失败记
         if (count == 0)
         {
             document.ChunkCount = 0;
@@ -217,6 +230,15 @@ public sealed partial class KnowledgeDocumentService(
         return count;
     }
 
+    /// <summary>
+    /// 把索引失败的原因记到行上
+    /// </summary>
+    /// <remarks>
+    /// 文案按发起人的区域翻译好再存，超过列长 1000 的截断
+    /// </remarks>
+    /// <param name="document">文档</param>
+    /// <param name="error">失败</param>
+    /// <param name="context">调用上下文</param>
     private static void Fail(SysKnowledgeDocument document, Error error, InvocationContext context)
     {
         var message = context.Localize(error);
@@ -231,9 +253,13 @@ public sealed partial class KnowledgeDocumentService(
     /// <remarks>
     /// 独立库的租户先绑定分片，写进它自己的库；提交之后才返回，失败抛出
     /// </remarks>
+    /// <param name="side">侧：<c>platform</c> 或租户 ID</param>
+    /// <param name="write">要做的写入，用这个工作单元里的 <see cref="SideRows"/></param>
+    /// <param name="cancellationToken">取消令牌</param>
     private async Task WriteAsync(string side, Func<SideRows, CancellationToken, Task> write, CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
+        // 先绑定分片再取工作单元：取过数据库连接之后就不能再绑了
         (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
         await unitOfWork.BeginAsync(new UnitOfWorkOptions { TenantId = side }, cancellationToken).ConfigureAwait(false);
@@ -244,6 +270,7 @@ public sealed partial class KnowledgeDocumentService(
         }
         catch
         {
+            // 没提交成就回滚，异常照样抛给调用方去补偿
             if (unitOfWork.State == UnitOfWorkState.Active)
             {
                 await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
@@ -253,6 +280,13 @@ public sealed partial class KnowledgeDocumentService(
         }
     }
 
+    /// <summary>
+    /// 记下补偿删除向量也失败了
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">回写这一行时的异常</param>
+    /// <param name="documentId">文档 ID</param>
+    /// <param name="chunkCount">可能留在向量库里的块数</param>
     [LoggerMessage(EventId = 1, Level = LogLevel.Error, Message = "Saving knowledge document {DocumentId} failed and removing its {ChunkCount} chunks failed too; the chunks may stay in the vector store.")]
     private static partial void LogCompensationFailed(ILogger logger, Exception exception, Guid documentId, int chunkCount);
 }

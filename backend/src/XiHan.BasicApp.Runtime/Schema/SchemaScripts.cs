@@ -43,10 +43,12 @@ public static class SchemaScripts
     /// </summary>
     /// <param name="directory">脚本目录</param>
     /// <param name="provider">库类型名（<see cref="DatabaseProviders.NameOf"/>）</param>
+    /// <returns>各版本，按版本号从低到高；目录结构不合规矩即失败</returns>
     public static Result<IReadOnlyList<SchemaVersionScripts>> Discover(string directory, string provider)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(directory);
         ArgumentException.ThrowIfNullOrWhiteSpace(provider);
+        // 没有脚本目录即没有脚本，不是错误
         if (!Directory.Exists(directory))
         {
             return Array.Empty<SchemaVersionScripts>();
@@ -56,16 +58,19 @@ public static class SchemaScripts
         foreach (var path in Directory.EnumerateDirectories(directory))
         {
             var name = Path.GetFileName(path);
+            // 版本目录名须正好是「主.次.修订」三段
             if (!System.Version.TryParse(name, out var version) || version.Build < 0 || version.Revision >= 0)
             {
                 return Error.Literal(RuntimeErrors.SchemaScriptsInvalid, $"Schema script directory '{name}' is not a version (major.minor.patch).");
             }
 
+            // 脚本直接放在版本目录下不会被执行到，报错提醒放进库类型目录
             if (Directory.EnumerateFiles(path, "*.sql").FirstOrDefault() is { } loose)
             {
                 return Error.Literal(RuntimeErrors.SchemaScriptsInvalid, $"Schema script '{name}/{Path.GetFileName(loose)}' must be placed in a database type directory ({string.Join(", ", DatabaseProviders.Production)}).");
             }
 
+            // 库类型目录名写错也报错，不跳过
             foreach (var typed in Directory.EnumerateDirectories(path))
             {
                 var type = Path.GetFileName(typed);
@@ -75,6 +80,7 @@ public static class SchemaScripts
                 }
             }
 
+            // 只取这种库的脚本；没有它的目录，即这个版本没有要为它跑的脚本
             var own = Path.Combine(path, provider);
             versions.Add(new SchemaVersionScripts(version, name, ScriptsIn(own), ScriptsIn(Path.Combine(own, TenantDirectory))));
         }
@@ -85,6 +91,8 @@ public static class SchemaScripts
     /// <summary>
     /// 当前结构版本：脚本目录里最高的版本与 <see cref="Baseline"/> 取大者
     /// </summary>
+    /// <param name="versions">脚本目录里的版本，按版本号从低到高</param>
+    /// <returns>当前结构版本</returns>
     public static Version Current(IReadOnlyList<SchemaVersionScripts> versions)
     {
         ArgumentNullException.ThrowIfNull(versions);
@@ -94,12 +102,19 @@ public static class SchemaScripts
     /// <summary>
     /// 版本号在台账里的写法（<c>主.次.修订</c>）
     /// </summary>
+    /// <param name="version">版本号</param>
+    /// <returns>三段写法</returns>
     public static string NameOf(Version version)
     {
         ArgumentNullException.ThrowIfNull(version);
         return version.ToString(3);
     }
 
+    /// <summary>
+    /// 一个目录里的脚本，按文件名顺序
+    /// </summary>
+    /// <param name="folder">目录</param>
+    /// <returns>脚本的完整路径；目录不存在为空</returns>
     private static string[] ScriptsIn(string folder)
         => Directory.Exists(folder) ? [.. Directory.EnumerateFiles(folder, "*.sql").Order(StringComparer.Ordinal)] : [];
 }
