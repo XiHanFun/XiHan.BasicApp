@@ -50,7 +50,7 @@ const fieldErrors = useFieldErrors({
 })
 /** 本表的列（主键列、树列、外键列的下拉，来源是详情带的列） */
 const columnOptions = ref<SelectOption[]>([])
-/** 别的表（主从模式选主表） */
+/** 别的表（主从模式选主表），每次打开重新取 */
 const tableOptions = ref<SelectOption[]>([])
 
 const isTree = computed(() => form.templateType === 'Tree')
@@ -118,19 +118,30 @@ watch(
     Object.assign(form, emptyForm())
     fieldErrors.clear()
     columnOptions.value = []
+    // 上次的候选排除的是上一张表，也没有期间新导入的
+    tableOptions.value = []
     current.value = null
     void loadDetail()
   },
 )
 
-/** 取表配置填进表单，列也取来作主键、树与主从字段的候选；取不到就收起弹窗 */
+/** 第几次打开：只认最后一次 */
+let detailSeq = 0
+
+/**
+ * 取表配置填进表单，列也取来作主键、树与主从字段的候选；取不到就收起弹窗
+ * 期间又打开了别的表的，这次作废：填进来就会把眼前的改动存到那张表上
+ */
 async function loadDetail() {
+  const seq = ++detailSeq
   if (!props.tableId) {
     loading.value = false
     return
   }
   try {
     const detail = await codegenTables.get({ id: props.tableId })
+    if (seq !== detailSeq)
+      return
     const table = detail.table
     current.value = table
     columnOptions.value = detail.columns.map(column => ({
@@ -166,15 +177,19 @@ async function loadDetail() {
       void ensureTableOptions()
   }
   catch (error) {
+    // 作废的那次失败与眼前的弹窗无关，不提示也不收起
+    if (seq !== detailSeq)
+      return
     toast.danger((error as Error).message || t('codegeneration.code_gen.table_edit.load_failed'))
     emit('update:show', false)
   }
   finally {
-    loading.value = false
+    if (seq === detailSeq)
+      loading.value = false
   }
 }
 
-/** 惰性加载别的表（主从模式选主表），排除本表 */
+/** 惰性加载别的表（主从模式选主表），排除本表；取不到就提示，再切到主从模式时重取 */
 async function ensureTableOptions() {
   if (tableOptions.value.length > 0)
     return
@@ -182,8 +197,8 @@ async function ensureTableOptions() {
     const { items } = await codegenTables.options({})
     tableOptions.value = items.filter(item => item.id !== props.tableId).map(item => ({ label: `${item.tableName}（${item.className}）`, value: item.id }))
   }
-  catch {
-    tableOptions.value = []
+  catch (error) {
+    toast.danger((error as Error).message || t('common.messages.load_failed'))
   }
 }
 

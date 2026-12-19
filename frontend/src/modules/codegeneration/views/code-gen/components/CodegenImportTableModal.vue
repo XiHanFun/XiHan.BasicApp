@@ -47,6 +47,8 @@ const dataSourceOptions = ref<{ label: string, value: string }[]>([])
 const tableOptions = ref<{ label: string, value: string }[]>([])
 const selectedTables = ref<string[]>([])
 const importResult = ref<ResponseOf<'codegen-tables.import'> | null>(null)
+/** 第几次列表：只认最后一次 */
+let listSeq = 0
 
 const selectedCount = computed(() => selectedTables.value.length)
 /** 没选表报在选表框下；后端返回的错误用 toast */
@@ -100,8 +102,9 @@ async function loadDataSources() {
   }
 }
 
-/** 按数据源与关键字列出库里的表 */
+/** 按数据源与关键字列出库里的表；期间又列了一次（换了数据源或关键字）的，这次作废 */
 async function loadTables() {
+  const seq = ++listSeq
   tableLoading.value = true
   try {
     // 一次列全：取一页最大的 500 张，关键字再收窄
@@ -110,6 +113,9 @@ async function loadTables() {
       keyword: queryKeyword.value.trim() || null,
       page: { index: 1, size: 500 },
     })
+    // 期间换了数据源：这份是别的库的表，不填进来
+    if (seq !== listSeq)
+      return
     tableOptions.value = page.items.map(item => ({
       label: item.comment
         ? `${item.name}（${item.comment}）`
@@ -118,11 +124,15 @@ async function loadTables() {
     }))
   }
   catch (error) {
+    // 作废的那次失败与眼前的候选无关，不提示
+    if (seq !== listSeq)
+      return
     toast.danger((error as Error).message || t('codegeneration.code_gen.import.load_tables_failed'))
     tableOptions.value = []
   }
   finally {
-    tableLoading.value = false
+    if (seq === listSeq)
+      tableLoading.value = false
   }
 }
 
