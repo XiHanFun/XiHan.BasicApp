@@ -32,6 +32,7 @@ import {
   kindOptions,
   listJobRuns,
   loadJobTypeOptions,
+  planTrigger,
   restoreJobs,
   retryText,
   runFailedOptions,
@@ -78,11 +79,6 @@ function formatBoolean(value?: boolean | null) {
   return value
     ? t('common.statuses.yes')
     : t('common.statuses.no')
-}
-
-/** 首个触发器：列表的触发类型与行展开都看它，多个触发器在详情里逐个列出 */
-function primaryTrigger(row: JobRow) {
-  return row.triggers[0]
 }
 
 /** 执行概况：触发器个数与已执行次数 */
@@ -698,14 +694,14 @@ function handleRestore(row: JobRow) {
           <XhDescriptionsItem>
             <XhDescriptionsLabel>{{ t('maintenance.jobs.cron_expression') }}</XhDescriptionsLabel>
             <XhDescriptionsValue>
-              <code v-if="primaryTrigger(asRow(row))?.cron">{{ primaryTrigger(asRow(row))?.cron }}</code>
+              <code v-if="planTrigger(asRow(row))?.cron">{{ planTrigger(asRow(row))?.cron }}</code>
               <span v-else>-</span>
             </XhDescriptionsValue>
           </XhDescriptionsItem>
           <XhDescriptionsItem>
             <XhDescriptionsLabel>{{ t('maintenance.jobs.interval_label') }}</XhDescriptionsLabel>
             <XhDescriptionsValue>
-              {{ primaryTrigger(asRow(row))?.intervalSeconds ? `${primaryTrigger(asRow(row))?.intervalSeconds}s` : '-' }}
+              {{ planTrigger(asRow(row))?.intervalSeconds ? `${planTrigger(asRow(row))?.intervalSeconds}s` : '-' }}
             </XhDescriptionsValue>
           </XhDescriptionsItem>
           <XhDescriptionsItem>

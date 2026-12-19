@@ -11,7 +11,7 @@ import { useI18n } from 'vue-i18n'
 import { XCombobox, XEditModal, XFieldLabel } from '~/components'
 import { toast, useFieldErrors, useTimezoneOptions } from '~/composables'
 import { formatDate } from '~/utils'
-import { blankRetry, errorText, kindLabel, previewSchedule, rescheduleJob, rescheduleProblems, retryFormOf, SCHEDULE_PREVIEW_COUNT, scheduleFormOf } from '../job'
+import { blankRetry, errorText, kindLabel, planTrigger, previewSchedule, rescheduleJob, rescheduleProblems, retryFormOf, SCHEDULE_PREVIEW_COUNT, scheduleFormOf } from '../job'
 import JobRetryFields from './JobRetryFields.vue'
 import JobScheduleEditor from './JobScheduleEditor.vue'
 
@@ -66,7 +66,9 @@ function keyOf(value: ScheduleForm): string {
 }
 
 const title = computed(() => t('maintenance.jobs.reschedule_title', { name: props.job?.title ?? '' }))
-const currentTrigger = computed(() => props.job?.triggers[0] ?? null)
+const currentTrigger = computed(() => props.job
+  ? planTrigger(props.job)
+  : undefined)
 const timeZoneOptions = computed(() => timeZones.withCurrent(form.timeZone).map(zone => ({ label: zone.label, value: zone.value })))
 
 /** 撤掉还没到点的预览 */

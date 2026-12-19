@@ -1,7 +1,7 @@
 import type { MigrationRow } from '@/modules/maintenance/views/migrations/migration'
 import { describe, expect, it } from 'vitest'
 import { buildLogDetailView } from '@/modules/auditing/components/log-detail-view'
-import { executedAtFilters, getMigration, migrationDetailSchema, migrationResource, successLabel, successOptions, toMigrationsRequest } from '@/modules/maintenance/views/migrations/migration'
+import { databaseOptions, executedAtFilters, getMigration, migrationDetailSchema, migrationResource, successLabel, successOptions, toMigrationsRequest } from '@/modules/maintenance/views/migrations/migration'
 import { configureRequest } from '~/request'
 import { QueryOperator } from '~/types/contracts'
 
@@ -130,6 +130,28 @@ describe('升级记录：文案与详情', () => {
       },
     ])
     expect(view.blocks.map(entry => entry.text)).toEqual([FAILED.errorMessage])
+  })
+})
+
+describe('升级记录：库的选项', () => {
+  it('独立库超过一页时接着翻，全部都能选', async () => {
+    const ledger = (from: number, count: number) => ({
+      items: Array.from({ length: count }, (_, index) => ({
+        database: from + index === 0
+          ? 'platform'
+          : `tenant-${from + index}`,
+      })),
+      total: 503,
+    })
+    const calls = stub(ledger(0, 500), ledger(500, 3))
+    const options = await databaseOptions('平台库')
+    expect(calls.map(call => (call.body as { page: object }).page)).toEqual([
+      { index: 1, size: 500 },
+      { index: 2, size: 500 },
+    ])
+    expect(options).toHaveLength(503)
+    expect(options[0]).toEqual({ label: '平台库', value: 'platform' })
+    expect(options.at(-1)).toEqual({ label: 'tenant-502', value: 'tenant-502' })
   })
 })
 

@@ -476,6 +476,16 @@ describe('任务调度：修改计划', () => {
       triggers: [INTERVAL],
     }))).toBe(true)
     expect(canReschedule(job({ triggers: [] }))).toBe(true)
+    // 故障恢复与等待重试排进的同样不算
+    const transient = job({
+      triggers: [
+        INTERVAL,
+        { ...INTERVAL, name: 'recovery-0199' },
+        { ...INTERVAL, name: 'retry-0199' },
+      ],
+    })
+    expect(activeTriggerCount(transient)).toBe(1)
+    expect(canReschedule(transient)).toBe(true)
     expect(canRestore(job({ source: 'Overridden' }))).toBe(true)
     expect(canRestore(job({ source: 'Code' }))).toBe(false)
     expect(canRestore(job({ source: 'Runtime' }))).toBe(false)
@@ -502,6 +512,25 @@ describe('任务调度：修改计划', () => {
       triggers: [INTERVAL],
     }))).toEqual({ expression: 'every 00:05:00', timeZone: '' })
     expect(scheduleFormOf(job({ triggers: [] }))).toEqual({ expression: '', timeZone: '' })
+  })
+
+  it('临时触发器排在前面：触发类型与弹窗初值仍取计划的那一个，只有临时的算没有计划', () => {
+    const manual = {
+      ...INTERVAL,
+      name: 'manual-1',
+      kind: 'Once' as const,
+      schedule: 'once 2026-10-31T00:00:00Z',
+    }
+    const mixed = job({
+      triggers: [manual, INTERVAL],
+    })
+    expect(toJobRow(mixed).kind).toBe('Interval')
+    expect(scheduleFormOf(mixed)).toEqual({ expression: 'every 00:05:00', timeZone: '' })
+    const none = job({
+      triggers: [manual],
+    })
+    expect(toJobRow(none).kind).toBeNull()
+    expect(scheduleFormOf(none)).toEqual({ expression: '', timeZone: '' })
   })
 
   it('请求：作业名进路由值，计划去空白，时区留空即 null（后端按 UTC）', () => {

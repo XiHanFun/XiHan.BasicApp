@@ -62,7 +62,7 @@ export function toJobRow(job: JobResponse): JobRow {
   return {
     ...job,
     group: jobGroup(job.name),
-    kind: job.triggers[0]?.kind ?? null,
+    kind: planTrigger(job)?.kind ?? null,
     runState: deriveRunStatus(job),
     executedCount: job.triggers.reduce((sum, trigger) => sum + trigger.fireCount, 0),
     lastRunAt: job.last?.startedAt ?? null,
@@ -351,12 +351,22 @@ export async function triggerJob(name: string): Promise<string> {
   return (await jobsApi.trigger({ id: name })).trigger
 }
 
-/**
- * 计划触发器的个数
- * 立即执行（manual-）与故障恢复（recovery-）的临时触发器不算，改计划时后端也保留它们
- */
+/** 框架临时排进的触发器名前缀：立即执行、故障恢复与失败重试，与后端改计划时的判定一致 */
+const TRANSIENT_TRIGGER_PREFIXES = ['manual-', 'recovery-', 'retry-']
+
+/** 计划触发器：框架临时排进的不算，改计划时后端也保留它们 */
+function planTriggers(job: Pick<JobResponse, 'triggers'>): JobResponse['triggers'] {
+  return job.triggers.filter(trigger => !TRANSIENT_TRIGGER_PREFIXES.some(prefix => trigger.name.startsWith(prefix)))
+}
+
+/** 首个计划触发器：列表的触发类型、行展开与改计划的初值都看它；没有计划为 undefined */
+export function planTrigger(job: Pick<JobResponse, 'triggers'>): JobResponse['triggers'][number] | undefined {
+  return planTriggers(job)[0]
+}
+
+/** 计划触发器的个数 */
 export function activeTriggerCount(job: Pick<JobResponse, 'triggers'>): number {
-  return job.triggers.filter(trigger => !trigger.name.startsWith('manual-') && !trigger.name.startsWith('recovery-')).length
+  return planTriggers(job).length
 }
 
 /**
@@ -380,8 +390,8 @@ export interface ScheduleForm {
 
 /** 修改计划弹窗的初值：Cron 拆成表达式与时区，其余取计划的文本写法 */
 export function scheduleFormOf(job: Pick<JobResponse, 'triggers'>): ScheduleForm {
-  const trigger = job.triggers[0]
-  // 还没有触发器，从空白填起
+  const trigger = planTrigger(job)
+  // 还没有计划，从空白填起
   if (!trigger)
     return { expression: '', timeZone: '' }
   if (trigger.kind === 'Cron' && trigger.cron)

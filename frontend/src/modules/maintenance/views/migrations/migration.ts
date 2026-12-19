@@ -123,14 +123,24 @@ export async function getMigration(id: string, database: string): Promise<Migrat
   return { ...detail.migration, sqlText: detail.sqlText ?? null }
 }
 
-/** 库的选项：平台库与已就绪的租户独立库（取自版本台账） */
+/** 一次取的台账条数：后端一页最多 500 */
+const DATABASE_PAGE_SIZE = 500
+
+/** 库的选项：平台库与已就绪的租户独立库（取自版本台账），独立库多时翻页取全 */
 export async function databaseOptions(platformLabel: string): Promise<{ label: string, value: string }[]> {
-  const result = await versionsApi.list({
-    page: { index: 1, size: 200 },
-    filters: [],
-    sorts: [],
-  })
-  return result.items.map(row => ({
+  const rows: { database: string }[] = []
+  for (let index = 1; ; index++) {
+    const page = await versionsApi.list({
+      page: { index, size: DATABASE_PAGE_SIZE },
+      filters: [],
+      sorts: [],
+    })
+    rows.push(...page.items)
+    // 没取满一页就是最后一页
+    if (page.items.length < DATABASE_PAGE_SIZE)
+      break
+  }
+  return rows.map(row => ({
     label: row.database === PLATFORM_DATABASE
       ? platformLabel
       : row.database,
