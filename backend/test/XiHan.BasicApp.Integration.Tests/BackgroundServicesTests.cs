@@ -4,6 +4,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts.Printing;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Notification.Infrastructure;
+using XiHan.BasicApp.Notification.Infrastructure.Telegram;
 using XiHan.BasicApp.Printing.Domain.Services;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Schema;
@@ -67,5 +69,43 @@ public sealed class BackgroundServicesTests : IDisposable
         // 执行体开始时特性已就绪：不用像能力包的循环那样先等 app.State.IsServing()
         var serving = await server.Services.GetRequiredService<ProbeBackgroundService>().Started.Task.WaitAsync(TimeSpan.FromSeconds(30));
         Assert.True(serving);
+    }
+
+    /// <summary>
+    /// 数据库连不上时的作用域工厂
+    /// </summary>
+    private sealed class BrokenScopes : IServiceScopeFactory
+    {
+        public TaskCompletionSource Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public IServiceScope CreateScope()
+        {
+            Asked.TrySetResult();
+            throw new InvalidOperationException("The database is down.");
+        }
+    }
+
+    [Fact]
+    public async Task NotificationLoops_EndQuietly_WhenStoppedWhileWaitingOutAFailure()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, DatabaseProviders.Sqlite);
+
+        // 上一轮出错、正等着再试的时候停机：循环正常结束，不把取消当成故障抛出来
+        static async Task StopWhileWaitingAsync(Func<BrokenScopes, CancellationToken, Task> run)
+        {
+            var scopes = new BrokenScopes();
+            using var stopping = new CancellationTokenSource();
+            var loop = run(scopes, stopping.Token);
+            await scopes.Asked.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            await stopping.CancelAsync();
+            await loop.WaitAsync(TimeSpan.FromSeconds(30));
+        }
+
+        await StopWhileWaitingAsync((scopes, stopping) => ActivatorUtilities.CreateInstance<MessageDispatcher>(server.Services, scopes).RunAsync(stopping));
+
+        // 机器人的循环停之前还要交出租约，同样得走到结尾
+        TelegramBotManager? bots = null;
+        await StopWhileWaitingAsync((scopes, stopping) => (bots = ActivatorUtilities.CreateInstance<TelegramBotManager>(server.Services, scopes)).RunAsync(stopping));
+        bots!.Dispose();
     }
 }

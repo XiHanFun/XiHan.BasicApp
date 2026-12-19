@@ -253,6 +253,63 @@ public sealed class TelegramTests : IDisposable
         Assert.True(Polled());
     }
 
+    [Fact]
+    public async Task Polling_ThatConflictsOnTheFirstPull_IsStoppedAndStartedAgainNextRound()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddSingleton<ITelegramHttp>(_api));
+        await using var running = server;
+        var manager = server.Services.GetRequiredService<TelegramBotManager>();
+        var (created, bot) = await SendAsync(server, HttpMethod.Post, "/api/telegram-bots", new { name = "ops", token = Token }, platform);
+        Assert.True(created == HttpStatusCode.Created, bot.ToString());
+
+        // 头一次拉就与别处冲突：本实例停掉这个机器人
+        _api.Fail("getUpdates", 409, 1);
+        Assert.Equal(HttpStatusCode.OK, (await SettingsTestHost.SetBuiltInConfigAsync(server, platform, TelegramSettings.ConfigKey, """{"enabled":true,"managerRefreshSeconds":0}""")).Status);
+        Assert.True(await manager.RefreshAsync(CancellationToken.None));
+        Assert.Equal(1, Started());
+
+        // 下一轮当作已停止再启动一次，之后照常拉
+        for (var attempt = 0; attempt < 100 && Started() < 2; attempt++)
+        {
+            await Task.Delay(50);
+            Assert.True(await manager.RefreshAsync(CancellationToken.None));
+        }
+
+        Assert.Equal(2, Started());
+        for (var attempt = 0; attempt < 100 && !Polled(); attempt++)
+        {
+            await Task.Delay(50);
+        }
+
+        Assert.True(Polled());
+
+        // 每启动一次都先 getMe
+        int Started()
+        {
+            lock (_api.Calls)
+            {
+                return _api.Calls.Count(static c => c.Method == "getMe");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("""[]""")]
+    [InlineData("""{"message":{}}""")]
+    [InlineData("""{"update_id":"7"}""")]
+    [InlineData("""{"update_id":null}""")]
+    [InlineData("""{"update_id":7.5}""")]
+    public void Update_WithoutAnIntegerId_IsNotParsed(string json)
+        => Assert.Null(TelegramUpdate.Parse(JsonElement.Parse(json)));
+
+    [Fact]
+    public void Update_WithMalformedNumbers_IsParsed_LeavingThemZero()
+    {
+        var update = TelegramUpdate.Parse(JsonElement.Parse("""{"update_id":7,"message":{"message_id":"10","chat":{"id":"1001","type":"private"},"from":{"id":true},"text":"/start"}}"""));
+        Assert.Equal(7, update!.UpdateId);
+        Assert.Equal((0L, 0L), (update.ChatId, update.UserId));
+    }
+
     /// <summary>
     /// 假的 Bot API
     /// </summary>
@@ -286,6 +343,11 @@ public sealed class TelegramTests : IDisposable
             var payload = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!.AsObject();
             if (method == "getUpdates")
             {
+                if (_failures.TryPeek(out var refused) && refused.Method == method && _failures.TryDequeue(out _))
+                {
+                    return Respond($$"""{"ok":false,"error_code":{{refused.Code}},"description":"failure {{refused.Code}}"}""");
+                }
+
                 // 长轮询：有排好的 Update 就给，否则稍等再回空数组
                 if (_updates.TryDequeue(out var update))
                 {

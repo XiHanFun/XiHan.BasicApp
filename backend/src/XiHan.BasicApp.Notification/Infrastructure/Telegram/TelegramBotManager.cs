@@ -129,7 +129,8 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             {
                 LogRefreshFailed(logger, exception);
                 nextRefresh = DateTimeOffset.MinValue;
-                await Task.Delay(_initialRetry, clock, stopping).ConfigureAwait(false);
+                // 停机时立刻醒来、不抛出：下面还要停机器人、交出租约
+                await Task.Delay(_initialRetry, clock, stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
 
@@ -392,17 +393,15 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         if (!me.Ok)
         {
             LogStartFailed(logger, bot.Name, "getMe", me.ErrorCode, me.Description);
-            _running[bot.Name] = new Running(bot, null, null) { Stopped = true };
+            _running[bot.Name] = new Running(bot, null) { Stopped = true };
             return;
         }
 
         var started = bot with
         {
-            BotUserId = me.Result.TryGetProperty("id", out var id) && id.TryGetInt64(out var userId) ? userId : 0,
+            BotUserId = me.Result.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var userId) ? userId : 0,
             Username = me.Result.TryGetProperty("username", out var username) ? username.GetString()?.TrimStart('@') : null,
         };
-        CancellationTokenSource? polling = null;
-        Task? loop = null;
         var allowed = new JsonArray([.. TelegramUpdate.AllowedUpdates.Select(static u => (JsonNode)u)]);
 
         // 先让 Webhook 端点与轮询认得这个机器人，再注册 Webhook / 开始拉取（否则头几条 Update 会因找不到机器人被丢掉）
@@ -427,13 +426,18 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         else
         {
             await notifier.CallAsync(started, "deleteWebhook", new JsonObject(), cancellationToken).ConfigureAwait(false);
-            polling = CancellationTokenSource.CreateLinkedTokenSource(_stopping);
-            loop = PollAsync(started, polling.Token);
         }
 
-        // 最后同步命令菜单、记成运行中；菜单没同步上不影响收发
+        // 先记成运行中再开始拉：头一次拉就与别处冲突（409）时，标得上已停止
+        var running = new Running(started, settings.UsesWebhook ? null : CancellationTokenSource.CreateLinkedTokenSource(_stopping));
+        _running[bot.Name] = running;
+        if (running.Polling is { } polling)
+        {
+            running.Loop = PollAsync(running, polling.Token);
+        }
+
+        // 最后同步命令菜单，没同步上不影响收发
         await SyncMenuAsync(started, cancellationToken).ConfigureAwait(false);
-        _running[bot.Name] = new Running(started, polling, loop);
     }
 
     /// <summary>
@@ -475,10 +479,11 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
     /// <summary>
     /// 长轮询一个机器人，直到停止或与别处冲突
     /// </summary>
-    /// <param name="bot">机器人</param>
+    /// <param name="running">运行中的机器人，冲突时标成已停止</param>
     /// <param name="cancellationToken">取消令牌</param>
-    private async Task PollAsync(TelegramBot bot, CancellationToken cancellationToken)
+    private async Task PollAsync(Running running, CancellationToken cancellationToken)
     {
+        var bot = running.Bot;
         long offset = 0;
         var allowed = new JsonArray([.. TelegramUpdate.AllowedUpdates.Select(static u => (JsonNode)u)]);
         while (!cancellationToken.IsCancellationRequested)
@@ -502,11 +507,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
                 {
                     // 别的实例在轮询或设了 Webhook：停掉本实例的轮询，下个周期当作已停止再启动
                     LogPollingConflict(logger, bot.Name);
-                    if (_running.TryGetValue(bot.Name, out var running))
-                    {
-                        running.Stopped = true;
-                    }
-
+                    running.Stopped = true;
                     return;
                 }
 
@@ -759,8 +760,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
     /// </summary>
     /// <param name="bot">机器人，启动成功的已回填用户名</param>
     /// <param name="polling">停掉长轮询用的取消源，Webhook 模式为空</param>
-    /// <param name="loop">长轮询的循环，Webhook 模式为空</param>
-    private sealed class Running(TelegramBot bot, CancellationTokenSource? polling, Task? loop)
+    private sealed class Running(TelegramBot bot, CancellationTokenSource? polling)
     {
         /// <summary>
         /// 机器人
@@ -775,7 +775,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         /// <summary>
         /// 长轮询的循环，Webhook 模式为空
         /// </summary>
-        public Task? Loop { get; } = loop;
+        public Task? Loop { get; set; }
 
         /// <summary>
         /// 启动失败或轮询冲突，下个刷新周期重新启动

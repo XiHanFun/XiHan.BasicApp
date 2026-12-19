@@ -70,8 +70,8 @@ public sealed partial class MessageDispatcher(
 #pragma warning restore CA1031
             {
                 LogRoundFailed(logger, exception);
-                // 出错后也等满一个间隔，免得数据库连不上时空转
-                await Task.Delay(options.DispatchInterval, stopping).ConfigureAwait(false);
+                // 出错后也等满一个间隔，免得数据库连不上时空转；停机时立刻醒来，由循环条件收尾
+                await Task.Delay(options.DispatchInterval, stopping).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
         }
     }

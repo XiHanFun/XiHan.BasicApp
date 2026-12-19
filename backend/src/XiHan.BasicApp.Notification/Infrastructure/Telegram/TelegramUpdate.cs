@@ -153,10 +153,10 @@ public sealed record TelegramUpdate
     /// 解析一条 Update
     /// </summary>
     /// <param name="root">原始 JSON</param>
-    /// <returns>Update；不是对象或没有 <c>update_id</c> 即 <see langword="null"/></returns>
+    /// <returns>Update；不是对象，或没有整数的 <c>update_id</c> 即 <see langword="null"/></returns>
     public static TelegramUpdate? Parse(JsonElement root)
     {
-        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("update_id", out var idElement) || !idElement.TryGetInt64(out var updateId))
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("update_id", out var idElement) || idElement.ValueKind != JsonValueKind.Number || !idElement.TryGetInt64(out var updateId))
         {
             return null;
         }
@@ -259,6 +259,6 @@ public sealed record TelegramUpdate
     /// </summary>
     /// <param name="parent">上级对象</param>
     /// <param name="name">成员名</param>
-    /// <returns>整数；没有这个成员或数值超出范围为 0</returns>
-    private static long Int64(JsonElement parent, string name) => parent.TryGetProperty(name, out var value) && value.TryGetInt64(out var number) ? number : 0;
+    /// <returns>整数；没有这个成员、不是数字或数值超出范围为 0</returns>
+    private static long Int64(JsonElement parent, string name) => parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number) ? number : 0;
 }

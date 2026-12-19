@@ -103,7 +103,7 @@ public sealed record TelegramApiResult(bool Ok, JsonElement Result, int? ErrorCo
     /// <summary>
     /// 成功结果里的 <c>message_id</c>
     /// </summary>
-    public long? MessageId => Ok && Result.ValueKind == JsonValueKind.Object && Result.TryGetProperty("message_id", out var id) && id.TryGetInt64(out var value) ? value : null;
+    public long? MessageId => Ok && Result.ValueKind == JsonValueKind.Object && Result.TryGetProperty("message_id", out var id) && id.ValueKind == JsonValueKind.Number && id.TryGetInt64(out var value) ? value : null;
 }
 
 /// <summary>
