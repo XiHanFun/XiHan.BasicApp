@@ -10,7 +10,7 @@ import { useFieldControl, XhButton, XhInputGroupRoot, XhRadioGroupItem, XhRadioG
 import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
-import { createCronField, matchedCronValues, parseCronField, stringifyCronField } from './cron-fields'
+import { createCronField, matchedCronValues, nextCronRuns, parseCronField, stringifyCronField } from './cron-fields'
 import XEditModal from './XEditModal.vue'
 import XInput from './XInput.vue'
 import XNumberInput from './XNumberInput.vue'
@@ -22,7 +22,7 @@ import XSelect from './XSelect.vue'
  * - 表现为「输入框 + 构建器按钮」，点击按钮弹出可视化构建器（不直接占用表单空间）
  * - 支持 5 段（分 时 日 月 周）与 6 段（秒 分 时 日 月 周），与后端 CronHelper 方言一致
  * - 字段语法：* ? , - /（不含 L/W/#），月与周也认英文缩写；周 0-7（0 与 7 都是周日）
- * - v-model:value 双向绑定表达式字符串；构建器与手动输入实时同步，并预览最近执行时间
+ * - v-model:value 双向绑定表达式字符串；构建器与手动输入实时同步，并按后端的命中规则预览最近执行时间
  */
 defineOptions({ name: 'CronExpression' })
 
@@ -228,54 +228,22 @@ function specificOptions(def: FieldDef): { label: string, value: number }[] {
   return out
 }
 
-// ── 预览：最近 N 次执行（各段都命中才算） ─────────────────────────
+// ── 预览：最近 N 次执行 ─────────────────────────────────────────
 const nextRuns = ref<Date[]>([])
 let previewTimer: ReturnType<typeof setTimeout> | null = null
 
-/**
- * 计算最近 N 次执行
- * 任一字段为空集即永不匹配，直接返回，避免空转
- * 按分钟推进、命中后再扫秒（同后端），避免 6 段逐秒数千万次循环
- */
+/** 按构建器现在的各字段，算出从此刻起的最近 N 次执行；没有秒的 5 段表达式在整分执行 */
 function computeNextRuns(): Date[] {
-  const sec = hasSeconds.value
-    ? matchedCronValues(fields.second, defOf('second'))
-    : new Set([0])
-  const min = matchedCronValues(fields.minute, defOf('minute'))
-  const hour = matchedCronValues(fields.hour, defOf('hour'))
-  const day = matchedCronValues(fields.day, defOf('day'))
-  const month = matchedCronValues(fields.month, defOf('month'))
-  const week = matchedCronValues(fields.week, defOf('week'))
-  if ([sec, min, hour, day, month, week].some(s => s !== null && s.size === 0)) {
-    return []
-  }
-  const hit = (set: Set<number> | null, v: number): boolean => set === null || set.has(v)
-
-  const results: Date[] = []
-  const now = new Date()
-  const cursor = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes(), 0, 0)
-  const startSecond = now.getSeconds() + 1
-  const maxMinutes = 366 * 24 * 60 * 5 // 最多查约 5 年的分钟（防死循环）
-  for (let m = 0; m < maxMinutes && results.length < props.previewCount; m++) {
-    if (
-      hit(month, cursor.getMonth() + 1)
-      && hit(day, cursor.getDate())
-      && hit(week, cursor.getDay())
-      && hit(hour, cursor.getHours())
-      && hit(min, cursor.getMinutes())
-    ) {
-      const fromSec = m === 0
-        ? startSecond
-        : 0
-      for (let s = fromSec; s <= 59 && results.length < props.previewCount; s++) {
-        if (hit(sec, s)) {
-          results.push(new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), cursor.getHours(), cursor.getMinutes(), s))
-        }
-      }
-    }
-    cursor.setMinutes(cursor.getMinutes() + 1)
-  }
-  return results
+  return nextCronRuns({
+    second: hasSeconds.value
+      ? matchedCronValues(fields.second, defOf('second'))
+      : new Set([0]),
+    minute: matchedCronValues(fields.minute, defOf('minute')),
+    hour: matchedCronValues(fields.hour, defOf('hour')),
+    day: matchedCronValues(fields.day, defOf('day')),
+    month: matchedCronValues(fields.month, defOf('month')),
+    week: matchedCronValues(fields.week, defOf('week')),
+  }, new Date(), props.previewCount)
 }
 
 // 预览防抖：仅弹窗打开时计算，并合并快速连续修改，避免点击切换时卡顿
