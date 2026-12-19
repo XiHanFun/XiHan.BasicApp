@@ -191,7 +191,7 @@ public sealed class UpdateExternalParty(ExternalPartyService service, IRepositor
 /// 批量启停外部主体
 /// </summary>
 /// <remarks>
-/// <c>POST /api/external-parties:set-status</c>。停用后它的账号不能登录、续期，已有会话在下一次请求时失效；不在这一侧的逐项不存在
+/// <c>POST /api/external-parties:set-status</c>。停用后它的账号不能登录、续期，已有会话最迟在会话门禁的缓存（<c>SessionCacheSeconds</c>）过期后失效；不在这一侧的逐项不存在
 /// </remarks>
 /// <param name="service">外部主体服务</param>
 /// <param name="parties">主体仓储</param>

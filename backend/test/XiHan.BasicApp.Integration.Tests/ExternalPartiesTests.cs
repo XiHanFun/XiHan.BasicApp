@@ -143,8 +143,21 @@ public sealed class ExternalPartiesTests : IDisposable
         Assert.Equal("IDENTITY_DENIED_027", await LoginCode("bob"));
         Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users:enable", $$"""{"ids":["{{alice}}"]}""", admin))).Response.StatusCode);
         Assert.Null(await LoginCode("bob"));
+
+        // 已登录的续期同样核对：主体停用后不再续签，刷新令牌还在有效期里也不行
+        var signedIn = (await AuthFlowTests.LoginAsync(server, "alice", "User@123456", "contoso")).GetProperty("refreshToken").GetString()!;
+        async Task<(HttpStatusCode Status, JsonElement Body)> RefreshAsync(string refreshToken)
+        {
+            var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:refresh", JsonSerializer.Serialize(new { refreshToken })));
+            return (response.StatusCode, body);
+        }
+
+        var (renewed, renewedBody) = await RefreshAsync(signedIn);
+        Assert.True(renewed == HttpStatusCode.OK, renewedBody.ToString());
         Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties:set-status", $$"""{"ids":["{{partyId}}"],"status":"Disabled"}""", admin))).Response.StatusCode);
         Assert.Equal("IDENTITY_DENIED_026", await LoginCode("alice"));
+        var (refused, refusedBody) = await RefreshAsync(renewedBody.GetProperty("refreshToken").GetString()!);
+        Assert.Equal((HttpStatusCode.Forbidden, "IDENTITY_DENIED_026"), (refused, Code(refusedBody)));
         Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/external-parties:set-status", $$"""{"ids":["{{partyId}}"],"status":"Active"}""", admin))).Response.StatusCode);
 
         // 外部主体也是数据范围维度；还挂着账号的不能删，移出后回到员工

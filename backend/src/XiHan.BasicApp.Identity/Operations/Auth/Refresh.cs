@@ -40,6 +40,7 @@ namespace XiHan.BasicApp.Identity.Operations.Auth;
 /// <param name="activators">会话角色激活（令牌只带激活的角色）</param>
 /// <param name="memberships">成员关系（Tenancy 实现）：会话在成员租户里时，成员关系被移除或到期即不再续签</param>
 /// <param name="gate">会话门禁（吊销之后让缓存失效）</param>
+/// <param name="parties">外部主体目录（外部账号核对主体）</param>
 /// <param name="scopes">作用域工厂（调用之外提交吊销）</param>
 /// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http)]
@@ -54,6 +55,7 @@ public sealed class Refresh(
     IEnumerable<ISessionRoleActivator> activators,
     IEnumerable<ITenantMembershipResolver> memberships,
     SessionGate gate,
+    IExternalPartyDirectory parties,
     IServiceScopeFactory scopes,
     SecurityNotices notices) : IOperation<RefreshRequest, TokenResponse>
 {
@@ -129,6 +131,16 @@ public sealed class Refresh(
 
         log.UserName = user.UserName;
         log.AccountTenantId = user.HomeTenantId;
+        // 外部账号与登录时一样核对：主体停用、换了一侧或主账号停用即不再续签
+        if (user.ExternalPartyId is { } partyId)
+        {
+            var allowed = ExternalPartyLoginGuard.Check(await parties.FindAsync(partyId, context.CancellationToken).ConfigureAwait(false), user.Id, session.ActiveTenantId ?? TenantIds.Platform);
+            if (allowed.IsFailure)
+            {
+                return allowed.Error!;
+            }
+        }
+
         var security = await accounts.SecurityOfAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
         if (!security.TryGetValue(out var stamp))
         {
