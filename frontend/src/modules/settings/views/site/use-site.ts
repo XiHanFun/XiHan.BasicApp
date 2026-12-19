@@ -52,7 +52,7 @@ function blankToNull(value: string): null | string {
 
 /**
  * 站点设置页：平台改站点设置，租户改自己的品牌（没设的沿用平台的）
- * 文字一起保存；图片选了即上传换上、去掉即保存，旧图由后端回收；改完刷新壳层的站点设置
+ * 文字一起保存；图片选了即上传换上、去掉即保存，旧图由后端回收，表单里没保存的文字不受影响；改完刷新壳层的站点设置
  * 保存、上传与去掉失败都原样抛出，由页面提示
  */
 export function useSiteSettings() {
@@ -91,34 +91,38 @@ export function useSiteSettings() {
     }
   }
 
-  /** 组出整份更新请求：文字取表单当前的，图片没指定就带回现在的 */
-  function payload(images: Partial<Record<SiteAssetField, null | string>> = {}) {
+  /** 组出整份更新请求：文字取表单当前的，图片带回现在的 */
+  function payload() {
     const own = settings.value?.own
     return {
       ...Object.fromEntries(SITE_TEXT_FIELDS.map(field => [
         field,
         blankToNull(form[field]),
       ])) as Record<SiteTextField, null | string>,
-      logo: images.logo === undefined
-        ? own?.logo?.id ?? null
-        : images.logo,
-      favicon: images.favicon === undefined
-        ? own?.favicon?.id ?? null
-        : images.favicon,
+      logo: own?.logo?.id ?? null,
+      favicon: own?.favicon?.id ?? null,
     }
   }
 
-  /** 执行一次改动：用返回的设置刷新本页，再让壳层换上新的名称与图标 */
-  async function run(action: () => Promise<SiteSettings>): Promise<void> {
-    fill(await action())
-    await site.load()
+  /** 换一张图片：收下返回的设置，表单不回填（里面可能有没保存的文字），再让壳层换上新图标 */
+  async function changeAsset(field: SiteAssetField, action: () => Promise<SiteSettings>): Promise<void> {
+    // 标出正在处理的图片槽位
+    uploading.value = field
+    try {
+      settings.value = await action()
+      await site.load()
+    }
+    finally {
+      uploading.value = null
+    }
   }
 
-  /** 保存全部文字 */
+  /** 保存全部文字，再让壳层换上新的名称 */
   async function save(): Promise<void> {
     saving.value = true
     try {
-      await run(() => siteApi.update(payload()))
+      fill(await siteApi.update(payload()))
+      await site.load()
     }
     finally {
       saving.value = false
@@ -130,14 +134,7 @@ export function useSiteSettings() {
     const slot = SITE_ASSET_SLOTS.find(item => item.field === field)!.slot
     const body = new FormData()
     body.append('file', file)
-    // 标出正在处理的图片槽位，去掉图片时同样
-    uploading.value = field
-    try {
-      await run(() => uploadForm<SiteSettings>(`/api/site/assets/${slot}`, body))
-    }
-    finally {
-      uploading.value = null
-    }
+    await changeAsset(field, () => uploadForm<SiteSettings>(`/api/site/assets/${slot}`, body))
   }
 
   /** 去掉一张图片：文字按上次保存的交回，只改这一张 */
@@ -146,22 +143,16 @@ export function useSiteSettings() {
     // 设置还没取到，拿不出要带回的文字
     if (!own)
       return
-    uploading.value = field
-    try {
-      // 更新是整体覆盖：另一张图按现在的带回，只有这一张传空
-      await run(() => siteApi.update({
-        ...Object.fromEntries(SITE_TEXT_FIELDS.map(name => [name, own[name] ?? null])) as Record<SiteTextField, null | string>,
-        logo: field === 'logo'
-          ? null
-          : own.logo?.id ?? null,
-        favicon: field === 'favicon'
-          ? null
-          : own.favicon?.id ?? null,
-      }))
-    }
-    finally {
-      uploading.value = null
-    }
+    // 更新是整体覆盖：另一张图按现在的带回，只有这一张传空
+    await changeAsset(field, () => siteApi.update({
+      ...Object.fromEntries(SITE_TEXT_FIELDS.map(name => [name, own[name] ?? null])) as Record<SiteTextField, null | string>,
+      logo: field === 'logo'
+        ? null
+        : own.logo?.id ?? null,
+      favicon: field === 'favicon'
+        ? null
+        : own.favicon?.id ?? null,
+    }))
   }
 
   return {

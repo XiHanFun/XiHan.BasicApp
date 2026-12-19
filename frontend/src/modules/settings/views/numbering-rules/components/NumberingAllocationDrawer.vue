@@ -108,16 +108,15 @@ watch(
   },
 )
 
-// 输入停下一会儿再查，抽屉关着时不查
-watch(allocations.keyword, () => {
-  if (!props.show)
-    return
+/** 用户改了关键词，停下一会儿再查；换规则时清空关键词不经这里，不会多查一次 */
+function changeKeyword(value: string): void {
+  allocations.keyword.value = value
   if (searchTimer)
     clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
     allocations.search().catch(reportLoadFailure)
   }, SEARCH_DEBOUNCE_MS)
-})
+}
 
 onUnmounted(() => {
   if (searchTimer)
@@ -143,10 +142,11 @@ function changePage(page: number): void {
       <XhDrawerCloseTrigger />
       <XhFlex orientation="vertical" gap="md">
         <XInput
-          v-model:value="allocations.keyword.value"
+          :value="allocations.keyword.value"
           clearable
           :placeholder="t('settings.numbering_rules.allocation_search_placeholder')"
           class="max-w-103"
+          @update:value="changeKeyword"
         />
         <XDataTable
           :columns="columns"

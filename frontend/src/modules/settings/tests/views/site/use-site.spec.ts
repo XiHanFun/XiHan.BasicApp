@@ -1,7 +1,13 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useSiteSettings } from '@/modules/settings/views/site/use-site'
-import { configureRequest } from '~/request'
+import { configureRequest, uploadForm } from '~/request'
+
+// 上传走 XMLHttpRequest，jsdom 里发不出去：只换掉这一个函数
+vi.mock('~/request', async importOriginal => ({
+  ...await importOriginal<typeof import('~/request')>(),
+  uploadForm: vi.fn(),
+}))
 
 interface Call { method: string, url: string, body: unknown }
 
@@ -30,7 +36,8 @@ const tenantSide = {
   inherited: profile({ name: 'Acme Cloud', copyrightOwner: 'Acme' }),
 }
 
-function record(): Call[] {
+/** 记下请求；站点设置的接口都回 current() 当时给的那份 */
+function record(current: () => typeof tenantSide = () => tenantSide): Call[] {
   const calls: Call[] = []
   configureRequest({
     baseUrl: '',
@@ -45,8 +52,8 @@ function record(): Call[] {
       }
       calls.push(call)
       const body = call.url.startsWith('/api/site:resolve')
-        ? { profile: tenantSide.own, tenantId: null, demoReadOnly: false }
-        : tenantSide
+        ? { profile: current().own, tenantId: null, demoReadOnly: false }
+        : current()
       return new Response(JSON.stringify(body), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
@@ -100,6 +107,31 @@ describe('站点设置页', () => {
     await editor.remove('logo')
     expect(calls[1]).toMatchObject({ method: 'PUT', url: '/api/site' })
     expect(calls[1]!.body).toMatchObject({ name: 'Contoso', logo: null })
+  })
+
+  it('传图、去掉图片只换图片：表单里没保存的文字留着', async () => {
+    let current = tenantSide
+    const calls = record(() => current)
+    const editor = useSiteSettings()
+    await editor.load()
+    editor.form.name = '还没保存的改动'
+    current = {
+      ...tenantSide,
+      own: {
+        ...tenantSide.own,
+        favicon: { id: 'f-1', url: '/api/site/assets/f-1' } as never,
+      },
+    }
+    vi.mocked(uploadForm).mockResolvedValue(current)
+    await editor.upload('favicon', new File(['x'], 'icon.png', { type: 'image/png' }))
+    expect(editor.settings.value?.own.favicon?.id).toBe('f-1')
+    expect(editor.form.name).toBe('还没保存的改动')
+
+    await editor.remove('logo')
+    expect(editor.form.name).toBe('还没保存的改动')
+    // 再保存：文字交没保存的改动，图片带回刚换上的
+    await editor.save()
+    expect(calls.filter(call => call.method === 'PUT').at(-1)?.body).toMatchObject({ name: '还没保存的改动', favicon: 'f-1' })
   })
 
   it('保存被后端拒绝时带着后端文案抛出，由页面提示；表单里填的不丢', async () => {
