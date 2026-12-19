@@ -144,9 +144,9 @@ const candidates = computed(() => {
     || (member.displayName ?? '').toLowerCase().includes(key))
 })
 
-/** 这个人能不能点：要在线；选满之后只有已选中的还能点，用来取消 */
+/** 这个人能不能点：已选中的总能点，选中之后掉线了也取消得了；没选中的要在线、还没选满 */
 function selectable(member: ChatMemberItem): boolean {
-  return chatStore.isUserOnline(member.userId) && (!full.value || userIds.value.includes(member.userId))
+  return userIds.value.includes(member.userId) || (chatStore.isUserOnline(member.userId) && !full.value)
 }
 
 const collection = computed(() => candidates.value.map(member => ({

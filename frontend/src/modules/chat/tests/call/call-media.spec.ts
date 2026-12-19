@@ -48,10 +48,19 @@ describe('取通话媒体', () => {
     ])
   })
 
-  it('浏览器不给设备接口（不支持，或页面不在安全上下文里）：按不支持说', async () => {
+  it('安全上下文里浏览器没有设备接口：按不支持说', async () => {
     installMediaDevices(undefined)
+    vi.stubGlobal('isSecureContext', true)
 
     await expect(acquireCallMedia('Voice')).rejects.toMatchObject({ failure: 'unsupported', media: 'Voice' })
+  })
+
+  it('页面不是经 HTTPS 打开的，浏览器不给设备接口：归到没给权限，提示要在 HTTPS 下访问', async () => {
+    installMediaDevices(undefined)
+    vi.stubGlobal('isSecureContext', false)
+
+    await expect(acquireCallMedia('Voice')).rejects.toMatchObject({ failure: 'denied', media: 'Voice' })
+    await expect(acquireCallTrack('videoinput', 'cam')).rejects.toMatchObject({ failure: 'denied', media: 'Video' })
   })
 
   it.each([

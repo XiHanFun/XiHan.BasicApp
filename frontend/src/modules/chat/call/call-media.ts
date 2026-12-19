@@ -51,11 +51,21 @@ function failureOf(error: unknown): ChatCallMediaFailure {
   }
 }
 
-/** 取浏览器的设备接口，没有就按不支持抛出 */
+/**
+ * 浏览器没给设备接口的原因
+ * 页面不在安全上下文里时浏览器把接口整个藏起来，按没给权限说，提示换 HTTPS 访问；其余才是浏览器不支持
+ */
+function absenceOf(): ChatCallMediaFailure {
+  return globalThis.isSecureContext === false
+    ? 'denied'
+    : 'unsupported'
+}
+
+/** 取浏览器的设备接口，没有就带原因抛出 */
 function mediaDevices(media: ChatCallMedia): MediaDevices {
   const devices = globalThis.navigator?.mediaDevices
   if (!devices?.getUserMedia) {
-    throw new ChatCallMediaError('unsupported', media)
+    throw new ChatCallMediaError(absenceOf(), media)
   }
   return devices
 }
@@ -123,7 +133,7 @@ export function canShareScreen(): boolean {
  */
 export async function acquireScreen(): Promise<MediaStream | null> {
   if (!canShareScreen()) {
-    throw new ChatCallMediaError('unsupported', 'Video')
+    throw new ChatCallMediaError(absenceOf(), 'Video')
   }
   try {
     const stream = await globalThis.navigator.mediaDevices.getDisplayMedia({ video: true, audio: false })

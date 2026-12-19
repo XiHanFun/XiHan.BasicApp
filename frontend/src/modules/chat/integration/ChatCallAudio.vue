@@ -40,10 +40,13 @@ watch([
 watch([
   element,
   () => props.sinkId,
-], ([audio, sinkId]) => {
-  if (audio && sinkId && 'setSinkId' in audio) {
-    audio.setSinkId(sinkId).catch(error => emit('sinkError', error))
+], ([audio, sinkId], [, previous]) => {
+  // 前后都是系统缺省：音频元素本来就从缺省设备出，不用切
+  if (!audio || !('setSinkId' in audio) || (!sinkId && !previous)) {
+    return
   }
+  // 从选过的扬声器退回系统缺省：传空串切回去
+  audio.setSinkId(sinkId ?? '').catch(error => emit('sinkError', error))
 }, { flush: 'post' })
 </script>
 
