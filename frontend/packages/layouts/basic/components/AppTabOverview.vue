@@ -236,6 +236,9 @@ function onKeydown(e: KeyboardEvent): void {
     return
   }
   if (e.key === 'Enter') {
+    // 焦点在关闭钮上：回车按的是那个钮，不跳转
+    if ((e.target as HTMLElement).closest('button'))
+      return
     e.preventDefault()
     const card = filteredCards.value[activeIndex.value]
     if (card) {
@@ -309,7 +312,7 @@ function onKeydown(e: KeyboardEvent): void {
               tabindex="0"
               @click="jumpTo(card)"
               @mousemove="activeIndex = index"
-              @keydown.enter.stop.prevent="jumpTo(card)"
+              @keydown.enter.self.stop.prevent="jumpTo(card)"
             >
               <span class="tab-ov-card__icon">
                 <Icon :icon="card.splitWith ? 'lucide:columns-2' : card.icon" width="22" height="22" />

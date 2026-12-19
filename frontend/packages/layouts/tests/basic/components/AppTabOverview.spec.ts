@@ -109,4 +109,16 @@ describe('标签总览的键盘操作', () => {
     expect(router.currentRoute.value.fullPath).toBe('/d')
     wrapper.unmount()
   })
+
+  it.each(['.tab-ov-card__close-btn', '.tab-ov__close-btn'])('焦点在关闭钮上按回车（%s）：交给那个钮，不跳转', async (selector) => {
+    const { push, wrapper } = await openOverview()
+    const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    document.body.querySelector(selector)!.dispatchEvent(event)
+    await flushPromises()
+
+    expect(push).not.toHaveBeenCalled()
+    // 没有拦下缺省行为，浏览器才会接着点下那个钮
+    expect(event.defaultPrevented).toBe(false)
+    wrapper.unmount()
+  })
 })
