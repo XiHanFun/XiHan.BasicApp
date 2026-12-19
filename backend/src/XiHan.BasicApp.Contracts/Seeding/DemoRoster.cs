@@ -226,6 +226,21 @@ public static class DemoRoster
     ];
 
     /// <summary>
+    /// 主演示租户里开了双因素的人，与是几天前开的
+    /// </summary>
+    /// <remarks>
+    /// 身份的演示种子据此开启，审计的演示种子据此给他们的登录写上二次验证；邓辉是重置之后重新开启的那一次
+    /// </remarks>
+    public static IReadOnlyDictionary<string, int> TwoFactorEnabledDaysAgo { get; } = new Dictionary<string, int>(StringComparer.Ordinal)
+    {
+        ["denghui"] = 3,
+        ["yangqing"] = 90,
+        ["jiangbo"] = 160,
+        ["xiaoyan"] = 40,
+        ["chenjing"] = 200,
+    };
+
+    /// <summary>
     /// 主演示租户里的成员演示邮箱
     /// </summary>
     /// <remarks>

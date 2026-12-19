@@ -182,6 +182,7 @@ internal sealed partial class DemoAuditLogScenes
             var again = reset.AddMinutes(14);
             _b.At(again, () => _b.Call(denghui, again, "profile.setup-totp"));
             _b.At(again.AddMinutes(1), () => _b.Event(_b.Call(denghui, again.AddMinutes(1), "profile.enable-two-factor"), LoginEvent.TwoFactorEnable, detail: "Totp"));
+            _b.At(again.AddMinutes(2), () => _b.Event(_b.Call(denghui, again.AddMinutes(2), "profile.generate-recovery-codes"), LoginEvent.RecoveryCodesGenerate));
 
             // 何军试了一下双因素又关掉
             var tried = _b.Local(StoryDay("hejun", 6), 16.2);

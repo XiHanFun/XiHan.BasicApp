@@ -354,15 +354,18 @@ internal sealed partial class DemoAuditLogScenes
     /// 这个人在这个时间是否已开启双因素
     /// </summary>
     /// <remarks>
-    /// 情节里只有邓辉（审计员角色要求双因素），十二天前开启
+    /// 名单与身份的演示种子同一份；邓辉的开启写在情节里（审计员角色要求双因素），按情节里的时间算，其余人在日志开始之前就开了
     /// </remarks>
     /// <param name="actor">登录的人</param>
     /// <param name="at">时间（UTC）</param>
     /// <returns>已开启为真</returns>
-    private bool TwoFactorOn(DemoAuditActor actor, DateTime at) => actor.Home == Demo && actor.UserName == "denghui" && at > TwoFactorEnabledAt;
+    private bool TwoFactorOn(DemoAuditActor actor, DateTime at)
+        => actor.Home == Demo
+            && DemoRoster.TwoFactorEnabledDaysAgo.ContainsKey(actor.UserName)
+            && (actor.UserName != "denghui" || at > TwoFactorEnabledAt);
 
     /// <summary>
-    /// 邓辉开启双因素的时间
+    /// 邓辉头一次开启双因素的时间
     /// </summary>
     private DateTime TwoFactorEnabledAt => _b.Local(_b.Workday(12), 11.2);
 

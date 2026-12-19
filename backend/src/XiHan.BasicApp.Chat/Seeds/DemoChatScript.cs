@@ -455,7 +455,6 @@ internal sealed class DemoChatScript
         for (var i = 0; i < Entries.Count; i++)
         {
             var entry = Entries[i];
-            entry.Seq = i + 1;
             // 第一条可以与创建同时，后面的必须晚于上一条
             var start = i == 0 && entry.At >= previous ? entry.At : Later(entry.At, previous);
             // 通话先排出发起、接通与结束；通话记录在结束时才出现，消息时间取结束时间
@@ -684,11 +683,6 @@ internal sealed class DemoChatEntry(ChatMessageType type, string? sender, string
     /// 表情回应
     /// </summary>
     public List<(string UserName, string Emoji)> Reactions { get; } = [];
-
-    /// <summary>
-    /// 消息序号（排时间线后才有）
-    /// </summary>
-    public long Seq { get; set; }
 
     /// <summary>
     /// 消息时间（排时间线后才有）

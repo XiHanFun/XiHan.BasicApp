@@ -161,20 +161,20 @@ public sealed class DemoIdentitySeeder(
     // 受信任的设备：开了双因素的人在常用设备上勾了「记住这台设备」，其中一台的信任已到期
     private static readonly (string UserName, int Client, int TrustedDaysAgo, int TrustedForDays)[] _trusted =
     [
-        ("denghui", 0, 20, 30),
+        ("denghui", 0, 2, 30),
         ("yangqing", 2, 3, 30),
         ("jiangbo", 5, 12, 30),
         ("chenjing", 8, 40, 30),
     ];
 
-    // 开了双因素的人：用哪些方式、几天前开的、有没有恢复码
-    private static readonly (string UserName, TwoFactorMethods Methods, int EnabledDaysAgo, bool RecoveryCodes)[] _twoFactor =
+    // 开了双因素的人：用哪些方式、有没有恢复码；几天前开的见 DemoRoster.TwoFactorEnabledDaysAgo
+    private static readonly (string UserName, TwoFactorMethods Methods, bool RecoveryCodes)[] _twoFactor =
     [
-        ("denghui", TwoFactorMethods.Totp, 25, true),
-        ("yangqing", TwoFactorMethods.Totp, 90, false),
-        ("jiangbo", TwoFactorMethods.Totp | TwoFactorMethods.Email, 160, true),
-        ("xiaoyan", TwoFactorMethods.Totp, 12, true),
-        ("chenjing", TwoFactorMethods.Totp, 200, false),
+        ("denghui", TwoFactorMethods.Totp, true),
+        ("yangqing", TwoFactorMethods.Totp, false),
+        ("jiangbo", TwoFactorMethods.Totp | TwoFactorMethods.Email, true),
+        ("xiaoyan", TwoFactorMethods.Totp, true),
+        ("chenjing", TwoFactorMethods.Totp, false),
     ];
 
     // 失败计数：未到阈值的几次输错，阈值见 IdentityOptions.MaxFailedAccessAttempts（-1 即到阈值）
@@ -381,7 +381,7 @@ public sealed class DemoIdentitySeeder(
     private void TuneSecurity(Func<string, string, SysUser?> fresh, Dictionary<Guid, SysUserSecurity> securityOf, HashSet<SysUserSecurity> changed, DateTimeOffset now)
     {
         // 双因素：密钥与恢复码随机生成、明文不留；同真的开启一样换安全戳
-        foreach (var (userName, methods, enabledDaysAgo, recovery) in _twoFactor)
+        foreach (var (userName, methods, recovery) in _twoFactor)
         {
             if (fresh(DemoRoster.TenantId, userName) is not { } user)
             {
@@ -389,7 +389,7 @@ public sealed class DemoIdentitySeeder(
             }
 
             var security = securityOf[user.Id];
-            var enabledAt = now.AddDays(-enabledDaysAgo);
+            var enabledAt = now.AddDays(-DemoRoster.TwoFactorEnabledDaysAgo[userName]);
             security.TwoFactorEnabled = true;
             security.TwoFactorMethods = methods;
             security.TwoFactorSecret = secrets.Protect(VerifyTwoFactor.SecretPurpose, Totp.GenerateSecret());

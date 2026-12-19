@@ -183,9 +183,9 @@ internal static partial class DemoSeedRows
     {
         var finished = FinishedAt(queuedAt, send);
         var forget = Forgets(businessType);
-        // 云厂商按模板参数发送，所以短信连同参数一起存
+        // 云厂商按模板参数发送，所以短信连同参数一起存；补上的品牌名只用于本地渲染，与真实发送一样不存
         var parameters = new JsonObject();
-        foreach (var (name, value) in rendered.Parameters)
+        foreach (var (name, value) in rendered.Parameters.Where(static p => !string.Equals(p.Key, MessageBrand.Parameter, StringComparison.Ordinal)))
         {
             parameters[name] = value;
         }

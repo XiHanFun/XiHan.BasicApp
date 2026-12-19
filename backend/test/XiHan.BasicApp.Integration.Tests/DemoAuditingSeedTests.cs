@@ -55,6 +55,14 @@ public sealed class DemoAuditingSeedTests : IDisposable
         TestContext.Current.TestOutputHelper?.WriteLine(string.Join(", ", seeded.Counts.Select(static c => $"{c.Key}={c.Value}")));
         AssertLastLogins(seeded);
 
+        // 开了双因素的人，登录都带着第二步：日志与账号上的双因素对得上
+        foreach (var userName in DemoRoster.TwoFactorEnabledDaysAgo.Keys)
+        {
+            var user = seeded.Users.Single(u => u.HomeTenantId == DemoRoster.TenantId && u.UserName == userName);
+            Assert.Contains(user.Id, seeded.TwoFactor);
+            Assert.True(seeded.Logins.All(l => l.UserId != user.Id) || seeded.Challenged.Contains(user.Id), $"{userName} signed in without a second step");
+        }
+
         var platform = await LoginAsync(server, "superadmin", "SuperAdmin@123");
         var demo = await LoginAsync(server, DemoRoster.AdminUserName, DemoRoster.Password, DemoRoster.TenantId);
 
@@ -227,9 +235,12 @@ public sealed class DemoAuditingSeedTests : IDisposable
         };
         var logins = await db.ConnectionFor(typeof(SysLoginLog)).Queryable<SysLoginLog>()
             .Where(e => e.TraceId.StartsWith(Prefix) && e.Event == LoginEvent.Login && e.Succeeded).SplitTable().ToListAsync(ct);
+        var challenges = await db.ConnectionFor(typeof(SysLoginLog)).Queryable<SysLoginLog>()
+            .Where(e => e.TraceId.StartsWith(Prefix) && e.Event == LoginEvent.TwoFactorChallenge).SplitTable().ToListAsync(ct);
         var users = await services.GetRequiredService<IRepository<SysUser, Guid>>().ListAsync(EntityQuery.All<SysUser>(), ct);
-        return new Seeded(counts, logins, [.. users]);
+        var securities = await services.GetRequiredService<IRepository<SysUserSecurity, Guid>>().ListAsync(EntityQuery.All<SysUserSecurity>(), ct);
+        return new Seeded(counts, logins, [.. challenges.Select(static e => e.UserId).OfType<Guid>()], [.. securities.Where(static s => s.TwoFactorEnabled).Select(static s => s.UserId)], [.. users]);
     }, CancellationToken.None);
 
-    private sealed record Seeded(SortedDictionary<string, int> Counts, List<SysLoginLog> Logins, List<SysUser> Users);
+    private sealed record Seeded(SortedDictionary<string, int> Counts, List<SysLoginLog> Logins, HashSet<Guid> Challenged, HashSet<Guid> TwoFactor, List<SysUser> Users);
 }

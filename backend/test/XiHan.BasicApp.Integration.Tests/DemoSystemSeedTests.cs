@@ -3,8 +3,13 @@
 
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Tenancy.Domain.Entities;
+using XiHan.Framework.Domain.Specifications;
+using XiHan.Framework.Persistence.Abstractions.Queries;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -235,5 +240,40 @@ public sealed class DemoSystemSeedTests : IDisposable
         Assert.Equal([30, 7, 1], (await ReminderOfAsync("edu")).GetProperty("sent").EnumerateArray().Select(static s => s.GetProperty("days").GetInt32()));
         var (_, editionsAgain) = await SendAsync(server, HttpMethod.Get, "/api/editions", null, platform);
         Assert.Equal(6, editionsAgain.GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task CustomEdition_HasNoImpersonation_AndRemovedTenantsAndMembersStayGone()
+    {
+        await using var server = await StartAsync(_database);
+        var platform = await LoginAsync(server, "superadmin", "SuperAdmin@123");
+
+        // 集团定制版给了身份管理，但与别的套餐一样不含模仿登录
+        var (_, editions) = await SendAsync(server, HttpMethod.Get, "/api/editions", null, platform);
+        var custom = Find(editions.GetProperty("items"), "code", "group-custom").GetProperty("id").GetString();
+        var permissions = (await SendAsync(server, HttpMethod.Get, $"/api/editions/{custom}", null, platform)).Body.GetProperty("permissions").EnumerateArray().Select(static p => p.GetString()!).ToList();
+        Assert.Contains("identity.users.update", permissions);
+        Assert.DoesNotContain(permissions, static p => p.Contains(".impersonation.", StringComparison.Ordinal));
+
+        async Task<JsonElement> MembersAsync() => (await SendAsync(server, HttpMethod.Get, $"/api/tenant-members?tenantId={DemoRoster.TenantId}", null, platform)).Body.GetProperty("items");
+        async Task<List<string?>> TenantsAsync() => Values((await SendAsync(server, HttpMethod.Post, "/api/tenants:list", new { page = new { index = 1, size = 50 } }, platform)).Body.GetProperty("items"), "tenantId");
+
+        // 运营删了一个演示租户、移出一名成员
+        var member = (await MembersAsync()).EnumerateArray().First().GetProperty("id").GetString();
+        var (removed, removedBody) = await SendAsync(server, HttpMethod.Delete, $"/api/tenant-members?ids={member}", null, platform);
+        Assert.True(removed == HttpStatusCode.OK && removedBody.GetProperty("failed").GetArrayLength() == 0, removedBody.ToString());
+        (await server.InvokeAsync(static async ctx =>
+        {
+            var tenants = ctx.Services.GetRequiredService<IRepository<SysTenant, Guid>>();
+            var tenant = Assert.Single(await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(static t => t.TenantId == "startup")), ctx.CancellationToken));
+            return await tenants.RemoveAsync(tenant, ctx.CancellationToken);
+        })).ThrowIfFailure();
+        var (tenants, members) = (await TenantsAsync(), (await MembersAsync()).GetArrayLength());
+        Assert.DoesNotContain("startup", tenants);
+
+        // 再跑种子都不补回来
+        await server.RunSeedersAsync();
+        Assert.Equal(tenants, await TenantsAsync());
+        Assert.Equal(members, (await MembersAsync()).GetArrayLength());
     }
 }

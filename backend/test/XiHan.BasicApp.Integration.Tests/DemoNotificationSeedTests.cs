@@ -3,8 +3,11 @@
 
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Notification.Domain.Entities;
+using XiHan.Framework.Persistence.SqlSugar;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -233,6 +236,11 @@ public sealed class DemoNotificationSeedTests : IDisposable
         var demoSms = await ListAsync(server, "/api/sms:list", admin);
         var typhoon = Titled(notices, "台风预警：明日全员居家办公");
         Assert.Contains(demoSms, s => Has(s, "businessId") && Text(s, "businessId") == Text(typhoon, "id"));
+
+        // 短信连同模板参数一起存：平台品牌名只在本地渲染用，存了会当成模板变量发给云厂商
+        var stored = await SettingsTestHost.InvokeAsync(server, null, static async ctx => await ctx.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysSms)).Queryable<SysSms>().Where(static s => s.TemplateParams != null).ToListAsync(ctx.CancellationToken));
+        Assert.NotEmpty(stored);
+        Assert.All(stored, static s => Assert.False(JsonElement.Parse(s.TemplateParams!).TryGetProperty("brand", out _)));
 
         // 模板：租户覆盖平台同编码的、自己的与停用的都有
         var templates = await ListAsync(server, "/api/message-templates:list", admin);

@@ -220,7 +220,7 @@ public sealed class DemoTenantSeeder(
     /// 写一个演示租户和它的成员、管理员
     /// </summary>
     /// <remarks>
-    /// 租户已在就不改它的资料；成员按登录名补缺；有了所有者就不再碰管理员
+    /// 租户已在就不改它的资料，删掉的不重新开通；成员按登录名补缺；有了所有者就不再碰管理员
     /// </remarks>
     /// <param name="seed">名册里的租户</param>
     /// <param name="order">新建时的排序号</param>
@@ -236,6 +236,11 @@ public sealed class DemoTenantSeeder(
         if ((await service.FindByTenantIdAsync(seed.TenantId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var found))
         {
             tenant = found;
+        }
+        else if (await tenants.CountAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.TenantId == seed.TenantId)) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false) > 0)
+        {
+            // 写过又被运营删了：连成员带管理员都不再写
+            return Result.Success();
         }
         else
         {
@@ -391,8 +396,8 @@ public sealed class DemoTenantSeeder(
 
             var userId = user.Id;
             var tenantId = row.TenantId;
-            // 已经是成员的不重复写
-            var existing = await members.CountAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.UserId == userId)), cancellationToken).ConfigureAwait(false);
+            // 已经是成员的不重复写，移出过的也不再加回来
+            var existing = await members.CountAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.UserId == userId)) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false);
             if (existing > 0)
             {
                 continue;

@@ -101,8 +101,8 @@ public sealed class DemoTenancySeeder(
         bool IsRead(PermissionDescriptor p) => string.Equals(p.Action, "read", StringComparison.Ordinal);
         // 旧标准版：只读之上加身份与组织的管理，不含模仿登录
         bool IsStandard(PermissionDescriptor p) => IsRead(p) || (p.Package is "identity" or "organization" && !string.Equals(p.Resource, "impersonation", StringComparison.Ordinal));
-        // 集团定制版：只读之上加身份、组织、设置、文件与授权的管理，再加审批、表单、打印与报表
-        bool IsCustom(PermissionDescriptor p) => IsRead(p) || p.Package is "identity" or "organization" or "settings" or "files" or "access" || _customPackages.Contains(p.Package);
+        // 集团定制版：只读之上加身份、组织、设置、文件与授权的管理，再加审批、表单、打印与报表，同样不含模仿登录
+        bool IsCustom(PermissionDescriptor p) => IsRead(p) || ((p.Package is "identity" or "organization" or "settings" or "files" or "access" || _customPackages.Contains(p.Package)) && !string.Equals(p.Resource, "impersonation", StringComparison.Ordinal));
         (string Code, string Name, string Description, EditionStatus Status, int Order, Func<PermissionDescriptor, bool> Includes, int? Users, long? StorageMb, decimal? Price, int? Months)[] seeds =
         [
             (Standard, "标准版（旧）", "已下架的旧套餐：不能再分配给租户，已绑定的租户不受影响。", EditionStatus.Disabled, 15, IsStandard, 10, 5120, 59m, 1),
