@@ -240,6 +240,62 @@ public sealed class SettingsNumberingTests : IDisposable
     }
 
     [Fact]
+    public async Task ChangingTheCycleOrTimeZone_KeepsTheResetValue_UntilItsPeriodEnds()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddSingleton<TimeProvider>(clock));
+        await using var running = server;
+
+        // UTC 是 28 日、上海已经是 29 日
+        clock.Set(new DateTimeOffset(2026, 10, 28, 17, 0, 0, TimeSpan.Zero));
+        var kept = await CreateAsync("kept");
+        await ResetAsync(kept, "kept");
+        // 改周期、再改时区（当地日期跟着变了一天）：起始值都还在
+        await UpdateAsync(kept, "Daily", "UTC");
+        await UpdateAsync(kept, "Daily", "Asia/Shanghai");
+        Assert.Equal("20261029-5000", await IssueAsync("kept", "k1"));
+        // 进入新周期照常从 1 起算
+        clock.Set(new DateTimeOffset(2026, 10, 29, 17, 0, 0, TimeSpan.Zero));
+        Assert.Equal("20261030-0001", await IssueAsync("kept", "k2"));
+
+        // 重置时的那个周期过去了才改：起始值已经不作数，从 1 起算；没重置过的也一样
+        var expired = await CreateAsync("expired");
+        await ResetAsync(expired, "expired");
+        var untouched = await CreateAsync("untouched");
+        clock.Set(new DateTimeOffset(2026, 11, 1, 0, 0, 0, TimeSpan.Zero));
+        await UpdateAsync(expired, "Yearly", "UTC");
+        await UpdateAsync(untouched, "Yearly", "UTC");
+        Assert.Equal("20261101-0001", await IssueAsync("expired", "k3"));
+        Assert.Equal("20261101-0001", await IssueAsync("untouched", "k4"));
+
+        async Task<string> CreateAsync(string code)
+        {
+            var (created, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/numbering-rules", $$"""{"code":"{{code}}","name":"Rule","separator":"-","dateFormat":"YyyyMMdd","resetCycle":"Monthly","serialLength":4,"timeZoneId":"UTC"}""", platform));
+            Assert.True(created.StatusCode == HttpStatusCode.Created, body.ToString());
+            return body.GetProperty("id").GetString()!;
+        }
+
+        async Task ResetAsync(string id, string code)
+        {
+            var (reset, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/numbering-rules/{id}:reset", $$"""{"nextValue":"5000","reason":"migration","confirmCode":"{{code}}"}""", platform));
+            Assert.True(reset.StatusCode == HttpStatusCode.OK, body.ToString());
+        }
+
+        async Task UpdateAsync(string id, string resetCycle, string timeZoneId)
+        {
+            var (updated, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/numbering-rules/{id}", $$"""{"name":"Rule","separator":"-","dateFormat":"YyyyMMdd","resetCycle":"{{resetCycle}}","serialLength":4,"timeZoneId":"{{timeZoneId}}"}""", platform));
+            Assert.True(updated.StatusCode == HttpStatusCode.OK, body.ToString());
+        }
+
+        async Task<string?> IssueAsync(string code, string key)
+        {
+            var (issued, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/numbering-rules:generate", $$"""{"code":"{{code}}","idempotencyKey":"{{key}}"}""", platform));
+            Assert.True(issued.StatusCode == HttpStatusCode.OK, body.ToString());
+            return body.GetProperty("numbers")[0].GetString();
+        }
+    }
+
+    [Fact]
     public async Task SegmentMode_HandsOutFromMemory_TakesTheNextSegment_AndDropsItWhenReset()
     {
         var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
