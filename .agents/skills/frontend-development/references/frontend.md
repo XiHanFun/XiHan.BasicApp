@@ -14,13 +14,29 @@ frontend/
 
 - `packages/` 不引用 `@/`；模块之间不互相引用，共用的东西放 `packages/`。
 - 源码（`src`、`packages` 下的 `.ts`、`.vue`、`.css`，测试除外）以与 XiHan.UI 同款的版权头开头：`.vue` 用 `<!-- -->`，其余用 `/* */`；`headers:check` 守护，`node scripts/check-headers.mjs --write` 补齐，契约生成物由生成器写出。
-- 注释简洁明了，只写代码表达不了的意图、约束与理由，不写铺垫、复述代码、版本对照或来源。
+- 注释见下面「注释」一节。
 - 注释（`//`、`/* */`、JSDoc、Vue 模板的 `<!-- -->` 与样式里的 `/* */`）句末不加「。」，一行里有多句时句间照常用「。」；与后端同一写法，前端没有门禁守它，靠评审。文案（`locales`、`t(...)` 的值）不是注释，照常带标点。
 - 组件的文件名就是组件名（`defineOptions` 的 `name`）：公共组件 `X` 前缀、壳层件 `App` 前缀、模块组件带模块前缀（如 `CodegenTablePanel.vue`）；`vue/match-component-file-name` 守护，页面（`index.vue` 与 `packages/views/_core` 下小写开头的路由视图）除外。`defineOptions` 正上方一段 JSDoc：首句说它是什么，空一行再写用法上的约束。
 - 模块的 `setup.ts` 登记本模块文案（`registerModuleLocales(import.meta.glob(...))`）；视图键全局唯一（`modules:check`）。可选模块的 `setup.ts` 另把要接进公共包的函数登记上（如打印的 `configurePrinting`），只登记函数、不发请求。壳层的顶栏按钮、浮层经 `registerShellExtension`，看板的列表型小组件经 `registerWorkbenchWidget`（挂在模块的一个页面上，后端不下发页面即隐藏，方案修订（一百））；新版欢迎页里介绍本模块的一屏经 `registerWelcomeHighlights`（按版本线登记，同样挂在模块的页面上，演示放进 `XArtboard`，见 `docs/frontend/welcome.md`）。页面引导分壳层、列表页通用与业务三章：列表页在 `PageSchema.guide` 写本页那一章（目标用 `schemaGuideTarget` 取列头、首行单元格、页面操作与行操作），不是 SchemaPage 的页面用 `usePageGuide`；新加的壳层按钮或 SchemaPage 部件要打 `data-guide` 锚点并补进对应章节（见 `docs/frontend/guide.md`）。
 - 设计器（Web Components）共用的接线在 `packages/designers`，各款设计器在自己的包或子路径（`packages/printing`、`packages/reporting`、`~/designers/flow-designer`、`~/designers/form-designer`）；依赖走 catalog，模板里 `xh-` 开头的标签是自定义元素（`vite.config.ts` 的 `isCustomElement`）。
 - 新增 `src/modules/*/views/**/index.vue` 后 Vitest 可能还看不到（`node_modules/.vitest-cache` 缓存了 `import.meta.glob` 的结果），先删缓存再跑。
 - `src/types/env.d.ts` 的 `declare module '*.vue'` 让缺失的 `.vue` 导入照样过类型检查与构建，删 `.vue` 文件后要 grep 导入。
+
+## 注释
+
+注释要让第一次看这段代码的人只读注释就能跟上流程，同时简洁明了：写意图、条件的含义与结果、约束与理由，不逐行翻译代码，不写铺垫、版本对照或来源。
+
+- 每个具名函数（`function`、赋给变量的箭头函数、store 与 composable 里的内部函数）上面一段 JSDoc，通常一行 `/** … */`：说它做什么；返回空、参数为空这类含义不明显的写进同一句或下一行，不写 `@param` / `@returns`。不导出的函数同样写。
+- 函数体内在这些地方写一行 `//`：判断点（什么情况、走哪条路、为什么）、状态流转（加载中 → 成功 / 失败、草稿 → 已发布）、多步流程的每一步、提前返回、乐观更新与回滚、竞态与过期响应的丢弃、监听的开始与清理、空的 `catch`。
+- 带逻辑的 `watch`、生命周期钩子与事件回调在上面一行写什么时候触发、触发后做什么；意思不明显的 `ref`、`computed` 写一行 JSDoc。
+- 分支的含义写在脚本里对应的 `ref` / `computed` 上；模板里只给意思不明显的整组分支在第一个 `v-if` 前面加一条 `<!-- … -->`，且只写在普通元素里面。开发模式保留模板注释：写在根元素外面会让组件根变成 Fragment、离场动画失效，写在 `v-if` 与 `v-else` 之间或只收一个子节点的槽（`XhFieldControl` 等 as-child 部件）里会破坏结构。
+- 不写的：一眼就懂的赋值、`t(...)` 的取用、列与字段的逐项配置；已有注释说过的不重复。拿不准就去看被调用的函数，不猜。
+
+```ts
+/** 取走（并清除）发起记录；没有、过期或格式不对即 null */
+export function takeOAuthPending(): OAuthPending | null {
+  // 先删再解析：记录只认一次，解析失败也不留着给下一次回调用
+```
 
 ## 契约层
 

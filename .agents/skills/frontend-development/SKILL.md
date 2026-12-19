@@ -17,6 +17,14 @@ description: 实现、重构、审查或测试 XiHan.BasicApp 前端（frontend/
 - 壳层（布局、路由守卫、偏好设置、错误页）在 `packages/`：后端还没有的能力在 `AppContextApis` 里显式 `notAvailable()`、对应件缺省关，不在壳里绕。
 - 组件只用 XiHan.UI 与语义令牌，不引入其他组件库、不复制组件库运行时；组件库缺陷回 XiHan.UI 修，BasicApp 不写兼容；本地联调用 `pnpm-workspace.yaml` 的临时 `overrides`，不提交。
 
+## 注释
+
+新写或改动的代码同一次补齐注释，写法与样例见 `references/frontend.md` 的「注释」一节：
+
+- 每个具名函数（含不导出的、store 与 composable 的内部函数）有一段 JSDoc 说明它做什么。
+- 函数体内的判断点、状态流转、多步流程的每一步、提前返回、竞态处理与监听清理各有一句简要注释，只读注释就能跟上流程。
+- 改逻辑时同一次改掉对应的注释。前端没有门禁守它，提交前自己核对。
+
 ## 验证
 
 ```bash

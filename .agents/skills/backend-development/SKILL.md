@@ -19,8 +19,16 @@ description: 实现、重构、审查或测试 XiHan.BasicApp 后端（backend/�
 - 事务由管道的 Transaction 阶段开；`context.CancellationToken` 一路传下去。要独立于调用事务的读写（失败计数、门禁读库、缓存加载）走 `Runtime.Persistence.StoreScope`。
 - 框架问题回 XiHan.Framework 仓库修，BasicApp 只升锁定提交并跟进，不写兼容、不加静默兜底。
 
+## 注释
+
+新写或改动的代码同一次补齐注释，写法与样例见 `references/backend.md` 的「注释」一节：
+
+- 每个方法（含私有）有完整的 XML 文档：`<summary>`、逐个 `<param>`、有返回值的 `<returns>`。
+- 方法体内的判断点、状态流转、多步流程的每一步、提前返回、有先后讲究的写入各有一句简要注释，只读注释就能跟上流程。
+- 改逻辑时同一次改掉对应的注释。
+
 ## 契约与验证
 
 改了操作、DTO、权限码、页面登记或推送方法，同时加载 `../fullstack-contracts/SKILL.md`，契约导出与前端生成物同一提交。
 
-`XiHan.BasicApp.slnx` 用框架的 NuGet 包（`backend/props/framework.props` 的 `XiHanFrameworkPackageVersion`）；以源码联调框架用 `XiHanFun.Local.slnx`，同级检出要在锁定提交 `XiHanFrameworkCommit` 上，检出前进了就按 `references/backend.md` 的快照做法。提交前：Release 构建 0 警告、架构测试与集成测试全过（快照构建下只有 `FrameworkPinTests` 失败属预期）、`git diff --check`、单行 summary 计数为 0。
+`XiHan.BasicApp.slnx` 用框架的 NuGet 包（`backend/props/framework.props` 的 `XiHanFrameworkPackageVersion`）；以源码联调框架用 `XiHanFun.Local.slnx`，同级检出要在锁定提交 `XiHanFrameworkCommit` 上，检出前进了就按 `references/backend.md` 的快照做法。提交前：Release 构建 0 警告、架构测试与集成测试全过（快照构建下只有 `FrameworkPinTests` 失败属预期）、`git diff --check`、单行 summary 计数为 0、这次写的方法没有漏掉 XML 文档与流程注释。
