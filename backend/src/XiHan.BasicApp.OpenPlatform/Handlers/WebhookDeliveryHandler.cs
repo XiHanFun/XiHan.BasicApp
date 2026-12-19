@@ -12,7 +12,7 @@ namespace XiHan.BasicApp.OpenPlatform.Handlers;
 /// </summary>
 /// <remarks>
 /// 订阅内部主题 <see cref="WebhookDispatcher.DeliverTopic"/>（竞争消费，信封带订阅那一侧的租户），交给 <see cref="WebhookSender"/> 发出并回写
-/// 消息里的尝试次数与投递记录对不上即忽略，重复投递只发一次；写库或排期失败即投递失败、由代理重试
+/// 消息里的尝试次数与投递记录对不上即忽略，先后重投的只发一次，同时重投的可能各发一次、只记先写下的结果；写库或排期失败即投递失败、由代理重试
 /// </remarks>
 /// <param name="sender">一次尝试</param>
 public sealed class WebhookDeliveryHandler(WebhookSender sender) : IMessageHandler

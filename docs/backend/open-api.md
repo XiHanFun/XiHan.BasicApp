@@ -250,6 +250,7 @@ var queued = await dispatcher.EnqueueAsync(context, WebhookOwner.User(userId), T
 - 每次尝试经框架的延迟消息（`IMessageScheduler`，清单依赖 `messaging.delayed@1`）排期：在调用里进发件箱、随事务提交，内存、Redis、RabbitMQ 三种代理都提供。失败后按 `BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds`（缺省 `60,300,1800,7200,21600` 秒）依次重试，用完即放弃；一次请求的超时是 `TimeoutSeconds`（缺省 10 秒）。
 - 投递记录在平台库按月分表的 `SysWebhookDelivery`：请求体原样存下，重试与重推发同一份字节；最近一次的状态码、耗时、响应体（截断到 2000 个字符）与失败原因（非 2xx、缺约定文本、超时、连接失败、被出站策略拦下）回写同一行。请求也记进[出站调用日志](./logging)，业务键相同。
 - 公开事件的投递以消息 ID 为事件 ID、以信封的主题标识（如用户 ID）为业务键；同一条消息重投时不会重复入队。
+- 代理把同一次尝试发给了两个实例时，接收方可能收到两次（按事件 ID 去重），投递记录只认先写下的结果：后到的作废，不改状态，也不计入连续失败、不另排重试。
 - 平台参数 `openplatform.webhook-deliveries.retention-days`（缺省 30 天）之前入队、已经结束的投递记录由作业 `openplatform.webhook-deliveries.cleanup` 每天 04:15（UTC）删掉，两侧的都删；还在等待的不删，结束之后下一轮再删。
 
 | 操作 | 权限码 | 说明 |

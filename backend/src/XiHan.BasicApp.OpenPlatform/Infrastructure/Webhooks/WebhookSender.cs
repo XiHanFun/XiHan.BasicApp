@@ -25,6 +25,7 @@ namespace XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
 /// </summary>
 /// <remarks>
 /// 读投递与订阅、签名发出、判定结果、回写投递并按退避节奏排下一次；订阅轮到时已停用或删除即取消这条投递
+/// 同一次尝试的消息重投时可能两处同时执行：先抢到回写的那次算数，另一次的结果不记，订阅的连续失败、通知与排期也都不动
 /// 成功：响应 2xx，订阅配了约定文本的还要响应体包含它；其余（非 2xx、没有约定文本、超时、连不上、被出站策略拦下）都是失败，每次失败订阅的连续失败加一，成功清零
 /// 连续失败达到阈值即自动停用订阅（这条投递不再重试）并给所属账号发一条站内通知；发通知失败只记日志
 /// 请求在读库之后、写库之前发出：SQLite 上不会在等对方响应时占着写锁
@@ -104,6 +105,13 @@ public sealed partial class WebhookSender(
         // 排队期间订阅被删除或停用（含自动停用）：这条投递转 Canceled，不发也不再排期
         if (subscriptions.Count == 0 || subscriptions[0].IsDeleted || subscriptions[0].Status != WebhookSubscriptionStatus.Enabled)
         {
+            // 同一次尝试在别处已经记下结果，不再改成取消
+            if (!await dispatcher.TryClaimAsync(row, cancellationToken).ConfigureAwait(false))
+            {
+                LogSuperseded(logger, deliveryId, attempt);
+                return Result.Success();
+            }
+
             row.Status = WebhookDeliveryStatus.Canceled;
             row.NextAt = null;
             await dispatcher.UpdateAsync(row, cancellationToken).ConfigureAwait(false);
@@ -119,6 +127,13 @@ public sealed partial class WebhookSender(
         if (outcome.Failure == WebhookDeliveryFailure.Secret)
         {
             LogSecretUnreadable(logger, subscription.Id);
+        }
+
+        // 等应答期间同一次尝试在别处已经记下结果：这次的作废。要先抢到再写别的，免得连续失败多计、重复通知或多排一次
+        if (!await dispatcher.TryClaimAsync(row, cancellationToken).ConfigureAwait(false))
+        {
+            LogSuperseded(logger, deliveryId, attempt);
+            return Result.Success();
         }
 
         // 不论成败，这次尝试的结果都记到投递上
@@ -412,6 +427,15 @@ public sealed partial class WebhookSender(
     /// <param name="code">错误码</param>
     [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "The auto-disable notice of webhook subscription {SubscriptionId} was not delivered ({Code}).")]
     private static partial void LogNotDelivered(ILogger logger, Guid subscriptionId, string code);
+
+    /// <summary>
+    /// 记信息：同一次尝试已在别处记下结果
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="deliveryId">投递 ID</param>
+    /// <param name="attempt">第几次尝试</param>
+    [LoggerMessage(EventId = 4, Level = LogLevel.Information, Message = "Attempt {Attempt} of webhook delivery {DeliveryId} was already recorded elsewhere; this result is discarded.")]
+    private static partial void LogSuperseded(ILogger logger, Guid deliveryId, int attempt);
 
     /// <summary>
     /// 一次尝试的结果

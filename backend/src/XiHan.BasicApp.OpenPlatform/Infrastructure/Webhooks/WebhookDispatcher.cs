@@ -242,16 +242,49 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     }
 
     /// <summary>
-    /// 回写一条投递（所在的月表由入队时间定）
+    /// 抢占一条投递的回写，同时只有一方抢得到
     /// </summary>
-    /// <param name="row">投递行，并发戳会换成新的</param>
+    /// <remarks>
+    /// 按读到的并发戳换上新戳：行还是读到时的样子才换得成，换成后行锁持有到事务结束，别处的抢占等到提交再比对
+    /// 抢到之后才能动与这次结果有关的数据（投递、订阅的连续失败、下一次排期）
+    /// </remarks>
+    /// <param name="row">投递行，抢到时并发戳换成新的</param>
     /// <param name="cancellationToken">取消令牌</param>
-    public async Task UpdateAsync(SysWebhookDelivery row, CancellationToken cancellationToken)
+    /// <returns>抢到为真；读取之后被别处改过或已清理为假</returns>
+    public async Task<bool> TryClaimAsync(SysWebhookDelivery row, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(row);
         await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         var client = ClientOf<SysWebhookDelivery>();
-        row.ConcurrencyStamp = Guid.NewGuid().ToString("N");
+        var id = row.Id;
+        var read = row.ConcurrencyStamp;
+        var stamp = Guid.NewGuid().ToString("N");
+        var claimed = await client.Updateable<SysWebhookDelivery>()
+            .AS(client.SplitHelper(row).GetTableName())
+            .SetColumns(d => d.ConcurrencyStamp == stamp)
+            .Where(d => d.Id == id && d.ConcurrencyStamp == read)
+            .ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
+        if (claimed == 0)
+        {
+            return false;
+        }
+
+        row.ConcurrencyStamp = stamp;
+        return true;
+    }
+
+    /// <summary>
+    /// 回写一条投递（所在的月表由入队时间定）
+    /// </summary>
+    /// <remarks>
+    /// 整行写入、不再比对并发戳：只能写同一个事务里经 <see cref="TryClaimAsync"/> 抢到的行
+    /// </remarks>
+    /// <param name="row">抢到的投递行</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    public async Task UpdateAsync(SysWebhookDelivery row, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        var client = ClientOf<SysWebhookDelivery>();
         await client.Updateable(row).AS(client.SplitHelper(row).GetTableName()).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
     }
 

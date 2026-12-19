@@ -39,7 +39,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证出站 Webhook 的订阅与投递
 /// </summary>
 /// <remarks>
-/// 公开事件转成投递、签名「时间戳 \n 请求体」的 HMAC-SHA256；失败按配置的间隔经延迟消息重试，成功判定可要求响应体带约定文本；连续失败达到阈值自动停用并通知所属账号；
+/// 公开事件转成投递、签名「时间戳 \n 请求体」的 HMAC-SHA256；失败按配置的间隔经延迟消息重试，同一次尝试重复执行时只留先记下的结果，成功判定可要求响应体带约定文本；连续失败达到阈值自动停用并通知所属账号；
 /// 推送地址过出站策略；订阅方只看自己的，两侧互相看不到；管理员指定的所属账号须是本侧在用的；已结束的投递可以重推，过了保留期的被作业删掉；事件带调用方区域的名称；种子引起的事件不推送
 /// 假的接收方顶替具名 HttpClient 的主处理器（地址策略的用例不顶替）
 /// </remarks>
@@ -77,6 +77,11 @@ public sealed class OutboundWebhooksTests : IDisposable
         /// </summary>
         public bool BreakBody { get; set; }
 
+        /// <summary>
+        /// 第一次推送等它完成才应答，不设即不等
+        /// </summary>
+        public Task? HoldFirst { get; set; }
+
         public IReadOnlyList<Received> All => [.. _received];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -85,6 +90,11 @@ public sealed class OutboundWebhooksTests : IDisposable
             var headers = request.Headers.ToDictionary(static h => h.Key, static h => string.Join(',', h.Value), StringComparer.OrdinalIgnoreCase);
             var received = new Received(request.RequestUri!, headers, body, DateTimeOffset.UtcNow);
             _received.Enqueue(received);
+            if (HoldFirst is { } release && ReferenceEquals(received, All[0]))
+            {
+                await release.WaitAsync(cancellationToken);
+            }
+
             if (Delay > TimeSpan.Zero)
             {
                 await Task.Delay(Delay, cancellationToken);
@@ -200,6 +210,57 @@ public sealed class OutboundWebhooksTests : IDisposable
         await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/webhook-deliveries:redeliver", $$"""{"ids":["{{deliveryId}}"]}""", platform));
         await EventuallyAsync(() => Ann().Count >= 4);
         AssertSigned(Ann()[3], renewed);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheSameAttemptRunTwiceAtOnce_KeepsOnlyTheResultRecordedFirst(bool recordedFirstSucceeds)
+    {
+        // 同一次尝试的消息重投，两边都读到还没试过的投递：先发出的那次一直等着应答，后发出的那次先记下结果
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var receiver = new Receiver { HoldFirst = release.Task };
+        receiver.Respond = received => ReferenceEquals(received, receiver.All[0]) != recordedFirstSucceeds ? (HttpStatusCode.OK, "ok") : (HttpStatusCode.InternalServerError, "down");
+        var (server, platform, _) = await StartAsync(receiver, ("BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds", "3600"));
+        await using var _ = server;
+        var (_, subscriptionId) = await CreateAsync(server, platform, "twice", "https://receiver.example.test/twice", [Quiet]);
+
+        // 直接写一条等待中的投递、不排期，两次尝试都由用例发起
+        var at = DateTimeOffset.UtcNow;
+        var row = new SysWebhookDelivery
+        {
+            Id = Guid.CreateVersion7(at),
+            ConcurrencyStamp = Guid.NewGuid().ToString("N"),
+            OwnerTenantId = TenantIds.Platform,
+            SubscriptionId = Guid.Parse(subscriptionId),
+            EventId = Guid.CreateVersion7(at).ToString(),
+            EventType = Quiet,
+            TargetUrl = "https://receiver.example.test/twice",
+            Payload = "{}",
+            Status = WebhookDeliveryStatus.Pending,
+            NextAt = at,
+            CreatedAt = at.UtcDateTime,
+        };
+        (await StoreScope.WriteAsync(server.Services.GetRequiredService<IServiceScopeFactory>(), async (services, ct) =>
+        {
+            await services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysWebhookDelivery)).Insertable(row).SplitTable().ExecuteCommandAsync();
+            return Result.Success();
+        }, TestContext.Current.CancellationToken)).ThrowIfFailure();
+
+        Task<Result> AttemptAsync() => SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<WebhookSender>().AttemptAsync(row.Id, 1, ctx));
+        var late = AttemptAsync();
+        await EventuallyAsync(() => receiver.All.Count == 1);
+        Assert.True((await AttemptAsync()).IsSuccess);
+        release.SetResult();
+        Assert.True((await late).IsSuccess);
+
+        // 迟到的结果不盖掉已记下的，也不动订阅的连续失败：记下成功的不再转回等待，记下失败的仍按排期重试
+        var recorded = Assert.Single(await DeliveriesAsync(server, platform));
+        Assert.Equal(2, receiver.All.Count);
+        Assert.Equal(
+            recordedFirstSucceeds ? ("Succeeded", 1, 200, JsonValueKind.Null) : ("Pending", 1, 500, JsonValueKind.String),
+            (recorded.GetProperty("status").GetString(), recorded.GetProperty("attempts").GetInt32(), recorded.GetProperty("responseStatus").GetInt32(), recorded.GetProperty("nextAt").ValueKind));
+        Assert.Equal(recordedFirstSucceeds ? 0 : 1, (await SubscriptionAsync(server, platform, subscriptionId)).GetProperty("consecutiveFailures").GetInt32());
     }
 
     [Fact]
