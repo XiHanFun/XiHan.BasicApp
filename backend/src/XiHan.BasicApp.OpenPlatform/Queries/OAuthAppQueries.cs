@@ -5,6 +5,7 @@ using SqlSugar;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Operations.OauthApps;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -84,7 +85,7 @@ public sealed class OAuthAppQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<OAuthAppResponse>([.. rows.Select(OAuthAppResponse.From)], total.Value, request.Page);
     }
 

@@ -102,7 +102,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
         }
 
         var total = new RefAsync<int>();
-        var page = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var page = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<NotificationResponse>(page.Select(NotificationResponse.From).ToList(), total.Value, request.Page);
     }
 
@@ -165,7 +165,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
         var items = await query
             .OrderBy(d => d.Status, OrderByType.Desc)
             .OrderBy(d => d.TargetTenantId)
-            .ToPageListAsync(page.Index, page.Size, total, context.CancellationToken).ConfigureAwait(false);
+            .ToStablePageAsync(page, total, context.CancellationToken).ConfigureAwait(false);
         // 失败原因存的是消息键与参数，这里按查看人的语言现翻
         return new PageResult<NotificationTenantDeliveryResponse>(
             items.Select(d => new NotificationTenantDeliveryResponse(d.TargetTenantId, d.TargetTenantName, d.Status, d.RecipientCount, d.ReadCount, d.ConfirmedCount, d.ErrorCode, StoredErrors.Text(context, d.ErrorMessageKey, d.ErrorArguments, d.ErrorMessage), d.CreatedAt, d.DeliveredAt, d.StatsAt)).ToList(),
@@ -223,7 +223,7 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
             _ => query,
         };
         var total = new RefAsync<int>();
-        var items = await query.OrderBy(u => u.CreatedAt, OrderByType.Desc).ToPageListAsync(page.Index, page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var items = await query.OrderBy(u => u.CreatedAt, OrderByType.Desc).ToStablePageAsync(page, total, context.CancellationToken).ConfigureAwait(false);
         // 补上接收人的登录名与显示名；没有用户目录时只给 ID，名字留空
         var names = _directory is null
             ? new Dictionary<Guid, UserSummary>()

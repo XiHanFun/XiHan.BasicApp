@@ -90,7 +90,7 @@ public sealed class DictItemQueries(SqlSugarUnitOfWork unitOfWork, DictService s
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         // 层级要看整本字典：这一页涉及的字典各取一次全部项，同一本不重复取
         var depths = new Dictionary<Guid, IReadOnlyList<SysDictItem>>();
         var items = new List<DictItemResponse>(rows.Count);

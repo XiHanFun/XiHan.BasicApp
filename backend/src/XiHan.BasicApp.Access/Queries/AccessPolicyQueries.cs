@@ -90,7 +90,7 @@ public sealed class AccessPolicyQueries(SqlSugarUnitOfWork unitOfWork, AccessPol
 
         // 取出这一页，条件由投影按页批量补上
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         var items = await projection.ToAsync(rows, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<AccessPolicyResponse>(items, total.Value, request.Page);
     }

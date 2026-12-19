@@ -90,7 +90,7 @@ public sealed class ConstraintRuleQueries(SqlSugarUnitOfWork unitOfWork, Constra
 
         // 取出这一页，规则项与目标的显示名由投影按页批量补上
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<ConstraintRuleResponse>(await projection.ToAsync(rows, context).ConfigureAwait(false), total.Value, request.Page);
     }
 

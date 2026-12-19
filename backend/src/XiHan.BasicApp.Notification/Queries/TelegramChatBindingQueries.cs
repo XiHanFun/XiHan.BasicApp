@@ -86,7 +86,7 @@ public sealed class TelegramChatBindingQueries(TelegramChatBindingService servic
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         // 绑定里只存机器人 ID，名称按这一页用到的一次查出
         var botIds = rows.Select(static b => b.BotId).Distinct().ToList();
         var botNames = new Dictionary<Guid, string>();

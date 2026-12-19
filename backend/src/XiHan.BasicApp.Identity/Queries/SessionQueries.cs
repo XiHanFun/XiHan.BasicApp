@@ -98,7 +98,7 @@ public sealed class SessionQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IR
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         // 按这一页批量补用户的名字与是否实时在线，不逐行查
         var userIds = rows.Select(static s => s.UserId).Distinct().ToList();
         var users = userIds.Count == 0

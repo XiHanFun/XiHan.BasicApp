@@ -7,6 +7,7 @@ using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Domain.Services;
 using XiHan.BasicApp.Files.Operations.ExportTasks;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Files.Queries;
@@ -89,7 +90,7 @@ public sealed class ExportTaskQueries(SideRows rows)
         }
 
         var total = new RefAsync<int>();
-        var page = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var page = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<ExportTaskResponse>([.. page.Select(ExportTaskResponse.From)], total.Value, request.Page);
     }
 }

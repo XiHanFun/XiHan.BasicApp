@@ -90,7 +90,7 @@ public sealed class DelegationQueries(SqlSugarUnitOfWork unitOfWork, DelegationS
 
         // 取出这一页，再按页批量取用户与角色的显示名
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         var (users, roles) = await service.NamesAsync(rows, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false);
         return new PageResult<DelegationResponse>(rows.Select(d => DelegationResponse.From(d, now, users, roles)).ToList(), total.Value, request.Page);
     }

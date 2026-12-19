@@ -157,6 +157,13 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
             }
         }
 
+        // 按主键列排，翻页不重不漏；表没有主键就定不出唯一的次序，照库里给的来
+        var primaryKeys = columns.Where(static c => c.IsPrimaryKey).Select(c => builder.GetTranslationColumnName(c.ColumnName)).ToList();
+        if (primaryKeys.Count > 0)
+        {
+            query = query.OrderBy(string.Join(", ", primaryKeys));
+        }
+
         DataTable data;
         var total = new RefAsync<int>();
         try

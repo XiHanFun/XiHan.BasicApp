@@ -90,7 +90,7 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         // 按这一页的主体批量取它们的外部账号（已删除的不算），不逐行查
         var partyIds = rows.Select(static p => p.Id).ToList();
         var accounts = partyIds.Count == 0

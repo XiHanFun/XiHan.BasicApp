@@ -51,7 +51,7 @@ public sealed class NumberingAllocationQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.OrderBy(a => a.GeneratedAt, OrderByType.Desc).ToPageListAsync(page.Index, page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.OrderBy(a => a.GeneratedAt, OrderByType.Desc).ToStablePageAsync(page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<NumberingAllocationResponse>(rows.Select(NumberingAllocationResponse.From).ToList(), total.Value, page);
     }
 }

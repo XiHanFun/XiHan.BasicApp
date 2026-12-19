@@ -6,6 +6,7 @@ using SqlSugar;
 using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -126,10 +127,10 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
 
         // 条件都在分表之前施加（SqlSugar 下推到每张月表再 UNION ALL），排序与分页在之后
         query = from is null && to is null ? query.SplitTable() : query.SplitTable(from ?? _earliest, to ?? DateTime.UtcNow.AddYears(1));
-        // 没指定排序就按发生时间倒序，同一时刻再按主键，翻页次序才稳定
+        // 没指定排序就按发生时间倒序
         if (request.Sorts.Count == 0)
         {
-            query = query.OrderBy(e => e.OccurredAt, OrderByType.Desc).OrderBy(e => e.Id, OrderByType.Desc);
+            query = query.OrderBy(e => e.OccurredAt, OrderByType.Desc);
         }
 
         foreach (var sort in request.Sorts)
@@ -151,7 +152,7 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<TItem>(rows.Select(MapItem).ToList(), total.Value, request.Page);
     }
 

@@ -82,7 +82,7 @@ public sealed class SessionRoleQueries(SqlSugarUnitOfWork unitOfWork, IRepositor
         }
 
         var total = new RefAsync<int>();
-        var page = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var page = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<SessionRoleResponse>(await ProjectAsync(page, context.CancellationToken).ConfigureAwait(false), total.Value, request.Page);
     }
 

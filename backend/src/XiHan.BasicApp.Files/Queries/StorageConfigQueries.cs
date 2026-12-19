@@ -93,7 +93,7 @@ public sealed class StorageConfigQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var page = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var page = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<StorageConfigResponse>([.. page.Select(StorageConfigResponse.From)], total.Value, request.Page);
     }
 }

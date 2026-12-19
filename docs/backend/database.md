@@ -227,11 +227,12 @@ var query = (await TenantScopedQuery.ForAsync<SysConfig>(unitOfWork.ConnectionFo
     .OwnedByCurrentTenantOrPlatform(context);
 // 关键字、筛选与排序条件接在 query 上
 var total = new RefAsync<int>();
-var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
 ```
 
-::: danger 两条容易漏的约束
+::: danger 三条容易漏的约束
 - 框架没有全局查询过滤器：直接用 `ISqlSugarClient` 而不经 `TenantScopedQuery` 起手，就会漏掉租户与软删除条件，读到别的租户或已删除的行。
+- 取页用 `ToStablePageAsync`，不直接调 `ToPageListAsync`：排序列的值相同时数据库不保证先后，翻页会重复或漏行，它在最后补上主键排序，前面的排序里不用再写主键。联表投影后取页用不上它，自己在最后按主键排（`PagingOrderTests` 守护）。
 - 直接用客户端写入（`Insertable` 等）之前要先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`，写入才在本次调用的事务里。
 :::
 

@@ -7,6 +7,7 @@ using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
 using XiHan.BasicApp.OpenPlatform.Operations.InboundWebhooks;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -136,10 +137,10 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
             ErrorMessage = e.ErrorMessage,
             ErrorDetails = e.ErrorDetails,
         });
-        // 没指定排序按接收时间倒序，时刻相同再按主键，翻页才不会重复或漏掉
+        // 没指定排序按接收时间倒序
         if (request.Sorts.Count == 0)
         {
-            query = query.OrderBy(e => e.ReceivedAt, OrderByType.Desc).OrderBy(e => e.Id, OrderByType.Desc);
+            query = query.OrderBy(e => e.ReceivedAt, OrderByType.Desc);
         }
 
         foreach (var sort in request.Sorts)
@@ -162,7 +163,7 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<InboundWebhookResponse>(rows.Select(InboundWebhookResponse.From).ToList(), total.Value, request.Page);
     }
 

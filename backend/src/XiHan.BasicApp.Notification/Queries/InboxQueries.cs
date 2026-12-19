@@ -112,7 +112,8 @@ public sealed class InboxQueries(SqlSugarUnitOfWork unitOfWork, TimeProvider clo
         }
 
         var total = new RefAsync<int>();
-        var page = await Project(query.OrderBy((u, n) => n.PublishedAt, ascending ? OrderByType.Asc : OrderByType.Desc))
+        // 同一时刻发布的再按主键排，翻页不重不漏
+        var page = await Project(query.OrderBy((u, n) => n.PublishedAt, ascending ? OrderByType.Asc : OrderByType.Desc).OrderBy((u, n) => u.Id, OrderByType.Desc))
             .ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<InboxItemResponse>(page.Select(static r => r.ToResponse()).ToList(), total.Value, request.Page);
     }

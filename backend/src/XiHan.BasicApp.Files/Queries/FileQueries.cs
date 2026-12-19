@@ -92,7 +92,7 @@ public sealed class FileQueries(SideRows rows)
         }
 
         var total = new RefAsync<int>();
-        var page = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var page = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<FileResponse>([.. page.Select(FileResponse.From)], total.Value, request.Page);
     }
 

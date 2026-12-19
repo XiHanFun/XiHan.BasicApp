@@ -7,6 +7,7 @@ using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Maintenance.Operations.Migrations;
 using XiHan.BasicApp.Maintenance.Operations.Versions;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.BasicApp.Runtime.Schema;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -318,7 +319,7 @@ public sealed class SchemaQueries(SqlSugarUnitOfWork unitOfWork, TenantSchemas t
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, cancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, cancellationToken).ConfigureAwait(false);
         return new PageResult<MigrationResponse>([.. rows.Select(r => MigrationResponse.From(r, database))], total.Value, request.Page);
     }
 

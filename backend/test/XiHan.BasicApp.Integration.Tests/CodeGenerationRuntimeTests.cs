@@ -115,6 +115,43 @@ public sealed class CodeGenerationRuntimeTests : IDisposable
     }
 
     [Fact]
+    public async Task Rows_AreOrderedByPrimaryKey_AcrossPages()
+    {
+        // 写入次序与主键次序不同；第二张是联合主键，第三张没有主键
+        Execute(
+            _database.ConnectionString,
+            "CREATE TABLE demo_single (id TEXT PRIMARY KEY NOT NULL, title VARCHAR(50) NOT NULL)",
+            "INSERT INTO demo_single VALUES ('c', '3'), ('a', '1'), ('b', '2')",
+            "CREATE TABLE demo_pair (code VARCHAR(20) NOT NULL, line INTEGER NOT NULL, PRIMARY KEY (code, line))",
+            "INSERT INTO demo_pair VALUES ('b', 1), ('a', 2), ('a', 1)",
+            "CREATE TABLE demo_keyless (code VARCHAR(20) NOT NULL)",
+            "INSERT INTO demo_keyless VALUES ('b'), ('a')");
+        await using var server = await StartAsync();
+        var admin = TestTokens.Issue("root", null, Admin);
+
+        // 每页一行，逐页取回来的次序就是主键的次序
+        async Task<List<string>> PageThroughAsync(string table, Func<JsonElement, string> key)
+        {
+            var id = await ImportAsync(server, admin, table);
+            var keys = new List<string>();
+            for (var index = 1; index <= 3; index++)
+            {
+                var (read, page) = await ListAsync(server, admin, id, index, size: 1);
+                Assert.True(read.StatusCode == HttpStatusCode.OK, page.ToString());
+                keys.AddRange(page.GetProperty("items").EnumerateArray().Select(key));
+            }
+
+            return keys;
+        }
+
+        Assert.Equal(["a", "b", "c"], await PageThroughAsync("demo_single", static r => r.GetProperty("id").GetString()!));
+        Assert.Equal(["a1", "a2", "b1"], await PageThroughAsync("demo_pair", static r => r.GetProperty("code").GetString() + r.GetProperty("line").GetInt32()));
+
+        // 没有主键的表照常读得出来
+        Assert.Equal(["a", "b"], (await PageThroughAsync("demo_keyless", static r => r.GetProperty("code").GetString()!)).Order());
+    }
+
+    [Fact]
     public async Task DisabledOrUnreadableTables_AreRejected()
     {
         Execute(_database.ConnectionString, "CREATE TABLE demo_note (id TEXT PRIMARY KEY NOT NULL, title VARCHAR(50) NOT NULL)");

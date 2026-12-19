@@ -6,6 +6,7 @@ using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Operations.KnowledgeDocuments;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.AI.Queries;
@@ -83,7 +84,7 @@ public sealed class KnowledgeDocumentQueries(SideRows rows)
         }
 
         var total = new RefAsync<int>();
-        var items = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var items = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<KnowledgeDocumentResponse>(items.Select(KnowledgeDocumentResponse.From).ToList(), total.Value, request.Page);
     }
 

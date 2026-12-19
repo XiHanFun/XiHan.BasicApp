@@ -89,7 +89,7 @@ public sealed class CodegenDatasourceQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<CodegenDatasourceResponse>(rows.Select(CodegenDatasourceResponse.From).ToList(), total.Value, request.Page);
     }
 

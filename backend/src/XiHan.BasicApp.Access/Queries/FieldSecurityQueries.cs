@@ -92,7 +92,7 @@ public sealed class FieldSecurityQueries(SqlSugarUnitOfWork unitOfWork, FieldSec
 
         // 取出这一页，再按页批量取目标（角色、用户、部门）的显示名
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         var names = await service.TargetNamesAsync(rows, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<FieldSecurityRuleResponse>(rows.Select(r => FieldSecurityRuleResponse.From(r, names.GetValueOrDefault((r.TargetKind, r.TargetId)))).ToList(), total.Value, request.Page);
     }

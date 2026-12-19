@@ -91,7 +91,7 @@ public sealed class ApiCredentialQueries(SqlSugarUnitOfWork unitOfWork)
 
         // 取出这一页，再按这一页批量补归属人，不逐行查
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         var owners = await OwnersAsync(rows.Select(static c => c.UserId), context.CancellationToken).ConfigureAwait(false);
         return new PageResult<ApiCredentialAdminResponse>([.. rows.Select(c => ApiCredentialAdminResponse.From(c, owners.GetValueOrDefault(c.UserId)))], total.Value, request.Page);
     }

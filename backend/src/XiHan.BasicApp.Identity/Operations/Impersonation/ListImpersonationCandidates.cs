@@ -61,7 +61,8 @@ public sealed class ListImpersonationCandidates(IRepository<SysUser, Guid> users
         var spec = new Specification<SysUser>(Scope(home, memberIds.Distinct().ToList(), selfId, request.Keyword?.Trim()));
         var total = await users.CountAsync(EntityQuery.All<SysUser>().Where(spec), context.CancellationToken).ConfigureAwait(false);
         var page = new PageInfo { Index = request.PageIndex, Size = request.PageSize };
-        var rows = await users.ListAsync(EntityQuery.All<SysUser>().Where(spec).OrderBy(static u => u.UserName).Page(page.Skip, page.Size), context.CancellationToken).ConfigureAwait(false);
+        // 成员可以来自别的租户，登录名会相同，再按主键排，翻页不重不漏
+        var rows = await users.ListAsync(EntityQuery.All<SysUser>().Where(spec).OrderBy(static u => u.UserName).OrderBy(static u => u.Id).Page(page.Skip, page.Size), context.CancellationToken).ConfigureAwait(false);
         return new PageResult<ImpersonationCandidateResponse>(rows.Select(ImpersonationCandidateResponse.From).ToList(), total, page);
     }
 

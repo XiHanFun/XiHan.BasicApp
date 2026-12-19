@@ -4,6 +4,7 @@
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.BasicApp.Workflow.Domain.Entities;
 using XiHan.BasicApp.Workflow.Domain.Services;
 using XiHan.Framework.Primitives;
@@ -60,7 +61,7 @@ public sealed class WorkflowRecordQueries(SideRows rows)
         }
 
         var total = new RefAsync<int>();
-        var page = await query.OrderBy(static r => r.CreatedAt, OrderByType.Desc).ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var page = await query.OrderBy(static r => r.CreatedAt, OrderByType.Desc).ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<SysWorkflowTaskRecord>(page, total.Value, request.Page);
     }
 }

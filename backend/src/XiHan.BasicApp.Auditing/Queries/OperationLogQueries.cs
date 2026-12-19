@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SqlSugar;
 using XiHan.BasicApp.Auditing.Operations.OperationLogs;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Auditing.Database.Trail;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Localization.Abstractions.Messages;
@@ -57,7 +58,7 @@ public sealed class OperationLogQueries(SqlSugarUnitOfWork unitOfWork)
             }
         }
 
-        // 没指定排序就按时间倒序，同一时刻再按写入序号，翻页次序才稳定
+        // 没指定排序就按时间倒序，同一时刻再按写入序号
         if (request.Sorts.Count == 0)
         {
             query = query.OrderBy(r => r.Timestamp, OrderByType.Desc).OrderBy(r => r.Sequence, OrderByType.Desc);
@@ -81,7 +82,7 @@ public sealed class OperationLogQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<OperationLogResponse>(rows.Select(r => Item(r, context)).ToList(), total.Value, request.Page);
     }
 

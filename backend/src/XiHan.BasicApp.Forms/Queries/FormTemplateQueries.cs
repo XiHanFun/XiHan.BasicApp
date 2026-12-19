@@ -6,6 +6,7 @@ using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Forms.Domain.Entities;
 using XiHan.BasicApp.Forms.Operations.FormTemplates;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Forms.Queries;
@@ -87,7 +88,7 @@ public sealed class FormTemplateQueries(SideRows rows)
         }
 
         var total = new RefAsync<int>();
-        var items = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var items = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<FormTemplateResponse>(items.Select(FormTemplateResponse.From).ToList(), total.Value, request.Page);
     }
 

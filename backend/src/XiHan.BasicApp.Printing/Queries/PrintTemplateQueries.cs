@@ -118,7 +118,7 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<PrintTemplateResponse>(rows.Select(PrintTemplateResponse.From).ToList(), total.Value, request.Page);
     }
 

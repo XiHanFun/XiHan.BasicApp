@@ -90,7 +90,7 @@ public sealed class StepUpRuleQueries(SqlSugarUnitOfWork unitOfWork, StepUpRuleS
 
         // 取出这一页，操作的显示名与代码里声明的有效期取自文案与操作登记，不用再查库
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<StepUpRuleResponse>(rows.Select(r => StepUpRuleProjection.From(r, service, context)).ToList(), total.Value, request.Page);
     }
 }

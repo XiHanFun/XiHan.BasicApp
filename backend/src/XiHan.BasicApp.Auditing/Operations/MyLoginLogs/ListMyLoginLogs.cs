@@ -10,6 +10,7 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.SqlSugar;
@@ -77,10 +78,9 @@ public sealed class ListMyLoginLogs(SqlSugarUnitOfWork unitOfWork) : IOperation<
             .Where(e => e.UserId == userId)
             .WhereIF(impersonating, e => e.TenantId == side)
             .SplitTable()
-            .OrderBy(e => e.OccurredAt, OrderByType.Desc)
-            .OrderBy(e => e.Id, OrderByType.Desc);
+            .OrderBy(e => e.OccurredAt, OrderByType.Desc);
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page, request.PageSize, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(new PageInfo { Index = request.Page, Size = request.PageSize }, total, context.CancellationToken).ConfigureAwait(false);
         var items = rows.Select(static log => new MyLoginLogResponse(
             log.Id,
             new DateTimeOffset(DateTime.SpecifyKind(log.OccurredAt, DateTimeKind.Utc)),

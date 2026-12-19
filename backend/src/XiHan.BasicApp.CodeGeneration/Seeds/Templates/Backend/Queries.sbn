@@ -94,7 +94,7 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<{{ ClassName }}Response>(rows.Select({{ ClassName }}Response.From).ToList(), total.Value, request.Page);
     }
 {{~ if IsTree ~}}

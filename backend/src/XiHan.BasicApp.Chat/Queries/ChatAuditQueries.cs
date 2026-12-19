@@ -10,6 +10,7 @@ using XiHan.BasicApp.Chat.Operations.ChatCalls;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Chat.Queries;
@@ -93,10 +94,10 @@ public sealed class ChatAuditQueries(ChatStore store, ChatQueries chats)
             query = query.Where(m => !m.IsRecalled);
         }
 
-        // 没给排序按发送时间倒序，同一时刻的再按主键定先后，翻页才稳定
+        // 没给排序按发送时间倒序
         if (request.Sorts.Count == 0)
         {
-            query = query.OrderBy(m => m.CreatedAt, OrderByType.Desc).OrderBy(m => m.Id, OrderByType.Desc);
+            query = query.OrderBy(m => m.CreatedAt, OrderByType.Desc);
         }
 
         // 给了排序就逐个套上，只认发送时间与消息类型
@@ -119,7 +120,7 @@ public sealed class ChatAuditQueries(ChatStore store, ChatQueries chats)
 
         // 取一页，再批量补上会话名与类型
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         var conversations = await ConversationsAsync(side, [.. rows.Select(static m => m.ConversationId)], context.CancellationToken).ConfigureAwait(false);
         return new PageResult<ChatAuditMessageResponse>([.. rows.Select(m => ItemOf(m, conversations.GetValueOrDefault(m.ConversationId)))], total.Value, request.Page);
     }
@@ -198,7 +199,7 @@ public sealed class ChatAuditQueries(ChatStore store, ChatQueries chats)
         // 没给排序按发起时间倒序
         if (request.Sorts.Count == 0)
         {
-            query = query.OrderBy(c => c.CreatedAt, OrderByType.Desc).OrderBy(c => c.Id, OrderByType.Desc);
+            query = query.OrderBy(c => c.CreatedAt, OrderByType.Desc);
         }
 
         // 给了排序只认发起时间
@@ -210,12 +211,12 @@ public sealed class ChatAuditQueries(ChatStore store, ChatQueries chats)
             }
 
             var direction = sort.Descending ? OrderByType.Desc : OrderByType.Asc;
-            query = query.OrderBy(c => c.CreatedAt, direction).OrderBy(c => c.Id, direction);
+            query = query.OrderBy(c => c.CreatedAt, direction);
         }
 
         // 取一页通话，再批量取参与者、会话与用户，按通话拼起来
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, cancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, cancellationToken).ConfigureAwait(false);
         var callIds = rows.Select(static c => c.Id).ToList();
         var participants = callIds.Count == 0
             ? []

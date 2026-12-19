@@ -11,6 +11,8 @@ using XiHan.BasicApp.Notification.Operations.BotConfigs;
 using XiHan.BasicApp.Notification.Operations.Messaging;
 using XiHan.BasicApp.Notification.Operations.TelegramBots;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Queries;
+using XiHan.Framework.Domain.Entities;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -322,6 +324,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
         Func<ISugarQueryable<T>, string, OrderByType, ISugarQueryable<T>?> sort,
         Func<ISugarQueryable<T>, ISugarQueryable<T>> fallback,
         Func<T, TResponse> project)
+        where T : class, IEntity<Guid>
     {
         // 筛选逐个套上，有一个不支持就整次报错，不悄悄忽略
         foreach (var f in request.Filters)
@@ -353,7 +356,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<TResponse>(rows.Select(project).ToList(), total.Value, request.Page);
     }
 }

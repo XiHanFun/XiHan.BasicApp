@@ -72,10 +72,10 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
             query = filtered;
         }
 
-        // 没指定排序按创建时间倒序，时刻相同再按主键，翻页才不会重复或漏掉
+        // 没指定排序按创建时间倒序
         if (request.Sorts.Count == 0)
         {
-            query = query.OrderBy(s => s.CreatedAt, OrderByType.Desc).OrderBy(s => s.Id, OrderByType.Desc);
+            query = query.OrderBy(s => s.CreatedAt, OrderByType.Desc);
         }
 
         foreach (var sort in request.Sorts)
@@ -96,7 +96,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         // 订阅表里只有账号 ID，登录名按这一页的账号一次取齐
         var names = await UserNamesAsync(rows.Select(static s => s.UserId), context).ConfigureAwait(false);
         return new PageResult<WebhookSubscriptionResponse>([.. rows.Select(s => WebhookSubscriptionResponse.From(s, names.GetValueOrDefault(s.UserId)))], total.Value, request.Page);
@@ -217,10 +217,10 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
             RedeliveryOf = d.RedeliveryOf,
             CreatedAt = d.CreatedAt,
         });
-        // 没指定排序按入队时间倒序，时刻相同再按主键，翻页才不会重复或漏掉
+        // 没指定排序按入队时间倒序
         if (request.Sorts.Count == 0)
         {
-            query = query.OrderBy(d => d.CreatedAt, OrderByType.Desc).OrderBy(d => d.Id, OrderByType.Desc);
+            query = query.OrderBy(d => d.CreatedAt, OrderByType.Desc);
         }
 
         foreach (var sort in request.Sorts)
@@ -241,7 +241,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         // 订阅名称按这一页一次取齐，已删除的订阅也显示得出来
         var names = await SubscriptionNamesAsync(rows.Select(static d => d.SubscriptionId), context.CancellationToken).ConfigureAwait(false);
         return new PageResult<WebhookDeliveryResponse>([.. rows.Select(d => WebhookDeliveryResponse.From(d, names.GetValueOrDefault(d.SubscriptionId)))], total.Value, request.Page);
