@@ -44,7 +44,8 @@ public sealed class DeleteMemberships(IRepository<SysUserDepartment, Guid> membe
         var found = (await memberships.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static m => m.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
-        var removedIds = new HashSet<Guid>();
+        // 这一批要移出的都不参与接任：否则接任的随后也被移出，主部门就落空了
+        var requested = request.Ids.ToHashSet();
         // 逐项移出，已不存在的记进失败清单，不影响其余的
         foreach (var id in request.Ids.Distinct())
         {
@@ -62,12 +63,11 @@ public sealed class DeleteMemberships(IRepository<SysUserDepartment, Guid> membe
                 return removed.Error!;
             }
 
-            removedIds.Add(id);
             succeeded.Add(id);
             // 移出的是主部门：剩下的归属按排序号、加入先后取第一条接任
             if (membership.IsPrimary)
             {
-                var remaining = (await service.OfUserAsync(membership.UserId, context.CancellationToken).ConfigureAwait(false)).Where(m => !removedIds.Contains(m.Id)).OrderBy(static m => m.Order).ThenBy(static m => m.CreatedAt).ToList();
+                var remaining = (await service.OfUserAsync(membership.UserId, context.CancellationToken).ConfigureAwait(false)).Where(m => !requested.Contains(m.Id)).OrderBy(static m => m.Order).ThenBy(static m => m.CreatedAt).ToList();
                 if (remaining.Count > 0)
                 {
                     remaining[0].IsPrimary = true;

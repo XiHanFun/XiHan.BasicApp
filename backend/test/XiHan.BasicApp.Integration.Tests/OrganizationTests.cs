@@ -187,6 +187,35 @@ public sealed class OrganizationTests : IDisposable
     }
 
     [Fact]
+    public async Task RemovingSeveralMemberships_PassesThePrimaryToOneThatStays()
+    {
+        await using var server = await StartAsync();
+        var acme = TestTokens.Issue("alice", "acme", "admin");
+        async Task<string> CreateAsync(string path, object body)
+        {
+            var (created, createdBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, path, JsonSerializer.Serialize(body), acme));
+            Assert.True(created.StatusCode == HttpStatusCode.Created, createdBody.ToString());
+            return createdBody.GetProperty("id").GetString()!;
+        }
+
+        // 三个部门：主部门 one，按加入先后下一个是 two，再下一个是 three
+        var bob = await CreateAsync("/api/users", new { userName = "bob", displayName = "Bob" });
+        var memberships = new List<string>();
+        foreach (var code in new[] { "one", "two", "three" })
+        {
+            var department = await CreateAsync("/api/departments", new { code, name = code });
+            memberships.Add(await CreateAsync("/api/memberships", new { userId = bob, departmentId = department }));
+        }
+
+        // 一次移出前两个：two 虽然排在前面，但它也在这一批里，由留下的 three 接任
+        var (removed, removedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/memberships?ids={memberships[0]}&ids={memberships[1]}", token: acme));
+        Assert.Equal((HttpStatusCode.OK, 2), (removed.StatusCode, removedBody.GetProperty("succeeded").GetArrayLength()));
+        var (_, left) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/memberships:list", $$"""{"filters":[{"field":"userId","operator":"eq","value":"{{bob}}"}]}""", acme));
+        var only = Assert.Single(left.GetProperty("items").EnumerateArray());
+        Assert.Equal((memberships[2], true), (only.GetProperty("id").GetString(), only.GetProperty("isPrimary").GetBoolean()));
+    }
+
+    [Fact]
     public async Task Departments_CarryTypeAndContacts_TreeSearchesByKeyword_MembershipsCarryARemark()
     {
         await using var server = await StartAsync();
