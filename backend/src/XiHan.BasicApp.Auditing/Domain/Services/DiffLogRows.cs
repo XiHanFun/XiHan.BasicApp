@@ -193,8 +193,8 @@ public static class DiffLogRows
             foreach (var column in row.Columns)
             {
                 writer.WritePropertyName(column.ColumnName);
-                // 敏感列与加密参数的值只写打码，不留原文；null 没什么可藏，走下面照写
-                if ((IsSensitive(column.ColumnName) || (encrypted && string.Equals(column.ColumnName, EncryptedValueColumn, StringComparison.OrdinalIgnoreCase))) && column.Value is not null)
+                // 敏感列与加密参数的值只写打码，不留原文；空值（null 与数据库的 NULL）没什么可藏，走下面照写
+                if ((IsSensitive(column.ColumnName) || (encrypted && string.Equals(column.ColumnName, EncryptedValueColumn, StringComparison.OrdinalIgnoreCase))) && column.Value is not (null or DBNull))
                 {
                     writer.WriteStringValue(Masked);
                     continue;

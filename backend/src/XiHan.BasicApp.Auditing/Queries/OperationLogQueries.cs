@@ -112,10 +112,12 @@ public sealed class OperationLogQueries(SqlSugarUnitOfWork unitOfWork)
     /// 按 trace-id 取当前一侧的记录（链路聚合用），按写入序号正序
     /// </summary>
     /// <param name="traceIds">要查的 trace-id</param>
+    /// <param name="from">起始时间（含），为空不限</param>
+    /// <param name="to">截止时间（含），为空不限</param>
     /// <param name="take">最多取几条</param>
     /// <param name="context">调用上下文</param>
     /// <returns>列表项，没有给 trace-id 为空列表</returns>
-    public async Task<IReadOnlyList<OperationLogResponse>> ListByTracesAsync(IReadOnlyCollection<string> traceIds, int take, InvocationContext context)
+    public async Task<IReadOnlyList<OperationLogResponse>> ListByTracesAsync(IReadOnlyCollection<string> traceIds, DateTimeOffset? from, DateTimeOffset? to, int take, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(traceIds);
         ArgumentNullException.ThrowIfNull(context);
@@ -125,7 +127,7 @@ public sealed class OperationLogQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var ids = traceIds.ToArray();
-        var rows = await Scope(context).Where(r => ids.Contains(r.TraceId)).OrderBy(r => r.Sequence, OrderByType.Asc).Take(take).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        var rows = await Between(Scope(context).Where(r => ids.Contains(r.TraceId)), from, to).OrderBy(r => r.Sequence, OrderByType.Asc).Take(take).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         return rows.Select(r => Item(r, context)).ToList();
     }
 
@@ -143,18 +145,7 @@ public sealed class OperationLogQueries(SqlSugarUnitOfWork unitOfWork)
         ArgumentNullException.ThrowIfNull(context);
         // 审计记录的主体标识存成带连字符的文本，先转成同样的写法再比
         var principal = userId.ToString("D");
-        var query = Scope(context).Where(r => r.PrincipalId == principal);
-        if (from is { } begin)
-        {
-            query = query.Where(r => r.Timestamp >= begin);
-        }
-
-        if (to is { } end)
-        {
-            query = query.Where(r => r.Timestamp <= end);
-        }
-
-        var rows = await query.OrderBy(r => r.Sequence, OrderByType.Asc).Take(take).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        var rows = await Between(Scope(context).Where(r => r.PrincipalId == principal), from, to).OrderBy(r => r.Sequence, OrderByType.Asc).Take(take).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         return rows.Select(r => Item(r, context)).ToList();
     }
 
@@ -187,6 +178,31 @@ public sealed class OperationLogQueries(SqlSugarUnitOfWork unitOfWork)
         return context.GetSecurity().Tenant?.Id is { } tenant
             ? client.Queryable<AuditRecord>().Where(r => r.TenantId == tenant)
             : client.Queryable<AuditRecord>().Where(r => r.TenantId == null);
+    }
+
+    /// <summary>
+    /// 给查询加上时间范围
+    /// </summary>
+    /// <remarks>
+    /// 要在取前几条之前加上，范围外的才不会占掉名额
+    /// </remarks>
+    /// <param name="query">已施加前面各条件的查询</param>
+    /// <param name="from">起始时间（含），为空不限</param>
+    /// <param name="to">截止时间（含），为空不限</param>
+    /// <returns>加上时间范围的查询</returns>
+    private static ISugarQueryable<AuditRecord> Between(ISugarQueryable<AuditRecord> query, DateTimeOffset? from, DateTimeOffset? to)
+    {
+        if (from is { } begin)
+        {
+            query = query.Where(r => r.Timestamp >= begin);
+        }
+
+        if (to is { } end)
+        {
+            query = query.Where(r => r.Timestamp <= end);
+        }
+
+        return query;
     }
 
     /// <summary>

@@ -67,6 +67,12 @@ public sealed class DiffLogRowsTests
             var other = new DiffLogTableInfo { TableName = "t", Columns = [new DiffLogColumnInfo { ColumnName = "id", Value = "a", IsPrimaryKey = true }, new DiffLogColumnInfo { ColumnName = column, Value = "credential2" }] };
             Assert.DoesNotContain("credential", Assert.Single(Convert(row, other)).After!, StringComparison.Ordinal);
         }
+
+        // 原来空着的凭据没什么可藏：照写空值，看得出是从无到有
+        static DiffLogTableInfo Keyed(object? value) => new() { TableName = "t", Columns = [new DiffLogColumnInfo { ColumnName = "id", Value = "a", IsPrimaryKey = true }, new DiffLogColumnInfo { ColumnName = "api_key", Value = value }] };
+        var first = Assert.Single(Convert(Keyed(DBNull.Value), Keyed("credential")));
+        Assert.Contains("\"api_key\":null", first.Before!, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"api_key\":null", first.After!, StringComparison.Ordinal);
     }
 
     [Fact]

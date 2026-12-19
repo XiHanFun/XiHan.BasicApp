@@ -225,6 +225,20 @@ public sealed class AuditingTests : IDisposable
         Assert.Contains(items, i => i.GetProperty("logType").GetString() == "Operation" && i.GetProperty("title").GetString() == "roles.grant");
         Assert.True(items.Select(static i => i.GetProperty("occurredAt").GetDateTimeOffset()).SequenceEqual(items.Select(static i => i.GetProperty("occurredAt").GetDateTimeOffset()).Order()));
 
+        // 时间范围先于每类上限：范围外的旧记录再多也不占名额，操作日志也带上客户端地址
+        var trail = server.Services.GetRequiredService<DatabaseAuditTrail>();
+        var moment = new DateTimeOffset(2026, 5, 1, 8, 0, 0, TimeSpan.Zero);
+        foreach (var minutes in new[] { 0, 1, 2, 60 })
+        {
+            await trail.WriteAsync(new AuditEvent { Timestamp = moment.AddMinutes(minutes), Action = $"demo.step-{minutes}", Outcome = Result.Success(), TraceId = "long-trace", TenantId = "contoso", Details = new Dictionary<string, JsonElement> { ["clientIp"] = JsonSerializer.SerializeToElement("203.0.113.9") } }, CancellationToken.None);
+        }
+
+        await FlushAsync(server);
+        var (_, ranged) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/traces:timeline?dimension=TraceId&value=long-trace&maxPerType=2&from={Uri.EscapeDataString(moment.AddMinutes(30).ToString("O"))}", token: tenant));
+        var inRange = Assert.Single(ranged.GetProperty("items").EnumerateArray());
+        Assert.Equal(("demo.step-60", "203.0.113.9"), (inRange.GetProperty("title").GetString(), inRange.GetProperty("clientIp").GetString()));
+        Assert.False(ranged.GetProperty("truncated").GetBoolean());
+
         // 不合法的链路查询
         var (blank, blankBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/traces:timeline?dimension=TraceId&value=%20%20", token: tenant));
         Assert.Equal(HttpStatusCode.BadRequest, blank.StatusCode);

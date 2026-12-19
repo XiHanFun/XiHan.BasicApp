@@ -119,13 +119,12 @@ public sealed class TraceQueries(SqlSugarUnitOfWork unitOfWork, OperationLogQuer
         {
             var rows = request.Dimension switch
             {
-                TraceDimension.TraceId => await operations.ListByTracesAsync([value], take + 1, context).ConfigureAwait(false),
+                TraceDimension.TraceId => await operations.ListByTracesAsync([value], request.From, request.To, take + 1, context).ConfigureAwait(false),
                 TraceDimension.UserId => await operations.ListByUserAsync(id!.Value, request.From, request.To, take + 1, context).ConfigureAwait(false),
-                _ => await operations.ListByTracesAsync(traces, take + 1, context).ConfigureAwait(false),
+                _ => await operations.ListByTracesAsync(traces, request.From, request.To, take + 1, context).ConfigureAwait(false),
             };
             truncated |= rows.Count > take;
-            // 按 trace-id 取时没带时间条件，这里再按时间范围筛一遍
-            var kept = rows.Take(take).Where(r => Within(r.OccurredAt, request)).Select(OperationItem).ToList();
+            var kept = rows.Take(take).Select(OperationItem).ToList();
             items.AddRange(kept);
             counts.Add(new TraceTypeCount(TraceLogType.Operation, kept.Count));
         }
@@ -140,15 +139,6 @@ public sealed class TraceQueries(SqlSugarUnitOfWork unitOfWork, OperationLogQuer
     /// <param name="dimension">查询维度</param>
     /// <returns>操作日志没有这个维度对应的列为真</returns>
     private static bool NeedsTraceLookup(TraceDimension dimension) => dimension is not (TraceDimension.TraceId or TraceDimension.UserId);
-
-    /// <summary>
-    /// 时刻是否落在请求的时间范围内
-    /// </summary>
-    /// <param name="at">时刻</param>
-    /// <param name="request">时间线请求</param>
-    /// <returns>两端都含，没给的一端不限</returns>
-    private static bool Within(DateTimeOffset at, TraceTimelineRequest request)
-        => (request.From is not { } from || at >= from) && (request.To is not { } to || at <= to);
 
     /// <summary>
     /// 按维度取当前一侧的一类分表日志
@@ -309,5 +299,5 @@ public sealed class TraceQueries(SqlSugarUnitOfWork unitOfWork, OperationLogQuer
     /// <param name="log">操作日志的列表项</param>
     /// <returns>时间线条目</returns>
     private static TraceTimelineItem OperationItem(OperationLogResponse log)
-        => new(TraceLogType.Operation, log.Id, log.OccurredAt, log.OperationId, log.ErrorCode ?? log.Resource, log.Succeeded ? TraceItemStatus.Success : TraceItemStatus.Failure, log.TraceId, log.UserId, log.UserName, log.SessionId, null, null, null, null, log.DurationMs);
+        => new(TraceLogType.Operation, log.Id, log.OccurredAt, log.OperationId, log.ErrorCode ?? log.Resource, log.Succeeded ? TraceItemStatus.Success : TraceItemStatus.Failure, log.TraceId, log.UserId, log.UserName, log.SessionId, log.ClientIp, null, null, null, log.DurationMs);
 }
