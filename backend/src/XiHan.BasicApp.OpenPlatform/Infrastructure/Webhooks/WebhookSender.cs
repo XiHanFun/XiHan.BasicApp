@@ -215,8 +215,9 @@ public sealed partial class WebhookSender(
             // 没拿到响应的分三种记下：被出站策略拦下、连不上、超时；本次调用自己被取消的照常往外抛
             return new Outcome(WebhookDeliveryFailure.Blocked, null, (int)watch.ElapsedMilliseconds, null, exception.Message);
         }
-        catch (HttpRequestException exception)
+        catch (Exception exception) when (exception is HttpRequestException or IOException)
         {
+            // 响应头到了之后、响应体读到一半断开的，抛的是 IOException
             return new Outcome(WebhookDeliveryFailure.Network, null, (int)watch.ElapsedMilliseconds, null, exception.Message);
         }
         catch (OperationCanceledException exception) when (!cancellationToken.IsCancellationRequested)

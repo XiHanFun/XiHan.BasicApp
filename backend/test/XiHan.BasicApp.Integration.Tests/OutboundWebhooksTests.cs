@@ -72,6 +72,11 @@ public sealed class OutboundWebhooksTests : IDisposable
 
         public TimeSpan Delay { get; set; }
 
+        /// <summary>
+        /// 响应头照发、响应体读到一半断开
+        /// </summary>
+        public bool BreakBody { get; set; }
+
         public IReadOnlyList<Received> All => [.. _received];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -86,8 +91,18 @@ public sealed class OutboundWebhooksTests : IDisposable
             }
 
             var (status, text) = Respond(received);
-            return new HttpResponseMessage(status) { Content = new StringContent(text, Encoding.UTF8, "text/plain") };
+            return new HttpResponseMessage(status) { Content = BreakBody ? new StreamContent(new BrokenStream()) : new StringContent(text, Encoding.UTF8, "text/plain") };
         }
+    }
+
+    /// <summary>
+    /// 一读就断开的响应体
+    /// </summary>
+    private sealed class BrokenStream : MemoryStream
+    {
+        public override bool CanSeek => false;
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => throw new HttpIOException(HttpRequestError.ResponseEnded, "The response ended prematurely.");
     }
 
     [Fact]
@@ -102,6 +117,20 @@ public sealed class OutboundWebhooksTests : IDisposable
         var timedOut = await DeliveryAsync(server, platform, d => d.GetProperty("id").GetString() == ids[0].ToString() && d.GetProperty("status").GetString() == "Failed");
         Assert.Equal("Timeout", timedOut.GetProperty("failure").GetString());
         Assert.InRange(timedOut.GetProperty("elapsedMs").GetInt32(), 900, 4900);
+    }
+
+    [Fact]
+    public async Task ReceiversThatDropTheResponse_CountAsNetworkFailures()
+    {
+        var receiver = new Receiver { BreakBody = true };
+        var (server, platform, _) = await StartAsync(receiver, ("BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds", string.Empty));
+        await using var _ = server;
+        await CreateAsync(server, platform, "dropping", "https://dropping.example.test/hook", [Quiet]);
+
+        var ids = await EnqueueAsync(server, "{}");
+        var dropped = await DeliveryAsync(server, platform, d => d.GetProperty("id").GetString() == ids[0].ToString() && d.GetProperty("status").GetString() == "Failed");
+        Assert.Equal("Network", dropped.GetProperty("failure").GetString());
+        Assert.Single(receiver.All);
     }
 
     [Fact]
