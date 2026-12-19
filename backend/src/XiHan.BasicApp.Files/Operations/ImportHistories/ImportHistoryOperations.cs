@@ -97,7 +97,7 @@ public sealed class CreateImportHistory(SideRows rows, IIdGenerator<Guid> ids) :
         // 导入记录记在人名下，没有登录用户就没处记
         if (ExportTaskService.RequesterOf(context) is not { } userId)
         {
-            return Error.Unavailable(FilesErrors.ExportCredentialMissing, FilesMessages.ExportCredentialMissing);
+            return Error.Unavailable(FilesErrors.ImportCredentialMissing, FilesMessages.ImportCredentialMissing);
         }
 
         // 错误摘要太长就截断，不因为它丢掉整条记录

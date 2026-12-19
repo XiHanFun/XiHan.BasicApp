@@ -640,7 +640,7 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
     /// 把任务记为失败并告诉发起人
     /// </summary>
     /// <remarks>
-    /// 独立的短事务，按 ID 改，不依赖发起人的凭据（这时可能已经用不了）
+    /// 独立的短事务，按 ID 改，不依赖发起人的凭据（这时可能已经用不了）。任务已经成功或已删除时没有改到行，不再推失败
     /// </remarks>
     /// <param name="job">导入作业</param>
     /// <param name="message">失败原因，超过 1000 个字符截断</param>
@@ -655,14 +655,14 @@ public sealed partial class ImportRunner(ImportJobs queue, IServiceScopeFactory 
         {
             var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
             await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
-            // 已成功的不改回失败：数据已经导进去了
+            // 已成功的不改回失败：数据已经导进去了；删掉的也不再动
             updated = await unitOfWork.ConnectionFor(typeof(SysImportTask)).Updateable<SysImportTask>()
                 .SetColumns(t => new SysImportTask { Status = ImportTaskStatus.Failed, ErrorMessage = reason, FinishedAt = now })
-                .Where(t => t.Id == taskId && t.Status != ImportTaskStatus.Success)
+                .Where(t => t.Id == taskId && !t.IsDeleted && t.Status != ImportTaskStatus.Success)
                 .ExecuteCommandAsync(ct).ConfigureAwait(false);
             return Result.Success();
         }, cancellationToken).ConfigureAwait(false);
-        // 记不进只写日志、仍往下推；一行都没改到说明任务已经成功，不推失败
+        // 记不进只写日志、仍往下推；一行都没改到说明任务已经成功或已删除，不推失败
         if (written.IsFailure)
         {
             LogFailNotRecorded(logger, taskId, written.Error!.Code);

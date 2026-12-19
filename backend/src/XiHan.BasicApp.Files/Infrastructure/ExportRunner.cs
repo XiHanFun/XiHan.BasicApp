@@ -509,14 +509,14 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
         {
             var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
             await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
-            // 已成功的不改回失败：结果文件已经可用
+            // 已成功的不改回失败：结果文件已经可用；删掉的也不再动
             updated = await unitOfWork.ConnectionFor(typeof(SysExportTask)).Updateable<SysExportTask>()
                 .SetColumns(t => new SysExportTask { Status = ExportTaskStatus.Failed, ErrorMessage = reason, FinishedAt = now })
-                .Where(t => t.Id == taskId && t.Status != ExportTaskStatus.Success)
+                .Where(t => t.Id == taskId && !t.IsDeleted && t.Status != ExportTaskStatus.Success)
                 .ExecuteCommandAsync(ct).ConfigureAwait(false);
             return Result.Success();
         }, cancellationToken).ConfigureAwait(false);
-        // 记不进只写日志、仍往下推；一行都没改到说明任务已经成功，不推失败
+        // 记不进只写日志、仍往下推；一行都没改到说明任务已经成功或已删除，不推失败
         if (written.IsFailure)
         {
             LogFailNotRecorded(logger, taskId, written.Error!.Code);

@@ -6,8 +6,13 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Files;
+using XiHan.BasicApp.Files.Domain.Entities;
+using XiHan.BasicApp.Files.Infrastructure;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Scheduling.Abstractions.Schedulers;
+using XiHan.Framework.Security.Abstractions.Authentication;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -169,6 +174,49 @@ public sealed class ExportImportTests : IDisposable
         var recent = (await SendAsync(server, HttpMethod.Get, "/api/import-histories:recent?pageCode=organization.positions&count=1", null, platform)).Body.GetProperty("items");
         Assert.Equal("b.csv", Assert.Single(recent.EnumerateArray()).GetProperty("fileName").GetString());
         Assert.Equal(2, (await SendAsync(server, HttpMethod.Get, "/api/import-histories:recent?pageCode=organization.positions", null, platform)).Body.GetProperty("items").GetArrayLength());
+
+        // 没有登录用户的调用没处记：原因说的是导入，不是导出
+        var (nobody, nobodyBody) = await SendAsync(server, HttpMethod.Post, "/api/import-histories", JsonSerializer.Serialize(new { pageCode = "organization.positions", fileName = "x.csv", totalCount = 1, successCount = 1, failCount = 0 }), TestTokens.Issue("service", null));
+        Assert.Equal((HttpStatusCode.ServiceUnavailable, FilesErrors.ImportCredentialMissing), (nobody, nobodyBody.GetProperty("code").GetString()));
+    }
+
+    [Fact]
+    public async Task DeletedTask_IsLeftAlone_WhenItsRunEndsInFailure()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Configuration.AddInMemoryCollection([new("BasicApp:Files:LocalRootPath", _root)]));
+        await using var running = server;
+        var ids = new List<Guid>();
+        for (var i = 0; i < 2; i++)
+        {
+            var (_, submitted) = await SendAsync(server, HttpMethod.Post, "/api/export-tasks:submit", JsonSerializer.Serialize(Submit("users.list")), platform);
+            await FinishedAsync(server, platform, submitted.GetProperty("id").GetString()!);
+            ids.Add(submitted.GetProperty("id").GetGuid());
+        }
+
+        // 两个都改成还在排队，第一个随后被发起人删掉
+        var rows = await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+        {
+            var unitOfWork = ctx.Services.GetRequiredService<SqlSugarUnitOfWork>();
+            await unitOfWork.EnsureTransactionAsync(ctx.CancellationToken);
+            var client = unitOfWork.ConnectionFor(typeof(SysExportTask));
+            await client.Updateable<SysExportTask>().SetColumns(static t => new SysExportTask { Status = ExportTaskStatus.Pending }).Where(t => ids.Contains(t.Id)).ExecuteCommandAsync(ctx.CancellationToken);
+            return await client.Queryable<SysExportTask>().ClearFilter().Where(t => ids.Contains(t.Id)).ToListAsync(ctx.CancellationToken);
+        });
+        Assert.Empty((await SendAsync(server, HttpMethod.Delete, $"/api/export-tasks?ids={ids[0]}", null, platform)).Body.GetProperty("failed").EnumerateArray());
+
+        // 凭据已经用不了，两个都以失败收尾：留着的记下失败，删掉的不再动
+        var queue = server.Services.GetRequiredService<ExportJobs>();
+        foreach (var row in ids.Select(id => rows.Single(r => r.Id == id)))
+        {
+            Assert.True(queue.Enqueue(new ExportJob(row.Id, row.TenantId, row.TaskName, row.RequesterId, null, new AuthenticationCredential("Bearer", "expired"))));
+        }
+
+        Assert.Equal("Failed", (await FinishedAsync(server, platform, ids[1].ToString())).GetProperty("status").GetString());
+        var first = ids[0];
+        var deleted = await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+            await ctx.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysExportTask)).Queryable<SysExportTask>().ClearFilter().Where(t => t.Id == first).ToListAsync(ctx.CancellationToken));
+        var gone = Assert.Single(deleted);
+        Assert.Equal((true, ExportTaskStatus.Pending, null), (gone.IsDeleted, gone.Status, gone.ErrorMessage));
     }
 
     /// <summary>
