@@ -3,14 +3,14 @@ name: CI
 # 后端（backend）与前端（frontend）的构建、测试与门禁。后端按 backend/props/framework.props 的版本还原 XiHan.Framework 的 NuGet 包，不检出框架源码。
 on:
   push:
-    branches: [main, dev, preview]
+    branches: [main, dev, preview, demo]
     paths:
       - "backend/**"
       - "frontend/**"
       - ".github/workflows/ci.yml"
       - ".github/scripts/**"
   pull_request:
-    branches: [main, dev, preview]
+    branches: [main, dev, preview, demo]
     paths:
       - "backend/**"
       - "frontend/**"

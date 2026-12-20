@@ -2,20 +2,33 @@
 
 公开演示站点让访客登录后每个页面都有数据、各种状态都看得到，又怎么点都改不了数据。本页讲怎样打开、用哪些账号看、演示数据覆盖了什么，以及数据随时间会怎样变；适用于部署演示环境的运维与开发者。
 
+演示环境从仓库的 `demo` 分支部署，别的分支没有演示数据与只读演示。
+
+## 部署
+
+```bash
+git clone -b demo https://github.com/XiHanFun/XiHan.BasicApp.git
+cd XiHan.BasicApp
+cp .env.example .env          # 改数据库密码、两把密钥与 superadmin 的初始密码
+docker compose up -d --build
+```
+
+跟上新版本时在同一个目录执行 `git pull` 与 `docker compose up -d --build`，表结构与种子由 `init` 服务补齐。编排的其余说明见 [Docker Compose 一体部署](./docker-compose)；不用容器的照 `appsettings.ProductionExample.json` 写生产配置，它在这个分支上已经打开下面两个开关。
+
 ## 两个开关
 
-| 配置 | Compose 的 `.env` | 作用 |
+| 配置 | Compose 的 `.env`（缺省都是 `true`） | 作用 |
 | --- | --- | --- |
-| `BasicApp:Seed:EnableDemoData=true` | `ENABLE_DEMO_DATA=true` | 种子写六个演示租户、成员与各页面的业务数据 |
-| `BasicApp:Demo:ReadOnly=true` | `DEMO_READ_ONLY=true` | 访客的新增、修改、删除与上传一律 403（`RUNTIME_DENIED_001`），登录、切换租户、模仿登录等会话操作照常 |
+| `BasicApp:Seed:EnableDemoData` | `ENABLE_DEMO_DATA` | 种子写六个演示租户、成员与各页面的业务数据 |
+| `BasicApp:Demo:ReadOnly` | `DEMO_READ_ONLY` | 访客的新增、修改、删除与上传一律 403（`RUNTIME_DENIED_001`），登录、切换租户、模仿登录等会话操作照常 |
 
 种子与后台作业不受只读影响，两个开关可以同时打开；种子按[首次初始化](./initialization)执行一次（`seed` 命令或 `BasicApp:Seed:RunOnStartup`）。只读放行哪些操作见[配置](../configuration#basicapp-demo)。
 
-演示数据是中文的：中文演示站在执行种子前把缺省语言 `XiHan:Localization:DefaultLocale` 设为 `zh-CN`（Compose 在 `x-backend-env` 里加 `XiHan__Localization__DefaultLocale: zh-CN`）。演示成员没有界面语言偏好，种子与定时器触发的流程待办、抄送等提醒按缺省语言写，缺省的 `en-US` 下是英文。
+演示数据是中文的，所以 Compose 与生产配置样例都把缺省语言 `XiHan:Localization:DefaultLocale` 设为 `zh-CN`。演示成员没有界面语言偏好，种子与定时器触发的流程待办、抄送等提醒按缺省语言写，缺省的 `en-US` 下是英文。
 
 系统参数 `identity.password` 的首次登录改密保持关闭（缺省即关）：演示账号都标记为由他人设置的密码，打开后要先改密，而只读环境里改密被拒，访客就进不去。
 
-打开只读之前，用 `superadmin` 在「站点设置」（`/settings/site`）把登录页的说明写成下面的演示账号与密码，访客在登录页就能看到；只读打开后站点设置也改不了。
+想让访客在登录页看到演示账号：先把 `.env` 的 `DEMO_READ_ONLY` 写成 `false` 启动，用 `superadmin` 在「站点设置」（`/settings/site`）把登录页的说明写成下面的演示账号与密码，再写回 `true` 重新 `docker compose up -d`；只读打开时站点设置也改不了。
 
 ## 演示账号
 
