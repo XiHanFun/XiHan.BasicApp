@@ -12,10 +12,10 @@ name: xihan-basicapp
 # 后端与 init 共用的环境变量（键名与 appsettings.json 一一对应，双下划线分节）
 x-backend-env: &backend-env
   ASPNETCORE_ENVIRONMENT: Production
-  # 平台库连接（启动硬要求）
+  # 平台库连接（启动硬要求）；连接池上限 200，要小于下面 db 服务的 max_connections
   XiHan__Bindings__db__type: connection:relational
   XiHan__Bindings__db__provider: postgresql
-  XiHan__Bindings__db__value: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+  XiHan__Bindings__db__value: Host=db;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD};Maximum Pool Size=200
   # 密钥：UTF-8 至少 32 字节，缺失或太短启动即失败
   XiHan__Security__Jwt__Secret: ${JWT_SECRET}
   XiHan__ObjectStorage__SignedUrls__Secret: ${SIGNED_URLS_SECRET}
@@ -42,6 +42,8 @@ x-backend-env: &backend-env
 services:
   db:
     image: postgres:19-alpine
+    # 最大连接数缺省只有 100，放得下后端的连接池（200）并留出运维连接
+    command: ["postgres", "-c", "max_connections=300"]
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}

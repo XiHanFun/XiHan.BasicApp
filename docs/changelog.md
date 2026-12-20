@@ -6,7 +6,7 @@
 
 - **优化** 绑定认证器的二维码，扫码后显示的名称与侧栏左上角的系统名一致：在平台是平台的，在租户是租户的（没设沿用平台的）；原来写死名称的配置项 `BasicApp:Auth:TotpIssuer` 移除，已经绑定的重新绑定后才会换成新名称
 - **优化** 添加通行密钥时，密码管理器里显示的名称同样取系统名；配置项 `XiHan:Security:WebAuthn:RelyingPartyName` 不再起作用，已经添加的重新添加后才会换成新名称
-- **调整** 开发配置与正式环境模板的数据库连接串写上连接池上限 `Maximum Pool Size=200`（原来用驱动缺省的 100）；PostgreSQL 的 `max_connections` 缺省只有 100，要一并调大才用得上（见[数据库](./backend/database#进阶与大型项目建议)）
+- **调整** 开发配置、正式环境模板与 `docker-compose.yml` 的数据库连接串写上连接池上限 `Maximum Pool Size=200`（原来用驱动缺省的 100），`docker-compose.yml` 的数据库最大连接数设为 300；自己装的 PostgreSQL 缺省只有 100，要把 `max_connections` 一并调大才用得上（见[数据库](./backend/database#进阶与大型项目建议)）
 
 ## v6.2.1（2026-12-20）
 
