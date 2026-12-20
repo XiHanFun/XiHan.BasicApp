@@ -367,6 +367,21 @@ describe('登录配置取不到', () => {
     wrapper.unmount()
   })
 
+  it('挂着提示时切换语言，提示改写成当前语言', async () => {
+    vi.spyOn(toast, 'danger').mockReturnValue('config-notice')
+    const update = vi.spyOn(toast, 'update').mockImplementation(() => {})
+    getLoginConfigApi.mockRejectedValueOnce(new Error('网络不可用'))
+    await open(LOGIN_PATH)
+
+    i18n.global.locale.value = 'en-US'
+    await flushPromises()
+    expect(update).toHaveBeenCalledWith('config-notice', expect.objectContaining({
+      title: t('page.auth.load_config_failed'),
+      actionLabel: t('page.auth.load_config_retry'),
+    }))
+    i18n.global.locale.value = 'zh-CN'
+  })
+
   it('重试仍取不到换一条新提示；离开登录页撤下还挂着的那条', async () => {
     const danger = vi.spyOn(toast, 'danger').mockReturnValueOnce('first').mockReturnValueOnce('second')
     const dismiss = vi.spyOn(toast, 'dismiss')

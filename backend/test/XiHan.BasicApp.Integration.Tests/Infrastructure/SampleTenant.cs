@@ -31,13 +31,19 @@ public sealed class SampleTenant
     public const string Password = "Sample@123456";
 
     /// <summary>
-    /// 部门编码，照排序号先后；<c>legacy</c> 已停用
+    /// 部门编码，照排序号先后
     /// </summary>
+    /// <remarks>
+    /// <c>legacy</c> 已停用
+    /// </remarks>
     public static readonly string[] Departments = ["hq", "rd", "hr", "mkt", "legacy"];
 
     /// <summary>
-    /// 启用的岗位编码，照排序号先后；另有一个停用的 <c>consultant</c>
+    /// 启用的岗位编码，照排序号先后
     /// </summary>
+    /// <remarks>
+    /// 另有一个停用的 <c>consultant</c>
+    /// </remarks>
     public static readonly string[] Positions = ["gm", "manager", "engineer", "specialist"];
 
     /// <summary>
@@ -56,8 +62,11 @@ public sealed class SampleTenant
     private static readonly string[] _leaders = ["admin", "manager", "hana", "recruiter", "veteran"];
 
     /// <summary>
-    /// 归属：谁在哪个部门任什么岗位；recruiter 兼着市场部，主部门是先加入的人事部
+    /// 归属：谁在哪个部门任什么岗位
     /// </summary>
+    /// <remarks>
+    /// recruiter 兼着市场部，主部门是先加入的人事部
+    /// </remarks>
     private static readonly (string User, string Department, string Position)[] _assignments =
     [
         ("admin", "hq", "gm"), ("manager", "rd", "manager"), ("lead", "rd", "engineer"), ("dev", "rd", "engineer"),
