@@ -20,7 +20,6 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE_URL?: string
   readonly VITE_DEV_PROXY_TARGET?: string
   readonly VITE_PORT?: string
-  /** 应用名与标志（登录页品牌区；缺省取文案与 /favicon.png） */
   /** 新版欢迎页开关：设为 false 即不出现（缺省开） */
   readonly VITE_APP_WELCOME?: string
   /** 界面与页面引导开关：设为 false 即不自动播放、也不出重看入口（缺省开） */
