@@ -31,8 +31,8 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
     <div class="xd-layer">
       <div class="xd-layer-label">登录<small>平台侧与租户侧</small></div>
       <div class="xd-row">
-        <div class="xd-node is-green"><strong>应看到</strong><small>superadmin 进工作台；demo 的 admin 进租户侧</small></div>
-        <div class="xd-node is-warn"><strong>卡住先查</strong><small>种子还没跑完、验证码、首次登录要求改密</small></div>
+        <div class="xd-node is-green"><strong>应看到</strong><small>superadmin 进工作台；开通的租户能用它的管理员登录</small></div>
+        <div class="xd-node is-warn"><strong>卡住先查</strong><small>种子还没跑完、验证码、租户一栏没填</small></div>
       </div>
     </div>
     <div class="xd-arrow is-down" />

@@ -228,14 +228,14 @@ import PreviewShot from './.vitepress/theme/components/PreviewShot.vue'
 
 ## 本机走一遍
 
-按[快速开始](./getting-started)启动后端与前端。Development 配置会在启动后写入种子与演示数据，不用另跑命令。用 `superadmin` / `SuperAdmin@123` 登录后，可以照下面的路线走：
+按[快速开始](./getting-started)启动后端与前端。Development 配置会在启动后写入种子，不用另跑命令。用 `superadmin` / `SuperAdmin@123` 登录后，可以照下面的路线走：
 
 <StartPreviewTourDiagram />
 
 1. **登录与工作台**：登录后的首页是工作台（`/workbench/dashboard`）。拖动小组件调整布局，再在另一个浏览器里登录同一账号，布局会同步过去。
 2. **平台管理**：在「字段安全」（`/access/field-security`）给某个角色把手机号设成部分脱敏，再到「用户管理」（`/identity/users`）用属于这个角色的账号查看列表。
-3. **控制中心**：从顶栏进入控制中心，切到演示租户 `demo`（`superadmin` 种子里就是它的成员）。切换后整页重建，菜单换成租户一侧的。
-4. **发起演示流程**：打开演示数据时，`demo` 里有费用报销、请假、采购、入职、用章等演示流程，「流程实例」（`/workflow/instances`）里已有运行中、挂起、通过、驳回、撤回、终止与故障的实例。在「流程定义」（`/workflow/definitions`）对其中一个点「发起」，到实例详情里看流程图与当前节点。
+3. **开通租户**：在「租户列表」（`/tenancy/tenants`）点「开通租户」，套餐选「企业版」，接着填管理员的登录名与初始密码；退出后用这个管理员登录，租户一栏填它的 ID，菜单换成租户一侧的。
+4. **发起流程**：在「用户管理」加一名经办人，到「流程定义」（`/workflow/definitions`）画一条审批、审批人选这名经办人，发布后点「发起」，到实例详情里看流程图与当前节点。
 5. **模仿经办人办理**：在「用户管理」里对当前节点的经办人发起模仿登录，在「审批中心」（`/workflow/approvals`）办理；结束模仿回到自己。
 6. **回看链路**：在「链路追踪」（`/auditing/traces`）按用户或 trace-id 查刚才这些调用，看访问、操作、登录与数据变更日志排成的时间线。
 
@@ -246,9 +246,9 @@ import PreviewShot from './.vitepress/theme/components/PreviewShot.vue'
 | 在线聊天（`/chat/conversations`） | 两个浏览器各登录一个账号互发消息，看已读回执与正在输入；配好 AI 提供商后可在「新建」菜单里找助手 |
 | 导出中心（`/files/export-center`） | 在任一列表页导出，完成后到这里下载 |
 | 访问策略（`/access/policies`） | 从模板新建一条策略并试运行，到「条件命中日志」看记录 |
-| 发起中心（`/workflow/launch`） | 用 `demo` 的账号发起「请假申请（表单）」，再到审批中心看这张单据 |
-| 报表中心（`/reporting/report-center`） | 打开「登录概况」改日期范围；「数据大屏」（`/reporting/screens`）里可全屏展示 |
-| 打印模板（`/printing/print-templates`） | 打开设计器拖几个字段，用样例数据预览 |
+| 发起中心（`/workflow/launch`） | 在流程设计器的「表单设置」给流程绑一张表单模板并发布，到这里填表发起，再到审批中心看这张单据 |
+| 报表中心（`/reporting/report-center`） | 用「登录日志」数据集设计一张报表并发布，到这里打开、改日期范围；「数据大屏」（`/reporting/screens`）里可全屏展示 |
+| 打印模板（`/printing/print-templates`） | 新建一张模板，打开设计器拖几个字段，用样例数据预览 |
 | 代码生成（`/codegeneration/code-gen`） | 导入一张表，预览生成的后端包与前端模块 |
 | 接口文档（`http://localhost:9710/scalar`） | 后端直接提供，全量与按包分组；说明按 `Accept-Language` 本地化 |
 

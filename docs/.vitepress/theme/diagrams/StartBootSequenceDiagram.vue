@@ -40,7 +40,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <rect class="n" x="486" y="32" width="110" height="68" rx="8" />
       <text class="t bold c" x="541" y="56">执行种子</text>
       <text class="t2 c mono" x="541" y="74">RunOnStartup</text>
-      <text class="t3 c" x="541" y="90">账号、菜单、演示</text>
+      <text class="t3 c" x="541" y="90">账号、菜单、套餐</text>
 
       <rect class="n-green" x="612" y="32" width="110" height="68" rx="8" />
       <text class="t bold c" x="667" y="56">就绪</text>

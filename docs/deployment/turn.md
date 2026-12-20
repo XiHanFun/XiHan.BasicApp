@@ -113,7 +113,7 @@
    | `chat.chat-calls.call` | 发起、接听、拒绝、加入与挂断；没有它不出通话按钮，也不出来电卡片 |
    | `chat.chat-calls.read` | 取穿透服务器、刷新页面后认回自己的来电、看会话里正在进行的通话 |
 
-   在角色里授予这两个码；租户里的用户还要所在租户的套餐白名单放行它们（见[权限管理](/backend/permission)的「套餐门控」）。演示数据里的角色已经带上了。
+   在角色里授予这两个码；租户里的用户还要所在租户的套餐白名单放行它们（见[权限管理](/backend/permission)的「套餐门控」）。
 
 ::: warning 宿主机网络
 编排里的 `coturn` 用宿主机网络（`network_mode: host`）：中继端口段要整段对外，逐个端口映射既繁琐又慢。宿主机网络要在 Linux 服务器的 Docker Engine 上用，在 Docker Desktop 里的行为不同，见 Docker 文档的 [Host network driver](https://docs.docker.com/engine/network/drivers/host/)。

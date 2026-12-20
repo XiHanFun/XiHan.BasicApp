@@ -142,11 +142,12 @@ VITE_DEV_PROXY_TARGET=http://localhost:19710
 `SuperAdmin@123` 只写在 `appsettings.Development.json` 的 `BasicApp:Seed:SuperAdminPassword` 里。别的环境必须自己配这一项，否则首次 `seed` 以 `IDENTITY_VALIDATION_026` 失败；首次登录后请修改密码。
 :::
 
-登录后落到工作台（`frontend/.env` 的 `VITE_HOME_PATH=/workbench/dashboard`）。要体验租户一侧，有三条路：
+登录后落到工作台（`frontend/.env` 的 `VITE_HOME_PATH=/workbench/dashboard`）。种子只写平台一侧，不建租户；要体验租户一侧：
 
-- 从控制中心切换到演示租户 `demo`：演示种子已把 `superadmin` 加为 `demo` 的成员，`auth.switch-tenant` 沿用同一个会话、换一对令牌。
-- 用租户 `demo` 的管理员登录：租户填 `demo`，用户名 `admin`，密码 `Demo@123456`。演示账号的密码标记为「由他人设置」，系统参数 `identity.password` 打开 `forceChange` 后，首次登录要先改密。
-- 在用户管理里对租户用户发起模仿登录（`impersonation.start`）。
+1. 在「租户列表」（`/tenancy/tenants`）点「开通租户」，填租户 ID（如 `acme`）与名称，套餐选「企业版」，保存后接着填管理员的登录名与初始密码。
+2. 退出后用这个管理员登录，租户一栏填 `acme`；或者留在平台一侧，在用户管理里对租户用户发起模仿登录（`impersonation.start`）。
+
+想先看各页面铺满数据的样子，打开[在线演示](https://basicapp.xihanfun.com)。
 
 开发配置还打开了自助注册（`BasicApp:Auth:SelfRegistrationEnabled`），登录页有「立即注册」入口，注册出的是不带角色的平台账号。
 

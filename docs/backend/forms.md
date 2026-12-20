@@ -83,7 +83,7 @@ Workflow 为表单加的操作：
 ```json
 {
   "properties": {
-    "form": { "template": "demo.leave-form", "version": 1 },
+    "form": { "template": "hr.leave-form", "version": 1 },
     "starters": { "roles": ["staff"], "departments": ["hr"], "users": [] }
   },
   "nodes": [

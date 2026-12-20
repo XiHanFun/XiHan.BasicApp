@@ -66,7 +66,7 @@ src/XiHan.BasicApp.<包>/
 
 ## 种子与表结构
 
-- 种子实现 `ISeeder`、`AddSeeder<T>()`，号段取 `Contracts.Seeding.SeedOrders`（身份 100、操作字典 200、权限目录 300、菜单 400、套餐 500、平台数据 600、演示 900，模块偏移 +10）；目录类每次对齐，运营数据只首写，演示数据看 `BasicApp:Seed:EnableDemoData`。
+- 种子实现 `ISeeder`、`AddSeeder<T>()`，号段取 `Contracts.Seeding.SeedOrders`（身份 100、操作字典 200、权限目录 300、菜单 400、套餐 500、平台数据 600，模块偏移 +10）；目录类每次对齐，运营数据只首写。只写系统基线，不写租户与业务数据；演示种子只在 `demo` 分支（见 `AGENTS.md`「分支与 worktree」）。
 - 表结构由 ORM 按实体建出：开发库靠 Development 的 `InitTables`；正式库由 `SchemaUpgrader` 启动时执行（新库按实体建表；已有库先跑比台账新的脚本，再按实体补表补列；失败即中断）。Agent 不对任何库手工执行脚本。
 - 加表、加列、加索引只改实体；改名、改类型或长度、可空改非空、删列、搬数据才写升级脚本：`Host/Schema/<新版本>/<库类型>/*.sql`，`postgresql`、`mysql`、`sqlserver`、`oracle` 各一份，租户库实体的另放各库类型目录的 `tenant/`；可重复执行，Oracle 语句以只有 `/` 的行分隔。`SchemaUpgradeTests` 守着升级器建的库与 InitTables 一致。
 
@@ -139,7 +139,7 @@ artifacts/pin/bin/XiHan.BasicApp.Integration.Tests/release/XiHan.BasicApp.Integr
 - 测试 exe 是 xUnit v3 进程内运行器：`-class <全名>`、`-method <全名>`；`dotnet test` 走 MTP，单类过滤是 `--filter-class`（一次一个类）。
 - `FrameworkPinTests` 在用包构建时只核对包版本是确切版本；以源码构建（`XiHanFun.Local.slnx` 或 `-p:XiHanFrameworkSrc`）时读同级检出的 HEAD，快照构建下失败属预期；其余必须全过。
 - 外部服务用例读环境变量，没设即跳过：`XIHAN_TEST_POSTGRES`（如 `Host=127.0.0.1;Port=5432;Username=postgres;Password=postgres`）、`XIHAN_TEST_REDIS`、`XIHAN_TEST_RABBITMQ`、`XIHAN_TEST_S3`，代码生成读外部库另有 `XIHAN_TEST_MYSQL`、`XIHAN_TEST_SQLSERVER`、`XIHAN_TEST_ORACLE`。
-- 集成测试经 `BasicAppTestServer.StartAsync(connectionString, settings: [...], configure: ..., configureApp: ..., args: ...)` 起宿主（SQLite 临时库）；要开发环境的行为传 `args: ["--environment", Environments.Development]`（建好宿主再改环境名不生效），开发配置把框架日志开到 Debug，用例里配 `Logging:LogLevel:XiHan=Warning` 压回去；演示数据要 `BasicApp:Seed:EnableDemoData=true`；可选模块用 `BasicApp:Modules:<名>:Enabled=false` 关；拨钟用 `ManualClock`，只对进程内调用有效（JWT 用真实时间）。
+- 集成测试经 `BasicAppTestServer.StartAsync(connectionString, settings: [...], configure: ..., configureApp: ..., args: ...)` 起宿主（SQLite 临时库）；要开发环境的行为传 `args: ["--environment", Environments.Development]`（建好宿主再改环境名不生效），开发配置把框架日志开到 Debug，用例里配 `Logging:LogLevel:XiHan=Warning` 压回去；要租户里的成员、组织、角色与流程用 `SampleTenant.CreateAsync`；可选模块用 `BasicApp:Modules:<名>:Enabled=false` 关；拨钟用 `ManualClock`，只对进程内调用有效（JWT 用真实时间）。
 - 后端全量测试别与前端门禁并行跑，负载高时宿主启动会超时。
 
 ## 代码生成的模板
