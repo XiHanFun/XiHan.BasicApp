@@ -1122,7 +1122,7 @@ GitHub、Gitee、GitLab、Google、微软、QQ、微信、企业微信、飞书�
 - 不用填账号与注册地：按凭据 ID 找到登记的通行密钥，登录进它的注册地；没登记或已删除即 `IDENTITY_DENIED_022`。票据随选项的超时（缺省 300 秒）过期、只能用一次（`IDENTITY_VALIDATION_028`）。
 - 框架核对来源、挑战、依赖方、用户在场与用户验证、签名、签名计数与凭据归属（断言必须带用户句柄，且等于这把凭据登记时的所属用户），失败是 `SECURITY_DENIED_005`（签名计数回退是 `SECURITY_DENIED_006`，可能是克隆的认证器），同时计入登录节流与登录守卫的认证失败。
 - 同样过租户、账号状态、锁定期与登录守卫。认证器做了用户验证即顶替双因素；依赖方把 `UserVerification` 放宽到 `Preferred` 时，没做用户验证而账号开了双因素照样要第二步。
-- 个人中心「安全设置」登记：`my-passkeys.begin-create` 先核对当前密码（错即 `IDENTITY_DENIED_003`），给创建选项与票据（列出已登记的凭据，同一认证器不重复登记）；浏览器创建之后 `my-passkeys.create` 连票据交回登记（票据只认发起的本人），成功后给本人发一条安全站内信。每人最多 10 个（`IDENTITY_CONFLICT_017`）。`my-passkeys.list` 列出、`my-passkeys.update` 改名、`my-passkeys.delete` 删除（删除后立即不能登录，设备上的那份要本人在设备上删）。登记、改名与删除模仿会话都不能做。
+- 个人中心「安全设置」登记：`my-passkeys.begin-create` 先核对当前密码（错即 `IDENTITY_DENIED_003`），给创建选项与票据（列出已登记的凭据，同一认证器不重复登记；认证器上显示的名称是当前一侧的系统名，与双因素的二维码同一个）；浏览器创建之后 `my-passkeys.create` 连票据交回登记（票据只认发起的本人），成功后给本人发一条安全站内信。每人最多 10 个（`IDENTITY_CONFLICT_017`）。`my-passkeys.list` 列出、`my-passkeys.update` 改名、`my-passkeys.delete` 删除（删除后立即不能登录，设备上的那份要本人在设备上删）。登记、改名与删除模仿会话都不能做。
 - 平台库只存公钥、签名计数、认证器型号与能否同步（`SysUserPasskey`），不要求证明（`none`），私钥不离开认证器；用户句柄是用户 ID 的 16 个字节，不含个人信息。
 
 ### 双因素
@@ -1139,7 +1139,7 @@ GitHub、Gitee、GitLab、Google、微软、QQ、微信、企业微信、飞书�
 - 票据有效期 `TwoFactorTicketMinutes`（10 分钟，从签发起算、不顺延），输错 `TwoFactorTicketMaxFailures`（5）次即作废、须重新登录（`IDENTITY_DENIED_008`）；码错同时计入账号的失败计数与登录节流。失败计数与锁定等第二步通过才清零，只知道密码的人不能靠反复登录把计数清掉。认证器的码按时间步防重放。
 - 验证码登录的第二步不能用同一种渠道（`IDENTITY_DENIED_017`）。
 
-个人中心：`profile.setup-totp`（新密钥先加密暂存共享缓存 10 分钟；认证器里显示的发行方是 `TotpIssuer`，缺省 `XiHan BasicApp`）→ `profile.enable-two-factor`（用认证器的码确认才落库；邮箱与短信用 `profile.send-two-factor-code` 发的码确认）；`profile.disable-two-factor`（认证器要当前码，邮箱与短信要发到本人的码）。这几项模仿会话都不能做。
+个人中心：`profile.setup-totp`（新密钥先加密暂存共享缓存 10 分钟；认证器里显示的发行方是当前一侧[站点设置](./settings#站点设置与租户品牌)的系统名，与侧栏左上角同一个：在平台是平台的，在租户是租户的，没设沿用平台的）→ `profile.enable-two-factor`（用认证器的码确认才落库；邮箱与短信用 `profile.send-two-factor-code` 发的码确认）；`profile.disable-two-factor`（认证器要当前码，邮箱与短信要发到本人的码）。这几项模仿会话都不能做。
 
 恢复码：开着双因素时 `profile.generate-recovery-codes` 一次生成 10 个（`XXXXX-XXXXX`，各用一次），明文只在响应里给一次，库里只存散列，重新生成即作废上一组；`profile.get` 给出剩余个数。登录第二步以 `RecoveryCode` 方式提交，不分大小写、不要连字符，用掉即删、随登录提交，登录日志的说明记为 `RecoveryCode`；输错与别的方式一样计数。关闭最后一种方式或管理员 `users.reset-two-factor`（不能重置自己）时恢复码一并作废。
 
@@ -3845,7 +3845,7 @@ CI 在 PostgreSQL、MySQL、SQL Server 上各跑一遍集成测试（见[测试�
     "Bindings": {
       "db": {
         "type": "connection:relational",
-        "value": "Host=127.0.0.1;Port=5432;Database=xihan_basicapp;Username=postgres;Password=postgres",
+        "value": "Host=127.0.0.1;Port=5432;Database=xihan_basicapp;Username=postgres;Password=postgres;Maximum Pool Size=200",
         "provider": "postgresql"
       }
     }
@@ -4041,7 +4041,7 @@ CI（`.github/workflows/ci.yml`）的主作业起 `postgres:19-alpine` 服务并
 
 ## 进阶与大型项目建议
 
-- **连接池与实例数**：每个实例各有自己的连接池。实例数乘以每个实例的并发，要留在数据库的最大连接数以内；独立库租户多时，连接数按库累加。
+- **连接池与实例数**：每个实例各有自己的连接池，上限写在连接串里：开发配置、正式环境模板与 `docker-compose.yml` 是 `Maximum Pool Size=200`，不写即驱动的缺省 100。实例数乘以上限，要留在数据库的最大连接数以内；PostgreSQL 的 `max_connections` 缺省只有 100，不跟着调大，并发高时不是排队等连接，而是报 `53300: sorry, too many clients already`。`docker-compose.yml` 已设为 300；自己装的数据库用 `ALTER SYSTEM SET max_connections = 300` 改，重启数据库后生效。独立库租户多时，连接数按库累加。
 - **慢查询先治**：`LogSlowSql` 缺省开着，先按慢 SQL 补索引、改查询（列表的筛选与排序列应有索引，见[数据模型](./data-model#索引与唯一性)），再考虑从库。
 - **把重读分到从库**：列表、报表写成只读操作（`get` / `list` 或 `ReadOnly = true`），才会分到从库；写操作里的读一律在主库。
 - **独立库的运维**：每个独立库都要纳入备份与升级。升级时某个库失败只让这个租户暂不可用，管理员在维护页里预览与重试，见[表结构升级](./upgrade#租户独立库)。
@@ -9376,7 +9376,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 | `site.resolve`（`GET /api/site:resolve?host=`） | 匿名 | 前端壳层用：登录了按令牌里的租户，没登录按 `host` 找绑定了这个域名的租户，返回生效的设置（租户的叠在平台的之上）与按域名找到的租户 ID |
 | `GET /api/site/assets/{id}` | 匿名 | 读站点图片（登录页在登录之前就要显示），只认经上面的端点上传的文件、只出那四种图片类型，带沙箱 CSP，按不可变内容缓存一年 |
 
-邮件、短信与机器人消息模板里的变量 `brand` 调用方没传时，取发送这一侧生效的系统名（经 Contracts 的 `ISiteBrand`），租户发出的消息即带它自己的品牌。
+邮件、短信与机器人消息模板里的变量 `brand` 调用方没传时，取发送这一侧生效的系统名（经 Contracts 的 `ISiteBrand`），租户发出的消息即带它自己的品牌。绑定认证器的二维码与登记通行密钥也用它，认证器、密码管理器里显示的名称与侧栏左上角一致；名称改了，已经绑定、登记的要重做一次才会跟着变。
 
 图片与头像一样存平台侧、公开级别，不计入租户的存储配额。按域名识别租户（`SysTenant.domain`，平台在租户编辑里填）只用于登录页展示品牌与预填租户框，不参与身份判定：租户仍只从令牌声明解析。套餐按包放行，基础版及以上的租户才能改自己的品牌。
 

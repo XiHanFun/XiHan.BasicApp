@@ -10,7 +10,7 @@
 
 | 服务 | 镜像 | 做什么 | 端口 | 卷 |
 | --- | --- | --- | --- | --- |
-| `db` | `postgres:19-alpine` | 平台库；健康检查 `pg_isready` 通过后，后面的服务才启动 | 不映射到宿主机 | `db-data` → `/var/lib/postgresql` |
+| `db` | `postgres:19-alpine` | 平台库；健康检查 `pg_isready` 通过后，后面的服务才启动。最大连接数设为 300，放得下后端的连接池（200） | 不映射到宿主机 | `db-data` → `/var/lib/postgresql` |
 | `init` | 按 `backend/Dockerfile` 构建，标为 `xihan-basicapp-backend:local` | 执行 `schema upgrade` 与 `seed` 后退出，不重启 | 无 | `backend-data` → `/app/data` |
 | `backend` | 与 `init` 同一个镜像 | 后端宿主，`init` 成功退出后才启动 | `${BACKEND_PORT:-9710}:9710` | `backend-data` → `/app/data` |
 | `frontend` | 按 `frontend/Dockerfile` 构建，标为 `xihan-basicapp-frontend:local` | Nginx 托管前端产物，并把 `/api`、`/blobs`、`/hubs`、`/webhooks`、`/health` 同源反代到 `backend` | `${FRONTEND_PORT:-8080}:80` | 无 |

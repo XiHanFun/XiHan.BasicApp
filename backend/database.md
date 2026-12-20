@@ -72,7 +72,7 @@ CI 在 PostgreSQL、MySQL、SQL Server 上各跑一遍集成测试（见[测试�
     "Bindings": {
       "db": {
         "type": "connection:relational",
-        "value": "Host=127.0.0.1;Port=5432;Database=xihan_basicapp;Username=postgres;Password=postgres",
+        "value": "Host=127.0.0.1;Port=5432;Database=xihan_basicapp;Username=postgres;Password=postgres;Maximum Pool Size=200",
         "provider": "postgresql"
       }
     }
@@ -268,7 +268,7 @@ CI（`.github/workflows/ci.yml`）的主作业起 `postgres:19-alpine` 服务并
 
 ## 进阶与大型项目建议
 
-- **连接池与实例数**：每个实例各有自己的连接池。实例数乘以每个实例的并发，要留在数据库的最大连接数以内；独立库租户多时，连接数按库累加。
+- **连接池与实例数**：每个实例各有自己的连接池，上限写在连接串里：开发配置、正式环境模板与 `docker-compose.yml` 是 `Maximum Pool Size=200`，不写即驱动的缺省 100。实例数乘以上限，要留在数据库的最大连接数以内；PostgreSQL 的 `max_connections` 缺省只有 100，不跟着调大，并发高时不是排队等连接，而是报 `53300: sorry, too many clients already`。`docker-compose.yml` 已设为 300；自己装的数据库用 `ALTER SYSTEM SET max_connections = 300` 改，重启数据库后生效。独立库租户多时，连接数按库累加。
 - **慢查询先治**：`LogSlowSql` 缺省开着，先按慢 SQL 补索引、改查询（列表的筛选与排序列应有索引，见[数据模型](./data-model#索引与唯一性)），再考虑从库。
 - **把重读分到从库**：列表、报表写成只读操作（`get` / `list` 或 `ReadOnly = true`），才会分到从库；写操作里的读一律在主库。
 - **独立库的运维**：每个独立库都要纳入备份与升级。升级时某个库失败只让这个租户暂不可用，管理员在维护页里预览与重试，见[表结构升级](./upgrade#租户独立库)。
