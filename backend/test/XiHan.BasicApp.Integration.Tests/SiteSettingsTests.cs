@@ -112,6 +112,39 @@ public sealed class SiteSettingsTests : IDisposable
     }
 
     [Fact]
+    public async Task AuthenticatorQrCode_ShowsTheNameOfTheSideTheUserIsOn()
+    {
+        var (server, platform, tenant) = await StartAsync();
+        await using var running = server;
+
+        // 二维码里的签发方：标签的前半段与 issuer 参数是同一个名称
+        async Task<string> IssuerAsync(string token)
+        {
+            var (status, body) = await SendAsync(server, HttpMethod.Post, "/api/profile:setup-totp", new { }, token);
+            Assert.True(status == HttpStatusCode.OK, body.ToString());
+            var uri = new Uri(body.GetProperty("authenticatorUri").GetString()!);
+            var label = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/').Split(':')[0]);
+            var issuer = Uri.UnescapeDataString(uri.Query.TrimStart('?').Split('&').Single(static p => p.StartsWith("issuer=", StringComparison.Ordinal))["issuer=".Length..]);
+            Assert.Equal(label, issuer);
+            return issuer;
+        }
+
+        // 平台显示平台的系统名；租户没设自己的品牌时，与侧栏一样沿用平台的
+        await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "Acme Cloud" }, platform);
+        Assert.Equal("Acme Cloud", await IssuerAsync(platform));
+        Assert.Equal("Acme Cloud", await IssuerAsync(tenant));
+
+        // 租户设了自己的品牌：在租户显示租户的，平台的不变
+        await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "演示租户" }, tenant);
+        Assert.Equal("演示租户", await IssuerAsync(tenant));
+        Assert.Equal("Acme Cloud", await IssuerAsync(platform));
+
+        // 名称里的半角冒号换成全角，不与「签发方:账号」的分隔混在一起
+        await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "Contoso: Portal" }, tenant);
+        Assert.Equal("Contoso： Portal", await IssuerAsync(tenant));
+    }
+
+    [Fact]
     public async Task SignedOutVisitors_SeeTheBrandOfTheTenantBoundToTheDomain_ForDisplayOnly()
     {
         var (server, platform, tenant) = await StartAsync();

@@ -114,7 +114,7 @@ public static class Totp
     /// 生成认证器扫码用的 <c>otpauth://</c> 链接
     /// </summary>
     /// <remarks>
-    /// 标签为「签发方:账号」，参数带上算法、位数与步长
+    /// 标签为「签发方:账号」，参数带上算法、位数与步长。签发方里的半角冒号换成全角：认证器按第一个冒号拆开两者，转义过的也算
     /// </remarks>
     /// <param name="issuer">签发方（认证器里显示的名字）</param>
     /// <param name="account">账号（认证器里显示的名字）</param>
@@ -125,8 +125,10 @@ public static class Totp
         ArgumentException.ThrowIfNullOrWhiteSpace(issuer);
         ArgumentException.ThrowIfNullOrWhiteSpace(account);
         ArgumentException.ThrowIfNullOrWhiteSpace(secret);
-        var label = Uri.EscapeDataString(issuer) + ":" + Uri.EscapeDataString(account);
-        return string.Create(CultureInfo.InvariantCulture, $"otpauth://totp/{label}?secret={secret}&issuer={Uri.EscapeDataString(issuer)}&algorithm=SHA1&digits={Digits}&period={PeriodSeconds}");
+        // 名称里不留半角冒号，标签里只剩分隔用的那一个
+        var name = Uri.EscapeDataString(issuer.Replace(':', '：'));
+        var label = name + ":" + Uri.EscapeDataString(account);
+        return string.Create(CultureInfo.InvariantCulture, $"otpauth://totp/{label}?secret={secret}&issuer={name}&algorithm=SHA1&digits={Digits}&period={PeriodSeconds}");
     }
 
     /// <summary>

@@ -117,14 +117,6 @@ public sealed record IdentityOptions
     public int TwoFactorTicketMaxFailures { get; init; } = 5;
 
     /// <summary>
-    /// 认证器里显示的签发方
-    /// </summary>
-    /// <remarks>
-    /// 配置键 <c>TotpIssuer</c>，缺省 <c>XiHan BasicApp</c>
-    /// </remarks>
-    public string TotpIssuer { get; init; } = "XiHan BasicApp";
-
-    /// <summary>
     /// 是否开放自助注册（<c>auth.register</c>）
     /// </summary>
     /// <remarks>
@@ -295,12 +287,6 @@ public sealed record IdentityOptions
         if (ReadPositive(section, "VerificationCodeLockoutMinutes") is { } codeLockout)
         {
             options = options with { VerificationCodeLockout = TimeSpan.FromMinutes(codeLockout) };
-        }
-
-        // 签发方要拼进认证器链接的「签发方:账号」，所以里面不能再有冒号
-        if (section["TotpIssuer"] is { } issuer)
-        {
-            options = options with { TotpIssuer = !string.IsNullOrWhiteSpace(issuer) && !issuer.Contains(':', StringComparison.Ordinal) ? issuer.Trim() : throw new ArgumentException($"'{ConfigurationSection}:TotpIssuer' must be non-blank and must not contain ':', but was '{issuer}'.") };
         }
 
         return options;

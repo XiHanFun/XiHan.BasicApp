@@ -197,7 +197,7 @@ public sealed class LoginDefenseTests : IDisposable
         var (setup, setupBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/profile:setup-totp", "{}", token));
         Assert.Equal(HttpStatusCode.OK, setup.StatusCode);
         var secret = setupBody.GetProperty("sharedKey").GetString()!.Replace(" ", string.Empty, StringComparison.Ordinal);
-        Assert.StartsWith("otpauth://totp/XiHan%20BasicApp:superadmin?secret=" + secret, setupBody.GetProperty("authenticatorUri").GetString(), StringComparison.Ordinal);
+        Assert.StartsWith("otpauth://totp/XiHan.BasicApp:superadmin?secret=" + secret, setupBody.GetProperty("authenticatorUri").GetString(), StringComparison.Ordinal);
         string CodeNow() => Totp.CodeAt(secret, Totp.StepOf(clock.GetUtcNow()));
 
         // 码不对不开启；码对即开启（账号此前不变）

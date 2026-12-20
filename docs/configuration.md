@@ -723,7 +723,6 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `LoginThrottleAccountLimit` / `LoginThrottleIpLimit` | `5` / `30` | 每个窗口同一账号在同一地址、同一地址跨账号累计的失败上限 |
 | `TwoFactorTicketMinutes` | `10` | 两步验证票据有效期，从签发起算、不顺延 |
 | `TwoFactorTicketMaxFailures` | `5` | 一张票据允许输错的次数，用完即作废、须重新登录 |
-| `TotpIssuer` | `XiHan BasicApp` | 认证器 App 里显示的签发方；不能为空白，不能含 `:` |
 | `SelfRegistrationEnabled` | `false`（Development 为 `true`） | 开放自助注册（`auth.register`，注册的是平台账号） |
 | `VerificationCodeMinutes` | `10` | 邮件 / 短信验证码有效期 |
 | `VerificationCodeIntervalSeconds` | `60` | 同一用途、同一目标两次发码的最短间隔 |

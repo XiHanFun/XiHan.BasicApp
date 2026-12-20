@@ -9,7 +9,7 @@ namespace XiHan.BasicApp.Contracts.Settings;
 /// 站点的系统名（Settings 实现）
 /// </summary>
 /// <remarks>
-/// 取站点设置 <c>settings.site</c> 的系统名：租户取它的品牌，没设沿用平台的。Notification 给邮件、短信与机器人消息的模板变量 <c>brand</c> 补值时用
+/// 取站点设置 <c>settings.site</c> 的系统名：租户取它的品牌，没设沿用平台的。Notification 给邮件、短信与机器人消息的模板变量 <c>brand</c> 补值、Identity 给绑定认证器的二维码写签发方时用
 /// 没有实现时用应用名
 /// </remarks>
 public interface ISiteBrand

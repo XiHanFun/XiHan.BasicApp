@@ -278,7 +278,7 @@ GitHub、Gitee、GitLab、Google、微软、QQ、微信、企业微信、飞书�
 - 票据有效期 `TwoFactorTicketMinutes`（10 分钟，从签发起算、不顺延），输错 `TwoFactorTicketMaxFailures`（5）次即作废、须重新登录（`IDENTITY_DENIED_008`）；码错同时计入账号的失败计数与登录节流。失败计数与锁定等第二步通过才清零，只知道密码的人不能靠反复登录把计数清掉。认证器的码按时间步防重放。
 - 验证码登录的第二步不能用同一种渠道（`IDENTITY_DENIED_017`）。
 
-个人中心：`profile.setup-totp`（新密钥先加密暂存共享缓存 10 分钟；认证器里显示的发行方是 `TotpIssuer`，缺省 `XiHan BasicApp`）→ `profile.enable-two-factor`（用认证器的码确认才落库；邮箱与短信用 `profile.send-two-factor-code` 发的码确认）；`profile.disable-two-factor`（认证器要当前码，邮箱与短信要发到本人的码）。这几项模仿会话都不能做。
+个人中心：`profile.setup-totp`（新密钥先加密暂存共享缓存 10 分钟；认证器里显示的发行方是当前一侧[站点设置](./settings#站点设置与租户品牌)的系统名，与侧栏左上角同一个：在平台是平台的，在租户是租户的，没设沿用平台的）→ `profile.enable-two-factor`（用认证器的码确认才落库；邮箱与短信用 `profile.send-two-factor-code` 发的码确认）；`profile.disable-two-factor`（认证器要当前码，邮箱与短信要发到本人的码）。这几项模仿会话都不能做。
 
 恢复码：开着双因素时 `profile.generate-recovery-codes` 一次生成 10 个（`XXXXX-XXXXX`，各用一次），明文只在响应里给一次，库里只存散列，重新生成即作废上一组；`profile.get` 给出剩余个数。登录第二步以 `RecoveryCode` 方式提交，不分大小写、不要连字符，用掉即删、随登录提交，登录日志的说明记为 `RecoveryCode`；输错与别的方式一样计数。关闭最后一种方式或管理员 `users.reset-two-factor`（不能重置自己）时恢复码一并作废。
 

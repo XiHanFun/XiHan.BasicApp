@@ -2330,11 +2330,6 @@
               "description": "一张两步验证票据允许输错验证码的次数，用完即作废、须重新登录",
               "default": 5
             },
-            "TotpIssuer": {
-              "type": "string",
-              "description": "认证器（TOTP）App 里显示的签发方",
-              "default": "XiHan BasicApp"
-            },
             "SelfRegistrationEnabled": {
               "type": "boolean",
               "description": "是否开放自助注册（auth.register，注册的是平台账号）；确认要开放再打开",
