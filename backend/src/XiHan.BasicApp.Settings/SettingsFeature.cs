@@ -90,12 +90,9 @@ public sealed class SettingsFeature : IFeature
         context.Services.AddScoped<DictItemQueries>();
         context.Services.AddScoped<NumberingRuleQueries>();
         context.Services.AddScoped<NumberingAllocationQueries>();
-        // 前两份按登记对齐内建参数与内建字典，总要写；后三份是演示数据，打开演示开关才写
+        // 按各包的登记对齐内建参数与内建字典
         context.Services.AddSeeder<ConfigCatalogSeeder>();
         context.Services.AddSeeder<DictCatalogSeeder>();
-        context.Services.AddSeeder<DemoDictSeeder>();
-        context.Services.AddSeeder<DemoConfigSeeder>();
-        context.Services.AddSeeder<DemoNumberingSeeder>();
         // 权限目录与页面登记：角色授权、菜单种子都由它们派生
         context.Services.AddPermissionCatalog("settings", SettingsPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用

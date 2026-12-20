@@ -9,9 +9,7 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Forms.Domain.Services;
 using XiHan.BasicApp.Forms.Infrastructure;
 using XiHan.BasicApp.Forms.Queries;
-using XiHan.BasicApp.Forms.Seeds;
 using XiHan.BasicApp.Runtime;
-using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Localization.Abstractions;
@@ -71,8 +69,6 @@ public sealed class FormsFeature : IFeature
         // 字段安全：实体由响应类型生成，读与新建的规则由 Access 的中间件统一套用
         FormsFieldSecurity.Register(context.Services);
         context.Services.AddPageCatalog("forms", FormsPages.All);
-        context.Services.AddSeeder<DemoFormTemplateSeeder>();
-        context.Services.AddSeeder<DemoFormLibrarySeeder>();
         foreach (var permission in FormsPermissions.All)
         {
             context.AddPermission(permission.ToDefinition());

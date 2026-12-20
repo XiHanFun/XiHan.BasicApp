@@ -8,7 +8,6 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 import { site as siteApi } from '~/contracts'
 import { endpointUrl } from '~/request'
-import { setDemoReadOnly } from './helpers'
 import { SetupStoreId } from './store-ids'
 
 /** 生效的站点设置（后端 site.resolve） */
@@ -50,8 +49,6 @@ export const useSiteStore = defineStore(SetupStoreId.Site, () => {
   const profile = shallowRef<null | SiteProfile>(null)
   /** 没登录时按域名找到的租户，登录页预填进租户框 */
   const tenantId = ref<null | string>(null)
-  /** 只读演示环境：写入一律被拒，壳层显示只读标识、用户设置只存本机 */
-  const demoReadOnly = ref(false)
 
   const name = computed(() => profile.value?.name || DEFAULT_SITE_NAME)
   const subtitle = computed(() => profile.value?.subtitle ?? null)
@@ -70,8 +67,6 @@ export const useSiteStore = defineStore(SetupStoreId.Site, () => {
   function apply(resolved: ResponseOf<'site.resolve'>): void {
     profile.value = resolved.profile
     tenantId.value = resolved.tenantId ?? null
-    demoReadOnly.value = resolved.demoReadOnly
-    setDemoReadOnly(resolved.demoReadOnly)
     applyFavicon(favicon.value)
   }
 
@@ -83,7 +78,6 @@ export const useSiteStore = defineStore(SetupStoreId.Site, () => {
   return {
     profile,
     tenantId,
-    demoReadOnly,
     name,
     subtitle,
     description,

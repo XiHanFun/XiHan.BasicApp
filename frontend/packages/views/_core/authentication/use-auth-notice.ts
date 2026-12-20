@@ -15,7 +15,7 @@ export interface AuthNoticeContent {
 }
 
 /**
- * 登录相关页面的整页状态提示（只读演示、取不到登录配置等）：同一种常驻轻提示，不占表单
+ * 登录相关页面的整页状态提示（如取不到登录配置）：同一种常驻轻提示，不占表单
  * 一个实例管一条：再 show 换掉上一条，切换语言改写文案，离开页面撤下；按了动作钮的由它自己收起
  */
 export function useAuthNotice(tone: 'danger' | 'warning') {

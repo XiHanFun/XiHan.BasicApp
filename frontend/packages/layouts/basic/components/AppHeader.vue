@@ -18,7 +18,6 @@ import { useAppContext, useAppStore, useAuthStore, useLayoutBridgeStore, useNoti
 import { NotificationStatus } from '~/types/enums'
 import { MENU_TRAILING_ICONS, useEffectiveLayoutMode, useHeaderSqueeze, useLayoutMenuDomain, useWidgetPlacement } from '../composables'
 import AppIconButton from './AppIconButton.vue'
-import DemoReadOnlyBadge from './header/DemoReadOnlyBadge.vue'
 import HeaderNav from './header/HeaderNav.vue'
 import HeaderToolbar from './header/HeaderToolbar.vue'
 import HeaderTopMenu from './header/HeaderTopMenu.vue'
@@ -637,8 +636,6 @@ watch(() => route.fullPath, () => {
       />
     </div>
   </div>
-
-  <DemoReadOnlyBadge />
 
   <!-- Right toolbar widgets -->
   <HeaderToolbar

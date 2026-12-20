@@ -52,7 +52,7 @@ function record(current: () => typeof tenantSide = () => tenantSide): Call[] {
       }
       calls.push(call)
       const body = call.url.startsWith('/api/site:resolve')
-        ? { profile: current().own, tenantId: null, demoReadOnly: false }
+        ? { profile: current().own, tenantId: null }
         : current()
       return new Response(JSON.stringify(body), {
         status: 200,

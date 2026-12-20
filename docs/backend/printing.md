@@ -1,6 +1,6 @@
 # 打印模板
 
-本页说明打印模板的作用域、数据源登记、操作与权限、演示数据和模块开关，适用于接入单据打印的后端与前端开发者。
+本页说明打印模板的作用域、数据源登记、操作与权限和模块开关，适用于接入单据打印的后端与前端开发者。
 
 Printing 是 Tier 3 的可选模块（`BasicApp:Modules:Printing:Enabled`，缺省开）：后端只存模板的设计 JSON、按编码解析模板、提供数据源目录；设计、样例数据、预览与打印都在浏览器里完成，本包没有作业与普通端点。
 
@@ -107,16 +107,6 @@ Printing 的注册表在启动时收下全部登记并按 `Contracts` 的 `Print
 
 列表的作用域用筛选 `scope`（`eq`）：平台只有全局模板（全部状态）；租户缺省看本租户的，`Global` 看启用且开放的全局模板。租户读不开放或已停用的全局模板详情即 403 `PRINTING_DENIED_002`，别的租户的模板当作不存在。可筛选 `templateCode`、`templateName`、`dataSourceCode`、`status`、`allowTenantUse`，排序 `templateCode`、`templateName`、`dataSourceCode`、`status`、`order`、`createdAt`。模板实体登记了字段安全。
 
-## 演示数据
-
-`BasicApp:Seed:EnableDemoData` 打开时：
-
-- 登记 5 个演示数据源：`demo.pickup-receipt`、`demo.delivery-note`、`demo.formats`、`demo.inspection`、`demo.outage-notice`；
-- 种子 `printing.demo`（号段 950）写 6 张平台全局模板，向租户开放、启用：上面 5 个各一张，外加绑 `system.print-demo` 的「打印元素总览」。按编码先查后写（含已删除的），已有的不改、删掉的不补回；
-- 种子 `printing.demo-scopes`（号段 951）写租户自己的模板：`demo` 有启用与停用的覆盖（停用的覆盖退回全局模板）和几张新编码，`sample-tech` 一张覆盖；平台另加一张不向租户开放的与一张停用的。
-
-演示数据源与模板是嵌入的 `Seeds/Demo/DataSources`、`Seeds/Demo/Templates`，五张模板对应打印设计器文档站的示例；前端单测读同一批文件，核对每张模板都能通过设计器的完整校验、按样例排版不出错误级诊断。
-
 ## 前端
 
 - 页面 `printing.print-templates`（路由 `/printing/print-templates`，在「平台管理 › 打印服务」目录下）在 `src/modules/printing`：平台管全局模板，租户在「本租户模板」与「可用全局模板」之间切换；新增与编辑元数据在弹窗里，版面在全屏设计器里改，另有样例数据预览与直打。
@@ -145,7 +135,7 @@ await previewPrintByCode('sales.order', order, { title: order.orderNo })
 
 | 层 | 开着 | 关掉 |
 | --- | --- | --- |
-| 后端装配 | 宿主装 Printing：数据源注册表、模板与数据源目录的操作、模板缓存与演示种子 | 不装，操作 404；其他包登记的数据源照样登记，没有消费方 |
+| 后端装配 | 宿主装 Printing：数据源注册表、模板与数据源目录的操作与模板缓存 | 不装，操作 404；其他包登记的数据源照样登记，没有消费方 |
 | 页面与权限码下发 | `printing.*` 权限码进目录，页面 `printing.print-templates` 下发 | 不进目录，菜单种子删掉打印模板页 |
 | 前端 | 打印模板页随菜单出现，业务页面的打印可用 | 菜单里没有这一页；业务页面调 `previewPrintByCode` 时解析模板失败、按模板不可用报错，打印按钮应当随 `use` 权限隐藏 |
 

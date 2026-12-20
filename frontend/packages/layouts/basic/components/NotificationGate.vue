@@ -20,7 +20,6 @@ import {
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { dialogWidthStyle, NotificationContent } from '~/components'
-import { ApiError, ErrorCodes } from '~/request'
 import { useAppContext, useGuideStore, useWelcomeStore } from '~/stores'
 
 /**
@@ -62,10 +61,8 @@ async function onMandatoryRead(item: AppUserInboxDisplayItem): Promise<void> {
     await appContext.apis.userInboxApi.markRead(item.basicId)
     mandatoryList.value = mandatoryList.value.filter(i => i.basicId !== item.basicId)
   }
-  catch (error) {
-    // 标记失败静默：保留该条，用户可重试；只读演示环境记不上，这次会话里算读过，免得访客被拦在这里
-    if (error instanceof ApiError && error.code === ErrorCodes.demoReadOnly)
-      mandatoryList.value = mandatoryList.value.filter(i => i.basicId !== item.basicId)
+  catch {
+    // 标记失败静默：保留该条，用户可重试
   }
   finally {
     markingId.value = null

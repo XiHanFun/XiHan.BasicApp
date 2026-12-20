@@ -102,7 +102,6 @@ public sealed class ChatFeature : IFeature
         context.Services.AddPageCatalog("chat", ChatPages.All);
         context.Services.AddConfigCatalog("chat", [ChatPolicy.Config]);
         context.Services.AddSeeder<DepartmentConversationSeeder>();
-        context.Services.AddSeeder<DemoChatSeeder>();
         foreach (var permission in ChatPermissions.All)
         {
             context.AddPermission(permission.ToDefinition());

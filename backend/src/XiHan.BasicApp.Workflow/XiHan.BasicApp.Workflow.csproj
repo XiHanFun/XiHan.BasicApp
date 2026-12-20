@@ -26,7 +26,5 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Localization/*.json" LogicalName="Localization/%(Filename)%(Extension)" />
-    <!-- 演示数据：四个演示流程，按 5.0 WorkflowJson 写；用户 ID 在种子里按登录名换进去 -->
-    <EmbeddedResource Include="Seeds/Demo/*.json" LogicalName="Demo/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

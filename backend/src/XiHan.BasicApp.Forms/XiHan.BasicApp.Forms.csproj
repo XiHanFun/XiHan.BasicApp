@@ -23,6 +23,5 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Localization/*.json" LogicalName="Localization/%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Seeds/Demo/*.json" LogicalName="Demo/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

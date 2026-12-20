@@ -136,7 +136,6 @@ describe('登录页与第三方登录', () => {
         icpUrl: null,
       },
       tenantId: 'contoso',
-      demoReadOnly: false,
     })
     const wrapper = await open(LOGIN_PATH)
     const tenant = wrapper.find<HTMLInputElement>('input[autocomplete="organization"]')

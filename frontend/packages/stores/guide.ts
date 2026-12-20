@@ -16,7 +16,6 @@ import { computed, reactive, ref, shallowReactive, shallowRef } from 'vue'
 import { GUIDE_SETTING_KEY, UserSettingScene } from '~/constants'
 import { useAppContext } from './app-context'
 import { useAuthStore } from './auth'
-import { isDemoReadOnly } from './helpers'
 import { SetupStoreId } from './store-ids'
 
 /** 步骤的目标：锚点名（元素上 data-guide 的值），或在章节范围里取元素的函数 */
@@ -289,9 +288,6 @@ export const useGuideStore = defineStore(SetupStoreId.Guide, () => {
     for (const item of changed)
       next[item.key] = item.version
     seen.value = next
-    // 只读演示环境记不上：只在这次会话里算看过
-    if (isDemoReadOnly())
-      return
     // 记不上不拦关闭：下次进入会再播一次，由用户再跳过一遍
     void useAppContext().apis.userSettingApi.save({
       scene: UserSettingScene.Preference,

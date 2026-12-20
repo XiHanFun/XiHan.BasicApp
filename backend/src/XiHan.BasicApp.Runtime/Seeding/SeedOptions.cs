@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 namespace XiHan.BasicApp.Runtime.Seeding;
 
 /// <summary>
-/// 种子配置 <c>BasicApp:Seed</c>：是否写演示数据、超级管理员的初始密码
+/// 种子配置 <c>BasicApp:Seed</c>：启动时是否执行、超级管理员的初始密码
 /// </summary>
 public sealed record SeedOptions
 {
@@ -19,11 +19,6 @@ public sealed record SeedOptions
     /// 初始超级管理员的登录名
     /// </summary>
     public const string SuperAdminUserName = "superadmin";
-
-    /// <summary>
-    /// 是否执行演示数据种子（号段 900）
-    /// </summary>
-    public bool EnableDemoData { get; init; }
 
     /// <summary>
     /// 超级管理员的初始密码
@@ -50,15 +45,7 @@ public sealed record SeedOptions
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var options = new SeedOptions();
-        // 两个开关没写即缺省（关）；写了却不是 true / false 就抛出，不悄悄当作关
-        var demo = configuration[$"{ConfigurationSection}:EnableDemoData"];
-        if (!string.IsNullOrEmpty(demo))
-        {
-            options = bool.TryParse(demo, out var enabled)
-                ? options with { EnableDemoData = enabled }
-                : throw new ArgumentException($"'{ConfigurationSection}:EnableDemoData' must be 'true' or 'false', but was '{demo}'.");
-        }
-
+        // 开关没写即缺省（关）；写了却不是 true / false 就抛出，不悄悄当作关
         var startup = configuration[$"{ConfigurationSection}:RunOnStartup"];
         if (!string.IsNullOrEmpty(startup))
         {

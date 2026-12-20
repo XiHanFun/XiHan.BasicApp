@@ -81,10 +81,7 @@ public sealed class CodeGenerationFeature : IFeature
         context.Services.AddScoped<CodeGenGenerationService>();
         context.Services.AddScoped<CodegenHistoryQueries>();
         context.Services.AddScoped<CodeGenRuntimeService>();
-        // 内置模板总要写，后两份是演示数据，打开演示开关才写
         context.Services.AddSeeder<CodeGenTemplateSeeder>();
-        context.Services.AddSeeder<DemoCodeGenSeeder>();
-        context.Services.AddSeeder<DemoCodeGenHistorySeeder>();
         // 权限目录与页面登记：角色授权、菜单种子都由它们派生
         context.Services.AddPermissionCatalog("codegeneration", CodeGenerationPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
