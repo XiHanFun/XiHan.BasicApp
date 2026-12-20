@@ -6,7 +6,7 @@
 <script setup lang="ts" generic="TRow extends object">
 import type { ListFieldSchema } from './types'
 import { computed, nextTick, ref, watch } from 'vue'
-import { formatFieldText } from './renderer'
+import { formatCellText } from './renderer'
 
 /**
  * 列表行速览卡：在光标右下浮出，列出全部可读字段（含表格隐藏的列）
@@ -26,7 +26,7 @@ const props = defineProps<{
 const cardRef = ref<HTMLElement | null>(null)
 const pos = ref({ left: 0, top: 0 })
 
-/** 字段条目：跳过空值（'-'），密集 DTO 不浪费版面 */
+/** 字段条目：跳过空值（'-'），密集 DTO 不浪费版面；表格列与只供导出的列同名同值时只列一次 */
 const entries = computed(() => {
   const row = props.row
   if (!row) {
@@ -36,9 +36,10 @@ const entries = computed(() => {
     .map(field => ({
       key: field.key,
       label: field.title,
-      value: formatFieldText(field, row),
+      value: formatCellText(field, row),
     }))
     .filter(item => item.value !== '-')
+    .filter((item, index, all) => all.findIndex(other => other.label === item.label && other.value === item.value) === index)
 })
 
 // 定位：光标右下偏移 16px；超出视口时左翻/上收，并留 12px 安全边距
