@@ -80,6 +80,8 @@
 - Chat 据此同步部门群成员，见[在线聊天](./chat#部门群同步)。
 - 它是公开事件：插件可以申请订阅（见[插件](./plugins#订阅公开事件)），出站 Webhook 也能订阅（见[开放平台](./open-api#出站-webhook)）。
 
+部门改名或换负责人时另记 `basicapp.organization.department-changed`（`DepartmentChanged`：部门与发生时间），只改别的资料不发。Chat 据此对齐部门群的名称与群主（群主就是部门负责人）。它只给别的包用，不是公开事件，插件与 Webhook 订阅不到。
+
 `departments.get`、`departments.tree`、`positions.get`、`positions.list` 与 `memberships.list` 同时是 MCP / AI 工具。
 
 ## 使用方

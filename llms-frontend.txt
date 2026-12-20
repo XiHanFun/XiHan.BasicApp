@@ -726,10 +726,12 @@ pnpm build
 | 文件 | 内容 |
 | --- | --- |
 | `login.spec.ts` | 超管登录进入工作台、退出；密码错误时停在登录页 |
+| `session-expiry.spec.ts` | 被强制下线后本人重新登录标签页还在、换人登录则清掉；停用自己的账号后回到登录页 |
 | `tenant-approval.spec.ts` | 开通企业版租户并初始化管理员、租户管理员登录、建角色与成员、成员提交角色申请、管理员在审批中心同意 |
 | `chat.spec.ts` | 两人单聊实时收发、语音通话（Chromium 假媒体设备）、聊天审计查得到 |
 | `user-import.spec.ts` | 超管批量导入用户 |
 | `passkey.spec.ts` | 添加通行密钥后不填账号登录 |
+| `clipboard.spec.ts` | 没有启用 HTTPS 时在抽屉里复制偏好设置 |
 | `plugins.spec.ts` | 上传、安装、启用示例插件，租户使用插件页面，升级、回退与卸载 |
 | `welcome.spec.ts` | 新账号首次登录看到欢迎页，看完不再出现 |
 
@@ -2221,10 +2223,10 @@ catch (error) {
 
 | `code` | 钩子 | 行为 |
 | --- | --- | --- |
-| `SECURITY_DENIED_001` / `SECURITY_DENIED_003` | `onUnauthenticated` | 用刷新令牌换一次（并发请求共用同一次刷新，标签页之间经 Web Locks 排队，别的标签页已换过即直接接过）并重放；刷新也失败即回登录页 |
+| `SECURITY_DENIED_001` / `SECURITY_DENIED_003` | `onUnauthenticated` | 用刷新令牌换一次（并发请求共用同一次刷新，标签页之间经 Web Locks 排队，别的标签页已换过即直接接过）并重放；刷新也失败即回登录页，标签页留着（见[登录失效与换人登录](./routing#登录失效与换人登录)） |
 | `SECURITY_DENIED_007`（或 401 带 `insufficient_user_authentication` 质询） | `onStepUpRequired` | 敏感操作要求最近验证过身份：弹统一的二次验证框（并发请求共用一个），通过即以换发的令牌重放原调用（截止时间重新算），取消即原调用以这个错误结束 |
 | `SECURITY_DENIED_008` | — | 模仿状态下调敏感操作：不弹框，正文换成 `getStepUpDelegatedMessage` 给的说明 |
-| `IDENTITY_DENIED_001`、`IDENTITY_DENIED_025` | `onSessionInvalid` | 会话已吊销（含二次验证连错用完），清会话回登录页 |
+| `IDENTITY_DENIED_001`、`IDENTITY_DENIED_025` | `onSessionInvalid` | 会话已吊销（含二次验证连错用完），清会话回登录页，标签页同样留着 |
 | `IDENTITY_DENIED_002` | `onLocked` | 按 `details.reason` 拉起锁屏或强制改密表单 |
 | `RUNTIME_UNAVAILABLE_003`、`KERNEL_UNAVAILABLE_001` | `onMaintenance` | 别的节点在升级共享库、或内核还没就绪：提示稍后重试（10 秒内只提示一次） |
 
@@ -2430,6 +2432,18 @@ component: settings/configs/index  →  src/modules/settings/views/configs/index
 - **缓存**：菜单节点开了「缓存」的页面，打开后进 KeepAlive，切走再回来不重新渲染；页面登记的缺省是不缓存，在菜单管理里打开。
 - **标题**：标签存的是文案键，切换语言时跟着变。
 - **数量**：偏好里可以关掉访问历史（只留当前页）或限制标签数，超出时关掉排在最前的一个可关闭标签。
+
+### 登录失效与换人登录 {#登录失效与换人登录}
+
+标签页与分屏存在浏览器标签页自己的会话存储里，刷新还在、关掉即没。它们属于登录的那个人，离开登录态时按原因处理：
+
+| 怎么离开的 | 标签页与分屏 | 之后登录 |
+| --- | --- | --- |
+| 登录过期、会话被吊销、被强制下线（`auth.expire`） | 留着，回登录页时带上当前地址 | 同一个人：回到原来的页面接着做；换了人：先按退出登录清掉，从首页开始 |
+| 退出登录（`auth.logout`） | 清掉，开着的别的浏览器标签页一起退出并清掉 | 从首页开始 |
+| 停用或注销自己的账号（`auth.leaveAccount`） | 同退出登录，本机收藏关着同步时也清 | — |
+
+几个浏览器标签页同时开着时，一处发现过期，别处也回登录页、各自留着自己的标签页；同一个人在其中一处重新登录，别处接过会话回到原来的页面。
 
 ## 进阶与大型项目建议
 
@@ -2933,7 +2947,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 | --- | --- |
 | 全局搜索 | 命令面板，`Ctrl / ⌘ + K`，按菜单名搜索，支持拼音与首字母 |
 | 标签总览 | `Alt + B`，已打开标签的网格视图，同样支持拼音搜索 |
-| 收藏 | 页面收藏，按「收藏夹设置」开关跨端同步 |
+| 收藏 | 页面收藏，按「收藏夹设置」开关跨端同步；本机那份按账号分开存，换人登录各看各的；开着同步时退出登录即清掉本机那份，关着同步时留在自己名下、再登录时还在 |
 | 分屏 | 标签右键「分屏打开」，两个页面左右并排；小屏不可用 |
 | 通知中心 | 顶栏，读收件箱；收到 `ReceiveNotification` 推送时刷新 |
 | 公告拦截 | 强制阅读的公告以不可关闭的弹窗逐条拦截，登录弹窗公告随后逐条弹出 |

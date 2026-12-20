@@ -71,6 +71,7 @@ public sealed record CreateConfigRequest(
 - 时间字段用 `DateTimeOffset`（UTC）；主键 `Guid`；租户 ID `string`；`long` 保持 `long`。
 - 请求与响应类型登记进本包的 `<包>JsonContext`（源生成的 `JsonSerializerContext`），枚举按字符串序列化。
 - XML 文档注释的 `<summary>` 三行写法、正文只写一句，显示宽度不超过 40（中日韩字符算 1，其余算 0.5），不出现「；」与「。」，细节写进 `<remarks>` / `<param>`；DTO 的注释会成为 OpenAPI 的字段说明。
+- 每个方法都写 XML 文档，私有方法也一样：`<summary>`、逐个 `<param>`、有返回值的 `<returns>`；方法体内的判断点、状态流转与多步流程的每一步写一行简要的 `//`，让人只读注释就能跟上流程。
 - 注释句末不加「。」，一行里有多句时句间照常用「。」。`XmlDocumentationTests` 守护 `src` 与 `test`；消息目录与本地化文案不是注释，照常带标点。
 
 ## 实现操作

@@ -365,6 +365,108 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
+## v6.2.0（2026-12-20）
+
+这一版以修复为主，逐个功能查出的缺陷一并改好，含几处安全缺陷；部门群有了群主，后端框架与前端组件库都升到新版。
+
+::: tip 升级须知
+- 作业运行记录表 `job_run_entity` 多一列 `concurrency_stamp`，启动时自动补上；关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./backend/cli#schema-upgrade)
+- 没有新增配置，前后端换成新版本即可
+- 部门群从此有群主：部门资料里的「负责人」，已有的部门群在升级后执行种子时补上，没执行种子的，下次有人打开这个群时补上
+- 没开收藏夹同步的电脑上，原来的本机收藏没记是谁的，归给升级后第一个登录的人
+- [`BasicApp:Auth`](./configuration#basicapp-auth) 的次数类配置只认正整数，写成小数的启动即失败，先核对一遍
+- 二次开发的前端：`useTabs` 只留 `consumeQuery`，关闭、刷新、固定标签页改用 `useTabbarStore`；没人派发的布局事件常量 `LAYOUT_EVENT_*` 移除
+- 这一版修了几处安全缺陷，建议尽快升级
+:::
+
+### 新增
+
+- **新增** 部门群的群主由部门负责人担任，换负责人时跟着换：能改公告、描述与头像，置顶消息和禁言；部门改名时群名跟着变（见[在线聊天](./backend/chat#部门群同步)）
+
+### 调整
+
+- **调整** 登录过期或被强制下线后，同一个人重新登录可以接着原来的标签页做，换成别人登录则全部清掉；停用、注销自己的账号后一律清掉（见[登录失效与换人登录](./frontend/routing#登录失效与换人登录)）
+- **调整** 后端框架升到 XiHan.Framework 5.4.0；多个实例同时写一条作业运行记录不再互相覆盖：被误判失联的作业照常结束后，不再改成丢失并重跑
+- **调整** 前端组件库升到 XiHan.UI 6.2.0
+- **调整** 代码生成出的后端与前端代码带上方法说明与流程注释，执行一次种子后生效
+
+### 修复
+
+- **修复** 第三方登录的票据与绑定同时提交两次时，只有一次生效
+- **修复** 停用外部主体后，它的账号已有的登录不能再续期
+- **修复** 同时点多次「发送验证码」时，也守住发送间隔与每日上限
+- **修复** 撤销应用授权后，还没兑换的授权码一并作废
+- **修复** 停用应用授权的签名密钥后立即不再公布；`userinfo` 内部出错返回 500，不再说令牌无效
+- **修复** 用验证码登录，或注册、找回密码后再登录，都回到原来要去的页面；两步验证重发时不再带上旧码
+- **修复** 收藏夹换人登录不再看到上一个人的：开着同步时退出即清掉本机的，关着同步时按账号分开存
+- **修复** 锁屏时断网或服务出错不再计入密码错误次数，已输入的密码保留
+- **修复** 个人中心复制密钥、恢复码失败时给出提示，不再显示「已复制」
+- **修复** 角色指派到期后再次指派（含授权申请通过）重新生效，按新的有效期算
+- **修复** 转移租户所有权后，新所有者的管理员角色长期有效，不再沿用之前的有效期
+- **修复** `superadmin` 的平台管理员角色到期后，再执行一次种子即恢复为长期有效
+- **修复** 角色互斥等约束的检查算上经角色委托持有的人
+- **修复** 角色解除后重新指派，当前会话续期时即自动激活
+- **修复** 删除角色时一并清掉它的业务维度数据范围
+- **修复** 批量移出部门时带上了主部门，剩下的归属里仍会选出新的主部门
+- **修复** 改一部分用户权限被拒时，其余的照常生效并逐项说明原因；改完角色、部门与双因素后列表随即刷新
+- **修复** 用户管理的「强制下线」对会话超过 100 个的用户也全部下线
+- **修复** 聊天里撤回、编辑消息或成员变动时，不再盖掉同时发出的新消息的序号与预览
+- **修复** 聊天的未读数、成员角色与禁言不再被同时发生的操作盖掉
+- **修复** 语音消息录满 60 秒后松手照样发出；等麦克风授权时松手不再自己开始录
+- **修复** 群通话选好的成员掉线后可以取消选择；扬声器拔掉后回到系统缺省设备
+- **修复** 没有启用 HTTPS 时发起通话，提示改用 HTTPS 打开，不再说浏览器不支持
+- **修复** 会话内搜索换会话后清空；聊天审计连开两条时，后开的不再被前一条的失败关掉
+- **修复** 发给 AI 助手的消息重发成功后，助手照常回复；回复失败时同一账号的其他设备也收到提示
+- **修复** 停用的 AI 提供商不能在新建、编辑时设为缺省；改了提供商后不再偶尔沿用旧配置
+- **修复** Telegram 机器人启动时与别处冲突，状态显示为已停止；停机时及时释放，重启后立即可收消息
+- **修复** 通知的「催办」显示的人数与实际提醒的一致；验证码类邮件、短信不再显示「重发」
+- **修复** 租户到期提醒投递后出错，不再每小时重发给租户管理员
+- **修复** 表单子表里只读、隐藏的列不能再绕过界面改写
+- **修复** 表单里整组或整张设为只读、隐藏时，服务端同样拒绝改写里面的字段
+- **修复** 流程发布被拒后改好即可保存，不用重开设计器；保存途中继续做的修改不再丢失
+- **修复** 故障的流程实例可以取消与终止；流程统计的筛选显示最新的流程名称
+- **修复** 流程选人、代码生成的主表候选取不到时给出提示，不再显示成空列表
+- **修复** 审批流程：子流程结束时父流程正被别的操作占着，父流程不再一直等待
+- **修复** 流程推演：几条并行路径汇到同一个节点时，不再误报绕回上游
+- **修复** 审批详情换一条流程时，不再带着上一条选好的转办人与加签人
+- **修复** 打印、报表、表单设计器保存途中继续做的修改，不再标成已保存
+- **修复** 报表的日期参数填得过早或过晚时提示取值无效，不再报内部错误
+- **修复** 定时作业：数据库短暂断开后不再停住或漏跑，不允许并发的作业不再同时运行两次
+- **修复** 作业等待失败重试时也能修改计划，执行计划与触发类型不再显示成重试的临时触发器
+- **修复** Cron 构建器认得 `MON-FRI` 这类名称区间与写成 `7` 的周日，改别的字段不再改掉执行日
+- **修复** Cron 预览在日和周都有限定时，与实际执行时间一致
+- **修复** 消息投递：数据库超时、Redis 主从切换或 RabbitMQ 关闭通道之后自动恢复，不用重启
+- **修复** 多个实例同时处理同一次 Webhook 推送时，已送达的投递不再被改回等待并再推一次，连续失败也不多计（见[出站 Webhook](./backend/open-api#出站-webhook)）
+- **修复** 出站 Webhook 的接收方中途断开连接，按网络失败记录并重试
+- **修复** 代码生成数据源：改附加参数也要重新填写口令，库名、账号与口令里的特殊字符原样使用
+- **修复** 代码生成同步表结构按数据源的库类型识别列类型，Oracle 的 `LONG` 按文本处理
+- **修复** 代码生成连着打开两张表、切换数据源时，不再混入前一个的内容或把改动存到前一张表
+- **修复** 编号规则没发过号时，先重置过的起始值不再因为改重置周期或时区丢掉（见[业务编号](./backend/settings#业务编号)）
+- **修复** 号段发号在并发时不再各取一整段，流水位数少的规则不再提前用尽
+- **修复** 系统参数里该写数字的地方写成了文字，保存时提示取值无效，不再报内部错误
+- **修复** 站点设置换图片时，没保存的文字不丢；图标集加载失败后重新打开即再次加载
+- **修复** 删掉内置的本地存储配置后，重启不再重新建出来并抢走缺省
+- **修复** 校验停用的文件副本，通过后仍是停用；删掉的导入、导出任务不再推失败提示
+- **修复** 取消的上传不再继续发出请求
+- **修复** 页面长时间开着时，头像等图片在地址过期前自动换新
+- **修复** 外发调用日志与入站 Webhook 日志里，放在数组中的密钥、令牌也打码
+- **修复** 追踪分析按时间范围取操作日志不再漏记录，并带上客户端地址
+- **修复** 审计日志里直接授权显示绿色、撤销授权显示黄色；数据库迁移记录的库筛选列出全部数据库
+- **修复** 插件换版本失败时，健康检查显示新版本的失败原因
+- **修复** `schema plan` 遇到比程序新的库时报错退出，不再给出一份空预览（见[命令行](./backend/cli#schema-plan)）
+- **修复** 接口按状态、类型筛选时，传了不存在的取值即报错，不再返回空页
+- **修复** 演示数据：删掉的演示租户与移出的成员，再执行种子时不再长回来；双因素与登录日志前后一致
+- **修复** 列表按状态、类型等重复值多的列排序时，翻页与导出不再出现重复或漏掉的行
+- **修复** 删光最后一页后列表退到上一页；关掉导入对话框重新打开，不再显示上一个任务的状态
+- **修复** 连着打开两个角色、用户、日志、作业或审批，抽屉里不再显示前一个的内容
+- **修复** 没有启用 HTTPS 时，偏好设置、聊天消息、文件预览与缓存内容的「复制」也能用
+- **修复** 没有启用 HTTPS 时，在弹窗里复制密钥、恢复码，不再提示已复制却没有复制到
+- **修复** 带参数的标签页可以刷新；关闭左、右侧标签连当前页一起关掉时，跳到所选的标签
+- **修复** 标签总览的方向键一次移动一格，关闭钮可用回车按下；平板宽度下命令面板可以折叠、展开侧栏
+- **修复** 下拉、树形与级联选择打开时直接露出已选的那一项；滚下去后再搜索，列表回到第一条
+- **修复** 鼠标停在下拉列表或菜单上时，方向键照常移动高亮；展开期间条目有变动，方向键与 Esc 仍然可用
+- **修复** Markdown 预览图表代码块时校验其中的颜色与筛选条件，防止注入
+
 ## v6.1.1（2026-12-19）
 
 ::: tip 升级须知
@@ -944,7 +1046,7 @@ Nacos 配置中心，缺省不接入：`ServerAddresses` 或绑定 `nacos` 的�
 目前订阅消息的处理器：
 
 - Realtime：断开连接，广播订阅，每个实例各收一份（RabbitMQ 上按 `InstanceId` 给每个实例建自己的队列）。
-- Chat：Organization 的部门归属变更（部门群同步）与 Realtime 的上线、离线（在线状态推送），见[实体基类](./backend/entity)里的领域事件。
+- Chat：Organization 的部门归属变更、部门改名与换负责人（部门群同步）与 Realtime 的上线、离线（在线状态推送），见[实体基类](./backend/entity)里的领域事件。
 - Workflow：引擎的任务创建、转办、实例故障（发待办与故障通知），以及实例完成（审批业务的结论转成公开事件）。
 - OpenPlatform：出站 Webhook 的投递，以及每个公开事件（为订阅了它的 Webhook 入队）。
 - Plugins：插件变更，广播订阅，各节点各自对齐；每个公开事件也为进程外插件订阅一份。
@@ -1308,7 +1410,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 
 ## `BasicApp:Auth`
 
-身份认证：令牌、登录失败锁定、图形验证码、登录节流、双因素、验证码与自助注册。数字须为正数，写错启动即失败。密码策略（长度、复杂度、历史与有效期）在系统参数 `identity.password`，见[统一认证](./backend/authentication)。
+身份认证：令牌、登录失败锁定、图形验证码、登录节流、双因素、验证码与自助注册。数字须为正数，次数须为正整数，写错启动即失败。密码策略（长度、复杂度、历史与有效期）在系统参数 `identity.password`，见[统一认证](./backend/authentication)。
 
 | 键 | 缺省 | 说明 |
 | --- | --- | --- |
@@ -4721,13 +4823,14 @@ public sealed class WarehouseQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<WarehouseResponse>(rows.Select(WarehouseResponse.From).ToList(), total.Value, request.Page);
     }
 }
 ```
 
 - 分页、筛选、排序这类直接查库的读在 `Queries/` 里写，以 `TenantScopedQuery.ForAsync<T>` 起手：按实体落点取连接，补上软删除、租户与实体过滤器（如数据范围）的条件，与仓储看到的行一致；没有租户的调用一行也查不到。
+- 取页用 `ToStablePageAsync`：排序列的值相同的行再按主键排，翻页不重复、不漏行。
 - 筛选与排序只认白名单里的字段，其余返回 400 `INVENTORY_VALIDATION_001`，不静默忽略。页码、每页条数、筛选与排序的条数上限由框架校验 `PageRequest` 时把关，见[接口对接指南](../api-guide)。
 
 ## 序列化上下文与 Feature
@@ -8876,10 +8979,10 @@ BasicApp 把三件事分开：
 | 单聊 | 同一对用户每侧只有一个，没有即建；不能和自己单聊 |
 | 群聊 | 含群主至少两人，发起人为群主；加人、移出、改信息与公告、禁言要群主或管理员，转让群主、设管理员与解散只有群主；群主不能退群或被移出，只能转让或解散 |
 | 解散群 | 只在群聊（`CHAT_VALIDATION_003`）、只有群主（`CHAT_DENIED_003`）。里面还没结束的通话先结束（还没人接的记已取消，通话中的以中断结束），追加一条解散提示，再把会话与它的全部成员行一起软删除：谁的会话列表里都不再有它，之后在里面做什么都当它不存在（`CHAT_NOTFOUND_001`，查历史这类先核对成员的是 `CHAT_DENIED_001`）。消息留着、保留清理照常，聊天审计照样看得到；解散不能撤销 |
-| 部门群 | 只有本部门的成员能进，打开时补齐部门现有成员；没有群主与管理员，所以没人能改信息、置顶消息或禁言；名称随部门、不能改；平台没有部门，部门群只在租户一侧 |
+| 部门群 | 只有本部门的成员能进，打开时补齐部门现有成员；群主就是部门资料里的「负责人」，换负责人时跟着换，能改公告、描述与头像、置顶消息和禁言；没设负责人，或负责人不在这个部门的，群里没有群主、这些事没人能做；没有管理员，群主也不能转让、加人、移出或解散；名称随部门、不能改；平台没有部门，部门群只在租户一侧 |
 | 成员范围 | 加进会话的人必须属于当前一侧：平台是注册在平台的账号，租户是注册在本租户的用户与租户成员（`CHAT_VALIDATION_021`） |
 | 发送 | 只有成员、没被禁言；文本必填不超过 4000 个字符，图片与文件至少一个附件（可带说明），语音恰好一个附件、1 到 60 秒、没有正文；系统提示、助手回复、通话记录与聊天记录只由服务端追加 |
-| 提及与回复 | 最多提及 20 名成员；提及所有人（`mentionAll`）只有群聊的群主与管理员能用（`CHAT_DENIED_002`），单聊、助手会话与部门群用不了（`CHAT_VALIDATION_033`，部门群没有群主与管理员）；只能回复本会话未撤回的消息，存「发送人: 内容」快照 |
+| 提及与回复 | 最多提及 20 名成员；提及所有人（`mentionAll`）只有群聊的群主与管理员能用（`CHAT_DENIED_002`），单聊、助手会话与部门群用不了（`CHAT_VALIDATION_033`，部门群的群主也不例外）；只能回复本会话未撤回的消息，存「发送人: 内容」快照 |
 | 撤回 | 本人、发出 2 分钟内，清空正文、保留行与附件；通话记录不能撤回 |
 | 编辑 | 本人的文本、发出 5 分钟内、没被禁言 |
 | 置顶消息 | 单聊双方都能，群与部门群只有群主与管理员，每会话最多 10 条（`CHAT_CONFLICT_001`） |
@@ -9103,7 +9206,9 @@ BasicApp 把三件事分开：
 
 Organization 在加入与移出部门时记领域事件 `basicapp.organization.membership-changed`（随写入进发件箱），Chat 订阅它：已经建了的部门群里，进了部门即入群、移出部门即出群，并推会话变更（被移出的人也收到）。处理时按当时的归属核对，消息乱序或重复投递都只做一次；写库失败即投递失败、由消息代理重试。
 
-这是**最终一致**：部门调整提交之后，群成员在消息投递时才跟上，中间有很短的一段时间对不上。打开部门群时还会按部门现有成员补齐一次，所以即使漏了事件（比如 Chat 关着的那段时间里调过部门），下次打开也会对上。之所以不在调部门的事务里直接改群成员，是因为 Organization 在 Tier 1、Chat 在 Tier 3，下层不能依赖上层；经发件箱发事件，Organization 不需要知道谁在关心它，Chat 关掉时事件照常发出、只是没有订阅方。
+部门改名或换负责人时记另一个领域事件 `basicapp.organization.department-changed`，Chat 据此对齐部门群的名称与群主，真的变了才推 `info-changed`。群主按处理时的部门资料算：负责人在这个部门里，他就是群主，原来的群主退回普通成员；负责人进出部门时群主也跟着变。刚当上群主的人若被禁言着，一并解除。
+
+这是**最终一致**：部门调整提交之后，部门群在消息投递时才跟上，中间有很短的一段时间对不上。打开部门群时还会按部门现有成员补齐、对齐一次，种子 `chat.department-conversations` 也在每次播种时把已有部门群的名称与群主对齐一遍，所以即使漏了事件（比如 Chat 关着的那段时间里调过部门），之后也会对上。之所以不在调部门的事务里直接改群成员，是因为 Organization 在 Tier 1、Chat 在 Tier 3，下层不能依赖上层；经发件箱发事件，Organization 不需要知道谁在关心它，Chat 关掉时事件照常发出、只是没有订阅方。
 
 ## 聊天审计
 
@@ -9150,7 +9255,7 @@ JSON 不合法、保留天数、响铃秒数或人数上限越界即 `CHAT_VALID
 
 `BasicApp:Seed:EnableDemoData` 打开时，种子 `chat.demo`（`DemoChatSeeder`，排在演示组织、角色与通知之后）按演示名册写聊天：
 
-- **演示租户 `demo`**：十几个单聊（`admin` 与几位负责人、`manager` 与 `lead` 等）；群聊有项目群、兴趣群、全员群、转让过群主的群与一个已解散的群，带群公告、群简介、群主与管理员、入群 / 退群 / 移出提示与被禁言的成员；部门群按部门现有的归属（含兼任）建成员。
+- **演示租户 `demo`**：十几个单聊（`admin` 与几位负责人、`manager` 与 `lead` 等）；群聊有项目群、兴趣群、全员群、转让过群主的群与一个已解散的群，带群公告、群简介、群主与管理员、入群 / 退群 / 移出提示与被禁言的成员；部门群按部门现有的归属（含兼任）建成员，群主是部门负责人。
 - **消息**：文本与代码片段、提及与提及所有人、回复、表情回应、置顶、编辑过与撤回的消息、合并转发的聊天记录，以及图片、文件与语音——附件是当场生成的小文件，经 Files 的附件契约真实上传。
 - **通话**：语音、视频与屏幕共享，接通、未接、拒接、取消与中断五种结束原因都有，都已结束，参与者带接通、拒接与未接。
 - **已读与列表状态**：`admin`、`manager`、`lead`、`hr` 都有未读（集中在当天），另有置顶、免打扰与隐藏的会话；从未登录的成员整段未读。
@@ -9198,7 +9303,7 @@ JSON 不合法、保留天数、响铃秒数或人数上限越界即 `CHAT_VALID
 
 **麦克风、摄像头按钮是灰的？** 浏览器只在 HTTPS 与 `localhost` 下给媒体设备，用 IP 地址加 HTTP 打开的页面拿不到。
 
-**部门调了人，部门群没跟上？** 部门群同步经消息投递，看消息代理是否积压、处理器是否在重试；打开那个部门群会按部门现有成员补齐。
+**部门调了人，部门群没跟上？** 部门群同步经消息投递，看消息代理是否积压、处理器是否在重试；打开那个部门群会按部门现有成员补齐，名称与群主一并对齐。
 
 **清理作业日志说「延后」？** 这一侧过期的消息超过 200 批（10 万条），没删完的下一次接着删，不是错误。
 
@@ -9402,8 +9507,8 @@ exit=6
 | --- | --- |
 | 语法 | `schema plan` |
 | 数据库 | 只读平台库与已就绪的租户独立库 |
-| 输出 | stdout 一行 JSON：`plans`（平台库在前）与 `failures`（读不到的租户独立库）。每个库：`database`（平台库为 `platform`，独立库为租户 ID）、`provider`、`from`、`to`、`syncDue`、`scripts[]`（`version`、`script`、`sql`）、`tables[]`（`table`、`isNew`、`columns[]` 带 `column`、`type`、`isNullable`）、`indexes[]`（`table`、`index`） |
-| 退出码 | `0`；平台库读不到按错误码退出；有读不到的租户独立库时照样输出，再以 `6` 退出 |
+| 输出 | stdout 一行 JSON：`plans`（平台库在前）与 `failures`（读不到或比程序新的租户独立库）。每个库：`database`（平台库为 `platform`，独立库为租户 ID）、`provider`、`from`、`to`、`syncDue`、`scripts[]`（`version`、`script`、`sql`）、`tables[]`（`table`、`isNew`、`columns[]` 带 `column`、`type`、`isNullable`）、`indexes[]`（`table`、`index`） |
+| 退出码 | `0`；平台库读不到或比程序新按错误码退出；`failures` 不空时照样输出，再以 `6` 退出 |
 
 已是最新的库：
 
@@ -9422,8 +9527,8 @@ $ dotnet XiHan.BasicApp.Host.dll schema plan
 
 典型场景：发版前用新版本的程序连一份旧库的副本跑一遍，确认脚本与要补的列，再定升级窗口。
 
-::: tip 两处限制
-`schema plan` 不报告「库比应用新」：库的结构版本高于程序时它照常输出（`from` 大于 `to`），`schema upgrade` 与正常启动才以 `RUNTIME_VALIDATION_004` 拒绝。全新空库上它读不到租户目录而失败，新库直接 `schema upgrade`。
+::: tip 升级会拒绝的库不给预览
+平台库的结构版本高于程序时，它与 `schema upgrade`、正常启动一样以 `RUNTIME_VALIDATION_004` 退出；租户独立库比程序新的进 `failures`。全新空库上它读不到租户目录而失败，新库直接 `schema upgrade`。
 :::
 
 ### `seed`
@@ -9884,7 +9989,7 @@ GET /api/codegen-histories/{historyId}/package
 | `codegen-datasources.list` | `POST /api/codegen-datasources:list` | 分页；关键字匹配名称、描述、主机与库名，数据库类型与状态可多选 |
 | `codegen-datasources.options` | `GET /api/codegen-datasources:options` | 全部数据源（含停用的），给下拉用 |
 | `codegen-datasources.get` | `GET /api/codegen-datasources/{id}` | 详情。口令与连接串不回显，只说有没有显式连接串 |
-| `codegen-datasources.create` / `update` | `POST /api/codegen-datasources`、`PUT …/{id}` | 名称唯一（`CODEGENERATION_CONFLICT_001`）。口令与显式连接串加密存储，编辑时留空即不改；改了库类型、主机或端口必须重新填口令（`CODEGENERATION_VALIDATION_014`）。设为缺省时其余的取消缺省 |
+| `codegen-datasources.create` / `update` | `POST /api/codegen-datasources`、`PUT …/{id}` | 名称唯一（`CODEGENERATION_CONFLICT_001`）。口令与显式连接串加密存储，编辑时留空即不改；改了库类型、主机、端口或附加参数必须重新填口令（`CODEGENERATION_VALIDATION_014`）。设为缺省时其余的取消缺省 |
 | `codegen-datasources.set-status` | `POST …/{id}:set-status` | 启停。停用的不能用于读库结构与查询（`CODEGENERATION_CONFLICT_003`） |
 | `codegen-datasources.delete` | `DELETE /api/codegen-datasources?ids=…` | 批量；仍被表配置引用的逐项拒绝（`CODEGENERATION_CONFLICT_002`） |
 | `codegen-datasources.test-connection` | `POST …/{id}:test-connection` | 按当前设置临时连一次（停用的也能测），记下时间、结果与说明。连不上写在结果里，不算失败的调用 |
@@ -10189,7 +10294,7 @@ _registration/<资源>.md                        登记片段，合完即可删
 | `CODEGENERATION_VALIDATION_011` | 表配置的表名不能改 |
 | `CODEGENERATION_VALIDATION_012` | 数据源的地址被出站地址策略拒绝 |
 | `CODEGENERATION_VALIDATION_013` | 没有开放 SQLite 数据源 |
-| `CODEGENERATION_VALIDATION_014` | 改了数据源的地址要重新填写口令 |
+| `CODEGENERATION_VALIDATION_014` | 改了数据源的地址或附加参数要重新填写口令 |
 | `CODEGENERATION_VALIDATION_015` | 零代码运行时不读应用自己的表 |
 | `CODEGENERATION_UNAVAILABLE_001` | 数据源的口令或连接串解不开 |
 | `CODEGENERATION_UNAVAILABLE_002` | 主库的数据库类型不在支持之列 |
@@ -10528,7 +10633,7 @@ pnpm run contracts:check                                          # 生成的五
 - **租户与账号**：`SysTenant.TenantId` 是租户目录键，与框架租户目录（`tenant_record`）在同一个工作单元里同步。账号的 `HomeTenantId` 是注册地，进别的租户靠 `SysTenantMember`（租户 × 账号，带生效与到期）。租户的管理员（`AdminUserId`）与套餐（`EditionId`）也是 ID 列。
 - **账号的附属**：`SysUserSecurity` 与账号一对一，放密码散列、失败计数、双因素等不随资料一起读的字段；`SysUserSession` 一次登录一行，会话 ID 就是令牌的 `sid`，`ActiveTenantId` 是会话当前所在的租户。
 - **角色与授权**：`SysUserRole` 把账号指派到角色，`SysRoleInheritance` 只存直接的继承边，`SysSessionRole` 记会话激活的角色。普通的「角色或用户有某个权限」写在框架的权限授予记录里，`SysPermissionRule` 只存拒绝与带有效期或原因的授予。
-- **组织**：`SysDepartment` 用 `ParentId` 组成树，`SysDepartmentHierarchy` 是闭包表，存全部祖先与后代，查「某部门及下级」不用递归。`SysUserDepartment` 是部门成员（聚合根，变动时发领域事件），经 `UserId` 跨库引用平台库的账号。
+- **组织**：`SysDepartment` 用 `ParentId` 组成树（聚合根，改名与换负责人时发领域事件），`SysDepartmentHierarchy` 是闭包表，存全部祖先与后代，查「某部门及下级」不用递归。`SysUserDepartment` 是部门成员（聚合根，变动时发领域事件），经 `UserId` 跨库引用平台库的账号。
 
 ## 平台库实体
 
@@ -10554,7 +10659,7 @@ pnpm run contracts:check                                          # 生成的五
 | --- | --- |
 | `SysTenant` | 租户：目录键 `TenantId`、名称、状态、到期、管理员（即所有者）、套餐、配额、隔离方式与独立库状态；与框架 `TenantRecord` 同事务同步 |
 | `SysTenantMember` | 租户成员与运维支持成员，带生效与到期 |
-| `SysTenantExpiryReminder` | 到期提醒的结果：租户、到期时间与提醒点唯一，同一个提醒点只发一次；记收件人数与投不进的原因，只增不删 |
+| `SysTenantExpiryReminder` | 到期提醒的结果：租户、到期时间与提醒点唯一，同一个提醒点只发一次；投递前先占住，投完补记收件人数或投不进的原因，不删 |
 | `SysEdition` / `SysEditionGrant` | 套餐（价格、计费周期、用户与存储配额）与权限白名单 |
 
 ### 授权（Access）
@@ -10597,7 +10702,7 @@ pnpm run contracts:check                                          # 生成的五
 
 | 包 | 实体 | 说明 |
 | --- | --- | --- |
-| Organization | `SysDepartment`、`SysDepartmentHierarchy`、`SysPosition`、`SysUserDepartment` | 部门（闭包表维护层级）、岗位、部门成员（聚合根，发出领域事件） |
+| Organization | `SysDepartment`、`SysDepartmentHierarchy`、`SysPosition`、`SysUserDepartment` | 部门（闭包表维护层级）、岗位、部门成员（部门与部门成员是聚合根，发出领域事件） |
 | Access | `SysPermissionRequest` | 授权申请 |
 | Files | `SysFile`、`SysFileStorage`、`SysFileUpload`、`SysExportTask`、`SysImportTask`、`SysImportHistory` | 文件、副本、分片上传会话、导出任务、导入任务、导入历史 |
 | Notification | `SysNotification`、`SysUserNotification`、`SysNotificationTenantDelivery` | 通知、按人投递、平台群发到各租户的投递进度与已读汇总（只在平台一侧） |
@@ -11220,11 +11325,12 @@ var query = (await TenantScopedQuery.ForAsync<SysConfig>(unitOfWork.ConnectionFo
     .OwnedByCurrentTenantOrPlatform(context);
 // 关键字、筛选与排序条件接在 query 上
 var total = new RefAsync<int>();
-var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
 ```
 
-::: danger 两条容易漏的约束
+::: danger 三条容易漏的约束
 - 框架没有全局查询过滤器：直接用 `ISqlSugarClient` 而不经 `TenantScopedQuery` 起手，就会漏掉租户与软删除条件，读到别的租户或已删除的行。
+- 取页用 `ToStablePageAsync`，不直接调 `ToPageListAsync`：排序列的值相同时数据库不保证先后，翻页会重复或漏行，它在最后补上主键排序，前面的排序里不用再写主键。联表投影后取页用不上它，自己在最后按主键排（`PagingOrderTests` 守护）。
 - 直接用客户端写入（`Insertable` 等）之前要先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`，写入才在本次调用的事务里。
 :::
 
@@ -11245,7 +11351,7 @@ var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, to
 
 | 用例 | 库 |
 | --- | --- |
-| 绝大多数集成测试 | SQLite 临时库，经 `BasicAppTestServer` 走完整管道 |
+| 绝大多数集成测试 | SQLite 临时库（WAL 日志模式，提交时不挡住读取），经 `BasicAppTestServer` 走完整管道 |
 | PostgreSQL 用例（两库冒烟、从库读主库、并发发号、Provider 一致性、表结构升级等） | 读环境变量 `XIHAN_TEST_POSTGRES`（服务器级连接串，不含库名），测试自建临时库；没设置即跳过 |
 | 整套换一种库跑 | 环境变量 `XIHAN_TEST_DB` 设为 `postgresql`、`mysql`、`sqlserver` 或 `oracle`，每个用例在 `XIHAN_TEST_POSTGRES`、`XIHAN_TEST_MYSQL`、`XIHAN_TEST_SQLSERVER`、`XIHAN_TEST_ORACLE` 指向的服务器上建临时库（Oracle 是临时用户，连接账号要能建用户）；选了库却没配服务器即失败，不悄悄退回 SQLite。直接用 SQLite 语句准备数据的用例固定在 SQLite 上 |
 
@@ -11357,6 +11463,7 @@ public sealed record CreateConfigRequest(
 - 时间字段用 `DateTimeOffset`（UTC）；主键 `Guid`；租户 ID `string`；`long` 保持 `long`。
 - 请求与响应类型登记进本包的 `<包>JsonContext`（源生成的 `JsonSerializerContext`），枚举按字符串序列化。
 - XML 文档注释的 `<summary>` 三行写法、正文只写一句，显示宽度不超过 40（中日韩字符算 1，其余算 0.5），不出现「；」与「。」，细节写进 `<remarks>` / `<param>`；DTO 的注释会成为 OpenAPI 的字段说明。
+- 每个方法都写 XML 文档，私有方法也一样：`<summary>`、逐个 `<param>`、有返回值的 `<returns>`；方法体内的判断点、状态流转与多步流程的每一步写一行简要的 `//`，让人只读注释就能跟上流程。
 - 注释句末不加「。」，一行里有多句时句间照常用「。」。`XmlDocumentationTests` 守护 `src` 与 `test`；消息目录与本地化文案不是注释，照常带标点。
 
 ## 实现操作
@@ -11728,7 +11835,7 @@ Contracts 的 `PublicEvents` 列出可以被插件与出站 Webhook 订阅的事
 | `basicapp.workflow.approval-completed` | Workflow：收到框架的实例完成事件后转发审批业务的顶层实例（不是领域事件、不经发件箱，消息 ID 取原消息的） | — |
 | `basicapp.workflow.task-created` / `task-completed` / `task-returned` / `task-transferred` / `task-urged` / `task-removed` / `task-revoked` | Workflow：收到框架同名的任务事件后转发，载荷 `WorkflowTaskChanged`（同上，不经发件箱，消息 ID 取原消息的） | — |
 
-另有不公开的内部主题，如 Realtime 在连接登记变化时直接发布的 `basicapp.realtime.presence-changed`（没有业务写入，不经发件箱），Chat 据此推送在线状态。
+另有不公开的内部主题，只给宿主里的别的包用：Organization 在部门改名或换负责人时记的 `basicapp.organization.department-changed`（`SysDepartment` 是聚合根，经发件箱），Chat 据此对齐部门群的名称与群主；Realtime 在连接登记变化时直接发布的 `basicapp.realtime.presence-changed`（没有业务写入，不经发件箱），Chat 据此推送在线状态。
 
 `contracts export` 另出 `frontend/contracts/events.json`：每个公开事件的主题、CloudEvents 类型（与主题相同）、发出的包、说明与载荷的 JSON Schema，给插件开发者对照，CI 的契约漂移门禁一并比对。
 
@@ -11814,6 +11921,8 @@ Files 包（Tier 2）在框架对象存储（`IBlobStore`）之上管理存储�
 | `Local` | 框架 `ObjectStorage.FileSystem`，根目录 `BasicApp:Files:LocalRootPath`（缺省 `App_Data/files`，相对内容根目录），桶是根下的子目录；所有本地配置共用命名实例 `local` |
 | `S3` / `Oss` / `Cos` / `MinIO` | 框架 `ObjectStorage.S3`，按服务地址接 S3 兼容服务；每条配置一个命名实例 `storage-<配置 ID>`，配置改了即建新实例替换旧的；`S3` 与 `MinIO` 用路径式访问，`Oss` 与 `Cos` 用虚拟主机式 |
 
+种子给平台建一条本地存储 `local-default` 作缺省，只建一次：改过的保持原样，删掉的重启后不再长回来。
+
 存储配置在运行时译成框架对象存储注册表的命名实例，每个实例一条健康项 `objectstorage.store.<名>`，出现在服务监控的健康项里。一个进程里的命名实例数有上限（`XiHan:ObjectStorage:StoreMaxCount`，缺省 64），满了再用新的配置返回 `OBJECTSTORAGE_UNAVAILABLE_005`。
 
 | 怎么选 | 本地存储 | S3 兼容服务 |
@@ -11867,7 +11976,7 @@ S3 兼容配置有一个「条件写入」开关（`conditionalWrites`，缺省�
 | `files.delete` | `files.files.delete` | 批量；不再被别的文件用到的内容随之从存储删除 |
 | `files.fast-upload` | `files.files.create` | 秒传：同一侧已有相同内容的正常文件即直接建记录，没命中返回空，前端再走普通上传 |
 | `files.upload-policy` | 登录即可 | 当前一侧上传的类型规则（见[类型核对](#类型核对)），前端上传前据此先拦 |
-| `files.set-primary-storage` / `verify-storage` / `set-storage-status` | `files.files.update` | 换主副本（目标须正常且校验过）、按 SHA-256 校验、停用副本（主副本不能停用） |
+| `files.set-primary-storage` / `verify-storage` / `set-storage-status` | `files.files.update` | 换主副本（目标须正常且校验过）、按 SHA-256 校验（停用的副本通过了也仍是停用）、停用副本（主副本不能停用） |
 | `files.copy-storage` | `files.files.update` | 从主副本复制到另一条本侧或平台的启用配置，得到正常、已校验的非主副本；同一配置只放一份（`FILES_CONFLICT_011`），停用的配置不收（`FILES_CONFLICT_012`），主副本读出的内容与记录不符先校验（`FILES_CONFLICT_013`） |
 | `files.presign` | 登录即可，按访问级别判定 | 换限时签名地址；归档或损坏的文件换不到，换一次记一次下载 |
 
@@ -12092,7 +12201,7 @@ Forms 是 Tier 3 的可选模块（`BasicApp:Modules:Forms:Enabled`，缺省开�
 
 前端按模板完整校验（含表达式规则与联动），服务端按同一份模板再核一遍，不信任前端：
 
-- **字段权限**：交了不可写的字段即 `FORMS_DENIED_001`，模板里没有的字段即 `FORMS_VALIDATION_002`。
+- **字段权限**：交了不可写的字段即 `FORMS_DENIED_001`，模板里没有的字段即 `FORMS_VALIDATION_002`。模板里写死隐藏、禁用或只读的字段与子表的列同样不能改，写在所在的容器或整张表单上也算：新加的行只能是初始值，原有的行保持原值；没交的列按初始值补上。自己带联动的不算，联动可能把它显示、启用或赋值。
 - **值的形状**：文本、数字、开关、多选列表、子表的行对象等与字段种类对得上。
 - **固定选项**：下拉、单选、多选等写死在模板里的选项，值要在选项里。
 - **静态规则**：必填、必须勾选、长度或条数、数值范围、正则。
@@ -13259,7 +13368,7 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 - 只看生效、有到期时间、还没到期的租户；停用、到期、没有到期时间的不提醒。剩余时间落进的最小提醒点，这个到期时间下还没发过不大于它的点才发，错过的更早的点不补。
 - 租户那一条经 `ITenantScopeRunner` 进该租户，发给所有者与参数里 `tenantRoleCodes` 角色（缺省内建的 `admin`）的成员：「系统」类站内信，点开到「我的订阅」；`email`、`sms` 为真且对应通道可用时一并发邮件、短信。文案按收件人的界面语言，到期时间按租户的业务时区写。
 - 同时给平台参数里 `platformRoleCodes` 角色（缺省平台 `admin`，空数组即不发）的成员发一条，写明租户的管理员是否收到、收到几人，点开到租户列表。
-- 同一个到期时间的每个提醒点只尝试一次，记在平台库 `sys_tenant_expiry_reminder`（租户、到期时间、提醒点唯一）：投不进的租户（独立库未就绪 `RUNTIME_UNAVAILABLE_008`、没有管理员 `TENANCY_VALIDATION_011`）也记下原因，平台那一条照常发，不让整批失败。续期（改了到期时间）即按新的到期时间重新算。
+- 同一个到期时间的每个提醒点只尝试一次，记在平台库 `sys_tenant_expiry_reminder`（租户、到期时间、提醒点唯一）：投不进的租户（独立库未就绪 `RUNTIME_UNAVAILABLE_008`、没有管理员 `TENANCY_VALIDATION_011`）也记下原因，平台那一条照常发，不让整批失败。记录在投递之前写下，先记成结果未知（`TENANCY_UNAVAILABLE_002`），投完再补上送达人数或原因，途中进程退出也不会重发。续期（改了到期时间）即按新的到期时间重新算。
 - 租户详情（`tenants.get` 的 `expiryReminder`）列出当前到期时间下已发的提醒点、送达人数与失败原因，以及下一个提醒点和它到来的时刻；没有到期时间的为空。
 
 ## 开通三步
@@ -13305,7 +13414,7 @@ POST /api/tenants/{id}:initialize-database
 | `tenants.configure-database` | `tenancy.tenants.configure-database` | 设隔离方式与独立库连接（`ISecretProtector` 加密，独立库要给连接串 `TENANCY_VALIDATION_008`）；独立库就绪后不能再改（`TENANCY_CONFLICT_013`） |
 | `tenants.initialize-database` | `tenancy.tenants.initialize-database` | 建库、只建租户库实体的表、在该库登记结构版本；幂等，失败记原因，改连接后可重试；共库租户即 `TENANCY_VALIDATION_009` |
 | `tenants.initialize-admin` | `tenancy.tenants.initialize-admin` | 每个租户只能一次（`TENANCY_CONFLICT_002`）；独立库要先初始化数据库（`TENANCY_CONFLICT_014`） |
-| `tenants.transfer-owner` | `tenancy.tenants.transfer-owner` | 要求近期二次验证；所有权转移给注册地用户或生效中的普通成员（启用、未锁定，否则 `TENANCY_VALIDATION_005`）；新所有者进 `admin` 角色，原所有者保留已有角色 |
+| `tenants.transfer-owner` | `tenancy.tenants.transfer-owner` | 要求近期二次验证；所有权转移给注册地用户或生效中的普通成员（启用、未锁定，否则 `TENANCY_VALIDATION_005`）；新所有者长期进 `admin` 角色（原来带有效期的改成长期），原所有者保留已有角色 |
 | `tenants.quotas` | `tenancy.tenants.read` | 各租户的用量与配额（平台侧） |
 | `tenants.mine` | 登录即可 | 我能进入的租户（控制中心、个人中心「我的租户」） |
 
@@ -13551,7 +13660,7 @@ BasicApp 可以作为身份提供方：第三方应用把用户带到本系统�
 | --- | --- |
 | `oauth-consents.resolve` | 解析授权请求，展示应用与请求的范围 |
 | `oauth-consents.approve` / `deny` | 同意或拒绝，同意即签发授权码并重定向 |
-| `oauth-consents.list` / `revoke` | 个人中心「已授权的应用」 |
+| `oauth-consents.list` / `revoke` | 个人中心「已授权的应用」；撤销即吊销发给这个应用的令牌，还没兑换的授权码一并作废 |
 
 ### 应用管理
 
@@ -13687,6 +13796,7 @@ var queued = await dispatcher.EnqueueAsync(context, WebhookOwner.User(userId), T
 - 每次尝试经框架的延迟消息（`IMessageScheduler`，清单依赖 `messaging.delayed@1`）排期：在调用里进发件箱、随事务提交，内存、Redis、RabbitMQ 三种代理都提供。失败后按 `BasicApp:OpenPlatform:Webhooks:RetryDelaySeconds`（缺省 `60,300,1800,7200,21600` 秒）依次重试，用完即放弃；一次请求的超时是 `TimeoutSeconds`（缺省 10 秒）。
 - 投递记录在平台库按月分表的 `SysWebhookDelivery`：请求体原样存下，重试与重推发同一份字节；最近一次的状态码、耗时、响应体（截断到 2000 个字符）与失败原因（非 2xx、缺约定文本、超时、连接失败、被出站策略拦下）回写同一行。请求也记进[出站调用日志](./logging)，业务键相同。
 - 公开事件的投递以消息 ID 为事件 ID、以信封的主题标识（如用户 ID）为业务键；同一条消息重投时不会重复入队。
+- 代理把同一次尝试发给了两个实例时，接收方可能收到两次（按事件 ID 去重），投递记录只认先写下的结果：后到的作废，不改状态，也不计入连续失败、不另排重试。
 - 平台参数 `openplatform.webhook-deliveries.retention-days`（缺省 30 天）之前入队、已经结束的投递记录由作业 `openplatform.webhook-deliveries.cleanup` 每天 04:15（UTC）删掉，两侧的都删；还在等待的不删，结束之后下一轮再删。
 
 | 操作 | 权限码 | 说明 |
@@ -13848,6 +13958,8 @@ var queued = await dispatcher.EnqueueAsync(context, WebhookOwner.User(userId), T
 
 - Chat 据此同步部门群成员，见[在线聊天](./chat#部门群同步)。
 - 它是公开事件：插件可以申请订阅（见[插件](./plugins#订阅公开事件)），出站 Webhook 也能订阅（见[开放平台](./open-api#出站-webhook)）。
+
+部门改名或换负责人时另记 `basicapp.organization.department-changed`（`DepartmentChanged`：部门与发生时间），只改别的资料不发。Chat 据此对齐部门群的名称与群主（群主就是部门负责人）。它只给别的包用，不是公开事件，插件与 Webhook 订阅不到。
 
 `departments.get`、`departments.tree`、`positions.get`、`positions.list` 与 `memberships.list` 同时是 MCP / AI 工具。
 
@@ -14264,7 +14376,7 @@ public sealed class WarehouseQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<WarehouseResponse>([.. rows.Select(WarehouseResponse.From)], total.Value, request.Page);
     }
 }
@@ -14675,7 +14787,7 @@ Content-Type: application/json
 | `roles.grant` | `access.roles.grant` | 授予权限码（1–200 个），可带生效 / 到期与原因 |
 | `roles.deny` | `access.roles.grant` | 拒绝：撤掉同码授予并写 Deny |
 | `roles.revoke` | `access.roles.grant` | 解除授予或拒绝 |
-| `roles.assign` / `unassign` / `update-member` | `access.roles.assign` | 指派成员（用户须与角色同一侧：注册在这一侧，或本租户的[外部成员](./multi-tenancy#外部成员)与[运维支持成员](./multi-tenancy#运维支持成员)），指派可带有效期，`update-member` 改有效期 |
+| `roles.assign` / `unassign` / `update-member` | `access.roles.assign` | 指派成员（用户须与角色同一侧：注册在这一侧，或本租户的[外部成员](./multi-tenancy#外部成员)与[运维支持成员](./multi-tenancy#运维支持成员)），指派可带有效期，`update-member` 改有效期；再指派时没到期的不变，到期的按这次的有效期续上 |
 | `roles.members` / `roles.by-user` / `roles.hierarchy` | `access.roles.read` | 成员、某用户的角色、继承关系 |
 | `roles.set-parents` | `access.roles.set-parents` | 设置直接上级（最多 50 个），只存直接边，图上推导，拒绝成环 |
 
@@ -16332,7 +16444,7 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 | `jobs.delete` | `maintenance.jobs.delete` | 只删运行时作业，连同触发器与等待中的运行；代码登记的逐项给 `MAINTENANCE_CONFLICT_004` |
 | `jobs.pause` / `resume` | `maintenance.jobs.update` | 批量；暂停后不再按计划触发，正在运行的不受影响，立即执行仍可；代码登记的作业重启后仍是暂停的 |
 | `jobs.trigger` | `maintenance.jobs.trigger` | 排进一个一次性的手动触发器，由任一节点执行，不等结果，返回触发器名 |
-| `jobs.reschedule` | `maintenance.jobs.reschedule` | 换计划，重试与时限按请求整体替换；作业只能有一个计划触发器（多个即 `MAINTENANCE_CONFLICT_002`），暂停状态保留 |
+| `jobs.reschedule` | `maintenance.jobs.reschedule` | 换计划，重试与时限按请求整体替换；作业只能有一个计划触发器（立即执行、故障恢复与失败重试排进的临时触发器不算，多个即 `MAINTENANCE_CONFLICT_002`），暂停状态保留 |
 | `jobs.restore` | `maintenance.jobs.reschedule` | 丢弃运行时改过的计划，按代码定义重新登记，暂停状态保留；没有代码定义的逐项 `SCHEDULING_NOTFOUND_005` |
 | `job-runs.list` | `maintenance.job-runs.read` | 运行历史，按计划时间倒序；可按作业、状态、触发方式、计划时间、是否失败、触发器名与节点筛选 |
 
@@ -16564,6 +16676,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 - 号段模式一次锁规则行取一段号（号段大小与这次要的数量中较大的）、单独提交，之后在本进程内存里接着发，不再每次锁规则行；多实例各取各的段，号码不重复但不按时间递增。进程重启、周期翻转、剩下的不够一次要的数量、规则改回严格连续或往回重置流水（规则行的当前值退到号段末尾之下）时，手上没发出的号跳过；往大里重置时，各实例手上的号段照常发完再从新值取段。规则行的当前值在号段模式下是已取走的段尾。
 - 幂等键：同一幂等键参数相同即重放（`isReplay`），不同即 `SETTINGS_CONFLICT_013`。业务在重试时带同一个幂等键（如单据 ID），就不会因为重试多拿一个号。
 - 日期格式要能区分重置周期，时区要能解析，流水位数要装得下已发出的流水值。
+- 发过号后格式（前缀、分隔符、日期格式、流水位数、重置周期、时区）冻结。没发过号时都能改，先重置过的起始值不会因此丢掉：比如先重置到 5000、再把周期从按月改成按年，下一个号仍是 5000，之后进入新周期才从 1 起算；重置时的那个周期已经过去的，照常从 1 起算。
 - 租户看得见自己的规则与平台标为「供租户使用」的规则，只能改自己的；编码在所属一侧内唯一。供租户使用的平台规则只有一条流水，各租户发出的号互不重复。
 
 | 操作 | 权限码 | 说明 |
@@ -16874,7 +16987,7 @@ stderr 依次有 `Schema step 6.0.1/orm-sync applied.` 和 `Database schema upgr
 {"code":"RUNTIME_VALIDATION_004","detail":"The database schema version '6.0.2' is newer than this application (6.0.1)."}
 ```
 
-这时 `schema plan` 不报错，只输出 `from` 比 `to` 高的预览；要判断能不能升，看 `schema upgrade` 或版本管理页的状态。
+`schema plan` 这时同样以 `RUNTIME_VALIDATION_004` 退出，不给预览。
 
 ## 写升级脚本
 
@@ -18274,10 +18387,12 @@ pnpm build
 | 文件 | 内容 |
 | --- | --- |
 | `login.spec.ts` | 超管登录进入工作台、退出；密码错误时停在登录页 |
+| `session-expiry.spec.ts` | 被强制下线后本人重新登录标签页还在、换人登录则清掉；停用自己的账号后回到登录页 |
 | `tenant-approval.spec.ts` | 开通企业版租户并初始化管理员、租户管理员登录、建角色与成员、成员提交角色申请、管理员在审批中心同意 |
 | `chat.spec.ts` | 两人单聊实时收发、语音通话（Chromium 假媒体设备）、聊天审计查得到 |
 | `user-import.spec.ts` | 超管批量导入用户 |
 | `passkey.spec.ts` | 添加通行密钥后不填账号登录 |
+| `clipboard.spec.ts` | 没有启用 HTTPS 时在抽屉里复制偏好设置 |
 | `plugins.spec.ts` | 上传、安装、启用示例插件，租户使用插件页面，升级、回退与卸载 |
 | `welcome.spec.ts` | 新账号首次登录看到欢迎页，看完不再出现 |
 
@@ -19769,10 +19884,10 @@ catch (error) {
 
 | `code` | 钩子 | 行为 |
 | --- | --- | --- |
-| `SECURITY_DENIED_001` / `SECURITY_DENIED_003` | `onUnauthenticated` | 用刷新令牌换一次（并发请求共用同一次刷新，标签页之间经 Web Locks 排队，别的标签页已换过即直接接过）并重放；刷新也失败即回登录页 |
+| `SECURITY_DENIED_001` / `SECURITY_DENIED_003` | `onUnauthenticated` | 用刷新令牌换一次（并发请求共用同一次刷新，标签页之间经 Web Locks 排队，别的标签页已换过即直接接过）并重放；刷新也失败即回登录页，标签页留着（见[登录失效与换人登录](./routing#登录失效与换人登录)） |
 | `SECURITY_DENIED_007`（或 401 带 `insufficient_user_authentication` 质询） | `onStepUpRequired` | 敏感操作要求最近验证过身份：弹统一的二次验证框（并发请求共用一个），通过即以换发的令牌重放原调用（截止时间重新算），取消即原调用以这个错误结束 |
 | `SECURITY_DENIED_008` | — | 模仿状态下调敏感操作：不弹框，正文换成 `getStepUpDelegatedMessage` 给的说明 |
-| `IDENTITY_DENIED_001`、`IDENTITY_DENIED_025` | `onSessionInvalid` | 会话已吊销（含二次验证连错用完），清会话回登录页 |
+| `IDENTITY_DENIED_001`、`IDENTITY_DENIED_025` | `onSessionInvalid` | 会话已吊销（含二次验证连错用完），清会话回登录页，标签页同样留着 |
 | `IDENTITY_DENIED_002` | `onLocked` | 按 `details.reason` 拉起锁屏或强制改密表单 |
 | `RUNTIME_UNAVAILABLE_003`、`KERNEL_UNAVAILABLE_001` | `onMaintenance` | 别的节点在升级共享库、或内核还没就绪：提示稍后重试（10 秒内只提示一次） |
 
@@ -19978,6 +20093,18 @@ component: settings/configs/index  →  src/modules/settings/views/configs/index
 - **缓存**：菜单节点开了「缓存」的页面，打开后进 KeepAlive，切走再回来不重新渲染；页面登记的缺省是不缓存，在菜单管理里打开。
 - **标题**：标签存的是文案键，切换语言时跟着变。
 - **数量**：偏好里可以关掉访问历史（只留当前页）或限制标签数，超出时关掉排在最前的一个可关闭标签。
+
+### 登录失效与换人登录 {#登录失效与换人登录}
+
+标签页与分屏存在浏览器标签页自己的会话存储里，刷新还在、关掉即没。它们属于登录的那个人，离开登录态时按原因处理：
+
+| 怎么离开的 | 标签页与分屏 | 之后登录 |
+| --- | --- | --- |
+| 登录过期、会话被吊销、被强制下线（`auth.expire`） | 留着，回登录页时带上当前地址 | 同一个人：回到原来的页面接着做；换了人：先按退出登录清掉，从首页开始 |
+| 退出登录（`auth.logout`） | 清掉，开着的别的浏览器标签页一起退出并清掉 | 从首页开始 |
+| 停用或注销自己的账号（`auth.leaveAccount`） | 同退出登录，本机收藏关着同步时也清 | — |
+
+几个浏览器标签页同时开着时，一处发现过期，别处也回登录页、各自留着自己的标签页；同一个人在其中一处重新登录，别处接过会话回到原来的页面。
 
 ## 进阶与大型项目建议
 
@@ -20481,7 +20608,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 | --- | --- |
 | 全局搜索 | 命令面板，`Ctrl / ⌘ + K`，按菜单名搜索，支持拼音与首字母 |
 | 标签总览 | `Alt + B`，已打开标签的网格视图，同样支持拼音搜索 |
-| 收藏 | 页面收藏，按「收藏夹设置」开关跨端同步 |
+| 收藏 | 页面收藏，按「收藏夹设置」开关跨端同步；本机那份按账号分开存，换人登录各看各的；开着同步时退出登录即清掉本机那份，关着同步时留在自己名下、再登录时还在 |
 | 分屏 | 标签右键「分屏打开」，两个页面左右并排；小屏不可用 |
 | 通知中心 | 顶栏，读收件箱；收到 `ReceiveNotification` 推送时刷新 |
 | 公告拦截 | 强制阅读的公告以不可关闭的弹窗逐条拦截，登录弹窗公告随后逐条弹出 |

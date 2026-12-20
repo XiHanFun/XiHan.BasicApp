@@ -209,7 +209,7 @@ stderr 依次有 `Schema step 6.0.1/orm-sync applied.` 和 `Database schema upgr
 {"code":"RUNTIME_VALIDATION_004","detail":"The database schema version '6.0.2' is newer than this application (6.0.1)."}
 ```
 
-这时 `schema plan` 不报错，只输出 `from` 比 `to` 高的预览；要判断能不能升，看 `schema upgrade` 或版本管理页的状态。
+`schema plan` 这时同样以 `RUNTIME_VALIDATION_004` 退出，不给预览。
 
 ## 写升级脚本
 

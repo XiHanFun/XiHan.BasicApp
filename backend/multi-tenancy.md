@@ -83,7 +83,7 @@
 - 只看生效、有到期时间、还没到期的租户；停用、到期、没有到期时间的不提醒。剩余时间落进的最小提醒点，这个到期时间下还没发过不大于它的点才发，错过的更早的点不补。
 - 租户那一条经 `ITenantScopeRunner` 进该租户，发给所有者与参数里 `tenantRoleCodes` 角色（缺省内建的 `admin`）的成员：「系统」类站内信，点开到「我的订阅」；`email`、`sms` 为真且对应通道可用时一并发邮件、短信。文案按收件人的界面语言，到期时间按租户的业务时区写。
 - 同时给平台参数里 `platformRoleCodes` 角色（缺省平台 `admin`，空数组即不发）的成员发一条，写明租户的管理员是否收到、收到几人，点开到租户列表。
-- 同一个到期时间的每个提醒点只尝试一次，记在平台库 `sys_tenant_expiry_reminder`（租户、到期时间、提醒点唯一）：投不进的租户（独立库未就绪 `RUNTIME_UNAVAILABLE_008`、没有管理员 `TENANCY_VALIDATION_011`）也记下原因，平台那一条照常发，不让整批失败。续期（改了到期时间）即按新的到期时间重新算。
+- 同一个到期时间的每个提醒点只尝试一次，记在平台库 `sys_tenant_expiry_reminder`（租户、到期时间、提醒点唯一）：投不进的租户（独立库未就绪 `RUNTIME_UNAVAILABLE_008`、没有管理员 `TENANCY_VALIDATION_011`）也记下原因，平台那一条照常发，不让整批失败。记录在投递之前写下，先记成结果未知（`TENANCY_UNAVAILABLE_002`），投完再补上送达人数或原因，途中进程退出也不会重发。续期（改了到期时间）即按新的到期时间重新算。
 - 租户详情（`tenants.get` 的 `expiryReminder`）列出当前到期时间下已发的提醒点、送达人数与失败原因，以及下一个提醒点和它到来的时刻；没有到期时间的为空。
 
 ## 开通三步
@@ -129,7 +129,7 @@ POST /api/tenants/{id}:initialize-database
 | `tenants.configure-database` | `tenancy.tenants.configure-database` | 设隔离方式与独立库连接（`ISecretProtector` 加密，独立库要给连接串 `TENANCY_VALIDATION_008`）；独立库就绪后不能再改（`TENANCY_CONFLICT_013`） |
 | `tenants.initialize-database` | `tenancy.tenants.initialize-database` | 建库、只建租户库实体的表、在该库登记结构版本；幂等，失败记原因，改连接后可重试；共库租户即 `TENANCY_VALIDATION_009` |
 | `tenants.initialize-admin` | `tenancy.tenants.initialize-admin` | 每个租户只能一次（`TENANCY_CONFLICT_002`）；独立库要先初始化数据库（`TENANCY_CONFLICT_014`） |
-| `tenants.transfer-owner` | `tenancy.tenants.transfer-owner` | 要求近期二次验证；所有权转移给注册地用户或生效中的普通成员（启用、未锁定，否则 `TENANCY_VALIDATION_005`）；新所有者进 `admin` 角色，原所有者保留已有角色 |
+| `tenants.transfer-owner` | `tenancy.tenants.transfer-owner` | 要求近期二次验证；所有权转移给注册地用户或生效中的普通成员（启用、未锁定，否则 `TENANCY_VALIDATION_005`）；新所有者长期进 `admin` 角色（原来带有效期的改成长期），原所有者保留已有角色 |
 | `tenants.quotas` | `tenancy.tenants.read` | 各租户的用量与配额（平台侧） |
 | `tenants.mine` | 登录即可 | 我能进入的租户（控制中心、个人中心「我的租户」） |
 

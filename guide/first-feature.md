@@ -819,13 +819,14 @@ public sealed class WarehouseQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         var total = new RefAsync<int>();
-        var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<WarehouseResponse>(rows.Select(WarehouseResponse.From).ToList(), total.Value, request.Page);
     }
 }
 ```
 
 - 分页、筛选、排序这类直接查库的读在 `Queries/` 里写，以 `TenantScopedQuery.ForAsync<T>` 起手：按实体落点取连接，补上软删除、租户与实体过滤器（如数据范围）的条件，与仓储看到的行一致；没有租户的调用一行也查不到。
+- 取页用 `ToStablePageAsync`：排序列的值相同的行再按主键排，翻页不重复、不漏行。
 - 筛选与排序只认白名单里的字段，其余返回 400 `INVENTORY_VALIDATION_001`，不静默忽略。页码、每页条数、筛选与排序的条数上限由框架校验 `PageRequest` 时把关，见[接口对接指南](../api-guide)。
 
 ## 序列化上下文与 Feature

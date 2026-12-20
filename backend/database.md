@@ -229,11 +229,12 @@ var query = (await TenantScopedQuery.ForAsync<SysConfig>(unitOfWork.ConnectionFo
     .OwnedByCurrentTenantOrPlatform(context);
 // 关键字、筛选与排序条件接在 query 上
 var total = new RefAsync<int>();
-var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, total, context.CancellationToken).ConfigureAwait(false);
+var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
 ```
 
-::: danger 两条容易漏的约束
+::: danger 三条容易漏的约束
 - 框架没有全局查询过滤器：直接用 `ISqlSugarClient` 而不经 `TenantScopedQuery` 起手，就会漏掉租户与软删除条件，读到别的租户或已删除的行。
+- 取页用 `ToStablePageAsync`，不直接调 `ToPageListAsync`：排序列的值相同时数据库不保证先后，翻页会重复或漏行，它在最后补上主键排序，前面的排序里不用再写主键。联表投影后取页用不上它，自己在最后按主键排（`PagingOrderTests` 守护）。
 - 直接用客户端写入（`Insertable` 等）之前要先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`，写入才在本次调用的事务里。
 :::
 
@@ -254,7 +255,7 @@ var rows = await query.ToPageListAsync(request.Page.Index, request.Page.Size, to
 
 | 用例 | 库 |
 | --- | --- |
-| 绝大多数集成测试 | SQLite 临时库，经 `BasicAppTestServer` 走完整管道 |
+| 绝大多数集成测试 | SQLite 临时库（WAL 日志模式，提交时不挡住读取），经 `BasicAppTestServer` 走完整管道 |
 | PostgreSQL 用例（两库冒烟、从库读主库、并发发号、Provider 一致性、表结构升级等） | 读环境变量 `XIHAN_TEST_POSTGRES`（服务器级连接串，不含库名），测试自建临时库；没设置即跳过 |
 | 整套换一种库跑 | 环境变量 `XIHAN_TEST_DB` 设为 `postgresql`、`mysql`、`sqlserver` 或 `oracle`，每个用例在 `XIHAN_TEST_POSTGRES`、`XIHAN_TEST_MYSQL`、`XIHAN_TEST_SQLSERVER`、`XIHAN_TEST_ORACLE` 指向的服务器上建临时库（Oracle 是临时用户，连接账号要能建用户）；选了库却没配服务器即失败，不悄悄退回 SQLite。直接用 SQLite 语句准备数据的用例固定在 SQLite 上 |
 

@@ -161,7 +161,7 @@ Contracts 的 `PublicEvents` 列出可以被插件与出站 Webhook 订阅的事
 | `basicapp.workflow.approval-completed` | Workflow：收到框架的实例完成事件后转发审批业务的顶层实例（不是领域事件、不经发件箱，消息 ID 取原消息的） | — |
 | `basicapp.workflow.task-created` / `task-completed` / `task-returned` / `task-transferred` / `task-urged` / `task-removed` / `task-revoked` | Workflow：收到框架同名的任务事件后转发，载荷 `WorkflowTaskChanged`（同上，不经发件箱，消息 ID 取原消息的） | — |
 
-另有不公开的内部主题，如 Realtime 在连接登记变化时直接发布的 `basicapp.realtime.presence-changed`（没有业务写入，不经发件箱），Chat 据此推送在线状态。
+另有不公开的内部主题，只给宿主里的别的包用：Organization 在部门改名或换负责人时记的 `basicapp.organization.department-changed`（`SysDepartment` 是聚合根，经发件箱），Chat 据此对齐部门群的名称与群主；Realtime 在连接登记变化时直接发布的 `basicapp.realtime.presence-changed`（没有业务写入，不经发件箱），Chat 据此推送在线状态。
 
 `contracts export` 另出 `frontend/contracts/events.json`：每个公开事件的主题、CloudEvents 类型（与主题相同）、发出的包、说明与载荷的 JSON Schema，给插件开发者对照，CI 的契约漂移门禁一并比对。
 

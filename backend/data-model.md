@@ -52,7 +52,7 @@
 - **租户与账号**：`SysTenant.TenantId` 是租户目录键，与框架租户目录（`tenant_record`）在同一个工作单元里同步。账号的 `HomeTenantId` 是注册地，进别的租户靠 `SysTenantMember`（租户 × 账号，带生效与到期）。租户的管理员（`AdminUserId`）与套餐（`EditionId`）也是 ID 列。
 - **账号的附属**：`SysUserSecurity` 与账号一对一，放密码散列、失败计数、双因素等不随资料一起读的字段；`SysUserSession` 一次登录一行，会话 ID 就是令牌的 `sid`，`ActiveTenantId` 是会话当前所在的租户。
 - **角色与授权**：`SysUserRole` 把账号指派到角色，`SysRoleInheritance` 只存直接的继承边，`SysSessionRole` 记会话激活的角色。普通的「角色或用户有某个权限」写在框架的权限授予记录里，`SysPermissionRule` 只存拒绝与带有效期或原因的授予。
-- **组织**：`SysDepartment` 用 `ParentId` 组成树，`SysDepartmentHierarchy` 是闭包表，存全部祖先与后代，查「某部门及下级」不用递归。`SysUserDepartment` 是部门成员（聚合根，变动时发领域事件），经 `UserId` 跨库引用平台库的账号。
+- **组织**：`SysDepartment` 用 `ParentId` 组成树（聚合根，改名与换负责人时发领域事件），`SysDepartmentHierarchy` 是闭包表，存全部祖先与后代，查「某部门及下级」不用递归。`SysUserDepartment` 是部门成员（聚合根，变动时发领域事件），经 `UserId` 跨库引用平台库的账号。
 
 ## 平台库实体
 
@@ -78,7 +78,7 @@
 | --- | --- |
 | `SysTenant` | 租户：目录键 `TenantId`、名称、状态、到期、管理员（即所有者）、套餐、配额、隔离方式与独立库状态；与框架 `TenantRecord` 同事务同步 |
 | `SysTenantMember` | 租户成员与运维支持成员，带生效与到期 |
-| `SysTenantExpiryReminder` | 到期提醒的结果：租户、到期时间与提醒点唯一，同一个提醒点只发一次；记收件人数与投不进的原因，只增不删 |
+| `SysTenantExpiryReminder` | 到期提醒的结果：租户、到期时间与提醒点唯一，同一个提醒点只发一次；投递前先占住，投完补记收件人数或投不进的原因，不删 |
 | `SysEdition` / `SysEditionGrant` | 套餐（价格、计费周期、用户与存储配额）与权限白名单 |
 
 ### 授权（Access）
@@ -121,7 +121,7 @@
 
 | 包 | 实体 | 说明 |
 | --- | --- | --- |
-| Organization | `SysDepartment`、`SysDepartmentHierarchy`、`SysPosition`、`SysUserDepartment` | 部门（闭包表维护层级）、岗位、部门成员（聚合根，发出领域事件） |
+| Organization | `SysDepartment`、`SysDepartmentHierarchy`、`SysPosition`、`SysUserDepartment` | 部门（闭包表维护层级）、岗位、部门成员（部门与部门成员是聚合根，发出领域事件） |
 | Access | `SysPermissionRequest` | 授权申请 |
 | Files | `SysFile`、`SysFileStorage`、`SysFileUpload`、`SysExportTask`、`SysImportTask`、`SysImportHistory` | 文件、副本、分片上传会话、导出任务、导入任务、导入历史 |
 | Notification | `SysNotification`、`SysUserNotification`、`SysNotificationTenantDelivery` | 通知、按人投递、平台群发到各租户的投递进度与已读汇总（只在平台一侧） |

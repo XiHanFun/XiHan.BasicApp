@@ -189,8 +189,8 @@ exit=6
 | --- | --- |
 | 语法 | `schema plan` |
 | 数据库 | 只读平台库与已就绪的租户独立库 |
-| 输出 | stdout 一行 JSON：`plans`（平台库在前）与 `failures`（读不到的租户独立库）。每个库：`database`（平台库为 `platform`，独立库为租户 ID）、`provider`、`from`、`to`、`syncDue`、`scripts[]`（`version`、`script`、`sql`）、`tables[]`（`table`、`isNew`、`columns[]` 带 `column`、`type`、`isNullable`）、`indexes[]`（`table`、`index`） |
-| 退出码 | `0`；平台库读不到按错误码退出；有读不到的租户独立库时照样输出，再以 `6` 退出 |
+| 输出 | stdout 一行 JSON：`plans`（平台库在前）与 `failures`（读不到或比程序新的租户独立库）。每个库：`database`（平台库为 `platform`，独立库为租户 ID）、`provider`、`from`、`to`、`syncDue`、`scripts[]`（`version`、`script`、`sql`）、`tables[]`（`table`、`isNew`、`columns[]` 带 `column`、`type`、`isNullable`）、`indexes[]`（`table`、`index`） |
+| 退出码 | `0`；平台库读不到或比程序新按错误码退出；`failures` 不空时照样输出，再以 `6` 退出 |
 
 已是最新的库：
 
@@ -209,8 +209,8 @@ $ dotnet XiHan.BasicApp.Host.dll schema plan
 
 典型场景：发版前用新版本的程序连一份旧库的副本跑一遍，确认脚本与要补的列，再定升级窗口。
 
-::: tip 两处限制
-`schema plan` 不报告「库比应用新」：库的结构版本高于程序时它照常输出（`from` 大于 `to`），`schema upgrade` 与正常启动才以 `RUNTIME_VALIDATION_004` 拒绝。全新空库上它读不到租户目录而失败，新库直接 `schema upgrade`。
+::: tip 升级会拒绝的库不给预览
+平台库的结构版本高于程序时，它与 `schema upgrade`、正常启动一样以 `RUNTIME_VALIDATION_004` 退出；租户独立库比程序新的进 `failures`。全新空库上它读不到租户目录而失败，新库直接 `schema upgrade`。
 :::
 
 ### `seed`

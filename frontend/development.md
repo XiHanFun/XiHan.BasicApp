@@ -245,10 +245,12 @@ pnpm build
 | 文件 | 内容 |
 | --- | --- |
 | `login.spec.ts` | 超管登录进入工作台、退出；密码错误时停在登录页 |
+| `session-expiry.spec.ts` | 被强制下线后本人重新登录标签页还在、换人登录则清掉；停用自己的账号后回到登录页 |
 | `tenant-approval.spec.ts` | 开通企业版租户并初始化管理员、租户管理员登录、建角色与成员、成员提交角色申请、管理员在审批中心同意 |
 | `chat.spec.ts` | 两人单聊实时收发、语音通话（Chromium 假媒体设备）、聊天审计查得到 |
 | `user-import.spec.ts` | 超管批量导入用户 |
 | `passkey.spec.ts` | 添加通行密钥后不填账号登录 |
+| `clipboard.spec.ts` | 没有启用 HTTPS 时在抽屉里复制偏好设置 |
 | `plugins.spec.ts` | 上传、安装、启用示例插件，租户使用插件页面，升级、回退与卸载 |
 | `welcome.spec.ts` | 新账号首次登录看到欢迎页，看完不再出现 |
 
