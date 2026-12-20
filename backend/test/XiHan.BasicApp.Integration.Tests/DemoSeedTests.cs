@@ -10,7 +10,7 @@ using XiHan.BasicApp.Integration.Tests.Infrastructure;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 验证演示访问策略、演示字典与演示通知三个种子
+/// 验证演示租户与组织，以及演示访问策略、演示字典与演示通知三个种子
 /// </summary>
 /// <remarks>
 /// 都看 <c>BasicApp:Seed:EnableDemoData</c>，打开才写；只首写：运营改过的不覆盖、删掉的不补
@@ -214,6 +214,39 @@ public sealed class DemoSeedTests : IDisposable
         Assert.Equal(0, Drafts(platformAfterSeed).GetArrayLength());
     }
 
+    [Fact]
+    public async Task DemoTenant_IsSeededOnlyWhenDemoDataIsEnabled()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
+        await server.RunSeedersAsync();
+        await server.RunSeedersAsync();
+        var login = await AuthFlowTests.LoginAsync(server, "admin", "Demo@123456", "demo");
+        Assert.Equal("demo", login.GetProperty("tenantId").GetString());
+        Assert.False(login.GetProperty("mustChangePassword").GetBoolean());
+
+        var admin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var (listed, listedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/tenants:list", "{}", admin));
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+        Assert.Equal([DemoRoster.TenantId, .. DemoRoster.OtherTenants.Select(static t => t.TenantId)], listedBody.GetProperty("items").EnumerateArray().Select(static t => t.GetProperty("tenantId").GetString()).ToList());
+    }
+    [Fact]
+    public async Task DemoOrganization_IsSeededIntoTheDemoTenant_OnlyWhenDemoDataIsEnabled()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
+        await server.RunSeedersAsync();
+        await server.RunSeedersAsync();
+        var admin = (await AuthFlowTests.LoginAsync(server, "admin", "Demo@123456", "demo")).GetProperty("accessToken").GetString()!;
+        var (tree, treeBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/departments:tree", token: admin));
+        Assert.Equal(HttpStatusCode.OK, tree.StatusCode);
+        Assert.Equal(DemoRoster.Departments.Count, treeBody.GetProperty("total").GetInt64());
+        var root = Assert.Single(treeBody.GetProperty("items").EnumerateArray());
+        Assert.Equal("hq", root.GetProperty("department").GetProperty("code").GetString());
+        Assert.Equal(1, root.GetProperty("memberCount").GetInt64());
+        Assert.Equal(DemoRoster.Departments.Where(static d => d.Parent == "hq").OrderBy(static d => d.Order).Select(static d => d.Code), root.GetProperty("children").EnumerateArray().Select(static n => n.GetProperty("department").GetProperty("code").GetString()).ToList());
+        var (positions, positionsBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/positions:list", "{}", admin));
+        Assert.Equal(HttpStatusCode.OK, positions.StatusCode);
+        Assert.Equal(DemoRoster.Positions.OrderBy(static p => p.Order).Select(static p => p.Code), positionsBody.GetProperty("items").EnumerateArray().Select(static p => p.GetProperty("code").GetString()).ToList());
+    }
     [Fact]
     public async Task NothingIsWritten_WhenDemoDataIsOff()
     {

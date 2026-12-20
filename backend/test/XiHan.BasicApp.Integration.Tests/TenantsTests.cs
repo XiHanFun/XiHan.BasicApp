@@ -3,7 +3,6 @@
 
 using System.Net;
 using System.Text.Json;
-using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -155,21 +154,5 @@ public sealed class TenantsTests : IDisposable
         var (gone, goneBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", """{"userName":"nobody","password":"Nobody@123","tenant":"empty"}"""));
         Assert.Equal(HttpStatusCode.Forbidden, gone.StatusCode);
         Assert.Equal("IDENTITY_DENIED_005", goneBody.GetProperty("code").GetString());
-    }
-
-    [Fact]
-    public async Task DemoTenant_IsSeededOnlyWhenDemoDataIsEnabled()
-    {
-        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
-        await server.RunSeedersAsync();
-        await server.RunSeedersAsync();
-        var login = await AuthFlowTests.LoginAsync(server, "admin", "Demo@123456", "demo");
-        Assert.Equal("demo", login.GetProperty("tenantId").GetString());
-        Assert.False(login.GetProperty("mustChangePassword").GetBoolean());
-
-        var admin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
-        var (listed, listedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/tenants:list", "{}", admin));
-        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
-        Assert.Equal([DemoRoster.TenantId, .. DemoRoster.OtherTenants.Select(static t => t.TenantId)], listedBody.GetProperty("items").EnumerateArray().Select(static t => t.GetProperty("tenantId").GetString()).ToList());
     }
 }

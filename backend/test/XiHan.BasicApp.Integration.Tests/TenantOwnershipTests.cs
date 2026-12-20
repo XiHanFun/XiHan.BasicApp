@@ -30,7 +30,7 @@ public sealed class TenantOwnershipTests : IDisposable
 
     private async Task<BasicAppTestServer> StartAsync()
     {
-        var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
+        var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
         await server.SeedDefaultsAsync();
         await server.RunSeedersAsync();
         return server;
@@ -90,17 +90,19 @@ public sealed class TenantOwnershipTests : IDisposable
         await using var server = await StartAsync();
         var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
 
-        // contoso：admin 是所有者；bob 注册地 contoso；carol 注册地 demo、以普通成员进 contoso；ops 是平台账号
+        // contoso：admin 是所有者；bob 注册地 contoso；carol 注册地 fabrikam、以普通成员进 contoso；ops 是平台账号
         var (created, createdBody) = await SendAsync(server, HttpMethod.Post, "/api/tenants", """{"tenantId":"contoso","name":"Contoso"}""", superadmin);
         Assert.Equal(HttpStatusCode.Created, created);
         var contosoId = createdBody.GetProperty("id").GetString()!;
+        // 另一个租户，carol 的注册地
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(server, HttpMethod.Post, "/api/tenants", """{"tenantId":"fabrikam","name":"Fabrikam"}""", superadmin)).Status);
         var (missing, missingBody) = await SendAsync(server, HttpMethod.Post, $"/api/tenants/{contosoId}:transfer-owner", $$"""{"userId":"{{Guid.NewGuid()}}"}""", superadmin);
         Assert.Equal((HttpStatusCode.Conflict, "TENANCY_CONFLICT_010"), (missing, missingBody.GetProperty("code").GetString()));
         var (initialized, initializedBody) = await SendAsync(server, HttpMethod.Post, $"/api/tenants/{contosoId}:initialize-admin", """{"userName":"admin","password":"Admin@123456"}""", superadmin);
         Assert.Equal(HttpStatusCode.OK, initialized);
         var adminId = initializedBody.GetProperty("id").GetString()!;
         var bobId = await CreateUserAsync(server, superadmin, "bob", "contoso");
-        var carolId = await CreateUserAsync(server, superadmin, "carol", "demo");
+        var carolId = await CreateUserAsync(server, superadmin, "carol", "fabrikam");
         var opsId = await CreateUserAsync(server, superadmin, "ops", null);
 
         // 成员类型与账号要对上；到期须晚于生效

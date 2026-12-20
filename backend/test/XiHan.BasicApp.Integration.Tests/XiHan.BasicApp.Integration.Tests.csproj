@@ -12,6 +12,11 @@
     <EmbeddedResource Include="LanguagePack/**/*.json" LogicalName="Localization/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- 样板租户的流程定义 -->
+  <ItemGroup>
+    <EmbeddedResource Include="SampleWorkflows/*.json" LogicalName="SampleWorkflows/%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="../../src/XiHan.BasicApp.Host/XiHan.BasicApp.Host.csproj" />
     <!-- 示例插件不进测试的引用，只要它先构建：端到端用例把它的构建产物装成插件包 -->

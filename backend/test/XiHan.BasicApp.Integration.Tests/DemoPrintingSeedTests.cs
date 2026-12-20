@@ -8,7 +8,7 @@ using XiHan.BasicApp.Integration.Tests.Infrastructure;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 验证租户打印模板与按作用域覆盖的演示种子
+/// 验证全局与租户打印模板、演示数据源与按作用域覆盖的演示种子
 /// </summary>
 /// <remarks>
 /// 打开 <c>BasicApp:Seed:EnableDemoData</c> 才写；跑两遍不重复，运营删掉的不补
@@ -35,6 +35,52 @@ public sealed class DemoPrintingSeedTests : IDisposable
         var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/print-templates:resolve?templateCode={code}&scope=Auto", token: token));
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return body;
+    }
+
+    [Fact]
+    public async Task DemoData_WritesGlobalTemplatesAndFiveDataSources_Once()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
+        await server.RunSeedersAsync();
+        var platform = await LoginAsync(server, "superadmin", "SuperAdmin@123");
+
+        // 六张开放、启用的全局模板之后，另有一张不向租户开放与一张停用的（作用域演示种子写的）
+        var all = await ListAsync(server, platform);
+        Assert.Equal(["demo.pickup-receipt", "demo.delivery-note", "demo.formats", "demo.inspection", "demo.outage-notice", "demo.element-overview", "demo.inspection-internal", "demo.outage-notice-legacy"], all.Select(static t => t.GetProperty("templateCode").GetString()));
+        var templates = all[..6];
+        Assert.All(all, static t => Assert.True(t.GetProperty("isGlobal").GetBoolean()));
+        Assert.All(templates, static t =>
+        {
+            Assert.True(t.GetProperty("allowTenantUse").GetBoolean());
+            Assert.Equal("Active", t.GetProperty("status").GetString());
+        });
+        Assert.Equal([10, 20, 30, 40, 50, 60, 70, 80], all.Select(static t => t.GetProperty("order").GetInt32()));
+        Assert.Equal((false, "Active"), (all[6].GetProperty("allowTenantUse").GetBoolean(), all[6].GetProperty("status").GetString()));
+        Assert.Equal((true, "Disabled"), (all[7].GetProperty("allowTenantUse").GetBoolean(), all[7].GetProperty("status").GetString()));
+
+        // 数据源：内置一个 + 演示五个，每张演示模板绑的数据源都在目录里
+        var (catalog, catalogBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/print-data-sources", token: platform));
+        Assert.Equal(HttpStatusCode.OK, catalog.StatusCode);
+        var sources = catalogBody.GetProperty("items").EnumerateArray().Select(static s => s.GetProperty("code").GetString()).ToList();
+        Assert.Equal(["demo.delivery-note", "demo.formats", "demo.inspection", "demo.outage-notice", "demo.pickup-receipt", "system.print-demo"], sources);
+        Assert.All(all, t => Assert.Contains(t.GetProperty("dataSourceCode").GetString(), sources));
+
+        // 租户按编码解析到开放的全局模板，模板 JSON 是嵌入资源原样
+        var resolved = await ResolveAsync(server, await LoginAsync(server, "admin", "Demo@123456", "demo"), "demo.element-overview");
+        Assert.Equal("Global", resolved.GetProperty("resolvedScope").GetString());
+        using (var document = JsonDocument.Parse(resolved.GetProperty("templateJson").GetString()!))
+        {
+            Assert.Equal(1, document.RootElement.GetProperty("schemaVersion").GetInt32());
+        }
+
+        // 只首写：删掉一张再跑种子不补回
+        var first = templates[0];
+        var (disabled, disabledBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/print-templates/{first.GetProperty("id").GetString()}:set-status", JsonSerializer.Serialize(new { concurrencyStamp = first.GetProperty("concurrencyStamp").GetString(), status = "Disabled" }), platform));
+        Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
+        var (deleted, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/print-templates?ids={disabledBody.GetProperty("id").GetString()}", token: platform));
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        await server.RunSeedersAsync();
+        Assert.Equal(7, (await ListAsync(server, platform)).Count);
     }
 
     [Fact]

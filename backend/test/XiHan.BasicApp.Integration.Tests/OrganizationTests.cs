@@ -3,7 +3,6 @@
 
 using System.Net;
 using System.Text.Json;
-using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Organization;
 using XiHan.Framework.Security.Abstractions.Permissions;
@@ -283,24 +282,5 @@ public sealed class OrganizationTests : IDisposable
         var (cleared, clearedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/memberships/{membership}", """{"isPrimary":true}""", acme));
         Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
         Assert.Equal(JsonValueKind.Null, clearedBody.GetProperty("remark").ValueKind);
-    }
-
-    [Fact]
-    public async Task DemoOrganization_IsSeededIntoTheDemoTenant_OnlyWhenDemoDataIsEnabled()
-    {
-        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
-        await server.RunSeedersAsync();
-        await server.RunSeedersAsync();
-        var admin = (await AuthFlowTests.LoginAsync(server, "admin", "Demo@123456", "demo")).GetProperty("accessToken").GetString()!;
-        var (tree, treeBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/departments:tree", token: admin));
-        Assert.Equal(HttpStatusCode.OK, tree.StatusCode);
-        Assert.Equal(DemoRoster.Departments.Count, treeBody.GetProperty("total").GetInt64());
-        var root = Assert.Single(treeBody.GetProperty("items").EnumerateArray());
-        Assert.Equal("hq", root.GetProperty("department").GetProperty("code").GetString());
-        Assert.Equal(1, root.GetProperty("memberCount").GetInt64());
-        Assert.Equal(DemoRoster.Departments.Where(static d => d.Parent == "hq").OrderBy(static d => d.Order).Select(static d => d.Code), root.GetProperty("children").EnumerateArray().Select(static n => n.GetProperty("department").GetProperty("code").GetString()).ToList());
-        var (positions, positionsBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/positions:list", "{}", admin));
-        Assert.Equal(HttpStatusCode.OK, positions.StatusCode);
-        Assert.Equal(DemoRoster.Positions.OrderBy(static p => p.Order).Select(static p => p.Code), positionsBody.GetProperty("items").EnumerateArray().Select(static p => p.GetProperty("code").GetString()).ToList());
     }
 }

@@ -24,7 +24,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 报表：平台只有全局报表、写入另要全局管理；草稿发布成版本才对查看生效，发布即失效解析缓存，草稿与最新版本相同不再发布，旧版本可恢复到草稿；
 /// 定义按登记的数据集校验（字段、类型、参数、作用侧），开放给租户的全局报表不能用只在平台的数据集；
 /// 数据集：目录与取数只给持有它全部权限码、且在这一侧提供的，参数按登记核对、时间区间缺省取最近几天，交回的行只留登记的字段，超过行数上限即拒绝，分页明细不受上限限制；
-/// 用户数据集只交回调用方租户的用户并套字段安全，参数与受保护的字段同名即拒绝；演示开关写三张已发布的全局报表（只首写）；关掉模块宿主照常启动；数据集注册表在启动时校验
+/// 用户数据集只交回调用方租户的用户并套字段安全，参数与受保护的字段同名即拒绝；关掉模块宿主照常启动；数据集注册表在启动时校验
 /// </remarks>
 public sealed class ReportingTests : IDisposable
 {
@@ -541,44 +541,6 @@ public sealed class ReportingTests : IDisposable
         var csv = Encoding.UTF8.GetString(bytes, 3, bytes.Length - 3);
         Assert.Equal(8, csv.Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Length);
         Assert.Contains("row-6,6\r\n", csv, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task DemoData_WritesPublishedGlobalReports_Once()
-    {
-        await using var server = await StartAsync([new("BasicApp:Seed:EnableDemoData", "true")]);
-        await server.RunSeedersAsync();
-        var platform = TestTokens.Issue("root", null, Admin);
-
-        var (list, listBody) = await ListAsync(server, platform);
-        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        // 三张开放、已发布的全局报表在前，之后是状态演示与大屏演示种子补的三张
-        var all = listBody.GetProperty("items").EnumerateArray().ToList();
-        Assert.Equal(["demo.login-overview", "demo.users", "demo.workflow-instances", "demo.operation-logs-by-user", "demo.login-matrix", "demo.notification-reach"], all.Select(static r => r.GetProperty("reportCode").GetString()));
-        var reports = all[..3];
-        Assert.Equal(["Dashboard", "Table", "Crosstab"], reports.Select(static r => r.GetProperty("bodyType").GetString()));
-        Assert.Equal(["security", "general", "workflow"], reports.Select(static r => r.GetProperty("categoryCode").GetString()));
-        Assert.Equal([10, 20, 30, 40, 50, 60], all.Select(static r => r.GetProperty("order").GetInt32()));
-        Assert.All(reports, static r =>
-        {
-            Assert.True(r.GetProperty("allowTenantUse").GetBoolean());
-            Assert.Equal(1, r.GetProperty("publishedVersion").GetInt32());
-            Assert.False(r.GetProperty("draftDirty").GetBoolean());
-        });
-
-        // 租户能看用户清单（持有用户读取），解析到的是嵌入资源原样
-        var (resolved, resolvedBody) = await ResolveAsync(server, TestTokens.Issue("ann", "acme", Viewer), "demo.users");
-        Assert.Equal(HttpStatusCode.OK, resolved.StatusCode);
-        Assert.Equal("Global", resolvedBody.GetProperty("resolvedScope").GetString());
-        Assert.Equal("用户清单", Title(resolvedBody));
-
-        // 只首写：删掉一张再跑种子不补回
-        var (disabled, disabledBody) = await SetStatusAsync(server, platform, reports[1], "Disabled");
-        Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
-        var (deleted, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/reports?ids={disabledBody.GetProperty("id").GetString()}", token: platform));
-        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
-        await server.RunSeedersAsync();
-        Assert.Equal(5, (await ListAsync(server, platform)).Body.GetProperty("total").GetInt64());
     }
 
     [Fact]

@@ -39,10 +39,12 @@ public sealed class ForcePasswordChangeTests : IDisposable
 
     private async Task<(BasicAppTestServer Server, string Superadmin)> StartAsync()
     {
-        var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
+        var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
         await server.SeedDefaultsAsync();
         await server.RunSeedersAsync();
-        return (server, (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!);
+        var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        await SampleTenant.CreateAsync(server, superadmin);
+        return (server, superadmin);
     }
 
     private static async Task ConfigureAsync(BasicAppTestServer server, string superadmin, string value)
@@ -138,7 +140,7 @@ public sealed class ForcePasswordChangeTests : IDisposable
         var (server, superadmin) = await StartAsync();
         await using (server)
         {
-            // 打开之前管理员建的账号、开通的租户管理员（演示种子）与种子写的超管都有标记；本人改过的没有
+            // 打开之前管理员建的账号、开通的租户管理员与种子写的超管都有标记；本人改过的没有
             await CreateUserAsync(server, superadmin, "created", "Created@123456");
             await CreateUserAsync(server, superadmin, "changed", "Changed@123456");
             var changedLogin = await AuthFlowTests.LoginAsync(server, "changed", "Changed@123456");
@@ -149,7 +151,7 @@ public sealed class ForcePasswordChangeTests : IDisposable
             await ConfigureAsync(server, superadmin, """{"forceChange":true}""");
 
             Assert.True((await AuthFlowTests.LoginAsync(server, "created", "Created@123456")).GetProperty("mustChangePassword").GetBoolean());
-            var tenantAdmin = await AuthFlowTests.LoginAsync(server, "admin", "Demo@123456", "demo");
+            var tenantAdmin = await AuthFlowTests.LoginAsync(server, "admin", SampleTenant.Password, SampleTenant.TenantId);
             Assert.True(tenantAdmin.GetProperty("mustChangePassword").GetBoolean());
             await AssertLockedAsync(server, tenantAdmin.GetProperty("accessToken").GetString()!);
             Assert.True((await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("mustChangePassword").GetBoolean());
@@ -158,8 +160,8 @@ public sealed class ForcePasswordChangeTests : IDisposable
             // 早就在线的会话不受影响，下次凭密码登录才锁；模仿打开的会话也不锁
             var (stillOpen, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/auth:me", token: superadmin));
             Assert.Equal(HttpStatusCode.OK, stillOpen.StatusCode);
-            var demoAdminId = tenantAdmin.GetProperty("user").GetProperty("id").GetString()!;
-            var (started, startedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/impersonation:start", $$"""{"targetUserId":"{{demoAdminId}}","tenantId":"demo"}""", superadmin));
+            var tenantAdminId = tenantAdmin.GetProperty("user").GetProperty("id").GetString()!;
+            var (started, startedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/impersonation:start", $$"""{"targetUserId":"{{tenantAdminId}}","tenantId":"northwind"}""", superadmin));
             Assert.Equal(HttpStatusCode.OK, started.StatusCode);
             Assert.False(startedBody.GetProperty("mustChangePassword").GetBoolean());
             var (impersonating, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/auth:me", token: startedBody.GetProperty("accessToken").GetString()));

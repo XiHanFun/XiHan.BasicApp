@@ -5,7 +5,6 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Contracts.Workflow;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Runtime.Persistence;
@@ -16,13 +15,11 @@ using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Messaging.Abstractions.Envelopes;
 using XiHan.Framework.Messaging.Abstractions.Handlers;
 using XiHan.Framework.Primitives;
-using XiHan.Framework.Workflow.Abstractions.Engine;
 using XiHan.Framework.Workflow.Abstractions.Events;
 using XiHan.Framework.Workflow.Abstractions.Instances;
 using XiHan.Framework.Workflow.Abstractions.Serialization;
 using XiHan.Framework.Workflow.Abstractions.Storage;
 using XiHan.Framework.Workflow.Abstractions.Tasks;
-using XiHan.Framework.Workflow.Abstractions;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -31,7 +28,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 平台一侧：办理、转办、加签与审批记录，我已审批 / 抄送我的 / 我发起的，详情按参与关系鉴权与审批轨迹，撤回与中止回写，通知与按消息去重，工作台的「我的待办」，审批业务服务；
-/// 演示租户：四个演示流程跑到结论（采购另走一遍节点超时）
+/// 样板租户：四个样板流程跑到结论（采购另走一遍节点超时）
 /// </remarks>
 public sealed class WorkflowApprovalsTests : IDisposable
 {
@@ -274,123 +271,53 @@ public sealed class WorkflowApprovalsTests : IDisposable
     }
 
     [Fact]
-    public async Task DemoFlows_RunToTheirConclusions()
+    public async Task OrganizationFlows_RunToTheirConclusions()
     {
         var clock = new ManualClock(DateTimeOffset.UtcNow);
-        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")], configure: builder => builder.Services.AddSingleton<TimeProvider>(clock));
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddSingleton<TimeProvider>(clock));
         await server.SeedDefaultsAsync();
         await server.RunSeedersAsync();
-        var people = await SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
-            (await ctx.Services.GetRequiredService<IUserDirectory>().SearchActiveInSideAsync("demo", null, 50, ctx.CancellationToken)).ToDictionary(static u => u.UserName, static u => WorkflowIds.ToEngineUser(u.Id)));
-
-        async Task<string> StartAsync(string name, string starter, string variables)
-            => await SettingsTestHost.InvokeAsync(server, "demo", async ctx => (await ctx.Services.GetRequiredService<IWorkflowEngine>().StartAsync(new WorkflowStartRequest { Name = new WorkflowName(name), StarterId = people[starter], Variables = System.Text.Json.Nodes.JsonNode.Parse(variables)!.AsObject() }, ctx.CancellationToken)).ValueOrThrow().Id);
-
-        async Task<WorkflowInstance> InstanceAsync(string id)
-            => await SettingsTestHost.InvokeAsync(server, "demo", async ctx => (await ctx.Services.GetRequiredService<IWorkflowEngine>().FindInstanceAsync(id, ctx.CancellationToken)).ValueOrThrow().ValueOrThrow());
-
-        // 每一轮办掉一条待办（按给的结论，null 即不办）后重新取待办（驳回会撤掉并行分支上的待办）；没有可办的时钟往前拨、轮询一次到期的等待
-        // 只办这个实例及其子流程的待办：演示种子给演示成员留着别的流程待办与待审批的授权申请
-        async Task<List<string>> DriveAsync(string id, Func<UserTask, string?> decide, bool advance = true)
-        {
-            var handled = new List<string>();
-            for (var round = 0; round < 100; round++)
-            {
-                if ((await InstanceAsync(id)).IsFinal)
-                {
-                    return handled;
-                }
-
-                var next = await SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
-                {
-                    var engine = ctx.Services.GetRequiredService<IWorkflowEngine>();
-                    var tree = new HashSet<string>(StringComparer.Ordinal) { id };
-                    var parents = new Queue<string>([id]);
-                    while (parents.TryDequeue(out var parent))
-                    {
-                        foreach (var child in (await engine.ListInstancesAsync(new WorkflowInstanceQuery { ParentInstanceId = parent, Take = 1000 }, ctx.CancellationToken)).ValueOrThrow())
-                        {
-                            if (tree.Add(child.Id))
-                            {
-                                parents.Enqueue(child.Id);
-                            }
-                        }
-                    }
-
-                    var tasks = ctx.Services.GetRequiredService<IWorkflowTaskService>();
-                    foreach (var (name, user) in people)
-                    {
-                        foreach (var task in (await tasks.QueryAsync(new UserTaskQuery { AssigneeId = user, Take = UserTaskQuery.MaxTake }, ctx.CancellationToken)).ValueOrThrow().Items)
-                        {
-                            if (tree.Contains(task.InstanceId) && decide(task) is { } decision)
-                            {
-                                return (Name: name, User: user, Task: task, Decision: decision);
-                            }
-                        }
-                    }
-
-                    return default;
-                });
-                if (next.Task is not null)
-                {
-                    await SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
-                        (await ctx.Services.GetRequiredService<IWorkflowTaskService>().CompleteAsync([new UserTaskCompletion(next.Task.Id, next.User) { Outcome = next.Decision }], ctx.CancellationToken))[0].ValueOrThrow());
-                    handled.Add($"{next.Task.NodeId}:{next.Name}");
-                    continue;
-                }
-
-                if (!advance)
-                {
-                    return handled;
-                }
-
-                clock.Set(clock.GetUtcNow().AddMinutes(3));
-                await server.Services.GetRequiredService<DueBookmarkPoller>().PollOnceAsync(100, CancellationToken.None);
-            }
-
-            Assert.Fail($"Workflow instance {id} did not finish.");
-            return handled;
-        }
-
+        var sample = await SampleTenant.CreateAsync(server, (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!);
+        await sample.AddWorkflowsAsync(await sample.AddOrganizationAsync());
+        var driver = await WorkflowDriver.CreateAsync(server, clock, SampleTenant.TenantId);
         static string? Approve(UserTask task) => UserTaskOutcomes.Approved;
 
         // 报销 12000：直属主管 manager，超过 10000 再由总经理 admin
-        var expense = await StartAsync("demo-expense", "lead", """{"amount":12000}""");
-        Assert.Equal(["leader-approve:manager", "gm-approve:admin"], await DriveAsync(expense, Approve));
-        Assert.Equal((WorkflowInstanceStatus.Completed, "approved"), ((await InstanceAsync(expense)).Status, (await InstanceAsync(expense)).Outcome));
+        var expense = await driver.StartAsync("sample-expense", "lead", """{"amount":12000}""");
+        Assert.Equal(["leader-approve:manager", "gm-approve:admin"], await driver.DriveAsync(expense, Approve));
+        Assert.Equal((WorkflowInstanceStatus.Completed, "approved"), ((await driver.InstanceAsync(expense)).Status, (await driver.InstanceAsync(expense)).Outcome));
 
-        // 请假 5 天：两级主管依次（manager、admin），超过 3 天再由人事部 hr；抄送人事专员
-        var leave = await StartAsync("demo-leave", "lead", """{"days":5}""");
-        var leaveSteps = await DriveAsync(leave, Approve);
+        // 请假 5 天：两级主管依次（manager、admin），超过 3 天再由人事部
+        var leave = await driver.StartAsync("sample-leave", "lead", """{"days":5}""");
+        var leaveSteps = await driver.DriveAsync(leave, Approve);
         Assert.Equal(["leader-chain:manager", "leader-chain:admin"], leaveSteps.Take(2));
         // 人事部审批交给人事部的成员，任一人办理即可
         var hrStep = Assert.Single(leaveSteps.Skip(2));
-        Assert.True(hrStep is "hr-approve:hr" or "hr-approve:yangqing" or "hr-approve:caixin", hrStep);
-        Assert.Equal("approved", (await InstanceAsync(leave)).Outcome);
+        Assert.True(hrStep is "hr-approve:hana" or "hr-approve:recruiter", hrStep);
+        Assert.Equal("approved", (await driver.InstanceAsync(leave)).Outcome);
 
         // 采购驳回：会签里有人驳回即结束
-        var rejected = await StartAsync("demo-procurement", "lead", "{}");
-        await DriveAsync(rejected, static task => task.NodeId == "countersign" ? UserTaskOutcomes.Rejected : UserTaskOutcomes.Approved);
-        Assert.Equal("rejected", (await InstanceAsync(rejected)).Outcome);
+        var rejected = await driver.StartAsync("sample-procurement", "lead", "{}");
+        await driver.DriveAsync(rejected, static task => task.NodeId == "countersign" ? UserTaskOutcomes.Rejected : UserTaskOutcomes.Approved);
+        Assert.Equal("rejected", (await driver.InstanceAsync(rejected)).Outcome);
 
         // 采购同意：admin 与 manager 会签、总部负责人 admin 审核，汇聚后总经理 admin
-        var procurement = await StartAsync("demo-procurement", "lead", "{}");
-        Assert.Equal(["countersign:admin", "countersign:manager", "gm-approve:admin", "hq-review:admin"], (await DriveAsync(procurement, Approve)).Order(StringComparer.Ordinal));
-        Assert.Equal("approved", (await InstanceAsync(procurement)).Outcome);
+        var procurement = await driver.StartAsync("sample-procurement", "lead", "{}");
+        Assert.Equal(["countersign:admin", "countersign:manager", "gm-approve:admin", "hq-review:admin"], (await driver.DriveAsync(procurement, Approve)).Order(StringComparer.Ordinal));
+        Assert.Equal("approved", (await driver.InstanceAsync(procurement)).Outcome);
 
         // 采购超时：会签与总部负责人都同意、总经理一直不办，120 秒后以超时关闭
-        var timedOut = await StartAsync("demo-procurement", "lead", "{}");
-        await DriveAsync(timedOut, static task => task.NodeId == "gm-approve" ? null : UserTaskOutcomes.Approved, advance: false);
-        clock.Set(clock.GetUtcNow().AddMinutes(3));
-        await server.Services.GetRequiredService<DueBookmarkPoller>().PollOnceAsync(100, CancellationToken.None);
-        Assert.Equal((WorkflowInstanceStatus.Completed, "timeout"), ((await InstanceAsync(timedOut)).Status, (await InstanceAsync(timedOut)).Outcome));
+        var timedOut = await driver.StartAsync("sample-procurement", "lead", "{}");
+        await driver.DriveAsync(timedOut, static task => task.NodeId == "gm-approve" ? null : UserTaskOutcomes.Approved, advance: false);
+        await driver.AdvanceAsync();
+        Assert.Equal((WorkflowInstanceStatus.Completed, "timeout"), ((await driver.InstanceAsync(timedOut)).Status, (await driver.InstanceAsync(timedOut)).Outcome));
 
-        // 入职：人事准备（hr）、导师确认（lead）、等 60 秒、逐件起采购子流程、差旅报销子流程，最后同意
-        var onboarding = await StartAsync("demo-onboarding", "admin", """{"employeeName":"Newcomer"}""");
-        var steps = await DriveAsync(onboarding, Approve);
-        Assert.Equal(["hr-prepare:hr", "mentor-confirm:lead"], steps.Take(2).ToList());
+        // 入职：人事准备、导师确认（lead）、等 60 秒、逐件起采购子流程、差旅报销子流程，最后同意
+        var onboarding = await driver.StartAsync("sample-onboarding", "admin", """{"employeeName":"Newcomer"}""");
+        var steps = await driver.DriveAsync(onboarding, Approve);
+        Assert.Equal(["hr-prepare:hana", "mentor-confirm:lead"], steps.Take(2).ToList());
         Assert.Contains("gm-approve:admin", steps);
-        Assert.Equal((WorkflowInstanceStatus.Completed, "approved"), ((await InstanceAsync(onboarding)).Status, (await InstanceAsync(onboarding)).Outcome));
+        Assert.Equal((WorkflowInstanceStatus.Completed, "approved"), ((await driver.InstanceAsync(onboarding)).Status, (await driver.InstanceAsync(onboarding)).Outcome));
     }
 
     private static (HttpStatusCode Status, string? Code) Code((HttpStatusCode Status, JsonElement Body) response)

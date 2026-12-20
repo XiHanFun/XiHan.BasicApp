@@ -167,7 +167,7 @@ public sealed class StepUpTests : IDisposable
     [Fact]
     public async Task WithoutAnAuthenticationTime_OrWhileImpersonating_SensitiveOperationsAreRefused()
     {
-        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
         await server.SeedDefaultsAsync();
         await server.RunSeedersAsync();
         var login = await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123");
@@ -192,9 +192,8 @@ public sealed class StepUpTests : IDisposable
 
         // 模仿会话：令牌带 act、不带 auth_time；敏感操作 403，不质询；二次验证本身被拒
         var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
-        var (_, tenants) = await SendAsync(server, HttpMethod.Post, "/api/tenants:list", new { keyword = "demo" }, superadmin);
-        var demoAdmin = tenants.GetProperty("items")[0].GetProperty("adminUserId").GetString();
-        var (started, startedBody) = await SendAsync(server, HttpMethod.Post, "/api/impersonation:start", new { targetUserId = demoAdmin, tenantId = "demo" }, superadmin);
+        var tenant = await SampleTenant.CreateAsync(server, superadmin);
+        var (started, startedBody) = await SendAsync(server, HttpMethod.Post, "/api/impersonation:start", new { targetUserId = tenant.People["admin"], tenantId = SampleTenant.TenantId }, superadmin);
         Assert.Equal(HttpStatusCode.OK, started.StatusCode);
         var impersonating = startedBody.GetProperty("accessToken").GetString()!;
         Assert.Null(AuthTimeOf(impersonating));

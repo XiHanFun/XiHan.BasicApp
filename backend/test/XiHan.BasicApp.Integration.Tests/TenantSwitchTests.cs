@@ -22,7 +22,7 @@ public sealed class TenantSwitchTests : IDisposable
 
     private async Task<BasicAppTestServer> StartAsync()
     {
-        var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
+        var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
         await server.SeedDefaultsAsync();
         await server.RunSeedersAsync();
         return server;
@@ -37,7 +37,8 @@ public sealed class TenantSwitchTests : IDisposable
         var superadminId = superadminLogin.GetProperty("user").GetProperty("id").GetString()!;
         Assert.Equal(JsonValueKind.Null, superadminLogin.GetProperty("tenantName").ValueKind);
 
-        // 开通租户并初始化管理员；演示种子已把超管加为 demo 的成员
+        // 开通租户并初始化管理员；另有一个样板租户 northwind，超管是它的运维支持成员
+        await SampleTenant.CreateAsync(server, superadmin);
         var (created, createdBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/tenants", """{"tenantId":"contoso","name":"Contoso"}""", superadmin));
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var contosoId = createdBody.GetProperty("id").GetString()!;
@@ -49,12 +50,12 @@ public sealed class TenantSwitchTests : IDisposable
         Assert.Equal(HttpStatusCode.Created, operatorCreated.StatusCode);
         var operatorId = operatorBody.GetProperty("id").GetString()!;
 
-        // 我的租户：超管能进平台；成员租户里只有演示种子给的 demo
+        // 我的租户：超管能进平台；成员租户里只有 northwind
         var (mine, mineBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/tenants:mine", token: superadmin));
         Assert.Equal(HttpStatusCode.OK, mine.StatusCode);
         Assert.True(mineBody.GetProperty("canAccessPlatform").GetBoolean());
         Assert.True(mineBody.GetProperty("platformIsCurrent").GetBoolean());
-        Assert.Equal(["demo"], mineBody.GetProperty("tenants").EnumerateArray().Select(static t => t.GetProperty("tenantId").GetString()).ToList());
+        Assert.Equal([SampleTenant.TenantId], mineBody.GetProperty("tenants").EnumerateArray().Select(static t => t.GetProperty("tenantId").GetString()).ToList());
         Assert.Equal("Support", mineBody.GetProperty("tenants")[0].GetProperty("memberType").GetString());
         Assert.False(mineBody.GetProperty("tenants")[0].GetProperty("isOwner").GetBoolean());
         // 加入时间：成员是成为成员的时间
@@ -89,7 +90,7 @@ public sealed class TenantSwitchTests : IDisposable
         var (tenantSide, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/tenant-members?tenantId=contoso", token: contosoAdmin));
         Assert.Equal(HttpStatusCode.Forbidden, tenantSide.StatusCode);
 
-        // operator 登录后能进 contoso（成员），不能进 demo（既非注册地也非成员），回平台可以（平台账号）
+        // operator 登录后能进 contoso（成员），不能进 northwind（既非注册地也非成员），回平台可以（平台账号）
         var operatorLogin = await AuthFlowTests.LoginAsync(server, "operator", "Operator@123");
         var operatorToken = operatorLogin.GetProperty("accessToken").GetString()!;
         var operatorRefresh = operatorLogin.GetProperty("refreshToken").GetString()!;
@@ -98,7 +99,7 @@ public sealed class TenantSwitchTests : IDisposable
         Assert.Equal(["contoso"], operatorMineBody.GetProperty("tenants").EnumerateArray().Select(static t => t.GetProperty("tenantId").GetString()).ToList());
         Assert.False(operatorMineBody.GetProperty("tenants")[0].GetProperty("isHome").GetBoolean());
 
-        var (deniedSwitch, deniedSwitchBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:switch-tenant", """{"tenantId":"demo"}""", operatorToken));
+        var (deniedSwitch, deniedSwitchBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:switch-tenant", """{"tenantId":"northwind"}""", operatorToken));
         Assert.Equal(HttpStatusCode.Forbidden, deniedSwitch.StatusCode);
         Assert.Equal("IDENTITY_DENIED_006", deniedSwitchBody.GetProperty("code").GetString());
 

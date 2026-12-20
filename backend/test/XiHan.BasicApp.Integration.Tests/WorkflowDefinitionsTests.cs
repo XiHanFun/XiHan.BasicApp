@@ -5,16 +5,9 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
-using XiHan.BasicApp.Access.Domain.Services;
-using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Contracts.Workflow;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
-using XiHan.BasicApp.Workflow.Seeds;
 using XiHan.Framework.Primitives;
-using XiHan.Framework.Workflow.Abstractions;
-using XiHan.Framework.Workflow.Abstractions.Engine;
-using XiHan.Framework.Workflow.Abstractions.Instances;
-using XiHan.Framework.Workflow.Abstractions.Tasks;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -23,7 +16,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 定义的生命周期（建草稿、改、发布、新版本、停用、归档、删草稿）与发布前的业务校验；复制、导出与导入；平台与租户两个分区互不可见；实例的发起、详情（节点历史与等待）
-/// 与控制；选人目录；组织类受理人在演示数据上的解析；四个演示流程只首写；模块开关
+/// 与控制；选人目录与组织类受理人的解析；模块开关
 /// </remarks>
 public sealed class WorkflowDefinitionsTests : IDisposable
 {
@@ -273,62 +266,38 @@ public sealed class WorkflowDefinitionsTests : IDisposable
     }
 
     [Fact]
-    public async Task DemoData_SeedsTheDefinitionsOnce_AndOrganizationAssigneesFollowTheRules()
+    public async Task Assignees_ComeFromTheTenant_AndFollowTheOrganizationRules()
     {
-        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddSingleton<TimeProvider>(clock));
         await server.SeedDefaultsAsync();
         await server.RunSeedersAsync();
-        await server.RunSeedersAsync();
-        var admin = (await AuthFlowTests.LoginAsync(server, "admin", "Demo@123456", "demo")).GetProperty("accessToken").GetString()!;
-        // 五个演示流程各发布第 1 版；演示版本种子另建用章申请三个版本、归档的加班申请与报销的第 2 版草稿；内置的授权申请流程随演示数据里第一次发起授权申请登记
-        var definitions = (await ListAsync(server, "workflow-definitions", admin)).Select(static d => $"{d.GetProperty("name").GetString()} v{d.GetProperty("version").GetInt32()} {d.GetProperty("status").GetString()}").ToList();
-        Assert.All(WorkflowDemoSeeder.Names, name => Assert.Contains($"{name} v1 Published", definitions));
-        Assert.Equal(
-            ["demo-expense v1 Published", "demo-expense v2 Draft", "demo-leave v1 Published", "demo-leave-form v1 Published", "demo-onboarding v1 Published", "demo-overtime v1 Archived", "demo-procurement v1 Published", "demo-seal v1 Disabled", "demo-seal v2 Published", "demo-seal v3 Draft", $"{PermissionRequestStore.BusinessCode} v1 Published"],
-            definitions.Order(StringComparer.Ordinal));
+        var sample = await SampleTenant.CreateAsync(server, (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!);
+        var admin = await sample.AddOrganizationAsync();
+        await sample.AddWorkflowsAsync(admin);
 
-        // 发起中心：绑定表单的演示流程填演示模板「请假申请单」，主管意见在开始节点隐藏；管理员填好即可发起
-        var launch = Assert.Single((await SendAsync(server, HttpMethod.Get, "/api/workflow-launches", null, admin)).Body.GetProperty("items").EnumerateArray());
-        Assert.Equal(("demo-leave-form", "demo.leave-form"), (launch.GetProperty("name").GetString(), launch.GetProperty("templateCode").GetString()));
-        var form = (await SendAsync(server, HttpMethod.Get, "/api/workflow-launches:get-form?name=demo-leave-form", null, admin)).Body;
-        Assert.Equal("Hidden", form.GetProperty("access").GetProperty("fields").GetProperty("managerOpinion").GetString());
-        var launched = await SendAsync(server, HttpMethod.Post, "/api/workflow-launches:start", Json(new { name = "demo-leave-form", version = 1, data = """{"leaveType":"annual","startDate":"2026-12-21","days":2,"reason":"回家探亲"}""" }), admin);
-        Assert.Equal(HttpStatusCode.OK, launched.Status);
-
-        // 选人：本租户的在用账号、角色、岗位与部门
-        // 关键字匹配登录名或显示名：演示账号的显示名都以「演示」开头
-        var demo = Uri.EscapeDataString("演示");
-        var users = (await SendAsync(server, HttpMethod.Get, $"/api/workflow-assignees:users?keyword={demo}", null, admin)).Body.GetProperty("items").EnumerateArray().Select(static u => u.GetProperty("userName").GetString()).ToList();
-        Assert.Equal(["admin", "hr", "lead", "manager"], users);
-        Assert.Equal(2, (await SendAsync(server, HttpMethod.Get, $"/api/workflow-assignees:users?keyword={demo}&limit=2", null, admin)).Body.GetProperty("items").GetArrayLength());
+        // 选人：本租户的在用账号、启用的角色与岗位、全部部门（停用的也列出来）；关键字匹配登录名或显示名
+        var users = (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:users?keyword=Northwind", null, admin)).Body.GetProperty("items").EnumerateArray().Select(static u => u.GetProperty("userName").GetString()).ToList();
+        Assert.Equal(["dev", "hana", "lead", "manager", "recruiter", "veteran"], users);
+        Assert.Equal(2, (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:users?keyword=Northwind&limit=2", null, admin)).Body.GetProperty("items").GetArrayLength());
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:users?limit=201", null, admin)).Status);
-        Assert.Contains((await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:roles", null, admin)).Body.GetProperty("items").EnumerateArray(), static r => r.GetProperty("code").GetString() == "hr_specialist");
-        Assert.Equal(DemoRoster.Positions.Where(static p => p.Active).OrderBy(static p => p.Order).Select(static p => p.Code), (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:positions", null, admin)).Body.GetProperty("items").EnumerateArray().Select(static p => p.GetProperty("code").GetString()));
-        Assert.Equal(DemoRoster.Departments.Count, (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:departments", null, admin)).Body.GetProperty("items").GetArrayLength());
+        Assert.Contains((await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:roles", null, admin)).Body.GetProperty("items").EnumerateArray(), static r => r.GetProperty("code").GetString() == "hr-specialist");
+        Assert.Equal(SampleTenant.Positions, (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:positions", null, admin)).Body.GetProperty("items").EnumerateArray().Select(static p => p.GetProperty("code").GetString()));
+        Assert.Equal(SampleTenant.Departments.Length, (await SendAsync(server, HttpMethod.Get, "/api/workflow-assignees:departments", null, admin)).Body.GetProperty("items").GetArrayLength());
 
-        // 受理人解析：lead 发起报销 → 研发部负责人 manager；请假 → manager、admin 依次；采购 → 会签 admin + manager 与总部负责人 admin；入职 → 人事专员 hr 与 yangqing
-        var people = await SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
-            (await ctx.Services.GetRequiredService<XiHan.BasicApp.Contracts.Users.IUserDirectory>().SearchActiveInSideAsync("demo", null, 50, ctx.CancellationToken)).ToDictionary(static u => u.UserName, static u => u.Id.ToString()));
-        async Task<List<string>> FirstTaskAssigneesAsync(string name, string starter, string variables)
-            => await SettingsTestHost.InvokeAsync(server, "demo", async ctx =>
-            {
-                var instance = (await ctx.Services.GetRequiredService<IWorkflowEngine>().StartAsync(new WorkflowStartRequest { Name = new WorkflowName(name), StarterId = people[starter], Variables = System.Text.Json.Nodes.JsonNode.Parse(variables)!.AsObject() }, ctx.CancellationToken)).ValueOrThrow();
-                var pending = (await ctx.Services.GetRequiredService<IWorkflowTaskService>().QueryAsync(new UserTaskQuery { InstanceId = instance.Id, Take = UserTaskQuery.MaxTake }, ctx.CancellationToken)).ValueOrThrow().Items;
-                return pending.Select(t => people.First(p => p.Value == t.AssigneeId).Key).Distinct().Order(StringComparer.Ordinal).ToList();
-            });
-
-        Assert.Equal(["manager"], await FirstTaskAssigneesAsync("demo-expense", "lead", """{"amount":12000}"""));
-        Assert.Equal(["manager"], await FirstTaskAssigneesAsync("demo-leave", "lead", """{"days":5}"""));
-        Assert.Equal(["admin", "manager"], await FirstTaskAssigneesAsync("demo-procurement", "lead", "{}"));
-        Assert.Equal(["hr", "yangqing"], await FirstTaskAssigneesAsync("demo-onboarding", "admin", """{"employeeName":"Newcomer"}"""));
-        Assert.Equal(["manager"], await FirstTaskAssigneesAsync("demo-leave-form", "lead", """{"days":2,"reason":"回家探亲"}"""));
+        // 受理人解析：lead 发起报销 → 研发部负责人 manager；请假 → manager、admin 依次；采购 → 会签 admin + manager 与总部负责人 admin；入职 → 人事专员 hana 与 recruiter
+        var driver = await WorkflowDriver.CreateAsync(server, clock, SampleTenant.TenantId);
+        Assert.Equal(["manager"], await driver.FirstAssigneesAsync("sample-expense", "lead", """{"amount":12000}"""));
+        Assert.Equal(["manager"], await driver.FirstAssigneesAsync("sample-leave", "lead", """{"days":5}"""));
+        Assert.Equal(["admin", "manager"], await driver.FirstAssigneesAsync("sample-procurement", "lead", "{}"));
+        Assert.Equal(["hana", "recruiter"], await driver.FirstAssigneesAsync("sample-onboarding", "admin", """{"employeeName":"Newcomer"}"""));
 
         // 发起人自己是负责人时往上数一级；整条链上都是自己时没有受理人，按策略自动通过（报销走到大额判断后由总经理审批）
-        Assert.Equal(["admin"], await FirstTaskAssigneesAsync("demo-expense", "manager", """{"amount":20000}"""));
-        Assert.Equal(["admin"], await FirstTaskAssigneesAsync("demo-expense", "admin", """{"amount":20000}"""));
+        Assert.Equal(["admin"], await driver.FirstAssigneesAsync("sample-expense", "manager", """{"amount":20000}"""));
+        Assert.Equal(["admin"], await driver.FirstAssigneesAsync("sample-expense", "admin", """{"amount":20000}"""));
 
-        // 请假（表单）由管理员自己发起时排除自己后没有上级，兜底转给管理员
-        Assert.Equal(["admin"], await FirstTaskAssigneesAsync("demo-leave-form", "admin", """{"days":2,"reason":"回家探亲"}"""));
+        // 请假由管理员自己发起时排除自己后没有上级，兜底转给管理员
+        Assert.Equal(["admin"], await driver.FirstAssigneesAsync("sample-leave", "admin", """{"days":2}"""));
     }
 
     [Fact]

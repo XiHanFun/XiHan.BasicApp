@@ -8,6 +8,7 @@ using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Workflow.Domain.Services;
+using XiHan.BasicApp.Workflow.Seeds;
 using XiHan.Framework.Workflow.Abstractions.Engine;
 using XiHan.Framework.Workflow.Abstractions.Tasks;
 
@@ -28,6 +29,65 @@ public sealed class DemoWorkflowSeedTests : IDisposable
     private readonly TestDatabase _database = new();
 
     public void Dispose() => _database.Dispose();
+
+    [Fact]
+    public async Task DemoDefinitions_AreSeededOnce_LaunchableByForm_AndAssignedByTheRoster()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")], configure: builder => builder.Services.AddSingleton<TimeProvider>(clock));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        await server.RunSeedersAsync();
+        var admin = (await AuthFlowTests.LoginAsync(server, "admin", Password, "demo")).GetProperty("accessToken").GetString()!;
+        // 五个演示流程各发布第 1 版；演示版本种子另建用章申请三个版本、归档的加班申请与报销的第 2 版草稿；内置的授权申请流程随演示数据里第一次发起授权申请登记
+        var definitions = (await ListAsync(server, "/api/workflow-definitions:list", admin)).Select(static d => $"{d.GetProperty("name").GetString()} v{d.GetProperty("version").GetInt32()} {d.GetProperty("status").GetString()}").ToList();
+        Assert.All(WorkflowDemoSeeder.Names, name => Assert.Contains($"{name} v1 Published", definitions));
+        Assert.Equal(
+            ["demo-expense v1 Published", "demo-expense v2 Draft", "demo-leave v1 Published", "demo-leave-form v1 Published", "demo-onboarding v1 Published", "demo-overtime v1 Archived", "demo-procurement v1 Published", "demo-seal v1 Disabled", "demo-seal v2 Published", "demo-seal v3 Draft", $"{PermissionRequestStore.BusinessCode} v1 Published"],
+            definitions.Order(StringComparer.Ordinal));
+
+        // 发起中心：绑定表单的演示流程填演示模板「请假申请单」，主管意见在开始节点隐藏；管理员填好即可发起
+        var (_, launches) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/workflow-launches", token: admin));
+        var launch = Assert.Single(launches.GetProperty("items").EnumerateArray());
+        Assert.Equal(("demo-leave-form", "demo.leave-form"), (launch.GetProperty("name").GetString(), launch.GetProperty("templateCode").GetString()));
+        var (_, form) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/workflow-launches:get-form?name=demo-leave-form", token: admin));
+        Assert.Equal("Hidden", form.GetProperty("access").GetProperty("fields").GetProperty("managerOpinion").GetString());
+        var (launched, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/workflow-launches:start", JsonSerializer.Serialize(new { name = "demo-leave-form", version = 1, data = """{"leaveType":"annual","startDate":"2026-12-21","days":2,"reason":"回家探亲"}""" }), admin));
+        Assert.Equal(HttpStatusCode.OK, launched.StatusCode);
+
+        // 受理人照演示名册解析；请假（表单）由管理员自己发起时没有上级，兜底转给管理员
+        var driver = await WorkflowDriver.CreateAsync(server, clock, "demo");
+        Assert.Equal(["manager"], await driver.FirstAssigneesAsync("demo-expense", "lead", """{"amount":12000}"""));
+        Assert.Equal(["manager"], await driver.FirstAssigneesAsync("demo-leave", "lead", """{"days":5}"""));
+        Assert.Equal(["admin", "manager"], await driver.FirstAssigneesAsync("demo-procurement", "lead", "{}"));
+        Assert.Equal(["hr", "yangqing"], await driver.FirstAssigneesAsync("demo-onboarding", "admin", """{"employeeName":"Newcomer"}"""));
+        Assert.Equal(["manager"], await driver.FirstAssigneesAsync("demo-leave-form", "lead", """{"days":2,"reason":"回家探亲"}"""));
+        Assert.Equal(["admin"], await driver.FirstAssigneesAsync("demo-leave-form", "admin", """{"days":2,"reason":"回家探亲"}"""));
+    }
+
+    [Fact]
+    public async Task DemoFlows_RunToTheirConclusions()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")], configure: builder => builder.Services.AddSingleton<TimeProvider>(clock));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var driver = await WorkflowDriver.CreateAsync(server, clock, "demo");
+        static string? Approve(UserTask task) => UserTaskOutcomes.Approved;
+
+        // 四个流程各走一遍同意；采购由子流程带到
+        foreach (var (name, starter, variables) in ((string Name, string Starter, string Variables)[])[
+            ("demo-expense", "lead", """{"amount":12000}"""),
+            ("demo-leave", "lead", """{"days":5}"""),
+            ("demo-leave-form", "lead", """{"days":5,"reason":"回家探亲"}"""),
+            ("demo-onboarding", "admin", """{"employeeName":"Newcomer"}"""),
+        ])
+        {
+            var id = await driver.StartAsync(name, starter, variables);
+            Assert.NotEmpty(await driver.DriveAsync(id, Approve));
+            Assert.Equal((name, "approved"), (name, (await driver.InstanceAsync(id)).Outcome));
+        }
+    }
 
     [Fact]
     public async Task DemoData_FillsTheWorkflowPages_AndSeedsOnce()

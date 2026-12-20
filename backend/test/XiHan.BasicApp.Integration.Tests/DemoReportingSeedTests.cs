@@ -8,7 +8,7 @@ using XiHan.BasicApp.Integration.Tests.Infrastructure;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 验证租户报表、发布状态与数据大屏的演示种子
+/// 验证全局与租户报表、发布状态与数据大屏的演示种子
 /// </summary>
 /// <remarks>
 /// 打开 <c>BasicApp:Seed:EnableDemoData</c> 才写；跑两遍不重复，运营删掉的不补
@@ -37,6 +37,36 @@ public sealed class DemoReportingSeedTests : IDisposable
     }
 
     private static JsonElement Find(List<JsonElement> items, string code) => items.Single(r => r.GetProperty("reportCode").GetString() == code);
+
+    [Fact]
+    public async Task DemoData_WritesPublishedGlobalReports_Once()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, settings: [new("BasicApp:Seed:EnableDemoData", "true")]);
+        await server.RunSeedersAsync();
+        var platform = await LoginAsync(server, "superadmin", "SuperAdmin@123");
+
+        var all = await ListAsync(server, platform);
+        // 三张开放、已发布的全局报表在前，之后是状态演示与大屏演示种子补的三张
+        Assert.Equal(["demo.login-overview", "demo.users", "demo.workflow-instances", "demo.operation-logs-by-user", "demo.login-matrix", "demo.notification-reach"], all.Select(static r => r.GetProperty("reportCode").GetString()));
+        var reports = all[..3];
+        Assert.Equal(["Dashboard", "Table", "Crosstab"], reports.Select(static r => r.GetProperty("bodyType").GetString()));
+        Assert.Equal(["security", "general", "workflow"], reports.Select(static r => r.GetProperty("categoryCode").GetString()));
+        Assert.Equal([10, 20, 30, 40, 50, 60], all.Select(static r => r.GetProperty("order").GetInt32()));
+        Assert.All(reports, static r =>
+        {
+            Assert.True(r.GetProperty("allowTenantUse").GetBoolean());
+            Assert.Equal(1, r.GetProperty("publishedVersion").GetInt32());
+            Assert.False(r.GetProperty("draftDirty").GetBoolean());
+        });
+
+        // 只首写：删掉一张再跑种子不补回
+        var (disabled, disabledBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/reports/{reports[1].GetProperty("id").GetString()}:set-status", JsonSerializer.Serialize(new { concurrencyStamp = reports[1].GetProperty("concurrencyStamp").GetString(), status = "Disabled" }), platform));
+        Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
+        var (deleted, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/reports?ids={disabledBody.GetProperty("id").GetString()}", token: platform));
+        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
+        await server.RunSeedersAsync();
+        Assert.Equal(5, (await ListAsync(server, platform)).Count);
+    }
 
     [Fact]
     public async Task Reports_CoverBodyTypesAndPublishStates_AndScreensShowDemoData()

@@ -669,7 +669,7 @@ public sealed class OutboundWebhooksTests : IDisposable
 
         public string Name => SeederName;
 
-        public int Order => SeedOrders.Demo + 999;
+        public int Order => SeedOrders.PlatformData + 999;
 
         public static MessageEnvelope Envelope(string marker) => new()
         {

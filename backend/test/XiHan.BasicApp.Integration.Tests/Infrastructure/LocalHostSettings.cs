@@ -11,7 +11,7 @@ namespace XiHan.BasicApp.Integration.Tests.Infrastructure;
 /// </summary>
 /// <remarks>
 /// 宿主的 <c>appsettings.Production.json</c> 不入库（仓库里只有 <c>appsettings.ProductionExample.json</c> 样例），本机有这份文件时随项目引用复制进测试的输出目录
-/// 测试宿主不指定环境即 Production，会把它读进来：本机的缺省语言、演示数据、登录方式、Passkey 与站点地址盖过仓库里的缺省值，用例在本机失败、在没有这份文件的 CI 上通过
+/// 测试宿主不指定环境即 Production，会把它读进来：本机的缺省语言、登录方式、Passkey 与站点地址盖过仓库里的缺省值，用例在本机失败、在没有这份文件的 CI 上通过
 /// </remarks>
 public static class LocalHostSettings
 {

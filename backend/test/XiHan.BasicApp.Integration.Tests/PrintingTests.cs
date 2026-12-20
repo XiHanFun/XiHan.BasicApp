@@ -13,12 +13,12 @@ using XiHan.Framework.Security.Abstractions.Permissions;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 验证打印模块的作用域解析、写入规则、数据源目录、演示数据与模块开关
+/// 验证打印模块的作用域解析、写入规则、数据源目录与模块开关
 /// </summary>
 /// <remarks>
 /// 作用域：平台只有全局模板、不要求开放；租户的自动作用域先本租户、停用或没有再回退到启用且开放的全局模板，租户与全局作用域不回退；
 /// 解析缓存写入即失效；模板 JSON 最小校验、数据源须已登记、编码本侧唯一、只删停用的、并发戳过期即冲突；平台写全局模板另要全局管理；
-/// 数据源目录持有读取或使用其一即可；演示开关打开写 6 张全局模板与 5 个演示数据源（只首写）；关掉模块宿主照常启动、页面不下发；数据源注册表在启动时校验
+/// 数据源目录持有读取或使用其一即可；种子不写模板；关掉模块宿主照常启动、页面不下发；数据源注册表在启动时校验
 /// </remarks>
 public sealed class PrintingTests : IDisposable
 {
@@ -238,7 +238,7 @@ public sealed class PrintingTests : IDisposable
         var (tenantWriter, _) = await CreateAsync(server, TestTokens.Issue("tom", "acme", Writer), "receipt", "Receipt");
         Assert.Equal(HttpStatusCode.Created, tenantWriter.StatusCode);
 
-        // 数据源目录：读取或使用其一即可，都没有即拒绝；演示开关关着只有内置数据源
+        // 数据源目录：读取或使用其一即可，都没有即拒绝；目录里有内置数据源
         foreach (var role in new[] { User, Reader })
         {
             var (catalog, catalogBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/print-data-sources", token: TestTokens.Issue("ivy", "acme", role)));
@@ -265,58 +265,7 @@ public sealed class PrintingTests : IDisposable
     }
 
     [Fact]
-    public async Task DemoData_WritesGlobalTemplatesAndFiveDataSources_Once()
-    {
-        await using var server = await StartAsync([new("BasicApp:Seed:EnableDemoData", "true")]);
-        await server.RunSeedersAsync();
-        var platform = TestTokens.Issue("root", null, Admin);
-
-        // 六张开放、启用的全局模板之后，另有一张不向租户开放与一张停用的（作用域演示种子写的）
-        var (list, listBody) = await ListAsync(server, platform);
-        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
-        Assert.Equal(["demo.pickup-receipt", "demo.delivery-note", "demo.formats", "demo.inspection", "demo.outage-notice", "demo.element-overview", "demo.inspection-internal", "demo.outage-notice-legacy"], Codes(listBody));
-        var all = listBody.GetProperty("items").EnumerateArray().ToList();
-        var templates = all[..6];
-        Assert.All(all, static t => Assert.True(t.GetProperty("isGlobal").GetBoolean()));
-        Assert.All(templates, static t =>
-        {
-            Assert.True(t.GetProperty("allowTenantUse").GetBoolean());
-            Assert.Equal("Active", t.GetProperty("status").GetString());
-        });
-        Assert.Equal([10, 20, 30, 40, 50, 60, 70, 80], all.Select(static t => t.GetProperty("order").GetInt32()));
-        Assert.Equal((false, "Active"), (all[6].GetProperty("allowTenantUse").GetBoolean(), all[6].GetProperty("status").GetString()));
-        Assert.Equal((true, "Disabled"), (all[7].GetProperty("allowTenantUse").GetBoolean(), all[7].GetProperty("status").GetString()));
-
-        // 数据源：内置一个 + 演示五个，每张演示模板绑的数据源都在目录里
-        var (catalog, catalogBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/print-data-sources", token: platform));
-        Assert.Equal(HttpStatusCode.OK, catalog.StatusCode);
-        var sources = catalogBody.GetProperty("items").EnumerateArray().Select(static s => s.GetProperty("code").GetString()).ToList();
-        Assert.Equal(["demo.delivery-note", "demo.formats", "demo.inspection", "demo.outage-notice", "demo.pickup-receipt", "system.print-demo"], sources);
-        Assert.All(all, t => Assert.Contains(t.GetProperty("dataSourceCode").GetString(), sources));
-
-        // 租户按编码解析到开放的全局模板，模板 JSON 是嵌入资源原样
-        var (resolved, resolvedBody) = await ResolveAsync(server, TestTokens.Issue("alice", "acme", User), "demo.element-overview");
-        Assert.Equal(HttpStatusCode.OK, resolved.StatusCode);
-        Assert.Equal("Global", resolvedBody.GetProperty("resolvedScope").GetString());
-        using (var document = JsonDocument.Parse(resolvedBody.GetProperty("templateJson").GetString()!))
-        {
-            Assert.Equal(1, document.RootElement.GetProperty("schemaVersion").GetInt32());
-        }
-
-        // 只首写：删掉一张再跑种子不补回
-        var first = templates[0];
-        var (disabled, disabledBody) = await SetStatusAsync(server, platform, first, "Disabled");
-        Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
-        var (deleted, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/print-templates?ids={disabledBody.GetProperty("id").GetString()}", token: platform));
-        Assert.Equal(HttpStatusCode.OK, deleted.StatusCode);
-        await server.RunSeedersAsync();
-        var (again, againBody) = await ListAsync(server, platform);
-        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
-        Assert.Equal(7, againBody.GetProperty("total").GetInt64());
-    }
-
-    [Fact]
-    public async Task WithoutDemoData_NoTemplatesAreSeeded()
+    public async Task Seeders_WriteNoTemplates()
     {
         await using var server = await StartAsync();
         await server.RunSeedersAsync();
