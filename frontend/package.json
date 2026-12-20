@@ -1,7 +1,7 @@
 {
   "name": "XiHanBasicAppNext",
   "type": "module",
-  "version": "6.1.1",
+  "version": "6.2.0",
   "private": true,
   "packageManager": "pnpm@12.30.1",
   "description": "XiHan BasicApp - An enterprise multi-tenant admin kernel built on XiHan.Framework and XiHan.UI",
