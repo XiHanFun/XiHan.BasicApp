@@ -110,23 +110,6 @@
 
 只读调用所在租户，平台一侧为空；不做权限与数据范围判定，候选人要不要再与可见的在用账号求交由调用方定。「第 N 级主管」怎么数（跳过谁、去不去重）也由调用方在 `LeaderPathAsync` 的链上按自己的规则算。
 
-## 演示数据 {#演示数据}
-
-`BasicApp:Seed:EnableDemoData` 打开时，种子 `organization.demo` 按 `Contracts` 的演示名册 `DemoRoster` 写：
-
-- 主演示租户 `demo`：四级部门树（总部下有研发中心及前端、后端、测试三组，产品部，市场部及华东、华南大区，销售、人力资源、财务与运维部，外加一个停用的已撤并部门），十个岗位（含一个停用的），各部门负责人，每个成员的主部门任职与几条兼任。流程演示用到的几个账号：
-
-  | 账号 | 部门 / 岗位 | 负责人 |
-  | --- | --- | --- |
-  | `admin` | 总部 / 总经理 | 总部 |
-  | `manager` | 研发中心 / 经理（兼任产品部经理） | 研发中心 |
-  | `lead` | 研发中心 / 工程师 | — |
-  | `hr` | 人力资源部 / 专员 | — |
-
-- 其余正常状态的演示租户各建一个总部与两个部门，成员排进去；已停用与已到期的租户进不去，不写。
-
-只首写：部门与岗位按编码、任职按成员（含已删除的），写过就不再碰。
-
 ## 前端
 
 `src/modules/organization`：部门页是 SchemaPage 树表（关键字搜索、详情抽屉里的成员维护；编辑时改了上级，保存后调 `departments.move`），岗位页是 SchemaPage 列表。成员列表显示岗位、工号、职级与入职日期（按本地日期显示）。搜索时上级部门的候选与详情里的子部门仍取整棵树。
@@ -164,7 +147,7 @@ context.Services.AddMessageHandler<CrmMembershipChangedHandler>(Topics.Organizat
 
 **按部门限制自己的数据。** 业务行上存部门主键时，在列表里用 `ApplyDataScope` 带上部门列，或把这一列登记到内置维度 `department`（见[数据权限与字段安全](./data-permission#在查询中套用)）。
 
-**测试。** 集成测试 `OrganizationTests` 覆盖部门、岗位与成员在租户内的读写、部门树的关键字搜索与演示数据；外部成员与运维支持成员加入部门的规则在 `ExternalMembersTests`、`SupportMembersTests` 里。新的组织规则补在这几个类里，经 `BasicAppTestServer` 走真实 HTTP。
+**测试。** 集成测试 `OrganizationTests` 覆盖部门、岗位与成员在租户内的读写、部门树的关键字搜索；外部成员与运维支持成员加入部门的规则在 `ExternalMembersTests`、`SupportMembersTests` 里。新的组织规则补在这几个类里，经 `BasicAppTestServer` 走真实 HTTP。
 
 ## 常见问题
 

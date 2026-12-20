@@ -347,12 +347,12 @@ configurePrinting({
 ```ts
 import { directPrintByCode, previewPrintByCode } from '~/printing'
 
-// demo.delivery-note 是演示数据里的送货单模板，data 按它所绑数据源的字段组织
+// sales.delivery-note 是在「打印模板」页建好的送货单模板，data 按它所绑数据源的字段组织
 // 浏览器打印：在看不见的 iframe 里排好版，再打开打印对话框；数组即多份数据各自分页后一次打印
-await previewPrintByCode('demo.delivery-note', data, { title: '送货单' })
+await previewPrintByCode('sales.delivery-note', data, { title: '送货单' })
 
 // 静默直打：进入本会话的先进先出队列，交给本地打印客户端
-await directPrintByCode('demo.delivery-note', data, { title: '送货单' })
+await directPrintByCode('sales.delivery-note', data, { title: '送货单' })
 ```
 
 模板编码与数据源由后端的打印模块管，作用域缺省是 `Auto`（租户先取本租户启用的模板，没有再取启用且开放的全局模板），规则见[打印服务](../backend/printing)。直打连不上客户端时明确报错，不退回浏览器打印。所选打印机按当前用户、租户与模板编码存在浏览器本地，不上传服务端。打印客户端的安装与授权见[打印客户端](https://print.docs.xihanfun.com/guide/client)。
@@ -439,7 +439,7 @@ await directPrintByCode('demo.delivery-note', data, { title: '送货单' })
 
 - **业务模块只经应用内的包用设计器**。打印一律调 `~/printing`，不在业务模块里直接引 `@xihan-print/*`；以后升级设计器时只改接线层。
 - **编辑器按需加载**。设计器代码只在编辑页引入，查看与打印用更轻的运行时，首屏不受影响。
-- **模板与定义随版本管理**。打印模板、流程定义是数据，不是代码：上线前在测试环境导出核对，升级设计器后用演示模板回归一遍（`packages/printing/tests/demo-templates.spec.ts` 读后端的演示种子，核对每张模板都能通过设计器的完整校验）。
+- **模板与定义随版本管理**。打印模板、流程定义是数据，不是代码：上线前在测试环境导出核对，升级设计器后拿常用的模板与流程回归一遍。
 - **服务端复核不能省**。设计器的校验在浏览器里，可以被绕过；会影响执行结果的规则（流程能不能发布、模板能不能用）后端要再判一次。
 - **通用问题回组件库修**。设计器外壳、零件的缺陷属于 XiHan.UI 或对应设计器仓库，不在 BasicApp 里写样式补丁。
 

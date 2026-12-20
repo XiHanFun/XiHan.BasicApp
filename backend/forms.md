@@ -85,7 +85,7 @@ Workflow 为表单加的操作：
 ```json
 {
   "properties": {
-    "form": { "template": "demo.leave-form", "version": 1 },
+    "form": { "template": "hr.leave-form", "version": 1 },
     "starters": { "roles": ["staff"], "departments": ["hr"], "users": [] }
   },
   "nodes": [
@@ -143,14 +143,6 @@ Workflow 为表单加的操作：
 | `WORKFLOW_DENIED_121` | 403 | 不在可发起范围里 |
 | `WORKFLOW_UNAVAILABLE_121` | 503 | 表单模块关着，绑定了表单的流程不能发起、不能提交表单数据 |
 
-## 演示数据
-
-`BasicApp:Seed:EnableDemoData` 打开时，种子 `forms.demo`（号段 929，排在流程演示之前）在演示租户 `demo` 里建「请假申请单」（`demo.leave-form`）并发布第 1 版：请假类型、开始日期、天数、事由、交接人与主管意见。流程演示随之多建一个 `demo-leave-form` 请假申请（表单）：开始节点隐藏主管意见，直属上级审批时填写，超过 3 天再由人事部审批。按编码与名字只首写，已有的不改、删掉的不补回；表单模块关着时两样都不建。
-
-种子 `forms.demo-library` 另写十份模板：`demo` 在请假单之外再加七张，已发布的版本从 0 到 3 都有，含比最新版多改动的草稿、只有草稿的与停用的；`sample-tech` 一张，平台三张（已发布、只有草稿、停用）。
-
-模板文档是嵌入的 `Seeds/Demo/*.json`，前端单测读同一批文件，核对它能通过设计器的完整校验，演示流程里引用的字段都在模板里。
-
 ## 前端
 
 - 页面 `forms.templates`（`/forms/templates`，读 `forms.form-templates.read`，在「流程中心」目录下）在 `src/modules/forms`：元数据在弹窗里改，表单在全屏设计器里画，菜单栏与工具栏有「发布」；没有修改权限时设计器只读。
@@ -168,7 +160,7 @@ Workflow 为表单加的操作：
 
 | 层 | 开着 | 关掉 |
 | --- | --- | --- |
-| 后端装配 | 装 Forms：模板操作、`IFormRecords` 与演示种子 | 不装，模板操作 404；Workflow 没有 `IFormRecords`：定义不能绑定表单，已绑定的流程发起与提交表单数据报 `WORKFLOW_UNAVAILABLE_121` |
+| 后端装配 | 装 Forms：模板操作与 `IFormRecords` | 不装，模板操作 404；Workflow 没有 `IFormRecords`：定义不能绑定表单，已绑定的流程发起与提交表单数据报 `WORKFLOW_UNAVAILABLE_121` |
 | 页面与权限码下发 | `forms.*` 权限码进目录，页面 `forms.templates` 下发 | 不进目录，菜单种子删掉表单模板页；发起中心照常下发，显示表单模块未启用 |
 | 前端 | 表单模板页随菜单出现，设计器有表单设置 | 表单设置只能去掉已有的绑定，`list-form-templates` 的 `enabled` 为假 |
 

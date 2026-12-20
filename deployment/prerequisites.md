@@ -18,7 +18,7 @@
 这是一个实例的基线，不含数据库与其他中间件。实际用量随在线人数、启用的模块（AI、聊天、工作流等）与数据量变化，上线前用接近真实的数据压一遍再定规格。数据库的规格按所选数据库的官方建议与数据量估算。
 
 ::: details 本机实测的参考值
-在一台开发机上用 Docker Compose 起整套（未开演示数据，空闲状态），后端容器的内存约 220 MiB（启动后登录一次），发布目录（框架依赖、含调试符号）约 164 MB，自包含发布（`linux-x64`）约 232 MB。只作数量级参考，不是规格承诺。
+在一台开发机上用 Docker Compose 起整套（空闲状态），后端容器的内存约 220 MiB（启动后登录一次），发布目录（框架依赖、含调试符号）约 164 MB，自包含发布（`linux-x64`）约 232 MB。只作数量级参考，不是规格承诺。
 :::
 
 操作系统：
@@ -109,10 +109,10 @@
 另外，三个连接（`db`、`cache`、`queue`）还可以经 Kubernetes Service Binding 提供，见下文。整条加载顺序的图见[配置中心 Nacos](./nacos)。
 
 ::: warning 环境必须是 Production
-`ASPNETCORE_ENVIRONMENT` 不设时 ASP.NET Core 按 Production 处理；后端镜像与 Compose 都显式设为 `Production`。发布目录里也带着 `appsettings.Development.json`（开发库的连接串与只能开发用的密钥），环境一旦写成 Development 就会读到它，并打开自动建表、接口文档与演示数据。
+`ASPNETCORE_ENVIRONMENT` 不设时 ASP.NET Core 按 Production 处理；后端镜像与 Compose 都显式设为 `Production`。发布目录里也带着 `appsettings.Development.json`（开发库的连接串与只能开发用的密钥），环境一旦写成 Development 就会读到它，并打开自动建表与接口文档。
 :::
 
-Production 环境下：`XiHan:Persistence:SqlSugar:InitTables` 关闭，表结构由升级器管；`/openapi.json` 与 `/scalar` 不映射（要看时用 `BasicApp:ApiDocs:Enabled` 显式打开）；演示数据不写。
+Production 环境下：`XiHan:Persistence:SqlSugar:InitTables` 关闭，表结构由升级器管；`/openapi.json` 与 `/scalar` 不映射（要看时用 `BasicApp:ApiDocs:Enabled` 显式打开）。
 
 ### 必需的配置
 

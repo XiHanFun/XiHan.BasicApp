@@ -104,8 +104,6 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 
 后端按字典核对编码或取附加值时注入 `IDictItemReader`：按编码读平台那一本的项（内建字典都在平台侧，租户不能建同码字典），与下拉选项同一份缓存；停用的字典没有项，停用的项照常给出并标为停用。
 
-演示字典由种子 `settings.demo` 在演示开关打开时写入，不是内建的；同一个种子还往外部主体类别字典里写客户、合作方、供应商三个示例项，按项编码只首写，删了不补。
-
 ## 业务编号
 
 `SysNumberingRule` + `SysNumberingAllocation`：编码、前缀、分隔符、日期格式（`None`、`Yyyy`、`YyyyMM`、`YyyyMMdd`、`YyMM`、`YyMMdd`、`MMdd`）、流水长度、重置周期（`Never`、`Daily`、`Monthly`、`Yearly`）、时区（缺省 `UTC`）、发号方式（`Strict` 严格连续，缺省；`Segment` 号段）与号段大小（缺省 100）。

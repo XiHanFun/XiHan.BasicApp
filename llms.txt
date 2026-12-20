@@ -6,10 +6,10 @@
 
 ## 机读资产
 
-- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 100 页正文
+- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 99 页正文
 - [llms-backend.txt](https://basicapp.docs.xihanfun.com/llms-backend.txt): 35 页后端手册
 - [llms-frontend.txt](https://basicapp.docs.xihanfun.com/llms-frontend.txt): 15 页前端手册
-- [llms-deployment.txt](https://basicapp.docs.xihanfun.com/llms-deployment.txt): 16 页部署
+- [llms-deployment.txt](https://basicapp.docs.xihanfun.com/llms-deployment.txt): 15 页部署
 - 每页 Markdown：把站点地址后缀成 `.md`，如 https://basicapp.docs.xihanfun.com/ai/agents.md
 
 ## 开始
@@ -86,9 +86,9 @@
 - [新增能力包](https://basicapp.docs.xihanfun.com/backend/package): 当一块业务大到有自己的实体、权限与页面时，把它做成一个独立的能力包，而不是塞进现有的包里。
 - [权限管理](https://basicapp.docs.xihanfun.com/backend/permission): 权限管理回答「这个人能不能调用这个操作」：每个操作声明一个权限码，Access 包在框架的授予判定之上，按 Deny、有效期、作用侧、套餐与权限条件逐层收窄。
 - [插件](https://basicapp.docs.xihanfun.com/backend/plugins): 本页说明插件包的格式、脚本页面、扩展点、签名与可信发布者、安装前的核对、授予、升级与回退、启用与加载、插件的页面与接口文档、卸载、操作与权限和模块开关，适用于运营插件的平台管理员与编写插件的开发者。
-- [打印模板](https://basicapp.docs.xihanfun.com/backend/printing): 本页说明打印模板的作用域、数据源登记、操作与权限、演示数据和模块开关，适用于接入单据打印的后端与前端开发者。
+- [打印模板](https://basicapp.docs.xihanfun.com/backend/printing): 本页说明打印模板的作用域、数据源登记、操作与权限和模块开关，适用于接入单据打印的后端与前端开发者。
 - [实时推送](https://basicapp.docs.xihanfun.com/backend/realtime): 本页讲 Realtime 包怎么把服务端的变化推到浏览器：Hub 的登记、推送方法与受众、「提交后才推」的语义、在线状态，以及多实例下推送怎么跨实例送达。
-- [报表与数据大屏](https://basicapp.docs.xihanfun.com/backend/reporting): 本页说明报表的作用域与版本、数据集登记与按调用方取数、操作与权限、导出、演示数据和模块开关，适用于要做报表、给自建包登记数据集，或在业务页面里嵌报表的后端与前端开发者。
+- [报表与数据大屏](https://basicapp.docs.xihanfun.com/backend/reporting): 本页说明报表的作用域与版本、数据集登记与按调用方取数、操作与权限、分类字典、导出和模块开关，适用于要做报表、给自建包登记数据集，或在业务页面里嵌报表的后端与前端开发者。
 - [请求生命周期](https://basicapp.docs.xihanfun.com/backend/request-lifecycle): 一次调用从进入宿主到返回响应，要先过宿主的 ASP.NET Core 中间件，再过 XiHan 的内核管道，最后才执行操作。
 - [定时任务](https://basicapp.docs.xihanfun.com/backend/scheduling): 本页讲作业怎么登记、在多实例里怎么只跑一次、内建了哪些作业，以及运行时怎么暂停、改计划、立即执行。
 - [系统设置](https://basicapp.docs.xihanfun.com/backend/settings): 本页讲参数配置、字典、业务编号与站点设置这几类「运行时可调」的数据：它们各自解决什么问题、平台与租户怎么共享与覆盖、代码怎么读，以及多实例下的行为。
@@ -118,7 +118,6 @@
 
 - [备份与恢复](https://basicapp.docs.xihanfun.com/deployment/backup): 本页说明要备份哪些数据、怎么保证库与文件对得上、怎么还原和验证，适用于部署与运维人员。
 - [多实例集群](https://basicapp.docs.xihanfun.com/deployment/cluster): 把后端扩成多个相同的实例，前面放一个负载均衡，一台挂了别的接着服务，吞吐也能随实例数增加。
-- [公开演示站点](https://basicapp.docs.xihanfun.com/deployment/demo-site): 公开演示站点让访客登录后每个页面都有数据、各种状态都看得到，又怎么点都改不了数据。
 - [Docker Compose 一体部署](https://basicapp.docs.xihanfun.com/deployment/docker-compose): 仓库根的 `docker-compose.yml` 在一台机器上起一整套单实例环境：PostgreSQL、表结构升级与种子、后端、由 Nginx 托管的前端。
 - [首次初始化与表结构升级](https://basicapp.docs.xihanfun.com/deployment/initialization): 新库上线前要做两件事：按实体建出全部表（表结构升级），再写入初始数据（种子）。
 - [Linux 原生部署](https://basicapp.docs.xihanfun.com/deployment/linux): 不用容器，直接在 Linux 上运行发布产物：后端由 systemd 托管，前端静态文件由 Nginx 托管并反代后端。

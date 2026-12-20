@@ -84,9 +84,10 @@ VITE_DEV_PROXY_TARGET=http://localhost:19710
 | 账号 | 密码 | 说明 |
 | --- | --- | --- |
 | `superadmin` | `SuperAdmin@123` | 平台超级管理员，密码来自 Development 配置的 `BasicApp:Seed:SuperAdminPassword` |
-| 租户 `demo` 的 `admin` | `Demo@123456` | 演示租户管理员，只在打开演示数据（`EnableDemoData`）时写入；其他演示账号见[公开演示站点](./deployment/demo-site#演示账号) |
 
-Development 每次启动后都会执行种子（`BasicApp:Seed:RunOnStartup`），所以库是新的也能直接登录。别的环境缺省不随启动执行种子，要单独跑一次 `seed`，且必须配超级管理员密码，否则失败（`IDENTITY_VALIDATION_026`）。上线后请修改这些密码。
+Development 每次启动后都会执行种子（`BasicApp:Seed:RunOnStartup`），所以库是新的也能直接登录。别的环境缺省不随启动执行种子，要单独跑一次 `seed`，且必须配超级管理员密码，否则失败（`IDENTITY_VALIDATION_026`）。上线后请修改这个密码。
+
+种子不建租户，租户里的账号从开通租户开始：用 `superadmin` 在「租户列表」点「开通租户」，接着填管理员的登录名与初始密码，见[多租户 SaaS](./backend/multi-tenancy#开通三步)。
 
 ### 表已建好，但 `superadmin` 登录不了
 

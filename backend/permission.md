@@ -238,7 +238,7 @@ foreach (var permission in CrmPermissions.All)
 
 - 资源段要等于操作 ID 的资源段（操作 `orders.export` → `crm.orders.export`），架构测试守着文法与对应关系；每个码在 10 个区域文件里补 `permissions.<码>.name` / `.description`。
 - 操作上写 `[Operation("orders.export", Expose = Expose.Http, Permission = CrmPermissions.OrdersExport)]`；只要求登录的自助操作写 `Policy = "authenticated"`。
-- 新码不会自动授给任何角色（`admin` 的 `*` 除外），也不会进已有套餐；要在角色页授予、在套餐页放行。种子要给演示角色授码的，参照 `DemoAccessSeeder` 只授目录里已登记的。
+- 新码不会自动授给任何角色（`admin` 的 `*` 除外），也不会进已有套餐；要在角色页授予、在套餐页放行。
 - 加一个包的完整步骤见[新增能力包](./package)。
 
 **判定的扩展点。** 框架的 `IPermissionFilter`（授予命中之后收窄，返回 `Result<bool>`）与 `IPermissionGrantSource`（存储之外的授予）是公开扩展点，Access 自己就是这样接进来的。要加一道全局收窄（例如按许可证关掉某些码），实现一个过滤器登记成单例即可；过滤器只能拿走、不能给出，判定本身失败要返回失败而不是 `false`。

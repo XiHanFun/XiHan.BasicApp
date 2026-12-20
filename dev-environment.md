@@ -122,7 +122,7 @@ docker run -d --name xihan-redis -p 6379:6379 redis   # 不带账号，连接串
 
 | 配置 | 开发值 | 作用 |
 | --- | --- | --- |
-| `BasicApp:Seed:RunOnStartup` / `EnableDemoData` | `true` | 每次启动跑一遍种子，并写演示租户 `demo` 等演示数据 |
+| `BasicApp:Seed:RunOnStartup` | `true` | 每次启动跑一遍种子 |
 | `BasicApp:Seed:SuperAdminPassword` | `SuperAdmin@123` | `superadmin` 的初始密码，只用于开发 |
 | `BasicApp:ApiDocs:Enabled` | `true` | 映射 `/openapi.json`、`/openapi/<组名>.json` 与 `/scalar`（不写时只在 Development 打开） |
 | `BasicApp:Auth:SelfRegistrationEnabled` | `true` | 登录页出现「立即注册」，注册出不带角色的平台账号 |

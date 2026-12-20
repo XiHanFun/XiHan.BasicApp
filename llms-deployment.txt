@@ -1,6 +1,6 @@
 # 曦寒基础应用 · 部署
 
-共 16 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+共 15 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
 
 ---
 
@@ -665,73 +665,6 @@ BasicApp__Database__Replicas__0__HitRate=10
 
 ---
 
-来源：https://basicapp.docs.xihanfun.com/deployment/demo-site
-
-# 公开演示站点
-
-公开演示站点让访客登录后每个页面都有数据、各种状态都看得到，又怎么点都改不了数据。本页讲怎样打开、用哪些账号看、演示数据覆盖了什么，以及数据随时间会怎样变；适用于部署演示环境的运维与开发者。
-
-## 两个开关
-
-| 配置 | Compose 的 `.env` | 作用 |
-| --- | --- | --- |
-| `BasicApp:Seed:EnableDemoData=true` | `ENABLE_DEMO_DATA=true` | 种子写六个演示租户、成员与各页面的业务数据 |
-| `BasicApp:Demo:ReadOnly=true` | `DEMO_READ_ONLY=true` | 访客的新增、修改、删除与上传一律 403（`RUNTIME_DENIED_001`），登录、切换租户、模仿登录等会话操作照常 |
-
-种子与后台作业不受只读影响，两个开关可以同时打开；种子按[首次初始化](./initialization)执行一次（`seed` 命令或 `BasicApp:Seed:RunOnStartup`）。只读放行哪些操作见[配置](../configuration#basicapp-demo)。
-
-演示数据是中文的：中文演示站在执行种子前把缺省语言 `XiHan:Localization:DefaultLocale` 设为 `zh-CN`（Compose 在 `x-backend-env` 里加 `XiHan__Localization__DefaultLocale: zh-CN`）。演示成员没有界面语言偏好，种子与定时器触发的流程待办、抄送等提醒按缺省语言写，缺省的 `en-US` 下是英文。
-
-系统参数 `identity.password` 的首次登录改密保持关闭（缺省即关）：演示账号都标记为由他人设置的密码，打开后要先改密，而只读环境里改密被拒，访客就进不去。
-
-打开只读之前，用 `superadmin` 在「站点设置」（`/settings/site`）把登录页的说明写成下面的演示账号与密码，访客在登录页就能看到；只读打开后站点设置也改不了。
-
-## 演示账号
-
-演示账号的密码都是 `Demo@123456`，`superadmin` 用 `BasicApp:Seed:SuperAdminPassword`。下面这些账号没有双因素、锁定与登录方式限制，访客可以直接登录：
-
-| 账号 | 租户 | 适合看 |
-| --- | --- | --- |
-| `superadmin` | 平台（租户留空） | 平台全部页面：租户与套餐、群发通知、平台审计，切换租户与模仿登录 |
-| `platform.ops`、`platform.support`、`platform.audit` | 平台 | 平台运维、客户支持（`sample-tech` 与 `retail` 的运维支持成员）、平台审计 |
-| `admin` | `demo` | 主演示租户的管理员，租户侧全部页面 |
-| `manager`、`lead`、`hr` | `demo` | 研发经理、研发主管、人事专员：审批中心的待办、已办、我发起的与抄送，聊天未读 |
-| `admin` | `sample-tech`、`startup`、`trial` | 专业版、免费版与即将到期的基础版租户 |
-
-`edu`（已到期）与 `retail`（已停用）进不去，用来看租户列表里的状态。名册里的其他成员带着双因素、锁定、停用、失败计数与登录方式限制，让用户与在线用户页面有各种状态，不适合拿来登录；例如财务总监 `denghui` 兼审计员，审计员角色要求先开双因素，只读环境里开不了。
-
-## 演示数据覆盖了什么
-
-主演示租户 `demo` 有四级部门树、三十多名成员、七个角色（五种数据范围都有），各页面的数据按名册里的人、部门与角色互相关联；数据只首写，重复执行种子不会重复，运营删掉的也不补回。
-
-| 区域 | 数据 |
-| --- | --- |
-| 租户与套餐 | 六个租户覆盖正常、即将到期、已到期、已停用；套餐另有停用的旧版与集团定制版；到期提醒记录 |
-| 身份与访问 | 在线会话（多种浏览器、系统与设备，含模仿登录的会话）、双因素、锁定、外部账号与外部主体、开放接口凭证；访问策略、约束规则、字段安全、二次验证规则、委托、授权申请与直授 |
-| 系统设置 | 自定义参数与租户覆盖、业务字典（树形、停用项与停用字典）、编号规则与发号记录、两家租户的站点品牌 |
-| 消息中心 | 通知五种类型与草稿、已发布、已过期、定时生效，收件箱的未读、待确认与已确认，平台群发与各租户的送达统计，邮件与短信发送记录，模板与渠道配置 |
-| 文件 | 文件库的五类文件、三种访问级别与正常、归档、损坏三种状态，副本与存储配置，导出中心与导入记录 |
-| 流程与表单 | 四十个流程实例覆盖运行中、挂起、通过、驳回、撤回、终止与故障，办理动作齐全，多版本定义，审批代理与常用意见；多版本的表单模板 |
-| 打印、报表与大屏 | 租户自己的与覆盖全局的模板和报表，停用与有未发布修改的版本，数据大屏 |
-| 聊天 | 单聊、群聊与部门群，文本、代码、提及、回复、表情、撤回、转发、图片、文件与语音，通话记录 |
-| 开放平台与 AI | OAuth 应用与授权同意、Webhook 订阅与投递、入站记录；AI 提供商、提示词、助手与知识文档 |
-| 代码生成与运维 | 数据源、表配置与生成历史；作业的运行历史 |
-| 系统日志 | 最近两周的访问、操作、登录、异常、数据变更、权限变更、条件命中、出站与开放接口调用日志，平台与各租户两侧都有；同一次调用的各类日志共用 trace-id，在链路追踪里排成一条时间线；账号被锁、停用与最后登录时间和身份页面对得上，开放接口调用记在对应的凭证名下 |
-
-插件页没有数据：插件要真实打包、签名并安装（见[插件](../backend/plugins)），演示种子不写。
-
-## 数据会随时间变化
-
-- 流程实例带着定时器：种子写入约 1 分钟后，一个入职实例起三个采购子流程，`admin` 与 `manager` 多出待办；约 2 分钟后一个采购实例按超时关闭。
-- 日志与作业运行历史按各自的保留期清理，演示数据只首写，清掉的不会补回；导出中心里处理中与排队的两条任务，服务重启后改为「失败：被中断」。要重新铺满数据，换一个新库再执行种子。
-- 只读环境里访客的已读、确认与偏好都记不上：未读消息一直在；必读公告点「我已阅读」后本次会话内放行；欢迎页与页面引导每次登录都会出现；偏好、收藏与表格设置只存在浏览器本地。
-
-## 不连外部服务
-
-存储、AI 提供商、代码生成数据源、邮件、短信与机器人配置都是停用的或占位的，地址用保留域名（`example.com`、`.invalid`），密钥是占位串。种子写入引起的事件不推送给 Webhook 订阅；之后发生的真实事件（例如流程到时生成的待办）会照常投递给启用的订阅：只做一次域名解析即失败，连续失败后订阅自动停用，不会到达任何真实服务。
-
----
-
 来源：https://basicapp.docs.xihanfun.com/deployment/docker-compose
 
 # Docker Compose 一体部署
@@ -784,8 +717,6 @@ curl http://localhost:8080/health/ready       # 经前端的同源代理到后�
 | `JWT_SECRET` | 占位串 | 访问令牌密钥，UTF-8 至少 32 字节，部署前换成随机串 |
 | `SIGNED_URLS_SECRET` | 占位串 | 本地存储签名地址的密钥，要求同上 |
 | `SUPERADMIN_PASSWORD` | `SuperAdmin@123` | `superadmin` 的初始密码，只在第一次写入种子时使用；之后改 `.env` 不会改库里的密码 |
-| `ENABLE_DEMO_DATA` | `false` | 是否写演示数据（六个演示租户、成员与各页面的业务数据，见[公开演示站点](./demo-site)） |
-| `DEMO_READ_ONLY` | `false` | 是否只读：访客的新增、修改、删除与上传一律拒绝，公开演示站点打开 |
 | `FRONTEND_PORT` | `8080` | 前端映射到宿主机的端口 |
 | `BACKEND_PORT` | `9710` | 后端映射到宿主机的端口，直接调接口时用；浏览器经前端同源访问，用不到它 |
 | `TURN_HOST` / `TURN_EXTERNAL_IP` / `TURN_SECRET` | 注释掉 | 打开 `coturn` 服务时才用，见[语音视频通话中继](./turn) |
@@ -948,7 +879,7 @@ docker compose down                            # 停掉并删除容器，卷保�
 | 动作 | 做什么 | 怎么触发 |
 | --- | --- | --- |
 | 表结构升级 | 新库按实体建全部表并登记结构版本；已有库先执行比台账新的升级脚本，再按实体补缺的表与列；平台库之后逐个升级已就绪的租户独立库 | `schema upgrade` 命令，或 `BasicApp:Schema:AutoUpgrade`（缺省开）时启动自动执行 |
-| 种子 | 按号段顺序执行各包登记的种子：平台账号 `superadmin` 与它的全部授予、权限与菜单、套餐、存储配置、系统参数、通知模板、字典、访问策略等；打开演示数据时另写演示租户 | `seed` 命令，或 `BasicApp:Seed:RunOnStartup=true` 时启动后自动执行 |
+| 种子 | 按号段顺序执行各包登记的种子：平台账号 `superadmin` 与它的全部授予、权限与菜单、套餐、存储配置、系统参数、通知模板、字典、访问策略等 | `seed` 命令，或 `BasicApp:Seed:RunOnStartup=true` 时启动后自动执行 |
 | 只读预览 | 列出每个库要执行的脚本、要建的表、列与索引，什么都不改 | `schema plan` 命令 |
 
 `schema plan` 用来预览已有库的升级；在一个还没建过表的空库上执行会以 `MULTITENANCY_UNAVAILABLE_003` 失败（租户表还不存在），首次初始化直接执行 `schema upgrade`。
@@ -966,10 +897,6 @@ docker compose down                            # 停掉并删除容器，卷保�
 5. **登录并改密码**：用 `superadmin` 登录（租户留空），立即修改密码，再建租户与租户管理员。
 
 只开 `AutoUpgrade`、不单独执行第 2 步也可以：第一次启动时升级器会在开始监听之前建好全部表。种子则缺省不随启动执行，要么单独执行 `seed`，要么打开 `BasicApp:Seed:RunOnStartup`。
-
-::: tip 演示数据
-`BasicApp:Seed:EnableDemoData=true` 时种子另写六个演示租户、成员与各页面的业务数据（演示账号的密码都是 `Demo@123456`），搭公开演示站点见[公开演示站点](./demo-site)。正式环境保持缺省的 `false`。
-:::
 
 ## 在各形态里执行命令
 
@@ -2607,7 +2534,7 @@ BasicApp__Auth__OAuth__CallbackBaseUrl=https://admin.example.com
 这是一个实例的基线，不含数据库与其他中间件。实际用量随在线人数、启用的模块（AI、聊天、工作流等）与数据量变化，上线前用接近真实的数据压一遍再定规格。数据库的规格按所选数据库的官方建议与数据量估算。
 
 ::: details 本机实测的参考值
-在一台开发机上用 Docker Compose 起整套（未开演示数据，空闲状态），后端容器的内存约 220 MiB（启动后登录一次），发布目录（框架依赖、含调试符号）约 164 MB，自包含发布（`linux-x64`）约 232 MB。只作数量级参考，不是规格承诺。
+在一台开发机上用 Docker Compose 起整套（空闲状态），后端容器的内存约 220 MiB（启动后登录一次），发布目录（框架依赖、含调试符号）约 164 MB，自包含发布（`linux-x64`）约 232 MB。只作数量级参考，不是规格承诺。
 :::
 
 操作系统：
@@ -2698,10 +2625,10 @@ BasicApp__Auth__OAuth__CallbackBaseUrl=https://admin.example.com
 另外，三个连接（`db`、`cache`、`queue`）还可以经 Kubernetes Service Binding 提供，见下文。整条加载顺序的图见[配置中心 Nacos](./nacos)。
 
 ::: warning 环境必须是 Production
-`ASPNETCORE_ENVIRONMENT` 不设时 ASP.NET Core 按 Production 处理；后端镜像与 Compose 都显式设为 `Production`。发布目录里也带着 `appsettings.Development.json`（开发库的连接串与只能开发用的密钥），环境一旦写成 Development 就会读到它，并打开自动建表、接口文档与演示数据。
+`ASPNETCORE_ENVIRONMENT` 不设时 ASP.NET Core 按 Production 处理；后端镜像与 Compose 都显式设为 `Production`。发布目录里也带着 `appsettings.Development.json`（开发库的连接串与只能开发用的密钥），环境一旦写成 Development 就会读到它，并打开自动建表与接口文档。
 :::
 
-Production 环境下：`XiHan:Persistence:SqlSugar:InitTables` 关闭，表结构由升级器管；`/openapi.json` 与 `/scalar` 不映射（要看时用 `BasicApp:ApiDocs:Enabled` 显式打开）；演示数据不写。
+Production 环境下：`XiHan:Persistence:SqlSugar:InitTables` 关闭，表结构由升级器管；`/openapi.json` 与 `/scalar` 不映射（要看时用 `BasicApp:ApiDocs:Enabled` 显式打开）。
 
 ### 必需的配置
 
@@ -3269,7 +3196,7 @@ The outbound address policy denied the connection to '<主机>:<端口>', which 
    | `chat.chat-calls.call` | 发起、接听、拒绝、加入与挂断；没有它不出通话按钮，也不出来电卡片 |
    | `chat.chat-calls.read` | 取穿透服务器、刷新页面后认回自己的来电、看会话里正在进行的通话 |
 
-   在角色里授予这两个码；租户里的用户还要所在租户的套餐白名单放行它们（见[权限管理](/backend/permission)的「套餐门控」）。演示数据里的角色已经带上了。
+   在角色里授予这两个码；租户里的用户还要所在租户的套餐白名单放行它们（见[权限管理](/backend/permission)的「套餐门控」）。
 
 ::: warning 宿主机网络
 编排里的 `coturn` 用宿主机网络（`network_mode: host`）：中继端口段要整段对外，逐个端口映射既繁琐又慢。宿主机网络要在 Linux 服务器的 Docker Engine 上用，在 Docker Desktop 里的行为不同，见 Docker 文档的 [Host network driver](https://docs.docker.com/engine/network/drivers/host/)。

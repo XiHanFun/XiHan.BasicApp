@@ -1429,15 +1429,15 @@ cd frontend && pnpm check
 
 ## 跑起来看
 
-按[快速开始](../getting-started)重启后端。开发配置下宿主按实体建出 `inv_warehouse` 表与 `ux_inv_warehouse_tenant_id_code` 索引，种子把这一页对齐进菜单。用演示租户的管理员登录（租户 `demo`、用户名 `admin`、密码 `Demo@123456`），菜单顶层出现「仓库管理」。
+按[快速开始](../getting-started)重启后端。开发配置下宿主按实体建出 `inv_warehouse` 表与 `ux_inv_warehouse_tenant_id_code` 索引，种子把这一页对齐进菜单。用一个企业版租户的管理员登录（还没有租户就先开通一个，见[新手路线](./beginner#登录)；下面以租户 `acme`、用户名 `admin` 为例），菜单顶层出现「仓库管理」。
 
 命令行调用前，先按快速开始关掉图形验证码，然后：
 
 ```bash
-# 以演示租户的管理员登录，取 token.accessToken
+# 以租户管理员登录，取 token.accessToken
 curl -X POST http://localhost:9710/api/auth:login \
   -H 'Content-Type: application/json' \
-  -d '{"tenant":"demo","userName":"admin","password":"Demo@123456"}'
+  -d '{"tenant":"acme","userName":"admin","password":"<开通时填的初始密码>"}'
 
 # 新建：201，响应是 WarehouseResponse
 curl -X POST http://localhost:9710/api/warehouses \
@@ -1464,7 +1464,7 @@ curl -X POST http://localhost:9710/api/warehouses:list \
 | 平台账号 `superadmin` 调列表 | 403 `SECURITY_DENIED_004`，缺少 `inventory.warehouses.read` |
 
 ::: warning 已初始化过的库要给套餐放行
-套餐白名单只在套餐创建时按当时的权限目录写入。在加这个包之前就初始化过的库里，四个新权限码不在任何套餐里：演示租户的 `admin` 虽然持有通配授予 `*`，也会被套餐收窄，菜单不出现，调用返回 403 `SECURITY_DENIED_004`。用 `superadmin` 在「租户管理 › 套餐」里给相应套餐放行这四个码（操作 `editions.set-permissions`），或者换一个空库重新初始化。加包之后才首次初始化的库，企业版含全部四个码，免费、基础、专业三档只含读权限 `inventory.warehouses.read`。规则见[权限管理](../backend/permission)。
+套餐白名单只在套餐创建时按当时的权限目录写入。在加这个包之前就初始化过的库里，四个新权限码不在任何套餐里：租户管理员虽然持有通配授予 `*`，也会被套餐收窄，菜单不出现，调用返回 403 `SECURITY_DENIED_004`。用 `superadmin` 在「租户管理 › 套餐」里给相应套餐放行这四个码（操作 `editions.set-permissions`），或者换一个空库重新初始化。加包之后才首次初始化的库，企业版含全部四个码，免费、基础、专业三档只含读权限 `inventory.warehouses.read`。规则见[权限管理](../backend/permission)。
 :::
 
 ## 用代码生成器做同样的事

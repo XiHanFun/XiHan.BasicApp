@@ -6,6 +6,10 @@
 
 ## 未发布
 
+::: tip 升级须知
+- 演示数据与只读演示移出正式版：`BasicApp:Seed:EnableDemoData`（Compose 的 `ENABLE_DEMO_DATA`）、`BasicApp:Demo:ReadOnly`（`DEMO_READ_ONLY`）与 `site.resolve` 响应的 `demoReadOnly` 移除；打开过只读的公开站点升上来就不再只读，演示环境改从仓库的 `demo` 分支部署
+:::
+
 - **优化** 绑定认证器的二维码，扫码后显示的名称与侧栏左上角的系统名一致：在平台是平台的，在租户是租户的（没设沿用平台的）；原来写死名称的配置项 `BasicApp:Auth:TotpIssuer` 移除，已经绑定的重新绑定后才会换成新名称
 - **优化** 添加通行密钥时，密码管理器里显示的名称同样取系统名；配置项 `XiHan:Security:WebAuthn:RelyingPartyName` 不再起作用，已经添加的重新添加后才会换成新名称
 - **调整** 开发配置、正式环境模板与 `docker-compose.yml` 的数据库连接串写上连接池上限 `Maximum Pool Size=200`（原来用驱动缺省的 100），`docker-compose.yml` 的数据库最大连接数设为 300；自己装的 PostgreSQL 缺省只有 100，要把 `max_connections` 一并调大才用得上（见[数据库](./backend/database#进阶与大型项目建议)）
@@ -158,7 +162,7 @@
 - **站点接口**：`site.resolve` 的响应新增 `demoReadOnly`，自行对接的客户端可以忽略
 :::
 
-- **新增** 公开演示站点只读模式：打开 `BasicApp:Demo:ReadOnly`（Compose 的 `DEMO_READ_ONLY`）后，增删改与上传一律 403（见[公开演示站点](./deployment/demo-site)）
+- **新增** 公开演示站点只读模式：打开 `BasicApp:Demo:ReadOnly`（Compose 的 `DEMO_READ_ONLY`）后，增删改与上传一律 403
 - **新增** 演示数据覆盖各页面：六个演示租户带成员、组织与角色，各模块与最近两周的日志都有数据
 - **优化** 登录页取不到登录配置时，提示常驻页面顶部并带「重试」
 - **优化** 生产配置样例与部署文档给出各家 CDN 写入客户端地址的头名（见[经 CDN 回源](./deployment/nginx#经-cdn-回源)）
