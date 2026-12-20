@@ -54,12 +54,14 @@ public sealed class ListMyPasskeys(IRepository<SysUser, Guid> users, UserAccount
 /// <remarks>
 /// <c>POST /api/my-passkeys:begin-create</c>。先核对当前密码（错即 <c>IDENTITY_DENIED_003</c>），再给创建选项与一次性票据（按选项的超时过期）
 /// 已登记的不再重复登记（选项列出排除的凭据）；到了上限即 <c>IDENTITY_CONFLICT_017</c>。宿主没配或登录方式没开放时不可用。模仿会话不能做
+/// 认证器上显示的名称是当前一侧的系统名（<see cref="SystemName"/>）
 /// </remarks>
 /// <param name="users">用户仓储</param>
 /// <param name="accounts">账号域服务</param>
 /// <param name="passkeys">通行密钥的仪式</param>
+/// <param name="names">系统名（认证器上显示的名称）</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]
-public sealed class BeginCreateMyPasskey(IRepository<SysUser, Guid> users, UserAccountService accounts, PasskeyCeremonies passkeys) : IOperation<BeginCreateMyPasskeyRequest, BeginCreateMyPasskeyResponse>
+public sealed class BeginCreateMyPasskey(IRepository<SysUser, Guid> users, UserAccountService accounts, PasskeyCeremonies passkeys, SystemName names) : IOperation<BeginCreateMyPasskeyRequest, BeginCreateMyPasskeyResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -96,7 +98,14 @@ public sealed class BeginCreateMyPasskey(IRepository<SysUser, Guid> users, UserA
             return Error.Conflict(IdentityErrors.PasskeyLimitReached, IdentityMessages.PasskeyLimitReached, MessageArguments.Of(("max", PasskeyCeremonies.MaxPerUser)));
         }
 
-        var (ticket, options) = await passkeys.BeginRegistrationAsync(ceremonies, found.User, registered, context.CancellationToken).ConfigureAwait(false);
+        // 站点设置读不出来就此失败，不发票据
+        var resolved = await names.OfAsync(context).ConfigureAwait(false);
+        if (!resolved.TryGetValue(out var name))
+        {
+            return resolved.Error!;
+        }
+
+        var (ticket, options) = await passkeys.BeginRegistrationAsync(ceremonies, found.User, name, registered, context.CancellationToken).ConfigureAwait(false);
         return new BeginCreateMyPasskeyResponse(ticket, options);
     }
 }

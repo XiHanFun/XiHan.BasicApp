@@ -107,18 +107,22 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
     /// </summary>
     /// <param name="ceremonies">框架的仪式</param>
     /// <param name="user">登记的人</param>
+    /// <param name="systemName">认证器上显示的系统名</param>
     /// <param name="registered">已登记的通行密钥（认证器上已有的不再重复登记）</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>票据与创建选项</returns>
-    public async Task<(string Ticket, WebAuthnCreationOptions Options)> BeginRegistrationAsync(WebAuthnCeremonies ceremonies, SysUser user, IReadOnlyList<SysUserPasskey> registered, CancellationToken cancellationToken)
+    public async Task<(string Ticket, WebAuthnCreationOptions Options)> BeginRegistrationAsync(WebAuthnCeremonies ceremonies, SysUser user, string systemName, IReadOnlyList<SysUserPasskey> registered, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(ceremonies);
         ArgumentNullException.ThrowIfNull(user);
+        ArgumentException.ThrowIfNullOrWhiteSpace(systemName);
         ArgumentNullException.ThrowIfNull(registered);
         // 认证器的账号选择器里只显示名字：租户账号带上注册地，同名的账号才分得开
         var name = string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal) ? user.UserName : user.UserName + "@" + user.HomeTenantId;
         var entity = new WebAuthnUserEntity(UserHandleOf(user.Id), name, string.IsNullOrWhiteSpace(user.DisplayName) ? user.UserName : user.DisplayName);
-        var options = ceremonies.CreateRegistrationOptions(entity, [.. registered.Select(DescriptorOf)]);
+        var created = ceremonies.CreateRegistrationOptions(entity, [.. registered.Select(DescriptorOf)]);
+        // 框架的依赖方名称是全局的一个，换成当前一侧的系统名；名称只供显示，不参与核对，依赖方 ID 不动
+        var options = created with { Rp = created.Rp with { Name = systemName } };
         var ticket = RefreshTokens.Generate();
         await cache.SetAsync(new CacheKey(RegistrationPrefix + Hash(ticket)), user.Id.ToString("N") + "|" + options.Challenge, CacheEntryOptions.Expires(ceremonies.Options.Timeout), cancellationToken).ConfigureAwait(false);
         return (ticket, options);

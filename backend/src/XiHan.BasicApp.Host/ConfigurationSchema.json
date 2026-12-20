@@ -1606,10 +1606,6 @@
                   "type": "string",
                   "description": "依赖方 ID：前端页面所在的可注册域名（本地开发用 localhost），不带协议、端口与路径；留空即不启用"
                 },
-                "RelyingPartyName": {
-                  "type": "string",
-                  "description": "认证器上显示的名称；不写即同依赖方 ID"
-                },
                 "Origins": {
                   "type": "array",
                   "items": {

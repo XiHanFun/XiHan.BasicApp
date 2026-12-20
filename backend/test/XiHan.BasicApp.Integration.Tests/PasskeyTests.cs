@@ -208,6 +208,36 @@ public sealed class PasskeyTests : IDisposable
     }
 
     [Fact]
+    public async Task Registration_ShowsTheNameOfTheSideTheUserIsOn()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: WithPasskeys());
+        await using var running = server;
+        await OpenPasskeysAsync(server, platform);
+        await SendAsync(server, HttpMethod.Post, "/api/users", new { userName = "dora", displayName = "Dora", password = "Pass@123456" }, tenant);
+        var dora = (await AuthFlowTests.LoginAsync(server, "dora", "Pass@123456", "contoso")).GetProperty("accessToken").GetString()!;
+
+        // 创建选项里的依赖方：名称随所在的一侧变，ID 始终是宿主配的域名
+        async Task<string?> NameAsync(string token, string password)
+        {
+            var (status, body) = await SendAsync(server, HttpMethod.Post, "/api/my-passkeys:begin-create", new { currentPassword = password }, token);
+            Assert.True(status == HttpStatusCode.OK, body.ToString());
+            var party = body.GetProperty("options").GetProperty("rp");
+            Assert.Equal(RelyingParty, party.GetProperty("id").GetString());
+            return party.GetProperty("name").GetString();
+        }
+
+        // 平台显示平台的系统名；租户没设自己的品牌时沿用平台的
+        await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "Acme Cloud" }, platform);
+        Assert.Equal("Acme Cloud", await NameAsync(platform, "SuperAdmin@123"));
+        Assert.Equal("Acme Cloud", await NameAsync(dora, "Pass@123456"));
+
+        // 租户设了自己的品牌：在租户显示租户的，平台的不变
+        await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "演示租户" }, tenant);
+        Assert.Equal("演示租户", await NameAsync(dora, "Pass@123456"));
+        Assert.Equal("Acme Cloud", await NameAsync(platform, "SuperAdmin@123"));
+    }
+
+    [Fact]
     public async Task PasskeyLogin_IsDenied_WhenTheUserHandleIsNotTheCredentialsOwner()
     {
         var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: WithPasskeys());

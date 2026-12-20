@@ -100,6 +100,7 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddSingleton<VerificationCodes>();
         context.Services.AddScoped<ContactCodes>();
         context.Services.AddSingleton<TotpEnrollments>();
+        context.Services.AddScoped<SystemName>();
         context.Services.AddScoped<LoginSessions>();
         context.Services.AddScoped<TwoFactorEnforcement>();
         context.Services.AddScoped<SecurityNotices>();
