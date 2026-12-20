@@ -201,6 +201,18 @@ POST /api/tenants/{id}:initialize-database
 
 日志写入与清理、独立库的初始化与升级这类后台工作，在自建作用域里经框架 `TenantShardScope.BindTenantAsync` 按租户目录绑定分片，再开工作单元；不在同一个上下文里切换租户。要以某个租户的身份发起一次完整调用（种子、后台写入）用 `Contracts` 的 `ITenantScopeRunner`：到期提醒与[平台群发通知](./messaging#群发到租户)都这样逐家投进租户，某家投不进只记下这一家的原因。
 
+## 演示租户
+
+`BasicApp:Seed:EnableDemoData` 打开时：
+
+- 种子 `tenancy.demo` 按 `Contracts` 的演示名册 `DemoRoster` 写主演示租户 `demo`（企业版）与它的管理员 `admin`、三十多名成员；另外五个租户覆盖各套餐与正常、即将到期、已到期、已停用四种状态，各有管理员 `admin` 与几名成员；平台一侧的演示人员（`platform.ops`、`platform.support`、`platform.audit` 与一个停用的外包账号）；平台超级管理员与客户支持在若干租户的运维支持成员身份（演示切换租户与模仿），以及跨租户的普通成员。演示账号的密码都是 `Demo@123456`，标记为由他人设置：系统参数 `identity.password` 打开首次登录改密时都要先改密。
+- 种子 `tenancy.demo-supplements` 另写一档停用的旧版套餐与一档集团定制版，以及即将到期、已到期租户的到期提醒记录。
+- 种子 `access.demo` 在 `demo` 里建七个角色并按名册指派：数据范围五种都有（人事专员是自定义的研发中心与市场部），部门经理继承普通员工，实习生角色停用，另有一条限时指派与一条已过期的临时指派；平台一侧建运维与审计两个角色。可选模块的权限码只授出已登记的。
+- 种子 `access.demo-policies` 在 `demo` 里写两条只记录的访问策略（`demo.off-hours`、`demo.overseas`，内容取同名模板），让命中记录页有数据。
+- 种子 `settings.demo` 写两个平台字典（`demo_customer_level` 带缺省项与停用项，`demo_region` 是树形），并往外部主体类别字典里写客户、合作方、供应商三个示例类别；`notification.demo` 写三条草稿通知（平台的上手指南，`demo` 里一条按部门、一条按角色定向），发布之后才展开收件人。
+
+组织与流程的演示数据见[组织架构](./organization#演示数据)与[工作流](./workflow#演示流程)，各能力包页面上的演示数据与演示账号见[公开演示站点](../deployment/demo-site)。这几个种子都只首写：写过一次（含已删除的）就不再碰。
+
 ## 进阶与大型项目建议
 
 - **定租户 ID 的规则。** 租户 ID 创建后不能改、删除后也不能重用，又出现在令牌、日志与独立库的数据里；用稳定的客户编码，不用会变的公司简称。

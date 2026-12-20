@@ -19,8 +19,10 @@ using XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
 using XiHan.BasicApp.OpenPlatform.Jobs;
 using XiHan.BasicApp.OpenPlatform.Middleware;
 using XiHan.BasicApp.OpenPlatform.Queries;
+using XiHan.BasicApp.OpenPlatform.Seeds;
 using XiHan.BasicApp.Runtime;
 using XiHan.BasicApp.Runtime.Http;
+using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.Framework.Caching.Abstractions;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
@@ -142,6 +144,8 @@ public sealed class OpenPlatformFeature : IFeature
             context.Services.AddMessageHandler<PublicEventWebhookRelay>(item.Topic);
         }
 
+        context.Services.AddSeeder<DemoOAuthSeeder>();
+        context.Services.AddSeeder<DemoWebhookSeeder>();
         context.Services.AddPermissionCatalog("openplatform", OpenPlatformPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         OpenPlatformFieldSecurity.Register(context.Services);

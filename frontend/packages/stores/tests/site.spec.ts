@@ -1,6 +1,7 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { configureRequest } from '~/request'
+import { isDemoReadOnly, setDemoReadOnly } from '~/stores/helpers'
 import { DEFAULT_SITE_LOGO, DEFAULT_SITE_NAME, useSiteStore } from '~/stores/site'
 
 interface Call { method: string, url: string }
@@ -71,6 +72,7 @@ describe('站点设置', () => {
         icp: 'ICP-1',
       }),
       tenantId: 'contoso',
+      demoReadOnly: false,
     })
     const site = useSiteStore()
     await site.load()
@@ -100,14 +102,40 @@ describe('站点设置', () => {
         favicon: { id: 'f-1', url: 'https://cdn.example.test/f.ico' },
       }),
       tenantId: 'a',
+      demoReadOnly: false,
     })
     expect([site.name, site.favicon]).toEqual(['A', 'https://cdn.example.test/f.ico'])
 
     site.apply({
       profile: profile(),
       tenantId: null,
+      demoReadOnly: false,
     })
     expect([site.name, site.logo, site.tenantId]).toEqual([DEFAULT_SITE_NAME, DEFAULT_SITE_LOGO, null])
     expect(document.head.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.getAttribute('href')).toBe(DEFAULT_SITE_LOGO)
+  })
+
+  it('只读演示环境：记下标识，并让用户设置只存本机', () => {
+    const site = useSiteStore()
+    site.apply({
+      profile: profile(),
+      tenantId: null,
+      demoReadOnly: true,
+    })
+    expect([
+      site.demoReadOnly,
+      isDemoReadOnly(),
+    ]).toEqual([true, true])
+
+    site.apply({
+      profile: profile(),
+      tenantId: null,
+      demoReadOnly: false,
+    })
+    expect([
+      site.demoReadOnly,
+      isDemoReadOnly(),
+    ]).toEqual([false, false])
+    setDemoReadOnly(false)
   })
 })

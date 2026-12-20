@@ -19,6 +19,11 @@ public static class RuntimeMessages
     public const string CatalogName = "basicapp.runtime";
 
     /// <summary>
+    /// 只读演示环境不能修改数据
+    /// </summary>
+    public const string DemoReadOnly = "runtime.demo.read_only";
+
+    /// <summary>
     /// 后台逐侧遍历有一处没有处理成功
     /// </summary>
     public const string SweepIncomplete = "runtime.sweep.incomplete";

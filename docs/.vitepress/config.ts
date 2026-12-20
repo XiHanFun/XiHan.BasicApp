@@ -126,6 +126,7 @@ const deploymentSidebar = numbered([
       ["Windows 部署", "/deployment/windows"],
       ["反向代理与 HTTPS", "/deployment/nginx"],
       ["首次初始化与表结构升级", "/deployment/initialization"],
+      ["公开演示站点", "/deployment/demo-site"],
     ],
   },
   {

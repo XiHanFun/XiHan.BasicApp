@@ -5,18 +5,20 @@
 
 <script lang="ts" setup>
 import type { LoginFormAlign } from './LoginToolbar.vue'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { CODE_LOGIN_PATH, EMAIL_LOGIN_PATH, FOUNDATION_PROJECTS, LOGIN_PATH, QRCODE_LOGIN_PATH } from '~/constants'
 import { useAppContext, useAppStore, useSiteStore } from '~/stores'
 import AuthEntrySwitcher from './AuthEntrySwitcher.vue'
 import LoginToolbar from './LoginToolbar.vue'
+import { useAuthNotice } from './use-auth-notice'
 
 /**
  * 认证页外框：登录、注册、找回密码与第三方登录回调共用的背景、玻璃卡片与页脚，子页在表单面板里切换
  *
  * 表单面板的位置由右上角工具条切换，只在本页生效；登录的几种入口外面再套入口切换器，只列登录配置开放的方式
+ * 只读演示环境下常驻一条提示，不占表单
  */
 defineOptions({ name: 'AuthLayout' })
 
@@ -31,6 +33,20 @@ const appLogo = computed(() => site.logo)
 const appSubtitle = computed(() => site.subtitle)
 const appDescription = computed(() => site.description)
 const copyright = computed(() => site.copyright)
+
+/** 只读演示环境：登录相关页面都挂着这条提示，进了系统由顶栏的标识接着提醒 */
+const demoNotice = useAuthNotice('warning')
+watch(() => site.demoReadOnly, (readOnly) => {
+  if (readOnly) {
+    demoNotice.show(() => ({
+      title: t('page.auth.demo_title'),
+      description: t('page.auth.demo_description'),
+    }))
+  }
+  else {
+    demoNotice.hide()
+  }
+}, { immediate: true })
 
 const showFooter = computed(
   () => appStore.footerEnable && (appStore.footerShowCopyright || appStore.footerShowDevInfo),

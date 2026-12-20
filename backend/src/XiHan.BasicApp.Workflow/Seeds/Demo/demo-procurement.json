@@ -1,0 +1,70 @@
+{
+  "id": "demo-procurement",
+  "name": "demo-procurement",
+  "displayName": "采购申请",
+  "category": "演示",
+  "description": "演示：指定人员会签与总部负责人审核并行进行，之后总经理审批；120 秒内没有处理即按超时关闭。",
+  "variables": [
+    { "name": "itemName", "required": false, "defaultValue": "办公设备", "description": "采购物品。" },
+    { "name": "amount", "required": false, "defaultValue": 5000, "description": "采购金额。" }
+  ],
+  "nodes": [
+    { "id": "start", "activityType": "Start", "displayName": "开始" },
+    { "id": "parallel-review", "activityType": "Parallel", "displayName": "并行审核" },
+    {
+      "id": "countersign",
+      "activityType": "UserTask",
+      "displayName": "财务会签",
+      "properties": {
+        "AssigneeRules": [{ "type": "User", "values": ["$user:admin$", "$user:manager$"] }],
+        "CompletionPolicy": "All",
+        "Title": "会签采购：{{ itemName }}（{{ amount }}）"
+      }
+    },
+    {
+      "id": "hq-review",
+      "activityType": "UserTask",
+      "displayName": "总部负责人审核",
+      "properties": {
+        "AssigneeRules": [{ "type": "DepartmentLeader", "values": ["hq"] }],
+        "CompletionPolicy": "Any",
+        "Title": "审核采购：{{ itemName }}（{{ amount }}）"
+      }
+    },
+    { "id": "join-review", "activityType": "Join", "displayName": "汇合", "properties": { "Mode": "WaitAll" } },
+    {
+      "id": "gm-approve",
+      "activityType": "UserTask",
+      "displayName": "总经理审批",
+      "timeout": "00:02:00",
+      "properties": {
+        "AssigneeRules": [{ "type": "Position", "values": ["gm"] }],
+        "CompletionPolicy": "Any",
+        "Title": "采购终审：{{ itemName }}（{{ amount }}）"
+      }
+    },
+    {
+      "id": "log-timeout",
+      "activityType": "Log",
+      "displayName": "记录超时",
+      "properties": { "Message": "采购「{{ itemName }}」总经理未按时审批，已关闭。", "Level": "Warning" }
+    },
+    { "id": "end-approved", "activityType": "End", "displayName": "已通过", "properties": { "Outcome": "approved" } },
+    { "id": "end-rejected", "activityType": "End", "displayName": "已驳回", "properties": { "Outcome": "rejected" } },
+    { "id": "end-timeout", "activityType": "End", "displayName": "已超时", "properties": { "Outcome": "timeout" } }
+  ],
+  "transitions": [
+    { "id": "t-start", "sourceNodeId": "start", "targetNodeId": "parallel-review" },
+    { "id": "t-countersign", "sourceNodeId": "parallel-review", "targetNodeId": "countersign" },
+    { "id": "t-hq", "sourceNodeId": "parallel-review", "targetNodeId": "hq-review" },
+    { "id": "t-countersign-approved", "sourceNodeId": "countersign", "targetNodeId": "join-review", "condition": "outcome == 'approved'" },
+    { "id": "t-countersign-rejected", "sourceNodeId": "countersign", "targetNodeId": "end-rejected", "condition": "outcome == 'rejected'" },
+    { "id": "t-hq-approved", "sourceNodeId": "hq-review", "targetNodeId": "join-review", "condition": "outcome == 'approved'" },
+    { "id": "t-hq-rejected", "sourceNodeId": "hq-review", "targetNodeId": "end-rejected", "condition": "outcome == 'rejected'" },
+    { "id": "t-join", "sourceNodeId": "join-review", "targetNodeId": "gm-approve" },
+    { "id": "t-gm-approved", "sourceNodeId": "gm-approve", "targetNodeId": "end-approved", "condition": "outcome == 'approved'" },
+    { "id": "t-gm-rejected", "sourceNodeId": "gm-approve", "targetNodeId": "end-rejected", "condition": "outcome == 'rejected'" },
+    { "id": "t-gm-timeout", "sourceNodeId": "gm-approve", "targetNodeId": "log-timeout", "condition": "outcome == 'timeout'" },
+    { "id": "t-log-timeout", "sourceNodeId": "log-timeout", "targetNodeId": "end-timeout" }
+  ]
+}

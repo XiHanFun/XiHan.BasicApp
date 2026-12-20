@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-item-name",
+      "kind": "text",
+      "key": "itemName",
+      "basic": { "label": "物品名称" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-item-name-required", "kind": "required" },
+        { "id": "r-item-name-length", "kind": "length", "max": 60 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-category",
+      "kind": "select",
+      "key": "category",
+      "basic": { "label": "采购类别" },
+      "data": {
+        "options": [
+          { "label": "电脑与外设", "value": "computer" },
+          { "label": "办公用品", "value": "office" },
+          { "label": "软件与服务", "value": "software" },
+          { "label": "家具", "value": "furniture" }
+        ]
+      },
+      "appearance": {},
+      "validation": [{ "id": "r-category-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-quantity",
+      "kind": "number",
+      "key": "quantity",
+      "basic": { "label": "数量" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-quantity-required", "kind": "required" },
+        { "id": "r-quantity-range", "kind": "range", "min": 1, "max": 999 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-unit-price",
+      "kind": "number",
+      "key": "unitPrice",
+      "basic": { "label": "预估单价（元）" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-unit-price-required", "kind": "required" },
+        { "id": "r-unit-price-range", "kind": "range", "min": 0.01, "max": 200000 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-needed-by",
+      "kind": "date",
+      "key": "neededBy",
+      "basic": { "label": "期望到货日期" },
+      "data": {},
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-reason",
+      "kind": "textarea",
+      "key": "reason",
+      "basic": { "label": "采购理由" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-reason-required", "kind": "required" }],
+      "linkage": []
+    }
+  ]
+}

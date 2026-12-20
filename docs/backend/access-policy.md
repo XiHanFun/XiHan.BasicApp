@@ -149,6 +149,10 @@ Content-Type: application/json
 
 办公网段的占位值是 `203.0.113.0/24`。种子 `access.policies` 按模板在平台层补写还没有的编码，已有的不动。启用拒绝类之前替换网段，并先试运行。
 
+### 演示数据
+
+演示数据打开时，种子 `access.demo-policies` 在演示租户 `demo` 写两条只记录的策略（`demo.off-hours`、`demo.overseas`）。种子 `access.demo-rules` 另在平台与 `demo` 两侧写仅记录、拒绝、放行与限流四种动作的策略（含停用的、已过期与未生效的时间窗口），连同约束规则、字段安全与只收紧的二次验证规则；`access.demo-grants` 写委托、授权申请（待审批的真实发起审批流程，已通过的已授予）与直授。
+
 ### 登录失败自动封禁
 
 系统参数 `access.security.login-auto-ban`（JSON，种子建好的内建参数，缺省关闭，只认平台的；写错或超出范围即 `ACCESS_VALIDATION_043`，参数无效期间不计数）：

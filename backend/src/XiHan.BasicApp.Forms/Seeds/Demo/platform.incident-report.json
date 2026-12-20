@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-occurred-at",
+      "kind": "date",
+      "key": "occurredOn",
+      "basic": { "label": "发生日期" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-occurred-at-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-severity",
+      "kind": "radio-group",
+      "key": "severity",
+      "basic": { "label": "严重程度" },
+      "data": {
+        "options": [
+          { "label": "P1 全部不可用", "value": "p1" },
+          { "label": "P2 部分功能受影响", "value": "p2" },
+          { "label": "P3 体验问题", "value": "p3" }
+        ]
+      },
+      "appearance": {},
+      "validation": [{ "id": "r-severity-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-affected-tenants",
+      "kind": "number",
+      "key": "affectedTenants",
+      "basic": { "label": "受影响租户数" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-affected-tenants-range", "kind": "range", "min": 0, "max": 100000 }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-summary",
+      "kind": "textarea",
+      "key": "summary",
+      "basic": { "label": "经过与原因" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-summary-required", "kind": "required" }],
+      "linkage": []
+    }
+  ]
+}

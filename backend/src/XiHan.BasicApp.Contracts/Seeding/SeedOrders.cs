@@ -42,6 +42,14 @@ public static class SeedOrders
     public const int PlatformData = 600;
 
     /// <summary>
+    /// 演示数据
+    /// </summary>
+    /// <remarks>
+    /// 只在 <c>BasicApp:Seed:EnableDemoData</c> 打开时执行
+    /// </remarks>
+    public const int Demo = 900;
+
+    /// <summary>
     /// 可选模块在各阶段内的偏移步长：第一个模块 +10、第二个 +20…
     /// </summary>
     public const int ModuleOffset = 10;

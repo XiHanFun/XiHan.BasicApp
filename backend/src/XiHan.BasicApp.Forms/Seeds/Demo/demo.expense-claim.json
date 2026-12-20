@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-expense-type",
+      "kind": "select",
+      "key": "expenseType",
+      "basic": { "label": "费用类别", "initialValue": "travel" },
+      "data": {
+        "options": [
+          { "label": "差旅", "value": "travel" },
+          { "label": "招待", "value": "entertainment" },
+          { "label": "办公", "value": "office" },
+          { "label": "培训", "value": "training" }
+        ]
+      },
+      "appearance": {},
+      "validation": [{ "id": "r-expense-type-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-amount",
+      "kind": "number",
+      "key": "amount",
+      "basic": { "label": "报销金额（元）", "hint": "单笔超过 5000 元需要财务总监审批" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-amount-required", "kind": "required" },
+        { "id": "r-amount-range", "kind": "range", "min": 0.01, "max": 50000 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-occurred-on",
+      "kind": "date",
+      "key": "occurredOn",
+      "basic": { "label": "发生日期" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-occurred-on-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-invoice-count",
+      "kind": "number",
+      "key": "invoiceCount",
+      "basic": { "label": "发票张数" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-invoice-count-range", "kind": "range", "min": 0, "max": 99 }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-description",
+      "kind": "textarea",
+      "key": "description",
+      "basic": { "label": "费用说明" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-description-required", "kind": "required" },
+        { "id": "r-description-length", "kind": "length", "min": 4, "max": 300 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-payee-account",
+      "kind": "text",
+      "key": "payeeAccount",
+      "basic": { "label": "收款账户", "hint": "缺省打到工资卡，另有账户才填" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-payee-account-length", "kind": "length", "max": 40 }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-urgent",
+      "kind": "switch",
+      "key": "urgent",
+      "basic": { "label": "加急处理" },
+      "data": {},
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    }
+  ]
+}

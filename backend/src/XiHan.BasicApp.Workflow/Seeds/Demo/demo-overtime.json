@@ -1,0 +1,33 @@
+{
+  "id": "demo-overtime",
+  "name": "demo-overtime",
+  "displayName": "加班申请",
+  "category": "演示",
+  "description": "演示：发起人的直属上级审批加班时长。",
+  "variables": [
+    { "name": "hours", "required": true, "description": "加班时长（小时）。" },
+    { "name": "reason", "required": false, "defaultValue": "项目加班", "description": "加班事由。" }
+  ],
+  "nodes": [
+    { "id": "start", "activityType": "Start", "displayName": "开始" },
+    {
+      "id": "leader-approve",
+      "activityType": "UserTask",
+      "displayName": "直属上级审批",
+      "properties": {
+        "AssigneeRules": [{ "type": "StarterLeader", "values": ["1"] }],
+        "CompletionPolicy": "Any",
+        "ExcludeStarter": true,
+        "EmptyAssigneeStrategy": "AutoApprove",
+        "Title": "加班 {{ hours }} 小时：{{ reason }}"
+      }
+    },
+    { "id": "end-approved", "activityType": "End", "displayName": "已通过", "properties": { "Outcome": "approved" } },
+    { "id": "end-rejected", "activityType": "End", "displayName": "已驳回", "properties": { "Outcome": "rejected" } }
+  ],
+  "transitions": [
+    { "id": "t-start", "sourceNodeId": "start", "targetNodeId": "leader-approve" },
+    { "id": "t-leader-approved", "sourceNodeId": "leader-approve", "targetNodeId": "end-approved", "condition": "outcome == 'approved'" },
+    { "id": "t-leader-rejected", "sourceNodeId": "leader-approve", "targetNodeId": "end-rejected", "condition": "outcome == 'rejected'" }
+  ]
+}

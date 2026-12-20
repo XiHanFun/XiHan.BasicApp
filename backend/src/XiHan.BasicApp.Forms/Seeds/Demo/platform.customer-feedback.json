@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-tenant",
+      "kind": "text",
+      "key": "tenant",
+      "basic": { "label": "所属租户" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-tenant-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-feedback-type",
+      "kind": "select",
+      "key": "feedbackType",
+      "basic": { "label": "反馈类型" },
+      "data": {
+        "options": [
+          { "label": "功能建议", "value": "suggestion" },
+          { "label": "缺陷", "value": "bug" },
+          { "label": "咨询", "value": "question" },
+          { "label": "投诉", "value": "complaint" }
+        ]
+      },
+      "appearance": {},
+      "validation": [{ "id": "r-feedback-type-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-content",
+      "kind": "textarea",
+      "key": "content",
+      "basic": { "label": "反馈内容" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-content-required", "kind": "required" },
+        { "id": "r-content-length", "kind": "length", "min": 5, "max": 1000 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-reply-needed",
+      "kind": "switch",
+      "key": "replyNeeded",
+      "basic": { "label": "需要回复" },
+      "data": {},
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    }
+  ]
+}

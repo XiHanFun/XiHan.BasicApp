@@ -7,6 +7,7 @@ using XiHan.BasicApp.AI.Domain.Services;
 using XiHan.BasicApp.AI.Infrastructure;
 using XiHan.BasicApp.AI.Middleware;
 using XiHan.BasicApp.AI.Queries;
+using XiHan.BasicApp.AI.Seeds;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Assistants;
 using XiHan.BasicApp.Contracts.Caching;
@@ -14,6 +15,7 @@ using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Runtime;
 using XiHan.BasicApp.Runtime.Http;
+using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.Framework.AI.Abstractions.Providers;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
@@ -95,6 +97,7 @@ public sealed class AIFeature : IHostedFeature
         context.Services.AddScoped<KnowledgeDocumentService>();
         context.Services.AddScoped<KnowledgeDocumentQueries>();
         context.Services.AddScoped<AiProviderReferences>();
+        context.Services.AddSeeder<DemoAiSeeder>();
         context.Services.AddCacheNamespace("ai", CacheValueAccess.ReadOnly);
 
         context.Services.AddPermissionCatalog("ai", AIPermissions.All);

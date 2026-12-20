@@ -24,5 +24,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Localization/*.json" LogicalName="Localization/%(Filename)%(Extension)" />
+    <!-- 演示数据：5 个数据源与 6 张模板的 JSON；前端用例读同一批文件核对设计器校验 -->
+    <EmbeddedResource Include="Seeds/Demo/DataSources/*.json" LogicalName="Demo/DataSources/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Seeds/Demo/Templates/*.json" LogicalName="Demo/Templates/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

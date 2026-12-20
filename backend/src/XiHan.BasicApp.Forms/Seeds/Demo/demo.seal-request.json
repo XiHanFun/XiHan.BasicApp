@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-seal-type",
+      "kind": "checkbox-group",
+      "key": "sealTypes",
+      "basic": { "label": "用印类型" },
+      "data": {
+        "options": [
+          { "label": "公章", "value": "official" },
+          { "label": "合同章", "value": "contract" },
+          { "label": "财务章", "value": "finance" },
+          { "label": "法人章", "value": "legal" }
+        ]
+      },
+      "appearance": {},
+      "validation": [
+        { "id": "r-seal-type-required", "kind": "required" },
+        { "id": "r-seal-type-length", "kind": "length", "min": 1, "max": 2 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-document-title",
+      "kind": "text",
+      "key": "documentTitle",
+      "basic": { "label": "文件名称" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-document-title-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-copies",
+      "kind": "number",
+      "key": "copies",
+      "basic": { "label": "份数", "initialValue": 1 },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-copies-range", "kind": "range", "min": 1, "max": 50 }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-take-out",
+      "kind": "switch",
+      "key": "takeOut",
+      "basic": { "label": "需要外带" },
+      "data": {},
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-note",
+      "kind": "textarea",
+      "key": "note",
+      "basic": { "label": "用途说明" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-note-length", "kind": "length", "max": 200 }],
+      "linkage": []
+    }
+  ]
+}

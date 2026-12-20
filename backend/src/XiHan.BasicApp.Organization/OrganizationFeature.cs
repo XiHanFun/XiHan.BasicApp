@@ -13,7 +13,9 @@ using XiHan.BasicApp.Identity;
 using XiHan.BasicApp.Organization.Domain.Services;
 using XiHan.BasicApp.Organization.Infrastructure;
 using XiHan.BasicApp.Organization.Queries;
+using XiHan.BasicApp.Organization.Seeds;
 using XiHan.BasicApp.Runtime;
+using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.BasicApp.Tenancy;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
@@ -87,6 +89,7 @@ public sealed class OrganizationFeature : IFeature
         context.Services.AddScoped<IRecipientSource, DepartmentRecipientSource>();
         context.Services.AddScoped<IOrganizationDirectory, OrganizationDirectory>();
         context.Services.AddScoped<IUserImportExtension, DepartmentUserImport>();
+        context.Services.AddSeeder<DemoOrganizationSeeder>();
         context.Services.AddPermissionCatalog("organization", OrganizationPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         OrganizationFieldSecurity.Register(context.Services);

@@ -1,7 +1,7 @@
 /**
  * 强制阅读公告的放行
  *
- * 标记失败时保留该条让用户重试
+ * 标记失败时保留该条让用户重试；只读演示环境里后端一律拒绝写入，这次会话里算读过，访客不会被遮罩拦住
  */
 import type { AppContextApis, AppUserInboxDisplayItem } from '~/types'
 import { flushPromises, mount } from '@vue/test-utils'
@@ -9,7 +9,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import NotificationGate from '~/layouts/basic/components/NotificationGate.vue'
 import { i18n } from '~/locales'
-import { ApiError } from '~/request'
+import { ApiError, ErrorCodes } from '~/request'
 import { registerAppContext, useWelcomeStore } from '~/stores'
 
 function mandatoryItem(): AppUserInboxDisplayItem {
@@ -74,6 +74,20 @@ describe('notificationGate 强制阅读', () => {
 
     expect(markRead).toHaveBeenCalledOnce()
     expect(readButton()).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('只读演示环境拒绝写入时这次会话里算读过，遮罩放行', async () => {
+    const markRead = vi.fn(async () => {
+      throw new ApiError(403, { code: ErrorCodes.demoReadOnly })
+    })
+    const wrapper = await mountGate(markRead)
+    expect(readButton()).toBeDefined()
+    readButton()!.click()
+    await flushPromises()
+
+    expect(markRead).toHaveBeenCalledOnce()
+    expect(readButton()).toBeUndefined()
     wrapper.unmount()
   })
 })

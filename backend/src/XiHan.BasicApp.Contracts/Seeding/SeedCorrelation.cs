@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.Contracts.Seeding;
 /// </summary>
 /// <remarks>
 /// 运行器给每个种子的调用带上 <c>seed.&lt;种子名&gt;.&lt;进程标记&gt;</c> 的关联 ID（Baggage <see cref="BaggageKeys.Correlation"/>），框架随消息把它带到由此引起的每一级事件处理，租户作用域里的嵌套调用也沿用
-/// 种子写的是初始化数据，由它引起的事件不对外推送；外部调用方可以自报关联 ID，所以带上本进程启动时随机取的标记，只认本进程的种子发出的
+/// 种子写的是初始化与演示的历史，由它引起的事件不对外推送；外部调用方可以自报关联 ID，所以带上本进程启动时随机取的标记，只认本进程的种子发出的
 /// </remarks>
 public static class SeedCorrelation
 {

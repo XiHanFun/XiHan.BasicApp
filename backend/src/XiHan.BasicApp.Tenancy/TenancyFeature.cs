@@ -38,7 +38,7 @@ namespace XiHan.BasicApp.Tenancy;
 /// </summary>
 /// <remarks>
 /// <see cref="Domain.Entities.SysTenant"/> 业务实体、开通 / 启停 / 删除时同步框架租户目录、租户管理员初始化、租户成员（给 Identity 提供 <see cref="ITenantMembershipResolver"/>，切换租户与模仿按它判能否进入）、
-/// 套餐与白名单（给 Access 提供 <see cref="IEditionGate"/>，有效权限与白名单求交）、套餐种子
+/// 套餐与白名单（给 Access 提供 <see cref="IEditionGate"/>，有效权限与白名单求交）、套餐与演示租户种子
 /// 套餐的价格 / 配额、我的订阅、所有权转移、分库开通随后续批次加入；租户目录与解析本身由框架 <c>MultiTenancy.Database</c> 提供
 /// </remarks>
 public sealed class TenancyFeature : IFeature
@@ -94,6 +94,8 @@ public sealed class TenancyFeature : IFeature
         context.Services.AddSingleton<IEditionGate>(static sp => sp.GetRequiredService<EditionGate>());
         context.Services.AddScoped<IPermissionReferences, EditionPermissionReferences>();
         context.Services.AddSeeder<EditionSeeder>();
+        context.Services.AddSeeder<DemoTenantSeeder>();
+        context.Services.AddSeeder<DemoTenancySeeder>();
         context.Services.AddJob<TenantExpiryJob>(new JobName(TenantExpiryJob.Name), TenantExpiryJob.Schedule);
 
         // 到期提醒：到期前按参数的提醒点发给租户管理员与平台运营，每个到期时间的每个提醒点只发一次

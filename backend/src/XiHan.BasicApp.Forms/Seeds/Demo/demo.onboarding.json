@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-full-name",
+      "kind": "text",
+      "key": "fullName",
+      "basic": { "label": "姓名" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-full-name-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-join-date",
+      "kind": "date",
+      "key": "joinDate",
+      "basic": { "label": "入职日期" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-join-date-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-education",
+      "kind": "select",
+      "key": "education",
+      "basic": { "label": "最高学历" },
+      "data": {
+        "options": [
+          { "label": "大专", "value": "college" },
+          { "label": "本科", "value": "bachelor" },
+          { "label": "硕士", "value": "master" },
+          { "label": "博士", "value": "doctor" }
+        ]
+      },
+      "appearance": {},
+      "validation": [{ "id": "r-education-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-equipment",
+      "kind": "checkbox-group",
+      "key": "equipment",
+      "basic": { "label": "需要领用的设备" },
+      "data": {
+        "options": [
+          { "label": "笔记本电脑", "value": "laptop" },
+          { "label": "显示器", "value": "monitor" },
+          { "label": "门禁卡", "value": "badge" },
+          { "label": "工作手机", "value": "phone" }
+        ]
+      },
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-emergency-contact",
+      "kind": "text",
+      "key": "emergencyContact",
+      "basic": { "label": "紧急联系人" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-emergency-contact-required", "kind": "required" }],
+      "linkage": []
+    }
+  ]
+}

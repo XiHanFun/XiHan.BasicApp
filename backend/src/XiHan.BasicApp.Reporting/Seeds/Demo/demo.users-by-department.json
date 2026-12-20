@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "demo.users-by-department",
+  "title": "部门成员",
+  "description": "按主部门分组列出成员，组尾给出人数，末尾给出总人数。",
+  "datasets": [
+    {
+      "id": "identity.users",
+      "title": "用户",
+      "fields": [
+        { "name": "userName", "type": "string", "title": "用户名" },
+        { "name": "displayName", "type": "string", "title": "显示名" },
+        { "name": "departmentName", "type": "string", "title": "主部门" },
+        { "name": "email", "type": "string", "title": "邮箱" },
+        { "name": "status", "type": "string", "title": "状态编码" },
+        { "name": "lastLoginAt", "type": "datetime", "title": "最后登录时间" },
+        { "name": "statusText", "type": "string", "title": "状态", "formula": "IF(status == 'Active', '正常', IF(status == 'Disabled', '停用', IF(status == 'Locked', '锁定', status)))" }
+      ]
+    }
+  ],
+  "body": {
+    "type": "group",
+    "dataset": "identity.users",
+    "groups": [{ "id": "department", "field": "departmentName", "title": "部门" }],
+    "columns": [
+      { "id": "userName", "field": "userName", "width": 160, "summary": { "aggregate": "count" } },
+      { "id": "displayName", "field": "displayName", "width": 160 },
+      { "id": "statusText", "field": "statusText", "width": 100 },
+      { "id": "email", "field": "email" },
+      { "id": "lastLoginAt", "field": "lastLoginAt", "width": 180 }
+    ],
+    "sort": [{ "field": "userName", "direction": "asc" }]
+  }
+}

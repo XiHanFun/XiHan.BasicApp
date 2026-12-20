@@ -1,0 +1,75 @@
+{
+  "id": "demo-onboarding",
+  "name": "demo-onboarding",
+  "displayName": "入职办理",
+  "category": "演示",
+  "description": "演示：设置变量、写日志，人事准备（抄送发起人），导师确认（表达式受理人），等待 60 秒，为每件设备发起一个采购子流程，最后发起一个差旅报销子流程。",
+  "variables": [
+    { "name": "employeeName", "required": true, "description": "新员工姓名。" },
+    { "name": "travelAmount", "required": false, "defaultValue": 800, "description": "要报销的差旅费。" }
+  ],
+  "nodes": [
+    { "id": "start", "activityType": "Start", "displayName": "开始" },
+    {
+      "id": "init",
+      "activityType": "SetVariable",
+      "displayName": "准备清单",
+      "properties": {
+        "Values": { "equipment": ["笔记本电脑", "显示器", "工牌"], "mentorId": "$user:lead$" },
+        "Expressions": { "budget": "travelAmount + 5000" }
+      }
+    },
+    { "id": "log-start", "activityType": "Log", "displayName": "记录开始", "properties": { "Message": "开始办理入职：{{ employeeName }}，预算 {{ budget }}" } },
+    {
+      "id": "hr-prepare",
+      "activityType": "UserTask",
+      "displayName": "人事准备",
+      "properties": {
+        "AssigneeRules": [{ "type": "Role", "values": ["hr_specialist"] }],
+        "CompletionPolicy": "Any",
+        "CcRules": [{ "type": "Starter", "values": [] }],
+        "Title": "准备入职：{{ employeeName }}"
+      }
+    },
+    {
+      "id": "mentor-confirm",
+      "activityType": "UserTask",
+      "displayName": "导师确认",
+      "properties": {
+        "AssigneeRules": [{ "type": "Expression", "values": ["mentorId"] }],
+        "CompletionPolicy": "Any",
+        "EmptyAssigneeStrategy": "AutoApprove",
+        "Title": "确认带教：{{ employeeName }}"
+      }
+    },
+    { "id": "wait-first-day", "activityType": "Delay", "displayName": "等待入职首日", "properties": { "Duration": 60 } },
+    {
+      "id": "equipment-purchase",
+      "activityType": "ForEach",
+      "displayName": "逐件采购设备",
+      "properties": { "Items": "equipment", "ItemVariable": "itemName", "DefinitionName": "demo-procurement", "Parallel": true }
+    },
+    {
+      "id": "travel-expense",
+      "activityType": "SubWorkflow",
+      "displayName": "差旅报销",
+      "properties": { "DefinitionName": "demo-expense", "VariableExpressions": { "amount": "travelAmount", "reason": "'入职差旅'" } }
+    },
+    { "id": "log-done", "activityType": "Log", "displayName": "记录完成", "properties": { "Message": "入职办理完成：{{ employeeName }}" } },
+    { "id": "end-approved", "activityType": "End", "displayName": "已入职", "properties": { "Outcome": "approved" } },
+    { "id": "end-rejected", "activityType": "End", "displayName": "已取消入职", "properties": { "Outcome": "rejected" } }
+  ],
+  "transitions": [
+    { "id": "t-start", "sourceNodeId": "start", "targetNodeId": "init" },
+    { "id": "t-init", "sourceNodeId": "init", "targetNodeId": "log-start" },
+    { "id": "t-log-start", "sourceNodeId": "log-start", "targetNodeId": "hr-prepare" },
+    { "id": "t-hr-approved", "sourceNodeId": "hr-prepare", "targetNodeId": "mentor-confirm", "condition": "outcome == 'approved'" },
+    { "id": "t-hr-rejected", "sourceNodeId": "hr-prepare", "targetNodeId": "end-rejected", "condition": "outcome == 'rejected'" },
+    { "id": "t-mentor-approved", "sourceNodeId": "mentor-confirm", "targetNodeId": "wait-first-day", "condition": "outcome == 'approved'" },
+    { "id": "t-mentor-rejected", "sourceNodeId": "mentor-confirm", "targetNodeId": "end-rejected", "condition": "outcome == 'rejected'" },
+    { "id": "t-wait", "sourceNodeId": "wait-first-day", "targetNodeId": "equipment-purchase" },
+    { "id": "t-equipment", "sourceNodeId": "equipment-purchase", "targetNodeId": "travel-expense" },
+    { "id": "t-travel", "sourceNodeId": "travel-expense", "targetNodeId": "log-done" },
+    { "id": "t-done", "sourceNodeId": "log-done", "targetNodeId": "end-approved" }
+  ]
+}

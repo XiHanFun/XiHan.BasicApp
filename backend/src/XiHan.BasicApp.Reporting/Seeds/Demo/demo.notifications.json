@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "id": "demo.notifications",
+  "title": "通知清单",
+  "description": "所选日期内建立的通知，按创建时间倒序，合计行给出条数与接收人次；不选日期即最近 90 天。",
+  "parameters": [
+    { "name": "from", "type": "date", "title": "起始日期" },
+    { "name": "to", "type": "date", "title": "结束日期" }
+  ],
+  "datasets": [
+    {
+      "id": "notification.notifications",
+      "title": "通知公告",
+      "fields": [
+        { "name": "title", "type": "string", "title": "标题" },
+        { "name": "notificationType", "type": "string", "title": "类型" },
+        { "name": "priority", "type": "string", "title": "优先级" },
+        { "name": "isPublished", "type": "boolean", "title": "已发布" },
+        { "name": "recipientCount", "type": "number", "title": "接收人数" },
+        { "name": "createdAt", "type": "datetime", "title": "创建时间" },
+        { "name": "publishedText", "type": "string", "title": "发布状态", "formula": "IF(isPublished, '已发布', '草稿')" }
+      ],
+      "parameters": [
+        { "name": "from", "type": "date", "title": "起始日期" },
+        { "name": "to", "type": "date", "title": "结束日期" }
+      ]
+    }
+  ],
+  "body": {
+    "type": "table",
+    "dataset": "notification.notifications",
+    "parameters": { "from": { "parameter": "from" }, "to": { "parameter": "to" } },
+    "columns": [
+      { "id": "title", "field": "title", "summary": { "aggregate": "count" } },
+      { "id": "notificationType", "field": "notificationType", "width": 120 },
+      { "id": "priority", "field": "priority", "width": 100 },
+      { "id": "publishedText", "field": "publishedText", "width": 100 },
+      { "id": "recipientCount", "field": "recipientCount", "width": 120, "summary": { "aggregate": "sum" } },
+      { "id": "createdAt", "field": "createdAt", "width": 180 }
+    ],
+    "sort": [{ "field": "createdAt", "direction": "desc" }]
+  }
+}

@@ -53819,6 +53819,8 @@ export interface operations {
                         profile: components["schemas"]["SiteProfileResponse"];
                         /** @description 没登录时按域名找到的租户（登录页预填）；登录了或没找到为空 */
                         tenantId?: string | null;
+                        /** @description 是不是只读演示环境：写入一律被拒，前端显示只读标识、不同步个人偏好 */
+                        demoReadOnly: boolean;
                     };
                 };
             };

@@ -1,0 +1,49 @@
+{
+  "id": "demo-seal",
+  "name": "demo-seal",
+  "displayName": "用章申请",
+  "category": "演示",
+  "description": "演示（编辑中）：在第 2 版的基础上，盖章后记一条用印登记。",
+  "variables": [
+    { "name": "sealType", "required": true, "description": "印章类型：公章、合同章或财务章。" },
+    { "name": "documentName", "required": true, "description": "用印文件。" },
+    { "name": "copies", "required": false, "defaultValue": 1, "description": "用印份数。" }
+  ],
+  "nodes": [
+    { "id": "start", "activityType": "Start", "displayName": "开始" },
+    {
+      "id": "leader-approve",
+      "activityType": "UserTask",
+      "displayName": "直属上级审批",
+      "properties": {
+        "AssigneeRules": [{ "type": "StarterLeader", "values": ["1"] }],
+        "CompletionPolicy": "Any",
+        "ExcludeStarter": true,
+        "EmptyAssigneeStrategy": "AutoApprove",
+        "Title": "用{{ sealType }}：{{ documentName }}"
+      }
+    },
+    {
+      "id": "seal-keeper",
+      "activityType": "UserTask",
+      "displayName": "人事盖章",
+      "properties": {
+        "AssigneeRules": [{ "type": "Role", "values": ["hr_specialist"] }],
+        "CompletionPolicy": "Any",
+        "CcRules": [{ "type": "Starter", "values": [] }],
+        "Title": "盖{{ sealType }}：{{ documentName }}（{{ copies }} 份）"
+      }
+    },
+    { "id": "seal-log", "activityType": "Log", "displayName": "用印登记", "properties": { "Message": "用印登记：{{ documentName }}，{{ sealType }} {{ copies }} 份" } },
+    { "id": "end-approved", "activityType": "End", "displayName": "已盖章", "properties": { "Outcome": "approved" } },
+    { "id": "end-rejected", "activityType": "End", "displayName": "已驳回", "properties": { "Outcome": "rejected" } }
+  ],
+  "transitions": [
+    { "id": "t-start", "sourceNodeId": "start", "targetNodeId": "leader-approve" },
+    { "id": "t-leader-approved", "sourceNodeId": "leader-approve", "targetNodeId": "seal-keeper", "condition": "outcome == 'approved'" },
+    { "id": "t-leader-rejected", "sourceNodeId": "leader-approve", "targetNodeId": "end-rejected", "condition": "outcome == 'rejected'" },
+    { "id": "t-seal-approved", "sourceNodeId": "seal-keeper", "targetNodeId": "seal-log", "condition": "outcome == 'approved'" },
+    { "id": "t-seal-rejected", "sourceNodeId": "seal-keeper", "targetNodeId": "end-rejected", "condition": "outcome == 'rejected'" },
+    { "id": "t-seal-log", "sourceNodeId": "seal-log", "targetNodeId": "end-approved" }
+  ]
+}

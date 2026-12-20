@@ -68,6 +68,8 @@ export default defineConfig({
         Kestrel__Endpoints__Http__Url: BACKEND_URL,
         Kestrel__Endpoints__Grpc__Url: `http://127.0.0.1:${BACKEND_GRPC_PORT}`,
         BasicApp__Auth__CaptchaEnabled: 'false',
+        // 冒烟要写数据：本机开发配置开着只读演示时也关掉
+        BasicApp__Demo__ReadOnly: 'false',
         BasicApp__Seed__SuperAdminPassword: SUPER_ADMIN.password,
         // 示例插件带脚本页面，要受信任的签名：信任端到端的发布者密钥（plugin-package.ts 用它签包）
         BasicApp__Plugins__TrustedPublishers__0__Name: PLUGIN_PUBLISHER,

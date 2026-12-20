@@ -220,14 +220,14 @@ $ dotnet XiHan.BasicApp.Host.dll schema plan
 | 语法 | `seed [--only <名,...>] [--list]` |
 | `--only` | 只执行这些种子；逗号分隔，也可以重复写多次（`--only a --only b`），名字区分大小写；有一个不存在即用法错误 `HOST_VALIDATION_001`（退出码 64），一个都不执行。缺省执行全部 |
 | `--list` | 只列出（可以与 `--only` 一起用，列出选中的），不执行。缺省执行 |
-| 配置 | `BasicApp:Seed:SuperAdminPassword`（首次写入 `superadmin` 时必需） |
+| 配置 | `BasicApp:Seed:SuperAdminPassword`（首次写入 `superadmin` 时必需）、`BasicApp:Seed:EnableDemoData`（演示数据种子在关着时什么都不写，但照样出现在列表里） |
 | 数据库 | 启动应用，连接并写入；表结构要已升级 |
 | 输出 | stdout 一行 JSON：`status`（`completed` 或 `listed`）与 `seeders[]`（`name`、`order`，按执行顺序）；每个种子的完成情况写在 stderr 的日志里 |
 | 退出码 | `0`；某个种子失败按它的错误码退出，stdout 没有输出 |
 
 ```console
 $ dotnet XiHan.BasicApp.Host.dll seed --list
-{"status":"listed","seeders":[{"name":"identity.platform","order":100},{"name":"access.platform","order":110},{"name":"access.menus","order":400},{"name":"tenancy.editions","order":500},…,{"name":"codegeneration.templates","order":620}]}
+{"status":"listed","seeders":[{"name":"identity.platform","order":100},{"name":"access.platform","order":110},{"name":"access.menus","order":400},{"name":"tenancy.editions","order":500},…,{"name":"codegeneration.templates","order":620},{"name":"settings.demo","order":902},…,{"name":"printing.demo","order":950}]}
 
 $ dotnet XiHan.BasicApp.Host.dll seed --only codegeneration.templates,access.menus
 {"status":"completed","seeders":[{"name":"access.menus","order":400},{"name":"codegeneration.templates","order":620}]}

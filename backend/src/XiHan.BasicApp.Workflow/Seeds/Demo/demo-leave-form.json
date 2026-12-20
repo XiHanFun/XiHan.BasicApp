@@ -1,0 +1,56 @@
+{
+  "id": "demo-leave-form",
+  "name": "demo-leave-form",
+  "displayName": "请假申请（表单）",
+  "category": "演示",
+  "description": "演示：在发起中心填请假申请单发起；直属上级审批时填主管意见，超过 3 天再由人事部审批。",
+  "nodes": [
+    {
+      "id": "start",
+      "activityType": "Start",
+      "displayName": "开始",
+      "properties": {
+        "FormFields": { "managerOpinion": "Hidden" }
+      }
+    },
+    {
+      "id": "leader-approve",
+      "activityType": "UserTask",
+      "displayName": "直属上级审批",
+      "properties": {
+        "AssigneeRules": [{ "type": "StarterLeader", "values": ["1"] }],
+        "CompletionPolicy": "Any",
+        "ExcludeStarter": true,
+        "EmptyAssigneeStrategy": "Fallback",
+        "FallbackAssigneeRules": [{ "type": "Role", "values": ["admin"] }],
+        "Title": "请假 {{ days }} 天：{{ reason }}",
+        "FormFields": { "managerOpinion": "Write" }
+      }
+    },
+    { "id": "days-check", "activityType": "Decision", "displayName": "天数判断" },
+    {
+      "id": "hr-approve",
+      "activityType": "UserTask",
+      "displayName": "人事部审批",
+      "properties": {
+        "AssigneeRules": [{ "type": "Department", "values": ["hr"] }],
+        "CompletionPolicy": "Any",
+        "Title": "长假 {{ days }} 天：{{ reason }}"
+      }
+    },
+    { "id": "end-approved", "activityType": "End", "displayName": "已通过", "properties": { "Outcome": "approved" } },
+    { "id": "end-rejected", "activityType": "End", "displayName": "已驳回", "properties": { "Outcome": "rejected" } }
+  ],
+  "transitions": [
+    { "id": "t-start", "sourceNodeId": "start", "targetNodeId": "leader-approve" },
+    { "id": "t-leader-approved", "sourceNodeId": "leader-approve", "targetNodeId": "days-check", "condition": "outcome == 'approved'" },
+    { "id": "t-leader-rejected", "sourceNodeId": "leader-approve", "targetNodeId": "end-rejected", "condition": "outcome == 'rejected'" },
+    { "id": "t-long", "sourceNodeId": "days-check", "targetNodeId": "hr-approve", "condition": "days > 3", "priority": 1, "displayName": "超过 3 天" },
+    { "id": "t-short", "sourceNodeId": "days-check", "targetNodeId": "end-approved", "isDefault": true, "displayName": "不超过 3 天" },
+    { "id": "t-hr-approved", "sourceNodeId": "hr-approve", "targetNodeId": "end-approved", "condition": "outcome == 'approved'" },
+    { "id": "t-hr-rejected", "sourceNodeId": "hr-approve", "targetNodeId": "end-rejected", "condition": "outcome == 'rejected'" }
+  ],
+  "properties": {
+    "form": { "template": "demo.leave-form", "version": 1 }
+  }
+}

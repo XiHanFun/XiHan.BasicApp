@@ -8,13 +8,16 @@ namespace XiHan.BasicApp.Printing.Domain.Services;
 /// <summary>
 /// 打印模块自带的数据源
 /// </summary>
+/// <remarks>
+/// 不论演示开关都登记
+/// </remarks>
 public static class BuiltInPrintDataSources
 {
     /// <summary>
     /// 系统打印示例：全部字段种类与明细表的样板
     /// </summary>
     /// <remarks>
-    /// 编码 <c>system.print-demo</c>：设计模板时拿它试每一种字段，也是别的包登记数据源的写法样例
+    /// 编码 <c>system.print-demo</c>，演示模板「打印元素总览」绑定它
     /// </remarks>
     public static PrintDataSourceDefinition SystemPrintDemo { get; } = new(
         "system.print-demo",

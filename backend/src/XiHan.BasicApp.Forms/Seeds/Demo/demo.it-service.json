@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "settings": {},
+  "children": [
+    {
+      "type": "field",
+      "id": "f-service",
+      "kind": "select",
+      "key": "service",
+      "basic": { "label": "服务类型" },
+      "data": {
+        "options": [
+          { "label": "开通账号", "value": "account" },
+          { "label": "设备维修", "value": "repair" },
+          { "label": "软件安装", "value": "software" },
+          { "label": "网络与 VPN", "value": "network" },
+          { "label": "权限申请", "value": "permission" }
+        ]
+      },
+      "appearance": {},
+      "validation": [{ "id": "r-service-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-priority",
+      "kind": "radio-group",
+      "key": "priority",
+      "basic": { "label": "紧急程度", "initialValue": "normal" },
+      "data": {
+        "options": [
+          { "label": "一般", "value": "normal" },
+          { "label": "较急", "value": "high" },
+          { "label": "影响工作", "value": "urgent" }
+        ]
+      },
+      "appearance": {},
+      "validation": [{ "id": "r-priority-required", "kind": "required" }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-asset-tag",
+      "kind": "text",
+      "key": "assetTag",
+      "basic": { "label": "资产编号", "hint": "设备维修必填，贴在设备底部" },
+      "data": {},
+      "appearance": {},
+      "validation": [{ "id": "r-asset-tag-length", "kind": "length", "max": 30 }],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-detail",
+      "kind": "textarea",
+      "key": "detail",
+      "basic": { "label": "问题描述" },
+      "data": {},
+      "appearance": {},
+      "validation": [
+        { "id": "r-detail-required", "kind": "required" },
+        { "id": "r-detail-length", "kind": "length", "min": 5, "max": 500 }
+      ],
+      "linkage": []
+    },
+    {
+      "type": "field",
+      "id": "f-remote-ok",
+      "kind": "switch",
+      "key": "remoteOk",
+      "basic": { "label": "接受远程协助" },
+      "data": {},
+      "appearance": {},
+      "validation": [],
+      "linkage": []
+    }
+  ]
+}
