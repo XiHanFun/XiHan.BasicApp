@@ -2,15 +2,13 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
-## 未发布
+## v6.3.0（2026-12-20）
 
-::: tip 升级须知
-- 演示数据与只读演示移出正式版：`BasicApp:Seed:EnableDemoData`（Compose 的 `ENABLE_DEMO_DATA`）、`BasicApp:Demo:ReadOnly`（`DEMO_READ_ONLY`）与 `site.resolve` 响应的 `demoReadOnly` 移除；打开过只读的公开站点升上来就不再只读，演示环境改从仓库的 `demo` 分支部署
-:::
-
-- **优化** 绑定认证器的二维码，扫码后显示的名称与侧栏左上角的系统名一致：在平台是平台的，在租户是租户的（没设沿用平台的）；原来写死名称的配置项 `BasicApp:Auth:TotpIssuer` 移除，已经绑定的重新绑定后才会换成新名称
-- **优化** 添加通行密钥时，密码管理器里显示的名称同样取系统名；配置项 `XiHan:Security:WebAuthn:RelyingPartyName` 不再起作用，已经添加的重新添加后才会换成新名称
-- **调整** 开发配置、正式环境模板与 `docker-compose.yml` 的数据库连接串写上连接池上限 `Maximum Pool Size=200`（原来用驱动缺省的 100），`docker-compose.yml` 的数据库最大连接数设为 300；自己装的 PostgreSQL 缺省只有 100，要把 `max_connections` 一并调大才用得上（见[数据库](./backend/database#进阶与大型项目建议)）
+- **调整** 开发配置、正式环境模板与 `docker-compose.yml` 的连接串写上 `Maximum Pool Size=200`，Compose 的数据库最大连接数设为 300（见[数据库](./backend/database#进阶与大型项目建议)）
+- **优化** 绑定认证器后显示的名称取当前平台或租户的系统名，已绑定的重新绑定后才换
+- **优化** 添加通行密钥时显示的名称同样取系统名，已添加的重新添加后才换
+- **移除** 配置项 `BasicApp:Seed:EnableDemoData` 与 `BasicApp:Demo:ReadOnly`，`site.resolve` 的响应去掉 `demoReadOnly`
+- **移除** 配置项 `BasicApp:Auth:TotpIssuer`；`XiHan:Security:WebAuthn:RelyingPartyName` 不再起作用
 
 ## v6.2.1（2026-12-20）
 
