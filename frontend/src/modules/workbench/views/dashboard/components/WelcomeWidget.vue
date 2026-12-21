@@ -9,14 +9,16 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { APP_LINKS, ECOSYSTEM_DOCS_URL } from '~/constants'
 import { Icon } from '~/iconify'
+import { useSiteStore } from '~/stores'
 import WidgetCard from './WidgetCard.vue'
 
 /**
- * 欢迎小组件：产品简介与当前版本，附文档、更新日志与三处源码仓库的链接
+ * 欢迎小组件：以系统名问候，下面是产品简介与当前版本，附文档、更新日志与三处源码仓库的链接
  */
 defineOptions({ name: 'WelcomeWidget' })
 
 const { t } = useI18n()
+const site = useSiteStore()
 
 /** 当前版本，与页脚同一写法：v版本号(构建日期) */
 const version = `v${__APP_VERSION__}(${__APP_BUILD_TIME__})`
@@ -59,7 +61,7 @@ function open(url: string) {
     <!-- 标题、介绍与版本号紧挨着排，去掉全局排版给 h3 / p 的上下外边距，只留列间距 -->
     <div class="flex h-full flex-col gap-2">
       <h3 class="m-0 text-lg font-semibold text-foreground">
-        {{ t('workbench.widgets.welcome_greeting') }}
+        {{ t('workbench.widgets.welcome_greeting', { name: site.name }) }}
       </h3>
       <p class="m-0 text-sm leading-relaxed text-muted-foreground">
         {{ t('workbench.widgets.welcome_desc') }}

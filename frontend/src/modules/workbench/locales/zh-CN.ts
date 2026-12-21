@@ -51,7 +51,7 @@ export default {
         title: '收藏入口',
         desc: '收藏夹常用菜单直达',
       },
-      welcome_greeting: '欢迎使用 XiHan BasicApp',
+      welcome_greeting: '欢迎使用 {name}',
       welcome_official: '官方',
       welcome_desc: '基于 XiHan.Framework 和 XiHan.UI 的超高颜值通用中后台内核。曦寒懿（XiHanFun）开源生态的基础应用，拥有底座、组件、应用的完整生态。',
       welcome_version: '当前版本 {version}',

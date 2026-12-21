@@ -51,7 +51,7 @@ export default {
         title: 'Favoris',
         desc: 'Accès direct à vos menus favoris',
       },
-      welcome_greeting: 'Bienvenue dans XiHan BasicApp',
+      welcome_greeting: 'Bienvenue dans {name}',
       welcome_official: 'Officiel',
       welcome_desc: 'Un cœur d\'administration généraliste et soigné, construit sur XiHan.Framework et XiHan.UI. C\'est l\'application de base de l\'écosystème open source XiHanFun, qui couvre framework, composants et applications.',
       welcome_version: 'Version actuelle {version}',
