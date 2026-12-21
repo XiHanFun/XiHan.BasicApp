@@ -13,11 +13,11 @@ import { SetupStoreId } from './store-ids'
 /** 生效的站点设置（后端 site.resolve） */
 export type SiteProfile = ResponseOf<'site.resolve'>['profile']
 
-/** 站点设置里没有系统名时的名称 */
-export const DEFAULT_SITE_NAME = 'XiHan.BasicApp'
+/** 站点设置里没有系统名时的名称，取 .env 的 VITE_APP_TITLE（index.html 的标题也用它） */
+export const DEFAULT_SITE_NAME = import.meta.env.VITE_APP_TITLE
 
-/** 站点设置里没有 Logo 时用前端自带的图标 */
-export const DEFAULT_SITE_LOGO = '/favicon.png'
+/** 站点设置里没有 Logo 时的图标，取 .env 的 VITE_APP_LOGO（index.html 的浏览器图标也用它） */
+export const DEFAULT_SITE_LOGO = import.meta.env.VITE_APP_LOGO
 
 /** 站点素材的访问地址，没设置为 null */
 function assetUrl(asset: { url: string } | null | undefined): null | string {

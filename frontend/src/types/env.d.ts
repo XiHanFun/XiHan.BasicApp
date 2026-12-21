@@ -20,6 +20,10 @@ interface ImportMetaEnv {
   readonly VITE_API_BASE_URL?: string
   readonly VITE_DEV_PROXY_TARGET?: string
   readonly VITE_PORT?: string
+  /** 缺省的系统名：站点设置里没有时用，index.html 的标题也取它 */
+  readonly VITE_APP_TITLE: string
+  /** 缺省的 Logo 与浏览器图标：站点设置里没有时用，index.html 的图标也取它 */
+  readonly VITE_APP_LOGO: string
   /** 新版欢迎页开关：设为 false 即不出现（缺省开） */
   readonly VITE_APP_WELCOME?: string
   /** 界面与页面引导开关：设为 false 即不自动播放、也不出重看入口（缺省开） */

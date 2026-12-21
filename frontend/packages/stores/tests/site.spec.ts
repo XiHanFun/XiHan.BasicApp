@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { configureRequest } from '~/request'
 import { DEFAULT_SITE_LOGO, DEFAULT_SITE_NAME, useSiteStore } from '~/stores/site'
 
@@ -46,7 +46,7 @@ beforeEach(() => {
 })
 
 describe('站点设置', () => {
-  it('没取到之前用前端自带的名称与图标', () => {
+  it('没取到之前用缺省的名称与图标', () => {
     const site = useSiteStore()
     expect([
       site.name,
@@ -59,6 +59,17 @@ describe('站点设置', () => {
       DEFAULT_SITE_LOGO,
       null,
     ])
+  })
+
+  it('缺省的名称与图标取 .env 的 VITE_APP_TITLE、VITE_APP_LOGO', async () => {
+    vi.resetModules()
+    vi.stubEnv('VITE_APP_TITLE', 'Contoso Portal')
+    vi.stubEnv('VITE_APP_LOGO', '/contoso.svg')
+    const mod = await import('~/stores/site')
+
+    expect([mod.DEFAULT_SITE_NAME, mod.DEFAULT_SITE_LOGO]).toEqual(['Contoso Portal', '/contoso.svg'])
+
+    vi.resetModules()
   })
 
   it('按当前主机名取，图片地址按接口源补全，浏览器图标随之换上', async () => {
@@ -92,7 +103,7 @@ describe('站点设置', () => {
     expect(document.head.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.href).toBe('https://api.example.test/api/site/assets/l-1')
   })
 
-  it('系统名为空即回到自带的名称，换了侧再取会替换掉上一份', () => {
+  it('系统名为空即回到缺省的名称，换了侧再取会替换掉上一份', () => {
     const site = useSiteStore()
     site.apply({
       profile: profile({

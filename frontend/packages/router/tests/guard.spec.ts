@@ -54,7 +54,7 @@ vi.mock('~/router/views', () => ({
   viewKeys: () => [],
 }))
 
-const { useAppStore, useAuthStore, useTabbarStore } = await import('~/stores')
+const { DEFAULT_SITE_NAME, useAppStore, useAuthStore, useTabbarStore } = await import('~/stores')
 const { setupRouterGuard } = await import('~/router/guard')
 
 const Blank = defineComponent({
@@ -678,21 +678,21 @@ describe('页面 loading 遮罩', () => {
 })
 
 describe('document.title', () => {
-  it('关闭动态标题时固定为应用名，不带页面名', async () => {
+  it('关闭动态标题时固定为系统名，不带页面名', async () => {
     signInWithLoadedRoutes()
     useAppStore().dynamicTitle = false
     const router = createGuardedRouter()
     await router.push('/identity/user')
-    expect(document.title).toBe('XiHan.BasicApp')
+    expect(document.title).toBe(DEFAULT_SITE_NAME)
   })
 
-  it('meta.title 是国际化键时按当前语言翻译后再拼应用名，不是键时原样使用', async () => {
+  it('meta.title 是国际化键时按当前语言翻译后再拼系统名，不是键时原样使用', async () => {
     signInWithLoadedRoutes()
     const router = createGuardedRouter()
     await router.push('/identity/user')
-    expect(document.title).toBe('无权限访问 - XiHan.BasicApp')
+    expect(document.title).toBe(`无权限访问 - ${DEFAULT_SITE_NAME}`)
     await router.push('/plain')
-    expect(document.title).toBe('自定义标题🚀 - XiHan.BasicApp')
+    expect(document.title).toBe(`自定义标题🚀 - ${DEFAULT_SITE_NAME}`)
   })
 
   it('路由没有 meta.title 时不动标题；重定向后取最终落点的 meta.title', async () => {
@@ -702,7 +702,7 @@ describe('document.title', () => {
     await router.push('/no-title')
     expect(document.title).toBe('上一页标题')
     await router.push('/no-such-page')
-    expect(document.title).toBe('页面不存在 - XiHan.BasicApp')
+    expect(document.title).toBe(`页面不存在 - ${DEFAULT_SITE_NAME}`)
   })
 })
 

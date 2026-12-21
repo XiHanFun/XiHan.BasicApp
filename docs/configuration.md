@@ -948,9 +948,9 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 
 | 文件 | 入库 | 用途 |
 | --- | --- | --- |
-| `.env` | 是 | 各环境共用：首页与通知 Hub |
+| `.env` | 是 | 各环境共用：缺省的系统名与图标、首页与通知 Hub |
 | `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、接口地址与路由模式 |
-| `.env.production` | 否 | `pnpm build`：各部署自己的接口地址、路由模式与部署子路径，照 `.env.example` 自建；不建即同源、`hash` 路由、站点根 |
+| `.env.production` | 否 | `pnpm build`：各部署自己的系统名与图标、接口地址、路由模式与部署子路径，照 `.env.example` 自建；不建即同源、`hash` 路由、站点根 |
 | `.env.local` / `.env.<模式>.local` | 否 | 本机改动 |
 | `.env.example` | 是 | 常用变量与说明；全部变量见下表 |
 
@@ -962,6 +962,8 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | `VITE_DEV_PROXY_TARGET` | `http://localhost:9710` | 开发代理目标，即后端的 `Kestrel:Endpoints:Http`；代理 `/api`、`/openapi.json`、`/mcp`、`/health`、`/blobs` 与 `/hubs`（WebSocket） |
 | `VITE_API_BASE_URL` | 空（同源） | 构建期 API 源，如 `https://api.example.com`；文件直链与实时 Hub 也按它拼后端地址 |
 | `VITE_API_PREFIX` | `/api` | 只用于从 `VITE_API_BASE_URL` 去掉接口前缀、得到实时 Hub 的后端地址；与后端 `XiHan:Protocols:Http:RoutePrefix` 一致即可 |
+| `VITE_APP_TITLE` | `XiHan.BasicApp` | 缺省的系统名：页面刚打开时的标题，[站点设置](./backend/settings#站点设置与租户品牌)取不到或没有系统名时也用它；平时改名去站点设置页 |
+| `VITE_APP_LOGO` | `/favicon.png` | 缺省的 Logo 与浏览器图标：`public/` 下文件的站内路径，或完整地址；站点设置里没传时用它 |
 | `VITE_HOME_PATH` | `/workbench/dashboard` | 首页（守卫兜底、标签栏缺省激活项）；关掉工作台模块时留空，登录后落到第一个有权限的页面 |
 | `VITE_ROUTER_HISTORY` | `hash` | `history` 需要静态托管把未知路径回退到 `index.html` |
 | `VITE_BASE` | `/` | 前端路由与登录、重新登录跳转用的基路径；构建产物的静态资源仍按站点根 `/` 引用，所以前端目前要部署在站点根路径 |

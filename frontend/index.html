@@ -6,14 +6,13 @@
     <style>
       @layer xihan.reset, xihan.tokens, xihan.motion, xihan.components, theme, base, components, utilities, xihan.overrides;
     </style>
-    <meta name="description" content="XiHan.BasicApp" />
+    <meta name="description" content="%VITE_APP_TITLE%" />
     <meta
       name="viewport"
       content="width=device-width,initial-scale=1.0,minimum-scale=1.0,maximum-scale=1.0,user-scalable=0"
     />
-    <title>XiHan.BasicApp</title>
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="alternate icon" type="image/x-icon" href="/favicon.ico" />
+    <title>%VITE_APP_TITLE%</title>
+    <link rel="icon" href="%VITE_APP_LOGO%" />
     <script>
       // 首屏引导：应用挂载前先把根字号与圆角写到 <html>，让首帧就是最终值。
       // 存储键取自 packages/constants/storage.ts，默认值与换算规则跟 constants/app.ts、useHtmlStyle、useTheme 保持一致；
