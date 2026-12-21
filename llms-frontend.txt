@@ -337,7 +337,7 @@ configurePrinting({
 
 - **数据源目录以后端为准**：`ensureRemotePrintDataSourcesLoaded()` 经 `listDataSources` 拉取后端注册表并入本地注册表，设计与打印前确保已加载；并发调用共享同一次拉取，失败时抛出、下次重试。
 - **代码数据源**：`registerPrintDataSource(definition)` 在前端登记数据源，编码重复立即抛错，不让后注册的模块静默覆盖。
-- **字段树**：数据源的字段目录换成设计器 `fields` 认的字段树（点号路径拆成对象层级，明细表是列表），物料面板的「字段」一组与属性面板的绑定字段都从这里来。
+- **字段树**：数据源的字段目录换成设计器 `fields` 认的字段树（点号路径拆成对象层级，明细表是列表），设计器的「字段」选项卡与属性面板的绑定字段都从这里来。
 - **模板格式**：`parsePrintTemplateJson` 在交给设计器、预览与客户端之前确认它是当前格式（`schemaVersion` 为 1、至少一张页面模板），不是即抛 `PrintTemplateFormatError`，不静默退回、不临时转换。完整校验由设计器做。
 
 ### 在业务页面里打印
@@ -1636,7 +1636,7 @@ frontend/
 3. 执行各模块 `setup.ts` 的默认导出（`import.meta.glob('/src/modules/*/setup.ts')`）：登记本模块文案，可选模块另登记壳层扩展、看板小组件、欢迎页亮点、视图来源或打印接线；
 4. `configureRequest` 注入接口前缀、令牌、区域与错误钩子（见[契约与请求](./request)）；
 5. 装好当前区域的文案后，`registerApplicationContext` 向壳层注入接口实现（`AppContextApis`：登录配置、个人中心、用户设置、收件箱、导入导出、文件、切换租户、模仿等）、路由实例与壳层路由（个人中心、控制中心、收件箱）；壳层用不到的接口显式抛错，不回空值；
-6. 取站点设置与租户品牌（取不到照常进应用，用前端自带的名称与图标），之后登录态或所在租户变了再取；
+6. 取站点设置与租户品牌（取不到照常进应用，用 `.env` 里缺省的名称与图标），之后登录态或所在租户变了再取；
 7. 挂上路由守卫与路由，等首次导航结束再挂载：已登录时守卫先调 `auth.permissions`，把菜单树装成动态路由，再拉取后端存的偏好（见[菜单与路由](./routing)）。
 
 ## 命令
@@ -3057,12 +3057,12 @@ export function configsResource(): SchemaResource<ConfigRow> {
 
 | 想改 | 改哪里 |
 | --- | --- |
-| 缺省主色与预设色 | `packages/constants/app.ts` 的 `DEFAULT_THEME_COLOR` 与 `THEME_COLOR_PRESETS`（预设名的文案键在壳层的 10 个区域文件里） |
+| 缺省主色与预设色 | `packages/constants/app.ts` 的 `DEFAULT_THEME_COLOR` 与 `THEME_COLOR_PRESETS`（预设名的文案键在壳层的 10 个区域文件里）；缺省主色还要同步 `index.html` 的首屏加载圈 |
 | 缺省明暗、圆角、字号、密度、图表配色 | `packages/constants/app.ts` 的 `DEFAULT_THEME`、`DEFAULT_UI_RADIUS`、`DEFAULT_FONT_SIZE`、`DEFAULT_UI_DENSITY`、`DEFAULT_CHART_PALETTE`；圆角与字号还要同步 `index.html` 的首屏脚本 |
 | 缺省布局与其他偏好 | `packages/constants/app.ts` 的 `DEFAULT_LAYOUT_MODE`；其余在 `packages/stores/app/{theme,layout,preferences}.ts` 各项 `bindPersist` 的第三个参数（重置用它）与读取处的 `??` 缺省 |
 | 静态配色（关掉动态取色时的页面底、卡片、文字、描边） | `packages/design/variables.css` 的 `:root` 与 `.dark` |
 | 组件库某个令牌跟随应用的哪个颜色 | `packages/design/xihan-ui.css` 令牌桥，`:root`、`.dark`、`[data-theme]` 三处一起改 |
-| Logo、系统名、版权信息 | 设置模块的站点设置页面，不改代码；没设 Logo 时用前端自带的 `/favicon.png` |
+| Logo、系统名、版权信息 | 设置模块的站点设置页面，不改代码；没设系统名、Logo 时用 `.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO` |
 
 加一项新偏好：
 
@@ -3255,7 +3255,7 @@ onMounted(() => loop.start())
 
 ## 画面与无障碍
 
-- 沙粒是 `@xihan-ui/backgrounds` 的 `sand` 效果；文字的配色与背景光斑取自应用的标志（站点设置的 Logo，没设即 `/favicon.png`），换了标志跟着换；导览里背景的第一种颜色换成这一屏的语气色。
+- 沙粒是 `@xihan-ui/backgrounds` 的 `sand` 效果；文字的配色与背景光斑取自应用的标志（站点设置的 Logo，没设即 `.env` 的 `VITE_APP_LOGO`），换了标志跟着换；导览里背景的第一种颜色换成这一屏的语气色。
 - 标志读不了像素（跨源且没有 CORS 头）时主画面放一张静止的标志，文字改取语义令牌的颜色；浏览器不支持 WebGL2 时同样放静止的标志，不演问候。
 - 减少动态效果时不演问候，直接到欢迎主画面，标志聚成即止，关闭没有退场动画。
 - 各屏的说明逐句成行：遇「。」「；」「！」「？」，或西文句末的「. ; ! ?」之后断开，写文案时不用手动加换行。
