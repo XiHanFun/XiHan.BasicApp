@@ -30,7 +30,7 @@
   <!-- 通知：邮件走 SMTP（MailKit），模板按 Scriban 渲染（框架不包装，方案 5.11） -->
   <ItemGroup Label="Notification">
     <PackageVersion Include="MailKit" Version="5.1.1" />
-    <PackageVersion Include="Scriban" Version="7.6.2" />
+    <PackageVersion Include="Scriban" Version="7.7.0" />
   </ItemGroup>
 
   <!-- AI：配了 BasicApp:AI:Qdrant 才登记的向量库连接器（框架包不依赖具体连接器） -->
