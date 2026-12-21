@@ -8,7 +8,7 @@ import type { LoginFormAlign } from './LoginToolbar.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { CODE_LOGIN_PATH, EMAIL_LOGIN_PATH, FOUNDATION_PROJECTS, LOGIN_PATH, QRCODE_LOGIN_PATH } from '~/constants'
+import { APP_LINKS, CODE_LOGIN_PATH, EMAIL_LOGIN_PATH, FOUNDATION_PROJECTS, LOGIN_PATH, QRCODE_LOGIN_PATH } from '~/constants'
 import { useAppContext, useAppStore, useSiteStore } from '~/stores'
 import AuthEntrySwitcher from './AuthEntrySwitcher.vue'
 import LoginToolbar from './LoginToolbar.vue'
@@ -70,7 +70,6 @@ onMounted(async () => {
 
 const appVersion = __APP_VERSION__
 const appBuildTime = __APP_BUILD_TIME__
-const appRepository = __APP_REPOSITORY__
 const appName = __APP_NAME__
 </script>
 
@@ -180,7 +179,7 @@ const appName = __APP_NAME__
       class="auth-footer absolute bottom-0 left-0 flex w-full flex-col items-center justify-center gap-1 px-4 py-3 auth-caption text-[hsl(var(--muted-foreground))]"
     >
       <div v-if="appStore.footerShowDevInfo" class="leading-tight">
-        <a :href="appRepository" target="_blank" class="hover:underline">{{ appName }}</a>
+        <a :href="APP_LINKS.github" target="_blank" class="hover:underline">{{ appName }}</a>
         v{{ appVersion }}({{ appBuildTime }}) · Powered by
         <template v-for="(item, i) in FOUNDATION_PROJECTS" :key="item.name">
           <span v-if="i > 0"> &amp; </span>

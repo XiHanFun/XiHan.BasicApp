@@ -112,7 +112,7 @@ configurePrinting({
 
 - **数据源目录以后端为准**：`ensureRemotePrintDataSourcesLoaded()` 经 `listDataSources` 拉取后端注册表并入本地注册表，设计与打印前确保已加载；并发调用共享同一次拉取，失败时抛出、下次重试。
 - **代码数据源**：`registerPrintDataSource(definition)` 在前端登记数据源，编码重复立即抛错，不让后注册的模块静默覆盖。
-- **字段树**：数据源的字段目录换成设计器 `fields` 认的字段树（点号路径拆成对象层级，明细表是列表），物料面板的「字段」一组与属性面板的绑定字段都从这里来。
+- **字段树**：数据源的字段目录换成设计器 `fields` 认的字段树（点号路径拆成对象层级，明细表是列表），设计器的「字段」选项卡与属性面板的绑定字段都从这里来。
 - **模板格式**：`parsePrintTemplateJson` 在交给设计器、预览与客户端之前确认它是当前格式（`schemaVersion` 为 1、至少一张页面模板），不是即抛 `PrintTemplateFormatError`，不静默退回、不临时转换。完整校验由设计器做。
 
 ### 在业务页面里打印

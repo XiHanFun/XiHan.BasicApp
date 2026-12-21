@@ -6,7 +6,7 @@
 import type { VNodeChild } from 'vue'
 import type { ListFieldSchema } from './types'
 import { XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
-import { h } from 'vue'
+import { h, isVNode } from 'vue'
 import { i18n } from '~/locales'
 import { formatDate, getOptionLabel } from '~/utils'
 import SchemaFileRefCell from './SchemaFileRefCell.vue'
@@ -92,6 +92,38 @@ export function formatFieldText<TRow extends object>(
     default:
       return String(raw)
   }
+}
+
+/** 取出单元格里的文字：标签、多段内容逐层往下找，段与段之间空一格 */
+function nodeText(node: unknown): string {
+  if (typeof node === 'string' || typeof node === 'number') {
+    return String(node)
+  }
+  if (Array.isArray(node)) {
+    return node.map(nodeText).filter(text => text !== '').join(' ')
+  }
+  if (!isVNode(node)) {
+    return ''
+  }
+  const children = node.children
+  // 子内容写成插槽的（如标签组件），取缺省插槽画出来的内容
+  if (children && typeof children === 'object' && !Array.isArray(children)) {
+    return typeof children.default === 'function'
+      ? nodeText(children.default())
+      : ''
+  }
+  return nodeText(children)
+}
+
+/**
+ * 解析与单元格一致的文字（供悬停速览）
+ * 列写了 render 就取它画出来的文字；画的是图标、开关这类没有文字的，按类型格式化
+ */
+export function formatCellText<TRow extends object>(
+  field: ListFieldSchema<TRow>,
+  row: TRow,
+): string {
+  return (field.render && nodeText(field.render(row))) || formatFieldText(field, row)
 }
 
 /** 渲染表格单元格：field.render 优先，其次按 dataType 内置渲染 */

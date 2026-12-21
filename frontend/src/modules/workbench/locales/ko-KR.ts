@@ -51,7 +51,7 @@ export default {
         title: '즐겨찾기',
         desc: '즐겨찾기한 메뉴로 바로 이동',
       },
-      welcome_greeting: 'XiHan BasicApp에 오신 것을 환영해요',
+      welcome_greeting: '{name}에 오신 것을 환영해요',
       welcome_official: '공식',
       welcome_desc: 'XiHan.Framework와 XiHan.UI를 기반으로 한, 뛰어난 디자인의 범용 관리 시스템 코어입니다. 曦寒懿(XiHanFun) 오픈소스 생태계의 기본 애플리케이션으로, 기반 프레임워크·컴포넌트·애플리케이션을 아우르는 완전한 생태계를 갖추고 있습니다.',
       welcome_version: '현재 버전 {version}',

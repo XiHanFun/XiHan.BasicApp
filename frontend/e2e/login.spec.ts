@@ -4,7 +4,7 @@ import { login, submitLogin } from './support.ts'
 
 test('超管登录进入工作台，退出回到登录页', async ({ page }) => {
   await login(page, SUPER_ADMIN)
-  await expect(page.getByRole('heading', { name: '欢迎使用 XiHan BasicApp' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '欢迎使用 XiHan.BasicApp' })).toBeVisible()
 
   await page.getByRole('banner').getByRole('button', { name: '超级管理员' }).click()
   await page.getByRole('menuitem', { name: '退出登录' }).click()

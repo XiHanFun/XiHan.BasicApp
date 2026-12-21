@@ -51,7 +51,7 @@ export default {
         title: '我的收藏',
         desc: '我的最愛常用選單直達',
       },
-      welcome_greeting: '歡迎使用 XiHan BasicApp',
+      welcome_greeting: '歡迎使用 {name}',
       welcome_official: '官方',
       welcome_desc: '基於 XiHan.Framework 與 XiHan.UI 的超高顏值通用中後台核心。曦寒懿（XiHanFun）開源生態的基礎應用，擁有底座、元件、應用的完整生態。',
       welcome_version: '目前版本 {version}',

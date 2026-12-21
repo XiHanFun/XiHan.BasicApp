@@ -210,7 +210,7 @@ describe('关于页', () => {
       ],
       [],
       [
-        ['代码仓库', __APP_REPOSITORY__, '_blank'],
+        ['代码仓库', 'https://github.com/XiHanFun/XiHan.BasicApp', '_blank'],
         ['官方文档', 'https://basicapp.docs.xihanfun.com', '_blank'],
       ],
     ])

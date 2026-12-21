@@ -1,34 +1,37 @@
 minimumReleaseAgeExcludePrune: true
 # pnpm 对刚发布的包有最短发布时长闸门，升级时由它自己登记当时刚发布的版本；锁文件不再解析到的条目由 minimumReleaseAgeExcludePrune 在之后的 add / update / remove 时清掉
 minimumReleaseAgeExclude:
-  - '@xihan-flow/core@1.1.0'
-  - '@xihan-flow/designer@1.1.0'
-  - '@xihan-flow/runtime@1.1.0'
-  - '@xihan-form/core@1.1.0'
-  - '@xihan-form/designer@1.1.0'
-  - '@xihan-form/runtime@1.1.0'
-  - '@xihan-print/core@1.1.0'
-  - '@xihan-print/designer@1.1.0'
-  - '@xihan-print/runtime@1.1.0'
-  - '@xihan-ui/backgrounds@6.2.1'
-  - '@xihan-ui/code-highlight@6.2.1'
-  - '@xihan-ui/core@6.2.1'
-  - '@xihan-ui/designer-kit@6.2.1'
-  - '@xihan-ui/designer-shell@6.2.1'
-  - '@xihan-ui/expression@6.2.1'
-  - '@xihan-ui/headless@6.2.1'
-  - '@xihan-ui/icons@6.2.1'
-  - '@xihan-ui/markdown@6.2.1'
-  - '@xihan-ui/motion@6.2.1'
-  - '@xihan-ui/pointer@6.2.1'
-  - '@xihan-ui/position@6.2.1'
-  - '@xihan-ui/sound@6.2.1'
-  - '@xihan-ui/styles@6.2.1'
-  - '@xihan-ui/tokens@6.2.1'
-  - '@xihan-ui/viz@6.2.1'
-  - '@xihan-ui/vue@6.2.1'
-  - '@xihan-ui/web-components@6.2.1'
-  - '@xihan-ui/xlsx@6.2.1'
+  - '@xihan-flow/core@1.2.2'
+  - '@xihan-flow/designer@1.2.2'
+  - '@xihan-flow/runtime@1.2.2'
+  - '@xihan-form/core@1.2.2'
+  - '@xihan-form/designer@1.2.2'
+  - '@xihan-form/runtime@1.2.2'
+  - '@xihan-print/core@1.2.1'
+  - '@xihan-print/designer@1.2.1'
+  - '@xihan-print/runtime@1.2.1'
+  - '@xihan-report/core@1.2.2'
+  - '@xihan-report/designer@1.2.2'
+  - '@xihan-report/runtime@1.2.2'
+  - '@xihan-ui/backgrounds@6.3.1'
+  - '@xihan-ui/code-highlight@6.3.1'
+  - '@xihan-ui/core@6.3.1'
+  - '@xihan-ui/designer-kit@6.3.1'
+  - '@xihan-ui/designer-shell@6.3.1'
+  - '@xihan-ui/expression@6.3.1'
+  - '@xihan-ui/headless@6.3.1'
+  - '@xihan-ui/icons@6.3.1'
+  - '@xihan-ui/markdown@6.3.1'
+  - '@xihan-ui/motion@6.3.1'
+  - '@xihan-ui/pointer@6.3.1'
+  - '@xihan-ui/position@6.3.1'
+  - '@xihan-ui/sound@6.3.1'
+  - '@xihan-ui/styles@6.3.1'
+  - '@xihan-ui/tokens@6.3.1'
+  - '@xihan-ui/viz@6.3.1'
+  - '@xihan-ui/vue@6.3.1'
+  - '@xihan-ui/web-components@6.3.1'
+  - '@xihan-ui/xlsx@6.3.1'
   - md-editor-v3@7.2.0
 
 trustPolicy: no-downgrade
@@ -55,54 +58,54 @@ catalog:
   '@iconify-json/lucide': ^1.2.168
   '@iconify-json/mdi': ^1.2.3
   '@iconify-json/simple-icons': ^1.2.107
-  '@iconify-json/tabler': ^1.2.52
+  '@iconify-json/tabler': ^1.2.53
   '@iconify/vue': ^5.0.6
   '@microsoft/signalr': ^11.0.0
   '@playwright/test': ^1.66.1
   '@tailwindcss/vite': ^4.3.5
-  '@tiptap/extension-highlight': ^3.35.2
-  '@tiptap/extension-image': ^3.35.2
-  '@tiptap/extension-text-align': ^3.35.2
-  '@tiptap/extension-text-style': ^3.35.2
-  '@tiptap/extensions': ^3.35.2
-  '@tiptap/pm': ^3.35.2
-  '@tiptap/starter-kit': ^3.35.2
-  '@tiptap/vue-3': ^3.35.2
+  '@tiptap/extension-highlight': ^3.35.3
+  '@tiptap/extension-image': ^3.35.3
+  '@tiptap/extension-text-align': ^3.35.3
+  '@tiptap/extension-text-style': ^3.35.3
+  '@tiptap/extensions': ^3.35.3
+  '@tiptap/pm': ^3.35.3
+  '@tiptap/starter-kit': ^3.35.3
+  '@tiptap/vue-3': ^3.35.3
   '@types/node': ^26.6.12
   '@types/papaparse': ^5.5.3
   '@vitejs/plugin-vue': ^6.1.2
   '@vue/test-utils': ^2.6.0
   '@vueuse/core': ^15.1.0
-  '@xihan-flow/core': ^1.1.0
-  '@xihan-flow/designer': ^1.1.0
-  '@xihan-flow/runtime': ^1.1.0
-  '@xihan-form/core': ^1.1.0
-  '@xihan-form/designer': ^1.1.0
-  '@xihan-form/runtime': ^1.1.0
-  '@xihan-print/core': ^1.1.0
-  '@xihan-print/designer': ^1.1.0
-  '@xihan-print/runtime': ^1.1.0
-  '@xihan-report/core': ^1.1.0
-  '@xihan-report/designer': ^1.1.0
-  '@xihan-report/runtime': ^1.1.0
-  '@xihan-ui/backgrounds': ^6.2.1
-  '@xihan-ui/code-highlight': ^6.2.1
-  '@xihan-ui/core': ^6.2.1
-  '@xihan-ui/designer-kit': ^6.2.1
-  '@xihan-ui/designer-shell': ^6.2.1
-  '@xihan-ui/expression': ^6.2.1
-  '@xihan-ui/headless': ^6.2.1
-  '@xihan-ui/icons': ^6.2.1
-  '@xihan-ui/markdown': ^6.2.1
-  '@xihan-ui/motion': ^6.2.1
-  '@xihan-ui/pointer': ^6.2.1
-  '@xihan-ui/sound': ^6.2.1
-  '@xihan-ui/styles': ^6.2.1
-  '@xihan-ui/tokens': ^6.2.1
-  '@xihan-ui/viz': ^6.2.1
-  '@xihan-ui/vue': ^6.2.1
-  '@xihan-ui/web-components': ^6.2.1
-  '@xihan-ui/xlsx': ^6.2.1
+  '@xihan-flow/core': ^1.2.2
+  '@xihan-flow/designer': ^1.2.2
+  '@xihan-flow/runtime': ^1.2.2
+  '@xihan-form/core': ^1.2.2
+  '@xihan-form/designer': ^1.2.2
+  '@xihan-form/runtime': ^1.2.2
+  '@xihan-print/core': ^1.2.1
+  '@xihan-print/designer': ^1.2.1
+  '@xihan-print/runtime': ^1.2.1
+  '@xihan-report/core': ^1.2.2
+  '@xihan-report/designer': ^1.2.2
+  '@xihan-report/runtime': ^1.2.2
+  '@xihan-ui/backgrounds': ^6.3.1
+  '@xihan-ui/code-highlight': ^6.3.1
+  '@xihan-ui/core': ^6.3.1
+  '@xihan-ui/designer-kit': ^6.3.1
+  '@xihan-ui/designer-shell': ^6.3.1
+  '@xihan-ui/expression': ^6.3.1
+  '@xihan-ui/headless': ^6.3.1
+  '@xihan-ui/icons': ^6.3.1
+  '@xihan-ui/markdown': ^6.3.1
+  '@xihan-ui/motion': ^6.3.1
+  '@xihan-ui/pointer': ^6.3.1
+  '@xihan-ui/sound': ^6.3.1
+  '@xihan-ui/styles': ^6.3.1
+  '@xihan-ui/tokens': ^6.3.1
+  '@xihan-ui/viz': ^6.3.1
+  '@xihan-ui/vue': ^6.3.1
+  '@xihan-ui/web-components': ^6.3.1
+  '@xihan-ui/xlsx': ^6.3.1
   cross-env: ^10.1.0
   dayjs: ^1.11.23
   dompurify: ^3.5.1
@@ -128,5 +131,5 @@ catalog:
   vitest: ^5.1.2
   vue: ^3.5.48
   vue-i18n: ^11.5.2
-  vue-router: ^5.7.5
+  vue-router: ^5.7.6
   vue-tsc: ^3.4.3

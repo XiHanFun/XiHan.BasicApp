@@ -51,7 +51,7 @@ export default {
         title: 'お気に入り',
         desc: 'お気に入りに登録したメニューへすぐ移動',
       },
-      welcome_greeting: 'XiHan BasicApp へようこそ',
+      welcome_greeting: '{name} へようこそ',
       welcome_official: '公式',
       welcome_desc: 'XiHan.Framework と XiHan.UI をベースにした、デザイン性の高い汎用管理システムのコアです。曦寒懿（XiHanFun）オープンソースエコシステムの基盤アプリで、基盤・コンポーネント・アプリケーションまで揃った完全なエコシステムを備えています。',
       welcome_version: '現在のバージョン {version}',

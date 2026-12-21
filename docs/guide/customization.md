@@ -47,8 +47,9 @@
 
 | 想改 | 位置 |
 | --- | --- |
-| Logo、系统名、版权信息 | 站点设置页面，不改代码 |
-| 缺省主色、预设色、明暗、圆角、字号、密度、布局 | `frontend/packages/constants/app.ts`；圆角与字号还要同步 `index.html` 的首屏脚本 |
+| Logo、系统名、版权信息 | 站点设置页面，不改代码；页面刚打开时的标题与图标在 `frontend/.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO` |
+| 产品自己的文档与源码链接（关于页、页脚、工作台） | `frontend/packages/constants/project.ts` |
+| 缺省主色、预设色、明暗、圆角、字号、密度、布局 | `frontend/packages/constants/app.ts`；缺省主色、圆角与字号还要同步 `index.html` 的首屏样式与脚本 |
 | 关掉动态取色时的静态配色 | `frontend/packages/design/variables.css` 的 `:root` 与 `.dark` |
 | 组件库的语义令牌跟随应用的哪个颜色 | `frontend/packages/design/xihan-ui.css` 令牌桥，三处一起改 |
 
