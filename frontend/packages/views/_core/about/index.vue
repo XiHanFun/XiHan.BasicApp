@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n'
 import { XDropdown } from '~/components'
 import { XCubeArt, XLayersArt, XPanelsArt, XPillarsArt } from '~/components/glass-art'
 import { toast } from '~/composables'
+import { APP_LINKS, DESIGNER_LINKS, FRAMEWORK_LINKS, UI_LINKS } from '~/constants'
 import { server as serverApi } from '~/contracts'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
@@ -113,8 +114,8 @@ const stacks = computed(() => ([
         literal: ['Native AOT'],
       },
     ],
-    repository: 'https://github.com/XiHanFun/XiHan.Framework',
-    docs: 'https://framework.docs.xihanfun.com',
+    repository: FRAMEWORK_LINKS.github,
+    docs: FRAMEWORK_LINKS.docs,
   },
   {
     key: 'ui',
@@ -136,8 +137,8 @@ const stacks = computed(() => ([
         literal: ['W3C APG'],
       },
     ],
-    repository: 'https://github.com/XiHanFun/XiHan.UI',
-    docs: 'https://ui.docs.xihanfun.com',
+    repository: UI_LINKS.github,
+    docs: UI_LINKS.docs,
   },
   {
     key: 'designers',
@@ -159,18 +160,8 @@ const stacks = computed(() => ([
       { key: 'print', icon: 'lucide:ruler' },
       { key: 'charts', icon: 'lucide:chart-column' },
     ],
-    repository: {
-      flow: 'https://github.com/XiHanFun/XiHan.FlowDesigner',
-      form: 'https://github.com/XiHanFun/XiHan.FormDesigner',
-      print: 'https://github.com/XiHanFun/XiHan.PrintDesigner',
-      report: 'https://github.com/XiHanFun/XiHan.ReportDesigner',
-    },
-    docs: {
-      flow: 'https://flow.docs.xihanfun.com',
-      form: 'https://form.docs.xihanfun.com',
-      print: 'https://print.docs.xihanfun.com',
-      report: 'https://report.docs.xihanfun.com',
-    },
+    repository: DESIGNER_LINKS.github,
+    docs: DESIGNER_LINKS.docs,
   },
   {
     key: 'app',
@@ -196,8 +187,8 @@ const stacks = computed(() => ([
       },
       { key: 'locales', icon: 'lucide:languages' },
     ],
-    repository: __APP_REPOSITORY__,
-    docs: 'https://basicapp.docs.xihanfun.com',
+    repository: APP_LINKS.github,
+    docs: APP_LINKS.docs,
   },
 ] satisfies StackSource[]).map(stack => ({
   ...stack,

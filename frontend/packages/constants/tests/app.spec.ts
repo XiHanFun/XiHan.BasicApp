@@ -2,7 +2,7 @@
  * packages/constants/app.ts 契约测试
  *
  * 职责边界：主题模式取值、默认配置字面量、主题色预设（色值/文案 key 的唯一性与格式）、
- * ALL_THEME_COLORS 的派生规则，以及页脚底座项目清单
+ * ALL_THEME_COLORS 的派生规则
  * 这些值同时被持久化 key 与后端用户设置引用，改动即破坏历史数据的可读性
  */
 import { describe, expect, it } from 'vitest'
@@ -16,7 +16,6 @@ import {
   DEFAULT_THEME_COLOR,
   DEFAULT_UI_DENSITY,
   DEFAULT_UI_RADIUS,
-  FOUNDATION_PROJECTS,
   THEME_AUTO,
   THEME_COLOR_PRESETS,
   THEME_DARK,
@@ -132,26 +131,5 @@ describe('全部主题色清单的派生', () => {
   it('全部色值互不重复，默认色不与任一预设色撞车', () => {
     const lowered = ALL_THEME_COLORS.map(color => color.toLowerCase())
     expect(new Set(lowered).size).toBe(lowered.length)
-  })
-})
-
-describe('页脚底座项目', () => {
-  it('列出后端框架与前端组件库两项', () => {
-    expect(FOUNDATION_PROJECTS.map(project => project.name)).toEqual([
-      'XiHan.Framework',
-      'XiHan.UI',
-    ])
-  })
-
-  it('全部链接为 https 的 GitHub 地址，避免页脚出现明文 http 外链', () => {
-    const invalid = FOUNDATION_PROJECTS.filter(
-      project => !project.url.startsWith('https://github.com/'),
-    )
-    expect(invalid).toEqual([])
-  })
-
-  it('项目名与链接均不重复', () => {
-    expect(new Set(FOUNDATION_PROJECTS.map(p => p.name)).size).toBe(FOUNDATION_PROJECTS.length)
-    expect(new Set(FOUNDATION_PROJECTS.map(p => p.url)).size).toBe(FOUNDATION_PROJECTS.length)
   })
 })

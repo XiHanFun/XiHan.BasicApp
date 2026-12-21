@@ -98,7 +98,6 @@ export default defineConfig(({ mode }) => {
       __APP_NAME__: JSON.stringify('XiHan.BasicApp'),
       __APP_BUILD_TIME__: JSON.stringify(buildTime),
       __APP_BUILD_STAMP__: JSON.stringify(buildStamp),
-      __APP_REPOSITORY__: JSON.stringify('https://github.com/XiHanFun/XiHan.BasicApp'),
       // 关于页列出的前端依赖
       __APP_DEPENDENCIES__: JSON.stringify(appDependencies),
       __APP_DEV_DEPENDENCIES__: JSON.stringify(appDevDependencies),
