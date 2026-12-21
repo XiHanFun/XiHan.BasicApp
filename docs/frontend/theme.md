@@ -189,7 +189,7 @@
 
 | 想改 | 改哪里 |
 | --- | --- |
-| 缺省主色与预设色 | `packages/constants/app.ts` 的 `DEFAULT_THEME_COLOR` 与 `THEME_COLOR_PRESETS`（预设名的文案键在壳层的 10 个区域文件里） |
+| 缺省主色与预设色 | `packages/constants/app.ts` 的 `DEFAULT_THEME_COLOR` 与 `THEME_COLOR_PRESETS`（预设名的文案键在壳层的 10 个区域文件里）；缺省主色还要同步 `index.html` 的首屏加载圈 |
 | 缺省明暗、圆角、字号、密度、图表配色 | `packages/constants/app.ts` 的 `DEFAULT_THEME`、`DEFAULT_UI_RADIUS`、`DEFAULT_FONT_SIZE`、`DEFAULT_UI_DENSITY`、`DEFAULT_CHART_PALETTE`；圆角与字号还要同步 `index.html` 的首屏脚本 |
 | 缺省布局与其他偏好 | `packages/constants/app.ts` 的 `DEFAULT_LAYOUT_MODE`；其余在 `packages/stores/app/{theme,layout,preferences}.ts` 各项 `bindPersist` 的第三个参数（重置用它）与读取处的 `??` 缺省 |
 | 静态配色（关掉动态取色时的页面底、卡片、文字、描边） | `packages/design/variables.css` 的 `:root` 与 `.dark` |

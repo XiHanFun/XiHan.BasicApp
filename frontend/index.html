@@ -37,6 +37,7 @@
         el.style.setProperty('--radius-card', Math.round(6 + radius * 10) + 'px')
       })()
     </script>
+    <!-- 首屏加载圈：应用挂载前就画，取不到令牌，颜色与 packages/constants/app.ts 的 DEFAULT_THEME_COLOR 一致 -->
     <style>
       #app-loading {
         position: fixed;
@@ -61,7 +62,7 @@
         width: 40px;
         height: 40px;
         border: 3px solid #f0f0f0;
-        border-top-color: #006be6;
+        border-top-color: #5887f7;
         border-radius: 50%;
         animation: spin 0.8s linear infinite;
       }
@@ -79,7 +80,7 @@
 
         .loading-spinner {
           border-color: #333;
-          border-top-color: #006be6;
+          border-top-color: #5887f7;
         }
       }
     </style>
