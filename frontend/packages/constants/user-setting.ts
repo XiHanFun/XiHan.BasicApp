@@ -4,7 +4,7 @@
  */
 
 // ==================== 用户设置（全场景跨端同步） ====================
-// 与后端 XiHan.BasicApp.Saas 的 UserSettingScene 枚举对齐：
+// 与后端 XiHan.BasicApp.Identity 的 UserSettingScene 枚举对齐：
 // 一条用户设置记录由 (scene, settingKey) 唯一定位，覆盖偏好设置 / 页面设置等全部场景
 
 /**
