@@ -370,6 +370,7 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 - **新增** 二次开发的公共件：批量操作的确认与结果框、时刻输入、多附件上传、IP 白名单校验（见[常用组件](./frontend/components)）
 - **新增** 列表页的批量按钮可以写明勾选里适用的条数（见 [Schema 驱动页面](./frontend/schema-page#批量操作)）
 - **新增** 页面登记可以指定缺省的显示、缓存与启停，内建参数与字典可以指定首次写入的启停（见[权限管理](./backend/permission)）
+- **新增** 租户状态、用户性别、参数数据类型、编号重置周期、报表类型、作业来源与触发类型、数据库版本状态、通话媒体与状态、流程实例状态、Telegram 绑定状态、条件命中阶段的筛选可以一次选多个
 - **调整** `pnpm dev` 缺省不出欢迎页与页面引导，要看就在 `.env.development.local` 里打开（见[新版欢迎页](./frontend/welcome)）
 - **调整** `menus.reset` 把显示、缓存与启停恢复成页面登记的值
 - **调整** 页脚与登录页底部缺省不显示开发版本信息，在偏好设置的「布局」里打开；存过偏好的账号不变
@@ -9230,7 +9231,7 @@ Organization 在加入与移出部门时记领域事件 `basicapp.organization.m
 - 消息详情带所在会话、附件、提及（含提及所有人）、回复与表情回应；
 - 会话成员列出会话与它现在的成员；
 - 已解散的群照样查得到：消息还在（末尾是那条解散提示），会话带解散时间 `dissolvedAt`，成员列的是解散时还在里面的人；
-- 通话记录（`chat-audit.list-calls`）按发起时间倒着列出通话：所在会话、发起人、媒体、状态与结束原因、发起 / 接通 / 结束时间、时长（没接通或还没结束为空），以及每个参与者的状态与进出时间。可按会话、发起人、参与者（`participantUserId`）、媒体、状态（`eq`）、结束原因（`eq` / `in`）与发起时间（`startedAt` 的 `ge` / `le`）筛选，只能按发起时间排序，没有关键字；不认识的筛选、排序与关键字一律 `CHAT_VALIDATION_025`。媒体在浏览器之间直连、不经服务端，所以只有通话的状态可查，没有通话内容。
+- 通话记录（`chat-audit.list-calls`）按发起时间倒着列出通话：所在会话、发起人、媒体、状态与结束原因、发起 / 接通 / 结束时间、时长（没接通或还没结束为空），以及每个参与者的状态与进出时间。可按会话、发起人、参与者（`participantUserId`）、媒体、状态、结束原因（后三个 `eq` / `in`）与发起时间（`startedAt` 的 `ge` / `le`）筛选，只能按发起时间排序，没有关键字；不认识的筛选、排序与关键字一律 `CHAT_VALIDATION_025`。媒体在浏览器之间直连、不经服务端，所以只有通话的状态可查，没有通话内容。
 
 撤回清空的正文与编辑前的正文不另留。
 
@@ -11513,6 +11514,7 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
 - 不写事务代码：管道的 Transaction 阶段为每次调用开工作单元，成功提交、失败回滚。直接用 SqlSugar 客户端写入之前先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`；要独立于调用事务的读写走 `StoreScope`（见[数据库配置](./database)）。
 - 取消：`context.CancellationToken` 一路传下去。
 - 租户与软删除：仓储（`IRepository<TEntity, Guid>`）自动处理；分页、投影、联表放进 `Queries/`，以 `TenantScopedQuery.ForAsync<T>(client, context)` 起手，见[数据访问](./database#数据访问)。
+- 状态、类型这类枚举筛选：`eq` 与 `in` 走同一条，用 `Runtime` 的 `FilterEnums.Of<TEnum>(value)` 解析，查询写成 `Contains`；有一项不认识即按筛选不支持返回。取值有三个及以上的，页面字段配 `searchMultiple`（见[Schema 驱动页面](../frontend/schema-page)）。
 - 同一个调用上下文里不能再调另一个操作（派生上下文共享 `Items`）；要改别的操作的响应用框架的 `IOperationResponseFilter`。
 
 操作由 `Feature` 里的 `context.AddGeneratedOperations()` 统一登记，不需要逐个注册。操作用到的服务、查询类要在 `Configure` 里显式登记：
