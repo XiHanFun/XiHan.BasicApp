@@ -19,6 +19,12 @@ export const DEFAULT_SITE_NAME = import.meta.env.VITE_APP_TITLE
 /** 站点设置里没有 Logo 时的图标，取 .env 的 VITE_APP_LOGO（index.html 的浏览器图标也用它） */
 export const DEFAULT_SITE_LOGO = import.meta.env.VITE_APP_LOGO
 
+/** 站点设置里没有登录页标语时的标语，取 .env 的 VITE_APP_SUBTITLE；没配为 null，登录页用界面自带的 */
+export const DEFAULT_SITE_SUBTITLE = import.meta.env.VITE_APP_SUBTITLE || null
+
+/** 站点设置里没有登录页说明时的说明，取 .env 的 VITE_APP_DESCRIPTION；没配为 null，登录页用界面自带的 */
+export const DEFAULT_SITE_DESCRIPTION = import.meta.env.VITE_APP_DESCRIPTION || null
+
 /** 站点素材的访问地址，没设置为 null */
 function assetUrl(asset: { url: string } | null | undefined): null | string {
   return asset
@@ -62,8 +68,8 @@ export const useSiteStore = defineStore(SetupStoreId.Site, () => {
   const tenantId = ref<null | string>(null)
 
   const name = computed(() => profile.value?.name || DEFAULT_SITE_NAME)
-  const subtitle = computed(() => profile.value?.subtitle ?? null)
-  const description = computed(() => profile.value?.description ?? null)
+  const subtitle = computed(() => profile.value?.subtitle || DEFAULT_SITE_SUBTITLE)
+  const description = computed(() => profile.value?.description || DEFAULT_SITE_DESCRIPTION)
   const logo = computed(() => assetUrl(profile.value?.logo) ?? DEFAULT_SITE_LOGO)
   const favicon = computed(() => assetUrl(profile.value?.favicon) ?? logo.value)
   const copyright = computed(() => ({

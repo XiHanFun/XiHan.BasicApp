@@ -194,7 +194,7 @@
 | 缺省布局与其他偏好 | `packages/constants/app.ts` 的 `DEFAULT_LAYOUT_MODE`；其余在 `packages/stores/app/{theme,layout,preferences}.ts` 各项 `bindPersist` 的第三个参数（重置用它）与读取处的 `??` 缺省 |
 | 静态配色（关掉动态取色时的页面底、卡片、文字、描边） | `packages/design/variables.css` 的 `:root` 与 `.dark` |
 | 组件库某个令牌跟随应用的哪个颜色 | `packages/design/xihan-ui.css` 令牌桥，`:root`、`.dark`、`[data-theme]` 三处一起改 |
-| Logo、系统名、版权信息 | 设置模块的站点设置页面，不改代码；没设系统名、Logo 时用 `.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO`（`pnpm dev` 用 `.env.development` 里的同名值） |
+| Logo、系统名、登录页标语与说明、版权信息 | 设置模块的站点设置页面，不改代码；没设系统名、Logo、标语、说明时用 `.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO`、`VITE_APP_SUBTITLE`、`VITE_APP_DESCRIPTION`（`pnpm dev` 用 `.env.development` 里的同名值） |
 
 加一项新偏好：
 
