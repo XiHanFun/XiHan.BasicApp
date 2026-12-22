@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.Contracts.Pages;
 /// 页面登记
 /// </summary>
 /// <remarks>
-/// 方案 D4：每包一个 <c>&lt;包&gt;Pages</c>，列出页面码、路由、组件路径、图标、排序、所需权限码、子页面，以及固定标签、徽标、显示、缓存与启停的缺省值。菜单种子从各包登记派生，前端按组件路径精确映射
+/// 每包一个 <c>&lt;包&gt;Pages</c>，列出页面码、路由、组件路径、图标、排序、所需权限码、子页面，以及固定标签、徽标、显示、缓存与启停的缺省值。菜单种子从各包登记派生，前端按组件路径精确映射
 /// 组件路径 = 路由路径去前导斜杠 + <c>/index</c>，一律 kebab-case
 /// </remarks>
 public sealed partial record PageDescriptor

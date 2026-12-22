@@ -24,7 +24,7 @@ namespace XiHan.BasicApp.Realtime.Infrastructure;
 /// <param name="http">取当前请求的方法与查询串</param>
 internal sealed class SessionAuthenticationFilter(ISessionStatus sessions, ConnectionRegistry registry, IHttpContextAccessor http) : IInvocationAuthenticationFilter
 {
-    // Identity 签发的访问令牌声明（方案 5.8）
+    // Identity 签发的访问令牌声明
     private const string SessionClaim = "sid";
 
     /// <inheritdoc />

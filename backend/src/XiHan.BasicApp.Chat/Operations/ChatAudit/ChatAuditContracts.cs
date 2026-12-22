@@ -66,7 +66,7 @@ public sealed record ChatAuditConversationResponse(
 /// 审计里的消息详情
 /// </summary>
 /// <remarks>
-/// 撤回清空的正文与编辑前的正文不另留（方案 H4）
+/// 撤回清空的正文与编辑前的正文不另留
 /// </remarks>
 /// <param name="Message">消息摘要</param>
 /// <param name="Conversation">所在会话</param>

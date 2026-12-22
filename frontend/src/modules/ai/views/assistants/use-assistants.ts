@@ -105,7 +105,7 @@ export function assistantsResource(): SchemaResource<AssistantRow> {
 /**
  * 助手的新建与编辑弹窗
  * 编码、状态只在新建时填，之后走行内启停；提供商与提示词填编码
- * 工具从后端目录勾选（方案 A3），没有向量库时给出提示（方案 D7b）
+ * 工具从后端目录勾选，没有向量库时给出提示
  */
 export function useAssistantEditor() {
   const open = ref(false)

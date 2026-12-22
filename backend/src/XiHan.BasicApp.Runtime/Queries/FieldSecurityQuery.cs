@@ -11,7 +11,7 @@ namespace XiHan.BasicApp.Runtime.Queries;
 /// 字段安全：取当前主体在一个实体上的字段规则
 /// </summary>
 /// <remarks>
-/// 方案 5.9。没有装 Access 的宿主一律没有规则
+/// 没有装 Access 的宿主一律没有规则
 /// </remarks>
 public static class FieldSecurityQuery
 {

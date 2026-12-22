@@ -9,7 +9,7 @@ namespace XiHan.BasicApp.Identity;
 /// 身份包的页面登记
 /// </summary>
 /// <remarks>
-/// 见方案 D4。菜单种子与前端路由从这里派生；组件路径 = 路由去前导斜杠 + <c>/index</c>
+/// 菜单种子与前端路由从这里派生；组件路径 = 路由去前导斜杠 + <c>/index</c>
 /// </remarks>
 public static class IdentityPages
 {

@@ -107,7 +107,7 @@ public sealed record KnowledgeDocumentIdRequest(Guid Id);
 /// <c>knowledge-documents.ingest</c> 的请求
 /// </summary>
 /// <remarks>
-/// 只收文本（方案 A5）：文件由前端读成文本提交，请求内同步摄入
+/// 只收文本：文件由前端读成文本提交，请求内同步摄入
 /// </remarks>
 /// <param name="Title">标题</param>
 /// <param name="Text">文本</param>

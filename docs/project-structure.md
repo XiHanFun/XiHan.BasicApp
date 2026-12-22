@@ -21,7 +21,7 @@ XiHan.BasicApp/
 ├─ backend/                      # 后端
 ├─ frontend/                     # 前端
 ├─ docs/                         # 本文档站
-└─ plans/                        # 总体方案与性能基准脚本
+└─ plans/                        # 性能基准脚本
 ```
 
 `.github/` 下：

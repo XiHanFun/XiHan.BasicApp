@@ -169,7 +169,7 @@ public sealed class UpdateWorkflowDefinition(IWorkflowDefinitionCatalog catalog,
 /// 发布流程定义
 /// </summary>
 /// <remarks>
-/// <c>POST /api/workflow-definitions/{id}:publish</c>。单条（设计稿 D10）：关联了审批业务（名字等于业务码）的定义先过业务校验
+/// <c>POST /api/workflow-definitions/{id}:publish</c>。单条：关联了审批业务（名字等于业务码）的定义先过业务校验
 /// （每个结束节点的结论在业务允许的范围里、没有终止节点），再由框架做结构校验，不合法即 <c>WORKFLOW_VALIDATION_001</c>，问题列表在 <c>details.errors</c>
 /// </remarks>
 /// <param name="catalog">定义目录</param>
@@ -358,7 +358,7 @@ public sealed class ListWorkflowBusinessTypes(WorkflowBusinessRegistry business)
 /// 活动类型目录
 /// </summary>
 /// <remarks>
-/// <c>GET /api/workflow-definitions:activity-types</c>。框架登记的活动里设计器能放的那些（不含事件网关、补偿与外部任务，W4、W5）
+/// <c>GET /api/workflow-definitions:activity-types</c>。框架登记的活动里设计器能放的那些（不含事件网关、补偿与外部任务）
 /// </remarks>
 /// <param name="catalog">定义目录</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, ReadOnly = true, Permission = WorkflowPermissions.DefinitionsRead)]

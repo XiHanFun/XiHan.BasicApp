@@ -7,7 +7,7 @@ namespace XiHan.BasicApp.Contracts.Events;
 /// 插件可以订阅的公开事件
 /// </summary>
 /// <remarks>
-/// 方案 D7 的首批领域事件与审批结束：插件在旁挂清单的 <c>events</c> 里申请，平台批准之后才收得到；<c>contracts export</c> 把它们导出成 <c>events.json</c>
+/// 对插件公开的领域事件与审批结束：插件在旁挂清单的 <c>events</c> 里申请，平台批准之后才收得到；<c>contracts export</c> 把它们导出成 <c>events.json</c>
 /// 包关掉时它的事件不会发生，申请照样有效。包内自用的主题（如在线状态）不在这里
 /// 显示名的键在发出它的包的消息目录里（<c>&lt;包&gt;Messages</c> 的常量，10 种区域都有），架构测试核对；发出它的包还要用 <c>AddPublicEvent</c> 登记，Webhook 订阅才列出它
 /// </remarks>

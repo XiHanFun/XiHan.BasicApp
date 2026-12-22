@@ -294,7 +294,7 @@ public sealed class SetCodegenDatasourceStatus(IRepository<SysCodeGenDataSource,
 /// 批量删除数据源
 /// </summary>
 /// <remarks>
-/// <c>DELETE /api/codegen-datasources?ids=...</c>。逐项：不存在 <c>CODEGENERATION_NOTFOUND_001</c>，仍被表配置引用 <c>CODEGENERATION_CONFLICT_002</c>（方案 C2）
+/// <c>DELETE /api/codegen-datasources?ids=...</c>。逐项：不存在 <c>CODEGENERATION_NOTFOUND_001</c>，仍被表配置引用 <c>CODEGENERATION_CONFLICT_002</c>
 /// 软删除，同名可以重建；删除后注销连接
 /// </remarks>
 /// <param name="dataSources">数据源仓储</param>
@@ -352,7 +352,7 @@ public sealed class DeleteCodegenDatasources(IRepository<SysCodeGenDataSource, G
 /// </summary>
 /// <remarks>
 /// <c>POST /api/codegen-datasources/{id}:test-connection</c>。按当前定义临时连一次（停用的也能测），把结果写回最近一次测试的时间、结果与说明；
-/// 连不上不是失败的调用，结果里 <c>success</c> 为否、说明是框架给的原因（脱敏）。要修改权限：结果写回库（方案 C2）
+/// 连不上不是失败的调用，结果里 <c>success</c> 为否、说明是框架给的原因（脱敏）。要修改权限：结果写回库
 /// 口令或连接串解不开即 <c>CODEGENERATION_UNAVAILABLE_001</c>
 /// </remarks>
 /// <param name="dataSources">数据源仓储</param>

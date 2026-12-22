@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.CodeGeneration;
 /// </summary>
 /// <remarks>
 /// 配置节 <c>BasicApp:CodeGeneration</c>：写进项目的开关与前后端根目录、导入时去掉的表名前缀
-/// 写进项目只在 Development 且开关打开时可用（方案 C1）
+/// 写进项目只在 Development 且开关打开时可用
 /// </remarks>
 public sealed class CodeGenerationOptions
 {

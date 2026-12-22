@@ -6,7 +6,7 @@ using XiHan.BasicApp.Contracts.Pages;
 namespace XiHan.BasicApp.OpenPlatform;
 
 /// <summary>
-/// 开放平台包的页面登记（方案 D4）
+/// 开放平台包的页面登记
 /// </summary>
 public static class OpenPlatformPages
 {

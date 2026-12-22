@@ -17,7 +17,7 @@ namespace XiHan.BasicApp.Host.Contracts;
 /// <remarks>
 /// <c>contracts export --out &lt;目录&gt;</c>：把宿主装配后的接口文档（<c>openapi.json</c>，含操作、权限码扩展与普通端点）写到目录，不启动应用、不连数据库
 /// 文档输入由框架 <see cref="OpenApiDocumentSource.FromServices"/> 组装，与 <c>MapXiHanOpenApi</c> 服务的 <c>/openapi.json</c> 同源（集成测试逐字节比对）
-/// 同目录另出 <c>realtime.json</c>：Hub 路径与服务端推送的方法名清单（方案 5.11，不是第二份 API 文档）；<c>events.json</c>：插件可以订阅的公开事件与载荷的 JSON Schema（给插件开发者）
+/// 同目录另出 <c>realtime.json</c>：Hub 路径与服务端推送的方法名清单（不是第二份 API 文档）；<c>events.json</c>：插件可以订阅的公开事件与载荷的 JSON Schema（给插件开发者）
 /// 前端 <c>gen-contracts</c> 读前两个文件，CI 的契约漂移门禁比对整个目录
 /// </remarks>
 public static class ContractsExporter

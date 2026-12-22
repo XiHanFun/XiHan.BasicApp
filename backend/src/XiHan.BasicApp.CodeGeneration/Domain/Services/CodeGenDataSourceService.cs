@@ -22,7 +22,7 @@ namespace XiHan.BasicApp.CodeGeneration.Domain.Services;
 /// 数据源的规则与外部库连接
 /// </summary>
 /// <remarks>
-/// 口令与连接串经 <see cref="ISecretProtector"/> 加解密，解不开即 <c>CODEGENERATION_UNAVAILABLE_001</c>，不当明文用（方案 C2）
+/// 口令与连接串经 <see cref="ISecretProtector"/> 加解密，解不开即 <c>CODEGENERATION_UNAVAILABLE_001</c>，不当明文用
 /// 外部库经框架的运行时数据源连接（<see cref="DataSourceRegistry"/>，名字 <c>codegen-&lt;ID&gt;</c>，每个数据源一条健康项）：首次使用时登记，
 /// 修改、启停与删除之后注销，下次使用按新定义重建。连接串优先用显式的，没有就按主机、端口、库名、账号拼出，附加参数追加在拼出的连接串之后
 /// </remarks>

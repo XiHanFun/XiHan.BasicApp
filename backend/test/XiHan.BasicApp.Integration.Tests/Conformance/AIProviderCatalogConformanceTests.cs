@@ -16,7 +16,7 @@ namespace XiHan.BasicApp.Integration.Tests.Conformance;
 /// 落库的 Provider 目录跑框架的 Provider 目录一致性套件
 /// </summary>
 /// <remarks>
-/// 方案 A1 的自证：库里一行提供商指向仿真的 OpenAI 兼容端点（照框架 OpenAI 一致性套件的做法），目录按编码解析聊天与嵌入、缓存到失效为止、未知名字即 <c>AI_NOTFOUND_001</c>
+/// 库里一行提供商指向仿真的 OpenAI 兼容端点（照框架 OpenAI 一致性套件的做法），目录按编码解析聊天与嵌入、缓存到失效为止、未知名字即 <c>AI_NOTFOUND_001</c>
 /// </remarks>
 public sealed class AIProviderCatalogConformanceTests : AIProviderConformance, IDisposable
 {

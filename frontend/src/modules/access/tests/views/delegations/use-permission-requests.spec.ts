@@ -332,7 +332,7 @@ describe('撤回与手工处理', () => {
 })
 
 describe('审批单据组件', () => {
-  it('审批业务登记的组件路径能解析到页面表里的单据组件（设计稿 D4）', () => {
+  it('审批业务登记的组件路径能解析到页面表里的单据组件', () => {
     expect(() => resolveView('access/permission-request-approval/index')).not.toThrow()
   })
 })

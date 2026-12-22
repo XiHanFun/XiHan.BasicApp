@@ -1,6 +1,6 @@
 # 前端开发参考
 
-真源顺序：后端契约（`frontend/contracts/openapi.json` 与生成的 `packages/contracts/*`）→ 代码与门禁脚本 → 方案第 6 节 → `docs/frontend/*.md`。
+真源顺序：后端契约（`frontend/contracts/openapi.json` 与生成的 `packages/contracts/*`）→ 代码与门禁脚本 → `docs/frontend/*.md`。
 
 ## 目录
 
@@ -17,7 +17,7 @@ frontend/
 - 注释见下面「注释」一节。
 - 注释（`//`、`/* */`、JSDoc、Vue 模板的 `<!-- -->` 与样式里的 `/* */`）句末不加「。」，一行里有多句时句间照常用「。」；与后端同一写法，前端没有门禁守它，靠评审。文案（`locales`、`t(...)` 的值）不是注释，照常带标点。
 - 组件的文件名就是组件名（`defineOptions` 的 `name`）：公共组件 `X` 前缀、壳层件 `App` 前缀、模块组件带模块前缀（如 `CodegenTablePanel.vue`）；`vue/match-component-file-name` 守护，页面（`index.vue` 与 `packages/views/_core` 下小写开头的路由视图）除外。`defineOptions` 正上方一段 JSDoc：首句说它是什么，空一行再写用法上的约束。
-- 模块的 `setup.ts` 登记本模块文案（`registerModuleLocales(import.meta.glob(...))`）；视图键全局唯一（`modules:check`）。可选模块的 `setup.ts` 另把要接进公共包的函数登记上（如打印的 `configurePrinting`），只登记函数、不发请求。壳层的顶栏按钮、浮层经 `registerShellExtension`，看板的列表型小组件经 `registerWorkbenchWidget`（挂在模块的一个页面上，后端不下发页面即隐藏，方案修订（一百））；新版欢迎页里介绍本模块的一屏经 `registerWelcomeHighlights`（按版本线登记，同样挂在模块的页面上，演示放进 `XArtboard`，见 `docs/frontend/welcome.md`）。页面引导分壳层、列表页通用与业务三章：列表页在 `PageSchema.guide` 写本页那一章（目标用 `schemaGuideTarget` 取列头、首行单元格、页面操作与行操作），不是 SchemaPage 的页面用 `usePageGuide`；新加的壳层按钮或 SchemaPage 部件要打 `data-guide` 锚点并补进对应章节（见 `docs/frontend/guide.md`）。
+- 模块的 `setup.ts` 登记本模块文案（`registerModuleLocales(import.meta.glob(...))`）；视图键全局唯一（`modules:check`）。可选模块的 `setup.ts` 另把要接进公共包的函数登记上（如打印的 `configurePrinting`），只登记函数、不发请求。壳层的顶栏按钮、浮层经 `registerShellExtension`，看板的列表型小组件经 `registerWorkbenchWidget`（挂在模块的一个页面上，后端不下发页面即隐藏）；新版欢迎页里介绍本模块的一屏经 `registerWelcomeHighlights`（按版本线登记，同样挂在模块的页面上，演示放进 `XArtboard`，见 `docs/frontend/welcome.md`）。页面引导分壳层、列表页通用与业务三章：列表页在 `PageSchema.guide` 写本页那一章（目标用 `schemaGuideTarget` 取列头、首行单元格、页面操作与行操作），不是 SchemaPage 的页面用 `usePageGuide`；新加的壳层按钮或 SchemaPage 部件要打 `data-guide` 锚点并补进对应章节（见 `docs/frontend/guide.md`）。
 - 设计器（Web Components）共用的接线在 `packages/designers`，各款设计器在自己的包或子路径（`packages/printing`、`packages/reporting`、`~/designers/flow-designer`、`~/designers/form-designer`）；依赖走 catalog，模板里 `xh-` 开头的标签是自定义元素（`vite.config.ts` 的 `isCustomElement`）。
 - 新增 `src/modules/*/views/**/index.vue` 后 Vitest 可能还看不到（`node_modules/.vitest-cache` 缓存了 `import.meta.glob` 的结果），先删缓存再跑。
 - `src/types/env.d.ts` 的 `declare module '*.vue'` 让缺失的 `.vue` 导入照样过类型检查与构建，删 `.vue` 文件后要 grep 导入。

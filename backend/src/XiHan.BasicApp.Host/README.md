@@ -1,6 +1,6 @@
 # XiHan.BasicApp.Host
 
-宿主（方案 5.13）。装配：Full Profile + `SqlSugarPersistenceFeature(SqlSugarRuntime.Configure)` + `JwtSecurityFeature` + `DatabaseMultiTenancyFeature` / `DatabaseSecurityFeature` / `DatabaseAuditingFeature` / `DatabaseSchedulingFeature` / `DatabaseWorkflowFeature` / `DatabaseLocalizationFeature` + `OutboxFeature` + `RuntimeFeature` + 各能力包；配了连接时另装 `RedisCachingFeature` + `HybridCachingFeature`（绑定 `cache`）与 `RabbitMQMessagingFeature`（绑定 `queue`），由 `HostProviders` 判定，没配即 Full Profile 的内存实现。
+宿主。装配：Full Profile + `SqlSugarPersistenceFeature(SqlSugarRuntime.Configure)` + `JwtSecurityFeature` + `DatabaseMultiTenancyFeature` / `DatabaseSecurityFeature` / `DatabaseAuditingFeature` / `DatabaseSchedulingFeature` / `DatabaseWorkflowFeature` / `DatabaseLocalizationFeature` + `OutboxFeature` + `RuntimeFeature` + 各能力包；配了连接时另装 `RedisCachingFeature` + `HybridCachingFeature`（绑定 `cache`）与 `RabbitMQMessagingFeature`（绑定 `queue`），由 `HostProviders` 判定，没配即 Full Profile 的内存实现。
 
 | 端点 | 来源 |
 | --- | --- |
@@ -26,7 +26,7 @@ Development 打开 `XiHan:Persistence:SqlSugar:InitTables`，启动按已登记�
 ## 配置
 
 - `XiHan:Bindings:db`：平台库连接串（`value`）与库类型（`provider`，缺省 `postgresql`）。缺失即 `RUNTIME_VALIDATION_001` 中断启动。`appsettings.json` 不写任何绑定（配置节里的同名绑定会整个盖掉 `SERVICE_BINDING_ROOT` 挂进来的），开发写在 `appsettings.Development.json`，部署用环境变量或 Service Binding。
-- `XiHan:Bindings:cache` / `XiHan:Bindings:queue`：Redis 与 RabbitMQ 连接，没配即不装（单机零外部依赖）；配了而连不上启动即失败。实时推送在 N3 接上 SignalR 的 Redis 背板之前不跨实例。
+- `XiHan:Bindings:cache` / `XiHan:Bindings:queue`：Redis 与 RabbitMQ 连接，没配即不装（单机零外部依赖）；配了而连不上启动即失败。配了 Redis 实时推送才跨实例。
 - `XiHan:Security:Jwt:Secret`：HS256 密钥，至少 32 字节；`appsettings.json` 留空，由环境配置或密钥存储提供。不提交真实密钥。
 - `BasicApp:ApiDocs:Enabled`：是否映射 `/openapi.json` 与 `/scalar`；没写时 Development 为真、其余为假。
 - `BasicApp:Auth`：访问令牌分钟数、刷新令牌天数、登录失败上限与锁定分钟数、密码最短长度与历史深度、会话门禁缓存秒数（缺省见 `appsettings.json`）。

@@ -183,7 +183,7 @@ public sealed class SysMenu : AppAuditedEntity
 /// 菜单节点的种类
 /// </summary>
 /// <remarks>
-/// 按钮不是菜单节点（方案第 10 节第 3 项：按钮即操作，门控用操作的权限码）
+/// 按钮不是菜单节点（按钮即操作，门控用操作的权限码）
 /// </remarks>
 public enum MenuKind
 {

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>XiHan.BasicApp.Identity</RootNamespace>
-    <Description>XiHan.BasicApp 身份能力包（Tier 1）。N0 只含用户的最小切片：users.create / users.get / users.list。</Description>
+    <Description>XiHan.BasicApp 身份能力包（Tier 1）：用户与账号安全、登录与令牌、双因素与通行密钥、第三方登录、在线会话、模仿登录与个人中心。</Description>
   </PropertyGroup>
 
   <ItemGroup>

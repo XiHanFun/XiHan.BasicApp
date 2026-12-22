@@ -13,7 +13,7 @@ namespace XiHan.BasicApp.Architecture.Tests;
 /// 检查每个操作的暴露声明、权限码与匿名白名单
 /// </summary>
 /// <remarks>
-/// 方案 5.4 / 第 10 节第 8 项：每个操作显式写 <c>Expose</c>（编译期 XHG004）；权限码点分三段且资源段与操作 ID 同词；匿名操作只能在白名单里
+/// 每个操作显式写 <c>Expose</c>（编译期 XHG004）；权限码点分三段且资源段与操作 ID 同词；匿名操作只能在白名单里
 /// </remarks>
 public sealed class OperationContractTests
 {

@@ -23,7 +23,7 @@
 | `AGENTS.md` | 仓库概览与技术栈、开始前必须做的检查、目录结构、常用命令、后端与前端架构、前后端契约、配置与运维、测试、分支与 worktree、注释与文档、Git 与提交、禁止事项 |
 | `CLAUDE.md` | 指向 `AGENTS.md` 的符号链接，Claude Code 打开仓库时自动读取 |
 | `.agents/skills/` | 按任务划分的技能：每个技能一个 `SKILL.md`，细则在 `references/`，`agents/openai.yaml` 是给 Codex 的显示名与缺省提示；`.claude/skills` 是指向这里的符号链接 |
-| `plans/` | 设计依据：总体方案（全局决定、包清单与分期）；与代码不一致时以代码为准 |
+| `docs/` | 设计依据：架构取舍（`why.md`）与各能力的现行说明；与代码不一致时以代码为准 |
 | `backend/README.md`、`frontend/README.md` | 后端布局与命令；前端结构、命令、契约层与会话 / 路由说明 |
 | 包内 `README.md` | `Contracts`、`Host`、`Identity`、`Runtime` 四个包带说明；其余包以 `<包>Feature.cs` 与测试为准 |
 

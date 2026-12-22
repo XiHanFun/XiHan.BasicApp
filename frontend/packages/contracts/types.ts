@@ -18518,7 +18518,7 @@ export interface components {
             workflowInstanceId?: string | null;
             /** @description 审批进度（没有发起过、审批未启用时为空） */
             workflow?: components["schemas"]["PermissionRequestProgress"] | null;
-            /** @description 审批是否启用（Workflow 模块关掉时为假，方案 W1） */
+            /** @description 审批是否启用（Workflow 模块关掉时为假） */
             approvalEnabled: boolean;
             /** @description 备注 */
             remark?: string | null;
@@ -47192,7 +47192,7 @@ export interface operations {
                         workflowInstanceId?: string | null;
                         /** @description 审批进度（没有发起过、审批未启用时为空） */
                         workflow?: components["schemas"]["PermissionRequestProgress"] | null;
-                        /** @description 审批是否启用（Workflow 模块关掉时为假，方案 W1） */
+                        /** @description 审批是否启用（Workflow 模块关掉时为假） */
                         approvalEnabled: boolean;
                         /** @description 备注 */
                         remark?: string | null;
@@ -47291,7 +47291,7 @@ export interface operations {
                         workflowInstanceId?: string | null;
                         /** @description 审批进度（没有发起过、审批未启用时为空） */
                         workflow?: components["schemas"]["PermissionRequestProgress"] | null;
-                        /** @description 审批是否启用（Workflow 模块关掉时为假，方案 W1） */
+                        /** @description 审批是否启用（Workflow 模块关掉时为假） */
                         approvalEnabled: boolean;
                         /** @description 备注 */
                         remark?: string | null;
@@ -47422,7 +47422,7 @@ export interface operations {
                         workflowInstanceId?: string | null;
                         /** @description 审批进度（没有发起过、审批未启用时为空） */
                         workflow?: components["schemas"]["PermissionRequestProgress"] | null;
-                        /** @description 审批是否启用（Workflow 模块关掉时为假，方案 W1） */
+                        /** @description 审批是否启用（Workflow 模块关掉时为假） */
                         approvalEnabled: boolean;
                         /** @description 备注 */
                         remark?: string | null;

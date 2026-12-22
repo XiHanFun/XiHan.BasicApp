@@ -97,7 +97,7 @@ public enum FieldWrite
 /// 当前主体在一个实体上的有效字段规则
 /// </summary>
 /// <remarks>
-/// 方案 5.9 字段安全。由 <see cref="IFieldSecurity"/> 解析，各包在投影、查询与写入处自己套用：
+/// 字段安全的规则。由 <see cref="IFieldSecurity"/> 解析，各包在投影、查询与写入处自己套用：
 /// 投影成响应前 <see cref="Mask(string, string?)"/>；查询前 <see cref="FirstProtected"/> 拒绝按受保护字段筛选与排序、<see cref="CanSearch"/> 把它们移出关键字搜索；
 /// 新建前 <see cref="OnCreate"/>，修改前 <see cref="OnUpdate"/>
 /// </remarks>

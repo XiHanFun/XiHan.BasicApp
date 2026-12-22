@@ -43,7 +43,7 @@ function toUploadResult(attachment: ChatAttachmentResponse): ChatAttachmentUploa
 /**
  * 用生成的操作客户端组装聊天 API 契约
  * 移出与禁言是批量操作，逐项失败的抛出
- * 附件只走聊天自己的上传、秒传与签名（方案 H2：附件以会话为访问范围，不要通用文件权限）
+ * 附件只走聊天自己的上传、秒传与签名（附件以会话为访问范围，不要通用文件权限）
  */
 export function createChatApi(): ChatApiContract {
   return {

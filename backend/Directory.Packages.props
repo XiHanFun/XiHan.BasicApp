@@ -27,7 +27,7 @@
     <PackageVersion Include="Microsoft.AspNetCore.SignalR.StackExchangeRedis" Version="10.0.16" />
   </ItemGroup>
 
-  <!-- 通知：邮件走 SMTP（MailKit），模板按 Scriban 渲染（框架不包装，方案 5.11） -->
+  <!-- 通知：邮件走 SMTP（MailKit），模板按 Scriban 渲染（框架不包装） -->
   <ItemGroup Label="Notification">
     <PackageVersion Include="MailKit" Version="5.1.1" />
     <PackageVersion Include="Scriban" Version="7.7.0" />

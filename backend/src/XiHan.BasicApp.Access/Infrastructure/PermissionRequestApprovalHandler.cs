@@ -24,7 +24,7 @@ namespace XiHan.BasicApp.Access.Infrastructure;
 /// <item>结论 <c>approved</c>：重核对象仍可用，按期望的有效期指派角色（经 <see cref="RoleAssignmentService"/>，过约束规则：拒绝类违规即失败，需审批类由这条申请批准、放行并记下申请号）与直授权限（经 <see cref="UserGrantService"/>，同上），
 /// 再置为已批准；任一步失败即返回失败，结束节点故障、申请保持待审批，处理后重试流程；已批准时幂等；</item>
 /// <item>结论 <c>rejected</c> 置为已驳回；中止（管理员取消、终止，发起人在审批中心撤回）把待审批的置为已撤回；</item>
-/// <item>单据组件 <c>access/permission-request-approval/index</c>（设计稿 D4），数据是与 <c>permission-requests.get</c> 同一形态的响应</item>
+/// <item>单据组件 <c>access/permission-request-approval/index</c>，数据是与 <c>permission-requests.get</c> 同一形态的响应</item>
 /// </list>
 /// 缺省定义（当前分区第一次提交时建并发布）：管理员角色 <c>admin</c> 审批，不含发起人（两侧都有的内建角色）；替别人发起的申请（约束规则要求审批时自动发起）
 /// 带流程变量 <c>constraintRule</c>（规则编码），新建定义版本可以据此把这类例外转给专门的审批人

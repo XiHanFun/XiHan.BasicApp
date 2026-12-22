@@ -68,7 +68,7 @@ public sealed class GetKnowledgeDocument(KnowledgeDocumentService service) : IOp
 /// 摄入知识文档
 /// </summary>
 /// <remarks>
-/// <c>POST /api/knowledge-documents:ingest</c>。只收文本、请求内同步（方案 A5）；指定的嵌入提供商不存在或已停用 <c>AI_VALIDATION_102</c>
+/// <c>POST /api/knowledge-documents:ingest</c>。只收文本、请求内同步；指定的嵌入提供商不存在或已停用 <c>AI_VALIDATION_102</c>
 /// 索引失败（没配向量库、模型不可达、维度不符）以 <c>Failed</c> 保存并成功返回，原因记在文档上，可以重建
 /// </remarks>
 /// <param name="service">知识文档服务</param>

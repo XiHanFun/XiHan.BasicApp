@@ -20,7 +20,7 @@ namespace XiHan.BasicApp.Integration.Tests.Conformance;
 /// 每个用例一个空库（SQLite 临时文件，或 PostgreSQL 临时库——<see cref="PostgresDatabase.Variable"/> 没设即跳过）上的完整 BasicApp 宿主，
 /// 数据经 <see cref="BasicAppTestServer.SeedAsync"/>（框架的 <c>TenantRecordStore</c> / <c>PermissionGrantRecordStore</c>）写入；用例结束先停宿主再删库
 /// 「存储不可达」的用例用 <see cref="StartUnreachableAsync"/>：宿主照常启动，之后让它的库真的打不开
-/// 方案 N1 退出条件：BasicApp 装配出的租户存储、分片解析与授予存储通过框架的 <c>MultiTenancy.Conformance</c> 与 <c>Security.Conformance</c>
+/// 核对 BasicApp 装配出的租户存储、分片解析与授予存储通过框架的 <c>MultiTenancy.Conformance</c> 与 <c>Security.Conformance</c>
 /// </remarks>
 /// <param name="postgres">是否用 PostgreSQL</param>
 internal sealed class ConformanceHosts(bool postgres) : IAsyncDisposable

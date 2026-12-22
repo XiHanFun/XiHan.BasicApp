@@ -109,7 +109,7 @@ public sealed record AiProviderIdRequest(Guid Id);
 /// <c>ai-providers.create</c> 的请求
 /// </summary>
 /// <remarks>
-/// API 密钥加密存储；设为缺省时别的提供商取消缺省。编码按框架 Provider 名的文法（方案 N4 D1），建后不可改
+/// API 密钥加密存储；设为缺省时别的提供商取消缺省。编码按框架 Provider 名的文法，建后不可改
 /// </remarks>
 /// <param name="Code">编码（唯一）</param>
 /// <param name="Name">名称</param>

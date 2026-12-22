@@ -83,7 +83,7 @@ public sealed class SysPermissionRequest : TenantScopedAuditedEntity
 /// 授权申请的状态
 /// </summary>
 /// <remarks>
-/// 没有「已过期」：列表按期望失效时间算出标记（设计稿 D6）
+/// 没有「已过期」：列表按期望失效时间算出标记
 /// </remarks>
 public enum PermissionRequestStatus
 {

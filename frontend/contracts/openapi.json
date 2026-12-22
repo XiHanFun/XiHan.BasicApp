@@ -50578,7 +50578,7 @@
                       ]
                     },
                     "approvalEnabled": {
-                      "description": "\u5BA1\u6279\u662F\u5426\u542F\u7528\uFF08Workflow \u6A21\u5757\u5173\u6389\u65F6\u4E3A\u5047\uFF0C\u65B9\u6848 W1\uFF09",
+                      "description": "\u5BA1\u6279\u662F\u5426\u542F\u7528\uFF08Workflow \u6A21\u5757\u5173\u6389\u65F6\u4E3A\u5047\uFF09",
                       "type": "boolean"
                     },
                     "remark": {
@@ -50775,7 +50775,7 @@
                       ]
                     },
                     "approvalEnabled": {
-                      "description": "\u5BA1\u6279\u662F\u5426\u542F\u7528\uFF08Workflow \u6A21\u5757\u5173\u6389\u65F6\u4E3A\u5047\uFF0C\u65B9\u6848 W1\uFF09",
+                      "description": "\u5BA1\u6279\u662F\u5426\u542F\u7528\uFF08Workflow \u6A21\u5757\u5173\u6389\u65F6\u4E3A\u5047\uFF09",
                       "type": "boolean"
                     },
                     "remark": {
@@ -51040,7 +51040,7 @@
                       ]
                     },
                     "approvalEnabled": {
-                      "description": "\u5BA1\u6279\u662F\u5426\u542F\u7528\uFF08Workflow \u6A21\u5757\u5173\u6389\u65F6\u4E3A\u5047\uFF0C\u65B9\u6848 W1\uFF09",
+                      "description": "\u5BA1\u6279\u662F\u5426\u542F\u7528\uFF08Workflow \u6A21\u5757\u5173\u6389\u65F6\u4E3A\u5047\uFF09",
                       "type": "boolean"
                     },
                     "remark": {
@@ -91027,7 +91027,7 @@
             ]
           },
           "approvalEnabled": {
-            "description": "\u5BA1\u6279\u662F\u5426\u542F\u7528\uFF08Workflow \u6A21\u5757\u5173\u6389\u65F6\u4E3A\u5047\uFF0C\u65B9\u6848 W1\uFF09",
+            "description": "\u5BA1\u6279\u662F\u5426\u542F\u7528\uFF08Workflow \u6A21\u5757\u5173\u6389\u65F6\u4E3A\u5047\uFF09",
             "type": "boolean"
           },
           "remark": {

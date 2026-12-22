@@ -12,7 +12,7 @@ using XiHan.Framework.Primitives;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 工作流的定义、实例与选人（N3 第三批之三）
+/// 工作流的定义、实例与选人
 /// </summary>
 /// <remarks>
 /// 定义的生命周期（建草稿、改、发布、新版本、停用、归档、删草稿）与发布前的业务校验；复制、导出与导入；平台与租户两个分区互不可见；实例的发起、详情（节点历史与等待）

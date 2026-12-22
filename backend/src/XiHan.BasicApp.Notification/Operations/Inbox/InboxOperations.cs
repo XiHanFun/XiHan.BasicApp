@@ -218,7 +218,7 @@ public sealed class MarkInboxPopupShown(InboxService service) : IOperation<Inbox
 /// 从本人收件箱里删除
 /// </summary>
 /// <remarks>
-/// <c>DELETE /api/inbox?ids=</c>（方案 5.11）
+/// <c>DELETE /api/inbox?ids=</c>
 /// </remarks>
 /// <param name="service">收件箱服务</param>
 [Operation(Id, Expose = Expose.Http, Policy = Policies.Authenticated)]

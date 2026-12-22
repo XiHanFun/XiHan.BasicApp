@@ -69,10 +69,10 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
                 : query.Where(u => u.HomeTenantId == tenantId || members.Contains(u.Id));
         }
 
-        // 数据范围（方案 5.6）：受限主体只看得到自己与可见部门里的用户
+        // 数据范围：受限主体只看得到自己与可见部门里的用户
         query = query.ApplyDataScope(await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false), static u => u.Id);
 
-        // 字段安全（方案 5.9）：筛选与排序的门控、响应打码在 Access 的中间件里；关键字搜索不再覆盖读受保护的字段（按结果可反推原值）
+        // 字段安全：筛选与排序的门控、响应打码在 Access 的中间件里；关键字搜索不再覆盖读受保护的字段（按结果可反推原值）
         var rules = await FieldSecurityQuery.ResolveAsync(context, IdentityFieldSecurity.Users).ConfigureAwait(false);
 
         if (!string.IsNullOrWhiteSpace(request.Keyword))

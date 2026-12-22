@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.Contracts.Security;
 /// 当前主体的数据范围判定
 /// </summary>
 /// <remarks>
-/// 方案 5.6：要么不受限，要么只看得到 <see cref="UserIds"/> 里的用户（含自己）与 <see cref="DepartmentIds"/> 里的部门
+/// 要么不受限，要么只看得到 <see cref="UserIds"/> 里的用户（含自己）与 <see cref="DepartmentIds"/> 里的部门
 /// 列表按「归属人列」或「部门列」套用（<c>Runtime.DataScopeQuery.ApplyDataScope</c>）；按 ID 取单条时用 <see cref="Allows"/>
 /// 业务维度（客户、合作方、门店等）放在 <see cref="Dimensions"/>：没有出现的维度不受限，<see cref="DimensionsDefaultToNothing"/> 时没有出现的维度一行都看不到；
 /// 登记了维度的实体由仓储与 <c>TenantScopedQuery.ForAsync</c> 自动按 <see cref="KeysOf"/> 过滤。用户与部门是内置维度（<see cref="DataScopeDimensionCodes"/>），同样能按实体登记

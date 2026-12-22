@@ -20,7 +20,7 @@ namespace XiHan.BasicApp.Auditing.Jobs;
 /// 日志保留清理：删除早于保留期的日志
 /// </summary>
 /// <remarks>
-/// 内建作业（方案 5.12）。保留天数读平台参数 <c>auditing.retention-days</c>（1 到 3650），没建即用 <see cref="AuditLogOptions.DefaultRetentionDays"/>，
+/// 内建作业。保留天数读平台参数 <c>auditing.retention-days</c>（1 到 3650），没建即用 <see cref="AuditLogOptions.DefaultRetentionDays"/>，
 /// 参数值不合法直接失败（不按错误的保留期删数据）。八类分表日志按平台与目录里的每个租户逐个作用域、逐批（每批 <see cref="BatchSize"/> 条，一批一个工作单元）删除；
 /// 框架的操作审计表不分租户，单独一遍。一个作用域或一类失败只记日志、计入失败，不影响其他
 /// </remarks>

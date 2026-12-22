@@ -7,7 +7,7 @@ import { ApiError, parseProblem } from './problem'
 
 /**
  * 运行时客户端只做四件事：按路由表拼请求、放头（Authorization、Accept-Language、traceparent、可选 xihan-deadline）、
- * 把 Problem Details 解包成 `ApiError`、按错误码触发刷新令牌、二次验证与锁屏钩子（方案 D5 / 6.3）。生成的 operations.ts 把路由与类型交到这里
+ * 把 Problem Details 解包成 `ApiError`、按错误码触发刷新令牌、二次验证与锁屏钩子。生成的 operations.ts 把路由与类型交到这里
  */
 export interface RouteDef {
   readonly method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'

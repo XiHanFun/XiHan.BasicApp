@@ -80,7 +80,7 @@ public sealed record CodegenDatasourceResponse(
 /// 数据源的详情
 /// </summary>
 /// <remarks>
-/// 口令与连接串不回显，只说有没有显式连接串（不给占位，免得编辑后原样提交把占位存进去，方案 C2）
+/// 口令与连接串不回显，只说有没有显式连接串（不给占位，免得编辑后原样提交把占位存进去）
 /// </remarks>
 /// <param name="Id">主键</param>
 /// <param name="SourceName">名称</param>

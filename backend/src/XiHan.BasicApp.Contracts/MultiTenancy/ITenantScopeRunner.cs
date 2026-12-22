@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.Contracts.MultiTenancy;
 /// </summary>
 /// <remarks>
 /// 走完整内核管道：租户解析与校验、工作单元按该租户打开
-/// 平台侧的种子、到期处理、日志清理等要写租户库实体时用它，不在同一上下文里切换租户（方案 5.5）
+/// 平台侧的种子、到期处理、日志清理等要写租户库实体时用它，不在同一上下文里切换租户
 /// </remarks>
 public interface ITenantScopeRunner
 {

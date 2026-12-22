@@ -14,7 +14,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证 AI 模块的助手配置
 /// </summary>
 /// <remarks>
-/// 编码唯一且不可改、缺省最多一个、停用的不能设缺省；只在平台一侧。保存时核对引用（提示词、提供商、工具），被助手引用的提示词与提供商不能删（方案 D5）
+/// 编码唯一且不可改、缺省最多一个、停用的不能设缺省；只在平台一侧。保存时核对引用（提示词、提供商、工具），被助手引用的提示词与提供商不能删
 /// </remarks>
 public sealed class AIAssistantsTests : IDisposable
 {

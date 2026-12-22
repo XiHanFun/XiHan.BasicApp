@@ -5,7 +5,7 @@
 
 <!--
   AI / 提供商
-  接口取自后端契约（ai-providers.*）：测试连接要执行权限；API 密钥不回显、编辑时留空即保留；启停走行内操作（方案 N4 D4）
+  接口取自后端契约（ai-providers.*）：测试连接要执行权限；API 密钥不回显、编辑时留空即保留；启停走行内操作
 -->
 <script setup lang="ts">
 import type { ProviderRow, ProviderStatus, ProviderTestResult } from './use-providers'

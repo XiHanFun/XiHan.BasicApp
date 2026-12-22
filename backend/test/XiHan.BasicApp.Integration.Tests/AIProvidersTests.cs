@@ -99,7 +99,7 @@ public sealed class AIProvidersTests : IDisposable
         });
         Assert.True(stored.IsSuccess);
 
-        // 编码唯一、按框架 Provider 名的文法（小写，方案 N4 D1）；端点只认绝对的 http 或 https 地址
+        // 编码唯一、按框架 Provider 名的文法（小写）；端点只认绝对的 http 或 https 地址
         var (taken, takenBody) = await CreateAsync(server, admin, "openai-main");
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
         Assert.Equal(AIErrors.ProviderCodeTaken, takenBody.GetProperty("code").GetString());
@@ -190,7 +190,7 @@ public sealed class AIProvidersTests : IDisposable
         await AskAsync(catalog, null);
         Assert.Equal("chat-a", _model.Requests[^1].Body["model"]!.GetValue<string>());
 
-        // 改了模型，新的调用即用新配置（方案 N4 第一批的退出条件）
+        // 改了模型，新的调用即用新配置
         var (_, current) = await SendAsync(server, HttpMethod.Get, $"/api/ai-providers/{id}", null, admin);
         var (updated, updatedBody) = await SendAsync(server, HttpMethod.Put, $"/api/ai-providers/{id}", Json(new { concurrencyStamp = current.GetProperty("concurrencyStamp").GetString(), name = "Main", chatModel = "chat-b", vendor = "OpenAI", endpoint = FakeOpenAIHandler.Endpoint, isDefault = true, timeoutSeconds = 30 }), admin);
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);

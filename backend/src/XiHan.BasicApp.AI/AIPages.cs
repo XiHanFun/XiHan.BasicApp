@@ -24,7 +24,7 @@ public static class AIPages
     public static PageDescriptor Prompts { get; } = new("ai.prompts", "/ai/prompts", "ai.prompts.title", "lucide:file-text", 930, AIPermissions.AiPromptsRead, directory: MenuDirectories.AiCenter);
 
     /// <summary>
-    /// 知识库页：平台与租户各自维护（方案 A2）
+    /// 知识库页：平台与租户各自维护
     /// </summary>
     public static PageDescriptor KnowledgeDocuments { get; } = new("ai.knowledge-documents", "/ai/knowledge-documents", "ai.knowledge_documents.title", "lucide:book-open", 940, AIPermissions.KnowledgeDocumentsRead, directory: MenuDirectories.AiCenter);
 

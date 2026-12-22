@@ -27,7 +27,7 @@ public sealed record Package(string Name, int Rank, bool StructureExempt, Assemb
 /// 包目录与层级
 /// </summary>
 /// <remarks>
-/// 方案 D2：只能向下依赖、同层之间不引用。包在程序集特性 <see cref="AppPackageAttribute"/> 里声明自己的名称与秩，
+/// 只能向下依赖、同层之间不引用。包在程序集特性 <see cref="AppPackageAttribute"/> 里声明自己的名称与秩，
 /// 这里从宿主引用到的程序集里收集，二开加包不改这个文件；宿主要 <c>UseFeature</c> 一个包，就一定引用了它
 /// </remarks>
 public static class Packages
@@ -56,7 +56,7 @@ public static class Packages
     public static IReadOnlySet<string> StructureExempt { get; } = All.Where(static p => p.StructureExempt).Select(static p => p.Name).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
-    /// 能力包顶层目录白名单（方案 5.3）
+    /// 能力包顶层目录白名单
     /// </summary>
     public static IReadOnlySet<string> CapabilityDirectories { get; } = new HashSet<string>(StringComparer.Ordinal)
     {

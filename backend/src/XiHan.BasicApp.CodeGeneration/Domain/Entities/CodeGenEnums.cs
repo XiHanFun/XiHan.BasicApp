@@ -119,7 +119,7 @@ public enum CodeGenDeliveryType
     /// 写进项目
     /// </summary>
     /// <remarks>
-    /// 只在 Development 且配置打开时可用（方案 C1）
+    /// 只在 Development 且配置打开时可用
     /// </remarks>
     Project = 1,
 }

@@ -20,7 +20,7 @@ using XiHan.Framework.Workflow.Abstractions.Instances;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 宿主装上数据库工作流之后的两项先行核对（方案 N3 第三批第一步）
+/// 宿主装上数据库工作流之后的两项核对
 /// </summary>
 /// <remarks>
 /// 一是框架在调用之外（到期书签的轮询）自己经完整管道开的调用：没有主体、没有操作描述，BasicApp 的会话门禁、访问策略、字段安全、

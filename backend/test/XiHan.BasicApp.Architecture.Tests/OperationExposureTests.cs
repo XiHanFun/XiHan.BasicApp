@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.Architecture.Tests;
 /// 检查每个操作的暴露面与操作表一致
 /// </summary>
 /// <remarks>
-/// 方案 5.4 / 第 10 节第 8 项的操作表：管理操作只 <c>Http</c>，选中的只读目录类操作加 <c>Mcp | Ai</c>，供内部服务调用的加 <c>Grpc</c>
+/// 暴露面的规则：管理操作只 <c>Http</c>，选中的只读目录类操作加 <c>Mcp | Ai</c>，供内部服务调用的加 <c>Grpc</c>
 /// 超出 <c>Http</c> 的操作逐个登记在这里，没登记的必须恰好是 <c>Http</c>，暴露面的每次变化都要改这张表
 /// </remarks>
 public sealed class OperationExposureTests
