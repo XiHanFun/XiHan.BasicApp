@@ -130,6 +130,8 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
 | 判断一行归平台还是归租户 | `TenantIds.IsPlatform(owner)`；查询条件里照旧写 `== TenantIds.Platform` |
 | 取当前调用所在的一侧 | `SideRows.SideOf(context)` |
 | 内存里判断某一刻是否在生效时间与失效时间之间 | `EffectivePeriod.Covers(effectiveAt, expiresAt, now)` |
+| 清理作业从系统参数读保留天数，没填用缺省、填错即失败 | `RetentionDays.ReadAsync(reader, key, fallback, invalid, context)` |
+| 按编码取一份定义：租户先用自己的，没有再用平台开放的 | `OwnOrPlatform.FindAsync(side, own, platform, find, isOpen)` |
 
 - 同一个调用上下文里不能再调另一个操作（派生上下文共享 `Items`）；要改别的操作的响应用框架的 `IOperationResponseFilter`。
 
