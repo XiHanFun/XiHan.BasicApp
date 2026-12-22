@@ -71,16 +71,17 @@ public sealed class SqliteDatabase : IDisposable
     /// <param name="path">文件路径</param>
     private static void DeleteWithRetry(string path)
     {
-        for (var attempt = 1; ; attempt++)
+        var deadline = Environment.TickCount64 + 30_000;
+        while (true)
         {
             try
             {
                 File.Delete(path);
                 return;
             }
-            catch (IOException) when (attempt < 10)
+            catch (IOException) when (Environment.TickCount64 < deadline)
             {
-                // 临时库文件还被收尾中的连接持有：等一下再删，最多约 1 秒
+                // 临时库文件还被收尾中的连接持有：等一下再删，机器忙时要几秒，30 秒还不放就是连接泄漏
                 SqliteConnection.ClearAllPools();
                 Thread.Sleep(100);
             }

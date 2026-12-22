@@ -54,6 +54,10 @@ export default {
       confirm_enable: '确定启用「{name}」？',
       confirm_disable: '确定停用「{name}」？停用后立即生效。',
     },
+    ip_allow_list: {
+      invalid_entry: '第 {index} 条 {value} 不是合法的 IP 或 CIDR 网段',
+      too_many: '最多 {max} 条',
+    },
     gender: {
       female: '女',
       male: '男',
@@ -176,6 +180,27 @@ export default {
     },
     async_options: {
       load_failed: '选项加载失败：{reason}',
+    },
+    attachment_upload: {
+      attach: '上传附件',
+      remove: '移除附件 {name}',
+      too_many: '附件最多 {max} 个',
+    },
+    batch_action: {
+      col_item: '对象',
+      col_reason: '原因',
+      confirm: '确定{label}所选的 {count} 条？',
+      confirm_one: '确定{label}「{name}」？',
+      confirm_button: '{label}（{count}）',
+      done: '已{label} {count} 条。',
+      done_one: '已{label}「{name}」。',
+      none_applicable: '所选的条目都不能{label}。',
+      reason_required: '请填写{label}。',
+      result_hint: '关闭后只勾选失败的条目，处理好可以直接再试。',
+      result_summary: '成功 {succeeded} 条，失败 {failed} 条。',
+      result_title: '{label}结果',
+      skipped: '另有 {count} 条不适用，会跳过。',
+      too_many: '一次最多处理 {max} 条，请分批操作。',
     },
     code_editor: {
       copy: '复制',
@@ -356,6 +381,7 @@ export default {
     schema_page: {
       action_confirm: '确定执行该操作？',
       actions_column: '操作',
+      batch_action_count: '{label}（{count}）',
       batch_action_content: '确定{label}选中的 {count} 条记录？',
       batch_action_title: '批量{label}',
       batch_delete: '批量删除',

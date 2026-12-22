@@ -21,6 +21,10 @@ export interface FieldErrors<K extends string> {
   check: () => boolean
   /** 收起已报出的错误：打开弹窗、换一条记录时调用 */
   clear: () => void
+  /** 离开字段时报出它的问题（接字段的 focusout）；报出后随输入重查，没问题时不记，输入途中照旧不报 */
+  reveal: (name: K) => void
+  /** 接整张表单的 focusout：按离开的控件的 name 报出它的问题，同 reveal */
+  leave: (event: FocusEvent) => void
   /** 字段当前显示的错误文案；没报出或已改对为空 */
   error: (name: K) => string | undefined
   /** 字段是否显示为出错，接 XhFieldRoot 的 invalid */
@@ -29,7 +33,7 @@ export interface FieldErrors<K extends string> {
 
 /**
  * 表单里前端自己的校验，错误显示在字段下方
- * 提交时一次报出全部问题；报出过的字段跟着输入重查，改对即消失，没报出过的字段不在输入途中报错。
+ * 提交时一次报出全部问题，离开字段时经 reveal 或 leave 报出这一个；报出过的字段跟着输入重查，改对即消失，没报出过的字段不在输入途中报错。
  * 后端返回的错误不经这里，由调用处用 toast 提示
  */
 export function useFieldErrors<K extends string>(options: FieldErrorsOptions<K>): FieldErrors<K> {
@@ -64,6 +68,20 @@ export function useFieldErrors<K extends string>(options: FieldErrorsOptions<K>)
     revealed.value = new Set()
   }
 
+  /** 没问题或已经报出的不用记 */
+  function reveal(name: K) {
+    if (revealed.value.has(name) || !problems.value[name])
+      return
+    revealed.value = new Set([...revealed.value, name])
+  }
+
+  /** 复合控件的 name 写在外层，从离开的元素往上找；没有 name 的不管 */
+  function leave(event: FocusEvent) {
+    const name = (event.target as Element | null)?.closest('[name]')?.getAttribute('name')
+    if (name)
+      reveal(name as K)
+  }
+
   /** 字段出错时控件带 aria-invalid，按文档顺序取第一个 */
   function focusFirstInvalid() {
     const root = toValue(options.root)
@@ -77,6 +95,8 @@ export function useFieldErrors<K extends string>(options: FieldErrorsOptions<K>)
     check,
     clear,
     error,
+    reveal,
+    leave,
     invalid: name => error(name) !== undefined,
   }
 }

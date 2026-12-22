@@ -54,6 +54,10 @@ export default {
       confirm_enable: 'Ativar "{name}"?',
       confirm_disable: 'Desativar "{name}"? A mudança vale na hora.',
     },
+    ip_allow_list: {
+      invalid_entry: 'A entrada {index} ({value}) não é um IP nem uma faixa CIDR válida',
+      too_many: 'No máximo {max} entradas',
+    },
     gender: {
       female: 'Feminino',
       male: 'Masculino',
@@ -176,6 +180,27 @@ export default {
     },
     async_options: {
       load_failed: 'Falha ao carregar as opções: {reason}',
+    },
+    attachment_upload: {
+      attach: 'Anexar arquivo',
+      remove: 'Remover o anexo {name}',
+      too_many: 'No máximo {max} anexos',
+    },
+    batch_action: {
+      col_item: 'Item',
+      col_reason: 'Motivo',
+      confirm: '{label} os {count} itens selecionados?',
+      confirm_one: '{label} “{name}”?',
+      confirm_button: '{label} ({count})',
+      done: '{label}: {count} itens concluídos.',
+      done_one: '{label}: “{name}” concluído.',
+      none_applicable: 'Nenhum dos itens selecionados permite “{label}”.',
+      reason_required: 'Preencha {label}.',
+      result_hint: 'Ao fechar, só os itens com falha continuam selecionados para tentar de novo depois de corrigidos.',
+      result_summary: '{succeeded} com sucesso, {failed} com falha.',
+      result_title: 'Resultado: {label}',
+      skipped: 'Outros {count} itens não se aplicam e serão ignorados.',
+      too_many: 'No máximo {max} itens podem ser processados de uma vez. Divida a seleção.',
     },
     code_editor: {
       copy: 'Copiar',
@@ -356,6 +381,7 @@ export default {
     schema_page: {
       action_confirm: 'Executar esta ação?',
       actions_column: 'Ações',
+      batch_action_count: '{label} ({count})',
       batch_action_content: 'Confirmar {label} dos {count} registros selecionados?',
       batch_action_title: '{label} em lote',
       batch_delete: 'Excluir em lote',

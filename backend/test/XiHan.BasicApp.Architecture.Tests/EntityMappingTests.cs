@@ -24,6 +24,9 @@ public sealed partial class EntityMappingTests
 {
     private const string SplitSuffix = "_{year}{month}{day}";
 
+    // PostgreSQL 的标识符上限，超长的索引名会被静默截断
+    private const int MaxIdentifierLength = 63;
+
     private static readonly NullabilityInfoContext _nullability = new();
 
     [Fact]
@@ -125,6 +128,14 @@ public sealed partial class EntityMappingTests
                     yield return $"{label}: a string column declares either Length or [LongText], not both or neither.";
                 }
             }
+            else if ((Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType) == typeof(decimal))
+            {
+                // 定点数的精度（Length）与小数位（DecimalDigits）成对写，或都不写取 Provider 缺省
+                if (longText || hasLength != column.DecimalDigits > 0)
+                {
+                    yield return $"{label}: a decimal column declares precision and scale together (Length with DecimalDigits), or neither.";
+                }
+            }
             else if (hasLength || longText)
             {
                 yield return $"{label}: Length / [LongText] on a non-string column.";
@@ -134,12 +145,20 @@ public sealed partial class EntityMappingTests
 
     private static IEnumerable<string> IndexProblems(Type type, string tableToken, string tableName)
     {
+        // 分表的实际表名把 {year}{month}{day} 换成八位日期，长度与 yyyymmdd 相同
+        var physicalTable = tableName.Replace("{year}{month}{day}", "yyyymmdd", StringComparison.Ordinal);
         foreach (var index in type.GetCustomAttributes<SugarIndexAttribute>(inherit: false))
         {
             var prefix = (index.IsUnique ? "ux_" : "ix_") + tableToken + "_";
             if (!index.IndexName.StartsWith(prefix, StringComparison.Ordinal) || !SnakeCase().IsMatch(index.IndexName[prefix.Length..]))
             {
                 yield return $"{type.Name}: [SugarIndex] '{index.IndexName}' is not named '{prefix}<columns>'.";
+            }
+
+            var physical = index.IndexName.Replace("{split_table}", physicalTable, StringComparison.Ordinal);
+            if (physical.Length > MaxIdentifierLength)
+            {
+                yield return $"{type.Name}: [SugarIndex] '{physical}' is longer than {MaxIdentifierLength} characters.";
             }
         }
 
@@ -149,6 +168,10 @@ public sealed partial class EntityMappingTests
             if (index.Name is null || !index.Name.StartsWith(prefix, StringComparison.Ordinal) || !SnakeCase().IsMatch(index.Name[prefix.Length..]))
             {
                 yield return $"{type.Name}: [EntityIndex] on ({string.Join(", ", index.Properties)}) has no Name '{prefix}<columns>'.";
+            }
+            else if (index.Name.Length > MaxIdentifierLength)
+            {
+                yield return $"{type.Name}: [EntityIndex] '{index.Name}' is longer than {MaxIdentifierLength} characters.";
             }
         }
     }

@@ -54,6 +54,10 @@ export default {
       confirm_enable: '“{name}”을(를) 활성화할까요?',
       confirm_disable: '“{name}”을(를) 비활성화할까요? 바로 적용돼요.',
     },
+    ip_allow_list: {
+      invalid_entry: '{index}번째 {value}은(는) 올바른 IP 또는 CIDR이 아닙니다',
+      too_many: '최대 {max}개입니다',
+    },
     gender: {
       female: '여성',
       male: '남성',
@@ -176,6 +180,27 @@ export default {
     },
     async_options: {
       load_failed: '선택지를 불러오지 못했습니다: {reason}',
+    },
+    attachment_upload: {
+      attach: '파일 첨부',
+      remove: '첨부 {name} 제거',
+      too_many: '첨부는 최대 {max}개입니다',
+    },
+    batch_action: {
+      col_item: '대상',
+      col_reason: '사유',
+      confirm: '선택한 {count}건을 {label}할까요?',
+      confirm_one: '"{name}"을(를) {label}할까요?',
+      confirm_button: '{label} ({count})',
+      done: '{count}건을 {label}했습니다.',
+      done_one: '"{name}"을(를) {label}했습니다.',
+      none_applicable: '선택한 항목은 모두 {label}할 수 없습니다.',
+      reason_required: '{label}을(를) 입력하세요.',
+      result_hint: '닫으면 실패한 항목만 선택된 채로 남아 고친 뒤 바로 다시 시도할 수 있습니다.',
+      result_summary: '성공 {succeeded}건, 실패 {failed}건.',
+      result_title: '{label} 결과',
+      skipped: '해당되지 않는 {count}건은 건너뜁니다.',
+      too_many: '한 번에 최대 {max}건까지 처리할 수 있습니다. 나눠서 처리하세요.',
     },
     code_editor: {
       copy: '복사',
@@ -356,6 +381,7 @@ export default {
     schema_page: {
       action_confirm: '이 작업을 실행할까요?',
       actions_column: '작업',
+      batch_action_count: '{label} ({count})',
       batch_action_content: '선택한 {count}건을 {label}할까요?',
       batch_action_title: '일괄 {label}',
       batch_delete: '일괄 삭제',

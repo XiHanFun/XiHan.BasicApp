@@ -54,6 +54,10 @@ export default {
       confirm_enable: '¿Activar «{name}»?',
       confirm_disable: '¿Desactivar «{name}»? El cambio se aplica de inmediato.',
     },
+    ip_allow_list: {
+      invalid_entry: 'La entrada {index} ({value}) no es una IP ni un rango CIDR válido',
+      too_many: 'Como máximo {max} entradas',
+    },
     gender: {
       female: 'Mujer',
       male: 'Hombre',
@@ -176,6 +180,27 @@ export default {
     },
     async_options: {
       load_failed: 'No se pudieron cargar las opciones: {reason}',
+    },
+    attachment_upload: {
+      attach: 'Adjuntar archivo',
+      remove: 'Quitar el adjunto {name}',
+      too_many: 'Máximo {max} adjuntos',
+    },
+    batch_action: {
+      col_item: 'Elemento',
+      col_reason: 'Motivo',
+      confirm: '¿{label} los {count} elementos seleccionados?',
+      confirm_one: '¿{label} «{name}»?',
+      confirm_button: '{label} ({count})',
+      done: '{label}: {count} elementos completados.',
+      done_one: '{label}: «{name}» completado.',
+      none_applicable: 'Ninguno de los elementos seleccionados admite «{label}».',
+      reason_required: 'Rellena {label}.',
+      result_hint: 'Al cerrar, solo quedan seleccionados los elementos con error para reintentarlos cuando estén corregidos.',
+      result_summary: '{succeeded} correctos, {failed} con error.',
+      result_title: 'Resultado: {label}',
+      skipped: 'Otros {count} elementos no aplican y se omitirán.',
+      too_many: 'Se pueden procesar como máximo {max} elementos a la vez. Divide la selección.',
     },
     code_editor: {
       copy: 'Copiar',
@@ -356,6 +381,7 @@ export default {
     schema_page: {
       action_confirm: '¿Ejecutar esta acción?',
       actions_column: 'Acciones',
+      batch_action_count: '{label} ({count})',
       batch_action_content: '¿Confirmas {label} los {count} registros seleccionados?',
       batch_action_title: '{label} en lote',
       batch_delete: 'Eliminar en lote',

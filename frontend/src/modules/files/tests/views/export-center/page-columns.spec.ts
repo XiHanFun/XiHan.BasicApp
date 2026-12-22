@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { KNOWN_BUSINESS_TYPES } from '@/modules/files/views/export-center/export-center'
 import { toExportFields } from '~/components/schema/selectors'
 import { i18n } from '~/locales'
+import { registerAppContext } from '~/stores/app-context'
 
 interface SchemaNode {
   $ref?: string
@@ -66,14 +67,14 @@ function resolves(row: SchemaNode, key: string): boolean {
   })
 }
 
-/** 声明了导出的页面视图与页签组件（一页里可以有几张 SchemaPage） */
+/** 声明了导出的页面视图与页签组件（一页里可以有几张 SchemaPage；也可以把导出权限交给共用的外壳） */
 const sources = import.meta.glob<string>(['@/modules/*/views/**/index.vue', '@/modules/*/views/**/components/*Tab.vue'], { eager: true, query: '?raw', import: 'default' })
 const views = import.meta.glob<{ default: Component }>(['@/modules/*/views/**/index.vue', '@/modules/*/views/**/components/*Tab.vue'], { eager: true })
 
 function exportCenterSchemas(): PageSchema[] {
   const schemas: PageSchema[] = []
   for (const [path, module] of Object.entries(views)) {
-    if (!sources[path]?.includes('exportPermission'))
+    if (!/exportPermission|export-permission/.test(sources[path] ?? ''))
       continue
     const wrapper = mount(module.default, {
       global: {
@@ -94,6 +95,13 @@ function exportCenterSchemas(): PageSchema[] {
 beforeEach(() => {
   setActivePinia(createPinia())
   i18n.global.locale.value = 'zh-CN'
+  registerAppContext({
+    apis: {
+      dictApi: {
+        options: async () => [],
+      },
+    },
+  } as never)
 })
 
 describe('接了导出中心的列表页', () => {

@@ -79,6 +79,31 @@ public sealed class AttachmentFiles(FileService files, FileTypeRules types) : IA
     }
 
     /// <inheritdoc />
+    public async Task<Result<AttachmentContent>> ReadAsync(InvocationContext context, Guid fileId)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        // 只找这一侧的，别的租户的文件一律当不存在
+        var found = await files.FindAsync(SideRows.SideOf(context), fileId, context.CancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var file))
+        {
+            return found.Error!;
+        }
+
+        var opened = await files.OpenAsync(file, range: null, context.CancellationToken).ConfigureAwait(false);
+        if (!opened.TryGetValue(out var blob))
+        {
+            return opened.Error!;
+        }
+
+        await using (blob.ConfigureAwait(false))
+        {
+            using var content = new MemoryStream();
+            await blob.Content.CopyToAsync(content, context.CancellationToken).ConfigureAwait(false);
+            return new AttachmentContent(From(file), content.ToArray());
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<int> DeleteAsync(string side, string source, IReadOnlyCollection<Guid> fileIds, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(side);

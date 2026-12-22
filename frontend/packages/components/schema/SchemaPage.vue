@@ -18,6 +18,7 @@ import { usePermission } from '~/hooks'
 import { Icon } from '~/iconify'
 import { useAppContext, useAppStore } from '~/stores'
 import { deepClone } from '~/utils'
+import { BATCH_LIMIT } from '../batch/batch-action'
 import { VNodeRender } from '../common/VNodeRender'
 import XIconButton from '../common/XIconButton.vue'
 import { actionMenuPrefix } from './action-menu'
@@ -394,6 +395,32 @@ function clearSelection() {
   checkedKeys.value = []
 }
 
+/** 把勾选换成这些行（按 rowKey） */
+function select(keys: ReadonlyArray<number | string>) {
+  checkedKeys.value = [...keys]
+}
+
+/** 声明了 applicable 的批量操作：勾选里适用的条数 */
+function batchApplicableCount(action: ActionSchema<Row>): number | undefined {
+  return action.applicable
+    ? selectedRows.value.filter(action.applicable).length
+    : undefined
+}
+
+/** 批量按钮的文字：声明了 applicable 的带上适用条数 */
+function batchActionTitle(action: ActionSchema<Row>): string {
+  const count = batchApplicableCount(action)
+  return count === undefined
+    ? action.title
+    : t('component.schema_page.batch_action_count', { label: action.title, count })
+}
+
+/** 一条都不适用，或适用的超过一次能提交的条数时置灰 */
+function batchActionDisabled(action: ActionSchema<Row>): boolean {
+  const count = batchApplicableCount(action)
+  return count !== undefined && (count === 0 || count > BATCH_LIMIT)
+}
+
 /** 内置批量删除：依赖 resource.remove + schema.batchRemovable */
 const canBatchRemove = computed(() => !!props.schema.batchRemovable && !!props.schema.resource.remove && (!props.schema.removePermission || hasPermission(props.schema.removePermission)))
 const batchRemoving = ref(false)
@@ -506,8 +533,9 @@ const batchMenuOptions = computed<MenuNode[]>(() => [
     : []),
   ...batchActions.value.map(action => ({
     value: action.key,
-    label: action.title,
+    label: batchActionTitle(action),
     tone: actionMenuTone(action.tone),
+    disabled: batchActionDisabled(action),
   })),
   ...(canBatchRemove.value
     ? [
@@ -613,7 +641,7 @@ const EXPORT_FORMATS = [
   { format: 1, group: 'xlsx', label: 'component.schema_page.export_group_xlsx' },
 ] as const
 
-/** 导出中心的范围：0 当前页 / 1 查询结果 / 2 全部；一次返回整份的列表只有「全部」 */
+/** 导出中心的范围：0 当前页 / 1 查询结果 / 2 全部；一次返回整份的列表只有「全部」，总带着条件的没有「全部」 */
 const exportScopes = computed(() => props.schema.resource.export?.wholeList
   ? [
       { scope: 2, label: 'component.schema_page.export_all' },
@@ -621,7 +649,11 @@ const exportScopes = computed(() => props.schema.resource.export?.wholeList
   : [
       { scope: 1, label: 'component.schema_page.export_results' },
       { scope: 0, label: 'component.schema_page.export_current_page' },
-      { scope: 2, label: 'component.schema_page.export_all' },
+      ...(props.schema.resource.export?.searchOnly
+        ? []
+        : [
+            { scope: 2, label: 'component.schema_page.export_all' },
+          ]),
     ])
 
 /** 菜单值 center:<范围>:<格式> */
@@ -766,6 +798,7 @@ defineExpose({
   formatRow,
   remove,
   clearSelection,
+  select,
   filters,
   // 当前页数据：主从页据此同步「当前行」（选中项被过滤掉时改选首条）
   rows,
@@ -1124,9 +1157,10 @@ const skeletonColumns = computed(() => {
                     size="sm"
                     variant="outline"
                     :tone="action.tone ?? 'neutral'"
+                    :disabled="batchActionDisabled(action)"
                     @click="onBatchAction(action.key)"
                   >
-                    {{ action.title }}
+                    {{ batchActionTitle(action) }}
                   </XhButton>
                 </template>
               </div>

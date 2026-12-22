@@ -54,6 +54,10 @@ export default {
       confirm_enable: 'Activer « {name} » ?',
       confirm_disable: 'Désactiver « {name} » ? Le changement prend effet immédiatement.',
     },
+    ip_allow_list: {
+      invalid_entry: 'L\'entrée {index} ({value}) n\'est ni une IP ni une plage CIDR valide',
+      too_many: '{max} entrées au plus',
+    },
     gender: {
       female: 'Femme',
       male: 'Homme',
@@ -176,6 +180,27 @@ export default {
     },
     async_options: {
       load_failed: 'Impossible de charger les options : {reason}',
+    },
+    attachment_upload: {
+      attach: 'Joindre un fichier',
+      remove: 'Retirer la pièce jointe {name}',
+      too_many: '{max} pièces jointes au maximum',
+    },
+    batch_action: {
+      col_item: 'Élément',
+      col_reason: 'Motif',
+      confirm: '{label} les {count} éléments sélectionnés ?',
+      confirm_one: '{label} « {name} » ?',
+      confirm_button: '{label} ({count})',
+      done: '{label} : {count} éléments traités.',
+      done_one: '{label} : « {name} » effectué.',
+      none_applicable: 'Aucun des éléments sélectionnés ne permet « {label} ».',
+      reason_required: 'Veuillez renseigner {label}.',
+      result_hint: 'Après fermeture, seuls les éléments en échec restent sélectionnés pour réessayer une fois corrigés.',
+      result_summary: '{succeeded} réussis, {failed} en échec.',
+      result_title: 'Résultat : {label}',
+      skipped: '{count} autres éléments ne sont pas concernés et seront ignorés.',
+      too_many: 'Au plus {max} éléments peuvent être traités à la fois. Veuillez diviser la sélection.',
     },
     code_editor: {
       copy: 'Copier',
@@ -356,6 +381,7 @@ export default {
     schema_page: {
       action_confirm: 'Exécuter cette action ?',
       actions_column: 'Actions',
+      batch_action_count: '{label} ({count})',
       batch_action_content: 'Confirmer : {label} les {count} enregistrements sélectionnés ?',
       batch_action_title: '{label} en lot',
       batch_delete: 'Supprimer en lot',

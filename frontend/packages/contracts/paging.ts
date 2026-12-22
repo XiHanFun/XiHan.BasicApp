@@ -104,7 +104,7 @@ export type ListOperationId = Extract<OperationId, `${string}.list`>
 export function exportCenter(
   businessType: ListOperationId,
   query: PageQueryMapping | ((params: SchemaQueryParams) => unknown) = {},
-  options: Pick<SchemaExportCenter, 'columnPaths' | 'wholeList'> = {},
+  options: Pick<SchemaExportCenter, 'columnPaths' | 'searchOnly' | 'wholeList'> = {},
 ): SchemaExportCenter {
   return {
     businessType,

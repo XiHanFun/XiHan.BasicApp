@@ -310,6 +310,17 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal((0L, 0L), (update.ChatId, update.UserId));
     }
 
+    [Theory]
+    [InlineData("photo", """[{"file_id":"small"},{"file_id":"large"}]""", "large", null)]
+    [InlineData("document", """{"file_id":"doc","file_name":"receipt.pdf"}""", "doc", "receipt.pdf")]
+    [InlineData("photo", "[]", null, null)]
+    [InlineData("caption", "null", null, null)]
+    public void Update_CarriesTheLargestPhoto_OrTheDocument(string member, string value, string? fileId, string? fileName)
+    {
+        var update = TelegramUpdate.Parse(JsonElement.Parse($$$"""{"update_id":7,"message":{"message_id":10,"chat":{"id":1001,"type":"private"},"{{{member}}}":{{{value}}} }}"""));
+        Assert.Equal((fileId, fileName), (update!.FileId, update.FileName));
+    }
+
     /// <summary>
     /// 假的 Bot API
     /// </summary>
