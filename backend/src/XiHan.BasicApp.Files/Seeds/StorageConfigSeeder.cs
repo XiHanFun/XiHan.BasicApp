@@ -40,7 +40,8 @@ public sealed class StorageConfigSeeder(StorageConfigService service) : ISeeder
         }
 
         // 建成启用的缺省配置，全新部署即可上传；租户没有自己的缺省配置时也落在这里
-        var created = await service.CreateAsync(TenantIds.Platform, new StorageConfigDefinition(LocalDefault, "本地存储", StorageType.Local, null, null, "files", null, null, 10, null), isDefault: true, StorageConfigStatus.Active, context.CancellationToken).ConfigureAwait(false);
+        var definition = new StorageConfigDefinition(LocalDefault, "本地存储", StorageType.Local, Endpoint: null, Region: null, Bucket: "files", AccessKeyId: null, SecretAccessKey: null, Order: 10, Remark: null, ConditionalWrites: true);
+        var created = await service.CreateAsync(TenantIds.Platform, definition, isDefault: true, StorageConfigStatus.Active, context.CancellationToken).ConfigureAwait(false);
         return created.IsFailure ? created.Error! : Result.Success();
     }
 }

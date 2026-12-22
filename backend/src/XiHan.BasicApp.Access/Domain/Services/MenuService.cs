@@ -182,6 +182,50 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
     }
 
     /// <summary>
+    /// 按内置节点的定义建菜单行
+    /// </summary>
+    /// <param name="id">新行的主键</param>
+    /// <param name="node">内置节点的定义</param>
+    /// <param name="parentId">所属目录的主键；顶层为空</param>
+    /// <returns>还没入库的菜单行</returns>
+    public static SysMenu FromBuiltIn(Guid id, BuiltInMenu node, Guid? parentId)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return new SysMenu
+        {
+            Id = id,
+            Code = node.Code,
+            Kind = node.Kind,
+            Package = CustomPackage,
+            Route = node.Kind == MenuKind.Embed ? EmbedRoute(node.Code) : string.Empty,
+            ParentId = parentId,
+            TitleKey = node.TitleKey,
+            Icon = node.Icon,
+            Order = node.Order,
+            ExternalUrl = node.ExternalUrl,
+            Permission = node.Permission,
+            IsVisible = node.IsVisible,
+            KeepAlive = node.KeepAlive,
+            IsAffix = node.IsAffix,
+            Status = node.Status,
+            Badge = node.Badge?.Text,
+            BadgeType = node.Badge?.Tone,
+            BadgeDot = node.Badge?.Dot ?? false,
+        };
+    }
+
+    /// <summary>
+    /// 页面登记的启停状态
+    /// </summary>
+    /// <param name="page">页面登记</param>
+    /// <returns>登记为启用即启用，否则停用</returns>
+    public static MenuStatus StatusOf(PageDescriptor page)
+    {
+        ArgumentNullException.ThrowIfNull(page);
+        return page.Enabled ? MenuStatus.Active : MenuStatus.Disabled;
+    }
+
+    /// <summary>
     /// 把页面节点的展示字段恢复为登记的值并清掉定制标记
     /// </summary>
     /// <param name="row">要恢复的页面节点</param>
@@ -191,15 +235,15 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
     {
         ArgumentNullException.ThrowIfNull(row);
         ArgumentNullException.ThrowIfNull(page);
-        // 登记里有的取登记的值；标题、显示、缓存与启停登记里没有，回到缺省
+        // 标题覆盖清掉，按登记的文案键取；其余取登记的值
         row.Title = null;
         row.Icon = page.Icon;
         row.Order = page.Order;
         row.ParentId = parentId;
-        row.IsVisible = true;
-        row.KeepAlive = false;
+        row.IsVisible = page.Visible;
+        row.KeepAlive = page.KeepAlive;
         row.IsAffix = page.Affix;
-        row.Status = MenuStatus.Active;
+        row.Status = StatusOf(page);
         row.Badge = page.Badge?.Text;
         row.BadgeType = page.Badge?.Tone;
         row.BadgeDot = page.Badge?.Dot ?? false;

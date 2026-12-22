@@ -17,7 +17,8 @@ namespace XiHan.BasicApp.CodeGeneration.Seeds;
 /// <param name="Extension">扩展名</param>
 /// <param name="WriteMode">写入方式</param>
 /// <param name="TemplateType">适用的生成模式</param>
-public sealed record BuiltInTemplate(string Code, string Name, string Group, string Resource, string FileName, string FilePath, string Extension, CodeGenWriteMode WriteMode, CodeGenTemplateType TemplateType = CodeGenTemplateType.Universal);
+/// <param name="Status">首次写入时的启停状态，之后归运维</param>
+public sealed record BuiltInTemplate(string Code, string Name, string Group, string Resource, string FileName, string FilePath, string Extension, CodeGenWriteMode WriteMode, CodeGenTemplateType TemplateType, CodeGenStatus Status);
 
 /// <summary>
 /// 内置模板的目录
@@ -64,39 +65,39 @@ public static class BuiltInTemplates
     /// </summary>
     public static IReadOnlyList<BuiltInTemplate> All { get; } =
     [
-        new("backend.entity", "后端实体", BackendCrud, "Backend/Entity.sbn", "{{ ClassName }}.Generated.cs", EntityDir, ".cs", CodeGenWriteMode.AlwaysOverwrite),
-        new("backend.entity.manual", "后端实体（自定义）", BackendCrud, "Backend/Entity.Manual.sbn", "{{ ClassName }}.cs", EntityDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.contracts", "后端请求与响应", BackendCrud, "Backend/Contracts.sbn", "{{ ClassName }}Contracts.Generated.cs", OperationDir, ".cs", CodeGenWriteMode.AlwaysOverwrite),
-        new("backend.contracts.manual", "后端请求与响应（自定义）", BackendCrud, "Backend/Contracts.Manual.sbn", "{{ ClassName }}Contracts.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.queries", "后端列表查询", BackendCrud, "Backend/Queries.sbn", "{{ ClassName }}Queries.Generated.cs", QueryDir, ".cs", CodeGenWriteMode.AlwaysOverwrite),
-        new("backend.queries.manual", "后端列表查询（自定义）", BackendCrud, "Backend/Queries.Manual.sbn", "{{ ClassName }}Queries.cs", QueryDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.operation.list", "后端操作：列表", BackendCrud, "Backend/OperationList.sbn", "List{{ ResourcePascal }}.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.operation.get", "后端操作：详情", BackendCrud, "Backend/OperationGet.sbn", "Get{{ ClassName }}.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.operation.create", "后端操作：新建", BackendCrud, "Backend/OperationCreate.sbn", "Create{{ ClassName }}.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.operation.update", "后端操作：修改", BackendCrud, "Backend/OperationUpdate.sbn", "Update{{ ClassName }}.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.operation.delete", "后端操作：删除", BackendCrud, "Backend/OperationDelete.sbn", "Delete{{ ResourcePascal }}.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.operation.set-status", "后端操作：启停", BackendCrud, "Backend/OperationSetStatus.sbn", "Set{{ ClassName }}Status.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.operation.tree", "后端操作：树", BackendCrud, "Backend/OperationTree.sbn", "Get{{ ClassName }}Tree.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Tree),
-        new("backend.operation.options", "后端操作：关联选项", BackendCrud, "Backend/OperationOptions.sbn", "{{ ClassName }}OptionOperations.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.print-data-source", "后端打印数据源", BackendCrud, "Backend/PrintDataSource.sbn", "{{ ClassName }}PrintDataSource.Generated.cs", OperationDir, ".cs", CodeGenWriteMode.AlwaysOverwrite),
-        new("backend.package.project", "后端包：工程文件", BackendPackage, "Backend/Package/Project.sbn", "{{ Namespace }}.csproj", PackageDir, ".csproj", CodeGenWriteMode.WriteOnce),
-        new("backend.package.feature", "后端包：特性", BackendPackage, "Backend/Package/Feature.sbn", "{{ ModuleName }}Feature.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.package.capabilities", "后端包：能力", BackendPackage, "Backend/Package/Capabilities.sbn", "{{ ModuleName }}Capabilities.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.package.permissions", "后端包：权限码", BackendPackage, "Backend/Package/Permissions.sbn", "{{ ModuleName }}Permissions.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.package.pages", "后端包：页面登记", BackendPackage, "Backend/Package/Pages.sbn", "{{ ModuleName }}Pages.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.package.errors", "后端包：错误码", BackendPackage, "Backend/Package/Errors.sbn", "{{ ModuleName }}Errors.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.package.messages", "后端包：消息键", BackendPackage, "Backend/Package/Messages.sbn", "{{ ModuleName }}Messages.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.package.json", "后端包：JSON 序列化", BackendPackage, "Backend/Package/JsonContext.sbn", "{{ ModuleName }}JsonContext.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce),
-        new("backend.package.readme", "后端包：说明", BackendPackage, "Backend/Package/Readme.sbn", "README.md", PackageDir, ".md", CodeGenWriteMode.WriteOnce),
-        new("frontend.schema", "前端页面 schema（单表）", FrontendCrud, "Frontend/Schema.sbn", SchemaFile, ViewDir, ".ts", CodeGenWriteMode.AlwaysOverwrite, CodeGenTemplateType.Single),
-        new("frontend.schema.manual", "前端页面 schema（单表·自定义）", FrontendCrud, "Frontend/Schema.Manual.sbn", SchemaManualFile, ViewDir, ".ts", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Single),
-        new("frontend.page", "前端列表页（单表）", FrontendCrud, "Frontend/Page.sbn", "index.vue", ViewDir, ".vue", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Single),
-        new("frontend.schema.masterdetail", "前端页面 schema（主从）", FrontendCrud, "Frontend/Schema.sbn", SchemaFile, ViewDir, ".ts", CodeGenWriteMode.AlwaysOverwrite, CodeGenTemplateType.MasterDetail),
-        new("frontend.schema.masterdetail.manual", "前端页面 schema（主从·自定义）", FrontendCrud, "Frontend/Schema.Manual.sbn", SchemaManualFile, ViewDir, ".ts", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.MasterDetail),
-        new("frontend.page.masterdetail", "前端列表页（主从）", FrontendCrud, "Frontend/Page.sbn", "index.vue", ViewDir, ".vue", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.MasterDetail),
-        new("frontend.schema.tree", "前端页面 schema（树表）", FrontendCrud, "Frontend/TreeSchema.sbn", SchemaFile, ViewDir, ".ts", CodeGenWriteMode.AlwaysOverwrite, CodeGenTemplateType.Tree),
-        new("frontend.schema.tree.manual", "前端页面 schema（树表·自定义）", FrontendCrud, "Frontend/TreeSchema.Manual.sbn", SchemaManualFile, ViewDir, ".ts", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Tree),
-        new("frontend.page.tree", "前端列表页（树表）", FrontendCrud, "Frontend/TreePage.sbn", "index.vue", ViewDir, ".vue", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Tree),
-        new("frontend.package.setup", "前端包：启动钩子", FrontendPackage, "Frontend/Package/Setup.sbn", "setup.ts", ModuleDir, ".ts", CodeGenWriteMode.WriteOnce),
+        new("backend.entity", "后端实体", BackendCrud, "Backend/Entity.sbn", "{{ ClassName }}.Generated.cs", EntityDir, ".cs", CodeGenWriteMode.AlwaysOverwrite, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.entity.manual", "后端实体（自定义）", BackendCrud, "Backend/Entity.Manual.sbn", "{{ ClassName }}.cs", EntityDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.contracts", "后端请求与响应", BackendCrud, "Backend/Contracts.sbn", "{{ ClassName }}Contracts.Generated.cs", OperationDir, ".cs", CodeGenWriteMode.AlwaysOverwrite, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.contracts.manual", "后端请求与响应（自定义）", BackendCrud, "Backend/Contracts.Manual.sbn", "{{ ClassName }}Contracts.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.queries", "后端列表查询", BackendCrud, "Backend/Queries.sbn", "{{ ClassName }}Queries.Generated.cs", QueryDir, ".cs", CodeGenWriteMode.AlwaysOverwrite, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.queries.manual", "后端列表查询（自定义）", BackendCrud, "Backend/Queries.Manual.sbn", "{{ ClassName }}Queries.cs", QueryDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.operation.list", "后端操作：列表", BackendCrud, "Backend/OperationList.sbn", "List{{ ResourcePascal }}.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.operation.get", "后端操作：详情", BackendCrud, "Backend/OperationGet.sbn", "Get{{ ClassName }}.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.operation.create", "后端操作：新建", BackendCrud, "Backend/OperationCreate.sbn", "Create{{ ClassName }}.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.operation.update", "后端操作：修改", BackendCrud, "Backend/OperationUpdate.sbn", "Update{{ ClassName }}.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.operation.delete", "后端操作：删除", BackendCrud, "Backend/OperationDelete.sbn", "Delete{{ ResourcePascal }}.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.operation.set-status", "后端操作：启停", BackendCrud, "Backend/OperationSetStatus.sbn", "Set{{ ClassName }}Status.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.operation.tree", "后端操作：树", BackendCrud, "Backend/OperationTree.sbn", "Get{{ ClassName }}Tree.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Tree, CodeGenStatus.Active),
+        new("backend.operation.options", "后端操作：关联选项", BackendCrud, "Backend/OperationOptions.sbn", "{{ ClassName }}OptionOperations.cs", OperationDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.print-data-source", "后端打印数据源", BackendCrud, "Backend/PrintDataSource.sbn", "{{ ClassName }}PrintDataSource.Generated.cs", OperationDir, ".cs", CodeGenWriteMode.AlwaysOverwrite, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.package.project", "后端包：工程文件", BackendPackage, "Backend/Package/Project.sbn", "{{ Namespace }}.csproj", PackageDir, ".csproj", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.package.feature", "后端包：特性", BackendPackage, "Backend/Package/Feature.sbn", "{{ ModuleName }}Feature.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.package.capabilities", "后端包：能力", BackendPackage, "Backend/Package/Capabilities.sbn", "{{ ModuleName }}Capabilities.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.package.permissions", "后端包：权限码", BackendPackage, "Backend/Package/Permissions.sbn", "{{ ModuleName }}Permissions.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.package.pages", "后端包：页面登记", BackendPackage, "Backend/Package/Pages.sbn", "{{ ModuleName }}Pages.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.package.errors", "后端包：错误码", BackendPackage, "Backend/Package/Errors.sbn", "{{ ModuleName }}Errors.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.package.messages", "后端包：消息键", BackendPackage, "Backend/Package/Messages.sbn", "{{ ModuleName }}Messages.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.package.json", "后端包：JSON 序列化", BackendPackage, "Backend/Package/JsonContext.sbn", "{{ ModuleName }}JsonContext.cs", PackageDir, ".cs", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("backend.package.readme", "后端包：说明", BackendPackage, "Backend/Package/Readme.sbn", "README.md", PackageDir, ".md", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
+        new("frontend.schema", "前端页面 schema（单表）", FrontendCrud, "Frontend/Schema.sbn", SchemaFile, ViewDir, ".ts", CodeGenWriteMode.AlwaysOverwrite, CodeGenTemplateType.Single, CodeGenStatus.Active),
+        new("frontend.schema.manual", "前端页面 schema（单表·自定义）", FrontendCrud, "Frontend/Schema.Manual.sbn", SchemaManualFile, ViewDir, ".ts", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Single, CodeGenStatus.Active),
+        new("frontend.page", "前端列表页（单表）", FrontendCrud, "Frontend/Page.sbn", "index.vue", ViewDir, ".vue", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Single, CodeGenStatus.Active),
+        new("frontend.schema.masterdetail", "前端页面 schema（主从）", FrontendCrud, "Frontend/Schema.sbn", SchemaFile, ViewDir, ".ts", CodeGenWriteMode.AlwaysOverwrite, CodeGenTemplateType.MasterDetail, CodeGenStatus.Active),
+        new("frontend.schema.masterdetail.manual", "前端页面 schema（主从·自定义）", FrontendCrud, "Frontend/Schema.Manual.sbn", SchemaManualFile, ViewDir, ".ts", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.MasterDetail, CodeGenStatus.Active),
+        new("frontend.page.masterdetail", "前端列表页（主从）", FrontendCrud, "Frontend/Page.sbn", "index.vue", ViewDir, ".vue", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.MasterDetail, CodeGenStatus.Active),
+        new("frontend.schema.tree", "前端页面 schema（树表）", FrontendCrud, "Frontend/TreeSchema.sbn", SchemaFile, ViewDir, ".ts", CodeGenWriteMode.AlwaysOverwrite, CodeGenTemplateType.Tree, CodeGenStatus.Active),
+        new("frontend.schema.tree.manual", "前端页面 schema（树表·自定义）", FrontendCrud, "Frontend/TreeSchema.Manual.sbn", SchemaManualFile, ViewDir, ".ts", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Tree, CodeGenStatus.Active),
+        new("frontend.page.tree", "前端列表页（树表）", FrontendCrud, "Frontend/TreePage.sbn", "index.vue", ViewDir, ".vue", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Tree, CodeGenStatus.Active),
+        new("frontend.package.setup", "前端包：启动钩子", FrontendPackage, "Frontend/Package/Setup.sbn", "setup.ts", ModuleDir, ".ts", CodeGenWriteMode.WriteOnce, CodeGenTemplateType.Universal, CodeGenStatus.Active),
     ];
 }

@@ -16,7 +16,7 @@ namespace XiHan.BasicApp.Access.Domain.Services;
 /// <remarks>
 /// 菜单种子与运行期（插件安装、卸载之后）共用：页面登记取 <see cref="RegisteredPages"/>（各包启动期登记的加上已安装插件的）
 /// 各包的页面登记 → 页面节点。按页面码匹配：有则对齐，没有则新增，登记里已不存在的页面节点删除；子页面挂到父页面
-/// 登记的字段（包、路由、组件、标题键、权限、子页面的上级）每次对齐；展示字段（图标、排序、固定标签、徽标、顶层页面的上级）只在节点没被运营定制时对齐，启停登记里没有，只有新建时取缺省值
+/// 登记的字段（包、路由、组件、标题键、权限、子页面的上级）每次对齐；展示字段（图标、排序、显示、缓存、固定标签、启停、徽标、顶层页面的上级）只在节点没被运营定制时对齐
 /// 内置的目录与外链（<see cref="BuiltInMenus"/>）只首写：写过一次（含已删除的）就不再碰；运营建的目录与外链不碰
 /// </remarks>
 /// <param name="menus">菜单仓储</param>
@@ -80,22 +80,9 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
                 continue;
             }
 
-            var row = new SysMenu
-            {
-                Id = ids.NewId(),
-                Code = node.Code,
-                Kind = node.Kind,
-                Package = MenuService.CustomPackage,
-                Route = node.Kind == MenuKind.Embed ? MenuService.EmbedRoute(node.Code) : string.Empty,
-                ParentId = node.ParentCode is not null && existing.TryGetValue(node.ParentCode, out var parent) && parent.Kind == MenuKind.Directory ? parent.Id : null,
-                TitleKey = node.TitleKey,
-                Icon = node.Icon,
-                Order = node.Order,
-                ExternalUrl = node.ExternalUrl,
-                Badge = node.Badge?.Text,
-                BadgeType = node.Badge?.Tone,
-                BadgeDot = node.Badge?.Dot ?? false,
-            };
+            // 上级目录不在（运营删了）即留在顶层
+            var parentId = node.ParentCode is not null && existing.TryGetValue(node.ParentCode, out var parent) && parent.Kind == MenuKind.Directory ? parent.Id : (Guid?)null;
+            var row = MenuService.FromBuiltIn(ids.NewId(), node, parentId);
             var added = await menus.AddAsync(row, cancellationToken).ConfigureAwait(false);
             if (added.IsFailure)
             {
@@ -186,7 +173,8 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
            || row.ExternalUrl is not null
            || (parentId is not null && row.ParentId != parentId)
            // 展示字段：只在没被运营定制时比对
-           || (!row.IsCustomized && (row.ParentId != defaultParent || !string.Equals(row.Icon, page.Icon, StringComparison.Ordinal) || row.Order != page.Order || row.IsAffix != page.Affix
+           || (!row.IsCustomized && (row.ParentId != defaultParent || !string.Equals(row.Icon, page.Icon, StringComparison.Ordinal) || row.Order != page.Order
+               || row.IsVisible != page.Visible || row.KeepAlive != page.KeepAlive || row.IsAffix != page.Affix || row.Status != MenuService.StatusOf(page)
                || !string.Equals(row.Badge, page.Badge?.Text, StringComparison.Ordinal) || !string.Equals(row.BadgeType, page.Badge?.Tone, StringComparison.Ordinal) || row.BadgeDot != (page.Badge?.Dot ?? false)));
 
     /// <summary>
@@ -219,7 +207,10 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
             row.ParentId = defaultParent;
             row.Icon = page.Icon;
             row.Order = page.Order;
+            row.IsVisible = page.Visible;
+            row.KeepAlive = page.KeepAlive;
             row.IsAffix = page.Affix;
+            row.Status = MenuService.StatusOf(page);
             row.Badge = page.Badge?.Text;
             row.BadgeType = page.Badge?.Tone;
             row.BadgeDot = page.Badge?.Dot ?? false;

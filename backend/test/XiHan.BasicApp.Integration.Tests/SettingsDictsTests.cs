@@ -212,6 +212,32 @@ public sealed class SettingsDictsTests : IDisposable
     }
 
     [Fact]
+    public async Task BuiltInDicts_FirstWrite_TakesTheRegisteredStatusDescriptionAndMetadata()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddDictCatalog("test",
+        [
+            new DictDescriptor("test.color", "Color", "test", "Built-in color", [new("red", "Red", Description: "Warm", Metadata: """{"hex":"f00"}"""), new("blue", "Blue", IsEnabled: false)]),
+            new DictDescriptor("test.idle", "Idle", "test", "Not in use yet", [new("only", "Only")], IsEnabled: false),
+        ]));
+        await using var running = server;
+        var (_, listedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dicts:list", """{"page":{"index":1,"size":50}}""", platform));
+        var dicts = listedBody.GetProperty("items").EnumerateArray().ToDictionary(static d => d.GetProperty("code").GetString()!);
+        Assert.Equal(("Active", "Disabled"), (dicts["test.color"].GetProperty("status").GetString(), dicts["test.idle"].GetProperty("status").GetString()));
+
+        var (_, treeBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/dict-items:tree?dictId={dicts["test.color"].GetProperty("id").GetString()}", token: platform));
+        var items = treeBody.GetProperty("items").EnumerateArray().ToDictionary(static i => i.GetProperty("code").GetString()!);
+        Assert.Equal(("Active", "Warm", """{"hex":"f00"}"""), (items["red"].GetProperty("status").GetString(), items["red"].GetProperty("description").GetString(), items["red"].GetProperty("metadata").GetString()));
+        Assert.Equal("Disabled", items["blue"].GetProperty("status").GetString());
+
+        // 运营启用后种子再跑不改回
+        var idleId = dicts["test.idle"].GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, $"/api/dicts/{idleId}", """{"name":"Idle","category":"test","description":"Not in use yet","status":"Active"}""", platform))).Response.StatusCode);
+        await server.RunSeedersAsync();
+        var (_, relistedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/dicts:list", """{"page":{"index":1,"size":50}}""", platform));
+        Assert.Equal("Active", relistedBody.GetProperty("items").EnumerateArray().Single(static d => d.GetProperty("code").GetString() == "test.idle").GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task DictItems_MoreThanOneQueryPage_AreAllListedAndChecked()
     {
         var (server, _, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
