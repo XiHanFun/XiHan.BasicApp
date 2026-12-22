@@ -33,7 +33,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
         <div class="xd-group-title">仓库根</div>
         <div class="xd-row">
           <div class="xd-node is-muted"><strong>docs/</strong><small>本文档站</small></div>
-          <div class="xd-node is-muted"><strong>plans/</strong><small>性能基准脚本</small></div>
+          <div class="xd-node is-muted"><strong>plans/</strong><small>新功能的方案</small></div>
           <div class="xd-node is-muted"><strong>.agents/skills/</strong><small>仓库技能</small></div>
           <div class="xd-node is-muted"><strong>.github/</strong><small>CI、发布镜像、部署文档</small></div>
         </div>

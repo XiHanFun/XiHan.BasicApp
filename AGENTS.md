@@ -22,8 +22,9 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 2. 同时涉及多个职责时加载对应多个技能，不要一次读取无关资料。
 3. 检查当前分支、`git status` 和最近提交；保留用户已有改动。在 worktree 中还要按「分支与 worktree」核对分支分组和基线。
 4. 阅读目标包的 `README.md`、`<包>Feature.cs`、相邻操作、`Queries/`、测试和配置，确认当前契约；设计依据在 `docs/`（取舍见 `docs/why.md`），与代码不一致时以代码为准。
-5. 跨前后端改动先固定操作 ID、请求 / 响应、权限码、页面登记（路由与组件路径）和错误码。
-6. 前端视觉或交互改动必须读取 `.agents/skills/frontend-development/references/frontend.md` 的「视觉」一节。
+5. 新功能先定方案再写代码：在 `plans/` 写一份 `<功能>方案.md`，用户拍板后再动手，实现与方案有出入时同步改方案；落地后把现行说明写进 `docs/`，删掉这份方案。
+6. 跨前后端改动先固定操作 ID、请求 / 响应、权限码、页面登记（路由与组件路径）和错误码。
+7. 前端视觉或交互改动必须读取 `.agents/skills/frontend-development/references/frontend.md` 的「视觉」一节。
 
 ## 目录结构
 
@@ -45,7 +46,7 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 │  ├─ src/modules/<包>/                 # 别名 @：各能力包的页面、文案与 setup.ts
 │  └─ scripts/                          # gen-contracts 与各门禁
 ├─ docs/                                # 文档站
-├─ plans/                               # 性能基准脚本
+├─ plans/                               # 新功能的方案（落地后删）与性能基准脚本
 └─ .github/workflows/                   # ci.yml 构建测试与门禁、release.yml 发布镜像、deploy-docs.yml 部署文档
 ```
 
@@ -181,7 +182,7 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 
 - 保留用户已有和无关改动；不要 reset、checkout 或清理它们。
 - 使用 Conventional Commits：`<type>(<scope>): <中文说明>`。
-- 提交信息只写一行标题，不写正文。说明一句话讲这次改动的结果，不超过 40 个字（汉字、字母、数字、标点各算一个，末尾的 `（ADR-NNNN）` 不计）；不再用「：」「；」往下展开，不罗列文件、成员、取值与改前改后，不写测试数量与门禁结果，这些细节写进更新日志或 PR 描述。细则见 `commit-msg` 技能。
+- 提交信息只写一行标题，不写正文。说明一句话讲这次改动的结果，不超过 40 个字（汉字、字母、数字、标点各算一个，末尾的 `（ADR-NNNN）` 不计）；不再用「：」「；」往下展开，不罗列文件、成员、取值与改前改后，不写测试数量与门禁结果，这些细节写进更新日志、`plans/` 或 PR 描述。细则见 `commit-msg` 技能。
 - 每项完整功能独立提交；同一契约所需的后端、前端、测试、种子和文档可以同一提交。
 - 提交前运行 `git diff --check`、相关测试和必要构建。
 - 不推送、不发布、不创建远程 PR，除非用户明确要求。
