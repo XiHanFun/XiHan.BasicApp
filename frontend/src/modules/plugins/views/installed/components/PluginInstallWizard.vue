@@ -319,7 +319,7 @@ async function install() {
               </XhAlertContent>
             </XhAlertRoot>
             <div class="plugin-wizard__grants">
-              <p class="text-caption text-fg-muted">
+              <p class="m-0 text-caption text-fg-muted">
                 {{ inspection.requiredGrants.length > 0 ? t('plugins.installed.wizard.required_grants') : t('plugins.installed.wizard.no_required_grants') }}
               </p>
               <ul v-if="inspection.requiredGrants.length > 0" class="plugin-wizard__grant-list">

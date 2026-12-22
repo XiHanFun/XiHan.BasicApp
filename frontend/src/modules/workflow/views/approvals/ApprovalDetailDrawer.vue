@@ -444,11 +444,11 @@ async function withdraw() {
               :mode="detail.task ? 'approve' : 'view'"
               :node-id="detail.task?.nodeId ?? null"
             />
-            <p v-else-if="formData === null" class="text-sm text-muted-foreground">
+            <p v-else-if="formData === null" class="m-0 text-sm text-muted-foreground">
               {{ t('workflow.approvals.form_missing') }}
             </p>
             <template v-else>
-              <p class="text-sm text-muted-foreground">
+              <p class="m-0 text-sm text-muted-foreground">
                 {{ t('workflow.approvals.form_component_missing', { path: detail.business.formComponent }) }}
               </p>
               <XJsonBlock :raw="detail.business.data" :default-expanded-depth="2" max-height="16rem" />
@@ -461,7 +461,7 @@ async function withdraw() {
             :task-id="detail.task?.taskId ?? null"
           >
             <template #fallback>
-              <p class="text-sm text-muted-foreground">
+              <p class="m-0 text-sm text-muted-foreground">
                 {{ t('workflow.approvals.no_business', { code: detail.definitionName }) }}
               </p>
               <XJsonBlock v-if="taskFormJson" :raw="taskFormJson" :default-expanded-depth="2" max-height="16rem" />
@@ -566,7 +566,7 @@ async function withdraw() {
 
           <!-- 退回给发起人的待办：改过单据后重新提交，没有别的办理方式 -->
           <div v-else-if="detail.task.resubmit" class="flex flex-wrap items-center gap-2">
-            <p class="flex-1 text-sm text-muted-foreground">
+            <p class="m-0 flex-1 text-sm text-muted-foreground">
               {{ t('workflow.approvals.resubmit_hint') }}
             </p>
             <XhButton size="sm" :loading="submitting" @click="resubmit">

@@ -63,7 +63,7 @@ onMounted(async () => {
 <template>
   <component :is="form" v-if="state === 'ready' && form" v-bind="attrs" />
   <div v-else-if="state !== 'loading'" class="flex flex-col gap-2">
-    <p class="text-sm text-muted-foreground" role="status">
+    <p class="m-0 text-sm text-muted-foreground" role="status">
       {{ state === 'unsupported'
         ? t('plugins.form.unsupported', { required: found?.plugin.pluginApi, provided: PLUGIN_API })
         : state === 'failed'

@@ -95,7 +95,7 @@ const operations = computed(() => props.contributions.operations)
           <code>{{ operation }}</code>
         </li>
       </ul>
-      <p v-else class="text-caption text-fg-muted">
+      <p v-else class="m-0 text-caption text-fg-muted">
         {{ t('plugins.installed.contributions.none') }}
       </p>
     </section>

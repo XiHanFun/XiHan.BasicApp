@@ -90,7 +90,7 @@ defineExpose({ collect })
 
 <template>
   <div>
-    <p v-if="!document || failed" class="py-6 text-center text-sm text-muted-foreground">
+    <p v-if="!document || failed" class="m-0 py-6 text-center text-sm text-muted-foreground">
       {{ t('workflow.form_view.invalid') }}
     </p>
     <xh-form-renderer

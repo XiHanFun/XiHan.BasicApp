@@ -309,7 +309,7 @@ const versionColumns = computed<XDataTableColumn<VersionRow>[]>(() => [
 
             <XhTabsContent value="grants">
               <div class="plugin-grants">
-                <p class="text-caption text-fg-muted">
+                <p class="m-0 text-caption text-fg-muted">
                   {{ detail.requiredGrants.length > 0 ? t('plugins.installed.wizard.required_grants') : t('plugins.installed.wizard.no_required_grants') }}
                 </p>
                 <ul v-if="detail.requiredGrants.length > 0" class="plugin-grants__list">

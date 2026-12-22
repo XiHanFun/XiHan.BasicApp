@@ -1429,7 +1429,7 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
       save-tone="danger"
     >
       <XhFormRoot :id="resetFormId" class="xh-edit-form-grid" data-testid="reset-password-form" @submit="onResetSubmit">
-        <p class="xh-span-2 text-caption text-fg-muted">
+        <p class="xh-span-2 m-0 mb-2 text-caption text-fg-muted">
           {{ t('identity.users.reset_hint') }}
         </p>
         <XhFieldRoot class="xh-span-2" :invalid="resetErrors.invalid('newPassword')" required>
@@ -1468,7 +1468,7 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
         </XhDialogHeader>
         <XhDialogCloseTrigger />
         <XhDialogBody class="xh-overlay-body">
-          <p v-if="detail.error.value" class="text-caption text-fg-danger" role="alert">
+          <p v-if="detail.error.value" class="m-0 text-caption text-fg-danger" role="alert">
             {{ detail.error.value }}
           </p>
           <div v-if="detailBadges.length" class="det-badges" data-testid="user-detail-badges">

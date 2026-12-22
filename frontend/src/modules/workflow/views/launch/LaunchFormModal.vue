@@ -117,7 +117,7 @@ async function submit(): Promise<void> {
       {{ t('workflow.launch.loading') }}
     </div>
     <div v-else-if="launch" class="flex flex-col gap-4">
-      <p v-if="launch.description" class="text-sm text-muted-foreground">
+      <p v-if="launch.description" class="m-0 text-sm text-muted-foreground">
         {{ launch.description }}
       </p>
       <XhFieldRoot>

@@ -79,7 +79,7 @@ const targets = computed(() => {
             </XhTagRoot>
             <span>{{ target.name }}</span>
           </span>
-          <p v-if="target.description" class="mt-1 text-xs text-muted-foreground">
+          <p v-if="target.description" class="m-0 mt-1 text-xs text-muted-foreground">
             {{ target.description }}
           </p>
         </div>

@@ -70,7 +70,7 @@ const columns = computed<XDataTableColumn<ChangeRow>[]>(() => [
 
 <template>
   <div class="plugin-upgrade-changes">
-    <p v-if="rows.length === 0" class="text-caption text-fg-muted">
+    <p v-if="rows.length === 0" class="m-0 text-caption text-fg-muted">
       {{ t('plugins.installed.changes.none') }}
     </p>
     <XDataTable v-else :columns="columns" :data="rows" row-key="key" size="sm" />

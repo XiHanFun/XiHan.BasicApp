@@ -12,7 +12,7 @@
 
 /* 偏好设置：分组标题行，面内标题，与 md 控件同档字号 */
 .section-title {
-  margin-block-end: var(--xh-space-1);
+  margin: 0 0 var(--xh-space-1);
   padding-inline: var(--xh-space-1_5);
   font-size: var(--xh-text-label-size);
   font-weight: var(--xh-font-weight-semibold);
@@ -165,8 +165,13 @@
   min-inline-size: 0;
 }
 
-/* 定高滚动区：只要溢出滚动，不要自绘滚动条 */
+/*
+ * 定高滚动区：只要溢出滚动，不要自绘滚动条
+ *
+ * 表格等组件里有绝对定位的朗读文字，按这里定位才跟着一起滚；不然它们撑高外层，抽屉会多出第二条滚动条
+ */
 .xh-scroll-area {
+  position: relative;
   overflow: auto;
 }
 

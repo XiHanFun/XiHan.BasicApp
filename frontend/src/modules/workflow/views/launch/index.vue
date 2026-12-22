@@ -175,6 +175,7 @@ onMounted(() => {
 }
 
 .launch-empty {
+  margin: 0;
   padding-block: var(--xh-space-8);
   color: var(--xh-fg-muted);
   font-size: var(--xh-font-size-sm);

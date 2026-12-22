@@ -530,7 +530,7 @@ async function saveWhitelist() {
             <XInput v-model:value="editor.form.description" name="description" type="textarea" :rows="2" clearable />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="!editor.isEdit.value" class="xh-span-2 text-caption text-fg-muted">
+        <p v-if="!editor.isEdit.value" class="xh-span-2 m-0 text-caption text-fg-muted">
           {{ t('tenancy.editions.create_hint') }}
         </p>
       </XhFormRoot>
