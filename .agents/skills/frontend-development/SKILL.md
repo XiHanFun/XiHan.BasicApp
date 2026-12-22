@@ -30,10 +30,12 @@ description: 实现、重构、审查或测试 XiHan.BasicApp 前端（frontend/
 ```bash
 cd frontend
 pnpm install --no-frozen-lockfile
-pnpm check   # type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
-pnpm test
+pnpm test <包>   # 受影响的包，一次一个；--list 列出包
+pnpm check       # 测试通过后再跑：type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
 pnpm build
-pnpm e2e     # 端到端冒烟（自起后端 9730 与前端 9130，要本机 PostgreSQL）
+pnpm e2e         # 端到端冒烟（自起后端 9730 与前端 9130，要本机 PostgreSQL）
 ```
+
+单测必须分包跑，跑完一个再跑下一个；绝对禁止全量单测（见 `AGENTS.md`「分开跑，禁止全量」）。
 
 视觉与交互改动在真实浏览器里看亮 / 暗色、窄视口、键盘与焦点、减少动态效果，用正式账号登录（验证码请用户输入）。没有锁文件，不加 `--frozen-lockfile`。

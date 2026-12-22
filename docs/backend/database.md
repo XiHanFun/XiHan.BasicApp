@@ -263,7 +263,7 @@ CI（`.github/workflows/ci.yml`）的主作业起 `postgres:19-alpine` 服务并
 
 ::: details 各片耗时不均时重算权重、本机复现某一片
 - 重算权重：用 `gh run download` 下载一轮全绿 CI 的各片结果，交给 `.github/scripts/test-weights.mjs` 重新生成 `test-weights.json`。
-- 复现某一片：先用测试程序的 `-list methods/json -noColor` 列出方法，再用 `test-shard.mjs` 算出这一片的类，按 `--filter-class` 跑。
+- 复现某一片：先用测试程序的 `-list methods/json -noColor` 列出方法，再用 `test-shard.mjs` 算出这一片的类，从失败的类开始用 `pwsh -File backend/scripts/Test-Project.ps1 Integration -Class <类名>` 跑，本机不整片跑。
 :::
 
 ## 进阶与大型项目建议

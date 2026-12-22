@@ -229,12 +229,15 @@ public sealed class SettingsConfigsTests : IDisposable
 
 ```bash
 dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore
-dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build
-# 只跑一个类（一次一个类）
-dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build --filter-class XiHan.BasicApp.Integration.Tests.SettingsConfigsTests
+# 集成测试写明跑哪几个测试类，多个用逗号隔开
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Class SettingsConfigsTests
+# 架构测试可以整个项目跑
+pwsh -File backend/scripts/Test-Project.ps1 Architecture
 ```
 
-Release 构建要 0 警告（`TreatWarningsAsErrors`）。测试工程是 xUnit v3 的进程内运行器，也可以直接运行构建出的测试程序，用 `-class <全名>` / `-method <全名>` 过滤。
+本机没有全量测试的入口：集成测试每个用例都起一次宿主，一起跑会占满开发机，直接 `dotnet test` 会被拦下。只跑改动影响到的测试类，通过后再跑整个解决方案的 Release 构建；全部测试由 CI 跑。
+
+Release 构建要 0 警告（`TreatWarningsAsErrors`）。测试工程是 xUnit v3 的进程内运行器，也可以直接运行构建出的测试程序，用 `-class <全名>` / `-method <全名>` 写明跑哪几个。
 
 ## 导出契约
 

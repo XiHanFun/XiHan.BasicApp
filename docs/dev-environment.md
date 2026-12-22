@@ -164,7 +164,8 @@ dotnet user-secrets set "BasicApp:Auth:OAuth:Providers:0:ClientSecret" "<客户�
 ```bash [后端（仓库根）]
 dotnet restore backend/XiHan.BasicApp.slnx
 dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore
-dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build
+pwsh -File backend/scripts/Test-Project.ps1 Architecture
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Class SettingsConfigsTests   # 集成测试写明跑哪几个测试类
 dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development
 dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development -- seed
 dotnet run --project backend/src/XiHan.BasicApp.Host -- operations          # 列出操作 ID、稳定性、暴露面与权限
@@ -176,7 +177,7 @@ pnpm install --no-frozen-lockfile
 pnpm dev
 pnpm gen:contracts   # 由 contracts/openapi.json 生成 packages/contracts/*
 pnpm check           # type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
-pnpm test
+pnpm test components # 一次只跑一个包的单测；pnpm test --list 列出包
 pnpm build
 pnpm e2e             # 端到端冒烟：自起后端与前端；首次先 pnpm exec playwright install chromium
 ```
@@ -187,7 +188,9 @@ pnpm e2e             # 端到端冒烟：自起后端与前端；首次先 pnpm 
 
 ### 测试
 
-测试走 Microsoft.Testing.Platform（仓库根 `global.json`）：解决方案必须用 `--solution` 传入，要报告时加 `-- --report-xunit-trx`。集成测试缺省用 SQLite 临时库；连外部服务的用例读环境变量，没设即跳过：
+本机一次只跑一个后端测试项目或一个前端包，没有全量入口：集成测试每个用例都起一次宿主，一起跑会占满开发机。只跑改动影响到的测试，通过后再跑构建、`pnpm check` 等门禁；全部测试由 CI 跑。
+
+后端测试走 Microsoft.Testing.Platform（仓库根 `global.json`），用 `backend/scripts/Test-Project.ps1` 跑；直接 `dotnet test` 会报「运行 ComputeRunArguments 目标失败」。集成测试缺省用 SQLite 临时库；连外部服务的用例读环境变量，没设即跳过：
 
 | 变量 | 用途 |
 | --- | --- |
@@ -201,7 +204,7 @@ pnpm e2e             # 端到端冒烟：自起后端与前端；首次先 pnpm 
 
 ```bash
 XIHAN_TEST_POSTGRES='Host=127.0.0.1;Port=5432;Username=postgres;Password=<密码>' \
-  dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build
+  pwsh -File backend/scripts/Test-Project.ps1 Integration -Class MultiDatabaseSmokeTests
 ```
 
 前端的端到端冒烟（`pnpm e2e`）以 Development 环境自起后端与前端预览，用本机 PostgreSQL 的 `xihan_basicapp_e2e` 库，并把缓存与队列绑定置空，不连本机 Redis。

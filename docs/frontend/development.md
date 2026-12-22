@@ -207,10 +207,12 @@ async function onSubmit() {
 ## 门禁与测试
 
 ```bash
-pnpm check   # type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
-pnpm test    # Vitest + jsdom
+pnpm test components   # Vitest + jsdom，一次只跑一个包；pnpm test --list 列出包
+pnpm check             # type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
 pnpm build
 ```
+
+先逐个跑受影响的包，单测通过后再跑 `pnpm check` 与 `pnpm build`。本机没有全量单测的入口，不写包名或写几个包会被拒绝；只看一份用例用 `pnpm exec vitest run <用例路径>`，边改边跑用 `pnpm test:watch <包>`。全部单测由 CI 跑。
 
 | 门禁 | 检查 |
 | --- | --- |

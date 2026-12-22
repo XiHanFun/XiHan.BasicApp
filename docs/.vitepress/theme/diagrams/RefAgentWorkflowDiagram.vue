@@ -58,7 +58,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
         <div class="xd-arrow" />
         <div class="xd-node is-green">
           <strong>前端门禁</strong>
-          <small><code>pnpm check</code>、<code>pnpm test</code>、<code>pnpm build</code></small>
+          <small><code>pnpm test &lt;包&gt;</code>、<code>pnpm check</code>、<code>pnpm build</code></small>
         </div>
         <div class="xd-arrow" />
         <div class="xd-node">

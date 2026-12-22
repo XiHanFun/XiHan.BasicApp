@@ -35,7 +35,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
         <div class="xd-group-title">验证</div>
         <div class="xd-col">
           <div class="xd-node"><strong>门禁</strong><small>pnpm check（十项）</small></div>
-          <div class="xd-node"><strong>单测与构建</strong><small>pnpm test、pnpm build</small></div>
+          <div class="xd-node"><strong>单测与构建</strong><small>pnpm test &lt;包&gt;、pnpm build</small></div>
           <div class="xd-node is-muted"><strong>后端核对</strong><small>PageViewsTests：登记 ↔ 视图</small></div>
         </div>
       </div>

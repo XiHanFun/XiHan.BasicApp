@@ -430,7 +430,7 @@ return new OrderPage([.. rows.Select(OrderResponse.From)], total.Value, request.
 | 本页的操作引导 | 在 `guide` 里写步骤，目标用 `schemaGuideTarget` 取列头、首行单元格、页面操作与行操作 |
 | 搜索字段要特殊映射 | 在资源里自己构造请求，或用 `bounds` 把两个输入框落到同一后端字段 |
 
-通用能力（新的字段类型、新的批量行为）加在 `packages/components/schema`，改完跑 `pnpm check`、`pnpm test`，并按仓库约定跑端到端冒烟，因为列表页引擎在主干流程上。组件本身的问题（表格、菜单、对话框）属于组件库，见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/components/)。
+通用能力（新的字段类型、新的批量行为）加在 `packages/components/schema`，改完先跑 `pnpm test components`，通过后跑 `pnpm check`，并按仓库约定跑端到端冒烟，因为列表页引擎在主干流程上。组件本身的问题（表格、菜单、对话框）属于组件库，见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/components/)。
 
 ## 常见问题
 

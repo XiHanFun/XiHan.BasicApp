@@ -202,7 +202,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 - **先封装后复用的门槛**：一个组合在两个以上模块里出现、且形状稳定，再提到 `packages/components`；只在一个模块里用的放模块自己的 `components/`，避免公共包膨胀。
 - **公共组件不发请求**：`packages/` 不反向引用 `@/`，需要后端数据的组件经应用上下文（`useAppContext().apis`）拿接口，像 `XFileRefUpload` 那样；这样组件能在测试里替换接口。
 - **重型依赖异步加载**：编辑器类组件用 `defineAsyncComponent` 导出，不进首屏依赖图。新加类似的组件照此处理。
-- **改公共组件要跑全套门禁**：`pnpm check`、`pnpm test`、`pnpm build`，并在真实浏览器里看亮 / 暗色、窄视口、键盘与焦点。代码生成的前端模板也照这些组件写页面，改了 `XEditModal` 或表单写法要同步改模板。
+- **改公共组件要跑全套门禁**：先 `pnpm test components`，再逐个跑用到它的模块；通过后跑 `pnpm check`、`pnpm build`，并在真实浏览器里看亮 / 暗色、窄视口、键盘与焦点。代码生成的前端模板也照这些组件写页面，改了 `XEditModal` 或表单写法要同步改模板。
 
 ## 扩展与二次开发
 

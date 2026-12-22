@@ -61,8 +61,8 @@
 - 页面放 frontend/src/modules/<包>/views/**/index.vue，组件路径由后端页面登记决定；列表用 SchemaPage，新增 / 编辑用 XEditModal + XhFormRoot，按钮 permission 填后端权限码。
 - 只用 XiHan.UI 与语义令牌，不新增裸 px；模块文案 10 个区域键集一致。
 
-完成前：dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore（0 警告）、dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build；
-前端在 frontend/ 跑 pnpm check、pnpm test、pnpm build。
+完成前先跑受影响的测试，一次一个，绝对禁止全量单测：后端 pwsh -File backend/scripts/Test-Project.ps1 Integration -Class <类名> 与 … Architecture，前端在 frontend/ 跑 pnpm test <包>；
+测试通过后再跑门禁：dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore（0 警告），前端 pnpm check、pnpm build。
 ```
 
 | 工具 | 放在哪里 |

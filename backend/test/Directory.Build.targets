@@ -1,0 +1,13 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.targets', '$(MSBuildThisFileDirectory)../'))" />
+
+  <!--
+    本机不许全量跑测试：dotnet test 起每个测试项目之前都要算它的 ComputeRunArguments，没被 backend/scripts/Test-Project.ps1 点名的项目在这里失败，
+    一个测试进程也不起，dotnet test 只报「运行 ComputeRunArguments 目标失败」。GitHub Actions 里不受限；认 GITHUB_ACTIONS 而不是 CI，本机为了关掉交互也常设 CI=true
+    Visual Studio 自己启动测试程序，不走这里
+  -->
+  <Target Name="RequireSingleTestProject" BeforeTargets="ComputeRunArguments"
+          Condition="'$(IsTestProject)' == 'true' And '$(GITHUB_ACTIONS)' != 'true' And '$(BuildingInsideVisualStudio)' != 'true' And '$(XIHAN_SINGLE_TEST_PROJECT)' != '$(MSBuildProjectName)'">
+    <Error Text="Tests run one project at a time: use 'pwsh -File backend/scripts/Test-Project.ps1 &lt;project&gt;' instead of 'dotnet test'." />
+  </Target>
+</Project>

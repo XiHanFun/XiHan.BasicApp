@@ -31,8 +31,8 @@
 
 ## 自测清单
 
-- [ ] 后端 Release 构建 0 警告，`dotnet test` 通过（如涉及后端）
-- [ ] 前端 `pnpm check`、`pnpm test`、`pnpm build` 通过（如涉及前端）
+- [ ] 只跑了受影响的测试并通过，没有跑全量：后端 `backend/scripts/Test-Project.ps1`，前端 `pnpm test <包>`
+- [ ] 测试通过后再跑门禁：后端 Release 构建 0 警告（如涉及后端），前端 `pnpm check`、`pnpm build` 通过（如涉及前端）
 - [ ] 已本地验证相关功能，无回归
 - [ ] 未破坏现有 API 契约、权限码、路由 / 组件路径与 DTO 结构；有改动时已重新导出契约并提交生成物
 - [ ] 涉及数据库结构变更已说明；改名、改类型、删列与搬数据已写进 `Schema/<版本>/` 的升级脚本
