@@ -11,7 +11,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, renderTag, XDataTable } from '~/components'
 import { VNodeRender } from '~/components/common/VNodeRender'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import { callMediaIcon, callMediaLabel } from '../../../call/call-helpers'
 import { callOutcomeLabel, callOutcomeTone, conversationTypeLabel, participantStatusLabel, participantStatusTone } from '../use-chat-audit'
 
@@ -35,27 +35,20 @@ const show = defineModel<boolean>('show', { default: false })
 
 const { t } = useI18n()
 
-/** 显示值：空的写成「-」 */
-function text(value: null | number | string | undefined): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
-}
-
 const columns = computed<XDataTableColumn<ChatAuditCallParticipant>[]>(() => [
   {
     key: 'displayName',
     title: t('chat.audit.display_name'),
     minWidth: 140,
     ellipsis: true,
-    render: row => text(row.displayName),
+    render: row => orDash(row.displayName),
   },
   {
     key: 'userName',
     title: t('chat.audit.user_name'),
     minWidth: 120,
     ellipsis: true,
-    render: row => text(row.userName),
+    render: row => orDash(row.userName),
   },
   {
     key: 'status',
@@ -95,7 +88,7 @@ const columns = computed<XDataTableColumn<ChatAuditCallParticipant>[]>(() => [
             </div>
             <div class="min-w-0">
               <div class="det-hd-name">
-                {{ call ? text(call.conversationLabel) : t('chat.audit.call_detail_title') }}
+                {{ call ? orDash(call.conversationLabel) : t('chat.audit.call_detail_title') }}
               </div>
               <div v-if="call" class="det-hd-sub">
                 {{ callMediaLabel(t, call.media) }} · {{ callOutcomeLabel(t, call) }}
@@ -122,7 +115,7 @@ const columns = computed<XDataTableColumn<ChatAuditCallParticipant>[]>(() => [
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('chat.audit.initiator') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ text(call.initiatorUserName) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(call.initiatorUserName) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('chat.audit.call_outcome') }}</XhDescriptionsLabel>
@@ -132,7 +125,7 @@ const columns = computed<XDataTableColumn<ChatAuditCallParticipant>[]>(() => [
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('chat.audit.duration') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ text(call.durationText) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(call.durationText) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('chat.audit.started_time') }}</XhDescriptionsLabel>

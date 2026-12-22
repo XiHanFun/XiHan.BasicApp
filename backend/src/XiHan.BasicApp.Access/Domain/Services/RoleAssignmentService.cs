@@ -7,6 +7,7 @@ using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -50,7 +51,7 @@ public sealed class RoleAssignmentService(RoleService service, SideUsers users, 
             return window.Error!;
         }
 
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         if (!(await service.FindAsync(request.Id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var role))
         {
             return Error.NotFound(AccessErrors.RoleNotFound, AccessMessages.RoleNotFound, MessageArguments.Of(("id", request.Id)));

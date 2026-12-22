@@ -34,12 +34,12 @@ import XUserAvatar from '~/components/common/XUserAvatar.vue'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { useUserStore } from '~/stores'
+import { errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { callMediaFailureText } from '../call/call-helpers'
 import { ChatCallMediaError } from '../call/call-media'
 import { useChatCallStore } from '../call/call-store'
 import { useChatStore } from '../store'
-import { chatErrorText } from './chat-helpers'
 import ChatPresenceBadge from './ChatPresenceBadge.vue'
 
 /**
@@ -78,7 +78,7 @@ function nameOf(member: ChatMemberItem): string {
 function notifyFailure(error: unknown) {
   toast.danger(error instanceof ChatCallMediaError
     ? callMediaFailureText(t, error.failure)
-    : chatErrorText(error) || t('common.messages.operation_failed'))
+    : errorText(error) || t('common.messages.operation_failed'))
 }
 
 // 每次打开都清掉上一次的选择，重取成员与人数上限

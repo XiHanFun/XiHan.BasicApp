@@ -29,16 +29,16 @@ public sealed class OutboundCallLog(AuditLogWriter writer, IIdGenerator<Guid> id
         {
             Id = ids.NewId(),
             OccurredAt = entry.StartedAt.UtcDateTime,
-            TraceId = Clip(invocation?.TraceId ?? Activity.Current?.TraceId.ToString(), 64) ?? string.Empty,
-            Client = Clip(entry.Client, 128)!,
-            Method = Clip(entry.Method, 16)!,
-            Host = Clip(entry.Host, 256)!,
-            Url = Clip(entry.Url, 2000)!,
+            TraceId = Texts.Clip(invocation?.TraceId ?? Activity.Current?.TraceId.ToString(), 64) ?? string.Empty,
+            Client = Texts.Clip(entry.Client, 128)!,
+            Method = Texts.Clip(entry.Method, 16)!,
+            Host = Texts.Clip(entry.Host, 256)!,
+            Url = Texts.Clip(entry.Url, 2000)!,
             StatusCode = entry.StatusCode,
             Succeeded = entry.StatusCode is >= 200 and < 300,
             DurationMs = entry.DurationMs,
-            Error = Clip(entry.Error, 1024),
-            BusinessKey = Clip(entry.BusinessKey, 128),
+            Error = Texts.Clip(entry.Error, 1024),
+            BusinessKey = Texts.Clip(entry.BusinessKey, 128),
             RequestBody = entry.RequestBody,
             ResponseBody = entry.ResponseBody,
         };
@@ -54,12 +54,4 @@ public sealed class OutboundCallLog(AuditLogWriter writer, IIdGenerator<Guid> id
 
         writer.Enqueue(record);
     }
-
-    /// <summary>
-    /// 把超长的文本截到列宽
-    /// </summary>
-    /// <param name="value">文本</param>
-    /// <param name="length">列宽（字符数）</param>
-    /// <returns>没超长原样返回</returns>
-    private static string? Clip(string? value, int length) => value is null || value.Length <= length ? value : value[..length];
 }

@@ -13,10 +13,10 @@ import XFieldLabel from '~/components/common/XFieldLabel.vue'
 import XInput from '~/components/common/XInput.vue'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
+import { errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { useChatStore } from '../store'
 import { CHAT_MAX_GROUP_NAME_LENGTH } from '../types'
-import { chatErrorText } from './chat-helpers'
 import ChatConversationAvatar from './ChatConversationAvatar.vue'
 
 /**
@@ -56,7 +56,7 @@ watch(show, (visible) => {
 
 /** 用户操作的失败由界面提示（请求层不弹统一提示） */
 function notifyFailure(error: unknown) {
-  toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+  toast.danger(errorText(error) || t('common.messages.operation_failed'))
 }
 
 /**

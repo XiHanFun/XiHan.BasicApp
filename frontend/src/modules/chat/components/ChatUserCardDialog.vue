@@ -13,13 +13,13 @@ import XUserAvatar from '~/components/common/XUserAvatar.vue'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { useUserStore } from '~/stores'
+import { errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { callMediaFailureText } from '../call/call-helpers'
 import { ChatCallMediaError } from '../call/call-media'
 import { useChatCallStore } from '../call/call-store'
 import { CHAT_PERMISSIONS } from '../constants'
 import { useChatStore } from '../store'
-import { chatErrorText } from './chat-helpers'
 import ChatConversationAvatar from './ChatConversationAvatar.vue'
 import ChatPresenceBadge from './ChatPresenceBadge.vue'
 
@@ -55,7 +55,7 @@ const callBusy = computed(() => callStore.call !== null || callStore.working)
 function notifyFailure(error: unknown) {
   toast.danger(error instanceof ChatCallMediaError
     ? callMediaFailureText(t, error.failure)
-    : chatErrorText(error) || t('common.messages.operation_failed'))
+    : errorText(error) || t('common.messages.operation_failed'))
 }
 
 // 打开或换人时取资料；只认最后一次请求，取不到就提示并收起卡片

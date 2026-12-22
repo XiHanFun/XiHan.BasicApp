@@ -30,6 +30,13 @@ function toOptionValue(raw: unknown): string | number {
     : raw as string | number
 }
 
+/** 布尔值显示成是 / 否 */
+export function yesNoText(value: boolean): string {
+  return value
+    ? i18n.global.t('common.statuses.yes')
+    : i18n.global.t('common.statuses.no')
+}
+
 /**
  * 字段脱敏：内置常用 formatter，供字段权限脱敏使用
  * S2 可由后端 FLS 规则下发，覆盖此处默认
@@ -77,9 +84,7 @@ export function formatFieldText<TRow extends object>(
     case 'datetime':
       return formatDate(String(raw))
     case 'boolean':
-      return raw
-        ? i18n.global.t('common.statuses.yes')
-        : i18n.global.t('common.statuses.no')
+      return yesNoText(Boolean(raw))
     case 'enum':
     case 'tag':
       return field.options
@@ -165,9 +170,7 @@ export function renderFieldCell<TRow extends object>(
     return h(XhTagRoot, {
       variant: 'subtle',
       tone: raw ? 'success' : 'neutral',
-    }, () => h(XhTagLabel, () => (raw
-      ? i18n.global.t('common.statuses.yes')
-      : i18n.global.t('common.statuses.no'))))
+    }, () => h(XhTagLabel, () => yesNoText(Boolean(raw))))
   }
 
   return formatFieldText(field, row)

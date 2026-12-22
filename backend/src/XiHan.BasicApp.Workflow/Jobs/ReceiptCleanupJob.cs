@@ -4,9 +4,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Runtime.MultiTenancy;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Workflow.Domain.Entities;
-using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
-using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -93,30 +92,13 @@ public sealed partial class ReceiptCleanupJob(TenantSides sides, IServiceScopeFa
         var removed = 0L;
         while (true)
         {
-            // 每批另开作用域与事务：独立库的租户先绑到自己的库，后面的批失败也不影响删完的批
-            await using var scope = scopes.CreateAsyncScope();
-            (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
-            var unitOfWork = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.BeginAsync(new UnitOfWorkOptions { TenantId = side }, cancellationToken).ConfigureAwait(false);
-            int batch;
-            try
+            // 每批另开作用域与事务：后面的批失败也不影响删完的批
+            var batch = await StoreScope.InSideAsync(scopes, side, async (services, ct) =>
             {
-                var client = unitOfWork.ConnectionFor(typeof(SysWorkflowMessageReceipt));
-                var ids = await client.Queryable<SysWorkflowMessageReceipt>().Where(r => r.TenantId == side && r.CreatedAt < cutoff).OrderBy(r => r.Id).Take(BatchSize).Select(r => r.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-                batch = ids.Count == 0 ? 0 : await client.Deleteable<SysWorkflowMessageReceipt>().In(ids).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-                (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
-            }
-            catch
-            {
-                // 还没提交就回滚这一批，再抛给外层记到这一侧头上
-                if (unitOfWork.State == UnitOfWorkState.Active)
-                {
-                    await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                }
-
-                throw;
-            }
-
+                var client = services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysWorkflowMessageReceipt));
+                var ids = await client.Queryable<SysWorkflowMessageReceipt>().Where(r => r.TenantId == side && r.CreatedAt < cutoff).OrderBy(r => r.Id).Take(BatchSize).Select(r => r.Id).ToListAsync(ct).ConfigureAwait(false);
+                return ids.Count == 0 ? 0 : await client.Deleteable<SysWorkflowMessageReceipt>().In(ids).ExecuteCommandAsync(ct).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
             removed += batch;
             // 取不满一批就是删完了
             if (batch < BatchSize)

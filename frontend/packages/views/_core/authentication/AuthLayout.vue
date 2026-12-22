@@ -191,9 +191,7 @@ const appName = __APP_NAME__
         class="flex flex-wrap gap-x-3 justify-center items-center"
       >
         <span v-if="copyright.owner">
-          Copyright &copy; {{ copyright.since || new Date().getFullYear() }}-{{
-            new Date().getFullYear()
-          }}
+          Copyright &copy; {{ copyright.years }}
           <a
             v-if="copyright.url"
             :href="copyright.url"

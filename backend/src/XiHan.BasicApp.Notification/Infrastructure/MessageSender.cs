@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Text.Json.Nodes;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
@@ -144,7 +145,7 @@ public sealed class MessageSender(
                 SenderId = sender,
                 ReceiverId = message.ReceiverId,
                 ToEmail = message.To.Trim(),
-                Subject = Clip(subject.Trim(), 512),
+                Subject = Texts.Clip(subject.Trim(), 512),
                 Content = content,
                 IsHtml = template.IsHtml,
                 TemplateCode = template.Code,
@@ -169,7 +170,7 @@ public sealed class MessageSender(
                 SenderId = sender,
                 ReceiverId = message.ReceiverId,
                 ToPhone = message.To.Trim(),
-                Content = Clip(content.Trim(), 1000),
+                Content = Texts.Clip(content.Trim(), 1000),
                 TemplateCode = template.Code,
                 TemplateParams = providerParameters.ToJsonString(),
                 MaxAttempts = options.MaxAttempts,
@@ -194,12 +195,4 @@ public sealed class MessageSender(
     /// <param name="detail">渲染器给的细节，没有为空</param>
     /// <returns>校验失败</returns>
     private static Error Invalid(string? detail) => Error.Validation(NotificationErrors.TemplateInvalid, NotificationMessages.TemplateInvalid, MessageArguments.Of(("detail", detail ?? string.Empty)));
-
-    /// <summary>
-    /// 截到列放得下的长度
-    /// </summary>
-    /// <param name="value">原文</param>
-    /// <param name="max">最多保留的字符数</param>
-    /// <returns>没超长原样返回，超长只留前面的部分</returns>
-    private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
 }

@@ -4,10 +4,9 @@
 using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Auditing.Domain.Entities;
-using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Workbench;
-using XiHan.Framework.Kernel.Security;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -367,7 +366,7 @@ public sealed class AuditingWidgets(SqlSugarUnitOfWork unitOfWork, TimeProvider 
     private ISugarQueryable<TEntity> Scope<TEntity>(InvocationContext context)
         where TEntity : AuditLogRecord, new()
     {
-        var tenant = context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
+        var tenant = SideRows.SideOf(context);
         return unitOfWork.ConnectionFor(typeof(TEntity)).Queryable<TEntity>().Where(e => e.TenantId == tenant);
     }
 

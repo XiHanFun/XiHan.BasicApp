@@ -11,9 +11,9 @@ import { useI18n } from 'vue-i18n'
 import XInput from '~/components/common/XInput.vue'
 import { playNotificationSound, toast } from '~/composables'
 import { Icon } from '~/iconify'
+import { errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { useChatStore } from '../store'
-import { chatErrorText } from './chat-helpers'
 import ChatConversationAvatar from './ChatConversationAvatar.vue'
 
 /**
@@ -90,7 +90,7 @@ async function handleForward(conversationId: string) {
     emit('forwarded')
   }
   catch (error) {
-    toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+    toast.danger(errorText(error) || t('common.messages.operation_failed'))
   }
   finally {
     sendingTo.value = null

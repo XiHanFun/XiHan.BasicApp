@@ -378,10 +378,10 @@ const statusOptions = computed(() => INSTANCE_STATUSES.map(status => ({
   value: status,
 })))
 
-/** 分页：关键字之外只有状态（精确匹配，后端白名单） */
+/** 分页：关键字之外只有状态（多选，后端白名单） */
 const startedResource: SchemaResource<StartedRow> = {
   page: async params => toSchemaPageResult(await approvals.listStarted(toPageRequest(params, {
-    filters: { status: 'eq' },
+    multiples: ['status'],
   })), params),
 }
 
@@ -396,6 +396,7 @@ const startedSchema = computed<PageSchema>(() => ({
       title: t('workflow.approvals.col_status'),
       dataType: 'enum',
       searchable: true,
+      searchMultiple: true,
       options: statusOptions.value,
       searchPlaceholder: t('workflow.approvals.status_placeholder'),
       width: 120,

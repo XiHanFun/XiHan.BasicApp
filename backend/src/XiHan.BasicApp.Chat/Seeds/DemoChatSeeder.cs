@@ -323,7 +323,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             conversation.LastSeq = lastMessage.Seq;
             conversation.LastMessageId = lastMessage.Id;
             conversation.LastMessageAt = lastMessage.CreatedAt;
-            conversation.LastMessagePreview = ChatRules.Truncate(PreviewOf(last, lastMessage), ChatRules.MaxPreviewLength);
+            conversation.LastMessagePreview = Texts.Clip(PreviewOf(last, lastMessage), ChatRules.MaxPreviewLength);
             conversation.ModifiedAt = lastMessage.CreatedAt;
             // 解散了的群：会话按解散时间软删除
             if (script.Dissolved is { } dissolved)
@@ -442,7 +442,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
             if (entry.ReplyTo is { } original && written.TryGetValue(original, out var replied))
             {
                 message.ReplyToMessageId = replied.Id;
-                message.ReplyPreview = ChatRules.Truncate($"{replied.SenderName}: {BodyOf(original, replied)}", ChatRules.MaxReplyPreviewLength);
+                message.ReplyPreview = Texts.Clip($"{replied.SenderName}: {BodyOf(original, replied)}", ChatRules.MaxReplyPreviewLength);
             }
 
             message.MentionedUserIds = ChatAttachmentsJson.MentionsText([.. entry.Mentions.Select(name => users[name].Id)]);
@@ -706,7 +706,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
         /// <returns>预览文字</returns>
         private string PreviewOf(DemoChatEntry entry, SysChatMessage message)
             => message.IsRecalled ? Text(ChatMessages.PreviewRecalled)
-                : entry.IsAnnouncement ? Text(ChatMessages.SystemAnnouncement, ("text", ChatRules.Truncate(entry.Content!, 60)))
+                : entry.IsAnnouncement ? Text(ChatMessages.SystemAnnouncement, ("text", Texts.Clip(entry.Content!, 60)))
                 : BodyOf(entry, message);
 
         /// <summary>
@@ -733,7 +733,7 @@ public sealed class DemoChatSeeder(ITenantScopeRunner runner, SeedOptions option
                 ChatMessageType.Record => Text(ChatMessages.PreviewRecord),
                 _ => message.Content ?? string.Empty,
             };
-            return ChatRules.Truncate(body.Trim(), ChatRules.MaxPreviewLength);
+            return Texts.Clip(body.Trim(), ChatRules.MaxPreviewLength);
         }
 
         /// <summary>

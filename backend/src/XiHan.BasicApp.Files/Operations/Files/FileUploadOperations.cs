@@ -202,7 +202,7 @@ public sealed class GetUploadPolicy(FileTypeRules types, FilesOptions options) :
     {
         ArgumentNullException.ThrowIfNull(context);
         // 插件包只收在平台一侧，租户一侧的可选类型给空
-        var platform = string.Equals(SideRows.SideOf(context), TenantIds.Platform, StringComparison.Ordinal);
+        var platform = TenantIds.IsPlatform(SideRows.SideOf(context));
         var plugin = types.Of(FileUploadPurpose.Plugin);
         return ValueTask.FromResult<Result<FileUploadPolicyResponse>>(new FileUploadPolicyResponse(
             options.MaxUploadBytes,

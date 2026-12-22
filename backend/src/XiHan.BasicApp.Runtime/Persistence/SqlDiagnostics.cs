@@ -5,6 +5,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using SqlSugar;
+using XiHan.BasicApp.Contracts;
 
 namespace XiHan.BasicApp.Runtime.Persistence;
 
@@ -127,7 +128,7 @@ public sealed partial class SqlDiagnostics(DatabaseOptions options, ILogger? log
     /// <param name="sql">语句，没有为空</param>
     /// <returns>至多 <see cref="MaxSqlLength"/> 个字符；没有语句为空串</returns>
     private static string Trim(string? sql)
-        => sql is null ? string.Empty : sql.Length <= MaxSqlLength ? sql : sql[..MaxSqlLength];
+        => sql is null ? string.Empty : Texts.Clip(sql, MaxSqlLength);
 
     /// <summary>
     /// 一段预期会出错的范围

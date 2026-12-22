@@ -1,6 +1,8 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
@@ -33,7 +35,7 @@ public sealed class CreateNumberingRule(IRepository<SysNumberingRule, Guid> rule
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var code = request.Code.Trim();
         // 编码只在自己这一侧唯一，租户可以与平台同码，发号时先用自己的
         if (await service.IsCodeTakenAsync(code, owner, context.CancellationToken).ConfigureAwait(false))
@@ -63,9 +65,9 @@ public sealed class CreateNumberingRule(IRepository<SysNumberingRule, Guid> rule
             TimeZoneId = timeZoneId,
             AllocationMode = request.AllocationMode,
             SegmentSize = request.SegmentSize,
-            AllowTenantUse = SettingsScope.IsPlatform(owner) && request.AllowTenantUse,
+            AllowTenantUse = TenantIds.IsPlatform(owner) && request.AllowTenantUse,
             Order = request.Order,
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Description = Texts.Trimmed(request.Description),
         };
         var added = await rules.AddAsync(rule, context.CancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : NumberingRuleResponse.From(rule);

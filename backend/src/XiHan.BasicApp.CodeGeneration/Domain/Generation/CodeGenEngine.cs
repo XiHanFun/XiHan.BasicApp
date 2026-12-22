@@ -3,7 +3,7 @@
 
 using Scriban.Syntax;
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
-using XiHan.BasicApp.CodeGeneration.Domain.Services;
+using XiHan.BasicApp.Contracts;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -184,7 +184,7 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
         // 文件名没给按类名 + 扩展名
         if (fileName.Length == 0)
         {
-            var extension = CodeGenDataSourceService.Trimmed(template.FileExtension) ?? ".cs";
+            var extension = Texts.Trimmed(template.FileExtension) ?? ".cs";
             fileName = table.ClassName + (extension.StartsWith('.') ? extension : "." + extension);
         }
 

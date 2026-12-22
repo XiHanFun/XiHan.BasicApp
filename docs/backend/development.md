@@ -30,7 +30,7 @@
 
 - 标准动词 `create`、`get`、`list`、`update`、`delete`；其余写动作用动词原形（`lock`、`reset-password`、`transfer-owner`）。
 - 查询变体用 `list-<限定>`（如 `approvals.list-done`）或独立资源；`get` / `list` 以外的只读动词一律声明 `ReadOnly = true`。
-- 对已有对象按标识的写操作（删除、启停、授权、撤销）只提供批量形态，返回 `BatchResult`。
+- 对已有对象按标识的写操作（删除、启停、授权、撤销）只提供批量形态，返回 `BatchResult`；逐条执行用 Contracts 的 `Batches.EachAsync`，一条失败不影响别的，一次至多 `Batches.MaxSize`（100）条。
 
 HTTP 路由由框架按约定推出，前缀 `/api`：
 
@@ -67,6 +67,7 @@ public sealed record CreateConfigRequest(
 - 跨字段规则实现 `IValidatableObject`，文案用 `key.L()` 按调用方语言取。
 - 用属性写的请求 DTO，有缺省值的属性用 `set` 而不是 `init`：源生成的序列化把 `init` 属性当构造参数，JSON 里没写的成员会以 `null` 覆盖缺省值（`ContractDtoTests` 守护）。位置记录（主构造函数）不受影响。
 - 时间字段用 `DateTimeOffset`（UTC）；主键 `Guid`；租户 ID `string`；`long` 保持 `long`。
+- 分页列表收 `PageRequest`、返回 `PageResult<T>`；还要给出整个查询结果合计的自己定义响应，见[后端返回合计](../frontend/schema-page#后端返回合计)。
 - 请求与响应类型登记进本包的 `<包>JsonContext`（源生成的 `JsonSerializerContext`），枚举按字符串序列化。
 - XML 文档注释的 `<summary>` 三行写法、正文只写一句，显示宽度不超过 40（中日韩字符算 1，其余算 0.5），不出现「；」与「。」，细节写进 `<remarks>` / `<param>`；DTO 的注释会成为 OpenAPI 的字段说明。
 - 每个方法都写 XML 文档，私有方法也一样：`<summary>`、逐个 `<param>`、有返回值的 `<returns>`；方法体内的判断点、状态流转与多步流程的每一步写一行简要的 `//`，让人只读注释就能跟上流程。
@@ -117,6 +118,19 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
 - 不写事务代码：管道的 Transaction 阶段为每次调用开工作单元，成功提交、失败回滚。直接用 SqlSugar 客户端写入之前先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`；要独立于调用事务的读写走 `StoreScope`（见[数据库配置](./database)）。
 - 取消：`context.CancellationToken` 一路传下去。
 - 租户与软删除：仓储（`IRepository<TEntity, Guid>`）自动处理；分页、投影、联表放进 `Queries/`，以 `TenantScopedQuery.ForAsync<T>(client, context)` 起手，见[数据访问](./database#数据访问)。
+- 状态、类型这类枚举筛选：`eq` 与 `in` 走同一条，用 `Runtime` 的 `FilterEnums.Of<TEnum>(value)` 解析，查询写成 `Contains`；有一项不认识即按筛选不支持返回。取值有三个及以上的，页面字段配 `searchMultiple`（见[Schema 驱动页面](../frontend/schema-page)）。只能单选的用 `FilterEnums.One<TEnum>(value)`，时刻用 `FilterTimes.Of(value)`，认不出都为空。
+- 各包共用的小工具不再各写一份：
+
+| 要做的事 | 用什么 |
+| --- | --- |
+| 选填文本落库前去首尾空白，没填与只填了空格都存空 | `Texts.Trimmed(value)`，要同时限长用 `Texts.Trimmed(value, maxLength)` |
+| 外部来的长文本截到列宽 | `Texts.Clip(value, maxLength)` |
+| 判断一行归平台还是归租户 | `TenantIds.IsPlatform(owner)`；查询条件里照旧写 `== TenantIds.Platform` |
+| 取当前调用所在的一侧 | `SideRows.SideOf(context)` |
+| 内存里判断某一刻是否在生效时间与失效时间之间 | `EffectivePeriod.Covers(effectiveAt, expiresAt, now)` |
+| 清理作业从系统参数读保留天数，没填用缺省、填错即失败 | `RetentionDays.ReadAsync(reader, key, fallback, invalid, context)` |
+| 按编码取一份定义：租户先用自己的，没有再用平台开放的 | `OwnOrPlatform.FindAsync(side, own, platform, find, isOpen)` |
+
 - 同一个调用上下文里不能再调另一个操作（派生上下文共享 `Items`）；要改别的操作的响应用框架的 `IOperationResponseFilter`。
 
 操作由 `Feature` 里的 `context.AddGeneratedOperations()` 统一登记，不需要逐个注册。操作用到的服务、查询类要在 `Configure` 里显式登记：

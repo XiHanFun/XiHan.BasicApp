@@ -118,7 +118,7 @@ public sealed class RoleQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldCode, "eq") => Result.Success(query.Where(r => r.Code == value)),
             (FieldCode, "contains") => Result.Success(query.Where(r => r.Code.Contains(value))),
             (FieldName, "contains") => Result.Success(query.Where(r => r.Name.Contains(value))),
-            (FieldStatus, "eq") when Enum.TryParse<RoleStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(r => r.Status == status)),
+            (FieldStatus, "eq") when FilterEnums.One<RoleStatus>(value) is { } status => Result.Success(query.Where(r => r.Status == status)),
             _ => Error.Validation(AccessErrors.QueryUnsupported, AccessMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }

@@ -2,8 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Printing.Domain.Entities;
-using XiHan.BasicApp.Printing.Domain.Services;
 
 namespace XiHan.BasicApp.Printing.Operations.PrintTemplates;
 
@@ -48,7 +48,7 @@ public sealed record PrintTemplateResponse(
         ArgumentNullException.ThrowIfNull(template);
         return new PrintTemplateResponse(
             template.Id,
-            PrintTemplateService.IsPlatform(template.OwnerTenantId),
+            TenantIds.IsPlatform(template.OwnerTenantId),
             template.TemplateCode,
             template.DataSourceCode,
             template.TemplateName,
@@ -102,7 +102,7 @@ public sealed record PrintTemplateDetailResponse(
         ArgumentNullException.ThrowIfNull(template);
         return new PrintTemplateDetailResponse(
             template.Id,
-            PrintTemplateService.IsPlatform(template.OwnerTenantId),
+            TenantIds.IsPlatform(template.OwnerTenantId),
             template.TemplateCode,
             template.DataSourceCode,
             template.TemplateName,

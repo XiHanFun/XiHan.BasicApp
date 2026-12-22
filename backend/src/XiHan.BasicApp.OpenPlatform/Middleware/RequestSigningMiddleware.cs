@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.OpenPlatform.Infrastructure;
@@ -373,7 +374,7 @@ public sealed class RequestSigningMiddleware(IApiCredentialDirectory credentials
 
         // 一个字符最多占 4 字节，按这个上限先截再解码，大正文不用整段解
         var text = Encoding.UTF8.GetString(body, 0, Math.Min(body.Length, BodySummaryLength * 4));
-        return text.Length <= BodySummaryLength ? text : text[..BodySummaryLength];
+        return Texts.Clip(text, BodySummaryLength);
     }
 
     /// <summary>

@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Infrastructure;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -305,7 +306,7 @@ public sealed class PermissionConditionService(
         condition.Operator = definition.Operator;
         condition.IsNegated = definition.IsNegated;
         condition.Value = value;
-        condition.Description = string.IsNullOrWhiteSpace(definition.Description) ? null : definition.Description.Trim();
+        condition.Description = Texts.Trimmed(definition.Description);
         condition.Status = definition.Status;
         return Result.Success();
     }

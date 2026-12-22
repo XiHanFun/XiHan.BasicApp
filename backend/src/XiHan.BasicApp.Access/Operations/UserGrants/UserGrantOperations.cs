@@ -7,6 +7,7 @@ using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 
@@ -34,7 +35,7 @@ public sealed class ListUserGrants(SideUsers users, Infrastructure.UserGrants gr
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 用户要在当前一侧，外部成员也算
         var found = await UserGrantBatch.FindUserAsync(users, request.UserId, owner, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var user))

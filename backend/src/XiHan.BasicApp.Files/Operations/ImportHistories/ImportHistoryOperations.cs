@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Domain.Services;
@@ -101,14 +102,14 @@ public sealed class CreateImportHistory(SideRows rows, IIdGenerator<Guid> ids) :
         }
 
         // 错误摘要太长就截断，不因为它丢掉整条记录
-        var summary = string.IsNullOrEmpty(request.ErrorSummary) ? null : request.ErrorSummary.Length <= 8000 ? request.ErrorSummary : request.ErrorSummary[..8000];
+        var summary = string.IsNullOrEmpty(request.ErrorSummary) ? null : Texts.Clip(request.ErrorSummary, 8000);
         var history = new SysImportHistory
         {
             Id = ids.NewId(),
             TenantId = SideRows.SideOf(context),
             UserId = userId,
             PageCode = request.PageCode.Trim(),
-            ResourceCode = string.IsNullOrWhiteSpace(request.ResourceCode) ? null : request.ResourceCode.Trim(),
+            ResourceCode = Texts.Trimmed(request.ResourceCode),
             FileName = request.FileName.Trim(),
             TotalCount = request.TotalCount,
             SuccessCount = request.SuccessCount,

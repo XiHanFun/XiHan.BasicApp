@@ -9,6 +9,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Primitives;
@@ -60,7 +61,7 @@ public sealed class GetAccessPolicy(AccessPolicyService service, AccessPolicyPro
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 只在当前一侧里找：别的侧的策略等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
         {
             return Error.NotFound(AccessErrors.PolicyNotFound, AccessMessages.PolicyNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -92,7 +93,7 @@ public sealed class CreateAccessPolicy(AccessPolicyService service, AccessPolicy
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 新建的一律启用、只记录不拦截，看过命中再改动作
-        var created = await service.CreateAsync(RoleService.OwnerOf(context), request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
+        var created = await service.CreateAsync(SideRows.SideOf(context), request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var policy))
         {
             return created.Error!;
@@ -126,7 +127,7 @@ public sealed class UpdateAccessPolicy(AccessPolicyService service, AccessPolicy
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 先在当前一侧找到要改的策略，别的侧的等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
         {
             return Error.NotFound(AccessErrors.PolicyNotFound, AccessMessages.PolicyNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -166,7 +167,7 @@ public sealed class SetAccessPolicyAction(AccessPolicyService service, AccessPol
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 先在当前一侧找到要改动作的策略，别的侧的等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
         {
             return Error.NotFound(AccessErrors.PolicyNotFound, AccessMessages.PolicyNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -206,7 +207,7 @@ public sealed class SetAccessPolicyStatus(AccessPolicyService service, AccessPol
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 先在当前一侧找到要启停的策略，别的侧的等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var policy))
         {
             return Error.NotFound(AccessErrors.PolicyNotFound, AccessMessages.PolicyNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -242,7 +243,7 @@ public sealed class DeleteAccessPolicies(AccessPolicyService service) : IOperati
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐条删除：找不到的只记这一条失败，其余照常
@@ -313,7 +314,7 @@ public sealed class ListAccessPolicyTemplates(AccessPolicyService service) : IOp
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 求值时机要分哪一侧：租户策略一律在认证后，平台策略看条件引用了哪些属性
-        var platform = string.Equals(RoleService.OwnerOf(context), TenantIds.Platform, StringComparison.Ordinal);
+        var platform = TenantIds.IsPlatform(SideRows.SideOf(context));
         var items = AccessPolicyTemplates.All.Select(t => new AccessPolicyTemplateResponse(
             t.Code,
             t.Name,
@@ -348,6 +349,6 @@ public sealed class TrialAccessPolicy(AccessPolicyTrialService trials) : IOperat
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return await trials.TrialAsync(RoleService.OwnerOf(context), request, e => context.Localize(e), context.CancellationToken).ConfigureAwait(false);
+        return await trials.TrialAsync(SideRows.SideOf(context), request, e => context.Localize(e), context.CancellationToken).ConfigureAwait(false);
     }
 }

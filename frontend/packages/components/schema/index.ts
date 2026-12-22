@@ -6,7 +6,7 @@
 export { actionConfirmText, deleteConfirmText, statusConfirmText } from './confirm-text'
 export { schemaGuideChapter, schemaGuideTarget, schemaPageGuideChapter } from './guide'
 export type { SchemaGuide } from './guide'
-export { formatFieldText, renderFieldCell } from './renderer'
+export { formatFieldText, renderFieldCell, yesNoText } from './renderer'
 export { renderRowActionMenu } from './row-action-menu'
 export type { RowMenuAction } from './row-action-menu'
 export { default as SchemaActionPanel } from './SchemaActionPanel.vue'

@@ -92,7 +92,7 @@ public sealed class SwitchTenant(
         var target = string.IsNullOrWhiteSpace(request.TenantId) || string.Equals(request.TenantId.Trim(), TenantIds.Platform, StringComparison.Ordinal) ? null : request.TenantId.Trim();
         log.AccountTenantId = user.HomeTenantId;
         log.Detail = target ?? TenantIds.Platform;
-        var isPlatformAccount = string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal);
+        var isPlatformAccount = TenantIds.IsPlatform(user.HomeTenantId);
         string? tenantName = null;
         // 平台只有平台账号能回；租户要可用，且是自己的注册地或有生效的成员关系（含运维支持）
         if (target is null)

@@ -9,7 +9,7 @@ import type { FieldProblems } from '~/composables'
 import type { DeliveryChannel, NotificationContentFormat, NotificationPriority, NotificationRecipientFilter, NotificationTargetType, NotificationTenantDeliveryStatus, NotificationType, PageQueryMapping, RequestOf, ResponseOf, TenantAudience } from '~/contracts'
 import { DeliveryChannel as DELIVERY_CHANNELS, departments as departmentsApi, editions as editionsApi, exportCenter, notifications as notificationsApi, roles as rolesApi, tenants as tenantsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
-import { csvNeutralize } from '~/utils'
+import { blankToNull, csvNeutralize } from '~/utils'
 
 export type NotificationRow = ResponseOf<'notifications.list'>['items'][number]
 export type NotificationDetail = ResponseOf<'notifications.get'>
@@ -190,11 +190,6 @@ function targetProblem(t: Translate, form: NotificationForm): false | string {
   }
   // 用户 ID 是手填的才逐个核对格式；角色、部门、套餐与租户是选出来的
   return form.targetType === 'User' && ids.some(id => !GUID.test(id)) && t('notification.notifications.msg_user_id_invalid')
-}
-
-/** 去掉首尾空白，空的写 null */
-function blankToNull(value: null | string): null | string {
-  return value?.trim() || null
 }
 
 /** 日期选择器的毫秒转成提交用的 UTC 时间，没选为 null */

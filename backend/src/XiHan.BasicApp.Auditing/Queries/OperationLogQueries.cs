@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using SqlSugar;
@@ -218,7 +217,7 @@ public sealed class OperationLogQueries(SqlSugarUnitOfWork unitOfWork)
         // 发生时间按区间筛，值先解析成时刻，没写时区的当 UTC
         if (string.Equals(filter.Field, FieldOccurredAt, StringComparison.Ordinal))
         {
-            if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at))
+            if (FilterTimes.Of(value) is not { } at)
             {
                 return Invalid(filter, value);
             }

@@ -124,9 +124,8 @@ export function createPreferencesSlice() {
   // ---- 底栏 ----
   const footerEnable = ref<boolean>(LocalStorage.get<boolean>(FOOTER_ENABLE_KEY) ?? true)
   const footerFixed = ref<boolean>(LocalStorage.get<boolean>(FOOTER_FIXED_KEY) ?? true)
-  const footerShowDevInfo = ref<boolean>(
-    LocalStorage.get<boolean>(FOOTER_SHOW_DEV_INFO_KEY) ?? true,
-  )
+  // 程序名、版本与构建时间，登录页底部也按它显示；给开发排查用，缺省不显示
+  const footerShowDevInfo = ref<boolean>(LocalStorage.get<boolean>(FOOTER_SHOW_DEV_INFO_KEY) ?? false)
   const footerShowCopyright = ref<boolean>(LocalStorage.get<boolean>(FOOTER_SHOW_COPYRIGHT_KEY) ?? true)
 
   // ---- 快捷键 ----
@@ -169,7 +168,7 @@ export function createPreferencesSlice() {
   bindPersist(WIDGET_PREFERENCE_POSITION_KEY, widgetPreferencePosition, 'auto')
   bindPersist(FOOTER_ENABLE_KEY, footerEnable, true)
   bindPersist(FOOTER_FIXED_KEY, footerFixed, true)
-  bindPersist(FOOTER_SHOW_DEV_INFO_KEY, footerShowDevInfo, true)
+  bindPersist(FOOTER_SHOW_DEV_INFO_KEY, footerShowDevInfo, false)
   bindPersist(FOOTER_SHOW_COPYRIGHT_KEY, footerShowCopyright, true)
   bindPersist(SHORTCUT_ENABLE_KEY, shortcutEnable, true)
   bindPersist(SHORTCUT_SEARCH_KEY, shortcutSearch, true)

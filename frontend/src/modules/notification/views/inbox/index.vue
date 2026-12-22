@@ -16,8 +16,8 @@ import { Icon, NotificationContent, SchemaPagination, XIconButton, XSelect } fro
 import { confirmDanger, toast } from '~/composables'
 import { NotificationType as TYPES } from '~/contracts'
 import { useNotificationStore } from '~/stores'
-import { formatDate } from '~/utils'
-import { errorText, notificationTypeLabel, notificationTypeTone } from '../../labels'
+import { errorText, formatDate } from '~/utils'
+import { notificationTypeLabel, notificationTypeTone } from '../../labels'
 import {
   clampPage,
   confirmItem,

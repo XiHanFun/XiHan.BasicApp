@@ -16,7 +16,7 @@ import { XhFieldControl, XhFieldDescription, XhFieldErrorText, XhFieldLabel, XhF
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { actionConfirmText, renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { aiAssistants } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { assistantProblems, assistantsResource, useAssistantEditor } from './use-assistants'
@@ -287,17 +287,12 @@ async function handleToggle(row: AssistantRow) {
 
 /** 删除一个助手并刷新列表；批量接口里的逐项失败也抛出来提示 */
 async function handleDelete(row: AssistantRow) {
-  try {
+  await runWithToast('delete', async () => {
     const result = await aiAssistants.delete({
       ids: [row.id],
     })
     throwOnFailed(result)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  }, reload)
 }
 
 const modalTitle = computed(() => editor.isEdit.value
@@ -308,14 +303,7 @@ const modalTitle = computed(() => editor.isEdit.value
 async function onSubmit() {
   if (!fieldErrors.check())
     return
-  try {
-    await editor.submit()
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  await runWithToast('save', () => editor.submit(), reload)
 }
 </script>
 

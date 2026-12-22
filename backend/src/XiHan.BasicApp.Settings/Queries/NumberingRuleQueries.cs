@@ -4,9 +4,9 @@
 using SqlSugar;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.BasicApp.Settings.Domain.Entities;
-using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Operations.NumberingRules;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -41,11 +41,11 @@ public sealed class NumberingRuleQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         const string platform = TenantIds.Platform;
         var query = await TenantScopedQuery.ForAsync<SysNumberingRule>(unitOfWork.ConnectionFor(typeof(SysNumberingRule)), context).ConfigureAwait(false);
         // 平台主体只看平台规则；租户看自己的，加上平台开放给租户用的
-        query = SettingsScope.IsPlatform(owner)
+        query = TenantIds.IsPlatform(owner)
             ? query.Where(r => r.OwnerTenantId == platform)
             : query.Where(r => r.OwnerTenantId == owner || (r.OwnerTenantId == platform && r.AllowTenantUse));
         // 关键字命中编码或名称
@@ -111,10 +111,10 @@ public sealed class NumberingRuleQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldCode, "eq") => Result.Success(query.Where(r => r.Code == value)),
             (FieldCode, "contains") => Result.Success(query.Where(r => r.Code.Contains(value))),
             (FieldName, "contains") => Result.Success(query.Where(r => r.Name.Contains(value))),
-            (FieldStatus, "eq") when Enum.TryParse<SettingStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(r => r.Status == status)),
+            (FieldStatus, "eq") when FilterEnums.One<SettingStatus>(value) is { } status => Result.Success(query.Where(r => r.Status == status)),
             (FieldOwner, "eq") when value == "platform" => Result.Success(query.Where(r => r.OwnerTenantId == platform)),
             (FieldOwner, "eq") when value == "tenant" => Result.Success(query.Where(r => r.OwnerTenantId != platform)),
-            (FieldResetCycle, "eq") when Enum.TryParse<NumberingResetCycle>(value, ignoreCase: true, out var cycle) && Enum.IsDefined(cycle) => Result.Success(query.Where(r => r.ResetCycle == cycle)),
+            (FieldResetCycle, "eq" or "in") when FilterEnums.Of<NumberingResetCycle>(value) is { } cycles => Result.Success(query.Where(r => cycles.Contains(r.ResetCycle))),
             _ => Error.Validation(SettingsErrors.QueryUnsupported, SettingsMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }

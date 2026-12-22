@@ -42,9 +42,9 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         ArgumentException.ThrowIfNullOrWhiteSpace(request.IdempotencyKey);
         ArgumentOutOfRangeException.ThrowIfLessThan(request.Count, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(request.Count, NumberingFormatter.MaxBatch);
-        var requester = SettingsScope.OwnerOf(context);
+        var requester = SideRows.SideOf(context);
         // 平台上下文没有「本租户」的规则可找
-        if (request.Scope == NumberingScope.Tenant && SettingsScope.IsPlatform(requester))
+        if (request.Scope == NumberingScope.Tenant && TenantIds.IsPlatform(requester))
         {
             return Error.Validation(SettingsErrors.NumberingScopeInvalid, SettingsMessages.NumberingScopeInvalid);
         }
@@ -90,7 +90,7 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         ArgumentNullException.ThrowIfNull(record);
         // 记录里不存号码，按格式快照与流水区间现拼，重放拿到的仍是当时那批号
         var numbers = NumberingFormatter.FormatRange(record.PrefixSnapshot, record.SeparatorSnapshot, record.DateTextSnapshot, record.SerialLengthSnapshot, record.StartValue, record.EndValue);
-        var scope = string.Equals(record.OwnerTenantId, TenantIds.Platform, StringComparison.Ordinal) ? NumberingScope.Platform : NumberingScope.Tenant;
+        var scope = TenantIds.IsPlatform(record.OwnerTenantId) ? NumberingScope.Platform : NumberingScope.Tenant;
         return new NumberAllocation(record.RuleId, record.RuleCode, scope, record.RequestTenantId, record.IdempotencyKey, record.PeriodKey, record.StartValue, record.EndValue, numbers, record.GeneratedAt, isReplay);
     }
 
@@ -453,7 +453,7 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         }
 
         // 平台主体不论范围都只用平台规则
-        if (SettingsScope.IsPlatform(requester))
+        if (TenantIds.IsPlatform(requester))
         {
             return await FindPlatformAsync(forTenant: false).ConfigureAwait(false);
         }

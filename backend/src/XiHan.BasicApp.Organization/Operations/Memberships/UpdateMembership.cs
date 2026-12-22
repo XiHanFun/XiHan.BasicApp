@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
@@ -50,11 +51,11 @@ public sealed class UpdateMembership(IRepository<SysUserDepartment, Guid> member
 
         // 按请求整份覆盖，没填的可选项就是清空；用户与部门不在这里改
         membership.PositionId = request.PositionId;
-        membership.EmployeeNumber = string.IsNullOrWhiteSpace(request.EmployeeNumber) ? null : request.EmployeeNumber.Trim();
-        membership.JobGrade = string.IsNullOrWhiteSpace(request.JobGrade) ? null : request.JobGrade.Trim();
+        membership.EmployeeNumber = Texts.Trimmed(request.EmployeeNumber);
+        membership.JobGrade = Texts.Trimmed(request.JobGrade);
         membership.HiredAt = request.HiredAt;
         membership.Order = request.Order;
-        membership.Remark = string.IsNullOrWhiteSpace(request.Remark) ? null : request.Remark.Trim();
+        membership.Remark = Texts.Trimmed(request.Remark);
         // 只能设成主部门：同时取消别的归属的主标记；已是主部门的不因没勾选而取消，要换就去把另一条设为主部门
         if (request.IsPrimary && !membership.IsPrimary)
         {

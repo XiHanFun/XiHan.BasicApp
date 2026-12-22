@@ -3,11 +3,11 @@
 
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Access.Domain.Entities;
-using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.RateLimiting;
 using XiHan.Framework.Caching.Abstractions.Stores;
 using XiHan.Framework.Kernel.Operations;
@@ -211,8 +211,8 @@ public sealed partial class AccessPolicyMiddleware(AccessPolicies policies, Acce
         }
 
         // 租户层只管已登录的租户调用
-        var owner = RoleService.OwnerOf(context);
-        if (!context.GetSecurity().Principal.IsAuthenticated || string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal))
+        var owner = SideRows.SideOf(context);
+        if (!context.GetSecurity().Principal.IsAuthenticated || TenantIds.IsPlatform(owner))
         {
             return null;
         }

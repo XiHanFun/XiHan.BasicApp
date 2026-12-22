@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.CodeGeneration.Domain.Services;
+using XiHan.BasicApp.Contracts;
 
 namespace XiHan.BasicApp.CodeGeneration.Domain.Generation;
 
@@ -249,7 +250,7 @@ public sealed record CodeGenItems(IReadOnlyList<CodeGenOperationItem> Operations
     /// <param name="text">表或列的注释</param>
     /// <returns>当名字用的写法，空白为空</returns>
     public static string? PhraseOf(string? text)
-        => CodeGenDataSourceService.Trimmed(CodeGenDataSourceService.Trimmed(text)?.TrimEnd('。', '．', '.', '；', ';', '！', '!', '，', ',', '、'));
+        => Texts.Trimmed(Texts.Trimmed(text)?.TrimEnd('。', '．', '.', '；', ';', '！', '!', '，', ',', '、'));
 
     /// <summary>
     /// 这张表的一个权限码

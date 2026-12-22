@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Operations.Roles;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
@@ -51,7 +52,7 @@ public sealed class RoleDataScopeService(IRepository<SysRoleDataScope, Guid> cus
         ArgumentNullException.ThrowIfNull(role);
         ArgumentNullException.ThrowIfNull(customDepartments);
         // 平台侧没有部门，平台角色只能是全部
-        if (RoleService.IsPlatform(role.OwnerTenantId))
+        if (TenantIds.IsPlatform(role.OwnerTenantId))
         {
             return scope == DataScope.All && customDepartments.Count == 0
                 ? Result.Success()

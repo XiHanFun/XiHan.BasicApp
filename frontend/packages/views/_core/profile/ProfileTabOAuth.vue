@@ -11,9 +11,8 @@ import { useI18n } from 'vue-i18n'
 import { XEditModal, XInput, XSelect, XTooltip } from '~/components'
 import { dialog, toast } from '~/composables'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
-import { formatDate } from '~/utils'
+import { errorText, formatDate } from '~/utils'
 import { useCopyText } from './use-copy-text'
 
 /**
@@ -55,13 +54,6 @@ const clientTypeOptions = [
   },
 ]
 
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
-
 /** 取本人创建的 OAuth 应用 */
 async function loadApps() {
   loading.value = true
@@ -69,7 +61,7 @@ async function loadApps() {
     apps.value = await apis.getMyOAuthAppsApi()
   }
   catch (e) {
-    toast.danger(messageOf(e) || t('component.profile.oauth.err_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.oauth.err_load_failed'))
   }
   finally {
     loading.value = false
@@ -142,7 +134,7 @@ async function handleSubmit() {
     return true
   }
   catch (e) {
-    toast.danger(messageOf(e) || t('component.profile.oauth.err_save_failed'))
+    toast.danger(errorText(e) || t('component.profile.oauth.err_save_failed'))
     return false
   }
   finally {
@@ -165,7 +157,7 @@ function handleRegenerate(app: MyOAuthAppItem) {
         await loadApps()
       }
       catch (e) {
-        toast.danger(messageOf(e) || t('component.profile.oauth.err_save_failed'))
+        toast.danger(errorText(e) || t('component.profile.oauth.err_save_failed'))
       }
     },
   })
@@ -181,7 +173,7 @@ async function handleToggleStatus(app: MyOAuthAppItem, enabled: boolean) {
     await loadApps()
   }
   catch (e) {
-    toast.danger(messageOf(e) || t('component.profile.oauth.err_save_failed'))
+    toast.danger(errorText(e) || t('component.profile.oauth.err_save_failed'))
     // 没改成也重取一次，让开关回到服务端的真实状态
     await loadApps()
   }
@@ -207,7 +199,7 @@ function handleDelete(app: MyOAuthAppItem) {
         await loadApps()
       }
       catch (e) {
-        toast.danger(messageOf(e) || t('component.profile.oauth.err_delete_failed'))
+        toast.danger(errorText(e) || t('component.profile.oauth.err_delete_failed'))
       }
     },
   })
@@ -229,7 +221,7 @@ async function loadConsents() {
     consents.value = await apis.getOAuthConsentsApi()
   }
   catch (e) {
-    toast.danger(messageOf(e) || t('component.profile.oauth.err_consents_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.oauth.err_consents_load_failed'))
   }
   finally {
     consentsLoading.value = false
@@ -254,7 +246,7 @@ function handleRevoke(consent: OAuthConsentItem) {
         await loadConsents()
       }
       catch (e) {
-        toast.danger(messageOf(e) || t('component.profile.oauth.err_revoke_failed'))
+        toast.danger(errorText(e) || t('component.profile.oauth.err_revoke_failed'))
       }
     },
   })

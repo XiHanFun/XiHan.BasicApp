@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.CodeGeneration.Domain.Services;
+using XiHan.BasicApp.Contracts;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -163,8 +164,8 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
     {
         ArgumentNullException.ThrowIfNull(table);
         // 两个互相推：有一个就能补出另一个，补完再查写法
-        var ns = CodeGenDataSourceService.Trimmed(table.Namespace);
-        var module = CodeGenDataSourceService.Trimmed(table.ModuleName);
+        var ns = Texts.Trimmed(table.Namespace);
+        var module = Texts.Trimmed(table.ModuleName);
         module ??= ns?[(ns.LastIndexOf('.') + 1)..];
         if (module is null || !ModulePattern().IsMatch(module))
         {
@@ -244,9 +245,9 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
             ColumnName = column.ColumnName,
             ColumnComment = column.ColumnComment,
             DbType = column.ColumnType,
-            CSharpType = CodeGenDataSourceService.Trimmed(column.CSharpType) ?? "string",
-            CSharpProperty = CodeGenDataSourceService.Trimmed(column.CSharpProperty) ?? CodeGenNaming.Pascalize(column.ColumnName),
-            TsType = CodeGenDataSourceService.Trimmed(column.TsType) ?? "string",
+            CSharpType = Texts.Trimmed(column.CSharpType) ?? "string",
+            CSharpProperty = Texts.Trimmed(column.CSharpProperty) ?? CodeGenNaming.Pascalize(column.ColumnName),
+            TsType = Texts.Trimmed(column.TsType) ?? "string",
             IsPrimaryKey = column.IsPrimaryKey,
             IsIdentity = column.IsIdentity,
             IsNullable = column.IsNullable,
@@ -361,7 +362,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
             }
 
             // 关联树的显示列缺省取目标树表的名称列
-            var labelName = CodeGenDataSourceService.Trimmed(column.RelationLabelColumn) ?? (isTree ? target.TreeNameColumn : null);
+            var labelName = Texts.Trimmed(column.RelationLabelColumn) ?? (isTree ? target.TreeNameColumn : null);
             var label = Find(targetColumns, labelName);
             if (label is null || label.CSharpType.TrimEnd('?') != "string")
             {

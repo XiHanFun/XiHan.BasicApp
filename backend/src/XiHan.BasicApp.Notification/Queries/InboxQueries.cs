@@ -7,6 +7,7 @@ using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Operations.Inbox;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -85,8 +86,8 @@ public sealed class InboxQueries(SqlSugarUnitOfWork unitOfWork, TimeProvider clo
             var sentinel = _sentinel;
             ISugarQueryable<SysUserNotification, SysNotification>? filtered = (filter.Field, filter.Operator) switch
             {
-                (FieldStatus, "eq" or "in") when Enums.Of<UserNotificationStatus>(value) is { } statuses => query.Where((u, n) => statuses.Contains(u.Status)),
-                (FieldNotificationType, "eq" or "in") when Enums.Of<NotificationType>(value) is { } types => query.Where((u, n) => types.Contains(n.NotificationType)),
+                (FieldStatus, "eq" or "in") when FilterEnums.Of<UserNotificationStatus>(value) is { } statuses => query.Where((u, n) => statuses.Contains(u.Status)),
+                (FieldNotificationType, "eq" or "in") when FilterEnums.Of<NotificationType>(value) is { } types => query.Where((u, n) => types.Contains(n.NotificationType)),
                 (FieldPending, "eq") when bool.TryParse(value, out var pending) && pending => query.Where((u, n) => u.Status == UserNotificationStatus.Unread || (n.NeedConfirm && SqlFunc.IsNull(u.ConfirmedAt, sentinel) == sentinel)),
                 _ => null,
             };

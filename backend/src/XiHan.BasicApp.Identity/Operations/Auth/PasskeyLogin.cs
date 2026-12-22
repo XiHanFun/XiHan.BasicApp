@@ -150,7 +150,7 @@ public sealed class LoginByPasskey(
 
         // 租户账号：租户要在目录里、启用且没到期
         string? tenantName = null;
-        if (!string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal))
+        if (!TenantIds.IsPlatform(tenant))
         {
             var directory = await TenantDirectoryGate.CheckAsync(tenants, tenant, clock.GetUtcNow(), context.CancellationToken).ConfigureAwait(false);
             if (!directory.TryGetValue(out var info))
@@ -205,7 +205,7 @@ public sealed class LoginByPasskey(
         }
 
         // 认证器做过用户验证（指纹、面容或设备密码）就顶替第二步；没做而账号开了双因素，照样要第二步
-        var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
+        var sessionTenant = TenantIds.IsPlatform(tenant) ? null : tenant;
         var trusted = false;
         if (security.TwoFactorEnabled && !assertion.UserVerified)
         {

@@ -15,7 +15,7 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { aiPrompts } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { promptProblems, promptsResource, usePromptEditor } from './use-prompts'
@@ -226,17 +226,12 @@ async function handleToggle(row: PromptRow) {
 
 /** 删除一个提示词并刷新列表；批量接口里的逐项失败也抛出来提示 */
 async function handleDelete(row: PromptRow) {
-  try {
+  await runWithToast('delete', async () => {
     const result = await aiPrompts.delete({
       ids: [row.id],
     })
     throwOnFailed(result)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  }, reload)
 }
 
 const modalTitle = computed(() => editor.isEdit.value
@@ -247,14 +242,7 @@ const modalTitle = computed(() => editor.isEdit.value
 async function onSubmit() {
   if (!fieldErrors.check())
     return
-  try {
-    await editor.submit()
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  await runWithToast('save', () => editor.submit(), reload)
 }
 </script>
 

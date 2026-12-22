@@ -205,7 +205,7 @@ public sealed class ExportImportTests : IDisposable
         Assert.Empty((await SendAsync(server, HttpMethod.Delete, $"/api/export-tasks?ids={ids[0]}", null, platform)).Body.GetProperty("failed").EnumerateArray());
 
         // 凭据已经用不了，两个都以失败收尾：留着的记下失败，删掉的不再动
-        var queue = server.Services.GetRequiredService<ExportJobs>();
+        var queue = server.Services.GetRequiredService<FileTaskJobs<ExportJob>>();
         foreach (var row in ids.Select(id => rows.Single(r => r.Id == id)))
         {
             Assert.True(queue.Enqueue(new ExportJob(row.Id, row.TenantId, row.TaskName, row.RequesterId, null, new AuthenticationCredential("Bearer", "expired"))));
@@ -217,6 +217,41 @@ public sealed class ExportImportTests : IDisposable
             await ctx.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysExportTask)).Queryable<SysExportTask>().ClearFilter().Where(t => t.Id == first).ToListAsync(ctx.CancellationToken));
         var gone = Assert.Single(deleted);
         Assert.Equal((true, ExportTaskStatus.Pending, null), (gone.IsDeleted, gone.Status, gone.ErrorMessage));
+    }
+
+    [Fact]
+    public async Task UnfinishedTasks_AreMarkedInterrupted_AndTheRestIsLeftAlone()
+    {
+        var (server, _, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Configuration.AddInMemoryCollection([new("BasicApp:Files:LocalRootPath", _root)]));
+        await using var running = server;
+        var requester = Guid.NewGuid();
+        // 两侧各有没执行完的，另有已完成的与已删除的
+        SysExportTask Export(string side, ExportTaskStatus status, bool deleted = false) => new() { Id = Guid.NewGuid(), TenantId = side, BusinessType = "users.list", TaskName = "e", RequesterId = requester, Status = status, IsDeleted = deleted };
+        SysImportTask Import(string side, ImportTaskStatus status, bool deleted = false) => new() { Id = Guid.NewGuid(), TenantId = side, BusinessType = "users.import", PageCode = "p", TaskName = "i", SourceFileName = "a.csv", RequesterId = requester, Status = status, IsDeleted = deleted };
+        SysExportTask[] exports = [Export("platform", ExportTaskStatus.Pending), Export("acme", ExportTaskStatus.Processing), Export("platform", ExportTaskStatus.Success), Export("platform", ExportTaskStatus.Pending, deleted: true)];
+        SysImportTask[] imports = [Import("platform", ImportTaskStatus.Pending), Import("acme", ImportTaskStatus.Processing), Import("platform", ImportTaskStatus.Success), Import("platform", ImportTaskStatus.Pending, deleted: true)];
+        await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+        {
+            var unitOfWork = ctx.Services.GetRequiredService<SqlSugarUnitOfWork>();
+            await unitOfWork.EnsureTransactionAsync(ctx.CancellationToken);
+            await unitOfWork.ConnectionFor(typeof(SysExportTask)).Insertable(exports).ExecuteCommandAsync(ctx.CancellationToken);
+            return await unitOfWork.ConnectionFor(typeof(SysImportTask)).Insertable(imports).ExecuteCommandAsync(ctx.CancellationToken);
+        });
+
+        Assert.True((await server.Services.GetRequiredService<ExportRunner>().InterruptLeftoversAsync(TestContext.Current.CancellationToken)).IsSuccess);
+        Assert.True((await server.Services.GetRequiredService<ImportRunner>().InterruptLeftoversAsync(TestContext.Current.CancellationToken)).IsSuccess);
+
+        var (exported, imported) = await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+        {
+            var unitOfWork = ctx.Services.GetRequiredService<SqlSugarUnitOfWork>();
+            return (
+                await unitOfWork.ConnectionFor(typeof(SysExportTask)).Queryable<SysExportTask>().ClearFilter().Where(t => t.RequesterId == requester).ToListAsync(ctx.CancellationToken),
+                await unitOfWork.ConnectionFor(typeof(SysImportTask)).Queryable<SysImportTask>().ClearFilter().Where(t => t.RequesterId == requester).ToListAsync(ctx.CancellationToken));
+        });
+        (ExportTaskStatus, string?, bool)[] expectedExports = [(ExportTaskStatus.Failed, "interrupted", true), (ExportTaskStatus.Failed, "interrupted", true), (ExportTaskStatus.Success, null, false), (ExportTaskStatus.Pending, null, false)];
+        Assert.Equal(expectedExports, exports.Select(e => exported.Single(t => t.Id == e.Id)).Select(static t => (t.Status, t.ErrorMessage, t.FinishedAt is not null)));
+        (ImportTaskStatus, string?, bool)[] expectedImports = [(ImportTaskStatus.Failed, "interrupted", true), (ImportTaskStatus.Failed, "interrupted", true), (ImportTaskStatus.Success, null, false), (ImportTaskStatus.Pending, null, false)];
+        Assert.Equal(expectedImports, imports.Select(e => imported.Single(t => t.Id == e.Id)).Select(static t => (t.Status, t.ErrorMessage, t.FinishedAt is not null)));
     }
 
     /// <summary>

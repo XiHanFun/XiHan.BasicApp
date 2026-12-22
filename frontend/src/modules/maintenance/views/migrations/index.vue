@@ -13,7 +13,7 @@ import LogDetailDrawer from '@/modules/auditing/components/LogDetailDrawer.vue'
 import { useLogDetail } from '@/modules/auditing/components/use-log-detail'
 import { renderTag, SchemaPage } from '~/components'
 import { toast } from '~/composables'
-import { errorText } from '../jobs/job'
+import { errorText } from '~/utils'
 import { databaseOptions, getMigration, migrationDetailSchema, migrationResource, PLATFORM_DATABASE, successLabel, successOptions } from './migration'
 
 defineOptions({ name: 'MaintenanceMigrationsView' })

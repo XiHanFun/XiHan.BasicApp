@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Settings;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Infrastructure;
 using XiHan.Framework.Primitives;
 
@@ -23,9 +24,9 @@ public sealed class ConfigValueReader(ConfigEntries entries, ConfigValues values
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 先看当前租户自己的，没有再看平台的；平台主体只有平台这一侧
-        var chosen = (SettingsScope.IsPlatform(owner) ? null : await entries.OfAsync(owner, key, context.CancellationToken).ConfigureAwait(false))
+        var chosen = (TenantIds.IsPlatform(owner) ? null : await entries.OfAsync(owner, key, context.CancellationToken).ConfigureAwait(false))
             ?? await entries.OfAsync(TenantIds.Platform, key, context.CancellationToken).ConfigureAwait(false);
         // 两侧都没有启用的参数，给无值，由调用方决定用什么
         if (chosen is null)

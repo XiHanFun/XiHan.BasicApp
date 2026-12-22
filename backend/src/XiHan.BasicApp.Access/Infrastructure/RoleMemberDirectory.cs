@@ -2,8 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Access.Domain.Entities;
-using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -13,7 +13,7 @@ namespace XiHan.BasicApp.Access.Infrastructure;
 /// <see cref="IRoleMemberDirectory"/> 的实现
 /// </summary>
 /// <remarks>
-/// 角色与指派是平台库实体，按调用所在的一侧（<see cref="RoleService.OwnerOf"/>）读；指派的有效期按此刻判定（与 <see cref="RoleRecipientSource"/> 同口径）
+/// 角色与指派是平台库实体，按调用所在的一侧（<see cref="SideRows.SideOf"/>）读；指派的有效期按此刻判定（与 <see cref="RoleRecipientSource"/> 同口径）
 /// </remarks>
 /// <param name="unitOfWork">工作单元</param>
 /// <param name="clock">时钟</param>
@@ -31,7 +31,7 @@ public sealed class RoleMemberDirectory(SqlSugarUnitOfWork unitOfWork, TimeProvi
         }
 
         // 先按编码找当前一侧启用的角色，再取这些角色的指派
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var roles = await unitOfWork.ConnectionFor(typeof(SysRole)).Queryable<SysRole>()
             .Where(r => r.OwnerTenantId == owner && codes.Contains(r.Code) && r.Status == RoleStatus.Active && !r.IsDeleted)
             .ToListAsync(context.CancellationToken)
@@ -59,7 +59,7 @@ public sealed class RoleMemberDirectory(SqlSugarUnitOfWork unitOfWork, TimeProvi
     public async Task<IReadOnlyList<RoleOption>> RolesAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var roles = await unitOfWork.ConnectionFor(typeof(SysRole)).Queryable<SysRole>()
             .Where(r => r.OwnerTenantId == owner && r.Status == RoleStatus.Active && !r.IsDeleted)
             .OrderBy(static r => r.Order)
@@ -81,7 +81,7 @@ public sealed class RoleMemberDirectory(SqlSugarUnitOfWork unitOfWork, TimeProvi
         }
 
         // 先取这批用户此刻有效的指派，再取其中启用的角色
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var now = clock.GetUtcNow();
         var assignments = (await unitOfWork.ConnectionFor(typeof(SysUserRole)).Queryable<SysUserRole>()
                 .Where(a => a.OwnerTenantId == owner && ids.Contains(a.UserId))

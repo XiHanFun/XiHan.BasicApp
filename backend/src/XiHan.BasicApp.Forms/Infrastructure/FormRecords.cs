@@ -3,6 +3,7 @@
 
 using System.Text.Json.Nodes;
 using SqlSugar;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Forms;
 using XiHan.BasicApp.Forms.Domain.Entities;
 using XiHan.BasicApp.Forms.Domain.Services;
@@ -113,7 +114,7 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
             TemplateName = draft.Template.Name,
             TemplateVersion = draft.Template.Version,
             // 超过列长就截断，不因标题太长让发起失败
-            Title = draft.Title.Length > TitleLength ? draft.Title[..TitleLength] : draft.Title,
+            Title = Texts.Clip(draft.Title, TitleLength),
             Data = draft.Data.ToJsonString(),
             WorkflowInstanceId = draft.InstanceId,
             WorkflowDefinitionName = draft.DefinitionName,

@@ -11,9 +11,9 @@ import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, 
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, useFieldErrors } from '~/composables'
 import { usePermission } from '~/hooks'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import { positionFormProblems, positionsResource, usePositionEditor } from './use-positions'
 
 defineOptions({ name: 'OrganizationPositionsView' })
@@ -235,42 +235,20 @@ async function onSubmit() {
   // 前端查出问题就停在这里，错误显示在字段下方
   if (!positionErrors.check())
     return
-  try {
-    if (await editor.submit()) {
-      toast.success(t('common.messages.save_success'))
-      reload()
-    }
-  }
-  catch (error) {
-    // 后端拒绝时弹窗不关，改完可以再提交
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  // 后端拒绝时弹窗不关，改完可以再提交
+  await runWithToast('save', () => editor.submit(), reload)
 }
 
 /** 删除一个岗位 */
 async function removeRow(row: PositionRow) {
   // 还有人任这个岗位的会被后端拒绝，原因走下面的提示
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 /** 切换岗位的启停 */
 async function toggleStatus(row: PositionRow) {
-  try {
-    // 没有单独的启停接口，资源里取最新一份、只改状态再整体保存
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  // 没有单独的启停接口，资源里取最新一份、只改状态再整体保存
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reload)
 }
 
 // ── 查看详情（列表行即完整岗位） ──
@@ -291,13 +269,6 @@ function editFromDetail() {
   // 先关详情再开编辑，两个弹窗不叠着
   detailOpen.value = false
   openEdit(row)
-}
-
-/** 空值显示成短横 */
-function formatNullable(value: unknown): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
 }
 </script>
 
@@ -351,7 +322,7 @@ function formatNullable(value: unknown): string {
             </XhDescriptionsItem>
             <XhDescriptionsItem style="grid-column: span 2">
               <XhDescriptionsLabel>{{ t('organization.positions.fields.description') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.description) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.description) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
           </XhDescriptionsRoot>
         </XhDialogBody>

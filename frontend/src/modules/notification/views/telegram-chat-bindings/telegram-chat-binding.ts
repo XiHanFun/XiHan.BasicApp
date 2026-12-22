@@ -15,9 +15,9 @@ export type TelegramChatBindingRow = ResponseOf<'telegram-chat-bindings.list'>['
 export type TelegramChatBindingOptions = ResponseOf<'telegram-chat-bindings.options'>
 export type TelegramChatBindingCode = ResponseOf<'telegram-chat-bindings.create'>
 
-/** 列表的后端筛选：关键字匹配主体显示名、主体键与群名称；状态按值精确匹配（缺省按生成时间倒序） */
+/** 列表的后端筛选：关键字匹配主体显示名、主体键与群名称；状态多选（缺省按生成时间倒序） */
 export const TELEGRAM_CHAT_BINDING_QUERY: PageQueryMapping = {
-  filters: { status: 'eq' },
+  multiples: ['status'],
 }
 
 /** 绑定码有效分钟数的范围与缺省（与后端一致） */

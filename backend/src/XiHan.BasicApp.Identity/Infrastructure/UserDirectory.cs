@@ -148,7 +148,7 @@ public sealed class UserDirectory(SqlSugarUnitOfWork unitOfWork, IEnumerable<ITe
     private async Task<HashSet<Guid>> MembersAsync(string side, CancellationToken cancellationToken)
     {
         var members = new HashSet<Guid>();
-        if (string.Equals(side, TenantIds.Platform, StringComparison.Ordinal))
+        if (TenantIds.IsPlatform(side))
         {
             return members;
         }

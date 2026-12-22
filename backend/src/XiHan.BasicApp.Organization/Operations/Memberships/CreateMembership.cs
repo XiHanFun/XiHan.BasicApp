@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Services;
 using XiHan.BasicApp.Organization.Infrastructure;
@@ -77,11 +78,11 @@ public sealed class CreateMembership(
             UserId = request.UserId,
             DepartmentId = request.DepartmentId,
             PositionId = request.PositionId,
-            EmployeeNumber = string.IsNullOrWhiteSpace(request.EmployeeNumber) ? null : request.EmployeeNumber.Trim(),
-            JobGrade = string.IsNullOrWhiteSpace(request.JobGrade) ? null : request.JobGrade.Trim(),
+            EmployeeNumber = Texts.Trimmed(request.EmployeeNumber),
+            JobGrade = Texts.Trimmed(request.JobGrade),
             HiredAt = request.HiredAt,
             Order = request.Order,
-            Remark = string.IsNullOrWhiteSpace(request.Remark) ? null : request.Remark.Trim(),
+            Remark = Texts.Trimmed(request.Remark),
         };
         // 用户的第一条归属自动成为主部门；指定为主部门时，别的归属取消主标记
         var existing = await service.OfUserAsync(request.UserId, context.CancellationToken).ConfigureAwait(false);

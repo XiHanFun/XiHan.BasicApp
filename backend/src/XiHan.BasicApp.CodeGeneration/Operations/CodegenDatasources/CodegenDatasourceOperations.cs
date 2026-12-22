@@ -4,6 +4,7 @@
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.CodeGeneration.Domain.Services;
 using XiHan.BasicApp.CodeGeneration.Queries;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.Framework.Kernel.Operations;
@@ -121,7 +122,7 @@ public sealed class CreateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
         {
             Id = ids.NewId(),
             SourceName = name,
-            SourceDescription = CodeGenDataSourceService.Trimmed(request.SourceDescription),
+            SourceDescription = Texts.Trimmed(request.SourceDescription),
             DatabaseType = request.DatabaseType,
             Host = request.Host.Trim(),
             Port = request.Port,
@@ -130,12 +131,12 @@ public sealed class CreateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
             // 口令与显式连接串加密后才存，空白就不存
             Password = service.Protect(CodeGenDataSourceService.PasswordPurpose, request.Password),
             ConnectionString = service.Protect(CodeGenDataSourceService.ConnectionStringPurpose, request.ConnectionString),
-            ExtraParams = CodeGenDataSourceService.Trimmed(request.ExtraParams),
+            ExtraParams = Texts.Trimmed(request.ExtraParams),
             ConnectionTimeout = request.ConnectionTimeout <= 0 ? 30 : request.ConnectionTimeout,
             IsDefault = request.IsDefault,
             Status = request.Status,
             Order = request.Order,
-            Remark = CodeGenDataSourceService.Trimmed(request.Remark),
+            Remark = Texts.Trimmed(request.Remark),
         };
         // 缺省数据源最多一个：新的要当缺省，先取消原来的
         if (source.IsDefault)
@@ -182,7 +183,7 @@ public sealed class UpdateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
         => source.DatabaseType != request.DatabaseType
             || source.Port != request.Port
             || !string.Equals(source.Host, request.Host.Trim(), StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(CodeGenDataSourceService.Trimmed(source.ExtraParams), CodeGenDataSourceService.Trimmed(request.ExtraParams), StringComparison.Ordinal);
+            || !string.Equals(Texts.Trimmed(source.ExtraParams), Texts.Trimmed(request.ExtraParams), StringComparison.Ordinal);
 
     /// <inheritdoc />
     public async ValueTask<Result<CodegenDatasourceDetailResponse>> HandleAsync(UpdateCodegenDatasourceRequest request, InvocationContext context)
@@ -210,7 +211,7 @@ public sealed class UpdateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
         // 带上读到的并发戳：与当前行不同即由仓储报冲突
         source.ConcurrencyStamp = request.ConcurrencyStamp;
         source.SourceName = name;
-        source.SourceDescription = CodeGenDataSourceService.Trimmed(request.SourceDescription);
+        source.SourceDescription = Texts.Trimmed(request.SourceDescription);
         source.DatabaseType = request.DatabaseType;
         source.Host = request.Host.Trim();
         source.Port = request.Port;
@@ -219,10 +220,10 @@ public sealed class UpdateCodegenDatasource(IRepository<SysCodeGenDataSource, Gu
         // 口令与显式连接串留空即不改，沿用存着的密文
         source.Password = service.Protect(CodeGenDataSourceService.PasswordPurpose, request.Password) ?? source.Password;
         source.ConnectionString = service.Protect(CodeGenDataSourceService.ConnectionStringPurpose, request.ConnectionString) ?? source.ConnectionString;
-        source.ExtraParams = CodeGenDataSourceService.Trimmed(request.ExtraParams);
+        source.ExtraParams = Texts.Trimmed(request.ExtraParams);
         source.ConnectionTimeout = request.ConnectionTimeout <= 0 ? 30 : request.ConnectionTimeout;
         source.Order = request.Order;
-        source.Remark = CodeGenDataSourceService.Trimmed(request.Remark);
+        source.Remark = Texts.Trimmed(request.Remark);
         // 这次才设成缺省：先取消原来的缺省
         if (request.IsDefault && !source.IsDefault)
         {
@@ -276,7 +277,7 @@ public sealed class SetCodegenDatasourceStatus(IRepository<SysCodeGenDataSource,
         // 带上读到的并发戳：与当前行不同即由仓储报冲突
         source.ConcurrencyStamp = request.ConcurrencyStamp;
         source.Status = request.Status;
-        source.Remark = CodeGenDataSourceService.Trimmed(request.Remark) ?? source.Remark;
+        source.Remark = Texts.Trimmed(request.Remark) ?? source.Remark;
         var updated = await dataSources.UpdateAsync(source, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -391,7 +392,7 @@ public sealed class TestCodegenDatasource(IRepository<SysCodeGenDataSource, Guid
         // 连不上也算测完了：结果写回数据源，调用本身返回成功
         source.LastTestAt = clock.GetUtcNow();
         source.LastTestResult = tested.IsSuccess;
-        source.LastTestMessage = message.Length > 500 ? message[..500] : message;
+        source.LastTestMessage = Texts.Clip(message, 500);
         var updated = await dataSources.UpdateAsync(source, context.CancellationToken).ConfigureAwait(false);
         return updated.IsSuccess ? new CodegenDatasourceTestResponse(tested.IsSuccess, message, elapsed) : updated.Error!;
     }

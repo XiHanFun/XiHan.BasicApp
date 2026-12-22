@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Infrastructure;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.Framework.Domain.Specifications;
@@ -93,7 +94,7 @@ public sealed class DelegationService(
     {
         ArgumentNullException.ThrowIfNull(definition);
         // 委托的是一个权限码或一个角色，恰好给一样
-        var permission = string.IsNullOrWhiteSpace(definition.Permission) ? null : definition.Permission.Trim();
+        var permission = Texts.Trimmed(definition.Permission);
         if ((permission is null) == (definition.RoleId is null))
         {
             return Error.Validation(AccessErrors.DelegationTargetInvalid, AccessMessages.DelegationTargetInvalid);
@@ -112,7 +113,7 @@ public sealed class DelegationService(
         }
 
         // 原因只作说明，超长就截断，不为它拒绝
-        var reason = string.IsNullOrWhiteSpace(definition.Reason) ? null : definition.Reason.Trim();
+        var reason = Texts.Trimmed(definition.Reason);
         if (reason is { Length: > MaxReasonLength })
         {
             reason = reason[..MaxReasonLength];
@@ -141,9 +142,9 @@ public sealed class DelegationService(
                 return Error.Validation(AccessErrors.PermissionUnknown, AccessMessages.PermissionUnknown, MessageArguments.Of(("code", permission)));
             }
 
-            if (!PermissionCatalog.AllowsSide(descriptor, RoleService.IsPlatform(owner)))
+            if (!PermissionCatalog.AllowsSide(descriptor, TenantIds.IsPlatform(owner)))
             {
-                return Error.Validation(AccessErrors.PermissionScopeMismatch, AccessMessages.PermissionScopeMismatch, MessageArguments.Of(("code", permission), ("side", RoleService.IsPlatform(owner) ? "platform" : "tenant")));
+                return Error.Validation(AccessErrors.PermissionScopeMismatch, AccessMessages.PermissionScopeMismatch, MessageArguments.Of(("code", permission), ("side", TenantIds.IsPlatform(owner) ? "platform" : "tenant")));
             }
 
             if (external && !descriptor.External)

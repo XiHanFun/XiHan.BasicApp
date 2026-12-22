@@ -117,6 +117,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('auditing.condition_hits.phase'),
     dataType: 'enum',
     advancedSearch: true,
+    searchMultiple: true,
     options: conditionPhaseOptions(t),
     exportable: true,
     width: 120,

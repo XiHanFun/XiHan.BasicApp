@@ -4,7 +4,9 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -32,7 +34,7 @@ public sealed class UpdateRole(IRepository<SysRole, Guid> roles, RoleService ser
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var role))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var role))
         {
             return Error.NotFound(AccessErrors.RoleNotFound, AccessMessages.RoleNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -40,7 +42,7 @@ public sealed class UpdateRole(IRepository<SysRole, Guid> roles, RoleService ser
         var previousScope = role.DataScope;
         var previousStatus = role.Status;
         role.Name = request.Name.Trim();
-        role.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        role.Description = Texts.Trimmed(request.Description);
         role.Order = request.Order;
         role.Status = request.Status;
         role.RequireTwoFactor = request.RequireTwoFactor ?? role.RequireTwoFactor;

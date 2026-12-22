@@ -19,7 +19,7 @@ import { useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
 import { useAppContext, useAuthStore, useSiteStore } from '~/stores'
-import { isPasskeyCancelled, passkeysSupported } from '~/utils'
+import { errorText, isPasskeyCancelled, passkeysSupported } from '~/utils'
 import { CAPTCHA_CODE_LENGTH } from '../shared/pin-code'
 import { useAuthFormInvalid } from './use-auth-form-invalid'
 import { useAuthNotice } from './use-auth-notice'
@@ -99,13 +99,6 @@ const twoFactorTicket = ref('')
 const TWO_FACTOR_TICKET_INVALID = 'IDENTITY_DENIED_008'
 /** 图形验证码错误或已过期的错误码：一次性消费，提示后换新码 */
 const CAPTCHA_INVALID = 'IDENTITY_VALIDATION_007'
-
-/** 提示用的文案：服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
 
 // 键名对齐 auth 存储换出的方式标识：totp / email / phone / recovery
 const methodLabels = computed<Record<string, string>>(() => ({
@@ -224,7 +217,7 @@ async function loadLoginConfig() {
   }
   catch (error) {
     configState.value = 'failed'
-    const reason = messageOf(error) ?? undefined
+    const reason = errorText(error) || undefined
     configNotice.show(() => ({
       title: t('page.auth.load_config_failed'),
       description: reason,
@@ -377,7 +370,7 @@ async function onSubmit() {
     if (handleTicketExpired(err)) {
       return
     }
-    const message = messageOf(err)
+    const message = errorText(err)
     if (message) {
       toast.danger(message)
     }
@@ -426,7 +419,7 @@ async function handleSelectMethod() {
     if (handleTicketExpired(err)) {
       return
     }
-    const message = messageOf(err)
+    const message = errorText(err)
     if (message) {
       toast.danger(message)
     }
@@ -459,7 +452,7 @@ async function handleResendCode() {
     if (handleTicketExpired(err)) {
       return
     }
-    const message = messageOf(err)
+    const message = errorText(err)
     if (message)
       toast.danger(message)
   }
@@ -513,7 +506,7 @@ async function handlePasskeyLogin() {
   }
   catch (error: unknown) {
     if (!isPasskeyCancelled(error))
-      toast.danger(messageOf(error) || t('page.login.passkey_failed'))
+      toast.danger(errorText(error) || t('page.login.passkey_failed'))
   }
   finally {
     passkeyPending.value = false

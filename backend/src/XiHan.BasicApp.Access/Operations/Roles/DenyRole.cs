@@ -5,6 +5,7 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Contracts.Auditing;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions.Permissions;
@@ -42,7 +43,7 @@ public sealed class DenyRole(RoleService service, PermissionCatalog catalog, Rol
             return window.Error!;
         }
 
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         return await RolePermissionBatch.RunAsync(request, context, service, catalog, PermissionChangeType.RoleDeny, async (role, permissions, ct) =>
         {
             // 撤掉同码的授予（没有授予不算失败），再写 Deny

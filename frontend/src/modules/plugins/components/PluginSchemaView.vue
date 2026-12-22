@@ -10,7 +10,7 @@ import { XhEmptyStateDescription, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldCo
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { findPluginPage, invokePlugin, pluginPermission } from '../runtime'
 import { columnDataType, formRequest, initialForm, pageRows, parseSchemaView, rowKeyOf, schemaFormProblems } from '../schema-view'
 
@@ -202,14 +202,7 @@ async function submit() {
 
 /** 删除一行，调插件的删除操作 */
 async function removeRow(row: PluginRow) {
-  try {
-    await schema.value?.resource.remove?.(row[rowKey.value] as string)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => schema.value?.resource.remove?.(row[rowKey.value] as string), reload)
 }
 
 /** 分发新建、编辑与删除；删除 SchemaPage 已先确认过 */

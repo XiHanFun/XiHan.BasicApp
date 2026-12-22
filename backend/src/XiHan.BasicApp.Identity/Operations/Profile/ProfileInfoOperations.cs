@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
@@ -86,21 +87,14 @@ public sealed class UpdateProfile(IRepository<SysUser, Guid> users, UserAccountS
         // 整体覆盖：请求里没填或只有空白的字段存成空
         var user = found.User;
         user.DisplayName = request.DisplayName.Trim();
-        user.RealName = Blank(request.RealName);
+        user.RealName = Texts.Trimmed(request.RealName);
         user.Gender = request.Gender;
         user.Birthday = request.Birthday;
-        user.Country = Blank(request.Country);
-        user.Remark = Blank(request.Remark);
+        user.Country = Texts.Trimmed(request.Country);
+        user.Remark = Texts.Trimmed(request.Remark);
         var updated = await users.UpdateAsync(user, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : ProfileResponse.From(user, found.Security);
     }
-
-    /// <summary>
-    /// 空白当作没填
-    /// </summary>
-    /// <param name="value">原值</param>
-    /// <returns>去掉首尾空白的值，为空或全是空白时为空</returns>
-    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }
 
 /// <summary>

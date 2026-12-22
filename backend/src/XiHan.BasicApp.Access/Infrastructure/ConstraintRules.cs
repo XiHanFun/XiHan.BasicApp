@@ -4,6 +4,7 @@
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Access.Domain.Entities;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
@@ -41,7 +42,7 @@ public sealed record ConstraintRuleView(Guid Id, string Code, string Name, Const
     /// </summary>
     /// <param name="now">判定时刻</param>
     /// <returns>已到生效时间且未到失效时间为真，哪一端为空即那一端不限</returns>
-    public bool IsEffectiveAt(DateTimeOffset now) => (EffectiveAt is null || EffectiveAt <= now) && (ExpiresAt is null || ExpiresAt > now);
+    public bool IsEffectiveAt(DateTimeOffset now) => EffectivePeriod.Covers(EffectiveAt, ExpiresAt, now);
 
     /// <summary>
     /// 违规是否拦下变更

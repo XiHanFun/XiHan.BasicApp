@@ -48,8 +48,7 @@ import { useI18n } from 'vue-i18n'
 import { dialogWidthStyle, Icon, XInput } from '~/components'
 import { plugins as pluginsApi } from '~/contracts'
 import { uploadFile } from '~/files'
-import { ApiError } from '~/request'
-import { formatFileSize } from '~/utils'
+import { errorText, formatFileSize } from '~/utils'
 import { approvedGrants, carriedOptional, grantLabel, isolationLabel, SCRIPT_GRANT, signatureLabel, signatureTone } from '../use-plugins'
 import PluginContributionsView from './PluginContributionsView.vue'
 import PluginUpgradeChanges from './PluginUpgradeChanges.vue'
@@ -116,13 +115,6 @@ watch(show, (value) => {
   }
 })
 
-/** 报错文案：问题详情取正文（已本地化），其余取错误消息 */
-function messageOf(error: unknown): string {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error).message || t('common.messages.operation_failed')
-}
-
 /** 选中即上传并核对：核对不过留在这一步，给出后端的原因 */
 async function onFileAccept(details: { files: File[] }) {
   const file = details.files[0]
@@ -146,7 +138,7 @@ async function onFileAccept(details: { files: File[] }) {
     phase.value = 'review'
   }
   catch (error) {
-    problem.value = messageOf(error)
+    problem.value = errorText(error) || t('common.messages.operation_failed')
   }
   finally {
     busy.value = false
@@ -186,7 +178,7 @@ async function install() {
     emit('saved', response.plugin)
   }
   catch (error) {
-    problem.value = messageOf(error)
+    problem.value = errorText(error) || t('common.messages.operation_failed')
   }
   finally {
     busy.value = false

@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
@@ -43,7 +44,7 @@ public sealed class UpdatePosition(IRepository<SysPosition, Guid> positions) : I
         // 按请求整份覆盖，说明没填就是清空；编码建好后不再改
         position.Name = request.Name.Trim();
         position.Order = request.Order;
-        position.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        position.Description = Texts.Trimmed(request.Description);
         position.Status = request.Status;
         var updated = await positions.UpdateAsync(position, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : PositionResponse.From(position);

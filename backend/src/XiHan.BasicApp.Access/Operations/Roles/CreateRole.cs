@@ -3,6 +3,8 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -33,7 +35,7 @@ public sealed class CreateRole(IRepository<SysRole, Guid> roles, RoleService ser
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var code = request.Code.Trim();
         // 角色码在这一侧内唯一，别的侧用了同样的码不碍事
         if ((await service.FindByCodeAsync(owner, code, context.CancellationToken).ConfigureAwait(false)).HasValue)
@@ -48,9 +50,9 @@ public sealed class CreateRole(IRepository<SysRole, Guid> roles, RoleService ser
             OwnerTenantId = owner,
             Code = code,
             Name = request.Name.Trim(),
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Description = Texts.Trimmed(request.Description),
             Order = request.Order,
-            DataScope = request.DataScope ?? (RoleService.IsPlatform(owner) ? DataScope.All : DataScope.SelfOnly),
+            DataScope = request.DataScope ?? (TenantIds.IsPlatform(owner) ? DataScope.All : DataScope.SelfOnly),
             RequireTwoFactor = request.RequireTwoFactor,
         };
         // 平台角色只能是全部。新建时不收部门，选自定义范围会因没有部门而不通过，要先建再改

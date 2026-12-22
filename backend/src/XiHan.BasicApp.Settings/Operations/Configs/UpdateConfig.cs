@@ -1,6 +1,8 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
@@ -33,7 +35,7 @@ public sealed class UpdateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 看不见的当作不存在；看得见却不归自己（租户看平台的）只能读
         if (!(await configs.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var config) || !SettingsScope.IsVisible(config, owner))
         {
@@ -74,14 +76,14 @@ public sealed class UpdateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
         }
 
         config.Name = request.Name.Trim();
-        config.Group = string.IsNullOrWhiteSpace(request.Group) ? null : request.Group.Trim();
+        config.Group = Texts.Trimmed(request.Group);
         config.Value = plan.Stored;
         config.DefaultValue = defaultValue;
         config.DataType = request.DataType;
         config.IsEncrypted = request.IsEncrypted;
-        config.AllowTenantOverride = SettingsScope.IsPlatform(owner) && request.AllowTenantOverride;
+        config.AllowTenantOverride = TenantIds.IsPlatform(owner) && request.AllowTenantOverride;
         config.Order = request.Order;
-        config.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        config.Description = Texts.Trimmed(request.Description);
         config.Status = request.Status;
         var updated = await configs.UpdateAsync(config, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)

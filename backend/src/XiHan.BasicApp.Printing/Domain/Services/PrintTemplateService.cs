@@ -32,22 +32,6 @@ public sealed class PrintTemplateService(IRepository<SysPrintTemplate, Guid> tem
     public const int SchemaVersion = 1;
 
     /// <summary>
-    /// 调用方所在的一侧
-    /// </summary>
-    /// <remarks>
-    /// 租户主体是本租户，平台主体是 <c>platform</c>
-    /// </remarks>
-    /// <param name="context">调用上下文</param>
-    /// <returns>侧</returns>
-    public static string SideOf(InvocationContext context) => SideRows.SideOf(context);
-
-    /// <summary>
-    /// 是否为平台一侧
-    /// </summary>
-    /// <param name="side">侧</param>
-    public static bool IsPlatform(string side) => string.Equals(side, TenantIds.Platform, StringComparison.Ordinal);
-
-    /// <summary>
     /// 平台一侧写全局模板要有全局管理权限
     /// </summary>
     /// <remarks>
@@ -59,7 +43,7 @@ public sealed class PrintTemplateService(IRepository<SysPrintTemplate, Guid> tem
     {
         ArgumentNullException.ThrowIfNull(context);
         // 租户写的是自己的模板，操作的权限码已经判过
-        if (!IsPlatform(SideOf(context)))
+        if (!TenantIds.IsPlatform(SideRows.SideOf(context)))
         {
             return Result.Success();
         }
@@ -173,12 +157,6 @@ public sealed class PrintTemplateService(IRepository<SysPrintTemplate, Guid> tem
     /// </summary>
     /// <param name="id">模板 ID</param>
     public static Error NotFound(Guid id) => Error.NotFound(PrintingErrors.TemplateNotFound, PrintingMessages.TemplateNotFound, MessageArguments.Of(("id", id)));
-
-    /// <summary>
-    /// 去掉首尾空白，空白即 <see langword="null"/>
-    /// </summary>
-    /// <param name="value">原值</param>
-    public static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>
     /// 模板 JSON 不合格的错误

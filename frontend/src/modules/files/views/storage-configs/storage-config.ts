@@ -8,6 +8,7 @@ import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { storageConfigs as storageConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 
 export type StorageConfigRow = ResponseOf<'storage-configs.list'>['items'][number]
 export type StorageType = StorageConfigRow['type']
@@ -123,11 +124,6 @@ function isHttpUrl(value: string): boolean {
   catch {
     return false
   }
-}
-
-/** 去掉首尾空白，空的写成 null */
-function blankToNull(value: string): null | string {
-  return value.trim() || null
 }
 
 /** 远程设置：本地存储一律不带（后端也会清掉），条件写入恒为开 */

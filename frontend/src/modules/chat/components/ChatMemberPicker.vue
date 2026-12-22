@@ -17,10 +17,10 @@ import XTreeSelect from '~/components/common/XTreeSelect.vue'
 import XUserAvatar from '~/components/common/XUserAvatar.vue'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
+import { errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { useChatUserOptions } from '../composables/useChatUserOptions'
 import { useChatStore } from '../store'
-import { chatErrorText } from './chat-helpers'
 import { mergePickedUsers } from './chat-member-picker'
 import ChatPresenceBadge from './ChatPresenceBadge.vue'
 
@@ -121,7 +121,7 @@ function describe(user: ChatUserOption): string {
 
 /** 取候选的失败由界面提示（请求层不弹统一提示） */
 function notifyFailure(error: unknown) {
-  toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+  toast.danger(errorText(error) || t('common.messages.operation_failed'))
 }
 
 /** 按当前关键字与部门从头取候选；「最近联系人」取自会话列表，不发请求 */

@@ -10,8 +10,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
+import { errorText } from '~/utils'
 
 /**
  * 通知偏好页签：本人按渠道（站内、邮件、短信）与类型（公告、任务、安全）开关接收
@@ -84,13 +84,6 @@ const types = computed<PrefItem[]>(() => [
   },
 ])
 
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
-
 /** 取本人的通知偏好；失败时页面停在「全收」的缺省值 */
 async function loadPreference() {
   loading.value = true
@@ -98,7 +91,7 @@ async function loadPreference() {
     pref.value = await apis.getNotificationPreferenceApi()
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.notifications.err_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.notifications.err_load_failed'))
   }
   finally {
     loading.value = false
@@ -113,7 +106,7 @@ async function savePreference() {
     toast.success(t('component.profile.notifications.msg_saved'))
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.notifications.err_save_failed'))
+    toast.danger(errorText(e) || t('component.profile.notifications.err_save_failed'))
   }
   finally {
     saving.value = false

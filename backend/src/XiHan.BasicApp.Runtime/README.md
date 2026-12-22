@@ -9,6 +9,8 @@ Tier 0 基座：把框架的持久化、租户与管道接到 BasicApp 的约定
 | `CacheInvalidationMiddleware` + `CacheInvalidation` | 读穿缓存的失效推到工作单元之后：Transaction 阶段开头、排在框架工作单元中间件之前开一段范围，调用里经 `CacheInvalidation.RemoveAsync` / `RemoveManyAsync` 的失效只记下，工作单元提交或回滚之后才删键（回滚了照样删，同一缓存的键一次往返）。缓存未命中时经 `StoreScope` 在独立工作单元里读库、看不到未提交的写入，提交前失效会让同一请求或并发请求把旧数据写回缓存；管道之外（种子、作业）即刻删除。Access 的授权类缓存、Identity 的会话门禁与 Tenancy 的套餐门控都经它失效 |
 | `DemoReadOnlyMiddleware` + `DemoModeOptions` | 只读演示环境（`BasicApp:Demo:ReadOnly`）：Authorize 阶段开头、排在授权之前，来源是 HTTP、gRPC、MCP 的非只读操作一律 403（`RUNTIME_DENIED_001`），`SessionOperations` 里的会话操作（登录、刷新、退出、切换租户、模仿登录等）照常；没有来源的内部调用与作业、消息派发、工作流不受影响。宿主写入类普通端点（上传）由审计过滤器同样拒绝，站点解析把开关带给前端 |
 | `TenantScopedQuery.ForAsync<T>` | 包内 `Queries/` 的起手式：按实体落点取连接（`SqlSugarUnitOfWork.ConnectionFor`），补软删除、租户与实体过滤器（数据范围维度等）的条件；`OwnedByCurrentTenantOrPlatform` / `OwnedByCurrentTenant` 给 `IOwnedByTenant` 实体用 |
+| `FilterEnums` / `FilterTimes` | 列表筛选值的解析：多选枚举 `FilterEnums.Of`、单选枚举 `FilterEnums.One`、时刻 `FilterTimes.Of`；认不出为空，由调用方报筛选不支持 |
+| `OwnOrPlatform` | 按编码取一份定义（打印模板、报表）：租户先用自己的，没有再用平台开放的；平台一侧只取平台的 |
 | `DataScopeQuery` | 数据范围：取当前主体的判定（没装 Access 即不受限），`ApplyDataScope` 按归属人列 / 部门列、`ApplyDataScopeByCreator` 按审计列 `CreatedBy` 套到查询上 |
 | `TransactionLocks` | 事务级的按键锁（PostgreSQL 咨询锁）：保护「先查重再写入」中间的空档，提交或回滚时释放；其他库不加锁 |
 | `DatabaseProviders` / `SnakeCaseNaming` | 库类型名映射；框架数据库记录的命名约定 |

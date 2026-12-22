@@ -3,10 +3,9 @@
 
 using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Auditing.Domain.Services;
-using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Security;
-using XiHan.Framework.Kernel.Security;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -28,7 +27,7 @@ public sealed class UserActivityReader(SqlSugarUnitOfWork unitOfWork, TimeProvid
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(zone);
-        var side = context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
+        var side = SideRows.SideOf(context);
         var now = clock.GetUtcNow();
         var since = OnlineTime.StartOf(OnlineTime.DayOf(now, zone), zone);
         var from = since.UtcDateTime;

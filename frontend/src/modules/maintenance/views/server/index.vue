@@ -9,7 +9,7 @@ import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, useId
 import { useI18n } from 'vue-i18n'
 import { Icon, XIconButton } from '~/components'
 import { toast } from '~/composables'
-import { errorText } from '../jobs/job'
+import { errorText } from '~/utils'
 import {
   activeNetworkInterfaces,
   boardDetails,

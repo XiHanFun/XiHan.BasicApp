@@ -9,6 +9,7 @@ using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Identity.Domain.Entities;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -68,7 +69,7 @@ public sealed class CreateDelegation(DelegationService service, ConstraintEnforc
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 先核对操作者有没有资格替这位委托人转出去
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var entitled = await EntitledAsync(owner, request, context).ConfigureAwait(false);
         if (!entitled.TryGetValue(out var mayDelegate))
         {
@@ -161,7 +162,7 @@ public sealed class RevokeDelegation(DelegationService service) : IOperation<Rev
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 只在当前一侧里找：别的侧的委托等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var delegation))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var delegation))
         {
             return Error.NotFound(AccessErrors.DelegationNotFound, AccessMessages.DelegationNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -200,7 +201,7 @@ public sealed class DeleteDelegations(DelegationService service) : IOperation<De
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐条删除：找不到的只记这一条失败，其余照常

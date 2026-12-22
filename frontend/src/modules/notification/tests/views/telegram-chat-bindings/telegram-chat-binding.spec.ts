@@ -15,6 +15,7 @@ import {
 } from '@/modules/notification/views/telegram-chat-bindings/telegram-chat-binding'
 import { toPageRequest } from '~/contracts'
 import { configureRequest } from '~/request'
+import { QueryOperator } from '~/types/contracts'
 
 function t(key: string, values?: Record<string, unknown>) {
   return values
@@ -110,18 +111,27 @@ describe('群绑定：状态', () => {
     expect(chatLabel({ chatId: -100100, chatTitle: null })).toBe('-100100')
   })
 
-  it('状态按值精确匹配', () => {
+  it('状态可以多选', () => {
     const request = toPageRequest({
       page: 1,
       pageSize: 20,
-      filters: { keyword: 'contoso', status: 'AwaitingConfirmation' },
-      conditionFilters: [],
+      filters: {
+        keyword: 'contoso',
+        status: ['CodeIssued', 'AwaitingConfirmation'],
+      },
+      conditionFilters: [
+        {
+          field: 'status',
+          operator: QueryOperator.In,
+          values: ['CodeIssued', 'AwaitingConfirmation'],
+        },
+      ],
       sorts: [
         { field: 'createdAt', order: 'desc' },
       ],
     }, TELEGRAM_CHAT_BINDING_QUERY)
     expect(request.filters).toEqual([
-      { field: 'status', operator: 'eq', value: 'AwaitingConfirmation' },
+      { field: 'status', operator: 'in', value: 'CodeIssued,AwaitingConfirmation' },
     ])
     expect(request.keyword).toBe('contoso')
     expect(request.sorts).toEqual([

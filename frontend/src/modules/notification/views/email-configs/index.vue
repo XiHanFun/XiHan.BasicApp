@@ -13,7 +13,8 @@ import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { emailConfigs as emailConfigsApi } from '~/contracts'
-import { enabledLabel, enabledOptions, errorText } from '../../labels'
+import { errorText } from '~/utils'
+import { enabledLabel, enabledOptions } from '../../labels'
 import { emailConfigProblems, emailConfigResource, emptyEmailConfigForm, toCreateBody, toEmailConfigForm, toUpdateBody } from './email-config'
 
 defineOptions({ name: 'NotificationEmailConfigsView' })

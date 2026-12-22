@@ -114,9 +114,9 @@ public sealed class FieldSecurityQueries(SqlSugarUnitOfWork unitOfWork, FieldSec
             (FieldEntity, "in") when values.Count > 0 => Result.Success(query.Where(r => values.Contains(r.Entity))),
             (FieldField, "eq") => Result.Success(query.Where(r => r.Field == value)),
             (FieldField, "contains") => Result.Success(query.Where(r => r.Field.Contains(value))),
-            (FieldTargetKind, "eq" or "in") when EnumsOf<FieldSecurityTargetKind>(value) is { } kinds => Result.Success(query.Where(r => kinds.Contains(r.TargetKind))),
-            (FieldStrategy, "eq" or "in") when EnumsOf<FieldMaskStrategy>(value) is { } strategies => Result.Success(query.Where(r => strategies.Contains(r.Strategy))),
-            (FieldStatus, "eq" or "in") when EnumsOf<FieldRuleStatus>(value) is { } statuses => Result.Success(query.Where(r => statuses.Contains(r.Status))),
+            (FieldTargetKind, "eq" or "in") when FilterEnums.Of<FieldSecurityTargetKind>(value) is { } kinds => Result.Success(query.Where(r => kinds.Contains(r.TargetKind))),
+            (FieldStrategy, "eq" or "in") when FilterEnums.Of<FieldMaskStrategy>(value) is { } strategies => Result.Success(query.Where(r => strategies.Contains(r.Strategy))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<FieldRuleStatus>(value) is { } statuses => Result.Success(query.Where(r => statuses.Contains(r.Status))),
             _ => Error.Validation(AccessErrors.QueryUnsupported, AccessMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }
@@ -127,28 +127,4 @@ public sealed class FieldSecurityQueries(SqlSugarUnitOfWork unitOfWork, FieldSec
     /// <param name="value">逗号分隔的值</param>
     /// <returns>去掉首尾空白与空项后的值</returns>
     private static List<string> SplitOf(string value) => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-
-    /// <summary>
-    /// 解析逗号分隔的枚举名
-    /// </summary>
-    /// <param name="value">逗号分隔的枚举名</param>
-    /// <returns>枚举值；有一个认不出即为空（交给不支持的筛选报错）</returns>
-    private static List<TEnum>? EnumsOf<TEnum>(string value) where TEnum : struct, Enum
-    {
-        var parts = SplitOf(value);
-        var parsed = new List<TEnum>(parts.Count);
-        foreach (var part in parts)
-        {
-            // 数字也能解析成枚举，所以再核对是定义过的值
-            if (!Enum.TryParse<TEnum>(part, ignoreCase: true, out var item) || !Enum.IsDefined(item))
-            {
-                return null;
-            }
-
-            parsed.Add(item);
-        }
-
-        // 一个都没给也按认不出处理
-        return parsed.Count == 0 ? null : parsed;
-    }
 }

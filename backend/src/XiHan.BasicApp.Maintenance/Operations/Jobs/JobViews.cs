@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Primitives;
@@ -176,7 +177,7 @@ internal static class JobViews
         // 其余当 Cron 表达式；框架用异常表示写错（表达式或时区），这里换成解析失败
         try
         {
-            schedule = JobSchedule.FromCron(text, string.IsNullOrWhiteSpace(timeZone) ? null : timeZone.Trim());
+            schedule = JobSchedule.FromCron(text, Texts.Trimmed(timeZone));
             return true;
         }
         catch (ArgumentException)
@@ -184,32 +185,6 @@ internal static class JobViews
             schedule = null;
             return false;
         }
-    }
-
-    /// <summary>
-    /// 解析逗号分隔的枚举名
-    /// </summary>
-    /// <remarks>
-    /// 有认不出的名字或一个都没有时为 <see langword="null"/>
-    /// </remarks>
-    /// <param name="value">逗号分隔的枚举名，不分大小写</param>
-    /// <returns>解析出的枚举值；认不出或一个都没有为空</returns>
-    public static List<T>? EnumsOf<T>(string value)
-        where T : struct, Enum
-    {
-        var result = new List<T>();
-        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            // 有一个认不出就整体不认；数字也能被解析，另核对是不是定义过的值
-            if (!Enum.TryParse<T>(part, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-            {
-                return null;
-            }
-
-            result.Add(parsed);
-        }
-
-        return result.Count == 0 ? null : result;
     }
 
     /// <summary>

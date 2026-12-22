@@ -18,10 +18,10 @@ import AccessRoleDataScopeEditor from '@/modules/access/views/roles/components/A
 import DataScopeDimensionFields from '@/modules/access/views/roles/components/DataScopeDimensionFields.vue'
 import GrantConditionsDrawer from '@/modules/access/views/roles/components/GrantConditionsDrawer.vue'
 import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, schemaGuideTarget, SchemaPage, XDataTable, XDatePicker, XEditModal, XFieldLabel, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect, XUserAvatar } from '~/components'
-import { dialog, toast, useFieldErrors } from '~/composables'
+import { dialog, runWithToast, toast, toastLoadFailed, useFieldErrors } from '~/composables'
 import { PLATFORM_TENANT_ID } from '~/constants'
 import { useAuthStore, useUserStore } from '~/stores'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import { deviceLabel, formatDuration } from '../online-users/use-online-users'
 import { useUserDataScope } from './use-user-data-scope'
 import { useUserDepartments } from './use-user-departments'
@@ -253,6 +253,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('identity.users.fields.gender'),
     dataType: 'enum',
     advancedSearch: true,
+    searchMultiple: true,
     options: genderOptions.value,
     searchPlaceholder: t('identity.users.gender_placeholder'),
     exportable: true,
@@ -821,7 +822,7 @@ async function openEdit(row: UserRow) {
     await editor.startEdit(row)
   }
   catch (error) {
-    toast.danger((error as Error).message || t('common.messages.load_failed'))
+    toastLoadFailed(error)
   }
 }
 
@@ -830,15 +831,7 @@ async function onSubmit() {
   // 没填对的报在字段下方，不发请求
   if (!userErrors.check())
     return
-  try {
-    if (await editor.submit()) {
-      toast.success(t('common.messages.save_success'))
-      reload()
-    }
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  await runWithToast('save', () => editor.submit(), reload)
 }
 
 // ── 账号动作 ──
@@ -933,28 +926,15 @@ async function saveGrants() {
 
 /** 保存成员数据范围，存好后关抽屉 */
 async function saveDataScope() {
-  try {
-    // 还在装载或没选够时不会提交，抽屉留着
-    if (await dataScope.save()) {
-      toast.success(t('common.messages.save_success'))
-      dataScope.open.value = false
-    }
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  // 还在装载或没选够时不会提交，抽屉留着
+  await runWithToast('save', () => dataScope.save(), () => {
+    dataScope.open.value = false
+  })
 }
 
 /** 删除一个账号 */
 async function removeRow(row: UserRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 /**
@@ -1027,13 +1007,6 @@ function openDetail(row: UserRow) {
     roles: isOwnSide(row) && auth.can('access.roles.read'),
     departments: !isPlatformCaller() && auth.can('organization.memberships.read'),
   })
-}
-
-/** 详情里没有值的写 - */
-function formatNullable(value: null | string | undefined): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : value
 }
 
 /** 双因素方式的文案（认证器写 TOTP） */
@@ -1480,7 +1453,7 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
           <XhDescriptionsRoot v-if="detail.user.value" :columns="2" variant="outline" size="sm" data-testid="user-detail">
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.real_name') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.user.value.realName) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.user.value.realName) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.gender') }}</XhDescriptionsLabel>
@@ -1488,11 +1461,11 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.email') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.user.value.email) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.user.value.email) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.phone') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.user.value.phoneNumber) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.user.value.phoneNumber) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.birthday') }}</XhDescriptionsLabel>
@@ -1500,7 +1473,7 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.country') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.user.value.country) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.user.value.country) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.home_tenant') }}</XhDescriptionsLabel>
@@ -1520,7 +1493,7 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.last_login_ip') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.user.value.lastLoginIp) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.user.value.lastLoginIp) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.created_at') }}</XhDescriptionsLabel>
@@ -1598,7 +1571,7 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
                   {{ sessionTitle(detail.detail.value.currentSession.device, detail.detail.value.currentSession.browser) }}
                 </div>
                 <div class="det-session-sub">
-                  {{ formatNullable(detail.detail.value.currentSession.ipAddressMasked) }} · {{ formatDate(detail.detail.value.currentSession.lastActiveAt) }}
+                  {{ orDash(detail.detail.value.currentSession.ipAddressMasked) }} · {{ formatDate(detail.detail.value.currentSession.lastActiveAt) }}
                 </div>
               </div>
               <XhTagRoot variant="subtle" size="sm" tone="success">

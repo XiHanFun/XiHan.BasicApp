@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
@@ -46,7 +47,7 @@ public sealed record MessageTemplateResponse(Guid Id, bool IsPlatform, string Co
     public static MessageTemplateResponse From(SysMessageTemplate t)
     {
         ArgumentNullException.ThrowIfNull(t);
-        return new(t.Id, MessageTemplateService.IsPlatform(t.OwnerTenantId), t.Code, t.Channel, t.Name, t.Subject, t.Content, t.IsHtml, t.Description, t.IsEnabled, t.Order, t.Remark, t.CreatedAt, t.ModifiedAt);
+        return new(t.Id, TenantIds.IsPlatform(t.OwnerTenantId), t.Code, t.Channel, t.Name, t.Subject, t.Content, t.IsHtml, t.Description, t.IsEnabled, t.Order, t.Remark, t.CreatedAt, t.ModifiedAt);
     }
 }
 

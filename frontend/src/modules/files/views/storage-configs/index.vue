@@ -11,7 +11,7 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { storageConfigs as storageConfigsApi } from '~/contracts'
 import {
   emptyStorageConfigForm,
@@ -331,14 +331,7 @@ async function onSubmit() {
 // ── 启停 / 设为缺省 / 删除 ──────────────────────────────────────
 /** 启停切换：启用中的停用，停用的启用 */
 async function toggleStatus(row: StorageConfigRow) {
-  try {
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reload)
 }
 
 /** 设为本侧的缺省存储配置 */
@@ -355,14 +348,7 @@ async function setDefault(row: StorageConfigRow) {
 
 /** 删除一个存储配置；缺省的、还有副本的由后端拒绝，按失败提示 */
 async function removeRow(row: StorageConfigRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 </script>
 

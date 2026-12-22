@@ -13,9 +13,8 @@ import { useI18n } from 'vue-i18n'
 import { XEditModal, XInput, XTooltip } from '~/components'
 import { dialog, toast, useFieldErrors } from '~/composables'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext, useAuthStore } from '~/stores'
-import { downloadBlob, formatDate, passwordPolicyError } from '~/utils'
+import { downloadBlob, errorText, formatDate, passwordPolicyError } from '~/utils'
 import CodeCountdown from '../shared/CodeCountdown.vue'
 import ProfilePasskeys from './ProfilePasskeys.vue'
 import { useCopyText } from './use-copy-text'
@@ -35,13 +34,6 @@ const { t } = useI18n()
 const { copyText } = useCopyText()
 const { apis } = useAppContext()
 const authStore = useAuthStore()
-
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
 
 // ==================== 2FA flags 常量（与后端 [Flags] 枚举对应） ====================
 
@@ -127,7 +119,7 @@ async function onSubmit() {
     emit('updated')
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.security.err_password_change_failed'))
+    toast.danger(errorText(e) || t('component.profile.security.err_password_change_failed'))
   }
   finally {
     pwdSaving.value = false
@@ -162,7 +154,7 @@ async function generateRecoveryCodes() {
     emit('updated')
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.security.err_recovery_failed'))
+    toast.danger(errorText(e) || t('component.profile.security.err_recovery_failed'))
   }
   finally {
     recoveryLoading.value = false
@@ -254,7 +246,7 @@ async function startTotpSetup() {
     tfTotpSetup.value = await apis.setup2FAApi()
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.security.err_init_failed'))
+    toast.danger(errorText(e) || t('component.profile.security.err_init_failed'))
     // 没取到密钥就没有二维码可扫，收起设置区，开关回到关
     tfTotpSettingUp.value = false
   }
@@ -278,7 +270,7 @@ async function confirmEnableTotp() {
     emit('updated')
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.security.err_enable_failed'))
+    toast.danger(errorText(e) || t('component.profile.security.err_enable_failed'))
   }
   finally {
     tfLoading.value = false
@@ -306,7 +298,7 @@ async function sendSetupCode(method: number) {
     tfResendSeconds.value = Math.min(res.expiresInSeconds, 60)
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.security.err_code_send_failed'))
+    toast.danger(errorText(e) || t('component.profile.security.err_code_send_failed'))
   }
   finally {
     tfLoading.value = false
@@ -344,7 +336,7 @@ async function confirmEnableEmail() {
     emit('updated')
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.security.err_enable_failed'))
+    toast.danger(errorText(e) || t('component.profile.security.err_enable_failed'))
   }
   finally {
     tfLoading.value = false
@@ -366,7 +358,7 @@ async function confirmEnablePhone() {
     emit('updated')
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.security.err_enable_failed'))
+    toast.danger(errorText(e) || t('component.profile.security.err_enable_failed'))
   }
   finally {
     tfLoading.value = false
@@ -409,7 +401,7 @@ async function sendDisableCode(method: number) {
     tfResendSeconds.value = Math.min(res.expiresInSeconds, 60)
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.security.err_code_send_failed'))
+    toast.danger(errorText(e) || t('component.profile.security.err_code_send_failed'))
   }
   finally {
     tfLoading.value = false
@@ -431,7 +423,7 @@ async function confirmDisable() {
     emit('updated')
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.security.err_disable_failed'))
+    toast.danger(errorText(e) || t('component.profile.security.err_disable_failed'))
   }
   finally {
     tfLoading.value = false
@@ -497,7 +489,7 @@ async function submitAccountAction() {
     setTimeout(() => void authStore.leaveAccount(), 1500)
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || (action === 'deactivate'
+    toast.danger(errorText(e) || (action === 'deactivate'
       ? t('component.profile.security.err_deactivate_failed')
       : t('component.profile.security.err_delete_failed')))
   }

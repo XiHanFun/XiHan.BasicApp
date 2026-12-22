@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -319,7 +320,7 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
                     TelegramMessageId = result.MessageId,
                     Success = result.Ok,
                     ErrorCode = result.Ok ? null : result.ErrorCode,
-                    ErrorMessage = result.Ok ? null : Clip(result.Description, 1000),
+                    ErrorMessage = result.Ok ? null : Texts.Clip(result.Description, 1000),
                     ElapsedMs = elapsed,
                     SentAt = now,
                     CreatedAt = now,
@@ -335,14 +336,6 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
             LogAuditFailed(logger, exception, bot.Name, method);
         }
     }
-
-    /// <summary>
-    /// 截到列放得下的长度
-    /// </summary>
-    /// <param name="value">原文</param>
-    /// <param name="max">最多保留的字符数</param>
-    /// <returns>没超长原样返回，超长只留前面的部分；原文为空即为空</returns>
-    private static string? Clip(string? value, int max) => value is null || value.Length <= max ? value : value[..max];
 
     /// <summary>
     /// 记下一条消息最终没发出去

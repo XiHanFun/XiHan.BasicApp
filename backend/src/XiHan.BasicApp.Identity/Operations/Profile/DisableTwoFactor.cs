@@ -74,7 +74,7 @@ public sealed class DisableTwoFactor(
         if ((security.TwoFactorMethods & ~flag) == TwoFactorMethods.None)
         {
             var side = context.GetSecurity().Tenant?.Id;
-            var required = await enforcement.RequiredAsync(user.Id, side is null || string.Equals(side, TenantIds.Platform, StringComparison.Ordinal) ? null : side, null, context).ConfigureAwait(false);
+            var required = await enforcement.RequiredAsync(user.Id, side is null || TenantIds.IsPlatform(side) ? null : side, null, context).ConfigureAwait(false);
             if (!required.TryGetValue(out var enforced))
             {
                 return required.Error!;

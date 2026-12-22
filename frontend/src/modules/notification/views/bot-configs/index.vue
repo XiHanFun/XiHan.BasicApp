@@ -14,7 +14,8 @@ import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { botConfigs as botConfigsApi, BotProvider as PROVIDERS } from '~/contracts'
-import { botProviderLabel, enabledLabel, enabledOptions, errorText } from '../../labels'
+import { errorText } from '~/utils'
+import { botProviderLabel, enabledLabel, enabledOptions } from '../../labels'
 import { BOT_WEBHOOK_HOSTS, botConfigProblems, botConfigResource, emptyBotConfigForm, supportsSigning, toBotConfigForm, toCreateBody, toUpdateBody } from './bot-config'
 
 defineOptions({ name: 'NotificationBotConfigsView' })

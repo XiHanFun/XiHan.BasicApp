@@ -279,7 +279,7 @@ public sealed partial class AuditLogWriter : IDisposable
     {
         await using var scope = _scopes.CreateAsyncScope();
         // 独立库还没初始化就绪不写：库可能还不存在或缺表，分表首写还会在别人建表的同时建表
-        if (!string.Equals(tenantId, TenantIds.Platform, StringComparison.Ordinal))
+        if (!TenantIds.IsPlatform(tenantId))
         {
             var found = await scope.ServiceProvider.GetRequiredService<ITenantStore>().FindAsync(tenantId, CancellationToken.None).ConfigureAwait(false);
             if (!found.TryGetValue(out var entry))

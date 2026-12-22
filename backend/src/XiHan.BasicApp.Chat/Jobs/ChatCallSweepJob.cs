@@ -88,7 +88,7 @@ public sealed partial class ChatCallSweepJob(TenantSides sides, App app, IServic
     {
         // 每一侧一个作用域、一次调用，租户经 Baggage 带上，各自提交或回滚
         await using var scope = scopes.CreateAsyncScope();
-        var baggage = string.Equals(side, TenantIds.Platform, StringComparison.Ordinal)
+        var baggage = TenantIds.IsPlatform(side)
             ? null
             : new Dictionary<string, string>(StringComparer.Ordinal) { [BaggageKeys.Tenant] = side };
         var inner = App.CreateContext(scope.ServiceProvider, new InvocationContextOptions { Baggage = baggage }, cancellationToken);

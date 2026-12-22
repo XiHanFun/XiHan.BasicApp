@@ -137,12 +137,12 @@ describe('默认值', () => {
     expect(store.widgetPreferencePosition).toBe('auto')
   })
 
-  it('底栏各项默认全部开启（版权的文字在站点设置里）', () => {
+  it('底栏缺省显示、固定在底部并带版权（文字在站点设置里），开发版本信息缺省关', () => {
     const store = freshStore()
 
     expect(store.footerEnable).toBe(true)
     expect(store.footerFixed).toBe(true)
-    expect(store.footerShowDevInfo).toBe(true)
+    expect(store.footerShowDevInfo).toBe(false)
     expect(store.footerShowCopyright).toBe(true)
   })
 
@@ -353,12 +353,12 @@ describe('setter 落地', () => {
 
     store.setFooterEnable(false)
     store.setFooterFixed(false)
-    store.setFooterShowDevInfo(false)
+    store.setFooterShowDevInfo(true)
     store.setFooterShowCopyright(false)
 
     expect(store.footerEnable).toBe(false)
     expect(store.footerFixed).toBe(false)
-    expect(store.footerShowDevInfo).toBe(false)
+    expect(store.footerShowDevInfo).toBe(true)
     expect(store.footerShowCopyright).toBe(false)
     expect(localStorage.getItem(FOOTER_SHOW_COPYRIGHT_KEY)).toBe('false')
   })

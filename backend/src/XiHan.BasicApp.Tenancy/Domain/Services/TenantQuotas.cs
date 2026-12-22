@@ -150,7 +150,7 @@ public sealed class TenantQuotas(IRepository<SysTenant, Guid> tenants, IReposito
     /// <returns>配额与用量；不约束为空</returns>
     private async Task<TenantQuotaView?> ConstrainedAsync(InvocationContext context, string tenantId)
     {
-        if (context.GetSecurity().Tenant is null || string.Equals(tenantId, TenantIds.Platform, StringComparison.Ordinal))
+        if (context.GetSecurity().Tenant is null || TenantIds.IsPlatform(tenantId))
         {
             return null;
         }

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Text.Json.Nodes;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Workflow.Domain.Entities;
@@ -230,16 +231,16 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
                     InstanceId = task.InstanceId,
                     TaskId = task.TaskId,
                     NodeId = task.NodeId,
-                    NodeName = Clip(nodeName, 200),
+                    NodeName = Texts.Clip(nodeName, 200),
                     DefinitionName = task.DefinitionName,
-                    InstanceTitle = Clip(task.InstanceTitle, 200),
-                    Title = Clip(task.Title, 500),
+                    InstanceTitle = Texts.Clip(task.InstanceTitle, 200),
+                    Title = Texts.Clip(task.Title, 500),
                     CorrelationId = task.CorrelationId,
                     UserId = user,
                     Action = action,
                     Outcome = outcome,
-                    Comment = string.IsNullOrWhiteSpace(comment) ? null : Clip(comment.Trim(), 2000),
-                    TargetUserIds = string.IsNullOrEmpty(targetText) ? null : Clip(targetText, 1000),
+                    Comment = Texts.Trimmed(comment, 2000),
+                    TargetUserIds = string.IsNullOrEmpty(targetText) ? null : Texts.Clip(targetText, 1000),
                     TargetNodeId = targetNodeId,
                     ArrivedAt = task.ArrivedAt,
                 },
@@ -322,14 +323,6 @@ public sealed class WorkflowTaskRecords(SideRows rows, IIdGenerator<Guid> ids, W
             ? []
             : record.TargetUserIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(static t => Guid.TryParse(t, out var id) ? id : (Guid?)null).OfType<Guid>().ToList();
     }
-
-    /// <summary>
-    /// 超过列长的截断
-    /// </summary>
-    /// <param name="value">文本</param>
-    /// <param name="maxLength">最多留多少个字符</param>
-    /// <returns>不超过列长的文本</returns>
-    private static string Clip(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
 }
 
 /// <summary>

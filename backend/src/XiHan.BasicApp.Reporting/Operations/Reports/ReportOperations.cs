@@ -1,11 +1,13 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Reporting.Domain.Entities;
 using XiHan.BasicApp.Reporting.Domain.Services;
 using XiHan.BasicApp.Reporting.Queries;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -59,7 +61,7 @@ public sealed class GetReport(IRepository<SysReport, Guid> reports) : IOperation
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var side = ReportService.SideOf(context);
+        var side = SideRows.SideOf(context);
         if (!(await reports.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var report))
         {
             return ReportService.NotFound(request.Id);
@@ -72,7 +74,7 @@ public sealed class GetReport(IRepository<SysReport, Guid> reports) : IOperation
         }
 
         // 不是自己一侧的，只有全局报表可能给看，别的租户的当作不存在
-        if (!ReportService.IsPlatform(report.OwnerTenantId))
+        if (!TenantIds.IsPlatform(report.OwnerTenantId))
         {
             return ReportService.NotFound(request.Id);
         }
@@ -115,7 +117,7 @@ public sealed class CreateReport(IRepository<SysReport, Guid> reports, ReportSer
             return writable.Error!;
         }
 
-        var side = ReportService.SideOf(context);
+        var side = SideRows.SideOf(context);
         var code = request.ReportCode.Trim();
         var category = await service.CategoryOfAsync(request.CategoryCode, null, context.CancellationToken).ConfigureAwait(false);
         if (!category.TryGetValue(out var categoryCode))
@@ -124,7 +126,7 @@ public sealed class CreateReport(IRepository<SysReport, Guid> reports, ReportSer
         }
 
         // 租户报表不带「向租户开放」，免得误判可见范围
-        var open = ReportService.IsPlatform(side) && request.AllowTenantUse;
+        var open = TenantIds.IsPlatform(side) && request.AllowTenantUse;
         var definition = validator.Validate(request.DraftJson, side, open);
         if (!definition.TryGetValue(out var info))
         {
@@ -151,7 +153,7 @@ public sealed class CreateReport(IRepository<SysReport, Guid> reports, ReportSer
             AllowTenantUse = open,
             Status = request.Status,
             Order = request.Order,
-            Remark = ReportService.Trimmed(request.Remark),
+            Remark = Texts.Trimmed(request.Remark),
         };
         var added = await reports.AddAsync(report, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
@@ -196,7 +198,7 @@ public sealed class UpdateReport(IRepository<SysReport, Guid> reports, ReportSer
             return writable.Error!;
         }
 
-        var found = await service.FindOwnedAsync(request.Id, ReportService.SideOf(context), context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindOwnedAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var report))
         {
             return found.Error!;
@@ -210,7 +212,7 @@ public sealed class UpdateReport(IRepository<SysReport, Guid> reports, ReportSer
         }
 
         // 「向租户开放」只对全局报表有意义，租户报表恒为否
-        var open = ReportService.IsPlatform(report.OwnerTenantId) && request.AllowTenantUse;
+        var open = TenantIds.IsPlatform(report.OwnerTenantId) && request.AllowTenantUse;
         var definition = validator.Validate(request.DraftJson, report.OwnerTenantId, open);
         if (!definition.TryGetValue(out var info))
         {
@@ -242,7 +244,7 @@ public sealed class UpdateReport(IRepository<SysReport, Guid> reports, ReportSer
         report.RefreshSeconds = request.RefreshSeconds;
         report.AllowTenantUse = open;
         report.Order = request.Order;
-        report.Remark = ReportService.Trimmed(request.Remark);
+        report.Remark = Texts.Trimmed(request.Remark);
         var updated = await reports.UpdateAsync(report, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -284,7 +286,7 @@ public sealed class SetReportStatus(IRepository<SysReport, Guid> reports, Report
             return writable.Error!;
         }
 
-        var found = await service.FindOwnedAsync(request.Id, ReportService.SideOf(context), context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindOwnedAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var report))
         {
             return found.Error!;
@@ -293,7 +295,7 @@ public sealed class SetReportStatus(IRepository<SysReport, Guid> reports, Report
         // 启用与停用可以来回切；没写备注就留着原来的
         report.ConcurrencyStamp = request.ConcurrencyStamp;
         report.Status = request.Status;
-        report.Remark = ReportService.Trimmed(request.Remark) ?? report.Remark;
+        report.Remark = Texts.Trimmed(request.Remark) ?? report.Remark;
         var updated = await reports.UpdateAsync(report, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -335,7 +337,7 @@ public sealed class DeleteReports(IRepository<SysReport, Guid> reports, ReportSe
             return writable.Error!;
         }
 
-        var side = ReportService.SideOf(context);
+        var side = SideRows.SideOf(context);
         var found = (await reports.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static r => r.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();

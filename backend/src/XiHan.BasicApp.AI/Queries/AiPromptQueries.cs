@@ -99,7 +99,7 @@ public sealed class AiPromptQueries(SqlSugarUnitOfWork unitOfWork)
         var value = filter.Value ?? string.Empty;
         return (filter.Field, filter.Operator) switch
         {
-            (FieldStatus, "eq" or "in") when AiProviderQueries.EnumsOf<AiStatus>(value) is { } statuses => Result.Success(query.Where(p => statuses.Contains(p.Status))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<AiStatus>(value) is { } statuses => Result.Success(query.Where(p => statuses.Contains(p.Status))),
             (FieldCategory, "eq") => Result.Success(query.Where(p => p.Category == value)),
             _ => Error.Validation(AIErrors.QueryUnsupported, AIMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };

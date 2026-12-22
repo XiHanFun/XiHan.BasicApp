@@ -3,9 +3,9 @@
 
 using System.ComponentModel.DataAnnotations;
 using XiHan.BasicApp.Access.Domain.Entities;
-using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Queries;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 
@@ -78,7 +78,7 @@ public sealed class GetSessionRole(SessionRoleQueries queries) : IOperation<GetS
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 只取当前一侧的，别的侧的会话角色等同不存在
-        return await queries.GetAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false) is { } found
+        return await queries.GetAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false) is { } found
             ? found
             : Error.NotFound(AccessErrors.SessionRoleNotFound, AccessMessages.SessionRoleNotFound, MessageArguments.Of(("id", request.Id)));
     }

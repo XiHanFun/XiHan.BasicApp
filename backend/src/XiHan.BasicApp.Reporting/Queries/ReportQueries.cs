@@ -5,8 +5,8 @@ using SqlSugar;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Reporting.Domain.Entities;
-using XiHan.BasicApp.Reporting.Domain.Services;
 using XiHan.BasicApp.Reporting.Operations.Reports;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -49,7 +49,7 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var side = ReportService.SideOf(context);
+        var side = SideRows.SideOf(context);
         // 先定作用域：平台一侧没有本租户的报表，要 Tenant 就报错
         var scoped = ScopeOf(request);
         if (!scoped.TryGetValue(out var scope))
@@ -57,7 +57,7 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
             return scoped.Error!;
         }
 
-        if (ReportService.IsPlatform(side) && scope == ReportScope.Tenant)
+        if (TenantIds.IsPlatform(side) && scope == ReportScope.Tenant)
         {
             return Error.Validation(ReportingErrors.ScopeInvalid, ReportingMessages.ScopeInvalid);
         }
@@ -81,7 +81,7 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
 
         // 归属条件放在客户端筛选之后，客户端改不动边界：平台看全局的，租户看自己的或开放的全局报表
         const string platform = TenantIds.Platform;
-        if (ReportService.IsPlatform(side))
+        if (TenantIds.IsPlatform(side))
         {
             query = query.Where(r => r.OwnerTenantId == platform);
         }
@@ -142,11 +142,11 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
     public async ValueTask<IReadOnlyList<SysReport>> PublishedAsync(string? categoryCode, ReportBodyType? bodyType, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var side = ReportService.SideOf(context);
+        var side = SideRows.SideOf(context);
         const string platform = TenantIds.Platform;
         var query = await TenantScopedQuery.ForAsync<SysReport>(unitOfWork.ConnectionFor(typeof(SysReport)), context).ConfigureAwait(false);
         query = query.Where(r => r.Status == ReportStatus.Active && r.PublishedVersion > 0);
-        query = ReportService.IsPlatform(side)
+        query = TenantIds.IsPlatform(side)
             ? query.Where(r => r.OwnerTenantId == platform)
             : query.Where(r => r.OwnerTenantId == side || (r.OwnerTenantId == platform && r.AllowTenantUse));
         if (!string.IsNullOrWhiteSpace(categoryCode))
@@ -181,10 +181,12 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
         // 写了几个以最后一个为准，有一个写错即报错
         foreach (var filter in request.Filters.Where(static f => string.Equals(f.Field, FieldScope, StringComparison.Ordinal)))
         {
-            if (!string.Equals(filter.Operator, "eq", StringComparison.Ordinal) || !Enum.TryParse(filter.Value, ignoreCase: true, out scope) || !Enum.IsDefined(scope))
+            if (!string.Equals(filter.Operator, "eq", StringComparison.Ordinal) || FilterEnums.One<ReportScope>(filter.Value) is not { } given)
             {
                 return Error.Validation(ReportingErrors.QueryUnsupported, ReportingMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator)));
             }
+
+            scope = given;
         }
 
         return scope;
@@ -205,8 +207,8 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldReportCode, "contains") => Result.Success(query.Where(r => r.ReportCode.Contains(value))),
             (FieldReportName, "contains") => Result.Success(query.Where(r => r.ReportName.Contains(value))),
             (FieldCategoryCode, "eq") => Result.Success(query.Where(r => r.CategoryCode == value)),
-            (FieldBodyType, "eq") when Enum.TryParse<ReportBodyType>(value, ignoreCase: true, out var type) && Enum.IsDefined(type) => Result.Success(query.Where(r => r.BodyType == type)),
-            (FieldStatus, "eq") when Enum.TryParse<ReportStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(r => r.Status == status)),
+            (FieldBodyType, "eq" or "in") when FilterEnums.Of<ReportBodyType>(value) is { } types => Result.Success(query.Where(r => types.Contains(r.BodyType))),
+            (FieldStatus, "eq") when FilterEnums.One<ReportStatus>(value) is { } status => Result.Success(query.Where(r => r.Status == status)),
             (FieldAllowTenantUse, "eq") when bool.TryParse(value, out var open) => Result.Success(query.Where(r => r.AllowTenantUse == open)),
             (FieldDraftDirty, "eq") when bool.TryParse(value, out var dirty) => Result.Success(query.Where(r => r.DraftDirty == dirty)),
             _ => Error.Validation(ReportingErrors.QueryUnsupported, ReportingMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),

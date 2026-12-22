@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using SqlSugar;
 using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Auditing.Domain.Services;
 using XiHan.BasicApp.Auditing.Jobs;
@@ -18,7 +19,10 @@ using XiHan.BasicApp.Contracts.Files;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Jobs;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Notification.Domain.Entities;
+using XiHan.BasicApp.Notification.Jobs;
 using XiHan.BasicApp.Runtime;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -209,6 +213,86 @@ public sealed class TenantSweepTests : IDisposable
     [Fact]
     public Task Sweeps_ReachDedicatedDatabases_AndSkipUninitializedOnes()
         => SweepScenarioAsync(_platform.ConnectionString, _dedicated.ConnectionString, _uninitialized.ConnectionString, "sqlite");
+
+    [Fact]
+    public async Task InSide_WritesTheSidesOwnDatabase_AndTakesBackWhatThrows()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_platform.ConnectionString, "sqlite", configure: builder => builder.Configuration.AddInMemoryCollection([new("BasicApp:Files:LocalRootPath", _root)]));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        await ProvisionAsync(server, superadmin, Dedicated, _dedicated.ConnectionString, "sqlite", initialize: true);
+        var scopes = server.Services.GetRequiredService<IServiceScopeFactory>();
+        Task<int> InsertAsync(string side, bool fail) => StoreScope.InSideAsync(
+            scopes,
+            side,
+            async (services, ct) =>
+            {
+                var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
+                await unitOfWork.EnsureTransactionAsync(ct);
+                var row = new SysChatMessage { Id = Guid.CreateVersion7(), TenantId = side, ConversationId = Guid.CreateVersion7(), Seq = 1, Type = ChatMessageType.Text, Content = "side", CreatedAt = DateTimeOffset.UtcNow };
+                var written = await unitOfWork.ConnectionFor(typeof(SysChatMessage)).Insertable(row).ExecuteCommandAsync(ct);
+                return fail ? throw new InvalidOperationException("after the write") : written;
+            },
+            TestContext.Current.CancellationToken);
+
+        // 写进独立库的只在独立库里，平台一侧的只在平台库里
+        Assert.Equal(1, await InsertAsync(Dedicated, fail: false));
+        Assert.Equal((1, 0), (await CountAsync<SysChatMessage>(server, Dedicated), await CountAsync<SysChatMessage>(server, null)));
+        Assert.Equal(1, await InsertAsync(TenantIds.Platform, fail: false));
+        Assert.Equal((1, 1), (await CountAsync<SysChatMessage>(server, Dedicated), await CountAsync<SysChatMessage>(server, null)));
+
+        // 写完再抛出：写入撤回，异常原样到调用方
+        await Assert.ThrowsAsync<InvalidOperationException>(() => InsertAsync(Dedicated, fail: true));
+        Assert.Equal(1, await CountAsync<SysChatMessage>(server, Dedicated));
+    }
+
+    /// <summary>
+    /// 清理要分几步删的，后面一步失败时前面删掉的一起撤回
+    /// </summary>
+    /// <remarks>
+    /// 用触发器挡住最后一步（只有 SQLite 的写法）；放开之后下一轮照常删掉
+    /// </remarks>
+    [Fact]
+    public async Task MultiStepPurges_TakeBackEarlierSteps_WhenALaterOneFails()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_platform.ConnectionString, "sqlite", configure: builder => builder.Configuration.AddInMemoryCollection([new("BasicApp:Files:LocalRootPath", _root)]));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var old = DateTimeOffset.UtcNow.AddDays(-400);
+        var message = await SeedOldMessageAsync(server, null);
+        var notice = Guid.CreateVersion7();
+        async Task ExecuteAsync(Func<ISqlSugarClient, Task> work)
+        {
+            await using var scope = server.Services.CreateAsyncScope();
+            await work(scope.ServiceProvider.GetRequiredService<ISqlSugarClient>());
+        }
+
+        await ExecuteAsync(async client =>
+        {
+            await client.Insertable(new SysChatMessageReaction { Id = Guid.CreateVersion7(), TenantId = TenantIds.Platform, MessageId = message, UserId = Guid.CreateVersion7(), Emoji = "+1", CreatedAt = old }).ExecuteCommandAsync(TestContext.Current.CancellationToken);
+            await client.Insertable(new SysNotification { Id = notice, TenantId = TenantIds.Platform, Title = "old", IsSystem = true, IsPublished = true, PublishedAt = old, ConcurrencyStamp = "s", CreatedAt = old }).ExecuteCommandAsync(TestContext.Current.CancellationToken);
+            await client.Insertable(new SysUserNotification { Id = Guid.CreateVersion7(), TenantId = TenantIds.Platform, NotificationId = notice, UserId = Guid.CreateVersion7(), ConcurrencyStamp = "s", CreatedAt = old }).ExecuteCommandAsync(TestContext.Current.CancellationToken);
+            await client.Ado.ExecuteCommandAsync("CREATE TRIGGER keep_messages BEFORE DELETE ON sys_chat_message BEGIN SELECT RAISE(ABORT, 'kept'); END");
+            await client.Ado.ExecuteCommandAsync("CREATE TRIGGER keep_notices BEFORE DELETE ON sys_notification BEGIN SELECT RAISE(ABORT, 'kept'); END");
+        });
+        Task<int> EntriesAsync() => SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysUserNotification)).Queryable<SysUserNotification>().Where(u => u.NotificationId == notice).CountAsync(ctx.CancellationToken));
+
+        Assert.Equal(RuntimeErrors.SweepIncomplete, (await RunAsync<ChatRetentionJob>(server, ChatRetentionJob.Name)).Error?.Code);
+        Assert.Equal((1, 1), (await CountAsync<SysChatMessage>(server, null), await CountAsync<SysChatMessageReaction>(server, null)));
+        Assert.Equal(RuntimeErrors.SweepIncomplete, (await RunAsync<MessageRetentionJob>(server, MessageRetentionJob.Name)).Error?.Code);
+        Assert.Equal(1, await EntriesAsync());
+
+        await ExecuteAsync(async client =>
+        {
+            await client.Ado.ExecuteCommandAsync("DROP TRIGGER keep_messages");
+            await client.Ado.ExecuteCommandAsync("DROP TRIGGER keep_notices");
+        });
+        Assert.True((await RunAsync<ChatRetentionJob>(server, ChatRetentionJob.Name)).IsSuccess);
+        Assert.Equal((0, 0), (await CountAsync<SysChatMessage>(server, null), await CountAsync<SysChatMessageReaction>(server, null)));
+        Assert.True((await RunAsync<MessageRetentionJob>(server, MessageRetentionJob.Name)).IsSuccess);
+        Assert.Equal(0, await EntriesAsync());
+    }
 
     [Fact]
     public async Task Sweeps_ReachDedicatedDatabases_OnPostgres()

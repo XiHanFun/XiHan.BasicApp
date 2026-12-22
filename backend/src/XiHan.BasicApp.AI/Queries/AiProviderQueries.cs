@@ -93,30 +93,6 @@ public sealed class AiProviderQueries(SqlSugarUnitOfWork unitOfWork)
     }
 
     /// <summary>
-    /// 逗号分隔的枚举值
-    /// </summary>
-    /// <param name="value">筛选值，枚举名不分大小写</param>
-    /// <returns>都认得为列表，否则为 <see langword="null"/></returns>
-    internal static List<TEnum>? EnumsOf<TEnum>(string value)
-        where TEnum : struct, Enum
-    {
-        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var parsed = new List<TEnum>(parts.Length);
-        foreach (var part in parts)
-        {
-            // 有一个认不出就整个值作废，由调用方报筛选不支持
-            if (!Enum.TryParse<TEnum>(part, ignoreCase: true, out var item) || !Enum.IsDefined(item))
-            {
-                return null;
-            }
-
-            parsed.Add(item);
-        }
-
-        return parsed.Count == 0 ? null : parsed;
-    }
-
-    /// <summary>
     /// 在查询上叠加一个筛选
     /// </summary>
     /// <param name="query">查询</param>
@@ -127,7 +103,7 @@ public sealed class AiProviderQueries(SqlSugarUnitOfWork unitOfWork)
         var value = filter.Value ?? string.Empty;
         return (filter.Field, filter.Operator) switch
         {
-            (FieldStatus, "eq" or "in") when EnumsOf<AiStatus>(value) is { } statuses => Result.Success(query.Where(p => statuses.Contains(p.Status))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<AiStatus>(value) is { } statuses => Result.Success(query.Where(p => statuses.Contains(p.Status))),
             (FieldVendor, "eq") => Result.Success(query.Where(p => p.Vendor == value)),
             (FieldIsDefault, "eq") when bool.TryParse(value, out var isDefault) => Result.Success(query.Where(p => p.IsDefault == isDefault)),
             _ => Error.Validation(AIErrors.QueryUnsupported, AIMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),

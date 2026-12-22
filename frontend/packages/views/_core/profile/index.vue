@@ -14,9 +14,8 @@ import { XUserAvatar } from '~/components'
 import { toast } from '~/composables'
 import { PROFILE_ACTIVE_TAB_KEY } from '~/constants'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext, useUserStore } from '~/stores'
-import { SessionStorage } from '~/utils'
+import { errorText, SessionStorage } from '~/utils'
 import ProfileTabBinding from './ProfileTabBinding.vue'
 import ProfileTabDeveloper from './ProfileTabDeveloper.vue'
 import ProfileTabDevices from './ProfileTabDevices.vue'
@@ -189,13 +188,6 @@ watch(() => route.query.tab, (tab) => {
     selectTab(tab)
 })
 
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
-
 /** 取本人资料；页签里改了东西后经 saved / updated 也回到这里重取 */
 async function loadProfile() {
   profileLoading.value = true
@@ -203,7 +195,7 @@ async function loadProfile() {
     profile.value = await apis.getProfileApi()
   }
   catch (error: unknown) {
-    toast.danger(messageOf(error) || t('component.profile.msg_load_profile_failed'))
+    toast.danger(errorText(error) || t('component.profile.msg_load_profile_failed'))
   }
   finally {
     profileLoading.value = false

@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Runtime.Middleware;
 
@@ -123,7 +124,7 @@ public sealed class OutboundCallLoggingHandler(string client, IServiceProvider s
             await content.LoadIntoBufferAsync(MaxBufferedBytes, cancellationToken).ConfigureAwait(false);
             var text = await content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             var masked = SensitiveData.MaskBody(text, mediaType);
-            return masked.Length <= MaxBodyLength ? masked : masked[..MaxBodyLength];
+            return Texts.Clip(masked, MaxBodyLength);
         }
         catch (Exception exception) when (exception is HttpRequestException or InvalidOperationException or DecoderFallbackException)
         {

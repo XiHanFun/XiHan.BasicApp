@@ -9,6 +9,7 @@ import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { aiPrompts, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -40,13 +41,6 @@ export function emptyPromptForm(): PromptForm {
     status: 'Active',
     remark: '',
   }
-}
-
-/** 去掉首尾空白；只有空白的按没填提交（null） */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
 }
 
 /** 提交前要校验的字段 */

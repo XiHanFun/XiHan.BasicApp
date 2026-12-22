@@ -105,35 +105,11 @@ public sealed class ConstraintRuleQueries(SqlSugarUnitOfWork unitOfWork, Constra
         var value = filter.Value ?? string.Empty;
         return (filter.Field, filter.Operator) switch
         {
-            (FieldType, "eq" or "in") when EnumsOf<ConstraintType>(value) is { } types => Result.Success(query.Where(r => types.Contains(r.Type))),
-            (FieldTargetType, "eq" or "in") when EnumsOf<ConstraintTargetType>(value) is { } targets => Result.Success(query.Where(r => targets.Contains(r.TargetType))),
-            (FieldViolationAction, "eq" or "in") when EnumsOf<ConstraintViolationAction>(value) is { } actions => Result.Success(query.Where(r => actions.Contains(r.ViolationAction))),
-            (FieldStatus, "eq" or "in") when EnumsOf<ConstraintRuleStatus>(value) is { } statuses => Result.Success(query.Where(r => statuses.Contains(r.Status))),
+            (FieldType, "eq" or "in") when FilterEnums.Of<ConstraintType>(value) is { } types => Result.Success(query.Where(r => types.Contains(r.Type))),
+            (FieldTargetType, "eq" or "in") when FilterEnums.Of<ConstraintTargetType>(value) is { } targets => Result.Success(query.Where(r => targets.Contains(r.TargetType))),
+            (FieldViolationAction, "eq" or "in") when FilterEnums.Of<ConstraintViolationAction>(value) is { } actions => Result.Success(query.Where(r => actions.Contains(r.ViolationAction))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<ConstraintRuleStatus>(value) is { } statuses => Result.Success(query.Where(r => statuses.Contains(r.Status))),
             _ => Error.Validation(AccessErrors.QueryUnsupported, AccessMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
-    }
-
-    /// <summary>
-    /// 解析逗号分隔的枚举名
-    /// </summary>
-    /// <param name="value">逗号分隔的枚举名</param>
-    /// <returns>枚举值；有一个认不出即为空（交给不支持的筛选报错）</returns>
-    private static List<TEnum>? EnumsOf<TEnum>(string value) where TEnum : struct, Enum
-    {
-        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var parsed = new List<TEnum>(parts.Length);
-        foreach (var part in parts)
-        {
-            // 数字也能解析成枚举，所以再核对是定义过的值
-            if (!Enum.TryParse<TEnum>(part, ignoreCase: true, out var item) || !Enum.IsDefined(item))
-            {
-                return null;
-            }
-
-            parsed.Add(item);
-        }
-
-        // 一个都没给也按认不出处理
-        return parsed.Count == 0 ? null : parsed;
     }
 }

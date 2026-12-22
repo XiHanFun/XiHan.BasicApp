@@ -1,6 +1,8 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
@@ -34,7 +36,7 @@ public sealed class CreateDict(IRepository<SysDict, Guid> dicts, DictService ser
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var code = request.Code.Trim();
         // 字典不能像参数那样覆盖，平台与租户之间也不许同码
         if (await service.IsCodeTakenAsync(code, owner, context.CancellationToken).ConfigureAwait(false))
@@ -48,8 +50,8 @@ public sealed class CreateDict(IRepository<SysDict, Guid> dicts, DictService ser
             OwnerTenantId = owner,
             Code = code,
             Name = request.Name.Trim(),
-            Category = string.IsNullOrWhiteSpace(request.Category) ? null : request.Category.Trim(),
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Category = Texts.Trimmed(request.Category),
+            Description = Texts.Trimmed(request.Description),
             Order = request.Order,
         };
         var added = await dicts.AddAsync(dict, context.CancellationToken).ConfigureAwait(false);

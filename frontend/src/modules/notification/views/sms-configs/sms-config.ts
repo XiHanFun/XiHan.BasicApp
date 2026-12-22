@@ -9,6 +9,7 @@ import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf, SmsProvider } from '~/contracts'
 import { smsConfigs as smsConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 import { MESSAGING_CODE_PATTERN } from '../../labels'
 
 export type SmsConfigRow = ResponseOf<'sms-configs.list'>['items'][number]
@@ -120,11 +121,6 @@ export function smsConfigProblems(t: Translate, form: SmsConfigForm, hasSecret: 
     sdkAppId: needsSdkAppId(form.provider) && !form.sdkAppId.trim() && t('notification.sms_configs.message.input_sdk_app_id'),
     templateMap: !isValidTemplateMap(form.templateMap) && t('notification.sms_configs.message.template_map_invalid'),
   }
-}
-
-/** 去掉首尾空白，空的写 null */
-function blankToNull(value: string): null | string {
-  return value.trim() || null
 }
 
 /** 新建与修改共用的内容；阿里云不带应用 ID，空白写 null */

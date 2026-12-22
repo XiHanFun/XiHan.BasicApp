@@ -5,6 +5,7 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Batch;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Primitives;
@@ -69,7 +70,7 @@ public sealed class ListPermissionConditions(PermissionConditionService service)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 先取主体此刻的授予与拒绝。主体不在这一侧，或角色是内置的、停用的，到这里就失败
         var bindings = await service.BindingsAsync(owner, request.SubjectKind, request.SubjectId, context.CancellationToken).ConfigureAwait(false);
         if (!bindings.TryGetValue(out var current))
@@ -109,7 +110,7 @@ public sealed class CreatePermissionCondition(PermissionConditionService service
         ArgumentNullException.ThrowIfNull(context);
         // 条件只能挂在主体确实有的授予或拒绝上，没有这个绑定由条件服务拦下
         var binding = new ConditionBinding(request.SubjectKind, request.SubjectId, request.Permission.Trim(), request.Action);
-        var created = await service.CreateAsync(RoleService.OwnerOf(context), binding, request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
+        var created = await service.CreateAsync(SideRows.SideOf(context), binding, request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var condition))
         {
             return created.Error!;
@@ -142,7 +143,7 @@ public sealed class UpdatePermissionCondition(PermissionConditionService service
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 只在当前一侧里找：别的侧的子句等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var condition))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var condition))
         {
             return Error.NotFound(AccessErrors.ConditionNotFound, AccessMessages.ConditionNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -179,7 +180,7 @@ public sealed class DeletePermissionConditions(PermissionConditionService servic
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐条删除：找不到的只记这一条失败，其余照常
@@ -253,7 +254,7 @@ public sealed class TrialPermissionCondition(ConditionInsightService insight) : 
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return await insight.TrialAsync(RoleService.OwnerOf(context), request, e => context.Localize(e), context.CancellationToken).ConfigureAwait(false);
+        return await insight.TrialAsync(SideRows.SideOf(context), request, e => context.Localize(e), context.CancellationToken).ConfigureAwait(false);
     }
 }
 
@@ -277,7 +278,7 @@ public sealed class BatchTrialPermissionCondition(ConditionInsightService insigh
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return await insight.BatchTrialAsync(RoleService.OwnerOf(context), request, context.CancellationToken).ConfigureAwait(false);
+        return await insight.BatchTrialAsync(SideRows.SideOf(context), request, context.CancellationToken).ConfigureAwait(false);
     }
 }
 
@@ -301,6 +302,6 @@ public sealed class PermissionConditionInventory(ConditionInsightService insight
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return await insight.InventoryAsync(RoleService.OwnerOf(context), e => context.Localize(e), context.CancellationToken).ConfigureAwait(false);
+        return await insight.InventoryAsync(SideRows.SideOf(context), e => context.Localize(e), context.CancellationToken).ConfigureAwait(false);
     }
 }

@@ -153,7 +153,7 @@ public sealed class PermissionRequestStore(SideRows rows, RoleService roles, IRe
     public async Task<Result<PermissionRequestTarget>> TargetAsync(Guid? roleId, string? permissionCode, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 角色要在这一侧且启用着
         SysRole? role = null;
         if (roleId is { } id)
@@ -177,7 +177,7 @@ public sealed class PermissionRequestStore(SideRows rows, RoleService roles, IRe
         {
             var code = permissionCode.Trim();
             permission = catalog.Find(code);
-            if (permission is null || !PermissionCatalog.AllowsSide(permission, string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal)))
+            if (permission is null || !PermissionCatalog.AllowsSide(permission, TenantIds.IsPlatform(owner)))
             {
                 return Error.Validation(AccessErrors.PermissionRequestPermissionUnknown, AccessMessages.PermissionRequestPermissionUnknown, MessageArguments.Of(("code", code)));
             }

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Microsoft.Extensions.Logging;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Contracts.Workflow;
@@ -272,7 +273,7 @@ public sealed partial class WorkflowDelegations(
         delegation.DelegateUserId = draft.DelegateUserId;
         delegation.StartsAt = draft.StartsAt;
         delegation.EndsAt = draft.EndsAt;
-        delegation.Remark = string.IsNullOrWhiteSpace(draft.Remark) ? null : draft.Remark.Trim();
+        delegation.Remark = Texts.Trimmed(draft.Remark);
     }
 
     /// <summary>

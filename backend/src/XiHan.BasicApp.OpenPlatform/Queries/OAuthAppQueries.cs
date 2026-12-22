@@ -44,8 +44,8 @@ public sealed class OAuthAppQueries(SqlSugarUnitOfWork unitOfWork)
             var value = filter.Value ?? string.Empty;
             ISugarQueryable<SysOAuthApp>? filtered = (filter.Field, filter.Operator) switch
             {
-                ("appType", "eq" or "in") when EnumsOf<OAuthAppType>(value) is { } types => query.Where(a => types.Contains(a.AppType)),
-                ("clientType", "eq") when Enum.TryParse<OAuthClientType>(value, ignoreCase: true, out var clientType) && Enum.IsDefined(clientType) => query.Where(a => a.ClientType == clientType),
+                ("appType", "eq" or "in") when FilterEnums.Of<OAuthAppType>(value) is { } types => query.Where(a => types.Contains(a.AppType)),
+                ("clientType", "eq") when FilterEnums.One<OAuthClientType>(value) is { } clientType => query.Where(a => a.ClientType == clientType),
                 ("isEnabled", "eq") when bool.TryParse(value, out var enabled) => query.Where(a => a.IsEnabled == enabled),
                 ("skipConsent", "eq") when bool.TryParse(value, out var skip) => query.Where(a => a.SkipConsent == skip),
                 ("personal", "eq") when bool.TryParse(value, out var personal) => personal ? query.Where(a => a.OwnerUserId != null) : query.Where(a => a.OwnerUserId == null),
@@ -87,27 +87,5 @@ public sealed class OAuthAppQueries(SqlSugarUnitOfWork unitOfWork)
         var total = new RefAsync<int>();
         var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
         return new PageResult<OAuthAppResponse>([.. rows.Select(OAuthAppResponse.From)], total.Value, request.Page);
-    }
-
-    /// <summary>
-    /// 解析逗号分隔的枚举名
-    /// </summary>
-    /// <param name="value">逗号分隔的枚举名，不区分大小写</param>
-    /// <returns>各个取值；有不认识的或一个都没写为空</returns>
-    private static List<T>? EnumsOf<T>(string value)
-        where T : struct, Enum
-    {
-        var result = new List<T>();
-        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (!Enum.TryParse<T>(part, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-            {
-                return null;
-            }
-
-            result.Add(parsed);
-        }
-
-        return result.Count == 0 ? null : result;
     }
 }

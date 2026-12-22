@@ -1,8 +1,10 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Reporting.Domain.Services;
 using XiHan.BasicApp.Reporting.Queries;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 
@@ -42,7 +44,7 @@ public sealed class BrowseReports(ReportQueries queries, ReportDatasetGate gate)
         var rows = await queries.PublishedAsync(request.CategoryCode, request.BodyType, context).ConfigureAwait(false);
         return new ReportCatalogResponse([.. rows
             .Where(r => ReportService.DatasetCodesOf(r.PublishedDatasetCodes).All(codes.Contains))
-            .Select(static r => new ReportCatalogItemResponse(r.Id, r.ReportCode, r.ReportName, r.CategoryCode, r.PublishedBodyType ?? r.BodyType, r.RefreshSeconds, ReportService.IsPlatform(r.OwnerTenantId), r.PublishedVersion, r.Order))]);
+            .Select(static r => new ReportCatalogItemResponse(r.Id, r.ReportCode, r.ReportName, r.CategoryCode, r.PublishedBodyType ?? r.BodyType, r.RefreshSeconds, TenantIds.IsPlatform(r.OwnerTenantId), r.PublishedVersion, r.Order))]);
     }
 }
 
@@ -69,7 +71,7 @@ public sealed class ResolveReport(ReportResolver resolver, ReportDatasetGate gat
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 先按编码与作用域解析出该看哪张报表
-        var resolved = await resolver.ResolveAsync(request.ReportCode.Trim(), request.Scope, ReportService.SideOf(context), context.CancellationToken).ConfigureAwait(false);
+        var resolved = await resolver.ResolveAsync(request.ReportCode.Trim(), request.Scope, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         if (!resolved.TryGetValue(out var hit))
         {
             return resolved.Error!;

@@ -10,9 +10,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
-import { formatDate } from '~/utils'
+import { errorText, formatDate } from '~/utils'
 /** 热力图逐日数据点：组件库按 ISO 日期串铺网格，缺的日子自动算 0 */
 interface HeatmapPoint { date: string, count: number }
 
@@ -27,13 +26,6 @@ const { t, locale } = useI18n()
 const loading = ref(false)
 const activity = ref<UserActivity | null>(null)
 
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
-
 /** 取本人的活跃统计 */
 async function loadActivity() {
   loading.value = true
@@ -41,7 +33,7 @@ async function loadActivity() {
     activity.value = await apis.getActivityApi()
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.stats.err_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.stats.err_load_failed'))
   }
   finally {
     loading.value = false

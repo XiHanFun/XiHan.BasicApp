@@ -6,6 +6,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Files;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Operations.Site;
@@ -118,7 +119,7 @@ internal static class SiteEndpoints
         }
 
         // 取本侧自己存着的设置（不叠平台的），只换其中一张图，别的项原样存回
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var current = await profiles.OwnAsync(owner, http.RequestAborted).ConfigureAwait(false);
         if (!current.TryGetValue(out var own))
         {

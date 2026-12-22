@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using System.Linq.Expressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -9,8 +8,7 @@ using XiHan.BasicApp.Contracts.Entities;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Runtime.MultiTenancy;
-using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
-using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -50,11 +48,6 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
     public const int DefaultRetentionDays = 180;
 
     /// <summary>
-    /// 保留天数的上限（十年）
-    /// </summary>
-    public const int MaxRetentionDays = 3650;
-
-    /// <summary>
     /// 一批删除的条数
     /// </summary>
     public const int BatchSize = 1000;
@@ -81,7 +74,12 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(context);
-        var days = await RetentionDaysAsync(context).ConfigureAwait(false);
+        var days = await RetentionDays.ReadAsync(
+            readers.FirstOrDefault(),
+            RetentionDaysConfigKey,
+            DefaultRetentionDays,
+            static value => Error.Validation(NotificationErrors.RetentionInvalid, NotificationMessages.RetentionInvalid, MessageArguments.Of(("value", value))),
+            context).ConfigureAwait(false);
         if (!days.TryGetValue(out var retention))
         {
             return days.Error!;
@@ -152,74 +150,29 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
         var removed = 0L;
         while (true)
         {
-            // 一批一个作用域与工作单元，事务不会拖长，中途失败时前面几批已经删掉
-            // 独立库的租户要先绑定分片，再按这一侧开工作单元
-            await using var scope = scopes.CreateAsyncScope();
-            (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
-            var unitOfWork = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.BeginAsync(new UnitOfWorkOptions { TenantId = side }, cancellationToken).ConfigureAwait(false);
-            int batch;
-            try
+            // 一批一个工作单元，事务不会拖长，中途失败时前面几批已经删掉
+            var (batch, rows) = await StoreScope.InSideAsync(scopes, side, async (services, ct) =>
             {
+                var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
                 var client = unitOfWork.ConnectionFor(typeof(SysNotification));
                 // 去掉全局过滤器，已经软删除的也一并清掉
-                var ids = await client.Queryable<SysNotification>().ClearFilter().Where(n => n.TenantId == side && n.IsSystem && n.CreatedAt < cutoff).OrderBy(n => n.Id).Take(BatchSize).Select(n => n.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-                batch = ids.Count;
-                if (batch > 0)
+                var ids = await client.Queryable<SysNotification>().ClearFilter().Where(n => n.TenantId == side && n.IsSystem && n.CreatedAt < cutoff).OrderBy(n => n.Id).Take(BatchSize).Select(n => n.Id).ToListAsync(ct).ConfigureAwait(false);
+                if (ids.Count == 0)
                 {
-                    // 先删收件箱条目再删通知，不留下找不到通知的条目
-                    removed += await client.Deleteable<SysUserNotification>().Where(u => u.TenantId == side && ids.Contains(u.NotificationId)).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-                    removed += await client.Deleteable<SysNotification>().In(ids).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
+                    return (0, 0);
                 }
 
-                (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
-            }
-            catch
-            {
-                if (unitOfWork.State == UnitOfWorkState.Active)
-                {
-                    await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                }
-
-                throw;
-            }
-
+                // 先删收件箱条目再删通知，不留下找不到通知的条目；两步在一个事务里，后一步失败时前一步一起撤回
+                await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
+                var entries = await client.Deleteable<SysUserNotification>().Where(u => u.TenantId == side && ids.Contains(u.NotificationId)).ExecuteCommandAsync(ct).ConfigureAwait(false);
+                return (ids.Count, entries + await client.Deleteable<SysNotification>().In(ids).ExecuteCommandAsync(ct).ConfigureAwait(false));
+            }, cancellationToken).ConfigureAwait(false);
+            removed += rows;
             if (batch < BatchSize)
             {
                 return removed;
             }
         }
-    }
-
-    /// <summary>
-    /// 读取保留天数
-    /// </summary>
-    /// <remarks>
-    /// 没装 Settings 或参数没建即用缺省值；建了必须是 1 到 <see cref="MaxRetentionDays"/> 的整数
-    /// </remarks>
-    /// <param name="context">调用上下文</param>
-    /// <returns>保留天数；参数读不到或填得不合法即失败</returns>
-    private async ValueTask<Result<int>> RetentionDaysAsync(InvocationContext context)
-    {
-        if (readers.FirstOrDefault() is not { } reader)
-        {
-            return DefaultRetentionDays;
-        }
-
-        var configured = await reader.GetAsync(RetentionDaysConfigKey, context).ConfigureAwait(false);
-        if (!configured.TryGetValue(out var value))
-        {
-            return configured.Error!;
-        }
-
-        if (!value.TryGetValue(out var text))
-        {
-            return DefaultRetentionDays;
-        }
-
-        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) && days is >= 1 and <= MaxRetentionDays
-            ? days
-            : Error.Validation(NotificationErrors.RetentionInvalid, NotificationMessages.RetentionInvalid, MessageArguments.Of(("value", text)));
     }
 
     /// <summary>
@@ -234,29 +187,14 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
         var removed = 0L;
         while (true)
         {
-            // 一批一个作用域与工作单元，事务不会拖长，中途失败时前面几批已经删掉
-            await using var scope = scopes.CreateAsyncScope();
-            var unitOfWork = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.BeginAsync(new UnitOfWorkOptions(), cancellationToken).ConfigureAwait(false);
-            int batch;
-            try
+            // 一批一个工作单元，事务不会拖长，中途失败时前面几批已经删掉；这几张是平台库的表，不分侧
+            var batch = await StoreScope.InSideAsync(scopes, null, async (services, ct) =>
             {
-                var client = unitOfWork.ConnectionFor(typeof(TEntity));
+                var client = services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(TEntity));
                 // 去掉全局过滤器，已经软删除的也一并清掉
-                var ids = await client.Queryable<TEntity>().ClearFilter().Where(due).OrderBy(e => e.Id).Take(BatchSize).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-                batch = ids.Count == 0 ? 0 : await client.Deleteable<TEntity>().In(ids).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-                (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
-            }
-            catch
-            {
-                if (unitOfWork.State == UnitOfWorkState.Active)
-                {
-                    await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                }
-
-                throw;
-            }
-
+                var ids = await client.Queryable<TEntity>().ClearFilter().Where(due).OrderBy(e => e.Id).Take(BatchSize).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
+                return ids.Count == 0 ? 0 : await client.Deleteable<TEntity>().In(ids).ExecuteCommandAsync(ct).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
             removed += batch;
             if (batch < BatchSize)
             {

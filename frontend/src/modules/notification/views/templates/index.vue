@@ -28,11 +28,12 @@ import {
 } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
+import { renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, yesNoText } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { TemplateChannel as CHANNELS, messageTemplates as templatesApi } from '~/contracts'
 import { useAuthStore } from '~/stores'
-import { enabledLabel, enabledOptions, errorText, templateChannelLabel } from '../../labels'
+import { errorText } from '~/utils'
+import { enabledLabel, enabledOptions, templateChannelLabel } from '../../labels'
 import { canOverrideTemplate, emptyTemplateForm, hasSubject, isEmailChannel, isOwnTemplate, templateProblems, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from './template'
 
 defineOptions({ name: 'NotificationTemplatesView' })
@@ -59,13 +60,6 @@ const channelOptions = computed<SelectOption[]>(() => CHANNELS.map(channel => ({
   value: channel,
 })))
 const statusOptions = computed<SelectOption[]>(() => enabledOptions(t))
-
-/** 布尔值显示成是 / 否 */
-function yesNo(value: boolean): string {
-  return value
-    ? t('common.statuses.yes')
-    : t('common.statuses.no')
-}
 
 /** 模板归属：平台的还是租户自己的 */
 function ownerLabel(row: TemplateRow): string {
@@ -138,7 +132,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'enum',
     width: 80,
     order: 15,
-    render: row => yesNo(asRow(row).isHtml),
+    render: row => yesNoText(asRow(row).isHtml),
   },
   {
     key: 'description',

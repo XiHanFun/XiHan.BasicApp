@@ -9,6 +9,7 @@ import type { PageQueryMapping, ResponseOf } from '~/contracts'
 import { computed, reactive, ref, watch } from 'vue'
 import { exportCenter, numberingRules as rulesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -81,13 +82,6 @@ export interface ResetForm {
 }
 
 export type EditorMode = 'create' | 'edit'
-
-/** 去掉首尾空白，空的当作没填，提交 null */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
-}
 
 /** 新建规则的初始值，导入时缺的字段也取自这里 */
 function emptyRuleForm(): RuleForm {
@@ -164,7 +158,8 @@ function formatOf(form: Pick<RuleForm, 'dateFormat' | 'prefix' | 'resetCycle' | 
 
 /** 编号规则列表的筛选登记 */
 const NUMBERING_RULE_QUERY: PageQueryMapping = {
-  filters: { owner: 'eq', status: 'eq', resetCycle: 'eq' },
+  filters: { owner: 'eq', status: 'eq' },
+  multiples: ['resetCycle'],
 }
 
 /**

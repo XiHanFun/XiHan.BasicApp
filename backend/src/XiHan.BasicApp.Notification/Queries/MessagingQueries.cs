@@ -53,7 +53,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
         // 两个 switch 登记认得的筛选与排序；字段、运算符不认识或值解析不出来都落到 null，由 PageAsync 报错
         return PageAsync(query, request, context, (q, f, v) => (f.Field, f.Operator) switch
         {
-            ("channel", "eq" or "in") when Enums.Of<TemplateChannel>(v) is { } channels => q.Where(t => channels.Contains(t.Channel)),
+            ("channel", "eq" or "in") when FilterEnums.Of<TemplateChannel>(v) is { } channels => q.Where(t => channels.Contains(t.Channel)),
             ("isEnabled", "eq") when bool.TryParse(v, out var enabled) => q.Where(t => t.IsEnabled == enabled),
             _ => null,
         }, static (q, field, d) => field switch
@@ -121,7 +121,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
 
         return PageAsync(query, request, context, (q, f, v) => (f.Field, f.Operator) switch
         {
-            ("provider", "eq" or "in") when Enums.Of<SmsProvider>(v) is { } providers => q.Where(c => providers.Contains(c.Provider)),
+            ("provider", "eq" or "in") when FilterEnums.Of<SmsProvider>(v) is { } providers => q.Where(c => providers.Contains(c.Provider)),
             ("isEnabled", "eq") when bool.TryParse(v, out var enabled) => q.Where(c => c.IsEnabled == enabled),
             _ => null,
         }, static (q, field, d) => field switch
@@ -155,7 +155,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
 
         return PageAsync(query, request, context, (q, f, v) => (f.Field, f.Operator) switch
         {
-            ("provider", "eq" or "in") when Enums.Of<BotProvider>(v) is { } providers => q.Where(c => providers.Contains(c.Provider)),
+            ("provider", "eq" or "in") when FilterEnums.Of<BotProvider>(v) is { } providers => q.Where(c => providers.Contains(c.Provider)),
             ("isEnabled", "eq") when bool.TryParse(v, out var enabled) => q.Where(c => c.IsEnabled == enabled),
             _ => null,
         }, static (q, field, d) => field switch
@@ -223,7 +223,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
 
         return PageAsync(query, request, context, (q, f, v) => (f.Field, f.Operator) switch
         {
-            ("status", "eq" or "in") when Enums.Of<MessageSendStatus>(v) is { } statuses => q.Where(e => statuses.Contains(e.Status)),
+            ("status", "eq" or "in") when FilterEnums.Of<MessageSendStatus>(v) is { } statuses => q.Where(e => statuses.Contains(e.Status)),
             ("templateCode", "eq") => q.Where(e => e.TemplateCode == v),
             ("businessType", "eq") => q.Where(e => e.BusinessType == v),
             ("createdAt", "ge") when DateTimeOffset.TryParse(v, out var from) => q.Where(e => e.CreatedAt >= from),
@@ -260,7 +260,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
 
         return PageAsync(query, request, context, (q, f, v) => (f.Field, f.Operator) switch
         {
-            ("status", "eq" or "in") when Enums.Of<MessageSendStatus>(v) is { } statuses => q.Where(s => statuses.Contains(s.Status)),
+            ("status", "eq" or "in") when FilterEnums.Of<MessageSendStatus>(v) is { } statuses => q.Where(s => statuses.Contains(s.Status)),
             ("templateCode", "eq") => q.Where(s => s.TemplateCode == v),
             ("businessType", "eq") => q.Where(s => s.BusinessType == v),
             ("createdAt", "ge") when DateTimeOffset.TryParse(v, out var from) => q.Where(s => s.CreatedAt >= from),
@@ -279,7 +279,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     /// </summary>
     /// <param name="request">分页请求</param>
     /// <returns>去掉首尾空白的关键字，没填为空</returns>
-    private static string? Keyword(PageRequest request) => string.IsNullOrWhiteSpace(request.Keyword) ? null : request.Keyword.Trim();
+    private static string? Keyword(PageRequest request) => Texts.Trimmed(request.Keyword);
 
     /// <summary>
     /// 一张表里未删除的行

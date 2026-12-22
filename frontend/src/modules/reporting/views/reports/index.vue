@@ -153,6 +153,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('reporting.reports.body_type'),
     dataType: 'enum',
     searchable: true,
+    searchMultiple: true,
     sortable: true,
     options: bodyTypeOptions.value,
     width: 110,
@@ -231,9 +232,9 @@ const fields = computed<ListFieldSchema[]>(() => [
 const REPORT_QUERY: PageQueryMapping = {
   filters: {
     categoryCode: 'eq',
-    bodyType: 'eq',
     status: 'eq',
   },
+  multiples: ['bodyType'],
 }
 
 /** 分页：租户的「可用全局报表」加作用域筛选 Global（只有启用、发布过且开放的）；平台缺省就是全局报表 */

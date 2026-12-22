@@ -243,7 +243,7 @@ public sealed class DemoConfigSeeder(
             return accepted.Error!;
         }
 
-        var platform = SettingsScope.IsPlatform(seed.Owner);
+        var platform = TenantIds.IsPlatform(seed.Owner);
         return new SysConfig
         {
             Id = ids.NewId(),

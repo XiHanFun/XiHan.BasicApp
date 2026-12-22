@@ -177,7 +177,7 @@ public sealed class DemoNumberingSeeder(
                 TimeZoneId = seed.TimeZoneId,
                 AllocationMode = seed.Mode,
                 SegmentSize = seed.Mode == NumberingAllocationMode.Segment ? 50 : SysNumberingRule.DefaultSegmentSize,
-                AllowTenantUse = SettingsScope.IsPlatform(seed.Owner) && seed.AllowTenantUse,
+                AllowTenantUse = TenantIds.IsPlatform(seed.Owner) && seed.AllowTenantUse,
                 Status = seed.Status,
                 Order = (index + 1) * 10,
                 Description = seed.Description,

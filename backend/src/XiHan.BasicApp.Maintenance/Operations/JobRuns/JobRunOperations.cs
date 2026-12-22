@@ -1,9 +1,9 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Maintenance.Operations.Jobs;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -115,10 +115,10 @@ public sealed class ListJobRuns(IJobScheduler scheduler) : IOperation<PageReques
             var accepted = (filter.Field, filter.Operator) switch
             {
                 ("job", "eq") when JobName.IsValid(value) => Set(() => job = new JobName(value)),
-                ("state", "eq" or "in") when JobViews.EnumsOf<JobRunState>(value) is { } parsed => Set(() => states = parsed),
-                ("trigger", "eq" or "in") when JobViews.EnumsOf<JobTrigger>(value) is { } triggers => Add(extra, r => triggers.Contains(r.Trigger)),
-                ("scheduledAt", "ge") when TimeOf(value) is { } start => Set(() => from = start),
-                ("scheduledAt", "lt") when TimeOf(value) is { } end => Set(() => to = end),
+                ("state", "eq" or "in") when FilterEnums.Of<JobRunState>(value) is { } parsed => Set(() => states = parsed),
+                ("trigger", "eq" or "in") when FilterEnums.Of<JobTrigger>(value) is { } triggers => Add(extra, r => triggers.Contains(r.Trigger)),
+                ("scheduledAt", "ge") when FilterTimes.Of(value) is { } start => Set(() => from = start),
+                ("scheduledAt", "lt") when FilterTimes.Of(value) is { } end => Set(() => to = end),
                 ("failed", "eq") when bool.TryParse(value, out var failed) => Set(() => hasError = failed),
                 ("triggerName", "eq") when value.Length > 0 => Set(() => triggerName = value),
                 ("node", "eq") when value.Length > 0 => Set(() => node = value),
@@ -223,12 +223,4 @@ public sealed class ListJobRuns(IJobScheduler scheduler) : IOperation<PageReques
         predicates.Add(predicate);
         return true;
     }
-
-    /// <summary>
-    /// 读出筛选里的时间
-    /// </summary>
-    /// <param name="value">时间文本，没写时区按 UTC</param>
-    /// <returns>时间；认不出为空</returns>
-    private static DateTimeOffset? TimeOf(string value)
-        => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
 }

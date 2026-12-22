@@ -6,9 +6,8 @@
 <script setup lang="ts">
 import type { DirectoryOption } from './workflow-directory'
 import { computed, onMounted, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
 import { XCombobox } from '~/components'
-import { toast } from '~/composables'
+import { toastLoadFailed } from '~/composables'
 import { resolveUsers, searchUsers, toUserOption } from './workflow-directory'
 
 /**
@@ -33,8 +32,6 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:value': [value: string | string[] | null]
 }>()
-
-const { t } = useI18n()
 
 /** 已选用户的选项，换一批候选也不丢 */
 const selectedOptions = ref<DirectoryOption[]>([])
@@ -65,11 +62,6 @@ const options = computed(() => {
   ]
 })
 
-/** 取用户失败的提示，检索候选与回显已选共用 */
-function reportFailure(error: unknown) {
-  toast.danger((error as Error)?.message || t('common.messages.load_failed'))
-}
-
 /** 把已选用户的名字补齐；取不到就提示，已选的照旧留着 */
 async function syncSelected() {
   const missing = selectedIds.value.filter(id => !selectedOptions.value.some(option => option.value === id))
@@ -81,7 +73,7 @@ async function syncSelected() {
     selectedOptions.value = users.map(toUserOption)
   }
   catch (error) {
-    reportFailure(error)
+    toastLoadFailed(error)
   }
 }
 
@@ -98,7 +90,7 @@ async function onSearch(keyword: string) {
   catch (error) {
     // 作废的那次出错也不提示
     if (searched === seq)
-      reportFailure(error)
+      toastLoadFailed(error)
   }
   finally {
     if (searched === seq)

@@ -89,11 +89,11 @@ function emptyForm(): ConfigForm {
 const CONFIG_QUERY: PageQueryMapping = {
   filters: {
     group: 'eq',
-    dataType: 'eq',
     owner: 'eq',
     status: 'eq',
     isEncrypted: 'eq',
   },
+  multiples: ['dataType'],
 }
 
 /**

@@ -10,24 +10,10 @@ import type {
 } from '../types'
 import type { ChatConversationType, ChatMessageType } from '~/contracts'
 import { $t } from '~/locales'
-import { ApiError } from '~/request'
 import { formatDateTime, getDisplayTimeZone } from '~/utils'
 import { callRecordLabel } from '../call/call-helpers'
 
 type Translate = (key: string, named?: Record<string, unknown>) => string
-
-/**
- * 报错文案：问题详情取正文（已本地化），其余取消息
- * 都没有时为空串，由调用点补兜底文案
- * 请求层不弹统一提示，用户操作的失败由聊天界面自己提示
- */
-export function chatErrorText(error: unknown): string {
-  if (error instanceof ApiError)
-    return error.detail
-  return error instanceof Error
-    ? error.message
-    : ''
-}
 
 /** 是否显示已读回执：助手不读消息，助手会话显示了会永远「未读」 */
 export function hasReadReceipt(conversationType: ChatConversationType | undefined): boolean {

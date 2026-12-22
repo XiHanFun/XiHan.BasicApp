@@ -4,6 +4,7 @@
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Access.Domain.Entities;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
@@ -27,7 +28,7 @@ public sealed record PermissionRuleView(string Permission, PermissionAction Acti
     /// </summary>
     /// <param name="now">判定时刻</param>
     /// <returns>已到生效时间且未到到期时间为真，哪一端为空即那一端不限</returns>
-    public bool IsEffectiveAt(DateTimeOffset now) => (EffectiveAt is null || EffectiveAt <= now) && (ExpiresAt is null || ExpiresAt > now);
+    public bool IsEffectiveAt(DateTimeOffset now) => EffectivePeriod.Covers(EffectiveAt, ExpiresAt, now);
 }
 
 /// <summary>

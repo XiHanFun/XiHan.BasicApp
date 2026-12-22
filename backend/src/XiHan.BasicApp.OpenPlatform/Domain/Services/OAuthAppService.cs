@@ -4,6 +4,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.Framework.Domain.Specifications;
@@ -332,7 +333,7 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
 
         // 全部核对通过，整体覆盖到应用上
         app.AppName = draft.AppName.Trim();
-        app.AppDescription = Blank(draft.AppDescription);
+        app.AppDescription = Texts.Trimmed(draft.AppDescription);
         app.AppType = draft.AppType;
         app.GrantTypes = string.Join(' ', grants);
         app.RedirectUris = string.Join('\n', redirects);
@@ -340,11 +341,11 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
         app.AccessTokenLifetime = draft.AccessTokenLifetime;
         app.RefreshTokenLifetime = draft.RefreshTokenLifetime;
         app.AuthorizationCodeLifetime = draft.AuthorizationCodeLifetime;
-        app.Logo = Blank(draft.Logo);
-        app.Homepage = Blank(draft.Homepage);
+        app.Logo = Texts.Trimmed(draft.Logo);
+        app.Homepage = Texts.Trimmed(draft.Homepage);
         app.SkipConsent = draft.SkipConsent;
         app.IsEnabled = draft.IsEnabled;
-        app.Remark = Blank(draft.Remark);
+        app.Remark = Texts.Trimmed(draft.Remark);
         return Result.Success();
     }
 
@@ -408,13 +409,6 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
     private static bool IsWebUrl(string? value)
         => string.IsNullOrWhiteSpace(value)
             || (Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp));
-
-    /// <summary>
-    /// 去掉首尾空白，空白即空
-    /// </summary>
-    /// <param name="value">原文</param>
-    /// <returns>规整后的文本</returns>
-    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>
     /// 新的客户端密钥：256 位随机数的十六进制

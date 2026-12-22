@@ -13,25 +13,8 @@ import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XCom
 import { toast, useFieldErrors } from '~/composables'
 import { webhookSubscriptions } from '~/contracts'
 import { useAuthStore } from '~/stores'
-import { copyToClipboard, formatDate, webhookEventLabels } from '~/utils'
-import {
-  emptyWebhookSubscriptionForm,
-  errorText,
-  eventTypeOptions,
-  FAILURE_THRESHOLD_RANGE,
-  failuresText,
-  MAX_URL_LENGTH,
-  renderEventTypes,
-  statusLabel,
-  statusOptions,
-  statusTone,
-  toCreateBody,
-  toUpdateBody,
-  toWebhookSubscriptionForm,
-  useOwnerOptions,
-  webhookSubscriptionProblems,
-  webhookSubscriptionResource,
-} from './webhook-subscription'
+import { copyToClipboard, errorText, formatDate, orDash, webhookEventLabels } from '~/utils'
+import { emptyWebhookSubscriptionForm, eventTypeOptions, FAILURE_THRESHOLD_RANGE, failuresText, MAX_URL_LENGTH, renderEventTypes, statusLabel, statusOptions, statusTone, toCreateBody, toUpdateBody, toWebhookSubscriptionForm, useOwnerOptions, webhookSubscriptionProblems, webhookSubscriptionResource } from './webhook-subscription'
 
 /**
  * Webhook 订阅：本侧把公开事件推给哪些地址
@@ -70,13 +53,6 @@ async function loadEventTypes() {
 }
 
 onMounted(loadEventTypes)
-
-/** 空值显示成短横 */
-function formatNullable(value: unknown) {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
-}
 
 /** 时间按本地格式显示，没有就是短横 */
 function formatNullableDate(value?: null | string) {
@@ -490,11 +466,11 @@ async function handleDelete(row: WebhookSubscriptionRow) {
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('openplatform.webhook_subscriptions.owner') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(currentDetail.userName) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(currentDetail.userName) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('openplatform.webhook_subscriptions.remark') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(currentDetail.remark) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(currentDetail.remark) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('openplatform.webhook_subscriptions.created_at') }}</XhDescriptionsLabel>

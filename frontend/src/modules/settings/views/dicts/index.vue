@@ -10,10 +10,10 @@ import type { SelectOption } from '~/types'
 import { XhButton, XhCardContent, XhCardRoot, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect, XTreeSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect, XTreeSelect, yesNoText } from '~/components'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import { dictItemProblems, dictItemsResource, dictProblems, dictsResource, findDictItem, loadDictItemTree, useDictEditor, useDictItemEditor } from './use-dicts'
 
 defineOptions({ name: 'SettingsDictsView' })
@@ -326,43 +326,24 @@ async function onDictSubmit() {
   // 必填没过就停在弹窗里，错误已显示在字段下方
   if (!dictFieldErrors.check())
     return
-  try {
-    await dictEditor.submit()
-    toast.success(t('common.messages.save_success'))
-    reloadDicts()
-  }
-  catch (error) {
-    // 后端拒绝：弹窗留着，改好可再存
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  // 后端拒绝：弹窗留着，改好可再存
+  await runWithToast('save', () => dictEditor.submit(), reloadDicts)
 }
 
 /** 删除一本字典，确认框由 SchemaPage 出 */
 async function removeDict(row: DictRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
+  // 内建的、还有字典项的删不了，提示后端给的原因
+  await runWithToast('delete', () => resource.remove?.(row.id), () => {
     // 删掉的正是当前选中项：右栏回到未选状态
     if (currentDict.value?.id === row.id)
       currentDict.value = null
     reloadDicts()
-  }
-  catch (error) {
-    // 内建的、还有字典项的删不了，提示后端给的原因
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  })
 }
 
 /** 启用与停用互换，确认框由 SchemaPage 出 */
 async function toggleDict(row: DictRow) {
-  try {
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reloadDicts()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reloadDicts)
 }
 
 // ══════════════════════════════════════════════════════════════════
@@ -618,40 +599,19 @@ async function onItemSubmit() {
   // 必填没过就停在弹窗里，错误已显示在字段下方
   if (!itemFieldErrors.check())
     return
-  try {
-    await itemEditor.submit()
-    toast.success(t('common.messages.save_success'))
-    reloadItems()
-  }
-  catch (error) {
-    // 后端拒绝：弹窗留着，改好可再存
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  // 后端拒绝：弹窗留着，改好可再存
+  await runWithToast('save', () => itemEditor.submit(), reloadItems)
 }
 
 /** 删除一个字典项，确认框由 SchemaPage 出 */
 async function removeItem(row: DictItemRow) {
-  try {
-    await itemResource.value?.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reloadItems()
-  }
-  catch (error) {
-    // 还有下级的项删不了，提示后端给的原因
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  // 还有下级的项删不了，提示后端给的原因
+  await runWithToast('delete', () => itemResource.value?.remove?.(row.id), reloadItems)
 }
 
 /** 启用与停用互换，确认框由 SchemaPage 出 */
 async function toggleItem(row: DictItemRow) {
-  try {
-    await itemResource.value?.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reloadItems()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => itemResource.value?.updateStatus?.(row.id, row.status !== 'Active'), reloadItems)
 }
 
 // ── 查看详情 ──
@@ -678,20 +638,6 @@ function parentLabel(row: DictItemRow): string {
   return parent
     ? `${parent.code} · ${parent.name}`
     : t('settings.dicts.top_level')
-}
-
-/** 空值显示为 - */
-function formatNullable(value: unknown): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
-}
-
-/** 布尔值显示为是 / 否 */
-function formatBoolean(value: boolean): string {
-  return value
-    ? t('common.statuses.yes')
-    : t('common.statuses.no')
 }
 </script>
 
@@ -736,7 +682,7 @@ function formatBoolean(value: boolean): string {
               <XhDescriptionsRoot v-if="dictDetail" :columns="2" variant="outline" size="sm">
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('settings.dicts.fields.category') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(dictDetail.category) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(dictDetail.category) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('settings.dicts.fields.owner') }}</XhDescriptionsLabel>
@@ -748,7 +694,7 @@ function formatBoolean(value: boolean): string {
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('settings.dicts.built_in') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatBoolean(dictDetail.isBuiltIn) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ yesNoText(dictDetail.isBuiltIn) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('settings.dicts.fields.order') }}</XhDescriptionsLabel>
@@ -761,7 +707,7 @@ function formatBoolean(value: boolean): string {
                 <!-- 跨列项排在末尾：边框按子节点奇偶画竖线，跨列项之后的项奇偶会与实际列位错开 -->
                 <XhDescriptionsItem style="grid-column: span 2">
                   <XhDescriptionsLabel>{{ t('settings.dicts.fields.description') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(dictDetail.description) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(dictDetail.description) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
               </XhDescriptionsRoot>
             </XhDialogBody>
@@ -862,7 +808,7 @@ function formatBoolean(value: boolean): string {
               <XhDescriptionsRoot v-if="itemDetail" :columns="2" variant="outline" size="sm">
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('settings.dicts.item_fields.value') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(itemDetail.value) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(itemDetail.value) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('settings.dicts.item_fields.parent') }}</XhDescriptionsLabel>
@@ -870,7 +816,7 @@ function formatBoolean(value: boolean): string {
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('settings.dicts.item_fields.default') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatBoolean(itemDetail.isDefault) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ yesNoText(itemDetail.isDefault) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('settings.dicts.item_fields.status') }}</XhDescriptionsLabel>
@@ -887,12 +833,12 @@ function formatBoolean(value: boolean): string {
                 <!-- 跨列项排在末尾：边框按子节点奇偶画竖线，跨列项之后的项奇偶会与实际列位错开 -->
                 <XhDescriptionsItem style="grid-column: span 2">
                   <XhDescriptionsLabel>{{ t('settings.dicts.item_fields.description') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(itemDetail.description) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(itemDetail.description) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem style="grid-column: span 2">
                   <XhDescriptionsLabel>{{ t('settings.dicts.item_fields.metadata') }}</XhDescriptionsLabel>
                   <XhDescriptionsValue>
-                    <pre class="dict-mgmt__value-block">{{ formatNullable(itemDetail.metadata) }}</pre>
+                    <pre class="dict-mgmt__value-block">{{ orDash(itemDetail.metadata) }}</pre>
                   </XhDescriptionsValue>
                 </XhDescriptionsItem>
               </XhDescriptionsRoot>

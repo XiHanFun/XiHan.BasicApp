@@ -8,7 +8,7 @@ import type { SchemaQueryParams, SchemaResource, SchemaSelectOption } from '~/co
 import type { FieldProblems } from '~/composables'
 import type { JobRetryBackoff, JobRunState, JobScheduleKind, JobSource, JobTrigger, PageQueryMapping, PageRequest, RequestOf, ResponseOf, TriggerState } from '~/contracts'
 import { exportCenter, jobRuns as jobRunsApi, jobs as jobsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
 import { formatSeconds } from '../caches/cache'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -277,22 +277,13 @@ export function formatDuration(ms: null | number | undefined): string {
     : `${ms} ms`
 }
 
-/** 报错文案：问题详情只取已本地化的正文；都没有为空串，由调用点补兜底文案 */
-export function errorText(error: unknown): string {
-  if (error instanceof ApiError)
-    return error.detail
-  return error instanceof Error
-    ? error.message
-    : String(error ?? '')
-}
-
 /**
- * 列表的后端筛选：关键字匹配作业名、显示名与说明；触发类型、启停与登记来源精确匹配；作业类型多选（`in`，逗号分隔）；
+ * 列表的后端筛选：关键字匹配作业名、显示名与说明；启停精确匹配；触发类型、登记来源与作业类型多选（`in`，逗号分隔）；
  * 运行状态不是后端字段，由 runStatusFilters 换成 running / paused 两条
  */
 export const JOB_QUERY: PageQueryMapping = {
-  filters: { kind: 'eq', paused: 'eq', source: 'eq' },
-  multiples: ['jobType'],
+  filters: { paused: 'eq' },
+  multiples: ['kind', 'source', 'jobType'],
 }
 
 /** SchemaPage 的查询 → jobs.list 的分页请求 */

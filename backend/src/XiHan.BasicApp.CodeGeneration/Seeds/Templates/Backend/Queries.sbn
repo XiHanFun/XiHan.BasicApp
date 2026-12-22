@@ -165,8 +165,8 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
 {{~ if MasterFilterColumn ~}}
             (Field{{ MasterFilterColumn.CSharpProperty }}, "eq") when Parse{{ MasterFilterColumn.CSharpProperty }}(value, out var masterId) => Result.Success(query.Where(e => e.{{ MasterFilterColumn.CSharpProperty }} == masterId)),
 {{~ end ~}}
-            (FieldCreatedAt, "ge") when ParseCreatedAt(value, out var createdAtGe) => Result.Success(query.Where(e => e.CreatedAt >= createdAtGe)),
-            (FieldCreatedAt, "le") when ParseCreatedAt(value, out var createdAtLe) => Result.Success(query.Where(e => e.CreatedAt <= createdAtLe)),
+            (FieldCreatedAt, "ge") when FilterTimes.Of(value) is { } createdAtGe => Result.Success(query.Where(e => e.CreatedAt >= createdAtGe)),
+            (FieldCreatedAt, "le") when FilterTimes.Of(value) is { } createdAtLe => Result.Success(query.Where(e => e.CreatedAt <= createdAtLe)),
             _ => Error.Validation({{ ModuleName }}Errors.{{ ClassName }}QueryUnsupported, {{ ModuleName }}Messages.{{ ClassName }}FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }
@@ -182,17 +182,6 @@ public sealed partial class {{ ClassName }}Queries(SqlSugarUnitOfWork unitOfWork
     private static bool Parse{{ col.CSharpProperty }}(string text, out {{ col.CSharpTypeQualifiedBase }} value) => {{ col.Parser }};
 {{~ end ~}}
 {{~ end ~}}
-
-    /// <summary>
-    /// 把筛选值解析成创建时间
-    /// </summary>
-    /// <remarks>
-    /// 没带时区的按 UTC 算
-    /// </remarks>
-    /// <param name="text">筛选值原文</param>
-    /// <param name="value">解析出的值</param>
-    /// <returns>解析得了为真</returns>
-    private static bool ParseCreatedAt(string text, out DateTimeOffset value) => DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out value);
 {{~ if MasterFilterColumn && !MasterFilterColumn.IsQueryable ~}}
 
     /// <summary>

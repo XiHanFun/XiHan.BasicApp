@@ -1,6 +1,8 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
@@ -35,7 +37,7 @@ public sealed class CreateDictItem(IRepository<SysDictItem, Guid> items, DictSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 字典看不见当作不存在；看得见却不归自己（租户看平台的）不能加项；停用的字典不再加项
         if (!(await service.FindVisibleAsync(request.DictId, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var dict))
         {
@@ -80,8 +82,8 @@ public sealed class CreateDictItem(IRepository<SysDictItem, Guid> items, DictSer
             ParentId = request.ParentId,
             Code = code,
             Name = request.Name.Trim(),
-            Value = string.IsNullOrWhiteSpace(request.Value) ? null : request.Value.Trim(),
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Value = Texts.Trimmed(request.Value),
+            Description = Texts.Trimmed(request.Description),
             Metadata = string.IsNullOrWhiteSpace(request.Metadata) ? null : request.Metadata,
             IsDefault = request.IsDefault,
             Order = request.Order,

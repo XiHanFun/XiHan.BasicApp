@@ -104,9 +104,9 @@ public sealed class CodegenTemplateQueries(SqlSugarUnitOfWork unitOfWork)
         return (filter.Field, filter.Operator) switch
         {
             (FieldTemplateGroup, "eq") => Result.Success(query.Where(t => t.TemplateGroup == value)),
-            (FieldTemplateType, "eq" or "in") when CodegenDatasourceQueries.EnumsOf<CodeGenTemplateType>(value) is { } types => Result.Success(query.Where(t => types.Contains(t.TemplateType))),
-            (FieldWriteMode, "eq" or "in") when CodegenDatasourceQueries.EnumsOf<CodeGenWriteMode>(value) is { } modes => Result.Success(query.Where(t => modes.Contains(t.WriteMode))),
-            (FieldStatus, "eq" or "in") when CodegenDatasourceQueries.EnumsOf<CodeGenStatus>(value) is { } statuses => Result.Success(query.Where(t => statuses.Contains(t.Status))),
+            (FieldTemplateType, "eq" or "in") when FilterEnums.Of<CodeGenTemplateType>(value) is { } types => Result.Success(query.Where(t => types.Contains(t.TemplateType))),
+            (FieldWriteMode, "eq" or "in") when FilterEnums.Of<CodeGenWriteMode>(value) is { } modes => Result.Success(query.Where(t => modes.Contains(t.WriteMode))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<CodeGenStatus>(value) is { } statuses => Result.Success(query.Where(t => statuses.Contains(t.Status))),
             (FieldIsBuiltIn, "eq") when bool.TryParse(value, out var builtIn) => Result.Success(query.Where(t => t.IsBuiltIn == builtIn)),
             _ => Error.Validation(CodeGenerationErrors.QueryUnsupported, CodeGenerationMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };

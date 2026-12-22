@@ -71,7 +71,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
     public async Task<Maybe<SysStorageConfig>> FindForSideAsync(Guid id, string side, CancellationToken cancellationToken)
     {
         var found = await configs.FindAsync(id, cancellationToken).ConfigureAwait(false);
-        return found.TryGetValue(out var config) && (string.Equals(config.OwnerTenantId, side, StringComparison.Ordinal) || string.Equals(config.OwnerTenantId, TenantIds.Platform, StringComparison.Ordinal))
+        return found.TryGetValue(out var config) && (string.Equals(config.OwnerTenantId, side, StringComparison.Ordinal) || TenantIds.IsPlatform(config.OwnerTenantId))
             ? found
             : Maybe.None<SysStorageConfig>();
     }
@@ -131,7 +131,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
             return own;
         }
 
-        if (!string.Equals(side, TenantIds.Platform, StringComparison.Ordinal) && (await DefaultOfAsync(TenantIds.Platform, cancellationToken).ConfigureAwait(false)).TryGetValue(out var platform))
+        if (!TenantIds.IsPlatform(side) && (await DefaultOfAsync(TenantIds.Platform, cancellationToken).ConfigureAwait(false)).TryGetValue(out var platform))
         {
             return platform;
         }
@@ -357,7 +357,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
         config.Type = definition.Type;
         config.Bucket = bucket;
         config.Order = definition.Order;
-        config.Remark = string.IsNullOrWhiteSpace(definition.Remark) ? null : definition.Remark.Trim();
+        config.Remark = Texts.Trimmed(definition.Remark);
         if (definition.Type == StorageType.Local)
         {
             // 本地存储只用桶（根目录下的子目录），远程设置不留；本地目录的不覆盖写入是原子占位，条件写入恒为开
@@ -383,14 +383,14 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
 
         // 密钥明文留空即沿用已存的，从没存过就必须填
         var accessKeyId = definition.AccessKeyId?.Trim();
-        var secret = string.IsNullOrWhiteSpace(definition.SecretAccessKey) ? null : definition.SecretAccessKey.Trim();
+        var secret = Texts.Trimmed(definition.SecretAccessKey);
         if (string.IsNullOrEmpty(accessKeyId) || (secret is null && config.SecretAccessKey is null))
         {
             return Error.Validation(FilesErrors.RemoteSettingsRequired, FilesMessages.RemoteSettingsRequired, MessageArguments.Of(("type", definition.Type)));
         }
 
         config.Endpoint = endpoint;
-        config.Region = string.IsNullOrWhiteSpace(definition.Region) ? null : definition.Region.Trim();
+        config.Region = Texts.Trimmed(definition.Region);
         config.AccessKeyId = accessKeyId;
         config.ConditionalWrites = definition.ConditionalWrites;
         // 填了新密钥才替换，加密之后再存

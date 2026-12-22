@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using System.Text.RegularExpressions;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Infrastructure;
@@ -290,7 +291,7 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
         bot.EnableFallbackReply = draft.EnableFallbackReply;
         bot.IsEnabled = draft.IsEnabled;
         bot.Order = draft.Order;
-        bot.Remark = string.IsNullOrWhiteSpace(draft.Remark) ? null : draft.Remark.Trim();
+        bot.Remark = Texts.Trimmed(draft.Remark);
         return Result.Success();
     }
 }

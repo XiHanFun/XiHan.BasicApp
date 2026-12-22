@@ -9,6 +9,7 @@ import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf, TemplateChannel } from '~/contracts'
 import { exportCenter, messageTemplates as templatesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 import { MESSAGING_CODE_PATTERN } from '../../labels'
 
 export type TemplateRow = ResponseOf<'message-templates.list'>['items'][number]
@@ -111,11 +112,6 @@ export function templateProblems(t: Translate, form: TemplateForm): FieldProblem
     name: !form.name.trim() && t('notification.templates.msg_name_required'),
     content: !form.content.trim() && t('notification.templates.msg_content_required'),
   }
-}
-
-/** 去掉首尾空白，空的写 null */
-function blankToNull(value: string): null | string {
-  return value.trim() || null
 }
 
 /**

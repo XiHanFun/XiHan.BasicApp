@@ -5,6 +5,7 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Contracts.Auditing;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 
@@ -49,14 +50,14 @@ public sealed class GrantRole(RoleService service, PermissionCatalog catalog, Ro
             return result;
         }
 
-        var written = await rules.SetAsync(RoleService.OwnerOf(context), GrantSubjectKind.Role, request.Id, batch.Succeeded, PermissionAction.Grant, request.EffectiveAt, request.ExpiresAt, request.Reason, context.CancellationToken).ConfigureAwait(false);
+        var written = await rules.SetAsync(SideRows.SideOf(context), GrantSubjectKind.Role, request.Id, batch.Succeeded, PermissionAction.Grant, request.EffectiveAt, request.ExpiresAt, request.Reason, context.CancellationToken).ConfigureAwait(false);
         if (written.IsFailure)
         {
             return written.Error!;
         }
 
         // 拒绝换成了授予：拒绝上的条件随之删除
-        var cleared = await conditions.RemoveBindingsAsync(RoleService.OwnerOf(context), GrantSubjectKind.Role, request.Id, batch.Succeeded, PermissionAction.Deny, context.CancellationToken).ConfigureAwait(false);
+        var cleared = await conditions.RemoveBindingsAsync(SideRows.SideOf(context), GrantSubjectKind.Role, request.Id, batch.Succeeded, PermissionAction.Deny, context.CancellationToken).ConfigureAwait(false);
         return cleared.IsFailure ? cleared.Error! : batch;
     }
 }

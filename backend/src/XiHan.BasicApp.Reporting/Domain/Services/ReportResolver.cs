@@ -4,6 +4,7 @@
 using System.Text.Json;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Reporting.Domain.Entities;
+using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
@@ -44,36 +45,15 @@ public sealed class ReportResolver(IRepository<SysReport, Guid> reports, IReposi
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
-        // 平台一侧只有全局报表：不认 Tenant 作用域，也不看是否向租户开放
-        if (ReportService.IsPlatform(side))
+        // 平台一侧没有「本租户的报表」可取
+        if (TenantIds.IsPlatform(side) && scope == ReportScope.Tenant)
         {
-            if (scope == ReportScope.Tenant)
-            {
-                return Error.Validation(ReportingErrors.ScopeInvalid, ReportingMessages.ScopeInvalid);
-            }
-
-            var global = await FindAsync(TenantIds.Platform, code, cancellationToken).ConfigureAwait(false);
-            return global is null ? NoUsable(code, scope) : (global, ReportScope.Global);
+            return Error.Validation(ReportingErrors.ScopeInvalid, ReportingMessages.ScopeInvalid);
         }
 
-        // 租户一侧先取自己的：Tenant 找不到就到此为止，Auto 再往下找全局的
-        if (scope != ReportScope.Global)
-        {
-            var own = await FindAsync(side, code, cancellationToken).ConfigureAwait(false);
-            if (own is not null)
-            {
-                return (own, ReportScope.Tenant);
-            }
-
-            if (scope == ReportScope.Tenant)
-            {
-                return NoUsable(code, scope);
-            }
-        }
-
-        // 全局报表要向租户开放才给，没开放的与不存在同样处理
-        var shared = await FindAsync(TenantIds.Platform, code, cancellationToken).ConfigureAwait(false);
-        return shared is { AllowTenantUse: true } ? (shared, ReportScope.Global) : NoUsable(code, scope);
+        // Auto 两侧依次看，Tenant 与 Global 只看各自那一侧
+        var (found, isOwn) = await OwnOrPlatform.FindAsync(side, scope != ReportScope.Global, scope != ReportScope.Tenant, owner => FindAsync(owner, code, cancellationToken), static r => r.AllowTenantUse).ConfigureAwait(false);
+        return found is null ? NoUsable(code, scope) : (found, isOwn ? ReportScope.Tenant : ReportScope.Global);
     }
 
     /// <summary>

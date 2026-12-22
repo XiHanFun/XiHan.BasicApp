@@ -40,12 +40,12 @@ import {
 } from '@xihan-ui/vue'
 import { computed, h, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { htmlPlainText, IconPicker, NotificationContent, renderTag, SchemaPage, XContentEditorField, XDataTable, XDatePicker, XEditModal, XFieldLabel, XInput, XMdEditor, XPopconfirm, XRichTextEditor, XSegmented, XSelect, XTagsInput } from '~/components'
+import { htmlPlainText, IconPicker, NotificationContent, renderTag, SchemaPage, XContentEditorField, XDataTable, XDatePicker, XEditModal, XFieldLabel, XInput, XMdEditor, XPopconfirm, XRichTextEditor, XSegmented, XSelect, XTagsInput, yesNoText } from '~/components'
 import { dialog, toast, useFieldErrors } from '~/composables'
 import { NotificationContentFormat as CONTENT_FORMATS, DeliveryChannel as DELIVERY_CHANNELS, notifications as notificationsApi, NotificationPriority as PRIORITIES, NotificationTargetType as TARGET_TYPES, TenantAudience as TENANT_AUDIENCES, NotificationType as TYPES } from '~/contracts'
 import { useAuthStore } from '~/stores'
-import { downloadBlob, formatDate } from '~/utils'
-import { contentFormatLabel, deliveryChannelLabel, errorText, notificationTypeLabel, notificationTypeTone, priorityLabel, targetTypeLabel, tenantAudienceLabel, tenantDeliveryStatusLabel, tenantDeliveryStatusTone } from '../../labels'
+import { downloadBlob, errorText, formatDate } from '~/utils'
+import { contentFormatLabel, deliveryChannelLabel, notificationTypeLabel, notificationTypeTone, priorityLabel, targetTypeLabel, tenantAudienceLabel, tenantDeliveryStatusLabel, tenantDeliveryStatusTone } from '../../labels'
 import {
   channelsFor,
   emptyNotificationForm,
@@ -355,13 +355,6 @@ async function openDetail(row: NotificationRow) {
   catch (error) {
     toast.danger(errorText(error) || t('notification.notifications.msg_load_detail_failed'))
   }
-}
-
-/** 布尔值显示成是 / 否 */
-function yesNo(value: boolean): string {
-  return value
-    ? t('common.statuses.yes')
-    : t('common.statuses.no')
 }
 
 // ── 角色 / 部门 / 套餐 / 租户目标的候选（选到这一档时取一次） ──────
@@ -1063,19 +1056,19 @@ async function exportUnread() {
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.notifications.detail.label.need_confirm') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ yesNo(currentDetail.needConfirm) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(currentDetail.needConfirm) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.notifications.detail.label.mandatory') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ yesNo(currentDetail.isMandatory) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(currentDetail.isMandatory) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.notifications.detail.label.banner') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ yesNo(currentDetail.isBanner) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(currentDetail.isBanner) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.notifications.detail.label.popup') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ yesNo(currentDetail.isPopup) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(currentDetail.isPopup) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.notifications.detail.label.start_time') }}</XhDescriptionsLabel>

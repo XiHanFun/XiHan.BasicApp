@@ -43,7 +43,7 @@ public sealed class DictCatalog
     public bool IsBuiltInItem(string dictCode, SysDictItem item)
     {
         ArgumentNullException.ThrowIfNull(item);
-        return string.Equals(item.OwnerTenantId, TenantIds.Platform, StringComparison.Ordinal)
+        return TenantIds.IsPlatform(item.OwnerTenantId)
             && _dicts.TryGetValue(dictCode, out var dict)
             && dict.Items.Any(i => string.Equals(i.Code, item.Code, StringComparison.Ordinal));
     }

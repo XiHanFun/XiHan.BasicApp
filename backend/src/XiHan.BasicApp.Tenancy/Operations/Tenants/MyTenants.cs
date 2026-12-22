@@ -53,7 +53,7 @@ public sealed class MyTenants(IRepository<SysUser, Guid> users, IRepository<SysT
             .Where(m => m.IsInEffect(now)).ToList();
         var wanted = memberships.Select(static m => m.TenantId).ToList();
         // 注册地是租户的加上注册地；注册地是平台的没有注册地租户
-        if (!string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal))
+        if (!TenantIds.IsPlatform(user.HomeTenantId))
         {
             wanted.Add(user.HomeTenantId);
         }
@@ -76,7 +76,7 @@ public sealed class MyTenants(IRepository<SysUser, Guid> users, IRepository<SysT
         }
 
         // 只有注册地是平台的账号能进平台；令牌里没有租户即此刻就在平台一侧
-        var canAccessPlatform = string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal);
+        var canAccessPlatform = TenantIds.IsPlatform(user.HomeTenantId);
         return new MyTenantsResponse(canAccessPlatform, canAccessPlatform && current is null, items);
     }
 }

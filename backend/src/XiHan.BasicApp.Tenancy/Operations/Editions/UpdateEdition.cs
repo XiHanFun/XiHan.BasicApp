@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
@@ -54,7 +55,7 @@ public sealed class UpdateEdition(IRepository<SysEdition, Guid> editions, Editio
 
         // 资料整体覆盖，编码不在请求里、改不了
         edition.Name = request.Name.Trim();
-        edition.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        edition.Description = Texts.Trimmed(request.Description);
         edition.IsDefault = request.IsDefault;
         edition.Status = request.Status;
         edition.Order = request.Order;

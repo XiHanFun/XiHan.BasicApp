@@ -12,8 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { Icon, renderRowActionMenu, renderTag, XDataTable } from '~/components'
 import { confirmDanger, dialog, toast } from '~/composables'
 import { useAuthStore } from '~/stores'
-import { formatDate } from '~/utils'
-import { errorText } from '../oauth-app'
+import { errorText, formatDate } from '~/utils'
 import { canRetireSigningKey, leadMinutes, signingKeyStatusLabel, signingKeyStatusTone, useSigningKeys } from '../signing-keys'
 
 /**

@@ -7,6 +7,7 @@ using XiHan.BasicApp.Access.Queries;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 
@@ -84,7 +85,7 @@ public sealed class GetFieldSecurityRule(FieldSecurityService service) : IOperat
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 只在当前一侧里找：别的侧的规则等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(AccessErrors.FieldRuleNotFound, AccessMessages.FieldRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -111,7 +112,7 @@ public sealed class CreateFieldSecurityRule(FieldSecurityService service) : IOpe
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 实体与字段、读取方式、目标与重复都在规则服务里校验，写入后该实体的规则缓存失效
-        var created = await service.CreateAsync(RoleService.OwnerOf(context), request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
+        var created = await service.CreateAsync(SideRows.SideOf(context), request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var rule))
         {
             return created.Error!;
@@ -144,7 +145,7 @@ public sealed class UpdateFieldSecurityRule(FieldSecurityService service) : IOpe
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 先在当前一侧找到要改的规则，别的侧的等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(AccessErrors.FieldRuleNotFound, AccessMessages.FieldRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -181,7 +182,7 @@ public sealed class DeleteFieldSecurityRules(FieldSecurityService service) : IOp
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐条删除：找不到的只记这一条失败，其余照常

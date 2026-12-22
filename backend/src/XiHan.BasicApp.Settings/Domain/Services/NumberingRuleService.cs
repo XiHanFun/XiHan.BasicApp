@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -31,7 +32,7 @@ public sealed class NumberingRuleService(IRepository<SysNumberingRule, Guid> rul
     public static bool IsVisible(SysNumberingRule rule, string owner)
     {
         ArgumentNullException.ThrowIfNull(rule);
-        return SettingsScope.IsOwnedBy(rule, owner) || (SettingsScope.IsPlatform(rule.OwnerTenantId) && rule.AllowTenantUse);
+        return SettingsScope.IsOwnedBy(rule, owner) || (TenantIds.IsPlatform(rule.OwnerTenantId) && rule.AllowTenantUse);
     }
 
     /// <summary>

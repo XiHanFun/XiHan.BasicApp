@@ -33,6 +33,6 @@ internal static class ImpersonationScope
         }
 
         var trimmed = requested.Trim();
-        return string.Equals(trimmed, TenantIds.Platform, StringComparison.Ordinal) ? null : trimmed;
+        return TenantIds.IsPlatform(trimmed) ? null : trimmed;
     }
 }

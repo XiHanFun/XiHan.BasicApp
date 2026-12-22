@@ -4,6 +4,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Maintenance.Jobs;
 using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.Kernel.Operations;
@@ -140,7 +141,7 @@ public sealed class CreateJob(IJobScheduler scheduler, JobTypeRegistry types, IS
             AllowConcurrent = request.AllowConcurrent,
             Retry = JobViews.RetryOf(request.MaxRetries, request.RetryDelaySeconds, request.RetryBackoff, request.RetryMaxDelaySeconds),
             Timeout = JobViews.TimeoutOf(request.TimeoutSeconds),
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Description = Texts.Trimmed(request.Description),
         };
         var scheduled = (await scheduler.ScheduleAsync([definition], context.CancellationToken).ConfigureAwait(false))[0];
         if (scheduled.IsFailure)

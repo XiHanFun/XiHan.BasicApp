@@ -10,10 +10,10 @@ import type { SelectOption } from '~/types'
 import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect, yesNoText } from '~/components'
+import { runWithToast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import { CONFIG_DATA_TYPES, configProblems, configsResource, useConfigEditor } from './use-configs'
 
 defineOptions({ name: 'SettingsConfigsView' })
@@ -156,6 +156,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('settings.configs.fields.data_type'),
     dataType: 'enum',
     searchable: true,
+    searchMultiple: true,
     importable: true,
     exportable: true,
     options: dataTypeOptions.value,
@@ -373,40 +374,19 @@ async function onSubmit() {
   // 必填没过就停在弹窗里，错误已显示在字段下方
   if (!fieldErrors.check())
     return
-  try {
-    await editor.submit()
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    // 后端拒绝：弹窗留着，改好可再存
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  // 后端拒绝：弹窗留着，改好可再存
+  await runWithToast('save', () => editor.submit(), reload)
 }
 
 /** 删除一条参数，确认框由 SchemaPage 出 */
 async function removeRow(row: ConfigRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    // 内建参数等删不了的，提示后端给的原因
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  // 内建参数等删不了的，提示后端给的原因
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 /** 启用与停用互换，确认框由 SchemaPage 出 */
 async function toggleStatus(row: ConfigRow) {
-  try {
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reload)
 }
 
 // ── 查看详情 ──
@@ -417,20 +397,6 @@ const detail = ref<ConfigRow | null>(null)
 function openDetail(row: ConfigRow) {
   detail.value = row
   detailOpen.value = true
-}
-
-/** 空值显示为 - */
-function formatNullable(value: unknown): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
-}
-
-/** 布尔值显示为是 / 否 */
-function formatBoolean(value: boolean): string {
-  return value
-    ? t('common.statuses.yes')
-    : t('common.statuses.no')
 }
 </script>
 
@@ -464,7 +430,7 @@ function formatBoolean(value: boolean): string {
           <XhDescriptionsRoot v-if="detail" :columns="2" variant="outline" size="sm">
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.configs.fields.group') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.group) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.group) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.configs.fields.data_type') }}</XhDescriptionsLabel>
@@ -480,15 +446,15 @@ function formatBoolean(value: boolean): string {
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.configs.fields.encrypted') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatBoolean(detail.isEncrypted) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(detail.isEncrypted) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.configs.built_in') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatBoolean(detail.isBuiltIn) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(detail.isBuiltIn) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.configs.fields.allow_tenant_override') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatBoolean(detail.allowTenantOverride) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(detail.allowTenantOverride) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.configs.fields.order') }}</XhDescriptionsLabel>
@@ -507,18 +473,18 @@ function formatBoolean(value: boolean): string {
               <XhDescriptionsLabel>{{ t('settings.configs.fields.value') }}</XhDescriptionsLabel>
               <XhDescriptionsValue>
                 <span v-if="detail.isEncrypted" class="text-caption text-fg-muted">{{ t('settings.configs.encrypted_hint') }}</span>
-                <pre v-else class="config-value-block">{{ formatNullable(detail.value) }}</pre>
+                <pre v-else class="config-value-block">{{ orDash(detail.value) }}</pre>
               </XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem style="grid-column: span 2">
               <XhDescriptionsLabel>{{ t('settings.configs.fields.default_value') }}</XhDescriptionsLabel>
               <XhDescriptionsValue>
-                <pre class="config-value-block">{{ formatNullable(detail.defaultValue) }}</pre>
+                <pre class="config-value-block">{{ orDash(detail.defaultValue) }}</pre>
               </XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem style="grid-column: span 2">
               <XhDescriptionsLabel>{{ t('settings.configs.fields.description') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.description) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.description) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
           </XhDescriptionsRoot>
         </XhDialogBody>

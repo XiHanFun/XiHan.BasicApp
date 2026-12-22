@@ -6,6 +6,7 @@ using XiHan.BasicApp.CodeGeneration.Domain.Generation;
 using XiHan.BasicApp.CodeGeneration.Domain.Services;
 using XiHan.BasicApp.CodeGeneration.Operations.CodegenTableColumns;
 using XiHan.BasicApp.CodeGeneration.Queries;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Identity.Infrastructure;
@@ -125,7 +126,7 @@ public sealed class ListCodegenDbTables(CodeGenTableService service) : IOperatio
             return resolved.Error!;
         }
 
-        var listed = await service.ListDatabaseTablesAsync(source, CodeGenDataSourceService.Trimmed(request.Keyword), request.Page.Skip, request.Page.Size, context.CancellationToken).ConfigureAwait(false);
+        var listed = await service.ListDatabaseTablesAsync(source, Texts.Trimmed(request.Keyword), request.Page.Skip, request.Page.Size, context.CancellationToken).ConfigureAwait(false);
         if (!listed.TryGetValue(out var page))
         {
             return listed.Error!;
@@ -273,28 +274,28 @@ public sealed class UpdateCodegenTable(IRepository<SysCodeGenTable, Guid> tables
         // 记下改之前的值，下面改完再比对
         var before = CodeGenModifiedFields.Snapshot(table, CodeGenTableService.TrackedTableFields);
         table.ConcurrencyStamp = request.ConcurrencyStamp;
-        table.TableComment = CodeGenDataSourceService.Trimmed(request.TableComment);
+        table.TableComment = Texts.Trimmed(request.TableComment);
         table.ClassName = request.ClassName.Trim();
-        table.Namespace = CodeGenDataSourceService.Trimmed(request.Namespace);
-        table.ModuleName = CodeGenDataSourceService.Trimmed(request.ModuleName);
-        table.BusinessName = CodeGenDataSourceService.Trimmed(request.BusinessName);
-        table.FunctionName = CodeGenDataSourceService.Trimmed(request.FunctionName);
-        table.Author = CodeGenDataSourceService.Trimmed(request.Author);
+        table.Namespace = Texts.Trimmed(request.Namespace);
+        table.ModuleName = Texts.Trimmed(request.ModuleName);
+        table.BusinessName = Texts.Trimmed(request.BusinessName);
+        table.FunctionName = Texts.Trimmed(request.FunctionName);
+        table.Author = Texts.Trimmed(request.Author);
         table.TemplateType = request.TemplateType;
         table.DeliveryType = request.DeliveryType;
         table.Scope = request.Scope;
         table.Target = request.Target;
-        table.EnabledActions = CodeGenDataSourceService.Trimmed(request.EnabledActions);
-        table.PrimaryKeyColumn = CodeGenDataSourceService.Trimmed(request.PrimaryKeyColumn);
-        table.TreeParentColumn = CodeGenDataSourceService.Trimmed(request.TreeParentColumn);
-        table.TreeNameColumn = CodeGenDataSourceService.Trimmed(request.TreeNameColumn);
+        table.EnabledActions = Texts.Trimmed(request.EnabledActions);
+        table.PrimaryKeyColumn = Texts.Trimmed(request.PrimaryKeyColumn);
+        table.TreeParentColumn = Texts.Trimmed(request.TreeParentColumn);
+        table.TreeNameColumn = Texts.Trimmed(request.TreeNameColumn);
         table.MasterTableId = request.MasterTableId;
-        table.MasterForeignKey = CodeGenDataSourceService.Trimmed(request.MasterForeignKey);
+        table.MasterForeignKey = Texts.Trimmed(request.MasterForeignKey);
         table.DatabaseType = request.DatabaseType;
         table.DataSourceId = request.DataSourceId;
-        table.Options = CodeGenDataSourceService.Trimmed(request.Options);
+        table.Options = Texts.Trimmed(request.Options);
         table.Status = request.Status;
-        table.Remark = CodeGenDataSourceService.Trimmed(request.Remark);
+        table.Remark = Texts.Trimmed(request.Remark);
         // 变了的字段记为人工改过，同步结构时不再覆盖
         table.UserModifiedFields = CodeGenModifiedFields.Merge(table.UserModifiedFields, table, before);
         var updated = await tables.UpdateAsync(table, context.CancellationToken).ConfigureAwait(false);
@@ -332,7 +333,7 @@ public sealed class SetCodegenTableStatus(IRepository<SysCodeGenTable, Guid> tab
         // 带上读到的并发戳：与当前行不同即由仓储报冲突
         table.ConcurrencyStamp = request.ConcurrencyStamp;
         table.Status = request.Status;
-        table.Remark = CodeGenDataSourceService.Trimmed(request.Remark) ?? table.Remark;
+        table.Remark = Texts.Trimmed(request.Remark) ?? table.Remark;
         var updated = await tables.UpdateAsync(table, context.CancellationToken).ConfigureAwait(false);
         return updated.IsSuccess ? CodegenTableResponse.From(table) : updated.Error!;
     }

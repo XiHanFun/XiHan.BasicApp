@@ -15,11 +15,12 @@ import XUserAvatar from '~/components/common/XUserAvatar.vue'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { useUserStore } from '~/stores'
+import { errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { callMediaIcon, callRecordText, parseCallRecord } from '../call/call-helpers'
 import { useChatFileUrl, useChatFileUrls } from '../composables/useChatFileUrl'
 import { useChatStore } from '../store'
-import { chatErrorText, formatFileSize, formatMessageTime, isChatVideoFile, splitMentionText } from './chat-helpers'
+import { formatFileSize, formatMessageTime, isChatVideoFile, splitMentionText } from './chat-helpers'
 import { useChatImageGallery } from './chat-image-gallery'
 import { chatRecordPreviewLines, chatRecordTitle, parseChatRecord } from './chat-record'
 import ChatAssistantMarkdown from './ChatAssistantMarkdown.vue'
@@ -302,7 +303,7 @@ async function handleDownload(fileId: string) {
     window.open(signed.url, '_blank', 'noopener')
   }
   catch (error) {
-    toast.danger(chatErrorText(error) || t('chat.thread.download_failed'))
+    toast.danger(errorText(error) || t('chat.thread.download_failed'))
   }
 }
 </script>

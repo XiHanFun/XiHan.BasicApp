@@ -1,11 +1,13 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Printing.Domain.Entities;
 using XiHan.BasicApp.Printing.Domain.Services;
 using XiHan.BasicApp.Printing.Queries;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -59,7 +61,7 @@ public sealed class GetPrintTemplate(IRepository<SysPrintTemplate, Guid> templat
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var side = PrintTemplateService.SideOf(context);
+        var side = SideRows.SideOf(context);
         if (!(await templates.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var template))
         {
             return PrintTemplateService.NotFound(request.Id);
@@ -72,7 +74,7 @@ public sealed class GetPrintTemplate(IRepository<SysPrintTemplate, Guid> templat
         }
 
         // 别的租户的当作不存在
-        if (!PrintTemplateService.IsPlatform(template.OwnerTenantId))
+        if (!TenantIds.IsPlatform(template.OwnerTenantId))
         {
             return PrintTemplateService.NotFound(request.Id);
         }
@@ -105,7 +107,7 @@ public sealed class ResolvePrintTemplate(PrintTemplateResolver resolver) : IOper
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var resolved = await resolver.ResolveAsync(request.TemplateCode.Trim(), request.Scope, PrintTemplateService.SideOf(context), context.CancellationToken).ConfigureAwait(false);
+        var resolved = await resolver.ResolveAsync(request.TemplateCode.Trim(), request.Scope, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         if (!resolved.TryGetValue(out var hit))
         {
             return resolved.Error!;
@@ -147,7 +149,7 @@ public sealed class CreatePrintTemplate(IRepository<SysPrintTemplate, Guid> temp
             return writable.Error!;
         }
 
-        var side = PrintTemplateService.SideOf(context);
+        var side = SideRows.SideOf(context);
         var code = request.TemplateCode.Trim();
         var dataSource = service.DataSourceOf(request.DataSourceCode);
         if (!dataSource.TryGetValue(out var dataSourceCode))
@@ -176,10 +178,10 @@ public sealed class CreatePrintTemplate(IRepository<SysPrintTemplate, Guid> temp
             TemplateName = request.TemplateName.Trim(),
             TemplateJson = request.TemplateJson,
             // 租户模板不带「向租户开放」，免得误判可见范围
-            AllowTenantUse = PrintTemplateService.IsPlatform(side) && request.AllowTenantUse,
+            AllowTenantUse = TenantIds.IsPlatform(side) && request.AllowTenantUse,
             Status = request.Status,
             Order = request.Order,
-            Remark = PrintTemplateService.Trimmed(request.Remark),
+            Remark = Texts.Trimmed(request.Remark),
         };
         var added = await templates.AddAsync(template, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
@@ -222,7 +224,7 @@ public sealed class UpdatePrintTemplate(IRepository<SysPrintTemplate, Guid> temp
             return writable.Error!;
         }
 
-        var found = await service.FindOwnedAsync(request.Id, PrintTemplateService.SideOf(context), context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindOwnedAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var template))
         {
             return found.Error!;
@@ -247,9 +249,9 @@ public sealed class UpdatePrintTemplate(IRepository<SysPrintTemplate, Guid> temp
         template.TemplateName = request.TemplateName.Trim();
         template.TemplateJson = request.TemplateJson;
         // 「向租户开放」只对全局模板有意义，租户模板恒为否
-        template.AllowTenantUse = PrintTemplateService.IsPlatform(template.OwnerTenantId) && request.AllowTenantUse;
+        template.AllowTenantUse = TenantIds.IsPlatform(template.OwnerTenantId) && request.AllowTenantUse;
         template.Order = request.Order;
-        template.Remark = PrintTemplateService.Trimmed(request.Remark);
+        template.Remark = Texts.Trimmed(request.Remark);
         var updated = await templates.UpdateAsync(template, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -292,7 +294,7 @@ public sealed class SetPrintTemplateStatus(IRepository<SysPrintTemplate, Guid> t
             return writable.Error!;
         }
 
-        var found = await service.FindOwnedAsync(request.Id, PrintTemplateService.SideOf(context), context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindOwnedAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var template))
         {
             return found.Error!;
@@ -301,7 +303,7 @@ public sealed class SetPrintTemplateStatus(IRepository<SysPrintTemplate, Guid> t
         // 交回的并发戳过期由仓储报冲突；没给备注就留着原来的
         template.ConcurrencyStamp = request.ConcurrencyStamp;
         template.Status = request.Status;
-        template.Remark = PrintTemplateService.Trimmed(request.Remark) ?? template.Remark;
+        template.Remark = Texts.Trimmed(request.Remark) ?? template.Remark;
         var updated = await templates.UpdateAsync(template, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -344,7 +346,7 @@ public sealed class DeletePrintTemplates(IRepository<SysPrintTemplate, Guid> tem
             return writable.Error!;
         }
 
-        var side = PrintTemplateService.SideOf(context);
+        var side = SideRows.SideOf(context);
         var found = (await templates.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();

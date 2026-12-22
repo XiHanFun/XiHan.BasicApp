@@ -159,7 +159,7 @@ describe('chatAuditResource', () => {
 })
 
 describe('chatAuditCallResource', () => {
-  it('把 SchemaPage 的查询换成 chat-audit.list-calls 的分页请求：结束原因多选合成 in、发起时间拆成 ge / le，其余精确匹配，不带关键字', async () => {
+  it('把 SchemaPage 的查询换成 chat-audit.list-calls 的分页请求：媒体、状态与结束原因多选合成 in、发起时间拆成 ge / le，其余精确匹配，不带关键字', async () => {
     const calls = record(() => new Response(JSON.stringify({
       items: [
         callRow(),
@@ -177,12 +177,22 @@ describe('chatAuditCallResource', () => {
         conversationId: 'c-1',
         initiatorUserId: 'u-1',
         participantUserId: 'u-2',
-        media: 'Voice',
-        status: 'Ended',
+        media: ['Voice', 'Video'],
+        status: ['Ongoing', 'Ended'],
         endReason: ['Completed', 'Interrupted'],
         startedAt: ['2026-10-01T00:00:00Z', '2026-11-02T00:00:00Z'],
       },
       conditionFilters: [
+        {
+          field: 'media',
+          operator: QueryOperator.In,
+          values: ['Voice', 'Video'],
+        },
+        {
+          field: 'status',
+          operator: QueryOperator.In,
+          values: ['Ongoing', 'Ended'],
+        },
         {
           field: 'endReason',
           operator: QueryOperator.In,
@@ -205,14 +215,14 @@ describe('chatAuditCallResource', () => {
     expect(calls[0]!.body).toEqual({
       page: { index: 2, size: 10 },
       filters: [
+        { field: 'media', operator: 'in', value: 'Voice,Video' },
+        { field: 'status', operator: 'in', value: 'Ongoing,Ended' },
         { field: 'endReason', operator: 'in', value: 'Completed,Interrupted' },
         { field: 'startedAt', operator: 'ge', value: '2026-10-01T00:00:00Z' },
         { field: 'startedAt', operator: 'le', value: '2026-11-02T00:00:00Z' },
         { field: 'conversationId', operator: 'eq', value: 'c-1' },
         { field: 'initiatorUserId', operator: 'eq', value: 'u-1' },
         { field: 'participantUserId', operator: 'eq', value: 'u-2' },
-        { field: 'media', operator: 'eq', value: 'Voice' },
-        { field: 'status', operator: 'eq', value: 'Ended' },
       ],
       sorts: [
         { field: 'startedAt', descending: false },

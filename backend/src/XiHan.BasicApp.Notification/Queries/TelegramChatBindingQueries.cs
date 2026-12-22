@@ -48,7 +48,7 @@ public sealed class TelegramChatBindingQueries(TelegramChatBindingService servic
             var value = f.Value ?? string.Empty;
             ISugarQueryable<SysTelegramChatBinding>? filtered = (f.Field, f.Operator) switch
             {
-                ("status", "eq" or "in") when Enums.Of<TelegramChatBindingStatus>(value) is { } statuses => query.Where(b => statuses.Contains(b.Status)),
+                ("status", "eq" or "in") when FilterEnums.Of<TelegramChatBindingStatus>(value) is { } statuses => query.Where(b => statuses.Contains(b.Status)),
                 ("botId", "eq") when Guid.TryParse(value, out var botId) => query.Where(b => b.BotId == botId),
                 ("ownerKind", "eq") => query.Where(b => b.OwnerKind == value),
                 _ => null,

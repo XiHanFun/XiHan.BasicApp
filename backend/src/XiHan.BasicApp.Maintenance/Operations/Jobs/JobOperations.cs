@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -59,8 +60,8 @@ public sealed class ListJobs(IJobScheduler scheduler) : IOperation<PageRequest, 
             {
                 ("paused", "eq") when bool.TryParse(value, out var paused) => j => j.Paused == paused,
                 ("running", "eq") when bool.TryParse(value, out var running) => j => j.RunningCount > 0 == running,
-                ("source", "eq" or "in") when JobViews.EnumsOf<JobSource>(value) is { } sources => j => sources.Contains(j.Source),
-                ("kind", "eq" or "in") when JobViews.EnumsOf<JobScheduleKind>(value) is { } kinds => j => j.Triggers.Any(t => kinds.Contains(t.Kind)),
+                ("source", "eq" or "in") when FilterEnums.Of<JobSource>(value) is { } sources => j => sources.Contains(j.Source),
+                ("kind", "eq" or "in") when FilterEnums.Of<JobScheduleKind>(value) is { } kinds => j => j.Triggers.Any(t => kinds.Contains(t.Kind)),
                 ("jobType", "eq" or "in") when value.Length > 0 => j => value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Contains(j.JobType, StringComparer.Ordinal),
                 _ => null,
             };

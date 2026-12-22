@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
@@ -29,7 +30,7 @@ public sealed class GetDict(DictService service) : IOperation<GetDictRequest, Di
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 别的租户的字典与不存在的同样回答，不透露有没有
-        var found = await service.FindVisibleAsync(request.Id, SettingsScope.OwnerOf(context), context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindVisibleAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var dict)
             ? DictResponse.From(dict)
             : Error.NotFound(SettingsErrors.DictNotFound, SettingsMessages.DictNotFound, MessageArguments.Of(("id", request.Id)));

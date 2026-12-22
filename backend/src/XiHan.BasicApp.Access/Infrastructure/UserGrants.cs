@@ -30,7 +30,7 @@ public sealed class UserGrants(PermissionGrantRecordStore store)
     /// </summary>
     /// <param name="owner">所属侧</param>
     /// <returns>租户 ID，平台侧为空</returns>
-    public static string? TenantOf(string owner) => string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal) ? null : owner;
+    public static string? TenantOf(string owner) => TenantIds.IsPlatform(owner) ? null : owner;
 
     /// <summary>
     /// 用户在这一侧的直接授予

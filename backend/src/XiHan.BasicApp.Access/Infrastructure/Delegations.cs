@@ -4,6 +4,7 @@
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Access.Domain.Entities;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
@@ -28,7 +29,7 @@ public sealed record DelegationView(Guid DelegatorId, string? Permission, Guid? 
     /// </summary>
     /// <param name="now">判定时刻</param>
     /// <returns>已到生效时间且未到到期时间为真，没填生效时间即立即生效</returns>
-    public bool IsEffectiveAt(DateTimeOffset now) => (EffectiveAt is null || EffectiveAt <= now) && ExpiresAt > now;
+    public bool IsEffectiveAt(DateTimeOffset now) => EffectivePeriod.Covers(EffectiveAt, ExpiresAt, now);
 }
 
 /// <summary>

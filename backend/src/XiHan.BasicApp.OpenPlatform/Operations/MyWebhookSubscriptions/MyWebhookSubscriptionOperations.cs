@@ -7,6 +7,7 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.OpenPlatform.Domain.Services;
 using XiHan.BasicApp.OpenPlatform.Operations.MyOauthApps;
 using XiHan.BasicApp.OpenPlatform.Operations.WebhookSubscriptions;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 
@@ -104,7 +105,7 @@ public sealed class ListMyWebhookSubscriptions(WebhookSubscriptionService servic
         }
 
         // 订阅按侧分开，只列本人在当前一侧的
-        var rows = await service.ListOwnedAsync(WebhookSubscriptionService.SideOf(context), user.UserId, context.CancellationToken).ConfigureAwait(false);
+        var rows = await service.ListOwnedAsync(SideRows.SideOf(context), user.UserId, context.CancellationToken).ConfigureAwait(false);
         return new MyWebhookSubscriptionsResponse([.. rows.Select(row => WebhookSubscriptionResponse.From(row, user.UserName))]);
     }
 }
@@ -137,7 +138,7 @@ public sealed class GetMyWebhookSubscription(WebhookSubscriptionService service)
         }
 
         // 别人的、别的侧的都当作不存在
-        var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var subscription) ? WebhookSubscriptionResponse.From(subscription, user.UserName) : found.Error!;
     }
 }
@@ -170,7 +171,7 @@ public sealed class CreateMyWebhookSubscription(WebhookSubscriptionService servi
         }
 
         // 建好即启用，所属账号是本人；密钥明文只有这一次返回
-        var created = await service.CreateAsync(WebhookSubscriptionService.SideOf(context), user.UserId, request.ToDraft(), enabled: true, context.CancellationToken).ConfigureAwait(false);
+        var created = await service.CreateAsync(SideRows.SideOf(context), user.UserId, request.ToDraft(), enabled: true, context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var pair) ? new WebhookSubscriptionSecretResponse(pair.Subscription.Id, pair.Secret) : created.Error!;
     }
 }
@@ -203,7 +204,7 @@ public sealed class UpdateMyWebhookSubscription(WebhookSubscriptionService servi
         }
 
         // 别人的、别的侧的都当作不存在
-        var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var subscription))
         {
             return found.Error!;
@@ -243,7 +244,7 @@ public sealed class SetMyWebhookSubscriptionStatus(WebhookSubscriptionService se
         }
 
         // 别人的、别的侧的都当作不存在
-        var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var subscription))
         {
             return found.Error!;
@@ -283,7 +284,7 @@ public sealed class ResetMyWebhookSubscriptionSecret(WebhookSubscriptionService 
         }
 
         // 别人的、别的侧的都当作不存在
-        var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, user.UserId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var subscription))
         {
             return found.Error!;
@@ -323,6 +324,6 @@ public sealed class DeleteMyWebhookSubscriptions(WebhookSubscriptionService serv
         }
 
         // 带上本人的 ID：只删自己的，别人的逐项记成不存在
-        return await service.DeleteAsync(WebhookSubscriptionService.SideOf(context), request.Ids, user.UserId, context.CancellationToken).ConfigureAwait(false);
+        return await service.DeleteAsync(SideRows.SideOf(context), request.Ids, user.UserId, context.CancellationToken).ConfigureAwait(false);
     }
 }

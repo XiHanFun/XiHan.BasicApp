@@ -4,7 +4,7 @@
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
-using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -34,7 +34,7 @@ public sealed class ExternalPartyDimension(IRepository<SysExternalParty, Guid> p
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(context);
-        var found = await SearchPartiesAsync(parties, ExternalPartyService.OwnerOf(context), query.Keyword, query.Keys, query.Limit, context.CancellationToken).ConfigureAwait(false);
+        var found = await SearchPartiesAsync(parties, SideRows.SideOf(context), query.Keyword, query.Keys, query.Limit, context.CancellationToken).ConfigureAwait(false);
         return Result.Success<IReadOnlyList<DataScopeDimensionOption>>([.. found.Select(static p => new DataScopeDimensionOption(p.Key, p.Label))]);
     }
 
@@ -100,7 +100,7 @@ public sealed class ExternalPartyTelegramOwner(IRepository<SysExternalParty, Gui
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(context);
-        var found = await ExternalPartyDimension.SearchPartiesAsync(parties, ExternalPartyService.OwnerOf(context), query.Keyword, query.Keys, query.Limit, context.CancellationToken).ConfigureAwait(false);
+        var found = await ExternalPartyDimension.SearchPartiesAsync(parties, SideRows.SideOf(context), query.Keyword, query.Keys, query.Limit, context.CancellationToken).ConfigureAwait(false);
         return Result.Success<IReadOnlyList<TelegramBindingOwnerOption>>([.. found.Select(static p => new TelegramBindingOwnerOption(p.Key, p.Label))]);
     }
 }

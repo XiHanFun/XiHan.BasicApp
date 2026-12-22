@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
+using XiHan.BasicApp.Contracts;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -46,7 +47,7 @@ public sealed class UpdateMenu(IRepository<SysMenu, Guid> menus, MenuService ser
 
         var rows = await service.ListAsync(context.CancellationToken).ConfigureAwait(false);
         // 标题留空即不覆盖，有文案键的节点按语言取标题
-        var title = string.IsNullOrWhiteSpace(request.Title) ? null : request.Title.Trim();
+        var title = Texts.Trimmed(request.Title);
         // 页面节点：外部地址与权限归页面登记，请求里给了就报错，能改的只有展示
         if (row.Kind == MenuKind.Page)
         {
@@ -84,20 +85,20 @@ public sealed class UpdateMenu(IRepository<SysMenu, Guid> menus, MenuService ser
                 return invalid;
             }
 
-            row.Permission = string.IsNullOrWhiteSpace(request.Permission) ? null : request.Permission.Trim();
+            row.Permission = Texts.Trimmed(request.Permission);
             row.ExternalUrl = row.Kind is MenuKind.Link or MenuKind.Embed ? request.ExternalUrl!.Trim() : null;
         }
 
         // 各类节点都能改的展示字段
         row.Title = title;
-        row.Icon = string.IsNullOrWhiteSpace(request.Icon) ? null : request.Icon.Trim();
+        row.Icon = Texts.Trimmed(request.Icon);
         row.Order = request.Order;
         row.ParentId = request.ParentId;
         row.IsVisible = request.IsVisible;
         row.KeepAlive = request.KeepAlive;
         row.IsAffix = request.IsAffix;
-        row.Badge = MenuRules.Normalize(request.Badge);
-        row.BadgeType = MenuRules.Normalize(request.BadgeType);
+        row.Badge = Texts.Trimmed(request.Badge);
+        row.BadgeType = Texts.Trimmed(request.BadgeType);
         row.BadgeDot = request.BadgeDot;
         var updated = await menus.UpdateAsync(row, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : MenuResponse.From(row);

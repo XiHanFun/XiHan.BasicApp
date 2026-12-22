@@ -6,6 +6,7 @@ using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Batch;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -45,7 +46,7 @@ public sealed class DeleteRoles(IRepository<SysRole, Guid> roles, IRepository<Sy
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var found = (await service.FindManyAsync(request.Ids, owner, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static r => r.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();

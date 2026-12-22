@@ -316,7 +316,7 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
     private static void Fail(SysTenantExpiryReminder record, Error error)
     {
         record.ErrorCode = error.Code;
-        record.ErrorMessage = Truncate(error.Message, 1024);
+        record.ErrorMessage = Texts.Clip(error.Message, 1024);
         record.ErrorMessageKey = error.MessageKey;
         record.ErrorArguments = StoredErrors.ArgumentsOf(error) is { Length: <= 1024 } arguments ? arguments : null;
     }
@@ -464,14 +464,6 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
     /// <returns>字面文案原样给出；有消息键的翻译，译不出用失败自带的说明</returns>
     private string ReasonOf(string locale, Error error)
         => error.Text ?? (localizer.Resolve(error.MessageKey!, locale, error.Details ?? new Dictionary<string, object?>()).TryGetValue(out var text) ? text.Text : error.Message);
-
-    /// <summary>
-    /// 超过列长的截断
-    /// </summary>
-    /// <param name="value">文本</param>
-    /// <param name="length">最多留多少个字符</param>
-    /// <returns>不超过列长的文本</returns>
-    private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
 
     /// <summary>
     /// 记下这一轮提醒的租户数与失败数

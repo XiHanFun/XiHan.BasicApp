@@ -10,6 +10,7 @@ import type { TreeSelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { exportCenter, menus as menusApi } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -30,13 +31,6 @@ export const MENU_STATUSES: readonly MenuStatus[] = ['Active', 'Disabled']
 
 /** 运营节点的编码存为 custom.<名>（后端补前缀） */
 export const CUSTOM_CODE_PREFIX = 'custom.'
-
-/** 去掉首尾空白，空的写 null */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
-}
 
 /** 深度优先摊平整棵树（上级菜单的候选、子页面判定都在摊平后的序列里找） */
 export function flattenMenus(nodes: readonly MenuRow[], out: MenuRow[] = []): MenuRow[] {

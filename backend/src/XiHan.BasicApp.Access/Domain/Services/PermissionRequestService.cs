@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using SqlSugar;
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Operations.PermissionRequests;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Workflow;
@@ -97,7 +98,7 @@ public sealed class PermissionRequestService(PermissionRequestStore store, IIdGe
             Reason = request.Reason.Trim(),
             ExpectedEffectiveAt = request.ExpectedEffectiveAt,
             ExpectedExpiresAt = request.ExpectedExpiresAt,
-            Remark = Optional(request.Remark),
+            Remark = Texts.Trimmed(request.Remark),
         };
         // 申请先落库，再在同一个事务里发起流程，发起失败一起回滚
         await store.Rows.InsertAsync(row, context.CancellationToken).ConfigureAwait(false);
@@ -229,7 +230,7 @@ public sealed class PermissionRequestService(PermissionRequestStore store, IIdGe
         row.Reason = request.Reason.Trim();
         row.ExpectedEffectiveAt = request.ExpectedEffectiveAt;
         row.ExpectedExpiresAt = request.ExpectedExpiresAt;
-        row.Remark = Optional(request.Remark);
+        row.Remark = Texts.Trimmed(request.Remark);
         await store.Rows.UpdateAsync(row, context.CancellationToken).ConfigureAwait(false);
 
         // 申请内容变了，审批人此前看到的不再是同一份申请：撤回旧流程、按新内容重新发起
@@ -293,7 +294,7 @@ public sealed class PermissionRequestService(PermissionRequestStore store, IIdGe
         }
 
         var operatorId = Guid.TryParse(context.GetSecurity().Principal.Id, out var me) ? me : Guid.Empty;
-        var remark = Optional(request.Remark);
+        var remark = Texts.Trimmed(request.Remark);
         // 流程的撤回原因用备注，没填就用统一的说法
         var reason = remark ?? context.Localize(AccessMessages.PermissionRequestClosedByAdmin);
         // 自己的申请不能自己处理，别人的也要自己授得出才能处理；已经是目标状态的算成功
@@ -334,7 +335,7 @@ public sealed class PermissionRequestService(PermissionRequestStore store, IIdGe
             var value = filter.Value ?? string.Empty;
             ISugarQueryable<SysPermissionRequest>? filtered = (filter.Field, filter.Operator) switch
             {
-                (FieldStatus, "eq" or "in") when EnumsOf<PermissionRequestStatus>(value) is { } statuses => query.Where(r => statuses.Contains(r.Status)),
+                (FieldStatus, "eq" or "in") when FilterEnums.Of<PermissionRequestStatus>(value) is { } statuses => query.Where(r => statuses.Contains(r.Status)),
                 (FieldRequestUserId, "eq") when Guid.TryParse(value, out var user) => query.Where(r => r.RequestUserId == user),
                 (FieldRoleId, "eq") when Guid.TryParse(value, out var role) => query.Where(r => r.RoleId == role),
                 (FieldPermissionCode, "eq") => query.Where(r => r.PermissionCode == value),
@@ -545,35 +546,5 @@ public sealed class PermissionRequestService(PermissionRequestStore store, IIdGe
 
         var progress = await workflow.ProgressAsync(PermissionRequestStore.BusinessCode, [.. rows.Select(static r => r.Id.ToString())], context).ConfigureAwait(false);
         return progress.TryGetValue(out var map) ? Maybe.Some(map) : progress.Error!;
-    }
-
-    /// <summary>
-    /// 去掉首尾空白，空白当作没填
-    /// </summary>
-    /// <param name="value">原文</param>
-    /// <returns>去掉首尾空白的文本；没有内容为空</returns>
-    private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    /// <summary>
-    /// 解析逗号分隔的枚举名
-    /// </summary>
-    /// <param name="value">逗号分隔的枚举名，不分大小写</param>
-    /// <returns>枚举值；有一个认不出即为空（交给不支持的筛选报错）</returns>
-    private static List<TEnum>? EnumsOf<TEnum>(string value) where TEnum : struct, Enum
-    {
-        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var parsed = new List<TEnum>(parts.Length);
-        foreach (var part in parts)
-        {
-            // 数字文本也解析得出来，还要看是不是定义过的值
-            if (!Enum.TryParse<TEnum>(part, ignoreCase: true, out var item) || !Enum.IsDefined(item))
-            {
-                return null;
-            }
-
-            parsed.Add(item);
-        }
-
-        return parsed.Count == 0 ? null : parsed;
     }
 }

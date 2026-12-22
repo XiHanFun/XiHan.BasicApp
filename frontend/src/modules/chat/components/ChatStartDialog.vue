@@ -31,6 +31,7 @@ import XSelect from '~/components/common/XSelect.vue'
 import XTreeSelect from '~/components/common/XTreeSelect.vue'
 import { toast, useFieldErrors } from '~/composables'
 import { getChatAssistantProvider, useUserStore } from '~/stores'
+import { errorText } from '~/utils'
 import {
   getChatApi,
 } from '../api-contract'
@@ -38,7 +39,6 @@ import { useChatStore } from '../store'
 import {
   CHAT_MAX_GROUP_NAME_LENGTH,
 } from '../types'
-import { chatErrorText } from './chat-helpers'
 
 import ChatMemberPicker from './ChatMemberPicker.vue'
 
@@ -141,7 +141,7 @@ async function loadDepartments() {
   catch (error) {
     // 取不到就留空，下次打开再取
     departmentOptions.value = []
-    toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+    toast.danger(errorText(error) || t('common.messages.operation_failed'))
   }
   finally {
     departmentLoading.value = false
@@ -165,7 +165,7 @@ async function loadAssistants() {
   }
   catch (error) {
     assistantOptions.value = []
-    toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+    toast.danger(errorText(error) || t('common.messages.operation_failed'))
   }
   finally {
     assistantLoading.value = false
@@ -216,7 +216,7 @@ async function handleConfirm() {
   }
   catch (error) {
     // 请求层不弹统一提示：后端的本地化正文由这里提示
-    toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+    toast.danger(errorText(error) || t('common.messages.operation_failed'))
   }
   finally {
     submitting.value = false

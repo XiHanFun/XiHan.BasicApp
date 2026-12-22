@@ -11,10 +11,10 @@ import type { SelectOption, TreeSelectOption } from '~/types'
 import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { actionConfirmText, deleteConfirmText, Icon, IconPicker, renderTag, SchemaPage, statusConfirmText, XDataTable, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, XTreeSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { actionConfirmText, deleteConfirmText, Icon, IconPicker, renderTag, SchemaPage, statusConfirmText, XDataTable, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, XTreeSelect, yesNoText } from '~/components'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
-import { menuBadgeDotColor, resolveMenuBadgeTone } from '~/utils'
+import { menuBadgeDotColor, orDash, resolveMenuBadgeTone } from '~/utils'
 import { CUSTOM_CODE_PREFIX, MENU_KINDS, MENU_STATUSES, menuProblems, menusResource, OPERATOR_KINDS, resetMenu, takesUrl, useMenuEditor, useMenuTree } from './use-menus'
 
 defineOptions({ name: 'AccessMenusView' })
@@ -96,20 +96,6 @@ function targetOf(node: MenuRow): string {
   return takesUrl(node.kind)
     ? node.externalUrl ?? ''
     : node.route
-}
-
-/** 布尔值显示成「是 / 否」 */
-function formatBoolean(value: boolean): string {
-  return value
-    ? t('common.statuses.yes')
-    : t('common.statuses.no')
-}
-
-/** 空值显示成 - */
-function formatNullable(value: unknown): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
 }
 
 /**
@@ -252,7 +238,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('access.menus.fields.target'),
     dataType: 'string',
     exportable: true,
-    render: row => formatNullable(targetOf(asRow(row))),
+    render: row => orDash(targetOf(asRow(row))),
     ellipsis: true,
     minWidth: 200,
     order: 4,
@@ -332,7 +318,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     exportable: true,
     options: yesNoOptions.value,
     render: row => (asRow(row).kind === 'Page'
-      ? renderTag(formatBoolean(asRow(row).isCustomized), asRow(row).isCustomized
+      ? renderTag(yesNoText(asRow(row).isCustomized), asRow(row).isCustomized
           ? 'info'
           : 'neutral')
       : '-'),
@@ -533,26 +519,12 @@ function onKindChange(value: unknown) {
 async function onSubmit() {
   if (!fieldErrors.check())
     return
-  try {
-    await editor.submit()
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  await runWithToast('save', () => editor.submit(), reload)
 }
 
 /** 启用或停用菜单 */
 async function toggleStatus(row: MenuRow) {
-  try {
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reload)
 }
 
 /** 把改过展示的页面恢复成登记时的样子 */
@@ -569,14 +541,7 @@ async function restoreDefaults(row: MenuRow) {
 
 /** 删除运营建的目录、外链或内嵌 */
 async function removeRow(row: MenuRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 // ── 查看详情 ──
@@ -626,7 +591,7 @@ const childColumns = computed<XDataTableColumn<MenuRow>[]>(() => [
     key: 'route',
     minWidth: 120,
     ellipsis: true,
-    render: row => formatNullable(targetOf(row)),
+    render: row => orDash(targetOf(row)),
   },
 ])
 </script>
@@ -688,19 +653,19 @@ const childColumns = computed<XDataTableColumn<MenuRow>[]>(() => [
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.route') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.route) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.route) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.component') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.component) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.component) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.title_key') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.titleKey) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.titleKey) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.title_override') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.title) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.title) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.icon') }}</XhDescriptionsLabel>
@@ -714,7 +679,7 @@ const childColumns = computed<XDataTableColumn<MenuRow>[]>(() => [
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.permission') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.permission) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.permission) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.status') }}</XhDescriptionsLabel>
@@ -736,19 +701,19 @@ const childColumns = computed<XDataTableColumn<MenuRow>[]>(() => [
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.visible') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatBoolean(detail.isVisible) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ yesNoText(detail.isVisible) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.keep_alive') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatBoolean(detail.keepAlive) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ yesNoText(detail.keepAlive) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.affix') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatBoolean(detail.isAffix) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ yesNoText(detail.isAffix) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.customized') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ detail.kind === 'Page' ? formatBoolean(detail.isCustomized) : '-' }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ detail.kind === 'Page' ? yesNoText(detail.isCustomized) : '-' }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('access.menus.fields.order') }}</XhDescriptionsLabel>
@@ -761,7 +726,7 @@ const childColumns = computed<XDataTableColumn<MenuRow>[]>(() => [
                 <!-- 跨列项排在末尾：边框按子节点奇偶画竖线，跨列项之后的项奇偶会与实际列位错开 -->
                 <XhDescriptionsItem v-if="takesUrl(detail.kind)" style="grid-column: span 2">
                   <XhDescriptionsLabel>{{ t('access.menus.fields.url') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.externalUrl) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.externalUrl) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
               </XhDescriptionsRoot>
             </XhTabsContent>

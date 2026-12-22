@@ -8,16 +8,9 @@ import type { ResponseOf } from '~/contracts'
 import { computed, ref } from 'vue'
 import { useDataScopeDimensions } from '@/modules/access/views/roles/data-scope-dimensions'
 import { departments as departmentsApi, userDataScopes as userDataScopesApi } from '~/contracts'
-import { ApiError } from '~/request'
+import { errorText } from '~/utils'
 
 type UserRow = ResponseOf<'users.list'>['items'][number]
-
-/** 报错文案：问题详情只取已本地化的正文，其余转成文字 */
-function describe(error: unknown): string {
-  return error instanceof ApiError
-    ? error.detail
-    : String(error)
-}
 
 /** 两份数据范围是否一样：范围相同，部门与是否含下级逐个对得上 */
 function same(left: MemberDataScopeDraft, right: MemberDataScopeDraft): boolean {
@@ -84,7 +77,7 @@ export function useUserDataScope() {
     }
     catch (e) {
       if (opened === seq)
-        error.value = describe(e)
+        error.value = errorText(e)
     }
     finally {
       if (opened === seq)

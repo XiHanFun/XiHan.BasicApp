@@ -8,6 +8,7 @@ import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { codegenDatasources, toPageRequest, toSchemaPageResult } from '~/contracts'
+import { blankToNull } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -73,13 +74,6 @@ export function emptyDatasourceForm(): DatasourceForm {
     order: 100,
     status: 'Active',
   }
-}
-
-/** 只有空白的交 null，其余去掉首尾空白 */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
 }
 
 /** 提交前要校验的字段 */

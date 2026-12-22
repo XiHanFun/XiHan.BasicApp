@@ -195,10 +195,4 @@ public sealed class FormTemplateService(SideRows rows, SqlSugarUnitOfWork unitOf
     /// </summary>
     /// <param name="id">模板 ID</param>
     public static Error NotFound(Guid id) => Error.NotFound(FormsErrors.TemplateNotFound, FormsMessages.TemplateNotFound, MessageArguments.Of(("id", id)));
-
-    /// <summary>
-    /// 去掉首尾空白，空白即 <see langword="null"/>
-    /// </summary>
-    /// <param name="value">原值</param>
-    public static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

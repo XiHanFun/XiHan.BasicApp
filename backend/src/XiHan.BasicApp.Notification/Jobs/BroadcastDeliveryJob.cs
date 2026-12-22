@@ -198,7 +198,7 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
 
         // 失败原因整份换新，成功即清空；参数太长存不下就不存
         delivery.ErrorCode = outcome.Error?.Code;
-        delivery.ErrorMessage = outcome.Error is { } error ? Truncate(error.Message, 1024) : null;
+        delivery.ErrorMessage = outcome.Error is { } error ? Texts.Clip(error.Message, 1024) : null;
         delivery.ErrorMessageKey = outcome.Error?.MessageKey;
         delivery.ErrorArguments = outcome.Error is { } failed && StoredErrors.ArgumentsOf(failed) is { Length: <= 1024 } arguments ? arguments : null;
         // 只有送达才改副本与人数，失败与撤回保留原来的
@@ -243,14 +243,6 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
             await rows.UpdateAsync(notification, cancellationToken).ConfigureAwait(false);
         }
     }
-
-    /// <summary>
-    /// 截到列放得下的长度
-    /// </summary>
-    /// <param name="value">原文</param>
-    /// <param name="length">最多保留的字符数</param>
-    /// <returns>没超长原样返回，超长只留前面的部分</returns>
-    private static string Truncate(string value, int length) => value.Length <= length ? value : value[..length];
 
     /// <summary>
     /// 记下这一轮处理了多少家

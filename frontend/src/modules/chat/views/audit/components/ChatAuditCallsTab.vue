@@ -12,8 +12,8 @@ import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage } from '~/components'
 import { toast } from '~/composables'
 import { ChatCallStatus as CALL_STATUSES, chatAudit, ChatConversationType as CONVERSATION_TYPES, ChatCallEndReason as END_REASONS, ChatCallMedia as MEDIAS } from '~/contracts'
+import { errorText } from '~/utils'
 import { callMediaLabel } from '../../../call/call-helpers'
-import { chatErrorText } from '../../../components/chat-helpers'
 import {
   callEndReasonLabel,
   callOutcomeLabel,
@@ -95,6 +95,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'enum',
     visible: false,
     advancedSearch: true,
+    searchMultiple: true,
     options: statusOptions.value,
     order: 3,
   },
@@ -137,6 +138,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('chat.audit.call_media'),
     dataType: 'enum',
     searchable: true,
+    searchMultiple: true,
     options: mediaOptions.value,
     searchPlaceholder: t('chat.audit.call_media'),
     width: 110,
@@ -225,7 +227,7 @@ const schema = computed<PageSchema>(() => ({
 function openMembers(conversationId: string) {
   members.show(conversationId).catch((error: unknown) => {
     members.open.value = false
-    toast.danger(chatErrorText(error) || t('chat.audit.load_failed'))
+    toast.danger(errorText(error) || t('chat.audit.load_failed'))
   })
 }
 

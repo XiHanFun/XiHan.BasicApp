@@ -45,13 +45,6 @@ public sealed class AiProviderService(IRepository<SysAiProvider, Guid> providers
         => Error.NotFound(AIErrors.ProviderNotFound, AIMessages.ProviderNotFound, MessageArguments.Of(("id", id)));
 
     /// <summary>
-    /// 去掉首尾空白，空白即 <see langword="null"/>
-    /// </summary>
-    /// <param name="value">原值</param>
-    public static string? Trimmed(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    /// <summary>
     /// 是否是绝对的 http 或 https 地址
     /// </summary>
     /// <remarks>

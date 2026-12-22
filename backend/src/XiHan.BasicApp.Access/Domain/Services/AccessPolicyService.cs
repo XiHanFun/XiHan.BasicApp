@@ -371,7 +371,7 @@ public sealed class AccessPolicyService(
 
         var view = ViewOf(policy.Id, policy.Code, policy.Name, policy.Action, policy.Priority, null, null, definitions);
         // 只拿这一条求值，不看同层有没有放行策略能把它压过去
-        var layer = await evaluator.EvaluateAsync([view], ConditionAttributeSource.Create(current, services, options), current.Time, string.Equals(policy.OwnerTenantId, TenantIds.Platform, StringComparison.Ordinal), cancellationToken).ConfigureAwait(false);
+        var layer = await evaluator.EvaluateAsync([view], ConditionAttributeSource.Create(current, services, options), current.Time, TenantIds.IsPlatform(policy.OwnerTenantId), cancellationToken).ConfigureAwait(false);
         return layer.BlockedBy is null
             ? Result.Success()
             : Error.Validation(AccessErrors.PolicySelfLockout, AccessMessages.PolicySelfLockout, MessageArguments.Of(("code", policy.Code)));
@@ -403,7 +403,7 @@ public sealed class AccessPolicyService(
         }
 
         // 写了来源模板就得是代码里有的
-        var template = string.IsNullOrWhiteSpace(definition.TemplateCode) ? null : definition.TemplateCode.Trim();
+        var template = Texts.Trimmed(definition.TemplateCode);
         if (template is not null && AccessPolicyTemplates.Find(template) is null)
         {
             return Error.Validation(AccessErrors.PolicyTemplateUnknown, AccessMessages.PolicyTemplateUnknown, MessageArguments.Of(("code", template)));
@@ -423,12 +423,12 @@ public sealed class AccessPolicyService(
 
         policy.Code = code;
         policy.Name = definition.Name.Trim();
-        policy.Description = Trimmed(definition.Description);
+        policy.Description = Texts.Trimmed(definition.Description);
         policy.Priority = definition.Priority;
         policy.EffectiveAt = definition.EffectiveAt;
         policy.ExpiresAt = definition.ExpiresAt;
         policy.TemplateCode = template;
-        policy.Remark = Trimmed(definition.Remark);
+        policy.Remark = Texts.Trimmed(definition.Remark);
         return Result.Success();
     }
 
@@ -466,7 +466,7 @@ public sealed class AccessPolicyService(
             Operator = c.Operator,
             IsNegated = c.IsNegated,
             Value = ValueOf(c),
-            Description = Trimmed(c.Description),
+            Description = Texts.Trimmed(c.Description),
         }).ToList();
         if (rows.Count == 0)
         {
@@ -490,12 +490,5 @@ public sealed class AccessPolicyService(
     /// <param name="condition">条件</param>
     /// <returns>去掉首尾空白的值；判空类运算符用不到值，一律为 <see langword="null"/></returns>
     private static string? ValueOf(PolicyConditionDefinition condition)
-        => condition.Operator is ConditionOperator.IsNull or ConditionOperator.IsNotNull ? null : Trimmed(condition.Value);
-
-    /// <summary>
-    /// 去掉首尾空白，空白即 <see langword="null"/>
-    /// </summary>
-    /// <param name="value">原值</param>
-    /// <returns>整理后的值</returns>
-    private static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        => condition.Operator is ConditionOperator.IsNull or ConditionOperator.IsNotNull ? null : Texts.Trimmed(condition.Value);
 }

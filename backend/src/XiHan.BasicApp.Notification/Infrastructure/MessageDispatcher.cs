@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SqlSugar;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
@@ -336,7 +337,7 @@ public sealed partial class MessageDispatcher(
         // 第 n 次失败等 n 倍重试间隔再试
         DateTimeOffset? next = status == MessageSendStatus.Pending ? now + (options.RetryDelay * attempts) : null;
         DateTimeOffset? sentAt = result.Succeeded ? now : null;
-        var error = result.Succeeded ? null : Clip(result.Error ?? "unknown", 2000);
+        var error = result.Succeeded ? null : Texts.Clip(result.Error ?? "unknown", 2000);
         var id = record.Id;
         // 验证码发送结束就不再留着（重试还要用，所以不是一入队就不存）
         var forget = status != MessageSendStatus.Pending && string.Equals(record.BusinessType, MessageBusinessTypes.Verification, StringComparison.Ordinal);
@@ -382,14 +383,6 @@ public sealed partial class MessageDispatcher(
             return Result.Success();
         }, cancellationToken).ConfigureAwait(false);
     }
-
-    /// <summary>
-    /// 截到列放得下的长度
-    /// </summary>
-    /// <param name="value">原文</param>
-    /// <param name="max">最多保留的字符数</param>
-    /// <returns>没超长原样返回，超长只留前面的部分</returns>
-    private static string Clip(string value, int max) => value.Length <= max ? value : value[..max];
 
     /// <summary>
     /// 记下一轮发送整体出错

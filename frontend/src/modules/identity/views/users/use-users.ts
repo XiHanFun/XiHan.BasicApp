@@ -10,6 +10,7 @@ import type { SelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { departments as departmentsApi, exportCenter, roles as rolesApi, sessions as sessionsApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 import { flattenDepartments } from './use-user-departments'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -37,13 +38,6 @@ export interface UserForm {
 }
 
 export type UserEditorMode = 'create' | 'edit'
-
-/** 去掉首尾空白，空的写成 null */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
-}
 
 /** 新建时的空表单 */
 function emptyForm(): UserForm {
@@ -73,19 +67,18 @@ export function displayNameOf(row: Pick<UserRow, 'displayName' | 'userName'>): s
 }
 
 /**
- * 搜索字段按后端白名单下发：关键字匹配用户名与显示名，邮箱与手机号模糊匹配，性别、角色与部门精确匹配（部门含下级），
- * 状态多选，创建时间按区间
+ * 搜索字段按后端白名单下发：关键字匹配用户名与显示名，邮箱与手机号模糊匹配，角色与部门精确匹配（部门含下级），
+ * 性别与状态多选，创建时间按区间
  */
 export const USER_QUERY: PageQueryMapping = {
   filters: {
     email: 'contains',
     phoneNumber: 'contains',
-    gender: 'eq',
     roleId: 'eq',
     departmentId: 'eq',
   },
   ranges: ['createdAt'],
-  multiples: ['status'],
+  multiples: ['gender', 'status'],
 }
 
 /**

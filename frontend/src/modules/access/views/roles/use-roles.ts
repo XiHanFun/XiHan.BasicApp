@@ -15,6 +15,7 @@ import { sideUserFilters } from '~/constants'
 import { departments as departmentsApi, exportCenter, permissions as permissionsApi, roles as rolesApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { useAppStore } from '~/stores'
+import { blankToNull } from '~/utils'
 import { partitionApprovals } from '../constraint-rules/constraint-rule'
 import { applyPermissionTransfer, diffPermissionGrants } from '../permissions/grant-actions'
 import { usePermissionNames } from '../permissions/permission-names'
@@ -35,13 +36,6 @@ export const ROLE_STATUSES: readonly RoleStatus[] = ['Active', 'Disabled']
 
 /** 候选用户一次取的上限（后端 PageInfo 的页大小上限 500） */
 const CANDIDATE_LIMIT = 500
-
-/** 去掉首尾空白；只有空白的按没填提交（null） */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
-}
 
 /** 修改角色是整体覆盖名称 / 说明 / 排序 / 状态；数据范围、自定义部门与是否要求双因素不传即保留 */
 function updateBody(role: RoleDetail['role'], patch: { status?: RoleStatus } = {}) {

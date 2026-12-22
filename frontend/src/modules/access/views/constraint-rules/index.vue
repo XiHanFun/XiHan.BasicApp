@@ -13,7 +13,7 @@ import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescr
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XCombobox, XDatePicker, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { NOT_SUPPORT_MEMBER_FILTER, sideUserFilters } from '~/constants'
 import { constraintRules as constraintRulesApi, permissions as permissionsApi, policies as policiesApi, roles as rolesApi, users as usersApi } from '~/contracts'
 import { useAuthStore } from '~/stores'
@@ -595,26 +595,12 @@ async function searchTargets(keyword = '') {
 // ── 启停 / 删除 ─────────────────────────────────────────────────
 /** 启用或停用规则；确认框由行操作弹出 */
 async function toggleStatus(row: ConstraintRuleRow) {
-  try {
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reload)
 }
 
 /** 删除规则；确认框由行操作弹出 */
 async function removeRow(row: ConstraintRuleRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 </script>
 

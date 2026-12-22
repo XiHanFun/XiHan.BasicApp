@@ -23,7 +23,7 @@ import { dialog, toast, xhTranslationsOfCurrentLocale } from '~/composables'
 import { Icon } from '~/iconify'
 import { ApiError } from '~/request'
 import { useUserStore } from '~/stores'
-import { copyToClipboard } from '~/utils'
+import { copyToClipboard, errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { callMediaFailureText, callMediaIcon, callParticipantName } from '../call/call-helpers'
 import { canShareScreen, ChatCallMediaError } from '../call/call-media'
@@ -36,7 +36,7 @@ import {
   CHAT_EDIT_WINDOW_MINUTES,
   CHAT_RECALL_WINDOW_MINUTES,
 } from '../types'
-import { chatErrorText, droppedFiles, formatMessageTime, hasReadReceipt, messageBodyLabel } from './chat-helpers'
+import { droppedFiles, formatMessageTime, hasReadReceipt, messageBodyLabel } from './chat-helpers'
 import { provideChatImageGallery } from './chat-image-gallery'
 import { CHAT_MAX_FORWARD_MESSAGES, isForwardableMessage } from './chat-record'
 import { useChatUserCard } from './chat-user-card'
@@ -141,7 +141,7 @@ const screenShareable = canShareScreen()
 function notifyCallFailure(error: unknown) {
   toast.danger(error instanceof ChatCallMediaError
     ? callMediaFailureText(t, error.failure)
-    : chatErrorText(error) || t('common.messages.operation_failed'))
+    : errorText(error) || t('common.messages.operation_failed'))
 }
 
 /** 发起通话：单聊直接打给对方，群聊先选要邀请的人 */
@@ -344,7 +344,7 @@ function handleEdit(item: ChatLocalMessage) {
 
 /** 用户操作的失败由界面提示（请求层不弹统一提示） */
 function notifyFailure(error: unknown) {
-  toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+  toast.danger(errorText(error) || t('common.messages.operation_failed'))
 }
 
 /** 点一个表情回应：我点过就取消，没点过就加上 */
@@ -1054,7 +1054,7 @@ async function handleRecall(item: ChatLocalMessage) {
     await chatStore.recallMessage(conversationId.value, item.messageId)
   }
   catch (error) {
-    toast.danger(chatErrorText(error) || t('chat.thread.recall_failed'))
+    toast.danger(errorText(error) || t('chat.thread.recall_failed'))
   }
 }
 

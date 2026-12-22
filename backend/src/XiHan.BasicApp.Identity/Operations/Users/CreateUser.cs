@@ -40,7 +40,7 @@ public sealed class CreateUser(IRepository<SysUser, Guid> users, UserAccountServ
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var currentTenant = context.GetSecurity().Tenant?.Id;
-        var requested = string.IsNullOrWhiteSpace(request.HomeTenantId) ? null : request.HomeTenantId.Trim();
+        var requested = Texts.Trimmed(request.HomeTenantId);
         if (currentTenant is not null && requested is not null && !string.Equals(currentTenant, requested, StringComparison.Ordinal))
         {
             return Error.Validation(IdentityErrors.TenantMismatch, IdentityMessages.TenantMismatch, MessageArguments.Of(("requested", requested), ("current", currentTenant)));
@@ -59,15 +59,15 @@ public sealed class CreateUser(IRepository<SysUser, Guid> users, UserAccountServ
             Id = ids.NewId(),
             UserName = userName,
             DisplayName = request.DisplayName.Trim(),
-            Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
-            PhoneNumber = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim(),
+            Email = Texts.Trimmed(request.Email),
+            PhoneNumber = Texts.Trimmed(request.PhoneNumber),
             HomeTenantId = homeTenant,
             Status = UserStatus.Active,
-            RealName = string.IsNullOrWhiteSpace(request.RealName) ? null : request.RealName.Trim(),
+            RealName = Texts.Trimmed(request.RealName),
             Gender = request.Gender ?? UserGender.Unknown,
             Birthday = request.Birthday,
-            Country = string.IsNullOrWhiteSpace(request.Country) ? null : request.Country.Trim(),
-            Remark = string.IsNullOrWhiteSpace(request.Remark) ? null : request.Remark.Trim(),
+            Country = Texts.Trimmed(request.Country),
+            Remark = Texts.Trimmed(request.Remark),
         };
         user.RecordCreated(clock.GetUtcNow());
 

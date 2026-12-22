@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Organization;
 using XiHan.BasicApp.Contracts.Paging;
@@ -233,16 +232,14 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
             (FieldEmail, "contains") => Result.Success(query.Where(u => u.Email != null && u.Email.Contains(value))),
             (FieldHomeTenantId, "eq") => Result.Success(query.Where(u => u.HomeTenantId == value)),
             (FieldHomeTenantId, "ne") => Result.Success(query.Where(u => u.HomeTenantId != value)),
-            (FieldStatus, "eq") when Enum.TryParse<UserStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(u => u.Status == status)),
-            (FieldStatus, "in") when ParseAll<UserStatus>(value) is { } statuses => Result.Success(query.Where(u => statuses.Contains(u.Status))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<UserStatus>(value) is { } statuses => Result.Success(query.Where(u => statuses.Contains(u.Status))),
             (FieldPhoneNumber, "eq") => Result.Success(query.Where(u => u.PhoneNumber == value)),
             (FieldPhoneNumber, "contains") => Result.Success(query.Where(u => u.PhoneNumber != null && u.PhoneNumber.Contains(value))),
-            (FieldGender, "eq") when Enum.TryParse<UserGender>(value, ignoreCase: true, out var gender) && Enum.IsDefined(gender) => Result.Success(query.Where(u => u.Gender == gender)),
-            (FieldGender, "in") when ParseAll<UserGender>(value) is { } genders => Result.Success(query.Where(u => genders.Contains(u.Gender))),
-            (FieldCreatedAt, "ge") when TryParseTime(value, out var from) => Result.Success(query.Where(u => u.CreatedAt >= from)),
-            (FieldCreatedAt, "gt") when TryParseTime(value, out var after) => Result.Success(query.Where(u => u.CreatedAt > after)),
-            (FieldCreatedAt, "le") when TryParseTime(value, out var to) => Result.Success(query.Where(u => u.CreatedAt <= to)),
-            (FieldCreatedAt, "lt") when TryParseTime(value, out var before) => Result.Success(query.Where(u => u.CreatedAt < before)),
+            (FieldGender, "eq" or "in") when FilterEnums.Of<UserGender>(value) is { } genders => Result.Success(query.Where(u => genders.Contains(u.Gender))),
+            (FieldCreatedAt, "ge") when FilterTimes.Of(value) is { } from => Result.Success(query.Where(u => u.CreatedAt >= from)),
+            (FieldCreatedAt, "gt") when FilterTimes.Of(value) is { } after => Result.Success(query.Where(u => u.CreatedAt > after)),
+            (FieldCreatedAt, "le") when FilterTimes.Of(value) is { } to => Result.Success(query.Where(u => u.CreatedAt <= to)),
+            (FieldCreatedAt, "lt") when FilterTimes.Of(value) is { } before => Result.Success(query.Where(u => u.CreatedAt < before)),
             _ => Error.Validation(IdentityErrors.QueryUnsupported, IdentityMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }
@@ -271,26 +268,4 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
         var members = await source.ResolveAsync(context, targets.Select(static id => id!.Value).ToList()).ConfigureAwait(false);
         return members.ToList();
     }
-
-    /// <summary>
-    /// 逗号分隔的枚举值，有一个认不出即为空
-    /// </summary>
-    /// <param name="value">逗号分隔的枚举名，不分大小写</param>
-    /// <returns>全部取值；有一个认不出或一个都没有为空</returns>
-    private static List<TEnum>? ParseAll<TEnum>(string value)
-        where TEnum : struct, Enum
-    {
-        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var parsed = parts.Select(static p => Enum.TryParse<TEnum>(p, ignoreCase: true, out var v) && Enum.IsDefined(v) ? v : (TEnum?)null).ToList();
-        return parsed.Count == 0 || parsed.Any(static v => v is null) ? null : parsed.Select(static v => v!.Value).ToList();
-    }
-
-    /// <summary>
-    /// ISO 8601 时间（没写时区按 UTC）
-    /// </summary>
-    /// <param name="value">时间文本</param>
-    /// <param name="time">读出的时间</param>
-    /// <returns>能解析为真</returns>
-    private static bool TryParseTime(string value, out DateTimeOffset time)
-        => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out time);
 }

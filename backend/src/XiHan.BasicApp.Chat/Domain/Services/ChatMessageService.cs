@@ -6,6 +6,7 @@ using System.Text.Json;
 using XiHan.BasicApp.Chat.Domain.Entities;
 using XiHan.BasicApp.Chat.Operations.ChatConversations;
 using XiHan.BasicApp.Chat.Operations.ChatMessages;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Files;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -144,12 +145,12 @@ public sealed class ChatMessageService(
             Type = request.MessageType,
             Content = checkedPayload.Content,
             Attachments = ChatAttachmentsJson.Serialize(checkedPayload.Attachments),
-            ClientMessageId = ChatRules.Optional(request.ClientMessageId, 50),
+            ClientMessageId = Texts.Trimmed(request.ClientMessageId, 50),
             ReplyToMessageId = request.ReplyToMessageId,
             ReplyPreview = replyPreview.TryGetValue(out var preview) ? preview : null,
             MentionedUserIds = ChatAttachmentsJson.MentionsText(mentioned),
             MentionAll = request.MentionAll,
-        }, ChatRules.Optional(checkedPayload.Content, ChatRules.MaxContentLength), checkedPayload.Attachments, caller.UserId, sender).ConfigureAwait(false);
+        }, Texts.Trimmed(checkedPayload.Content, ChatRules.MaxContentLength), checkedPayload.Attachments, caller.UserId, sender).ConfigureAwait(false);
         if (!appended.TryGetValue(out var sent))
         {
             return appended.Error!;
@@ -659,14 +660,14 @@ public sealed class ChatMessageService(
             SenderUserId = senderUserId,
             SenderName = senderName,
             Type = ChatMessageType.System,
-            Content = ChatRules.Truncate(content, ChatRules.MaxContentLength),
+            Content = Texts.Clip(content, ChatRules.MaxContentLength),
         };
         await store.Rows.AppendAsync(message, context.CancellationToken).ConfigureAwait(false);
         // 刷新会话的最后一条消息与预览
         var conversation = next.Conversation;
         conversation.LastMessageId = message.Id;
         conversation.LastMessageAt = message.CreatedAt;
-        conversation.LastMessagePreview = ChatRules.Truncate(preview, ChatRules.MaxPreviewLength);
+        conversation.LastMessagePreview = Texts.Clip(preview, ChatRules.MaxPreviewLength);
         if (memberCount is { } count)
         {
             conversation.MemberCount = count;
@@ -698,7 +699,7 @@ public sealed class ChatMessageService(
             return allocated.Error!;
         }
 
-        var text = ChatRules.Truncate(content, ChatRules.MaxAssistantContentLength);
+        var text = Texts.Clip(content, ChatRules.MaxAssistantContentLength);
         var message = new SysChatMessage
         {
             Id = ids.NewId(),
@@ -706,7 +707,7 @@ public sealed class ChatMessageService(
             ConversationId = conversationId,
             Seq = next.Seq,
             SenderUserId = assistantId,
-            SenderName = ChatRules.Optional(assistantName, 50),
+            SenderName = Texts.Trimmed(assistantName, 50),
             Type = ChatMessageType.Assistant,
             Content = text,
         };
@@ -760,7 +761,7 @@ public sealed class ChatMessageService(
         var conversation = next.Conversation;
         conversation.LastMessageId = message.Id;
         conversation.LastMessageAt = message.CreatedAt;
-        conversation.LastMessagePreview = ChatRules.Truncate(preview, ChatRules.MaxPreviewLength);
+        conversation.LastMessagePreview = Texts.Clip(preview, ChatRules.MaxPreviewLength);
         await store.Rows.UpdateAsync(conversation, context.CancellationToken).ConfigureAwait(false);
         await store.IncrementUnreadForAsync(side, conversationId, missedUserIds, context.CancellationToken).ConfigureAwait(false);
 
@@ -963,7 +964,7 @@ public sealed class ChatMessageService(
             return Result.Success();
         }
 
-        conversation.LastMessagePreview = ChatRules.Truncate(preview, ChatRules.MaxPreviewLength);
+        conversation.LastMessagePreview = Texts.Clip(preview, ChatRules.MaxPreviewLength);
         await store.Rows.UpdateAsync(conversation, cancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
@@ -1006,7 +1007,7 @@ public sealed class ChatMessageService(
                 }
 
                 var files = await OwnAttachmentsAsync(context, caller, requested).ConfigureAwait(false);
-                return files.TryGetValue(out var owned) ? (ChatRules.Optional(request.Content, ChatRules.MaxContentLength), owned) : files.Error!;
+                return files.TryGetValue(out var owned) ? (Texts.Trimmed(request.Content, ChatRules.MaxContentLength), owned) : files.Error!;
             // 其余类型只由服务端追加，客户端不能直接发
             default:
                 return Error.Validation(ChatErrors.TypeNotSendable, ChatMessages.TypeNotSendable);
@@ -1090,6 +1091,6 @@ public sealed class ChatMessageService(
 
         // 存的是此刻的内容，原消息之后撤回或编辑都不影响它
         var body = texts.Preview(context, original.Type, original.Content, ChatAttachmentsJson.Deserialize(original.Attachments));
-        return Maybe.Some(ChatRules.Truncate($"{original.SenderName}: {body}", ChatRules.MaxReplyPreviewLength));
+        return Maybe.Some(Texts.Clip($"{original.SenderName}: {body}", ChatRules.MaxReplyPreviewLength));
     }
 }

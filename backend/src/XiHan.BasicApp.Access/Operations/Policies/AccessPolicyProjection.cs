@@ -43,7 +43,7 @@ public sealed class AccessPolicyProjection(AccessPolicyService service, AccessPo
         }
 
         var owner = policies[0].OwnerTenantId;
-        var platform = string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal);
+        var platform = TenantIds.IsPlatform(owner);
         // 条件一次批量取回，不逐条查库
         var conditions = await service.ConditionsOfAsync(owner, [.. policies.Select(static p => p.Id)], cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();

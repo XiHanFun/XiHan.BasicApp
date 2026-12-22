@@ -14,7 +14,7 @@ import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage } from '~/components'
 import { toast } from '~/composables'
 import { codegenHistories } from '~/contracts'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import { downloadPackage, formatDuration, formatSize, hasPackage, historiesResource } from './use-histories'
 import { DELIVERY_TYPES, enumKey, GENERATION_STATUSES } from './use-tables'
 
@@ -213,13 +213,6 @@ async function openDetail(row: HistoryRow) {
   finally {
     detailLoading.value = false
   }
-}
-
-/** 显示值：空的写成「-」 */
-function orDash(value: null | string | undefined): string {
-  return value == null || value === ''
-    ? '-'
-    : value
 }
 </script>
 

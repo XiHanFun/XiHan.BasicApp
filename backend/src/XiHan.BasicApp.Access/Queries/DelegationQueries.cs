@@ -7,6 +7,7 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Operations.Delegations;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -91,7 +92,7 @@ public sealed class DelegationQueries(SqlSugarUnitOfWork unitOfWork, DelegationS
         // 取出这一页，再按页批量取用户与角色的显示名
         var total = new RefAsync<int>();
         var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
-        var (users, roles) = await service.NamesAsync(rows, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false);
+        var (users, roles) = await service.NamesAsync(rows, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         return new PageResult<DelegationResponse>(rows.Select(d => DelegationResponse.From(d, now, users, roles)).ToList(), total.Value, request.Page);
     }
 
@@ -107,7 +108,7 @@ public sealed class DelegationQueries(SqlSugarUnitOfWork unitOfWork, DelegationS
         var value = filter.Value ?? string.Empty;
         return (filter.Field, filter.Operator) switch
         {
-            (FieldStatus, "eq" or "in") when StatusesOf(value) is { } statuses => Result.Success(query.Where(StatusPredicate(statuses, now))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<DelegationStatus>(value) is { } statuses => Result.Success(query.Where(StatusPredicate(statuses, now))),
             (FieldDelegatorId, "eq") when Guid.TryParse(value, out var delegatorId) => Result.Success(query.Where(d => d.DelegatorId == delegatorId)),
             (FieldDelegateeId, "eq") when Guid.TryParse(value, out var delegateeId) => Result.Success(query.Where(d => d.DelegateeId == delegateeId)),
             (FieldPermission, "eq") => Result.Success(query.Where(d => d.Permission == value)),
@@ -147,28 +148,6 @@ public sealed class DelegationQueries(SqlSugarUnitOfWork unitOfWork, DelegationS
         }
 
         return combined!;
-    }
-
-    /// <summary>
-    /// 解析逗号分隔的委托状态
-    /// </summary>
-    /// <param name="value">逗号分隔的状态名</param>
-    /// <returns>去重后的状态。有一个认不出或一个都没给时为空，交给不支持的筛选报错</returns>
-    private static List<DelegationStatus>? StatusesOf(string value)
-    {
-        var parsed = new List<DelegationStatus>();
-        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            // 数字也能解析成枚举，所以再核对是定义过的值
-            if (!Enum.TryParse<DelegationStatus>(part, ignoreCase: true, out var status) || !Enum.IsDefined(status))
-            {
-                return null;
-            }
-
-            parsed.Add(status);
-        }
-
-        return parsed.Count == 0 ? null : parsed.Distinct().ToList();
     }
 
     /// <summary>

@@ -11,7 +11,7 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, renderTag, SchemaPage, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { codegenDatasources } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { DATABASE_TYPE_OPTIONS, databaseTypeLabel, datasourceProblems, datasourcesResource, useDatasourceEditor } from './use-datasources'
@@ -261,17 +261,12 @@ async function handleEdit(row: DatasourceRow) {
 
 /** 删除一个数据源；还被表配置引用的后端会拒绝 */
 async function handleDelete(row: DatasourceRow) {
-  try {
+  await runWithToast('delete', async () => {
     // 删除逐项返回成败：这一项没删成就抛出它的原因
     throwOnFailed(await codegenDatasources.delete({
       ids: [row.id],
     }))
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  }, reload)
 }
 
 const modalTitle = computed(() => editor.isEdit.value
@@ -282,14 +277,7 @@ const modalTitle = computed(() => editor.isEdit.value
 async function onSubmit() {
   if (!fieldErrors.check())
     return
-  try {
-    await editor.submit(t('codegeneration.code_gen.datasource.update_status_remark'))
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  await runWithToast('save', () => editor.submit(t('codegeneration.code_gen.datasource.update_status_remark')), reload)
 }
 </script>
 

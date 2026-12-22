@@ -3,6 +3,7 @@
 
 using System.ComponentModel.DataAnnotations;
 using SqlSugar;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Entities;
 using XiHan.Framework.Persistence.Abstractions;
 using XiHan.Framework.Security.Abstractions.Conditions;
@@ -131,7 +132,7 @@ public sealed class SysAccessPolicy : AppAuditedEntity, IOwnedByTenant
     /// </summary>
     /// <param name="now">判定时刻</param>
     /// <returns>已到生效时间且还没到失效时间为真，没设的一头不限</returns>
-    public bool IsEffectiveAt(DateTimeOffset now) => (EffectiveAt is null || EffectiveAt <= now) && (ExpiresAt is null || ExpiresAt > now);
+    public bool IsEffectiveAt(DateTimeOffset now) => EffectivePeriod.Covers(EffectiveAt, ExpiresAt, now);
 
     /// <summary>
     /// 限流额度

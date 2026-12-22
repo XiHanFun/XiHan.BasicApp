@@ -13,33 +13,9 @@ import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XIconButton, XInput, XNumberInput, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { oauthApps as oauthAppsApi } from '~/contracts'
-import { copyToClipboard, formatDate } from '~/utils'
+import { copyToClipboard, errorText, formatDate, orDash } from '~/utils'
 import SigningKeysDrawer from './components/SigningKeysDrawer.vue'
-import {
-  appTypeLabel,
-  clientTypeLabel,
-  clientTypeTone,
-  emptyOAuthAppForm,
-  enabledLabel,
-  enabledOptions,
-  errorText,
-  formatSeconds,
-  GRANT_TYPES,
-  LIFETIME_RANGES,
-  normalizeGrantTypes,
-  normalizeScopes,
-  OAUTH_APP_TYPES,
-  OAUTH_CLIENT_TYPES,
-  oauthAppProblems,
-  oauthAppResource,
-  ownerLabel,
-  REQUIRED_GRANT_TYPE,
-  REQUIRED_SCOPE,
-  SCOPES,
-  toCreateBody,
-  toOAuthAppForm,
-  toUpdateBody,
-} from './oauth-app'
+import { appTypeLabel, clientTypeLabel, clientTypeTone, emptyOAuthAppForm, enabledLabel, enabledOptions, formatSeconds, GRANT_TYPES, LIFETIME_RANGES, normalizeGrantTypes, normalizeScopes, OAUTH_APP_TYPES, OAUTH_CLIENT_TYPES, oauthAppProblems, oauthAppResource, ownerLabel, REQUIRED_GRANT_TYPE, REQUIRED_SCOPE, SCOPES, toCreateBody, toOAuthAppForm, toUpdateBody } from './oauth-app'
 
 defineOptions({ name: 'OpenPlatformOAuthAppsView' })
 
@@ -88,13 +64,6 @@ const ownerOptions = computed<SelectOption[]>(() => [
     value: 'true',
   },
 ])
-
-/** 空值显示成短横 */
-function formatNullable(value: unknown) {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
-}
 
 /** 一组值用逗号连起来，没有就是短横 */
 function formatList(values: readonly string[]) {
@@ -565,7 +534,7 @@ async function handleDelete(row: OAuthAppRow) {
               <XhDescriptionsItem>
                 <XhDescriptionsLabel>{{ t('openplatform.oauth_apps.detail_app_description') }}</XhDescriptionsLabel>
                 <XhDescriptionsValue>
-                  {{ formatNullable(currentDetail.appDescription) }}
+                  {{ orDash(currentDetail.appDescription) }}
                 </XhDescriptionsValue>
               </XhDescriptionsItem>
               <XhDescriptionsItem>
@@ -607,13 +576,13 @@ async function handleDelete(row: OAuthAppRow) {
               <XhDescriptionsItem>
                 <XhDescriptionsLabel>{{ t('openplatform.oauth_apps.detail_homepage') }}</XhDescriptionsLabel>
                 <XhDescriptionsValue>
-                  {{ formatNullable(currentDetail.homepage) }}
+                  {{ orDash(currentDetail.homepage) }}
                 </XhDescriptionsValue>
               </XhDescriptionsItem>
               <XhDescriptionsItem>
                 <XhDescriptionsLabel>{{ t('openplatform.oauth_apps.detail_logo') }}</XhDescriptionsLabel>
                 <XhDescriptionsValue>
-                  {{ formatNullable(currentDetail.logo) }}
+                  {{ orDash(currentDetail.logo) }}
                 </XhDescriptionsValue>
               </XhDescriptionsItem>
               <XhDescriptionsItem>
@@ -655,7 +624,7 @@ async function handleDelete(row: OAuthAppRow) {
               <XhDescriptionsItem>
                 <XhDescriptionsLabel>{{ t('openplatform.oauth_apps.detail_remark') }}</XhDescriptionsLabel>
                 <XhDescriptionsValue>
-                  {{ formatNullable(currentDetail.remark) }}
+                  {{ orDash(currentDetail.remark) }}
                 </XhDescriptionsValue>
               </XhDescriptionsItem>
               <XhDescriptionsItem>

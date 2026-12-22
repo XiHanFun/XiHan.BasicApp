@@ -30,7 +30,7 @@ public sealed class TenantScopeRunner(App app, IServiceScopeFactory scopes) : IT
         await using var scope = scopes.CreateAsyncScope();
         // 平台一侧不带租户：没有租户声明也没有 Baggage 即平台
         var baggage = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (!string.Equals(tenantId, TenantIds.Platform, StringComparison.Ordinal))
+        if (!TenantIds.IsPlatform(tenantId))
         {
             baggage[BaggageKeys.Tenant] = tenantId;
         }

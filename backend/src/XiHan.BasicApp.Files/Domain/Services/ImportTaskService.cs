@@ -38,7 +38,7 @@ public sealed record ImportSubmission(string BusinessType, string PageCode, Guid
 /// <param name="registry">操作登记表</param>
 /// <param name="ids">ID 生成器</param>
 /// <param name="clock">时钟</param>
-public sealed class ImportTaskService(SideRows rows, FileService files, ImportJobs queue, OperationRegistry registry, IIdGenerator<Guid> ids, TimeProvider clock)
+public sealed class ImportTaskService(SideRows rows, FileService files, FileTaskJobs<ImportJob> queue, OperationRegistry registry, IIdGenerator<Guid> ids, TimeProvider clock)
 {
     /// <summary>
     /// 源文件的来源

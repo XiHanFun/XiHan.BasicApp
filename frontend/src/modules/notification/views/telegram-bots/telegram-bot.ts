@@ -9,6 +9,7 @@ import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { telegramBots as telegramBotsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 
 export type TelegramBotRow = ResponseOf<'telegram-bots.list'>['items'][number]
 
@@ -114,11 +115,6 @@ export function telegramBotProblems(t: Translate, form: TelegramBotForm): FieldP
     allowedCommands: !isCommandList(form.allowedCommands) && t('notification.telegram_bots.message.commands_invalid'),
     broadcastChatIds: !isIdList(form.broadcastChatIds) && t('notification.telegram_bots.message.broadcast_chat_ids_invalid'),
   }
-}
-
-/** 去掉首尾空白，空的写 null */
-function blankToNull(value: string): null | string {
-  return value.trim() || null
 }
 
 /** 新建与修改共用的内容，清单原样交后端规整（去重、命令去 / 转小写） */

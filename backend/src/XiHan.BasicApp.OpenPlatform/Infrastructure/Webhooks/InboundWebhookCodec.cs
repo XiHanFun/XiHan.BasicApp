@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.Runtime.Http;
 using XiHan.BasicApp.Runtime.Security;
@@ -70,19 +71,19 @@ public static class InboundWebhookCodec
             Id = IdOf(webhook.Id),
             ConcurrencyStamp = Guid.NewGuid().ToString("N"),
             Kind = webhook.Kind,
-            Method = Clip(webhook.Method, 16)!,
-            Path = Clip(webhook.Path, 2048)!,
-            Subpath = Clip(webhook.Subpath, 1024)!,
-            QueryString = Clip(MaskQuery(webhook.QueryString), 2048)!,
+            Method = Texts.Clip(webhook.Method, 16)!,
+            Path = Texts.Clip(webhook.Path, 2048)!,
+            Subpath = Texts.Clip(webhook.Subpath, 1024)!,
+            QueryString = Texts.Clip(MaskQuery(webhook.QueryString), 2048)!,
             Headers = WriteHeaders(headers),
             Original = secrets.Protect(Purpose, WriteOriginal(webhook, bodyMasked)),
             Body = body,
             BodyBase64 = base64,
             BodySize = webhook.Body.Length,
-            ContentType = Clip(webhook.ContentType, 256),
-            RemoteAddress = Clip(webhook.RemoteAddress, 64),
+            ContentType = Texts.Clip(webhook.ContentType, 256),
+            RemoteAddress = Texts.Clip(webhook.RemoteAddress, 64),
             ReceivedAt = webhook.ReceivedAt.UtcDateTime,
-            TraceId = Clip(traceId, 64),
+            TraceId = Texts.Clip(traceId, 64),
             Status = InboundWebhookStatus.Received,
         };
     }
@@ -180,7 +181,7 @@ public static class InboundWebhookCodec
         ArgumentNullException.ThrowIfNull(row);
         row.ErrorCode = error?.Code;
         row.ErrorMessageKey = error?.MessageKey;
-        row.ErrorMessage = Clip(error?.Text, 1024);
+        row.ErrorMessage = Texts.Clip(error?.Text, 1024);
         row.ErrorDetails = error?.Details is { Count: > 0 } details ? WriteDetails(details) : null;
     }
 
@@ -223,14 +224,6 @@ public static class InboundWebhookCodec
     /// <returns>媒体类型；没有或写法不对为空</returns>
     public static string? MediaTypeOf(string? contentType)
         => contentType is not null && MediaTypeHeaderValue.TryParse(contentType, out var parsed) ? parsed.MediaType : null;
-
-    /// <summary>
-    /// 按列宽截断
-    /// </summary>
-    /// <param name="value">原值</param>
-    /// <param name="length">列宽</param>
-    /// <returns>截断后的值；原值为空照样为空</returns>
-    public static string? Clip(string? value, int length) => value is null || value.Length <= length ? value : value[..length];
 
     /// <summary>
     /// 请求体是合法的 UTF-8 即解成文本，否则为空

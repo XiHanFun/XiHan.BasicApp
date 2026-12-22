@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { datePattern, numberingRulesResource, previewProblems, resetProblems, ruleProblems, useNumberingAllocations, useNumberingPreview, useNumberingReset, useNumberingRuleEditor } from '@/modules/settings/views/numbering-rules/use-numbering-rules'
 import { configureRequest } from '~/request'
+import { QueryOperator } from '~/types/contracts'
 
 function t(key: string, values?: Record<string, unknown>) {
   return `${key}${values
@@ -117,8 +118,15 @@ describe('numberingRulesResource', () => {
         keyword: ' ord ',
         owner: 'platform',
         status: 'Active',
-        resetCycle: 'Never',
+        resetCycle: ['Never', 'Daily'],
       },
+      conditionFilters: [
+        {
+          field: 'resetCycle',
+          operator: QueryOperator.In,
+          values: ['Never', 'Daily'],
+        },
+      ],
       sorts: [
         { field: 'order', order: 'asc' },
         { field: 'code', order: 'desc' },
@@ -129,9 +137,9 @@ describe('numberingRulesResource', () => {
       page: { index: 1, size: 20 },
       keyword: 'ord',
       filters: [
+        { field: 'resetCycle', operator: 'in', value: 'Never,Daily' },
         { field: 'owner', operator: 'eq', value: 'platform' },
         { field: 'status', operator: 'eq', value: 'Active' },
-        { field: 'resetCycle', operator: 'eq', value: 'Never' },
       ],
       sorts: [
         { field: 'order', descending: false },

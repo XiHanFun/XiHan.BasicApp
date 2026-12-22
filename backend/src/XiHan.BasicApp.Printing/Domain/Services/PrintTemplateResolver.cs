@@ -4,6 +4,7 @@
 using System.Text.Json;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Printing.Domain.Entities;
+using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
@@ -44,36 +45,15 @@ public sealed class PrintTemplateResolver(IRepository<SysPrintTemplate, Guid> te
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
-        if (PrintTemplateService.IsPlatform(side))
+        // 平台一侧没有「本租户的模板」可取
+        if (TenantIds.IsPlatform(side) && scope == PrintTemplateScope.Tenant)
         {
-            if (scope == PrintTemplateScope.Tenant)
-            {
-                return Error.Validation(PrintingErrors.ScopeInvalid, PrintingMessages.ScopeInvalid);
-            }
-
-            // 平台一侧的 Auto 与 Global 相同，且不要求向租户开放
-            var global = await FindAsync(TenantIds.Platform, code, cancellationToken).ConfigureAwait(false);
-            return global is null ? NoUsable(code, scope) : (global, PrintTemplateScope.Global);
+            return Error.Validation(PrintingErrors.ScopeInvalid, PrintingMessages.ScopeInvalid);
         }
 
-        // 租户先用自己的：Tenant 没有就到此为止，Auto 没有再退到全局模板
-        if (scope != PrintTemplateScope.Global)
-        {
-            var own = await FindAsync(side, code, cancellationToken).ConfigureAwait(false);
-            if (own is not null)
-            {
-                return (own, PrintTemplateScope.Tenant);
-            }
-
-            if (scope == PrintTemplateScope.Tenant)
-            {
-                return NoUsable(code, scope);
-            }
-        }
-
-        // 全局模板要向租户开放才能用
-        var shared = await FindAsync(TenantIds.Platform, code, cancellationToken).ConfigureAwait(false);
-        return shared is { AllowTenantUse: true } ? (shared, PrintTemplateScope.Global) : NoUsable(code, scope);
+        // Auto 两侧依次看，Tenant 与 Global 只看各自那一侧
+        var (found, isOwn) = await OwnOrPlatform.FindAsync(side, scope != PrintTemplateScope.Global, scope != PrintTemplateScope.Tenant, owner => FindAsync(owner, code, cancellationToken), static t => t.AllowTenantUse).ConfigureAwait(false);
+        return found is null ? NoUsable(code, scope) : (found, isOwn ? PrintTemplateScope.Tenant : PrintTemplateScope.Global);
     }
 
     /// <summary>

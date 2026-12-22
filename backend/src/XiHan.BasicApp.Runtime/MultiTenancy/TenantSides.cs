@@ -2,8 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Schema;
-using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
 using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
 using XiHan.Framework.Primitives;
 
@@ -14,7 +14,7 @@ namespace XiHan.BasicApp.Runtime.MultiTenancy;
 /// </summary>
 /// <remarks>
 /// 平台、共库的租户与已就绪的独立库。配了连接还没初始化的独立库不算：库可能还不存在，里面也不会有数据，算进去只会每次都失败
-/// 停用、到期的租户照样算（清理与日志写入不看租户是否启用）。遍历独立库之前要先经框架的 <see cref="TenantShardScope"/> 绑定分片
+/// 停用、到期的租户照样算（清理与日志写入不看租户是否启用）。每一侧的读写经 <see cref="StoreScope.InSideAsync{T}"/>，它会先绑定独立库的分片
 /// </remarks>
 /// <param name="tenants">租户目录</param>
 public sealed class TenantSides(ITenantStore tenants)

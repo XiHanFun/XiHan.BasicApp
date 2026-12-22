@@ -5,13 +5,13 @@ using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 using SqlSugar;
-using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Operations.Sessions;
 using XiHan.BasicApp.Identity.Operations.Users;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.SqlSugar;
@@ -141,7 +141,7 @@ public sealed class SessionQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IR
         var query = await ActiveAsync(context).ConfigureAwait(false);
         var owners = await query.Select(static s => s.UserId).ToListAsync(context.CancellationToken).ConfigureAwait(false);
         // 实时在线是这一侧的总数，不按数据范围收窄，没装 Realtime 为 0
-        var side = context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
+        var side = SideRows.SideOf(context);
         var realtime = _presence is null ? 0 : await _presence.ConnectedUsersAsync(side, context.CancellationToken).ConfigureAwait(false);
         return new SessionSummaryResponse(owners.Count, owners.Distinct().Count(), realtime);
     }

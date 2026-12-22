@@ -5,6 +5,7 @@ using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.CodeGeneration.Domain.Generation;
 using XiHan.BasicApp.CodeGeneration.Domain.Services;
 using XiHan.BasicApp.CodeGeneration.Queries;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.Framework.Kernel.Operations;
@@ -121,20 +122,20 @@ public sealed class CreateCodegenTemplate(IRepository<SysCodeGenTemplate, Guid> 
             Id = ids.NewId(),
             TemplateCode = code,
             TemplateName = request.TemplateName.Trim(),
-            TemplateDescription = CodeGenDataSourceService.Trimmed(request.TemplateDescription),
-            TemplateGroup = CodeGenDataSourceService.Trimmed(request.TemplateGroup),
+            TemplateDescription = Texts.Trimmed(request.TemplateDescription),
+            TemplateGroup = Texts.Trimmed(request.TemplateGroup),
             TemplateType = request.TemplateType,
             TemplateEngine = request.TemplateEngine,
             WriteMode = request.WriteMode,
             TemplateContent = string.IsNullOrWhiteSpace(request.TemplateContent) ? null : request.TemplateContent,
-            FileNameExpression = CodeGenDataSourceService.Trimmed(request.FileNameExpression),
-            FilePathExpression = CodeGenDataSourceService.Trimmed(request.FilePathExpression),
-            FileExtension = CodeGenDataSourceService.Trimmed(request.FileExtension),
+            FileNameExpression = Texts.Trimmed(request.FileNameExpression),
+            FilePathExpression = Texts.Trimmed(request.FilePathExpression),
+            FileExtension = Texts.Trimmed(request.FileExtension),
             // 内置模板只由种子写，这里建的都是自有模板
             IsBuiltIn = false,
             Status = request.Status,
             Order = request.Order,
-            Remark = CodeGenDataSourceService.Trimmed(request.Remark),
+            Remark = Texts.Trimmed(request.Remark),
         };
         var added = await templates.AddAsync(template, context.CancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : CodegenTemplateDetailResponse.From(template);
@@ -176,18 +177,18 @@ public sealed class UpdateCodegenTemplate(IRepository<SysCodeGenTemplate, Guid> 
 
         template.ConcurrencyStamp = request.ConcurrencyStamp;
         template.TemplateName = request.TemplateName.Trim();
-        template.TemplateDescription = CodeGenDataSourceService.Trimmed(request.TemplateDescription);
-        template.TemplateGroup = CodeGenDataSourceService.Trimmed(request.TemplateGroup);
+        template.TemplateDescription = Texts.Trimmed(request.TemplateDescription);
+        template.TemplateGroup = Texts.Trimmed(request.TemplateGroup);
         template.TemplateType = request.TemplateType;
         template.TemplateEngine = request.TemplateEngine;
         template.WriteMode = request.WriteMode;
         template.TemplateContent = string.IsNullOrWhiteSpace(request.TemplateContent) ? null : request.TemplateContent;
-        template.FileNameExpression = CodeGenDataSourceService.Trimmed(request.FileNameExpression);
-        template.FilePathExpression = CodeGenDataSourceService.Trimmed(request.FilePathExpression);
-        template.FileExtension = CodeGenDataSourceService.Trimmed(request.FileExtension);
+        template.FileNameExpression = Texts.Trimmed(request.FileNameExpression);
+        template.FilePathExpression = Texts.Trimmed(request.FilePathExpression);
+        template.FileExtension = Texts.Trimmed(request.FileExtension);
         template.Status = request.Status;
         template.Order = request.Order;
-        template.Remark = CodeGenDataSourceService.Trimmed(request.Remark);
+        template.Remark = Texts.Trimmed(request.Remark);
         var updated = await templates.UpdateAsync(template, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : CodegenTemplateDetailResponse.From(template);
     }
@@ -223,7 +224,7 @@ public sealed class SetCodegenTemplateStatus(IRepository<SysCodeGenTemplate, Gui
         // 内置模板也能启停；并发戳与当前行不同即由仓储报冲突
         template.ConcurrencyStamp = request.ConcurrencyStamp;
         template.Status = request.Status;
-        template.Remark = CodeGenDataSourceService.Trimmed(request.Remark) ?? template.Remark;
+        template.Remark = Texts.Trimmed(request.Remark) ?? template.Remark;
         var updated = await templates.UpdateAsync(template, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : CodegenTemplateDetailResponse.From(template);
     }

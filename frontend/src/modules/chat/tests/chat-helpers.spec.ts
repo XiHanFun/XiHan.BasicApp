@@ -8,9 +8,8 @@
  */
 import { createStreamRenderer } from '@xihan-ui/markdown'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { assistantMarkdownSource, chatErrorText, droppedFiles, formatConversationTime, formatFileSize, formatMessageTime, hasReadReceipt, isChatVideoFile, messageBodyLabel, previewText, splitMentionText } from '@/modules/chat/components/chat-helpers'
+import { assistantMarkdownSource, droppedFiles, formatConversationTime, formatFileSize, formatMessageTime, hasReadReceipt, isChatVideoFile, messageBodyLabel, previewText, splitMentionText } from '@/modules/chat/components/chat-helpers'
 import { setLocale } from '~/locales'
-import { ApiError } from '~/request'
 import { setDisplayTimeZone } from '~/utils'
 
 // 断言按中文文案写
@@ -439,20 +438,6 @@ describe('hasReadReceipt', () => {
     expect(hasReadReceipt('Group')).toBe(true)
     expect(hasReadReceipt('Department')).toBe(true)
     expect(hasReadReceipt(undefined)).toBe(true)
-  })
-})
-
-describe('chatErrorText 报错文案', () => {
-  it('后端的问题详情只取已本地化的正文，不带错误码前缀', () => {
-    const error = new ApiError(409, { code: 'CHAT_CONFLICT_001', detail: '对方不是会话成员' })
-
-    expect(chatErrorText(error)).toBe('对方不是会话成员')
-  })
-
-  it('普通异常取消息，非异常值给空串交由调用点兜底', () => {
-    expect(chatErrorText(new Error('网络断了'))).toBe('网络断了')
-    expect(chatErrorText('oops')).toBe('')
-    expect(chatErrorText(undefined)).toBe('')
   })
 })
 

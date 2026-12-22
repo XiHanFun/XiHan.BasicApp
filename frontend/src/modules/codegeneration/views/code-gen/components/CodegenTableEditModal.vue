@@ -10,8 +10,9 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XEditModal, XInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { toast, toastLoadFailed, useFieldErrors } from '~/composables'
 import { codegenTables } from '~/contracts'
+import { blankToNull } from '~/utils'
 import { DATABASE_TYPE_OPTIONS } from './use-datasources'
 import { ALL_ACTIONS, DELIVERY_TYPES, enumKey, GENERATION_SCOPES, GENERATION_TARGETS, parseEnabledActions, serializeEnabledActions, tableEditProblems, TEMPLATE_TYPES } from './use-tables'
 
@@ -198,7 +199,7 @@ async function ensureTableOptions() {
     tableOptions.value = items.filter(item => item.id !== props.tableId).map(item => ({ label: `${item.tableName}（${item.className}）`, value: item.id }))
   }
   catch (error) {
-    toast.danger((error as Error).message || t('common.messages.load_failed'))
+    toastLoadFailed(error)
   }
 }
 
@@ -216,13 +217,6 @@ watch(() => form.templateType, (type) => {
     void ensureTableOptions()
   }
 })
-
-/** 只有空白的交 null，其余去掉首尾空白 */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
-}
 
 /** 校验后整体保存，成了收起弹窗 */
 async function handleSubmit() {

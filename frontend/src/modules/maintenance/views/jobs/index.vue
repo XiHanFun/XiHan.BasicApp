@@ -10,48 +10,13 @@ import type { JobRunState } from '~/contracts'
 import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogCloseTrigger, XhDialogContent, XhDialogRoot, XhDialogTitle, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerFooter, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhSpinner, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, h, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { actionConfirmText, deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XDataTable, XInput, XSelect } from '~/components'
+import { actionConfirmText, deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XDataTable, XInput, XSelect, yesNoText } from '~/components'
 import { dialog, toast } from '~/composables'
 import { usePermission } from '~/hooks'
-import { formatDate } from '~/utils'
+import { errorText, formatDate } from '~/utils'
 import JobCreateDialog from './components/JobCreateDialog.vue'
 import JobRescheduleDialog from './components/JobRescheduleDialog.vue'
-import {
-  activeTriggerCount,
-  canDelete,
-  canReschedule,
-  canRestore,
-  deleteJob,
-  enabledLabel,
-  errorText,
-  formatDuration,
-  getJob,
-  isRunning,
-  jobResource,
-  kindLabel,
-  kindOptions,
-  listJobRuns,
-  loadJobTypeOptions,
-  planTrigger,
-  restoreJobs,
-  retryText,
-  runFailedOptions,
-  runStateLabel,
-  runStateOptions,
-  runStateTone,
-  runStatusLabel,
-  runStatusOptions,
-  runStatusTone,
-  runTriggerLabel,
-  sourceLabel,
-  sourceOptions,
-  sourceTone,
-  statusOptions,
-  timeoutText,
-  triggerJob,
-  triggerStateLabel,
-  triggerStateTone,
-} from './job'
+import { activeTriggerCount, canDelete, canReschedule, canRestore, deleteJob, enabledLabel, formatDuration, getJob, isRunning, jobResource, kindLabel, kindOptions, listJobRuns, loadJobTypeOptions, planTrigger, restoreJobs, retryText, runFailedOptions, runStateLabel, runStateOptions, runStateTone, runStatusLabel, runStatusOptions, runStatusTone, runTriggerLabel, sourceLabel, sourceOptions, sourceTone, statusOptions, timeoutText, triggerJob, triggerStateLabel, triggerStateTone } from './job'
 
 defineOptions({ name: 'MaintenanceJobsView' })
 
@@ -73,12 +38,9 @@ const asRow = (row: unknown) => row as JobRow
 
 /** 布尔值的文案，没有值写 - */
 function formatBoolean(value?: boolean | null) {
-  if (value === undefined || value === null) {
-    return '-'
-  }
-  return value
-    ? t('common.statuses.yes')
-    : t('common.statuses.no')
+  return value === undefined || value === null
+    ? '-'
+    : yesNoText(value)
 }
 
 /** 执行概况：触发器个数与已执行次数 */
@@ -142,6 +104,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('maintenance.jobs.source'),
     dataType: 'enum',
     searchable: true,
+    searchMultiple: true,
     exportable: true,
     options: sourceOptions(t),
     searchPlaceholder: t('maintenance.jobs.source_placeholder'),
@@ -154,6 +117,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('maintenance.jobs.trigger_type'),
     dataType: 'enum',
     searchable: true,
+    searchMultiple: true,
     exportable: true,
     options: kindOptions(t),
     searchPlaceholder: t('maintenance.jobs.trigger_type_placeholder'),

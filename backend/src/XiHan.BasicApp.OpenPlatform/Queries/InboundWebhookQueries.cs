@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
@@ -57,7 +56,7 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
             // 接收时间除了过滤行，还攒出起止范围，用来限定扫哪几张月表
             if (string.Equals(filter.Field, FieldReceivedAt, StringComparison.Ordinal))
             {
-                if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) || filter.Operator is not ("ge" or "gt" or "le" or "lt"))
+                if (FilterTimes.Of(value) is not { } at || filter.Operator is not ("ge" or "gt" or "le" or "lt"))
                 {
                     return Unsupported(filter);
                 }
@@ -91,7 +90,7 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
             {
                 ("kind", "eq") => query.Where(e => e.Kind == value),
                 ("method", "eq") => query.Where(e => e.Method == value),
-                ("status", "eq" or "in") when StatusesOf(value) is { } statuses => query.Where(e => statuses.Contains(e.Status)),
+                ("status", "eq" or "in") when FilterEnums.Of<InboundWebhookStatus>(value) is { } statuses => query.Where(e => statuses.Contains(e.Status)),
                 ("businessKey", "eq") => query.Where(e => e.BusinessKey == value),
                 ("remoteAddress", "eq") => query.Where(e => e.RemoteAddress == value),
                 ("operationId", "eq") => query.Where(e => e.OperationId == value),
@@ -192,30 +191,6 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
     /// 入站报文表所在的连接
     /// </summary>
     private ISqlSugarClient Client => unitOfWork.ConnectionFor(typeof(SysInboundWebhook));
-
-    /// <summary>
-    /// 解析逗号分隔的状态名
-    /// </summary>
-    /// <remarks>
-    /// 有一个不认识即为空
-    /// </remarks>
-    /// <param name="value">逗号分隔的状态名，不区分大小写</param>
-    /// <returns>各个状态；有不认识的或一个都没写为空</returns>
-    private static List<InboundWebhookStatus>? StatusesOf(string value)
-    {
-        var statuses = new List<InboundWebhookStatus>();
-        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (!Enum.TryParse<InboundWebhookStatus>(part, ignoreCase: true, out var status) || !Enum.IsDefined(status))
-            {
-                return null;
-            }
-
-            statuses.Add(status);
-        }
-
-        return statuses.Count == 0 ? null : statuses;
-    }
 
     /// <summary>
     /// 筛选不支持的错误

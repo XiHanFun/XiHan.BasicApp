@@ -30,10 +30,10 @@ import XUserAvatar from '~/components/common/XUserAvatar.vue'
 import { showDesktopNotification, toast, useIsMobile } from '~/composables'
 import { Icon } from '~/iconify'
 import { useAppStore, useUserStore } from '~/stores'
+import { errorText } from '~/utils'
 import { callMediaFailureText, callMediaLabel, callParticipantName, formatCallDuration, isGroupCall } from '../call/call-helpers'
 import { canShareScreen, ChatCallMediaError, listCallDevices } from '../call/call-media'
 import { useChatCallStore } from '../call/call-store'
-import { chatErrorText } from '../components/chat-helpers'
 import ChatCallAudio from './ChatCallAudio.vue'
 import ChatCallTile from './ChatCallTile.vue'
 
@@ -388,7 +388,7 @@ function mediaErrorText(error: unknown): string {
   if (error instanceof ChatCallMediaError) {
     return callMediaFailureText(t, error.failure)
   }
-  return chatErrorText(error) || t('common.messages.operation_failed')
+  return errorText(error) || t('common.messages.operation_failed')
 }
 
 /** 通话中换麦克风或摄像头；换成了才改选中项，取不到新设备时旧的照用 */

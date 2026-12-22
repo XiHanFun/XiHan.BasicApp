@@ -29,7 +29,7 @@ public sealed class SessionHistory(SqlSugarUnitOfWork unitOfWork) : ISessionHist
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
         var query = unitOfWork.ConnectionFor(typeof(SysUserSession)).Queryable<SysUserSession>().Where(s => s.UserId == userId && s.RefreshExpiresAt >= since);
         // 平台一侧的会话，库里的租户列是空的
-        query = string.Equals(side, TenantIds.Platform, StringComparison.Ordinal) ? query.Where(s => s.ActiveTenantId == null) : query.Where(s => s.ActiveTenantId == side);
+        query = TenantIds.IsPlatform(side) ? query.Where(s => s.ActiveTenantId == null) : query.Where(s => s.ActiveTenantId == side);
         return Spans(await query.ToListAsync(cancellationToken).ConfigureAwait(false), since);
     }
 

@@ -6,6 +6,7 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Access.Operations.UserGrants;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Workflow;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Localization.Abstractions.Messages;
@@ -168,7 +169,7 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
 
         // 待审批 → 已撤回，中止的原因留在备注里
         request.Status = PermissionRequestStatus.Withdrawn;
-        request.Remark = string.IsNullOrWhiteSpace(aborted.Reason) ? context.Localize(AccessMessages.PermissionRequestAborted) : Clip(aborted.Reason.Trim(), 500);
+        request.Remark = string.IsNullOrWhiteSpace(aborted.Reason) ? context.Localize(AccessMessages.PermissionRequestAborted) : Texts.Clip(aborted.Reason.Trim(), 500);
         await store.Rows.UpdateAsync(request, context.CancellationToken).ConfigureAwait(false);
         return Result.Success();
     }
@@ -223,7 +224,7 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
         if (resolved.Permission is { } permission)
         {
             var reason = context.Localize(AccessMessages.PermissionRequestGrantReason, MessageArguments.Of(("id", request.Id)));
-            var granted = await grants.GrantAsync(new UserPermissionsRequest(request.RequestUserId, [permission.Code], request.ExpectedEffectiveAt, request.ExpectedExpiresAt, Clip(reason, 512)), context, approvedBy: request.Id).ConfigureAwait(false);
+            var granted = await grants.GrantAsync(new UserPermissionsRequest(request.RequestUserId, [permission.Code], request.ExpectedEffectiveAt, request.ExpectedExpiresAt, Texts.Clip(reason, 512)), context, approvedBy: request.Id).ConfigureAwait(false);
             if (!granted.TryGetValue(out var result))
             {
                 return granted.Error!;
@@ -256,12 +257,4 @@ public sealed class PermissionRequestApprovalHandler(PermissionRequestStore stor
     /// <returns>冲突错误</returns>
     private static Error GrantFailed(string code)
         => Error.Conflict(AccessErrors.PermissionRequestGrantFailed, AccessMessages.PermissionRequestGrantFailed, MessageArguments.Of(("code", code)));
-
-    /// <summary>
-    /// 截到最大长度
-    /// </summary>
-    /// <param name="value">文本</param>
-    /// <param name="maxLength">最多几个字符</param>
-    /// <returns>截好的文本</returns>
-    private static string Clip(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
 }

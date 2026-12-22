@@ -5,6 +5,7 @@ using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Queries;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 
@@ -56,7 +57,7 @@ public sealed class GetConstraintRule(ConstraintRuleService service, ConstraintR
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 只在当前一侧里找：别的侧的规则等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(AccessErrors.ConstraintRuleNotFound, AccessMessages.ConstraintRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -88,7 +89,7 @@ public sealed class CreateConstraintRule(ConstraintRuleService service, Constrai
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 编码、规则项与条件的校验都在规则服务里，写入后这一侧的规则缓存随之失效
-        var created = await service.CreateAsync(RoleService.OwnerOf(context), request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
+        var created = await service.CreateAsync(SideRows.SideOf(context), request.ToDefinition(), context.CancellationToken).ConfigureAwait(false);
         if (!created.TryGetValue(out var rule))
         {
             return created.Error!;
@@ -121,7 +122,7 @@ public sealed class UpdateConstraintRule(ConstraintRuleService service, Constrai
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 先在当前一侧找到要改的规则，别的侧的等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(AccessErrors.ConstraintRuleNotFound, AccessMessages.ConstraintRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -159,7 +160,7 @@ public sealed class SetConstraintRuleStatus(ConstraintRuleService service, Const
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 先在当前一侧找到要启停的规则，别的侧的等同不存在
-        if (!(await service.FindAsync(request.Id, RoleService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(AccessErrors.ConstraintRuleNotFound, AccessMessages.ConstraintRuleNotFound, MessageArguments.Of(("id", request.Id)));
         }
@@ -195,7 +196,7 @@ public sealed class DeleteConstraintRules(ConstraintRuleService service) : IOper
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐条删除：找不到的只记这一条失败，其余照常

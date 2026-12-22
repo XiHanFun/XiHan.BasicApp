@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using SqlSugar;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Entities;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Entities;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Filters;
@@ -123,7 +124,7 @@ public static class TenantScopedQuery
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
+        var owner = SideRows.SideOf(context);
         return query.Where(Equals<TEntity, string>(nameof(IOwnedByTenant.OwnerTenantId), owner));
     }
 

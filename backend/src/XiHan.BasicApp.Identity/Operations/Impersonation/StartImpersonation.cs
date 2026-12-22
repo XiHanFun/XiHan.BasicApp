@@ -207,7 +207,7 @@ public sealed class StartImpersonation(
     /// </summary>
     /// <param name="user">用户</param>
     /// <returns>是超级管理员为真</returns>
-    private static bool IsSuperAdministrator(SysUser user) => user.IsSystemAccount && string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal);
+    private static bool IsSuperAdministrator(SysUser user) => user.IsSystemAccount && TenantIds.IsPlatform(user.HomeTenantId);
 
     /// <summary>
     /// 用户是否是租户的普通成员

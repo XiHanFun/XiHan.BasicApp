@@ -546,8 +546,8 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
         config.UseSsl = draft.UseSsl;
         config.AcceptInvalidCertificate = draft.AcceptInvalidCertificate;
         config.FromEmail = draft.FromEmail.Trim();
-        config.FromName = string.IsNullOrWhiteSpace(draft.FromName) ? null : draft.FromName.Trim();
-        config.UserName = string.IsNullOrWhiteSpace(draft.UserName) ? null : draft.UserName.Trim();
+        config.FromName = Texts.Trimmed(draft.FromName);
+        config.UserName = Texts.Trimmed(draft.UserName);
         // 密码留空表示不改
         if (!string.IsNullOrEmpty(draft.Password))
         {
@@ -556,7 +556,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
 
         config.IsEnabled = draft.IsEnabled;
         config.Order = draft.Order;
-        config.Remark = string.IsNullOrWhiteSpace(draft.Remark) ? null : draft.Remark.Trim();
+        config.Remark = Texts.Trimmed(draft.Remark);
     }
 
     /// <summary>
@@ -575,12 +575,12 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
             config.AccessKeySecret = secrets.Protect(SmsSecretPurpose, draft.AccessKeySecret);
         }
 
-        config.SdkAppId = string.IsNullOrWhiteSpace(draft.SdkAppId) ? null : draft.SdkAppId.Trim();
+        config.SdkAppId = Texts.Trimmed(draft.SdkAppId);
         config.SignName = draft.SignName.Trim();
-        config.Region = string.IsNullOrWhiteSpace(draft.Region) ? null : draft.Region.Trim();
+        config.Region = Texts.Trimmed(draft.Region);
         config.TemplateMap = string.IsNullOrWhiteSpace(draft.TemplateMap) ? null : draft.TemplateMap;
         config.IsEnabled = draft.IsEnabled;
         config.Order = draft.Order;
-        config.Remark = string.IsNullOrWhiteSpace(draft.Remark) ? null : draft.Remark.Trim();
+        config.Remark = Texts.Trimmed(draft.Remark);
     }
 }

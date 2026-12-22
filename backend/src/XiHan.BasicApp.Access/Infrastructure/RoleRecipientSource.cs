@@ -2,9 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Access.Domain.Entities;
-using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Users;
-using XiHan.Framework.Kernel.Security;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -35,7 +34,7 @@ public sealed class RoleRecipientSource(SqlSugarUnitOfWork unitOfWork, TimeProvi
         }
 
         // 停用的角色不产生接收人
-        var side = context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
+        var side = SideRows.SideOf(context);
         var active = await unitOfWork.ConnectionFor(typeof(SysRole)).Queryable<SysRole>()
             .Where(r => ids.Contains(r.Id) && r.Status == RoleStatus.Active)
             .Select(static r => r.Id)

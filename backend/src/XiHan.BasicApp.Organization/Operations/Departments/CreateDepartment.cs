@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Services;
 using XiHan.BasicApp.Organization.Infrastructure;
@@ -66,10 +67,10 @@ public sealed class CreateDepartment(IRepository<SysDepartment, Guid> department
             LeaderUserId = request.LeaderUserId,
             DepartmentType = request.DepartmentType,
             Order = request.Order,
-            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
-            Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
-            Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim(),
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Phone = Texts.Trimmed(request.Phone),
+            Email = Texts.Trimmed(request.Email),
+            Address = Texts.Trimmed(request.Address),
+            Description = Texts.Trimmed(request.Description),
         };
         var added = await departments.AddAsync(department, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)

@@ -11,9 +11,10 @@ import { XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErro
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, XCodeEditor, XContentEditorField, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { codegenTemplates } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 import { enumKey, TEMPLATE_TYPES } from './use-tables'
 import { TEMPLATE_ENGINES, templateProblems, templatesResource, WRITE_MODES } from './use-templates'
 
@@ -273,35 +274,23 @@ function onAction(payload: SchemaActionPayload) {
 
 /** 切换模板的启用与停用 */
 async function toggle(row: TemplateRow) {
-  try {
-    await codegenTemplates.setStatus({
-      id: row.id,
-      concurrencyStamp: row.concurrencyStamp,
-      status: row.status === 'Active'
-        ? 'Disabled'
-        : 'Active',
-    })
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  await runWithToast('save', () => codegenTemplates.setStatus({
+    id: row.id,
+    concurrencyStamp: row.concurrencyStamp,
+    status: row.status === 'Active'
+      ? 'Disabled'
+      : 'Active',
+  }), reload)
 }
 
 /** 删除一个模板 */
 async function remove(row: TemplateRow) {
-  try {
+  await runWithToast('delete', async () => {
     const result = await codegenTemplates.delete({
       ids: [row.id],
     })
     throwOnFailed(result)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  }, reload)
 }
 
 // ── 编辑弹窗 ───────────────────────────────────────────────────
@@ -350,13 +339,6 @@ function emptyForm(): TemplateForm {
     status: 'Active',
     remark: '',
   }
-}
-
-/** 只有空白的交 null，其余去掉首尾空白 */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
 }
 
 /** 打开新建弹窗 */

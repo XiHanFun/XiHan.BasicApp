@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Files.Domain.Entities;
@@ -109,26 +108,18 @@ public sealed class FileQueries(SideRows rows)
         var lowered = value.ToLowerInvariant();
         return (filter.Field, filter.Operator) switch
         {
-            (FieldKind, "eq" or "in") when Enums.Of<FileKind>(value) is { } kinds => Result.Success(query.Where(f => kinds.Contains(f.Kind))),
-            (FieldStatus, "eq" or "in") when Enums.Of<FileStatus>(value) is { } statuses => Result.Success(query.Where(f => statuses.Contains(f.Status))),
-            (FieldAccessLevel, "eq" or "in") when Enums.Of<FileAccessLevel>(value) is { } levels => Result.Success(query.Where(f => levels.Contains(f.AccessLevel))),
+            (FieldKind, "eq" or "in") when FilterEnums.Of<FileKind>(value) is { } kinds => Result.Success(query.Where(f => kinds.Contains(f.Kind))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<FileStatus>(value) is { } statuses => Result.Success(query.Where(f => statuses.Contains(f.Status))),
+            (FieldAccessLevel, "eq" or "in") when FilterEnums.Of<FileAccessLevel>(value) is { } levels => Result.Success(query.Where(f => levels.Contains(f.AccessLevel))),
             (FieldIsTemporary, "eq") when bool.TryParse(value, out var temporary) => Result.Success(query.Where(f => f.IsTemporary == temporary)),
             (FieldSource, "eq") => Result.Success(query.Where(f => f.Source == value)),
             (FieldExtension, "eq") => Result.Success(query.Where(f => f.Extension == lowered)),
             (FieldContentType, "eq") => Result.Success(query.Where(f => f.ContentType == value)),
-            (FieldCreatedAt, "ge") when TimeOf(value) is { } from => Result.Success(query.Where(f => f.CreatedAt >= from)),
-            (FieldCreatedAt, "le") when TimeOf(value) is { } to => Result.Success(query.Where(f => f.CreatedAt <= to)),
-            (FieldExpiresAt, "ge") when TimeOf(value) is { } from => Result.Success(query.Where(f => f.ExpiresAt >= from)),
-            (FieldExpiresAt, "le") when TimeOf(value) is { } to => Result.Success(query.Where(f => f.ExpiresAt <= to)),
+            (FieldCreatedAt, "ge") when FilterTimes.Of(value) is { } from => Result.Success(query.Where(f => f.CreatedAt >= from)),
+            (FieldCreatedAt, "le") when FilterTimes.Of(value) is { } to => Result.Success(query.Where(f => f.CreatedAt <= to)),
+            (FieldExpiresAt, "ge") when FilterTimes.Of(value) is { } from => Result.Success(query.Where(f => f.ExpiresAt >= from)),
+            (FieldExpiresAt, "le") when FilterTimes.Of(value) is { } to => Result.Success(query.Where(f => f.ExpiresAt <= to)),
             _ => Error.Validation(FilesErrors.QueryUnsupported, FilesMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }
-
-    /// <summary>
-    /// 筛选值换成时刻，没写时差的当 UTC
-    /// </summary>
-    /// <param name="value">筛选值</param>
-    /// <returns>时刻；认不出为空，按不支持的筛选拒绝</returns>
-    private static DateTimeOffset? TimeOf(string value)
-        => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
 }

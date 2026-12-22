@@ -1,15 +1,14 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
-using XiHan.BasicApp.OpenPlatform.Domain.Services;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
 using XiHan.BasicApp.OpenPlatform.Operations.WebhookDeliveries;
 using XiHan.BasicApp.OpenPlatform.Operations.WebhookSubscriptions;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -58,7 +57,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
             var value = filter.Value?.Trim() ?? string.Empty;
             ISugarQueryable<SysWebhookSubscription>? filtered = (filter.Field, filter.Operator) switch
             {
-                ("status", "eq" or "in") when EnumsOf<WebhookSubscriptionStatus>(value) is { } statuses => query.Where(s => statuses.Contains(s.Status)),
+                ("status", "eq" or "in") when FilterEnums.Of<WebhookSubscriptionStatus>(value) is { } statuses => query.Where(s => statuses.Contains(s.Status)),
                 // 订阅的事件类型存成空格分隔的一串，按包含匹配
                 ("eventType", "eq") when value.Length > 0 => query.Where(s => s.EventTypes.Contains(value)),
                 ("userId", "eq") when Guid.TryParse(value, out var userId) => query.Where(s => s.UserId == userId),
@@ -142,7 +141,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
             // 入队时间除了过滤行，还攒出起止范围，用来限定扫哪几张月表
             if (string.Equals(filter.Field, FieldCreatedAt, StringComparison.Ordinal))
             {
-                if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) || filter.Operator is not ("ge" or "gt" or "le" or "lt"))
+                if (FilterTimes.Of(value) is not { } at || filter.Operator is not ("ge" or "gt" or "le" or "lt"))
                 {
                     return Unsupported(filter);
                 }
@@ -174,7 +173,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
             // 别的字段只认下面这几种组合
             ISugarQueryable<SysWebhookDelivery>? filtered = (filter.Field, filter.Operator) switch
             {
-                ("status", "eq" or "in") when EnumsOf<WebhookDeliveryStatus>(value) is { } statuses => query.Where(d => statuses.Contains(d.Status)),
+                ("status", "eq" or "in") when FilterEnums.Of<WebhookDeliveryStatus>(value) is { } statuses => query.Where(d => statuses.Contains(d.Status)),
                 ("eventType", "eq") => query.Where(d => d.EventType == value),
                 ("eventId", "eq") => query.Where(d => d.EventId == value),
                 ("businessKey", "eq") => query.Where(d => d.BusinessKey == value),
@@ -259,7 +258,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
     public async ValueTask<Result<WebhookDeliveryDetailResponse>> GetDeliveryAsync(Guid id, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var side = WebhookSubscriptionService.SideOf(context);
+        var side = SideRows.SideOf(context);
         var query = Client<SysWebhookDelivery>().Queryable<SysWebhookDelivery>().Where(d => d.Id == id && d.OwnerTenantId == side);
         // 主键带着入队时刻就只扫那一段的月表，没有的扫全部月表
         query = WebhookProtocol.TimeOf(id) is { } at ? query.SplitTable(at - WebhookDispatcher.Slack, at + WebhookDispatcher.Slack) : query.SplitTable();
@@ -312,33 +311,8 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
             return [];
         }
 
-        var found = await users.FindInSideAsync(WebhookSubscriptionService.SideOf(context), ids, context.CancellationToken).ConfigureAwait(false);
+        var found = await users.FindInSideAsync(SideRows.SideOf(context), ids, context.CancellationToken).ConfigureAwait(false);
         return found.ToDictionary(static p => p.Key, static p => p.Value.UserName);
-    }
-
-    /// <summary>
-    /// 解析逗号分隔的枚举名
-    /// </summary>
-    /// <remarks>
-    /// 有一个不认识即为空
-    /// </remarks>
-    /// <param name="value">逗号分隔的枚举名，不区分大小写</param>
-    /// <returns>各个取值；有不认识的或一个都没写为空</returns>
-    private static List<TEnum>? EnumsOf<TEnum>(string value)
-        where TEnum : struct, Enum
-    {
-        var values = new List<TEnum>();
-        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (!Enum.TryParse<TEnum>(part, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-            {
-                return null;
-            }
-
-            values.Add(parsed);
-        }
-
-        return values.Count == 0 ? null : values;
     }
 
     /// <summary>

@@ -1,8 +1,8 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.BasicApp.Workflow.Domain.Services;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Workflow.Abstractions;
@@ -77,13 +77,13 @@ public static class WorkflowQueryMapping
                 case ("category", "eq"):
                     category = value;
                     break;
-                case ("status", "eq") when Enum.TryParse<WorkflowDefinitionStatus>(value, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed):
+                case ("status", "eq") when FilterEnums.One<WorkflowDefinitionStatus>(value) is { } parsed:
                     status = parsed;
                     break;
-                case ("createdAt", "ge") when TryParseTime(value, out var from):
+                case ("createdAt", "ge") when FilterTimes.Of(value) is { } from:
                     createdFrom = from;
                     break;
-                case ("createdAt", "le") when TryParseTime(value, out var to):
+                case ("createdAt", "le") when FilterTimes.Of(value) is { } to:
                     // 框架的上界不含，请求的上界含
                     createdTo = to.AddTicks(1);
                     break;
@@ -132,7 +132,7 @@ public static class WorkflowQueryMapping
             var value = filter.Value ?? string.Empty;
             switch (filter.Field, filter.Operator)
             {
-                case ("status", "eq" or "in") when TryParseStatuses(value, out var statuses):
+                case ("status", "eq" or "in") when FilterEnums.Of<WorkflowInstanceStatus>(value) is { } statuses:
                     query = query with { Statuses = statuses };
                     break;
                 case ("definitionName", "eq") when WorkflowName.IsValid(value):
@@ -144,10 +144,10 @@ public static class WorkflowQueryMapping
                 case ("starterId", "eq") when Guid.TryParse(value, out var starter):
                     query = query with { StarterId = WorkflowIds.ToEngineUser(starter) };
                     break;
-                case ("createdAt", "ge") when TryParseTime(value, out var from):
+                case ("createdAt", "ge") when FilterTimes.Of(value) is { } from:
                     query = query with { CreatedFrom = from };
                     break;
-                case ("createdAt", "le") when TryParseTime(value, out var to):
+                case ("createdAt", "le") when FilterTimes.Of(value) is { } to:
                     // 框架的上界不含，请求的上界含
                     query = query with { CreatedTo = to.AddTicks(1) };
                     break;
@@ -182,7 +182,7 @@ public static class WorkflowQueryMapping
         foreach (var filter in request.Filters)
         {
             // 只认状态筛选，别的条件报不支持，不悄悄忽略
-            if (filter is not { Field: "status", Operator: "eq" or "in" } || !TryParseStatuses(filter.Value ?? string.Empty, out var statuses))
+            if (filter is not { Field: "status", Operator: "eq" or "in" } || FilterEnums.Of<WorkflowInstanceStatus>(filter.Value ?? string.Empty) is not { } statuses)
             {
                 return Unsupported(filter);
             }
@@ -268,40 +268,4 @@ public static class WorkflowQueryMapping
     /// <param name="value">筛选值</param>
     /// <returns>去掉空白后的各段</returns>
     private static List<string> Split(string value) => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-
-    /// <summary>
-    /// 读逗号连接的实例状态
-    /// </summary>
-    /// <param name="value">筛选值</param>
-    /// <param name="statuses">读出的状态；有一个不认识就为空</param>
-    /// <returns>至少有一个而且都认识为真</returns>
-    private static bool TryParseStatuses(string value, out IReadOnlyList<WorkflowInstanceStatus> statuses)
-    {
-        var parsed = new List<WorkflowInstanceStatus>();
-        foreach (var part in Split(value))
-        {
-            if (!Enum.TryParse<WorkflowInstanceStatus>(part, ignoreCase: true, out var status) || !Enum.IsDefined(status))
-            {
-                statuses = [];
-                return false;
-            }
-
-            parsed.Add(status);
-        }
-
-        statuses = parsed;
-        return parsed.Count > 0;
-    }
-
-    /// <summary>
-    /// 读筛选条件里的时刻
-    /// </summary>
-    /// <remarks>
-    /// 没写时区的按 UTC 算
-    /// </remarks>
-    /// <param name="value">筛选值</param>
-    /// <param name="time">读出的时刻</param>
-    /// <returns>读得出来为真</returns>
-    private static bool TryParseTime(string value, out DateTimeOffset time)
-        => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out time);
 }

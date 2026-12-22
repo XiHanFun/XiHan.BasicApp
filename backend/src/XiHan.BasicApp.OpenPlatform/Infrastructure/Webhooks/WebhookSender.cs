@@ -7,6 +7,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using SqlSugar;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Users;
@@ -143,7 +144,7 @@ public sealed partial class WebhookSender(
         row.ElapsedMs = outcome.ElapsedMs;
         row.ResponseBody = outcome.Body;
         row.Failure = outcome.Failure;
-        row.ErrorMessage = WebhookProtocol.Clip(outcome.Error, 1024);
+        row.ErrorMessage = Texts.Clip(outcome.Error, 1024);
         // 成功：转 Succeeded，到此结束，订阅的连续失败清零
         if (outcome.Failure is null)
         {
@@ -218,7 +219,7 @@ public sealed partial class WebhookSender(
             var text = await ReadAsync(response.Content, timeout.Token).ConfigureAwait(false);
             var elapsed = (int)watch.ElapsedMilliseconds;
             var status = (int)response.StatusCode;
-            var clipped = WebhookProtocol.Clip(text, MaxResponseChars);
+            var clipped = Texts.Clip(text, MaxResponseChars);
             // 先看状态码是不是 2xx，再看响应里有没有约定文本
             WebhookDeliveryFailure? failure = status is < 200 or > 299 ? WebhookDeliveryFailure.Status
                 : successText is not null && !text.Contains(successText, StringComparison.Ordinal) ? WebhookDeliveryFailure.Text

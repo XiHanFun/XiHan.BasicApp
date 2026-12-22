@@ -103,32 +103,9 @@ public sealed class FormTemplateQueries(SideRows rows)
         var value = filter.Value ?? string.Empty;
         return (filter.Field, filter.Operator) switch
         {
-            (FieldStatus, "eq" or "in") when StatusesOf(value) is { } statuses => Result.Success(query.Where(t => statuses.Contains(t.Status))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<FormTemplateStatus>(value) is { } statuses => Result.Success(query.Where(t => statuses.Contains(t.Status))),
             (FieldCategory, "eq") => Result.Success(query.Where(t => t.Category == value)),
             _ => Error.Validation(FormsErrors.QueryUnsupported, FormsMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
-    }
-
-    /// <summary>
-    /// 解析逗号分隔的状态筛选值
-    /// </summary>
-    /// <param name="value">筛选值</param>
-    /// <returns>状态，有一个不认识或一个都没有时为空</returns>
-    private static List<FormTemplateStatus>? StatusesOf(string value)
-    {
-        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var parsed = new List<FormTemplateStatus>(parts.Length);
-        foreach (var part in parts)
-        {
-            // 有一个不认识就整条不认，不按剩下的筛，免得结果与条件对不上
-            if (!Enum.TryParse<FormTemplateStatus>(part, ignoreCase: true, out var status) || !Enum.IsDefined(status))
-            {
-                return null;
-            }
-
-            parsed.Add(status);
-        }
-
-        return parsed.Count == 0 ? null : parsed;
     }
 }

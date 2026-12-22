@@ -11,8 +11,7 @@ import { useI18n } from 'vue-i18n'
 import { Icon, XIconButton, XInput, XSegmented, XSelect, XTooltip, XTree } from '~/components'
 import { dialog, toast } from '~/composables'
 import { usePermission } from '~/hooks'
-import { copyToClipboard } from '~/utils'
-import { errorText } from '../jobs/job'
+import { copyToClipboard, errorText } from '~/utils'
 import {
   batchDeleteToast,
   buildKeyTree,

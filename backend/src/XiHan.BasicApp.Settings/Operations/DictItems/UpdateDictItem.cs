@@ -1,6 +1,8 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
@@ -33,7 +35,7 @@ public sealed class UpdateDictItem(IRepository<SysDictItem, Guid> items, DictSer
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 看不见的当作不存在；看得见却不归自己（租户看平台的）只能读
         if (!(await items.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var item) || !SettingsScope.IsVisible(item, owner))
         {
@@ -61,8 +63,8 @@ public sealed class UpdateDictItem(IRepository<SysDictItem, Guid> items, DictSer
 
         item.ParentId = request.ParentId;
         item.Name = request.Name.Trim();
-        item.Value = string.IsNullOrWhiteSpace(request.Value) ? null : request.Value.Trim();
-        item.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        item.Value = Texts.Trimmed(request.Value);
+        item.Description = Texts.Trimmed(request.Description);
         item.Metadata = string.IsNullOrWhiteSpace(request.Metadata) ? null : request.Metadata;
         item.IsDefault = request.IsDefault;
         item.Order = request.Order;

@@ -14,7 +14,8 @@ import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { SmsProvider as PROVIDERS, smsConfigs as smsConfigsApi } from '~/contracts'
-import { enabledLabel, enabledOptions, errorText, smsProviderLabel } from '../../labels'
+import { errorText } from '~/utils'
+import { enabledLabel, enabledOptions, smsProviderLabel } from '../../labels'
 import { emptySmsConfigForm, needsSdkAppId, smsConfigProblems, smsConfigResource, toCreateBody, toSmsConfigForm, toUpdateBody } from './sms-config'
 
 defineOptions({ name: 'NotificationSmsConfigsView' })

@@ -11,7 +11,7 @@ import { XhButton, XhButtonIndicator, XhButtonLabel, XhDrawerBody, XhDrawerClose
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XPermissionTransfer, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatPrice } from '../subscription/subscription'
 import { editionFormProblems, editionsResource, setDefaultEdition, toWhitelistItems, useEditionEditor, useEditionPermissions } from './use-editions'
@@ -400,15 +400,8 @@ async function setDefault(row: EditionRow) {
 
 /** 删除一个套餐，确认框由 SchemaPage 出 */
 async function removeRow(row: EditionRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    // 还有租户绑着的套餐删不了，提示后端给的原因
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  // 还有租户绑着的套餐删不了，提示后端给的原因
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 // ── 白名单抽屉 ──

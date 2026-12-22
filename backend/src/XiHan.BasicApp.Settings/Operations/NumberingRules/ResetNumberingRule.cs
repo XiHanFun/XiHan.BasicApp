@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Globalization;
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
@@ -34,7 +36,7 @@ public sealed class ResetNumberingRule(IRepository<SysNumberingRule, Guid> rules
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 看不见的当作不存在；看得见却不归自己（租户看平台的）不能重置
         if (!(await rules.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule) || !NumberingRuleService.IsVisible(rule, owner))
         {
@@ -47,7 +49,7 @@ public sealed class ResetNumberingRule(IRepository<SysNumberingRule, Guid> rules
         }
 
         // 平台规则可能有许多租户在用，要把规则编码填对才放行
-        if (SettingsScope.IsPlatform(rule.OwnerTenantId) && !string.Equals(request.ConfirmCode?.Trim(), rule.Code, StringComparison.Ordinal))
+        if (TenantIds.IsPlatform(rule.OwnerTenantId) && !string.Equals(request.ConfirmCode?.Trim(), rule.Code, StringComparison.Ordinal))
         {
             return Error.Validation(SettingsErrors.NumberingResetConfirmation, SettingsMessages.NumberingResetConfirmation, MessageArguments.Of(("code", rule.Code)));
         }
