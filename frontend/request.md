@@ -150,7 +150,7 @@ try {
 }
 catch (error) {
   // 本地化的正文直接展示
-  toast.danger((error as Error).message || t('common.messages.save_failed'))
+  toast.danger(errorText(error) || t('common.messages.save_failed'))
 }
 ```
 

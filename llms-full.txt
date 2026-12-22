@@ -367,13 +367,16 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 
 ## 未发布
 
-- **新增** 二次开发的公共件：批量操作的确认与结果框、时刻输入、多附件上传、IP 白名单校验（见[常用组件](./frontend/components)）
+- **新增** 二次开发的公共件：批量操作的确认与结果框、时刻输入、多附件上传、IP 白名单校验、列表操作的结果提示（见[常用组件](./frontend/components)）
 - **新增** 列表页的批量按钮可以写明勾选里适用的条数（见 [Schema 驱动页面](./frontend/schema-page#批量操作)）
 - **新增** 页面登记可以指定缺省的显示、缓存与启停，内建参数与字典可以指定首次写入的启停（见[权限管理](./backend/permission)）
 - **新增** 租户状态、用户性别、参数数据类型、编号重置周期、报表类型、作业来源与触发类型、数据库版本状态、通话媒体与状态、流程实例状态、Telegram 绑定状态、条件命中阶段的筛选可以一次选多个
 - **调整** `pnpm dev` 缺省不出欢迎页与页面引导，要看就在 `.env.development.local` 里打开（见[新版欢迎页](./frontend/welcome)）
 - **调整** `menus.reset` 把显示、缓存与启停恢复成页面登记的值
 - **调整** 页脚与登录页底部缺省不显示开发版本信息，在偏好设置的「布局」里打开；存过偏好的账号不变
+- **调整** 列表筛选里的枚举值只认名称，不再接受数字
+- **调整** 二次开发：各包里重复的文本整理、平台侧判断、生效时间判断与筛选值解析收成公共的一份，原先几个包公开的同名方法移除（见[后端开发流程](./backend/development)）
+- **修复** 部门、用户授权、套餐与租户页面取数失败时，提示前面不再多出英文的「Error:」
 - **修复** 弹窗与抽屉里的说明文字不再留出多余空白
 - **修复** 页脚与登录页的版权没设起始年份时只写今年，不再写成「2026-2026」
 - **修复** 实时连接退回长轮询时，被强制下线的提示不再偶尔收不到
@@ -11514,7 +11517,17 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
 - 不写事务代码：管道的 Transaction 阶段为每次调用开工作单元，成功提交、失败回滚。直接用 SqlSugar 客户端写入之前先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`；要独立于调用事务的读写走 `StoreScope`（见[数据库配置](./database)）。
 - 取消：`context.CancellationToken` 一路传下去。
 - 租户与软删除：仓储（`IRepository<TEntity, Guid>`）自动处理；分页、投影、联表放进 `Queries/`，以 `TenantScopedQuery.ForAsync<T>(client, context)` 起手，见[数据访问](./database#数据访问)。
-- 状态、类型这类枚举筛选：`eq` 与 `in` 走同一条，用 `Runtime` 的 `FilterEnums.Of<TEnum>(value)` 解析，查询写成 `Contains`；有一项不认识即按筛选不支持返回。取值有三个及以上的，页面字段配 `searchMultiple`（见[Schema 驱动页面](../frontend/schema-page)）。
+- 状态、类型这类枚举筛选：`eq` 与 `in` 走同一条，用 `Runtime` 的 `FilterEnums.Of<TEnum>(value)` 解析，查询写成 `Contains`；有一项不认识即按筛选不支持返回。取值有三个及以上的，页面字段配 `searchMultiple`（见[Schema 驱动页面](../frontend/schema-page)）。只能单选的用 `FilterEnums.One<TEnum>(value)`，时刻用 `FilterTimes.Of(value)`，认不出都为空。
+- 各包共用的小工具不再各写一份：
+
+| 要做的事 | 用什么 |
+| --- | --- |
+| 选填文本落库前去首尾空白，没填与只填了空格都存空 | `Texts.Trimmed(value)`，要同时限长用 `Texts.Trimmed(value, maxLength)` |
+| 外部来的长文本截到列宽 | `Texts.Clip(value, maxLength)` |
+| 判断一行归平台还是归租户 | `TenantIds.IsPlatform(owner)`；查询条件里照旧写 `== TenantIds.Platform` |
+| 取当前调用所在的一侧 | `SideRows.SideOf(context)` |
+| 内存里判断某一刻是否在生效时间与失效时间之间 | `EffectivePeriod.Covers(effectiveAt, expiresAt, now)` |
+
 - 同一个调用上下文里不能再调另一个操作（派生上下文共享 `Items`）；要改别的操作的响应用框架的 `IOperationResponseFilter`。
 
 操作由 `Feature` 里的 `context.AddGeneratedOperations()` 统一登记，不需要逐个注册。操作用到的服务、查询类要在 `Configure` 里显式登记：
@@ -17636,6 +17649,7 @@ import { reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XEditModal, XFieldLabel, XNumberInput } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
+import { errorText } from '~/utils'
 
 const { t } = useI18n()
 const open = defineModel<boolean>('open', { required: true })
@@ -17659,7 +17673,7 @@ async function onSubmit() {
     // 调用操作…
   }
   catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
+    toast.danger(errorText(error) || t('common.messages.save_failed'))
   }
 }
 </script>
@@ -17702,6 +17716,7 @@ async function onSubmit() {
 | `XHelpTip` | 问号提示本体（`content`），`XFieldLabel` 与偏好设置都用它 |
 | `XBatchActionDialog` | 批量操作的确认框与结果框，配合 `useBatchAction`，见 [Schema 驱动页面](./schema-page#批量操作) |
 | `renderTag(label, tone)` | 状态列等的标签渲染 |
+| `yesNoText(value)` | 布尔值显示成是 / 否 |
 | `dialogWidthStyle(width)` | 给自己拼的对话框设最大宽（写到 `--xh-dialog-max-w`），与 `XEditModal` 同一算法 |
 | `VNodeRender` | 把 `(row) => VNodeChild` 这类渲染函数放进模板的稳定外壳 |
 
@@ -17760,12 +17775,24 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 | 服务 | 用途 |
 | --- | --- |
 | `toast` | 顶部轻提示：`success` / `info` / `warning` / `danger`，`loading` 返回可更新、可销毁的句柄 |
+| `runWithToast(action, run, done?)` | 执行一次删除、保存或启停（`'delete'` / `'save'` / `'status'`）并提示结果：成功提示后收尾，失败提示后端给的原因；`run` 返回 `false` 表示没有提交，不提示也不收尾 |
+| `toastLoadFailed(error)` | 数据没取到时提示原因，没有原因用通用的那句 |
 | `notification` | 右下角通知卡片 |
 | `dialog`、`confirmDanger` | 确认框与提示框；`confirmDanger` 是带危险色确认钮的两按钮确认 |
 | `prompt` | 命令式取值弹窗：给字段列表，返回填好的值或 `null` |
 | `loadingBar` | 顶部进度条，按在途计数起落 |
 
 进行中的长任务与需要一直看得见的状态放[灵动岛](./dynamic-island)，不用 toast 反复刷。
+
+### 文本与错误
+
+页面与资源适配器里常用的几个转换在 `~/utils`，不在各模块里另写：
+
+| 函数 | 用途 |
+| --- | --- |
+| `blankToNull(value)` | 选填文本提交前去掉首尾空白，没填或全是空白即 `null` |
+| `orDash(value)` | 空值显示成 `-`，`0` 与 `false` 照样显示 |
+| `errorText(error)` | 给用户看的失败原因，不带错误码；没有可说的为空串，用 `||` 接兜底文案 |
 
 ### 按文件路径引用的组件
 
@@ -18267,7 +18294,7 @@ async function onSubmit() {
     await configsApi.update({ id, name: editor.form.name.trim() /* … */ })
   }
   catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
+    toast.danger(errorText(error) || t('common.messages.save_failed'))
   }
 }
 ```
@@ -19817,7 +19844,7 @@ try {
 }
 catch (error) {
   // 本地化的正文直接展示
-  toast.danger((error as Error).message || t('common.messages.save_failed'))
+  toast.danger(errorText(error) || t('common.messages.save_failed'))
 }
 ```
 
@@ -20131,7 +20158,7 @@ import { XhFormRoot } from '@xihan-ui/vue'
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal } from '~/components'
-import { toast } from '~/composables'
+import { runWithToast } from '~/composables'
 import { configsResource, useConfigEditor } from './use-configs'
 
 const { t } = useI18n()
@@ -20174,10 +20201,8 @@ function onAction(payload: SchemaActionPayload) {
 }
 
 async function onSubmit() {
-  if (await editor.submit()) {
-    toast.success(t('common.messages.save_success'))
-    void schemaPageRef.value?.reload()
-  }
+  // submit 返回 false 表示没有提交，不提示也不刷新；后端拒绝时提示原因，弹窗留着
+  await runWithToast('save', () => editor.submit(), () => void schemaPageRef.value?.reload())
 }
 </script>
 
