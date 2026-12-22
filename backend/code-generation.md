@@ -195,7 +195,7 @@ GET /api/codegen-histories/{historyId}/package
 
 ### 内置模板
 
-内置模板随程序走：包里嵌入的 `Seeds/Templates/**/*.sbn` 由种子 `codegeneration.templates` 写进模板表，每次执行种子（`seed` 命令，或打开 `BasicApp:Seed:RunOnStartup` 时的启动）都对齐正文、名称、分组、生成模式、扩展名、路径表达式、写入方式与排序；启停归运维，种子不动。内置模板不能改、不能删（`CODEGENERATION_CONFLICT_006`），要定制就新建一份自有模板。
+内置模板随程序走：包里嵌入的 `Seeds/Templates/**/*.sbn` 由种子 `codegeneration.templates` 写进模板表，每次执行种子（`seed` 命令，或打开 `BasicApp:Seed:RunOnStartup` 时的启动）都对齐正文、名称、分组、生成模式、扩展名、路径表达式、写入方式与排序；启停首次写入时取模板的定义，之后归运维、种子不动。内置模板不能改、不能删（`CODEGENERATION_CONFLICT_006`），要定制就新建一份自有模板。
 
 | 编码 | 分组 | 生成模式 | 写入方式 | 产出 |
 | --- | --- | --- | --- | --- |

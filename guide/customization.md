@@ -49,7 +49,7 @@
 
 | 想改 | 位置 |
 | --- | --- |
-| Logo、系统名、版权信息 | 站点设置页面，不改代码；页面刚打开时的标题与图标在 `frontend/.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO` |
+| Logo、系统名、版权信息 | 站点设置页面，不改代码；页面刚打开时的标题与图标在 `frontend/.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO`，`pnpm dev` 用 `.env.development` 里的同名值，两处一起改 |
 | 产品自己的文档与源码链接（关于页、页脚、工作台） | `frontend/packages/constants/project.ts` |
 | 缺省主色、预设色、明暗、圆角、字号、密度、布局 | `frontend/packages/constants/app.ts`；缺省主色、圆角与字号还要同步 `index.html` 的首屏样式与脚本 |
 | 关掉动态取色时的静态配色 | `frontend/packages/design/variables.css` 的 `:root` 与 `.dark` |

@@ -54,7 +54,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 
 ### 内建参数
 
-读参数的包在 `Configure` 里 `AddConfigCatalog` 登记 `ConfigDescriptor`（键的首段是包名），种子 `settings.configs` 据此写成平台的内建参数：名称、分组、数据类型、缺省值、是否允许租户覆盖、是否加密与说明每次对齐（没变不写，加密与否变了即就地加密或解密现值），值、状态与排序号只首写、之后归运营；值留空，生效值即缺省值。运营先手建了同键的平台参数即收为内建，但它现有的值不符合登记的数据类型时种子报 `SETTINGS_VALIDATION_002`（消息带参数键）、不改它，要由人把值改对。下表的参数都由种子建好，在参数配置页直接改值；数据类型固定，JSON 与数组类型的值保存时即校验。
+读参数的包在 `Configure` 里 `AddConfigCatalog` 登记 `ConfigDescriptor`（键的首段是包名），种子 `settings.configs` 据此写成平台的内建参数：名称、分组、数据类型、缺省值、是否允许租户覆盖、是否加密与说明每次对齐（没变不写，加密与否变了即就地加密或解密现值），值、状态与排序号只首写、之后归运营；首写的状态取登记的 `IsEnabled`（不写即启用），值留空，生效值即缺省值。运营先手建了同键的平台参数即收为内建，但它现有的值不符合登记的数据类型时种子报 `SETTINGS_VALIDATION_002`（消息带参数键）、不改它，要由人把值改对。下表的参数都由种子建好，在参数配置页直接改值；数据类型固定，JSON 与数组类型的值保存时即校验。
 
 ### 代码读取的参数
 
@@ -100,7 +100,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 
 ### 内建字典 {#内建字典}
 
-业务按编码依赖某本字典的包在 `Configure` 里 `AddDictCatalog` 登记 `DictDescriptor`（编码的首段是包名，项的上级排在下级前面、缺省项至多一个），种子 `settings.dicts` 据此写成平台的内建字典：字典的名称、分类、说明与登记的项（名称、附加值、上级）每次对齐，没变不写；状态、排序号与缺省项只首写，之后归运营；运营另加的项不动，照常可删。运营先手建了同码的平台字典即收为内建；租户已有同码的字典时种子报 `SETTINGS_CONFLICT_002`、不改它，要由人处理。Identity 登记了外部主体类别 `identity.external-party-categories`，只建字典、项归运营（见[外部账号与外部主体](./authentication#外部账号与外部主体)）。
+业务按编码依赖某本字典的包在 `Configure` 里 `AddDictCatalog` 登记 `DictDescriptor`（编码的首段是包名，项的上级排在下级前面、缺省项至多一个），种子 `settings.dicts` 据此写成平台的内建字典：字典的名称、分类、说明与登记的项（名称、附加值、上级）每次对齐，没变不写；状态、排序号、缺省项与项的说明、扩展数据只首写，之后归运营，字典与每一项的首写状态取各自登记的 `IsEnabled`（不写即启用）；运营另加的项不动，照常可删。运营先手建了同码的平台字典即收为内建；租户已有同码的字典时种子报 `SETTINGS_CONFLICT_002`、不改它，要由人处理。Identity 登记了外部主体类别 `identity.external-party-categories`，只建字典、项归运营（见[外部账号与外部主体](./authentication#外部账号与外部主体)）。
 
 后端按字典核对编码或取附加值时注入 `IDictItemReader`：按编码读平台那一本的项（内建字典都在平台侧，租户不能建同码字典），与下拉选项同一份缓存；停用的字典没有项，停用的项照常给出并标为停用。
 
@@ -189,7 +189,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
   if (value.IsFailure) return value.Error!;
   ```
 
-- **内建字典**：业务按编码依赖某本字典时，`AddDictCatalog` 登记 `DictDescriptor`，种子写成不可删的内建字典：名称与登记的项随代码对齐，状态、排序、缺省项与运营另加的项归运营。
+- **内建字典**：业务按编码依赖某本字典时，`AddDictCatalog` 登记 `DictDescriptor`，种子写成不可删的内建字典：名称与登记的项随代码对齐，状态、排序、缺省项、项的说明与扩展数据只首写，之后与运营另加的项一样归运营。
 - **发号**：注入 `INumberGenerator`，`GenerateAsync(new NumberRequest(规则编码, 幂等键, Count: 1, BusinessType: "order", BusinessId: order.Id.ToString()), context)`；规则由运营在业务编号页建，代码只引用编码。
 - **业务日**：按「今天」统计、每日限额的逻辑用 `IBusinessClock.DayOfAsync` 取业务日的 UTC 起止，不要用服务器本地时间。
 

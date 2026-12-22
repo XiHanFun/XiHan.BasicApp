@@ -89,7 +89,7 @@ async function onSubmit() {
 
 - `form-id` 把保存钮与表单关联起来（HTML 的 `form` 属性允许跨节点关联），点保存触发表单的 `@submit`；不给 `form-id` 时保存钮发 `save` 事件，由页面自己校验。
 - 表单网格 `.xh-edit-form-grid` 是两列紧凑网格，跨整行的字段加 `.xh-span-2`（`src/styles/admin-page.css`）。
-- 错误按来源分两处：前端自己查出的问题（必填、格式、前后顺序）交给 `useFieldErrors`，用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在字段下方，提交时一次报出全部并聚焦第一个，改对即消失；后端返回的失败一律用 toast 提示，不挂回字段，见[契约与请求](./request)。
+- 错误按来源分两处：前端自己查出的问题（必填、格式、前后顺序）交给 `useFieldErrors`，用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在字段下方，提交时一次报出全部并聚焦第一个，改对即消失，要在离开字段时就报出的把 `leave` 接到表单的 `focusout`（按控件的 `name` 找）；后端返回的失败一律用 toast 提示，不挂回字段，见[契约与请求](./request)。
 - 针对单个字段的说明放进 `XFieldLabel` 的 `help`（字段名后面的问号提示），不放在字段下方；只有针对整张表单的说明才留在表单外面。
 
 表单、字段与校验的通用写法见 XiHan.UI 的[表单](https://ui.docs.xihanfun.com/guide/forms)。
@@ -104,13 +104,14 @@ async function onSubmit() {
 | `XEditModal` | 新增 / 编辑弹窗：`v-model:show`、`title`、`width`（缺省 640，数字按 px，字符串写完整的 CSS 长度如 `'80vw'`，小屏自动收窄）、`draggable`（按住标题栏拖动，键盘在标题栏的拖动把手上用方向键挪，缺省关）、`loading`、`save-disabled`、`save-text` / `cancel-text`、`save-tone`（终止、拒绝这类动作写 `danger`）、`form-id`、`initial-focus`；事件 `save`（没给 `form-id` 时）、`cancel`；插槽 `footer-extra` 放在取消钮之前。打开时焦点落到第一个真正的控件上（越过关闭钮与问号提示），点遮罩与 Esc 按取消收场 |
 | `XFieldLabel` | 字段名，可带 `help`（问号提示），与偏好设置各项同款 |
 | `XHelpTip` | 问号提示本体（`content`），`XFieldLabel` 与偏好设置都用它 |
+| `XBatchActionDialog` | 批量操作的确认框与结果框，配合 `useBatchAction`，见 [Schema 驱动页面](./schema-page#批量操作) |
 | `renderTag(label, tone)` | 状态列等的标签渲染 |
 | `dialogWidthStyle(width)` | 给自己拼的对话框设最大宽（写到 `--xh-dialog-max-w`），与 `XEditModal` 同一算法 |
 | `VNodeRender` | 把 `(row) => VNodeChild` 这类渲染函数放进模板的稳定外壳 |
 
 ## 表单控件
 
-`XInput`、`XNumberInput`、`XSelect`、`XCombobox`、`XCascader`、`XTreeSelect`、`XDatePicker`、`XDateRangePicker`、`XTagsInput`、`XSlider`、`XSegmented`、`XColorPicker`：统一尺寸、校验状态与占位文案，都用 `v-model:value`。
+`XInput`、`XNumberInput`、`XSelect`、`XCombobox`、`XCascader`、`XTreeSelect`、`XDatePicker`、`XDateRangePicker`、`XTimeField`、`XTagsInput`、`XSlider`、`XSegmented`、`XColorPicker`：统一尺寸、校验状态与占位文案，都用 `v-model:value`。
 
 | 控件 | 值的类型 | 说明 |
 | --- | --- | --- |
@@ -119,9 +120,13 @@ async function onSubmit() {
 | `XSelect` / `XCombobox` | 选项的 `value`，`multiple` 时是数组 | 下拉；可搜索的用 `XCombobox`，选项可带 `description` |
 | `XCascader` / `XTreeSelect` | 选中节点的 `value` | 级联与树形选择 |
 | `XDatePicker` / `XDateRangePicker` | 毫秒时间戳 / 两个时间戳 | 收发浏览器本地时区的时间戳，见[国际化与时区](./i18n#时区) |
+| `XTimeField` | `HH:mm` 字符串，没填为空串 | 一天里的时刻（24 小时制），逐段输入或用上下键调 |
+| `XTagsInput` | `string[]` | 标签输入；`delimiter` 设回车之外还按哪些字符断成一条，`add-on-paste` 粘贴时一次拆成多条，`blur-behavior` 定离开时没回车的文字怎样处理（`add` 成条、`clear` 丢掉，不写即留着） |
 | `XColorPicker` | 颜色字符串 | 取色 |
 
 这些封装把落在标签上的属性转交给里面真正可聚焦的控件，所以放在 `XhFieldControl` 里时字段的 `id` 与 `aria-*` 落在正确的位置，标签点得到、读屏念得出。封装必须是 `XhFieldControl` 的直接子节点。
+
+IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作 `delimiter`，`ipAllowListEntries` 去空去重，`ipAllowListProblem` 指出第几条写错了（IP 或 CIDR 网段，与后端同一规则），结果交给 `useFieldErrors`。
 
 ## 授权与选择
 
@@ -131,6 +136,7 @@ async function onSubmit() {
 | `XTree` | 树（数据范围里的部门、缓存键、生成代码的文件） |
 | `XUserAvatar` | 用户头像：值是文件 ID 时换签名地址，直链原样用，没有头像时显示名字首字母；`size`、`round` |
 | `XFileRefUpload` | 业务表单里的文件引用上传：与文件库页面同一条上传路径（秒传、大文件分片、中断后续传），字段只存文件 ID；`kind` 取 `image`（预览图）或 `file`（文件名），图片缺省限 10MB，文件以文件库的上限为准 |
+| `XAttachmentUpload` | 一次提交带多个附件：上传钮与已传清单，配合 `useAttachmentUpload({ source, max, maxBytes?, upload })`，可传的类型按来源的白名单；传完只记在这次提交里，提交时取 `ids`，换一次提交调 `clear()` |
 | `XImageCropDialog` | 图片裁切对话框：可锁宽高比、限出图宽度，确认时给出裁好的 `File`（头像、Logo 上传用） |
 
 ## 其他组件
@@ -1063,7 +1069,7 @@ islandStatus('fleet:car', t('fleet.car.title'), {
 - 命令面板里的「页面引导」（当前页有引导时）与「界面导览」。
 - 「帮助中心 → 项目概览」页上的「界面导览」。
 
-重看不论看过没有都从头播。构建时把环境变量 `VITE_APP_GUIDE` 设为 `false` 即整个关掉：不自动播放、不读记录，入口也都收起。端到端测试的那份构建就是这样关掉的，免得遮罩挡住用例的点击。
+重看不论看过没有都从头播。构建时把环境变量 `VITE_APP_GUIDE` 设为 `false` 即整个关掉：不自动播放、不读记录，入口也都收起。端到端测试的那份构建就是这样关掉的，免得遮罩挡住用例的点击；仓库的 `.env.development` 也关着，本地调试引导时在 `frontend/.env.development.local`（不提交）里写 `VITE_APP_GUIDE=true`，再重启 `pnpm dev`。
 
 ## 给业务页写一章
 
@@ -1168,7 +1174,7 @@ usePageGuide({
 ## 常见问题
 
 **写了 `guide` 却从不自动播放？**
-依次核对：当前账号是否已看过这一章的这个版本；`ready` 是否为真（列表页要等首批数据）；每一步的目标此刻是否看得见（一步都指不到时整章不播）；是否在模仿登录、锁屏，或欢迎层、公告还没处理完；构建时是否关掉了 `VITE_APP_GUIDE`。
+依次核对：当前账号是否已看过这一章的这个版本；`ready` 是否为真（列表页要等首批数据）；每一步的目标此刻是否看得见（一步都指不到时整章不播）；是否在模仿登录、锁屏，或欢迎层、公告还没处理完；`VITE_APP_GUIDE` 是否关着（`pnpm dev` 缺省就是关的）。
 
 **某一步在我的浏览器里消失了？**
 目标此刻看不见：被偏好藏起、挪进了悬浮组、没有权限、窄屏布局里没有，或者锚点被改了名。前几种是预期行为，最后一种要改步骤。
@@ -1658,19 +1664,20 @@ frontend/
 
 ## 环境变量
 
-`.env` 是各环境共用的，`.env.development`、`.env.production` 叠加在它之上；`.env.production` 写各部署自己的正式构建变量，本机改动写 `.env.local`，这两个都不提交。全部变量见 `frontend/.env.example`。
+`.env` 是各环境共用的，`.env.development`、`.env.production` 叠加在它之上；`.env.production` 写各部署自己的正式构建变量，本机改动写 `.env.local`，这两个都不提交。`.env.production` 照 `.env.example` 建；同一个变量在 `.env` 与 `.env.development` 里都写了的，`pnpm dev` 用后者。全部变量见[配置](../configuration#前端-env)。
 
 | 变量 | 作用 | 仓库里的值 |
 | --- | --- | --- |
 | `VITE_PORT` | 开发服务器端口 | `9100` |
 | `VITE_DEV_PROXY_TARGET` | 开发态代理目标（后端宿主的 Http 端点） | `http://localhost:9710` |
-| `VITE_API_BASE_URL` | 构建期的接口源；留空即同源 | 空 |
+| `VITE_API_BASE_URL` | 构建期的接口源；留空或不写即同源 | 不写 |
+| `VITE_APP_TITLE`、`VITE_APP_LOGO` | 缺省的系统名与图标，站点设置里没有时用 | `XiHan.BasicApp`、`/favicon.png` |
 | `VITE_HOME_PATH` | 首页兜底路径（菜单里没有页面时用） | `/workbench/dashboard` |
 | `VITE_ROUTER_HISTORY` | `hash`（缺省）或 `history`（静态托管要回退到 `index.html`） | `hash` |
 | `VITE_BASE` | 部署子路径 | `/` |
 | `VITE_REALTIME_HUB` | 通知 Hub 路径；留空即不建实时连接 | `/hubs/notification` |
-| `VITE_APP_WELCOME` | 设为 `false` 关闭[欢迎页](./welcome) | 空（开） |
-| `VITE_APP_GUIDE` | 设为 `false` 关闭[页面引导](./guide) | 空（开） |
+| `VITE_APP_WELCOME` | 设为 `false` 关闭[欢迎页](./welcome)，不写即开 | `.env.development` 为 `false` |
+| `VITE_APP_GUIDE` | 设为 `false` 关闭[页面引导](./guide)，不写即开 | `.env.development` 为 `false` |
 
 前后端不同源部署时，`VITE_API_BASE_URL` 填后端地址，并在后端 `BasicApp:Cors:AllowedOrigins` 列出前端的来源。构建产物里带一份 `version.json`（版本、构建时间与构建标记），发版检查据它判断线上跑的是不是这一版。
 
@@ -2337,7 +2344,7 @@ BasicApp 的业务路由不写在前端：后端各能力包登记页面，`auth
 
 ### 页面登记
 
-后端每个能力包有一个 `<包>Pages.cs`，用 `PageDescriptor` 列出页面：页面码（`<包>.<页面>`）、路由（kebab-case）、标题文案键、图标、同级排序、进入页面所需的权限码、所在目录、是否缺省固定在标签栏、缺省徽标。组件路径不单独写，由路由推出：去掉前导斜杠再加 `/index`。
+后端每个能力包有一个 `<包>Pages.cs`，用 `PageDescriptor` 列出页面：页面码（`<包>.<页面>`）、路由（kebab-case）、标题文案键、图标、同级排序、进入页面所需的权限码、所在目录，以及固定标签、徽标、显示、缓存与启停的缺省值（不写即不固定、没有徽标、显示、不缓存、启用）。组件路径不单独写，由路由推出：去掉前导斜杠再加 `/index`。
 
 登记不合文法（页面码不是 `<包>.<页面>`、路由不是 kebab-case、权限码不是三段）在构造时就抛错，宿主启动不起来。
 
@@ -2429,7 +2436,7 @@ component: settings/configs/index  →  src/modules/settings/views/configs/index
 访问过的页面进标签栏。
 
 - **固定标签**：菜单里设为固定标签的页面在菜单装好后就排在标签栏最前（没访问过也在），不能关闭、也不能取消固定；页面登记给缺省值（工作台缺省固定），运营可在菜单管理里改。手动固定的标签可以取消。
-- **缓存**：菜单节点开了「缓存」的页面，打开后进 KeepAlive，切走再回来不重新渲染；页面登记的缺省是不缓存，在菜单管理里打开。
+- **缓存**：菜单节点开了「缓存」的页面，打开后进 KeepAlive，切走再回来不重新渲染；页面登记给缺省值（不写即不缓存），运营可在菜单管理里改。
 - **标题**：标签存的是文案键，切换语言时跟着变。
 - **数量**：偏好里可以关掉访问历史（只留当前页）或限制标签数，超出时关掉排在最前的一个可关闭标签。
 
@@ -2647,8 +2654,43 @@ async function onSubmit() {
 - `tone`（组件库语气，如 `brand`、`danger`、`warning`）、`confirm` 与 `confirmText`（行级可传函数，写明操作对象）、`disabled`。
 - `permission` 直接填操作的权限码，没有权限的按钮不显示。
 - `visible` 处理业务上的可见性，例如租户看到平台参数只能「覆盖此参数」，不能编辑。
+- `applicable(row)` 用在批量操作上：声明后按钮写明勾选里适用的条数（如「停用（3）」），一条都不适用或超过 100 条时置灰。事件里的 `rows` 仍是全部勾选的行。
 
 点击后组件发出 `action` 事件，载荷是 `{ key, scope, row?, rows? }`：行操作带 `row`，批量操作带 `rows`。引擎不替页面执行操作，打开弹窗、调接口、刷新都由页面在事件里处理。
+
+### 批量操作 {#批量操作}
+
+后端返回 `BatchResult` 的批量操作用 `useBatchAction` 与 `XBatchActionDialog`（`~/components`），确认、执行与结果的界面不用每页各写：
+
+```vue
+<script setup lang="ts">
+const pageRef = ref<SchemaPageInstance>()
+const batch = useBatchAction(() => pageRef.value)
+
+function onAction({ key, row, rows }: SchemaActionPayload) {
+  if (key === 'disable') {
+    batch.run<OrderRow>({
+      title: t('orders.actions.disable'),
+      tone: 'danger',
+      applicable: item => item.isEnabled,
+      labelOf: item => item.name,
+      call: ids => ordersApi.disable({ ids }),
+    }, { row, rows })
+  }
+}
+</script>
+
+<template>
+  <SchemaPage ref="pageRef" :schema="schema" @action="onAction" />
+  <XBatchActionDialog :controller="batch" />
+</template>
+```
+
+- 按钮用 `batchActionButtons({ key, title, permission, applicable })` 一次给出行按钮与批量按钮，适用的行只写一处；`batchOnly` 只出批量按钮。
+- 确认框写明条数与跳过的条数，只提交适用的行，一次至多 100 条（`BATCH_LIMIT`，与后端 `Batches.MaxSize` 一致）。
+- 要填原因时给 `reason`；另有内容要填（如选负责人）时在 `fields` 插槽里画字段，`check` 返回 `false` 即不提交。
+- 全部成功即提示、清空勾选并刷新；有失败时列出哪条为什么，关闭后只留失败的行勾选。行按钮只传一条，失败直接提示原因。
+- 已经在别的弹窗里选好对象并提交的，用 `report(spec, rows, outcome)` 只展示结果。
 
 ### 属性插槽与实例方法
 
@@ -2670,12 +2712,13 @@ async function onSubmit() {
 | `formatRow(row)` | 按字段定义把一行格式化成文本，与导出用的同一套规则 |
 | `remove(id)` | 调 `resource.remove` 删除一条，提示成功后刷新（不弹确认，确认由页面自己做） |
 | `clearSelection()` | 清空勾选 |
+| `select(keys)` | 把勾选换成这些行（按 `rowKey`），批量操作有失败时用它只留失败的行 |
 | `filters` | 当前筛选值 |
 | `rows` | 当前页的数据，主从页据此同步「当前行」 |
 | `presets`、`activePresetCode` | 已存的条件预设与正在用的那条 |
 | `savePreset(name)`、`applyPreset(code)`、`removePreset(code)`、`setDefaultPreset(code)` | 条件预设的保存、套用、删除与设为默认（`setDefaultPreset(null)` 取消默认） |
 
-`SchemaPageInstance` 类型只声明了 `reload` 与 `formatRow`。要用其余成员时，在页面里按需扩展这个类型。
+`SchemaPageInstance` 类型声明了 `reload`、`formatRow`、`clearSelection` 与 `select`。要用其余成员时，在页面里按需扩展这个类型。
 
 ## 资源适配器
 
@@ -2707,7 +2750,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 | `updateStatus(id, enabled)` | 启停单条；批量启停调它 |
 | `create(record)` | 导入时逐行新建 |
 | `importCenter` | 服务端导入：批量导入操作 ID、交给它的其余字段与字段的取值形状（与 `create` 二选一） |
-| `export` | 接入导出中心：用 `~/contracts` 的 `exportCenter(列表操作 ID, 筛选登记或请求构造, { wholeList?, columnPaths? })` 生成 |
+| `export` | 接入导出中心：用 `~/contracts` 的 `exportCenter(列表操作 ID, 筛选登记或请求构造, { wholeList?, searchOnly?, columnPaths? })` 生成 |
 
 `toPageRequest(params, mapping)` 把引擎的查询参数换成后端的 `PageRequest`：
 
@@ -2772,6 +2815,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 `exportCenter()` 的查询快照与列表共用同一份筛选登记（传给 `toPageRequest` 的映射，或页面自己的请求构造，如作业页补运行状态、字典项补 `dictId`）。服务端按字段键从响应的一行里取值，所以：
 
 - `wholeList: true`：列表操作一次返回整份、不分页也不收筛选（权限目录、菜单、套餐），只给「全部」一档；菜单整棵树按先序展开成行。
+- `searchOnly: true`：列表总带着页面自己的条件（如当前模式、日期区间），去掉筛选就不是这张列表了，不给「全部」一档。
 - `columnPaths`：在浏览器里算出来的字段，响应里没有这个键。给响应里的取值路径（点号接下一层、数组用下标，`|` 分隔几条备选），如作业的 `kind: 'triggers.0.kind'`、委托对象的 `target: 'roleName|permission'`；给 `null` 即导出中心不导这一列（作业的运行状态、约束规则的项数）。本地 CSV 不受影响，照常取行里的值。
 
 `files/tests/views/export-center/page-columns.spec.ts` 挂载每个声明了导出的页面，核对导出的列都能在列表操作的响应里取到值、业务类型都登记在导出中心页的 `KNOWN_BUSINESS_TYPES` 里（导出中心按它把业务类型显示成页面或页签的标题）。
@@ -2819,7 +2863,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 - **字段定义用 `computed`**。标题和选项随界面语言变化，写成常量会在切换语言后停在旧文案。
 - **`pageCode` 与后端页面码一致并保持稳定**。它同时是个人设置、导入历史的键，改名会让用户的设置失效。
 - **一页一个列表操作**。主从页、带页签的页面里每张表各有自己的 `pageCode` 和资源，不要让两张表共用一个资源实例。
-- **批量写入较重时改走服务端**。批量删除、批量启停是逐条请求；数据量大或需要整体事务时，后端提供批量操作，页面用 `batch` 级的自定义操作调用它。
+- **批量写入较重时改走服务端**。批量删除、批量启停是逐条请求；数据量大或需要整体事务时，后端提供批量操作，页面用 `batch` 级的自定义操作调用它，确认与结果走[批量操作](#批量操作)。
 - **加了导出就跑导出列测试**。`page-columns.spec.ts` 会挂载声明了导出的页面并核对每一列，算出来的列记得给 `columnPaths`。
 - **能用代码生成就先生成**。代码生成器的前端模板（`Page.sbn`、`Schema.sbn` 与树表的两份）产出的就是 SchemaPage 页面和资源适配器，生成后再按业务补字段与操作。
 
@@ -3062,7 +3106,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 | 缺省布局与其他偏好 | `packages/constants/app.ts` 的 `DEFAULT_LAYOUT_MODE`；其余在 `packages/stores/app/{theme,layout,preferences}.ts` 各项 `bindPersist` 的第三个参数（重置用它）与读取处的 `??` 缺省 |
 | 静态配色（关掉动态取色时的页面底、卡片、文字、描边） | `packages/design/variables.css` 的 `:root` 与 `.dark` |
 | 组件库某个令牌跟随应用的哪个颜色 | `packages/design/xihan-ui.css` 令牌桥，`:root`、`.dark`、`[data-theme]` 三处一起改 |
-| Logo、系统名、版权信息 | 设置模块的站点设置页面，不改代码；没设系统名、Logo 时用 `.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO` |
+| Logo、系统名、版权信息 | 设置模块的站点设置页面，不改代码；没设系统名、Logo 时用 `.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO`（`pnpm dev` 用 `.env.development` 里的同名值） |
 
 加一项新偏好：
 
@@ -3156,7 +3200,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 
 出现期间背后的壳层不接操作；关闭后焦点回到打开前的位置。看过之后可以在「帮助中心 → 项目概览」页（`/about/project`）点「新版亮点」重看，重看不读也不改账号上的记录。
 
-构建时把环境变量 `VITE_APP_WELCOME` 设为 `false` 即整个关掉：不出现、不读记录，项目概览页的入口也收起。
+构建时把环境变量 `VITE_APP_WELCOME` 设为 `false` 即整个关掉：不出现、不读记录，项目概览页的入口也收起。仓库的 `.env.development` 就是关着的，`pnpm dev` 时看不到。
 
 ## 登记一屏亮点
 
@@ -3285,7 +3329,7 @@ onMounted(() => loop.start())
 ## 常见问题
 
 **本地开发时怎样再看一次？**
-在「帮助中心 → 项目概览」页点「新版亮点」重看。要测「首次出现」，换一个还没看过这条版本线的账号登录；重看不会改账号上的记录，测不出首次出现的判断。
+先在 `frontend/.env.development.local`（不提交）里写 `VITE_APP_WELCOME=true` 并重启 `pnpm dev`，再到「帮助中心 → 项目概览」页点「新版亮点」重看。要测「首次出现」，换一个还没看过这条版本线的账号登录；重看不会改账号上的记录，测不出首次出现的判断。
 
 **登记了亮点却不出现？**
 依次核对：`release` 是否不高于当前应用版本的主版本.次版本；`page` 是否被后端下发给当前用户；`permission`、`when` 是否成立；章节屏的条目是否按页面与权限被裁得一条不剩；当前账号是否已经看过这条或更新的版本线；是否在模仿登录。

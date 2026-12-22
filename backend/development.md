@@ -32,7 +32,7 @@
 
 - 标准动词 `create`、`get`、`list`、`update`、`delete`；其余写动作用动词原形（`lock`、`reset-password`、`transfer-owner`）。
 - 查询变体用 `list-<限定>`（如 `approvals.list-done`）或独立资源；`get` / `list` 以外的只读动词一律声明 `ReadOnly = true`。
-- 对已有对象按标识的写操作（删除、启停、授权、撤销）只提供批量形态，返回 `BatchResult`。
+- 对已有对象按标识的写操作（删除、启停、授权、撤销）只提供批量形态，返回 `BatchResult`；逐条执行用 Contracts 的 `Batches.EachAsync`，一条失败不影响别的，一次至多 `Batches.MaxSize`（100）条。
 
 HTTP 路由由框架按约定推出，前缀 `/api`：
 

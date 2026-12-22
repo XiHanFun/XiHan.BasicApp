@@ -164,8 +164,43 @@ async function onSubmit() {
 - `tone`（组件库语气，如 `brand`、`danger`、`warning`）、`confirm` 与 `confirmText`（行级可传函数，写明操作对象）、`disabled`。
 - `permission` 直接填操作的权限码，没有权限的按钮不显示。
 - `visible` 处理业务上的可见性，例如租户看到平台参数只能「覆盖此参数」，不能编辑。
+- `applicable(row)` 用在批量操作上：声明后按钮写明勾选里适用的条数（如「停用（3）」），一条都不适用或超过 100 条时置灰。事件里的 `rows` 仍是全部勾选的行。
 
 点击后组件发出 `action` 事件，载荷是 `{ key, scope, row?, rows? }`：行操作带 `row`，批量操作带 `rows`。引擎不替页面执行操作，打开弹窗、调接口、刷新都由页面在事件里处理。
+
+### 批量操作 {#批量操作}
+
+后端返回 `BatchResult` 的批量操作用 `useBatchAction` 与 `XBatchActionDialog`（`~/components`），确认、执行与结果的界面不用每页各写：
+
+```vue
+<script setup lang="ts">
+const pageRef = ref<SchemaPageInstance>()
+const batch = useBatchAction(() => pageRef.value)
+
+function onAction({ key, row, rows }: SchemaActionPayload) {
+  if (key === 'disable') {
+    batch.run<OrderRow>({
+      title: t('orders.actions.disable'),
+      tone: 'danger',
+      applicable: item => item.isEnabled,
+      labelOf: item => item.name,
+      call: ids => ordersApi.disable({ ids }),
+    }, { row, rows })
+  }
+}
+</script>
+
+<template>
+  <SchemaPage ref="pageRef" :schema="schema" @action="onAction" />
+  <XBatchActionDialog :controller="batch" />
+</template>
+```
+
+- 按钮用 `batchActionButtons({ key, title, permission, applicable })` 一次给出行按钮与批量按钮，适用的行只写一处；`batchOnly` 只出批量按钮。
+- 确认框写明条数与跳过的条数，只提交适用的行，一次至多 100 条（`BATCH_LIMIT`，与后端 `Batches.MaxSize` 一致）。
+- 要填原因时给 `reason`；另有内容要填（如选负责人）时在 `fields` 插槽里画字段，`check` 返回 `false` 即不提交。
+- 全部成功即提示、清空勾选并刷新；有失败时列出哪条为什么，关闭后只留失败的行勾选。行按钮只传一条，失败直接提示原因。
+- 已经在别的弹窗里选好对象并提交的，用 `report(spec, rows, outcome)` 只展示结果。
 
 ### 属性插槽与实例方法
 
@@ -187,12 +222,13 @@ async function onSubmit() {
 | `formatRow(row)` | 按字段定义把一行格式化成文本，与导出用的同一套规则 |
 | `remove(id)` | 调 `resource.remove` 删除一条，提示成功后刷新（不弹确认，确认由页面自己做） |
 | `clearSelection()` | 清空勾选 |
+| `select(keys)` | 把勾选换成这些行（按 `rowKey`），批量操作有失败时用它只留失败的行 |
 | `filters` | 当前筛选值 |
 | `rows` | 当前页的数据，主从页据此同步「当前行」 |
 | `presets`、`activePresetCode` | 已存的条件预设与正在用的那条 |
 | `savePreset(name)`、`applyPreset(code)`、`removePreset(code)`、`setDefaultPreset(code)` | 条件预设的保存、套用、删除与设为默认（`setDefaultPreset(null)` 取消默认） |
 
-`SchemaPageInstance` 类型只声明了 `reload` 与 `formatRow`。要用其余成员时，在页面里按需扩展这个类型。
+`SchemaPageInstance` 类型声明了 `reload`、`formatRow`、`clearSelection` 与 `select`。要用其余成员时，在页面里按需扩展这个类型。
 
 ## 资源适配器
 
@@ -224,7 +260,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 | `updateStatus(id, enabled)` | 启停单条；批量启停调它 |
 | `create(record)` | 导入时逐行新建 |
 | `importCenter` | 服务端导入：批量导入操作 ID、交给它的其余字段与字段的取值形状（与 `create` 二选一） |
-| `export` | 接入导出中心：用 `~/contracts` 的 `exportCenter(列表操作 ID, 筛选登记或请求构造, { wholeList?, columnPaths? })` 生成 |
+| `export` | 接入导出中心：用 `~/contracts` 的 `exportCenter(列表操作 ID, 筛选登记或请求构造, { wholeList?, searchOnly?, columnPaths? })` 生成 |
 
 `toPageRequest(params, mapping)` 把引擎的查询参数换成后端的 `PageRequest`：
 
@@ -289,6 +325,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 `exportCenter()` 的查询快照与列表共用同一份筛选登记（传给 `toPageRequest` 的映射，或页面自己的请求构造，如作业页补运行状态、字典项补 `dictId`）。服务端按字段键从响应的一行里取值，所以：
 
 - `wholeList: true`：列表操作一次返回整份、不分页也不收筛选（权限目录、菜单、套餐），只给「全部」一档；菜单整棵树按先序展开成行。
+- `searchOnly: true`：列表总带着页面自己的条件（如当前模式、日期区间），去掉筛选就不是这张列表了，不给「全部」一档。
 - `columnPaths`：在浏览器里算出来的字段，响应里没有这个键。给响应里的取值路径（点号接下一层、数组用下标，`|` 分隔几条备选），如作业的 `kind: 'triggers.0.kind'`、委托对象的 `target: 'roleName|permission'`；给 `null` 即导出中心不导这一列（作业的运行状态、约束规则的项数）。本地 CSV 不受影响，照常取行里的值。
 
 `files/tests/views/export-center/page-columns.spec.ts` 挂载每个声明了导出的页面，核对导出的列都能在列表操作的响应里取到值、业务类型都登记在导出中心页的 `KNOWN_BUSINESS_TYPES` 里（导出中心按它把业务类型显示成页面或页签的标题）。
@@ -336,7 +373,7 @@ export function configsResource(): SchemaResource<ConfigRow> {
 - **字段定义用 `computed`**。标题和选项随界面语言变化，写成常量会在切换语言后停在旧文案。
 - **`pageCode` 与后端页面码一致并保持稳定**。它同时是个人设置、导入历史的键，改名会让用户的设置失效。
 - **一页一个列表操作**。主从页、带页签的页面里每张表各有自己的 `pageCode` 和资源，不要让两张表共用一个资源实例。
-- **批量写入较重时改走服务端**。批量删除、批量启停是逐条请求；数据量大或需要整体事务时，后端提供批量操作，页面用 `batch` 级的自定义操作调用它。
+- **批量写入较重时改走服务端**。批量删除、批量启停是逐条请求；数据量大或需要整体事务时，后端提供批量操作，页面用 `batch` 级的自定义操作调用它，确认与结果走[批量操作](#批量操作)。
 - **加了导出就跑导出列测试**。`page-columns.spec.ts` 会挂载声明了导出的页面并核对每一列，算出来的列记得给 `columnPaths`。
 - **能用代码生成就先生成**。代码生成器的前端模板（`Page.sbn`、`Schema.sbn` 与树表的两份）产出的就是 SchemaPage 页面和资源适配器，生成后再按业务补字段与操作。
 

@@ -158,19 +158,20 @@ frontend/
 
 ## 环境变量
 
-`.env` 是各环境共用的，`.env.development`、`.env.production` 叠加在它之上；`.env.production` 写各部署自己的正式构建变量，本机改动写 `.env.local`，这两个都不提交。全部变量见 `frontend/.env.example`。
+`.env` 是各环境共用的，`.env.development`、`.env.production` 叠加在它之上；`.env.production` 写各部署自己的正式构建变量，本机改动写 `.env.local`，这两个都不提交。`.env.production` 照 `.env.example` 建；同一个变量在 `.env` 与 `.env.development` 里都写了的，`pnpm dev` 用后者。全部变量见[配置](../configuration#前端-env)。
 
 | 变量 | 作用 | 仓库里的值 |
 | --- | --- | --- |
 | `VITE_PORT` | 开发服务器端口 | `9100` |
 | `VITE_DEV_PROXY_TARGET` | 开发态代理目标（后端宿主的 Http 端点） | `http://localhost:9710` |
-| `VITE_API_BASE_URL` | 构建期的接口源；留空即同源 | 空 |
+| `VITE_API_BASE_URL` | 构建期的接口源；留空或不写即同源 | 不写 |
+| `VITE_APP_TITLE`、`VITE_APP_LOGO` | 缺省的系统名与图标，站点设置里没有时用 | `XiHan.BasicApp`、`/favicon.png` |
 | `VITE_HOME_PATH` | 首页兜底路径（菜单里没有页面时用） | `/workbench/dashboard` |
 | `VITE_ROUTER_HISTORY` | `hash`（缺省）或 `history`（静态托管要回退到 `index.html`） | `hash` |
 | `VITE_BASE` | 部署子路径 | `/` |
 | `VITE_REALTIME_HUB` | 通知 Hub 路径；留空即不建实时连接 | `/hubs/notification` |
-| `VITE_APP_WELCOME` | 设为 `false` 关闭[欢迎页](./welcome) | 空（开） |
-| `VITE_APP_GUIDE` | 设为 `false` 关闭[页面引导](./guide) | 空（开） |
+| `VITE_APP_WELCOME` | 设为 `false` 关闭[欢迎页](./welcome)，不写即开 | `.env.development` 为 `false` |
+| `VITE_APP_GUIDE` | 设为 `false` 关闭[页面引导](./guide)，不写即开 | `.env.development` 为 `false` |
 
 前后端不同源部署时，`VITE_API_BASE_URL` 填后端地址，并在后端 `BasicApp:Cors:AllowedOrigins` 列出前端的来源。构建产物里带一份 `version.json`（版本、构建时间与构建标记），发版检查据它判断线上跑的是不是这一版。
 
