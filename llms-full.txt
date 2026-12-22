@@ -382,6 +382,7 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 - **新增** 流程与报表设计器的节点、物料可以按名称搜索
 - **新增** 打印设计器选中、拖动元素时有贯穿画布的位置虚线并标出坐标，可在设计器设置里关掉
 - **新增** 前端环境变量 `VITE_APP_TITLE`、`VITE_APP_LOGO`：缺省的系统名与图标，页面刚打开、还没取到站点设置时用（见[配置](./configuration#前端-env)）
+- **新增** 前端环境变量 `VITE_APP_SUBTITLE`、`VITE_APP_DESCRIPTION`：登录页缺省的标语与说明，站点设置取不到或没填时用（见[配置](./configuration#前端-env)）
 - **调整** 前端组件库升到 XiHan.UI 6.3.1，流程、表单、报表设计器升到 1.2.2，打印设计器升到 1.2.1
 - **调整** 四款设计器的面板改用选项卡翻页，可以拖到别的栏、调先后或浮出；左右两栏不再能单独收起某一块
 - **调整** 打印设计器的字段、表单设计器的校验规则与联动规则各成一张选项卡
@@ -1672,13 +1673,13 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 
 | 文件 | 入库 | 用途 |
 | --- | --- | --- |
-| `.env` | 是 | 各环境共用：缺省的系统名与图标、首页与通知 Hub |
-| `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、系统名与图标、路由模式与部署子路径，并关掉欢迎页与页面引导 |
-| `.env.production` | 否 | `pnpm build`：各部署自己的系统名与图标、接口地址、路由模式与部署子路径，照 `.env.example` 自建；不建即同源、`hash` 路由、站点根 |
+| `.env` | 是 | 各环境共用：缺省的系统名、图标、登录页标语与说明，首页与通知 Hub |
+| `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、系统名、图标、登录页标语与说明、路由模式与部署子路径，并关掉欢迎页与页面引导 |
+| `.env.production` | 否 | `pnpm build`：各部署自己的系统名、图标、登录页标语与说明、接口地址、路由模式与部署子路径，照 `.env.example` 自建；不建即同源、`hash` 路由、站点根 |
 | `.env.local` / `.env.<模式>.local` | 否 | 本机改动 |
 | `.env.example` | 是 | `.env.production` 的模板；全部变量见下表 |
 
-系统名与图标在 `.env` 与 `.env.development` 里都有，`pnpm dev` 用后者，要换就两处一起改。
+系统名、图标、登录页标语与说明在 `.env` 与 `.env.development` 里都有，`pnpm dev` 用后者，要换就两处一起改。
 
 这些变量在构建时写进产物，改了要重新构建；只放公开的值，不放密钥。前后端不同源部署时，在 `.env.production` 写后端地址（`VITE_API_BASE_URL`），并在后端 [`BasicApp:Cors`](#basicapp-cors) 的 `AllowedOrigins` 列出前端的来源。
 
@@ -1690,6 +1691,8 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | `VITE_API_PREFIX` | `/api` | 只用于从 `VITE_API_BASE_URL` 去掉接口前缀、得到实时 Hub 的后端地址；与后端 `XiHan:Protocols:Http:RoutePrefix` 一致即可 |
 | `VITE_APP_TITLE` | `XiHan.BasicApp` | 缺省的系统名：页面刚打开时的标题，[站点设置](./backend/settings#站点设置与租户品牌)取不到或没有系统名时也用它；平时改名去站点设置页 |
 | `VITE_APP_LOGO` | `/favicon.png` | 缺省的 Logo 与浏览器图标：`public/` 下文件的站内路径，或完整地址；站点设置里没传时用它 |
+| `VITE_APP_SUBTITLE` | 空 | 登录页缺省的标语（左侧大标题），站点设置取不到或没填时用；留空即用界面自带的各语言文案，填了各语言都显示这一句 |
+| `VITE_APP_DESCRIPTION` | 空 | 登录页缺省的说明（标语下面那句），取用规则与标语相同 |
 | `VITE_HOME_PATH` | `/workbench/dashboard` | 首页（守卫兜底、标签栏缺省激活项）；关掉工作台模块时留空，登录后落到第一个有权限的页面 |
 | `VITE_ROUTER_HISTORY` | `hash` | `history` 需要静态托管把未知路径回退到 `index.html` |
 | `VITE_BASE` | `/` | 前端路由与登录、重新登录跳转用的基路径；构建产物的静态资源仍按站点根 `/` 引用，所以前端目前要部署在站点根路径 |
@@ -3884,7 +3887,7 @@ Redis 不是必需的。开发配置绑了本机 Redis（带账号 `redis` / `re
 
 | 想改 | 位置 |
 | --- | --- |
-| Logo、系统名、版权信息 | 站点设置页面，不改代码；页面刚打开时的标题与图标在 `frontend/.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO`，`pnpm dev` 用 `.env.development` 里的同名值，两处一起改 |
+| Logo、系统名、登录页标语与说明、版权信息 | 站点设置页面，不改代码；页面刚打开时的标题、图标、标语与说明在 `frontend/.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO`、`VITE_APP_SUBTITLE`、`VITE_APP_DESCRIPTION`，`pnpm dev` 用 `.env.development` 里的同名值，两处一起改 |
 | 产品自己的文档与源码链接（关于页、页脚、工作台） | `frontend/packages/constants/project.ts` |
 | 缺省主色、预设色、明暗、圆角、字号、密度、布局 | `frontend/packages/constants/app.ts`；缺省主色、圆角与字号还要同步 `index.html` 的首屏样式与脚本 |
 | 关掉动态取色时的静态配色 | `frontend/packages/design/variables.css` 的 `:root` 与 `.dark` |
@@ -16635,7 +16638,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 
 ## 站点设置与租户品牌 {#站点设置与租户品牌}
 
-站点名、Logo、浏览器图标、登录页（标语与说明）与页脚（版权方、链接、起始年份、备案号与链接）存在系统参数 `settings.site`：平台的是站点设置，租户的同键参数是它的品牌，只写要改的字段，没写的沿用平台的；文字为空即前端用界面自带的文案。
+站点名、Logo、浏览器图标、登录页（标语与说明）与页脚（版权方、链接、起始年份、备案号与链接）存在系统参数 `settings.site`：平台的是站点设置，租户的同键参数是它的品牌，只写要改的字段，没写的沿用平台的；系统名、登录页的标语与说明为空时用前端 [`.env`](../configuration#前端-env) 里的缺省值，标语与说明在那里也没填即用界面自带的各语言文案。
 
 | 操作 / 端点 | 权限 | 说明 |
 | --- | --- | --- |
@@ -19263,6 +19266,7 @@ frontend/
 | `VITE_DEV_PROXY_TARGET` | 开发态代理目标（后端宿主的 Http 端点） | `http://localhost:9710` |
 | `VITE_API_BASE_URL` | 构建期的接口源；留空或不写即同源 | 不写 |
 | `VITE_APP_TITLE`、`VITE_APP_LOGO` | 缺省的系统名与图标，站点设置里没有时用 | `XiHan.BasicApp`、`/favicon.png` |
+| `VITE_APP_SUBTITLE`、`VITE_APP_DESCRIPTION` | 登录页缺省的标语与说明，站点设置里没有时用；留空即用界面自带的各语言文案 | 空 |
 | `VITE_HOME_PATH` | 首页兜底路径（菜单里没有页面时用） | `/workbench/dashboard` |
 | `VITE_ROUTER_HISTORY` | `hash`（缺省）或 `history`（静态托管要回退到 `index.html`） | `hash` |
 | `VITE_BASE` | 部署子路径 | `/` |
@@ -20742,7 +20746,7 @@ return new OrderPage([.. rows.Select(OrderResponse.From)], total.Value, request.
 | 缺省布局与其他偏好 | `packages/constants/app.ts` 的 `DEFAULT_LAYOUT_MODE`；其余在 `packages/stores/app/{theme,layout,preferences}.ts` 各项 `bindPersist` 的第三个参数（重置用它）与读取处的 `??` 缺省 |
 | 静态配色（关掉动态取色时的页面底、卡片、文字、描边） | `packages/design/variables.css` 的 `:root` 与 `.dark` |
 | 组件库某个令牌跟随应用的哪个颜色 | `packages/design/xihan-ui.css` 令牌桥，`:root`、`.dark`、`[data-theme]` 三处一起改 |
-| Logo、系统名、版权信息 | 设置模块的站点设置页面，不改代码；没设系统名、Logo 时用 `.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO`（`pnpm dev` 用 `.env.development` 里的同名值） |
+| Logo、系统名、登录页标语与说明、版权信息 | 设置模块的站点设置页面，不改代码；没设系统名、Logo、标语、说明时用 `.env` 的 `VITE_APP_TITLE`、`VITE_APP_LOGO`、`VITE_APP_SUBTITLE`、`VITE_APP_DESCRIPTION`（`pnpm dev` 用 `.env.development` 里的同名值） |
 
 加一项新偏好：
 

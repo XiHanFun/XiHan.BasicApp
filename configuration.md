@@ -950,13 +950,13 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 
 | 文件 | 入库 | 用途 |
 | --- | --- | --- |
-| `.env` | 是 | 各环境共用：缺省的系统名与图标、首页与通知 Hub |
-| `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、系统名与图标、路由模式与部署子路径，并关掉欢迎页与页面引导 |
-| `.env.production` | 否 | `pnpm build`：各部署自己的系统名与图标、接口地址、路由模式与部署子路径，照 `.env.example` 自建；不建即同源、`hash` 路由、站点根 |
+| `.env` | 是 | 各环境共用：缺省的系统名、图标、登录页标语与说明，首页与通知 Hub |
+| `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、系统名、图标、登录页标语与说明、路由模式与部署子路径，并关掉欢迎页与页面引导 |
+| `.env.production` | 否 | `pnpm build`：各部署自己的系统名、图标、登录页标语与说明、接口地址、路由模式与部署子路径，照 `.env.example` 自建；不建即同源、`hash` 路由、站点根 |
 | `.env.local` / `.env.<模式>.local` | 否 | 本机改动 |
 | `.env.example` | 是 | `.env.production` 的模板；全部变量见下表 |
 
-系统名与图标在 `.env` 与 `.env.development` 里都有，`pnpm dev` 用后者，要换就两处一起改。
+系统名、图标、登录页标语与说明在 `.env` 与 `.env.development` 里都有，`pnpm dev` 用后者，要换就两处一起改。
 
 这些变量在构建时写进产物，改了要重新构建；只放公开的值，不放密钥。前后端不同源部署时，在 `.env.production` 写后端地址（`VITE_API_BASE_URL`），并在后端 [`BasicApp:Cors`](#basicapp-cors) 的 `AllowedOrigins` 列出前端的来源。
 
@@ -968,6 +968,8 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | `VITE_API_PREFIX` | `/api` | 只用于从 `VITE_API_BASE_URL` 去掉接口前缀、得到实时 Hub 的后端地址；与后端 `XiHan:Protocols:Http:RoutePrefix` 一致即可 |
 | `VITE_APP_TITLE` | `XiHan.BasicApp` | 缺省的系统名：页面刚打开时的标题，[站点设置](./backend/settings#站点设置与租户品牌)取不到或没有系统名时也用它；平时改名去站点设置页 |
 | `VITE_APP_LOGO` | `/favicon.png` | 缺省的 Logo 与浏览器图标：`public/` 下文件的站内路径，或完整地址；站点设置里没传时用它 |
+| `VITE_APP_SUBTITLE` | 空 | 登录页缺省的标语（左侧大标题），站点设置取不到或没填时用；留空即用界面自带的各语言文案，填了各语言都显示这一句 |
+| `VITE_APP_DESCRIPTION` | 空 | 登录页缺省的说明（标语下面那句），取用规则与标语相同 |
 | `VITE_HOME_PATH` | `/workbench/dashboard` | 首页（守卫兜底、标签栏缺省激活项）；关掉工作台模块时留空，登录后落到第一个有权限的页面 |
 | `VITE_ROUTER_HISTORY` | `hash` | `history` 需要静态托管把未知路径回退到 `index.html` |
 | `VITE_BASE` | `/` | 前端路由与登录、重新登录跳转用的基路径；构建产物的静态资源仍按站点根 `/` 引用，所以前端目前要部署在站点根路径 |
