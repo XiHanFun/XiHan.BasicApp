@@ -114,7 +114,7 @@ public sealed class NumberingRuleQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldStatus, "eq") when Enum.TryParse<SettingStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(r => r.Status == status)),
             (FieldOwner, "eq") when value == "platform" => Result.Success(query.Where(r => r.OwnerTenantId == platform)),
             (FieldOwner, "eq") when value == "tenant" => Result.Success(query.Where(r => r.OwnerTenantId != platform)),
-            (FieldResetCycle, "eq") when Enum.TryParse<NumberingResetCycle>(value, ignoreCase: true, out var cycle) && Enum.IsDefined(cycle) => Result.Success(query.Where(r => r.ResetCycle == cycle)),
+            (FieldResetCycle, "eq" or "in") when FilterEnums.Of<NumberingResetCycle>(value) is { } cycles => Result.Success(query.Where(r => cycles.Contains(r.ResetCycle))),
             _ => Error.Validation(SettingsErrors.QueryUnsupported, SettingsMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }

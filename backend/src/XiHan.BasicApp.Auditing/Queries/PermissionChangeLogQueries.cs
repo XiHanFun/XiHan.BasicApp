@@ -5,6 +5,7 @@ using SqlSugar;
 using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Auditing.Operations.PermissionChangeLogs;
 using XiHan.BasicApp.Contracts.Auditing;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -30,7 +31,7 @@ public sealed class PermissionChangeLogQueries(SqlSugarUnitOfWork unitOfWork) : 
         => (field, op) switch
         {
             ("changeType", "eq") => TryParseEnum<PermissionChangeType>(value, out var type) ? Result.Success(query.Where(e => e.ChangeType == type)) : InvalidValue(field, value),
-            ("changeType", "in") => ParseEnums<PermissionChangeType>(value) is { } types ? Result.Success(query.Where(e => types.Contains(e.ChangeType))) : InvalidValue(field, value),
+            ("changeType", "in") => FilterEnums.Of<PermissionChangeType>(value) is { } types ? Result.Success(query.Where(e => types.Contains(e.ChangeType))) : InvalidValue(field, value),
             ("roleId", "eq") => Guid.TryParse(value, out var roleId) ? Result.Success(query.Where(e => e.RoleId == roleId)) : InvalidValue(field, value),
             ("targetUserId", "eq") => Guid.TryParse(value, out var userId) ? Result.Success(query.Where(e => e.TargetUserId == userId)) : InvalidValue(field, value),
             ("targetUserName", "eq") => Result.Success(query.Where(e => e.TargetUserName == value)),

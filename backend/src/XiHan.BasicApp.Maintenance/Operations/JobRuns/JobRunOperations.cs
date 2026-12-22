@@ -4,6 +4,7 @@
 using System.Globalization;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Maintenance.Operations.Jobs;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -115,8 +116,8 @@ public sealed class ListJobRuns(IJobScheduler scheduler) : IOperation<PageReques
             var accepted = (filter.Field, filter.Operator) switch
             {
                 ("job", "eq") when JobName.IsValid(value) => Set(() => job = new JobName(value)),
-                ("state", "eq" or "in") when JobViews.EnumsOf<JobRunState>(value) is { } parsed => Set(() => states = parsed),
-                ("trigger", "eq" or "in") when JobViews.EnumsOf<JobTrigger>(value) is { } triggers => Add(extra, r => triggers.Contains(r.Trigger)),
+                ("state", "eq" or "in") when FilterEnums.Of<JobRunState>(value) is { } parsed => Set(() => states = parsed),
+                ("trigger", "eq" or "in") when FilterEnums.Of<JobTrigger>(value) is { } triggers => Add(extra, r => triggers.Contains(r.Trigger)),
                 ("scheduledAt", "ge") when TimeOf(value) is { } start => Set(() => from = start),
                 ("scheduledAt", "lt") when TimeOf(value) is { } end => Set(() => to = end),
                 ("failed", "eq") when bool.TryParse(value, out var failed) => Set(() => hasError = failed),

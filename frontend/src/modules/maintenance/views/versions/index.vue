@@ -64,6 +64,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('maintenance.versions.status'),
     dataType: 'enum',
     searchable: true,
+    searchMultiple: true,
     sortable: true,
     exportable: true,
     options: statusOptions(t),

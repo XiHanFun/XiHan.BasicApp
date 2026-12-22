@@ -23,7 +23,7 @@ export type VersionUpgrade = ResponseOf<'versions.upgrade'>
 export const PLATFORM_DATABASE = 'platform'
 
 /**
- * 列表的后端筛选：关键字匹配库名、应用版本、数据库版本与升级节点；应用版本、数据库版本、库类型与结构状态精确匹配
+ * 列表的后端筛选：关键字匹配库名、应用版本、数据库版本与升级节点；应用版本、数据库版本与库类型精确匹配，结构状态多选
  * 台账由升级执行器写入；页面能预览、重试租户独立库的升级与释放留下的升级锁
  */
 export const VERSION_QUERY: PageQueryMapping = {
@@ -31,8 +31,8 @@ export const VERSION_QUERY: PageQueryMapping = {
     appVersion: 'eq',
     dbVersion: 'eq',
     provider: 'eq',
-    status: 'eq',
   },
+  multiples: ['status'],
 }
 
 /** 库名：平台库显示「平台库」，租户库原样显示库名 */

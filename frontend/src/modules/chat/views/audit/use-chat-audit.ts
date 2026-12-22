@@ -70,18 +70,16 @@ export function chatAuditResource(): SchemaResource<ChatAuditRow> {
 }
 
 /**
- * 通话记录的后端筛选（与后端 ChatAuditQueries 的白名单一致）：会话、发起人、参与者、媒体与状态精确匹配，
- * 结束原因多选（合成 in），发起时间按区间（拆成 ge / le）；通话没有可按关键字找的文字
+ * 通话记录的后端筛选（与后端 ChatAuditQueries 的白名单一致）：会话、发起人与参与者精确匹配，
+ * 媒体、状态与结束原因多选（合成 in），发起时间按区间（拆成 ge / le）；通话没有可按关键字找的文字
  */
 export const CHAT_AUDIT_CALL_QUERY: PageQueryMapping = {
   ranges: ['startedAt'],
-  multiples: ['endReason'],
+  multiples: ['media', 'status', 'endReason'],
   filters: {
     conversationId: 'eq',
     initiatorUserId: 'eq',
     participantUserId: 'eq',
-    media: 'eq',
-    status: 'eq',
   },
 }
 

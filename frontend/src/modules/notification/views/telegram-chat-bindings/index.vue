@@ -103,6 +103,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('notification.telegram_chat_bindings.columns.status'),
     dataType: 'enum',
     searchable: true,
+    searchMultiple: true,
     options: statusOptions.value,
     searchPlaceholder: t('notification.telegram_chat_bindings.columns.status_placeholder'),
     width: 110,

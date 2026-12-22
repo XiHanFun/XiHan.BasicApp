@@ -4,6 +4,7 @@
 using SqlSugar;
 using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Auditing.Operations.AccessLogs;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -32,7 +33,7 @@ public sealed class AccessLogQueries(SqlSugarUnitOfWork unitOfWork) : AuditLogQu
             ("method", "eq") => Result.Success(query.Where(e => e.Method == value)),
             ("path", "contains") => Result.Success(query.Where(e => e.Path!.Contains(value))),
             ("result", "eq") => TryParseEnum<AccessResult>(value, out var result) ? Result.Success(query.Where(e => e.Result == result)) : InvalidValue(field, value),
-            ("result", "in") => ParseEnums<AccessResult>(value) is { } results ? Result.Success(query.Where(e => results.Contains(e.Result))) : InvalidValue(field, value),
+            ("result", "in") => FilterEnums.Of<AccessResult>(value) is { } results ? Result.Success(query.Where(e => results.Contains(e.Result))) : InvalidValue(field, value),
             ("statusCode", "eq") => int.TryParse(value, out var status) ? Result.Success(query.Where(e => e.StatusCode == status)) : InvalidValue(field, value),
             ("errorCode", "eq") => Result.Success(query.Where(e => e.ErrorCode == value)),
             ("durationMs", "ge") => long.TryParse(value, out var min) ? Result.Success(query.Where(e => e.DurationMs >= min)) : InvalidValue(field, value),

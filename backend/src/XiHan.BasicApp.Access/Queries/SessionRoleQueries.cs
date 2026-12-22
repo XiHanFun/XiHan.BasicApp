@@ -141,30 +141,8 @@ public sealed class SessionRoleQueries(SqlSugarUnitOfWork unitOfWork, IRepositor
             (FieldSessionId, "eq") when Guid.TryParse(value, out var sessionId) => Result.Success(query.Where(r => r.SessionId == sessionId)),
             (FieldUserId, "eq") when Guid.TryParse(value, out var userId) => Result.Success(query.Where(r => r.UserId == userId)),
             (FieldRoleId, "eq") when Guid.TryParse(value, out var roleId) => Result.Success(query.Where(r => r.RoleId == roleId)),
-            (FieldStatus, "eq" or "in") when StatusesOf(value) is { } statuses => Result.Success(query.Where(r => statuses.Contains(r.Status))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<SessionRoleStatus>(value) is { } statuses => Result.Success(query.Where(r => statuses.Contains(r.Status))),
             _ => Error.Validation(AccessErrors.QueryUnsupported, AccessMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
-    }
-
-    /// <summary>
-    /// 解析逗号分隔的会话角色状态
-    /// </summary>
-    /// <param name="value">逗号分隔的状态名</param>
-    /// <returns>状态。有一个认不出或一个都没给时为空，交给不支持的筛选报错</returns>
-    private static List<SessionRoleStatus>? StatusesOf(string value)
-    {
-        var parsed = new List<SessionRoleStatus>();
-        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            // 数字也能解析成枚举，所以再核对是定义过的值
-            if (!Enum.TryParse<SessionRoleStatus>(part, ignoreCase: true, out var status) || !Enum.IsDefined(status))
-            {
-                return null;
-            }
-
-            parsed.Add(status);
-        }
-
-        return parsed.Count == 0 ? null : parsed;
     }
 }

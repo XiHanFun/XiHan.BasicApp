@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { adminFormProblems, canInitializeAdmin, canInitializeDatabase, databaseConfiguration, inheritedEdition, initializeTenantDatabase, isMemberExpired, isMemberInEffect, isOwnerCandidate, memberFormProblems, ownerCandidates, seatUsage, selectableEditions, storageUsage, TENANT_STATUSES, tenantFormProblems, tenantsResource, tenantStatusTone, useAdminInitializer, useEditionOptions, useMemberEditor, useOwnerTransfer, useQuotaAudit, useTenantDetail, useTenantEditor, useTenantQuotas } from '@/modules/tenancy/views/tenants/use-tenants'
 import { configureRequest } from '~/request'
+import { QueryOperator } from '~/types/contracts'
 
 function json(status: number, body: object, contentType = 'application/json'): Response {
   return new Response(JSON.stringify(body), {
@@ -157,7 +158,7 @@ function record(respond: (call: Call) => Response): Call[] {
 }
 
 describe('tenantsResource', () => {
-  it('把 SchemaPage 的查询换成 tenants.list 的分页请求（关键字、状态精确匹配、排序），结果换回 SchemaPage 的分页结构', async () => {
+  it('把 SchemaPage 的查询换成 tenants.list 的分页请求（关键字、状态多选、排序），结果换回 SchemaPage 的分页结构', async () => {
     const calls = record(() => json(200, {
       items: [
         tenant(),
@@ -168,7 +169,17 @@ describe('tenantsResource', () => {
     const result = await tenantsResource().page!({
       page: 2,
       pageSize: 20,
-      filters: { keyword: ' con ', status: 'Suspended' },
+      filters: {
+        keyword: ' con ',
+        status: ['Suspended', 'Expired'],
+      },
+      conditionFilters: [
+        {
+          field: 'status',
+          operator: QueryOperator.In,
+          values: ['Suspended', 'Expired'],
+        },
+      ],
       sorts: [
         { field: 'expiresAt', order: 'desc' },
       ],
@@ -178,7 +189,7 @@ describe('tenantsResource', () => {
       page: { index: 2, size: 20 },
       keyword: 'con',
       filters: [
-        { field: 'status', operator: 'eq', value: 'Suspended' },
+        { field: 'status', operator: 'in', value: 'Suspended,Expired' },
       ],
       sorts: [
         { field: 'expiresAt', descending: true },

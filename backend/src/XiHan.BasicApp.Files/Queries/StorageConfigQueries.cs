@@ -53,8 +53,8 @@ public sealed class StorageConfigQueries(SqlSugarUnitOfWork unitOfWork)
             var value = filter.Value ?? string.Empty;
             ISugarQueryable<SysStorageConfig>? filtered = (filter.Field, filter.Operator) switch
             {
-                (FieldType, "eq" or "in") when Enums.Of<StorageType>(value) is { } types => query.Where(c => types.Contains(c.Type)),
-                (FieldStatus, "eq" or "in") when Enums.Of<StorageConfigStatus>(value) is { } statuses => query.Where(c => statuses.Contains(c.Status)),
+                (FieldType, "eq" or "in") when FilterEnums.Of<StorageType>(value) is { } types => query.Where(c => types.Contains(c.Type)),
+                (FieldStatus, "eq" or "in") when FilterEnums.Of<StorageConfigStatus>(value) is { } statuses => query.Where(c => statuses.Contains(c.Status)),
                 (FieldIsDefault, "eq") when bool.TryParse(value, out var isDefault) => query.Where(c => c.IsDefault == isDefault),
                 _ => null,
             };

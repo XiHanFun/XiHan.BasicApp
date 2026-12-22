@@ -4,6 +4,7 @@
 using SqlSugar;
 using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Auditing.Operations.DiffLogs;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -28,7 +29,7 @@ public sealed class DiffLogQueries(SqlSugarUnitOfWork unitOfWork) : AuditLogQuer
         => (field, op) switch
         {
             ("kind", "eq") => TryParseEnum<DiffKind>(value, out var kind) ? Result.Success(query.Where(e => e.Kind == kind)) : InvalidValue(field, value),
-            ("kind", "in") => ParseEnums<DiffKind>(value) is { } kinds ? Result.Success(query.Where(e => kinds.Contains(e.Kind))) : InvalidValue(field, value),
+            ("kind", "in") => FilterEnums.Of<DiffKind>(value) is { } kinds ? Result.Success(query.Where(e => kinds.Contains(e.Kind))) : InvalidValue(field, value),
             ("entityType", "eq") => Result.Success(query.Where(e => e.EntityType == value)),
             ("entityType", "contains") => Result.Success(query.Where(e => e.EntityType.Contains(value))),
             ("tableName", "eq") => Result.Success(query.Where(e => e.TableName == value)),

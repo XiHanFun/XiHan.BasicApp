@@ -73,19 +73,18 @@ export function displayNameOf(row: Pick<UserRow, 'displayName' | 'userName'>): s
 }
 
 /**
- * 搜索字段按后端白名单下发：关键字匹配用户名与显示名，邮箱与手机号模糊匹配，性别、角色与部门精确匹配（部门含下级），
- * 状态多选，创建时间按区间
+ * 搜索字段按后端白名单下发：关键字匹配用户名与显示名，邮箱与手机号模糊匹配，角色与部门精确匹配（部门含下级），
+ * 性别与状态多选，创建时间按区间
  */
 export const USER_QUERY: PageQueryMapping = {
   filters: {
     email: 'contains',
     phoneNumber: 'contains',
-    gender: 'eq',
     roleId: 'eq',
     departmentId: 'eq',
   },
   ranges: ['createdAt'],
-  multiples: ['status'],
+  multiples: ['gender', 'status'],
 }
 
 /**

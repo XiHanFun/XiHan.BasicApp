@@ -5,6 +5,7 @@ using SqlSugar;
 using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Auditing.Operations.LoginLogs;
 using XiHan.BasicApp.Contracts.Auditing;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -29,7 +30,7 @@ public sealed class LoginLogQueries(SqlSugarUnitOfWork unitOfWork) : AuditLogQue
         => (field, op) switch
         {
             ("event", "eq") => TryParseEnum<LoginEvent>(value, out var loginEvent) ? Result.Success(query.Where(e => e.Event == loginEvent)) : InvalidValue(field, value),
-            ("event", "in") => ParseEnums<LoginEvent>(value) is { } events ? Result.Success(query.Where(e => events.Contains(e.Event))) : InvalidValue(field, value),
+            ("event", "in") => FilterEnums.Of<LoginEvent>(value) is { } events ? Result.Success(query.Where(e => events.Contains(e.Event))) : InvalidValue(field, value),
             ("succeeded", "eq") => bool.TryParse(value, out var succeeded) ? Result.Success(query.Where(e => e.Succeeded == succeeded)) : InvalidValue(field, value),
             ("errorCode", "eq") => Result.Success(query.Where(e => e.ErrorCode == value)),
             ("accountTenantId", "eq") => Result.Success(query.Where(e => e.AccountTenantId == value)),

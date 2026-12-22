@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Queries;
 using XiHan.BasicApp.Workflow.Domain.Services;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Workflow.Abstractions;
@@ -132,7 +133,7 @@ public static class WorkflowQueryMapping
             var value = filter.Value ?? string.Empty;
             switch (filter.Field, filter.Operator)
             {
-                case ("status", "eq" or "in") when TryParseStatuses(value, out var statuses):
+                case ("status", "eq" or "in") when FilterEnums.Of<WorkflowInstanceStatus>(value) is { } statuses:
                     query = query with { Statuses = statuses };
                     break;
                 case ("definitionName", "eq") when WorkflowName.IsValid(value):
@@ -182,7 +183,7 @@ public static class WorkflowQueryMapping
         foreach (var filter in request.Filters)
         {
             // 只认状态筛选，别的条件报不支持，不悄悄忽略
-            if (filter is not { Field: "status", Operator: "eq" or "in" } || !TryParseStatuses(filter.Value ?? string.Empty, out var statuses))
+            if (filter is not { Field: "status", Operator: "eq" or "in" } || FilterEnums.Of<WorkflowInstanceStatus>(filter.Value ?? string.Empty) is not { } statuses)
             {
                 return Unsupported(filter);
             }
@@ -268,30 +269,6 @@ public static class WorkflowQueryMapping
     /// <param name="value">筛选值</param>
     /// <returns>去掉空白后的各段</returns>
     private static List<string> Split(string value) => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-
-    /// <summary>
-    /// 读逗号连接的实例状态
-    /// </summary>
-    /// <param name="value">筛选值</param>
-    /// <param name="statuses">读出的状态；有一个不认识就为空</param>
-    /// <returns>至少有一个而且都认识为真</returns>
-    private static bool TryParseStatuses(string value, out IReadOnlyList<WorkflowInstanceStatus> statuses)
-    {
-        var parsed = new List<WorkflowInstanceStatus>();
-        foreach (var part in Split(value))
-        {
-            if (!Enum.TryParse<WorkflowInstanceStatus>(part, ignoreCase: true, out var status) || !Enum.IsDefined(status))
-            {
-                statuses = [];
-                return false;
-            }
-
-            parsed.Add(status);
-        }
-
-        statuses = parsed;
-        return parsed.Count > 0;
-    }
 
     /// <summary>
     /// 读筛选条件里的时刻

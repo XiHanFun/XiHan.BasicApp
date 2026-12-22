@@ -52,8 +52,8 @@ public sealed class ExportTaskQueries(SideRows rows)
             var value = filter.Value ?? string.Empty;
             ISugarQueryable<SysExportTask>? filtered = (filter.Field, filter.Operator) switch
             {
-                (FieldStatus, "eq" or "in") when Enums.Of<ExportTaskStatus>(value) is { } statuses => query.Where(t => statuses.Contains(t.Status)),
-                (FieldFormat, "eq" or "in") when Enums.Of<ExportFormat>(value) is { } formats => query.Where(t => formats.Contains(t.Format)),
+                (FieldStatus, "eq" or "in") when FilterEnums.Of<ExportTaskStatus>(value) is { } statuses => query.Where(t => statuses.Contains(t.Status)),
+                (FieldFormat, "eq" or "in") when FilterEnums.Of<ExportFormat>(value) is { } formats => query.Where(t => formats.Contains(t.Format)),
                 (FieldBusinessType, "eq") => query.Where(t => t.BusinessType == value),
                 _ => null,
             };

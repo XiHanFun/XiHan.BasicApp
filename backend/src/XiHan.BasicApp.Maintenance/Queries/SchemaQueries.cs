@@ -78,7 +78,7 @@ public sealed class SchemaQueries(SqlSugarUnitOfWork unitOfWork, TenantSchemas t
                 ("dbVersion", "eq") => query.Where(v => v.DbVersion == value),
                 ("appVersion", "eq") => query.Where(v => v.AppVersion == value),
                 ("provider", "eq") => query.Where(v => v.Provider == value),
-                ("status", "eq") when Enum.TryParse<SchemaVersionStatus>(value, ignoreCase: false, out var status) && Enum.IsDefined(status) => query.Where(v => v.Status == status),
+                ("status", "eq" or "in") when FilterEnums.Of<SchemaVersionStatus>(value) is { } statuses => query.Where(v => statuses.Contains(v.Status)),
                 _ => null,
             };
             if (filtered is null)

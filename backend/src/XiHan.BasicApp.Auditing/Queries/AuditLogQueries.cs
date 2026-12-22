@@ -255,29 +255,6 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
         => Error.Validation(AuditingErrors.FilterValueInvalid, AuditingMessages.FilterValueInvalid, MessageArguments.Of(("field", field), ("value", value)));
 
     /// <summary>
-    /// 解析 <c>in</c> 筛选的值
-    /// </summary>
-    /// <param name="value">逗号分隔的枚举名</param>
-    /// <returns>解析出的枚举；有一个不认识即 <see langword="null"/></returns>
-    protected static TEnum[]? ParseEnums<TEnum>(string value)
-        where TEnum : struct, Enum
-    {
-        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var parsed = new TEnum[parts.Length];
-        for (var i = 0; i < parts.Length; i++)
-        {
-            // 有一个不认识就整个作废，不能悄悄少一个条件
-            if (!TryParseEnum(parts[i], out parsed[i]))
-            {
-                return null;
-            }
-        }
-
-        // 一个值都没给也按不合法处理
-        return parsed.Length == 0 ? null : parsed;
-    }
-
-    /// <summary>
     /// 筛选值不合法的错误
     /// </summary>
     /// <param name="filter">出错的筛选</param>

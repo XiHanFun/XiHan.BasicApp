@@ -23,7 +23,7 @@ namespace XiHan.BasicApp.Chat.Queries;
 /// 筛选 <c>conversationId</c>、<c>senderUserId</c>（<c>eq</c>）、<c>messageType</c>（<c>eq</c> / <c>in</c>）、<c>createdAt</c>（<c>ge</c> / <c>le</c>）、<c>isRecalled</c>（<c>eq</c>）；
 /// 没给 <c>isRecalled</c> 时缺省不含已撤回的，给 <c>includeRecalled</c> 为 <c>true</c> 即都看
 /// 排序 <c>createdAt</c>、<c>messageType</c>，缺省按发送时间倒序。另有消息详情与会话成员（方案 H4）
-/// 通话记录另列：筛选 <c>conversationId</c>、<c>initiatorUserId</c>、<c>participantUserId</c>、<c>media</c>、<c>status</c>（<c>eq</c>）、<c>endReason</c>（<c>eq</c> / <c>in</c>）、<c>startedAt</c>（<c>ge</c> / <c>le</c>），
+/// 通话记录另列：筛选 <c>conversationId</c>、<c>initiatorUserId</c>、<c>participantUserId</c>（<c>eq</c>）、<c>media</c>、<c>status</c>、<c>endReason</c>（<c>eq</c> / <c>in</c>）、<c>startedAt</c>（<c>ge</c> / <c>le</c>），
 /// 排序 <c>startedAt</c>、缺省倒序，没有关键字
 /// </remarks>
 /// <param name="store">按侧读写聊天表</param>
@@ -354,25 +354,14 @@ public sealed class ChatAuditQueries(ChatStore store, ChatQueries chats)
                 return Guid.TryParse(value, out var participantId)
                     ? Result.Success(query.Where(c => SqlFunc.Subqueryable<SysChatCallParticipant>().Where(p => p.CallId == c.Id && p.UserId == participantId && p.TenantId == side && !p.IsDeleted).Any()))
                     : Unsupported(filter);
-            // 枚举不分大小写，能解析但没定义的数值同样拒绝
-            case (FieldMedia, "eq"):
-                return Enum.TryParse<ChatCallMedia>(value, ignoreCase: true, out var media) && Enum.IsDefined(media) ? Result.Success(query.Where(c => c.Media == media)) : Unsupported(filter);
-            case (FieldStatus, "eq"):
-                return Enum.TryParse<ChatCallStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) ? Result.Success(query.Where(c => c.Status == status)) : Unsupported(filter);
-            // 结束原因可以逗号隔开给多个，有一个认不出就整个拒绝
+            // 枚举可以逗号隔开给多个，有一个认不出就整个拒绝
+            case (FieldMedia, "eq" or "in"):
+                return FilterEnums.Of<ChatCallMedia>(value) is { } media ? Result.Success(query.Where(c => media.Contains(c.Media))) : Unsupported(filter);
+            case (FieldStatus, "eq" or "in"):
+                return FilterEnums.Of<ChatCallStatus>(value) is { } statuses ? Result.Success(query.Where(c => statuses.Contains(c.Status))) : Unsupported(filter);
+            // 还没结束的通话没有结束原因，不会被选中
             case (FieldEndReason, "eq" or "in"):
-                var reasons = new List<ChatCallEndReason?>();
-                foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    if (!Enum.TryParse<ChatCallEndReason>(part, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-                    {
-                        return Unsupported(filter);
-                    }
-
-                    reasons.Add(parsed);
-                }
-
-                return reasons.Count == 0 ? Unsupported(filter) : Result.Success(query.Where(c => reasons.Contains(c.EndReason)));
+                return FilterEnums.Of<ChatCallEndReason>(value) is { } reasons ? Result.Success(query.Where(c => reasons.Contains(c.EndReason!.Value))) : Unsupported(filter);
             // 起止时间没带时区的按 UTC 算
             case (FieldStartedAt, "ge" or "le"):
                 if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at))
@@ -401,23 +390,9 @@ public sealed class ChatAuditQueries(ChatStore store, ChatQueries chats)
                 return Guid.TryParse(value, out var conversationId) ? Result.Success(query.Where(m => m.ConversationId == conversationId)) : Unsupported(filter);
             case (FieldSenderUserId, "eq"):
                 return Guid.TryParse(value, out var senderId) ? Result.Success(query.Where(m => m.SenderUserId == senderId)) : Unsupported(filter);
-            // 枚举不分大小写，能解析但没定义的数值同样拒绝
-            case (FieldMessageType, "eq"):
-                return Enum.TryParse<ChatMessageType>(value, ignoreCase: true, out var type) && Enum.IsDefined(type) ? Result.Success(query.Where(m => m.Type == type)) : Unsupported(filter);
-            // 类型可以逗号隔开给多个，有一个认不出就整个拒绝
-            case (FieldMessageType, "in"):
-                var types = new List<ChatMessageType>();
-                foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    if (!Enum.TryParse<ChatMessageType>(part, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-                    {
-                        return Unsupported(filter);
-                    }
-
-                    types.Add(parsed);
-                }
-
-                return types.Count == 0 ? Unsupported(filter) : Result.Success(query.Where(m => types.Contains(m.Type)));
+            // 枚举可以逗号隔开给多个，有一个认不出就整个拒绝
+            case (FieldMessageType, "eq" or "in"):
+                return FilterEnums.Of<ChatMessageType>(value) is { } types ? Result.Success(query.Where(m => types.Contains(m.Type))) : Unsupported(filter);
             // 起止时间没带时区的按 UTC 算
             case (FieldCreatedAt, "ge" or "le"):
                 if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at))

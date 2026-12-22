@@ -109,9 +109,9 @@ public sealed class FileQueries(SideRows rows)
         var lowered = value.ToLowerInvariant();
         return (filter.Field, filter.Operator) switch
         {
-            (FieldKind, "eq" or "in") when Enums.Of<FileKind>(value) is { } kinds => Result.Success(query.Where(f => kinds.Contains(f.Kind))),
-            (FieldStatus, "eq" or "in") when Enums.Of<FileStatus>(value) is { } statuses => Result.Success(query.Where(f => statuses.Contains(f.Status))),
-            (FieldAccessLevel, "eq" or "in") when Enums.Of<FileAccessLevel>(value) is { } levels => Result.Success(query.Where(f => levels.Contains(f.AccessLevel))),
+            (FieldKind, "eq" or "in") when FilterEnums.Of<FileKind>(value) is { } kinds => Result.Success(query.Where(f => kinds.Contains(f.Kind))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<FileStatus>(value) is { } statuses => Result.Success(query.Where(f => statuses.Contains(f.Status))),
+            (FieldAccessLevel, "eq" or "in") when FilterEnums.Of<FileAccessLevel>(value) is { } levels => Result.Success(query.Where(f => levels.Contains(f.AccessLevel))),
             (FieldIsTemporary, "eq") when bool.TryParse(value, out var temporary) => Result.Success(query.Where(f => f.IsTemporary == temporary)),
             (FieldSource, "eq") => Result.Success(query.Where(f => f.Source == value)),
             (FieldExtension, "eq") => Result.Success(query.Where(f => f.Extension == lowered)),

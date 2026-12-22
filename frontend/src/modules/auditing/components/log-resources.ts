@@ -128,10 +128,9 @@ export const PERMISSION_CHANGE_LOG_QUERY = mapping({
   },
 })
 export const CONDITION_HIT_QUERY = mapping({
-  multiples: ['action'],
+  multiples: ['action', 'phase'],
   filters: {
     source: 'eq',
-    phase: 'eq',
     isBlocked: 'eq',
     policyCode: 'contains',
     path: 'contains',

@@ -334,7 +334,7 @@ public sealed class PermissionRequestService(PermissionRequestStore store, IIdGe
             var value = filter.Value ?? string.Empty;
             ISugarQueryable<SysPermissionRequest>? filtered = (filter.Field, filter.Operator) switch
             {
-                (FieldStatus, "eq" or "in") when EnumsOf<PermissionRequestStatus>(value) is { } statuses => query.Where(r => statuses.Contains(r.Status)),
+                (FieldStatus, "eq" or "in") when FilterEnums.Of<PermissionRequestStatus>(value) is { } statuses => query.Where(r => statuses.Contains(r.Status)),
                 (FieldRequestUserId, "eq") when Guid.TryParse(value, out var user) => query.Where(r => r.RequestUserId == user),
                 (FieldRoleId, "eq") when Guid.TryParse(value, out var role) => query.Where(r => r.RoleId == role),
                 (FieldPermissionCode, "eq") => query.Where(r => r.PermissionCode == value),
@@ -553,27 +553,4 @@ public sealed class PermissionRequestService(PermissionRequestStore store, IIdGe
     /// <param name="value">原文</param>
     /// <returns>去掉首尾空白的文本；没有内容为空</returns>
     private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    /// <summary>
-    /// 解析逗号分隔的枚举名
-    /// </summary>
-    /// <param name="value">逗号分隔的枚举名，不分大小写</param>
-    /// <returns>枚举值；有一个认不出即为空（交给不支持的筛选报错）</returns>
-    private static List<TEnum>? EnumsOf<TEnum>(string value) where TEnum : struct, Enum
-    {
-        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var parsed = new List<TEnum>(parts.Length);
-        foreach (var part in parts)
-        {
-            // 数字文本也解析得出来，还要看是不是定义过的值
-            if (!Enum.TryParse<TEnum>(part, ignoreCase: true, out var item) || !Enum.IsDefined(item))
-            {
-                return null;
-            }
-
-            parsed.Add(item);
-        }
-
-        return parsed.Count == 0 ? null : parsed;
-    }
 }

@@ -107,7 +107,7 @@ public sealed class DelegationQueries(SqlSugarUnitOfWork unitOfWork, DelegationS
         var value = filter.Value ?? string.Empty;
         return (filter.Field, filter.Operator) switch
         {
-            (FieldStatus, "eq" or "in") when StatusesOf(value) is { } statuses => Result.Success(query.Where(StatusPredicate(statuses, now))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<DelegationStatus>(value) is { } statuses => Result.Success(query.Where(StatusPredicate(statuses, now))),
             (FieldDelegatorId, "eq") when Guid.TryParse(value, out var delegatorId) => Result.Success(query.Where(d => d.DelegatorId == delegatorId)),
             (FieldDelegateeId, "eq") when Guid.TryParse(value, out var delegateeId) => Result.Success(query.Where(d => d.DelegateeId == delegateeId)),
             (FieldPermission, "eq") => Result.Success(query.Where(d => d.Permission == value)),
@@ -147,28 +147,6 @@ public sealed class DelegationQueries(SqlSugarUnitOfWork unitOfWork, DelegationS
         }
 
         return combined!;
-    }
-
-    /// <summary>
-    /// 解析逗号分隔的委托状态
-    /// </summary>
-    /// <param name="value">逗号分隔的状态名</param>
-    /// <returns>去重后的状态。有一个认不出或一个都没给时为空，交给不支持的筛选报错</returns>
-    private static List<DelegationStatus>? StatusesOf(string value)
-    {
-        var parsed = new List<DelegationStatus>();
-        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            // 数字也能解析成枚举，所以再核对是定义过的值
-            if (!Enum.TryParse<DelegationStatus>(part, ignoreCase: true, out var status) || !Enum.IsDefined(status))
-            {
-                return null;
-            }
-
-            parsed.Add(status);
-        }
-
-        return parsed.Count == 0 ? null : parsed.Distinct().ToList();
     }
 
     /// <summary>

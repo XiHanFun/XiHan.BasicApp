@@ -126,8 +126,8 @@ public sealed class CodegenHistoryQueries(SqlSugarUnitOfWork unitOfWork)
         {
             (FieldTableId, "eq") when Guid.TryParse(value, out var tableId) => Result.Success(query.Where(h => h.TableId == tableId)),
             (FieldTableName, "contains") => Result.Success(query.Where(h => h.TableName.Contains(value))),
-            (FieldGenerationStatus, "eq" or "in") when CodegenDatasourceQueries.EnumsOf<CodeGenGenerationStatus>(value) is { } results => Result.Success(query.Where(h => results.Contains(h.GenerationStatus))),
-            (FieldDeliveryType, "eq" or "in") when CodegenDatasourceQueries.EnumsOf<CodeGenDeliveryType>(value) is { } deliveries => Result.Success(query.Where(h => deliveries.Contains(h.DeliveryType))),
+            (FieldGenerationStatus, "eq" or "in") when FilterEnums.Of<CodeGenGenerationStatus>(value) is { } results => Result.Success(query.Where(h => results.Contains(h.GenerationStatus))),
+            (FieldDeliveryType, "eq" or "in") when FilterEnums.Of<CodeGenDeliveryType>(value) is { } deliveries => Result.Success(query.Where(h => deliveries.Contains(h.DeliveryType))),
             (FieldGeneratedAt, "ge") when TimeOf(value, out var from) => Result.Success(query.Where(h => h.GeneratedAt >= from)),
             (FieldGeneratedAt, "le") when TimeOf(value, out var to) => Result.Success(query.Where(h => h.GeneratedAt <= to)),
             _ => Error.Validation(CodeGenerationErrors.QueryUnsupported, CodeGenerationMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),

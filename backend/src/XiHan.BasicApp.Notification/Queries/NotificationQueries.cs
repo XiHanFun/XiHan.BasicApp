@@ -59,9 +59,9 @@ public sealed class NotificationQueries(SideRows rows, IEnumerable<IUserDirector
             var value = filter.Value ?? string.Empty;
             ISugarQueryable<SysNotification>? filtered = (filter.Field, filter.Operator) switch
             {
-                (FieldNotificationType, "eq" or "in") when Enums.Of<NotificationType>(value) is { } types => query.Where(n => types.Contains(n.NotificationType)),
-                (FieldPriority, "eq" or "in") when Enums.Of<NotificationPriority>(value) is { } priorities => query.Where(n => priorities.Contains(n.Priority)),
-                (FieldTargetType, "eq" or "in") when Enums.Of<NotificationTargetType>(value) is { } targets => query.Where(n => targets.Contains(n.TargetType)),
+                (FieldNotificationType, "eq" or "in") when FilterEnums.Of<NotificationType>(value) is { } types => query.Where(n => types.Contains(n.NotificationType)),
+                (FieldPriority, "eq" or "in") when FilterEnums.Of<NotificationPriority>(value) is { } priorities => query.Where(n => priorities.Contains(n.Priority)),
+                (FieldTargetType, "eq" or "in") when FilterEnums.Of<NotificationTargetType>(value) is { } targets => query.Where(n => targets.Contains(n.TargetType)),
                 (FieldIsPublished, "eq") when bool.TryParse(value, out var published) => query.Where(n => n.IsPublished == published),
                 (FieldCreatedAt, "ge") when DateTimeOffset.TryParse(value, out var from) => query.Where(n => n.CreatedAt >= from),
                 (FieldCreatedAt, "le") when DateTimeOffset.TryParse(value, out var to) => query.Where(n => n.CreatedAt <= to),

@@ -101,7 +101,7 @@ public sealed class AiAssistantQueries(SqlSugarUnitOfWork unitOfWork)
         var value = filter.Value ?? string.Empty;
         return (filter.Field, filter.Operator) switch
         {
-            (FieldStatus, "eq" or "in") when AiProviderQueries.EnumsOf<AiStatus>(value) is { } statuses => Result.Success(query.Where(a => statuses.Contains(a.Status))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<AiStatus>(value) is { } statuses => Result.Success(query.Where(a => statuses.Contains(a.Status))),
             (FieldIsDefault, "eq") when bool.TryParse(value, out var isDefault) => Result.Success(query.Where(a => a.IsDefault == isDefault)),
             _ => Error.Validation(AIErrors.QueryUnsupported, AIMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };

@@ -99,8 +99,8 @@ public sealed class KnowledgeDocumentQueries(SideRows rows)
         var value = filter.Value ?? string.Empty;
         return (filter.Field, filter.Operator) switch
         {
-            (FieldStatus, "eq" or "in") when AiProviderQueries.EnumsOf<KnowledgeIndexStatus>(value) is { } statuses => Result.Success(query.Where(d => statuses.Contains(d.Status))),
-            (FieldSourceType, "eq" or "in") when AiProviderQueries.EnumsOf<KnowledgeSourceType>(value) is { } types => Result.Success(query.Where(d => types.Contains(d.SourceType))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<KnowledgeIndexStatus>(value) is { } statuses => Result.Success(query.Where(d => statuses.Contains(d.Status))),
+            (FieldSourceType, "eq" or "in") when FilterEnums.Of<KnowledgeSourceType>(value) is { } types => Result.Success(query.Where(d => types.Contains(d.SourceType))),
             _ => Error.Validation(AIErrors.QueryUnsupported, AIMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }

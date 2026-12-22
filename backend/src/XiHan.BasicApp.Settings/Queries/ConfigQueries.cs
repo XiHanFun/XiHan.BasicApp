@@ -110,7 +110,7 @@ public sealed class ConfigQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldKey, "contains") => Result.Success(query.Where(c => c.Key.Contains(value))),
             (FieldName, "contains") => Result.Success(query.Where(c => c.Name.Contains(value))),
             (FieldGroup, "eq") => Result.Success(query.Where(c => c.Group == value)),
-            (FieldDataType, "eq") when Enum.TryParse<ConfigDataType>(value, ignoreCase: true, out var dataType) && Enum.IsDefined(dataType) => Result.Success(query.Where(c => c.DataType == dataType)),
+            (FieldDataType, "eq" or "in") when FilterEnums.Of<ConfigDataType>(value) is { } dataTypes => Result.Success(query.Where(c => dataTypes.Contains(c.DataType))),
             (FieldStatus, "eq") when Enum.TryParse<SettingStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(c => c.Status == status)),
             (FieldOwner, "eq") when value == "platform" => Result.Success(query.Where(c => c.OwnerTenantId == platform)),
             (FieldOwner, "eq") when value == "tenant" => Result.Success(query.Where(c => c.OwnerTenantId != platform)),

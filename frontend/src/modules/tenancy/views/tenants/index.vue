@@ -344,6 +344,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('tenancy.tenants.fields.status'),
     dataType: 'enum',
     searchable: true,
+    searchMultiple: true,
     exportable: true,
     options: statusOptions.value,
     render: row => renderTag(statusLabel(asRow(row).status), tenantStatusTone(asRow(row).status)),

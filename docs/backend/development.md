@@ -118,6 +118,7 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
 - 不写事务代码：管道的 Transaction 阶段为每次调用开工作单元，成功提交、失败回滚。直接用 SqlSugar 客户端写入之前先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`；要独立于调用事务的读写走 `StoreScope`（见[数据库配置](./database)）。
 - 取消：`context.CancellationToken` 一路传下去。
 - 租户与软删除：仓储（`IRepository<TEntity, Guid>`）自动处理；分页、投影、联表放进 `Queries/`，以 `TenantScopedQuery.ForAsync<T>(client, context)` 起手，见[数据访问](./database#数据访问)。
+- 状态、类型这类枚举筛选：`eq` 与 `in` 走同一条，用 `Runtime` 的 `FilterEnums.Of<TEnum>(value)` 解析，查询写成 `Contains`；有一项不认识即按筛选不支持返回。取值有三个及以上的，页面字段配 `searchMultiple`（见[Schema 驱动页面](../frontend/schema-page)）。
 - 同一个调用上下文里不能再调另一个操作（派生上下文共享 `Items`）；要改别的操作的响应用框架的 `IOperationResponseFilter`。
 
 操作由 `Feature` 里的 `context.AddGeneratedOperations()` 统一登记，不需要逐个注册。操作用到的服务、查询类要在 `Configure` 里显式登记：

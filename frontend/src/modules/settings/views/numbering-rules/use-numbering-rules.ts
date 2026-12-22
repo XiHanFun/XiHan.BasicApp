@@ -164,7 +164,8 @@ function formatOf(form: Pick<RuleForm, 'dateFormat' | 'prefix' | 'resetCycle' | 
 
 /** 编号规则列表的筛选登记 */
 const NUMBERING_RULE_QUERY: PageQueryMapping = {
-  filters: { owner: 'eq', status: 'eq', resetCycle: 'eq' },
+  filters: { owner: 'eq', status: 'eq' },
+  multiples: ['resetCycle'],
 }
 
 /**

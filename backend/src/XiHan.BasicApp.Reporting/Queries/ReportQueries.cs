@@ -205,7 +205,7 @@ public sealed class ReportQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldReportCode, "contains") => Result.Success(query.Where(r => r.ReportCode.Contains(value))),
             (FieldReportName, "contains") => Result.Success(query.Where(r => r.ReportName.Contains(value))),
             (FieldCategoryCode, "eq") => Result.Success(query.Where(r => r.CategoryCode == value)),
-            (FieldBodyType, "eq") when Enum.TryParse<ReportBodyType>(value, ignoreCase: true, out var type) && Enum.IsDefined(type) => Result.Success(query.Where(r => r.BodyType == type)),
+            (FieldBodyType, "eq" or "in") when FilterEnums.Of<ReportBodyType>(value) is { } types => Result.Success(query.Where(r => types.Contains(r.BodyType))),
             (FieldStatus, "eq") when Enum.TryParse<ReportStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(r => r.Status == status)),
             (FieldAllowTenantUse, "eq") when bool.TryParse(value, out var open) => Result.Success(query.Where(r => r.AllowTenantUse == open)),
             (FieldDraftDirty, "eq") when bool.TryParse(value, out var dirty) => Result.Success(query.Where(r => r.DraftDirty == dirty)),

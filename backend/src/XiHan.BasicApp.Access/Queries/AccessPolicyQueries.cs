@@ -108,33 +108,9 @@ public sealed class AccessPolicyQueries(SqlSugarUnitOfWork unitOfWork, AccessPol
         {
             (FieldCode, "eq") => Result.Success(query.Where(p => p.Code == value)),
             (FieldCode, "contains") => Result.Success(query.Where(p => p.Code.Contains(value))),
-            (FieldAction, "eq" or "in") when EnumsOf<AccessPolicyAction>(value) is { } actions => Result.Success(query.Where(p => actions.Contains(p.Action))),
-            (FieldStatus, "eq" or "in") when EnumsOf<AccessPolicyStatus>(value) is { } statuses => Result.Success(query.Where(p => statuses.Contains(p.Status))),
+            (FieldAction, "eq" or "in") when FilterEnums.Of<AccessPolicyAction>(value) is { } actions => Result.Success(query.Where(p => actions.Contains(p.Action))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<AccessPolicyStatus>(value) is { } statuses => Result.Success(query.Where(p => statuses.Contains(p.Status))),
             _ => Error.Validation(AccessErrors.QueryUnsupported, AccessMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
-    }
-
-    /// <summary>
-    /// 解析逗号分隔的枚举名
-    /// </summary>
-    /// <param name="value">逗号分隔的枚举名</param>
-    /// <returns>枚举值；有一个认不出即为空（交给不支持的筛选报错）</returns>
-    private static List<TEnum>? EnumsOf<TEnum>(string value) where TEnum : struct, Enum
-    {
-        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var parsed = new List<TEnum>(parts.Length);
-        foreach (var part in parts)
-        {
-            // 数字也能解析成枚举，所以再核对是定义过的值
-            if (!Enum.TryParse<TEnum>(part, ignoreCase: true, out var item) || !Enum.IsDefined(item))
-            {
-                return null;
-            }
-
-            parsed.Add(item);
-        }
-
-        // 一个都没给也按认不出处理
-        return parsed.Count == 0 ? null : parsed;
     }
 }

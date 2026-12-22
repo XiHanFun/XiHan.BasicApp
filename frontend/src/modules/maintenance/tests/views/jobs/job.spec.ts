@@ -250,16 +250,23 @@ describe('任务调度：列表行', () => {
 })
 
 describe('任务调度：列表筛选', () => {
-  it('触发类型与启停按值精确匹配；运行中换成 running eq true；排序原样下发', () => {
+  it('触发类型多选，启停按值精确匹配；运行中换成 running eq true；排序原样下发', () => {
     const request = toJobsRequest({
       page: 2,
       pageSize: 20,
       filters: {
         keyword: ' audit ',
-        kind: 'Cron',
+        kind: ['Cron', 'Interval'],
         paused: 'false',
         runState: 'Running',
       },
+      conditionFilters: [
+        {
+          field: 'kind',
+          operator: QueryOperator.In,
+          values: ['Cron', 'Interval'],
+        },
+      ],
       sorts: [
         { field: 'nextRunAt', order: 'asc' },
         { field: 'lastRunAt', order: 'desc' },
@@ -269,7 +276,7 @@ describe('任务调度：列表筛选', () => {
       page: { index: 2, size: 20 },
       keyword: 'audit',
       filters: [
-        { field: 'kind', operator: 'eq', value: 'Cron' },
+        { field: 'kind', operator: 'in', value: 'Cron,Interval' },
         { field: 'paused', operator: 'eq', value: 'false' },
         { field: 'running', operator: 'eq', value: 'true' },
       ],
@@ -383,7 +390,7 @@ describe('任务调度：资源', () => {
 })
 
 describe('任务调度：登记来源与作业类型筛选', () => {
-  it('登记来源三种（已改计划即代码登记后在运行时改过计划），语气中性 / 蓝 / 黄；搜索按 source eq', () => {
+  it('登记来源三种（已改计划即代码登记后在运行时改过计划），语气中性 / 蓝 / 黄；搜索可以多选', () => {
     expect(sourceOptions(t)).toEqual([
       { label: 'maintenance.jobs.sources.code', value: 'Code' },
       { label: 'maintenance.jobs.sources.runtime', value: 'Runtime' },
@@ -394,9 +401,18 @@ describe('任务调度：登记来源与作业类型筛选', () => {
     expect(toJobsRequest({
       page: 1,
       pageSize: 20,
-      filters: { source: 'Overridden' },
+      filters: {
+        source: ['Runtime', 'Overridden'],
+      },
+      conditionFilters: [
+        {
+          field: 'source',
+          operator: QueryOperator.In,
+          values: ['Runtime', 'Overridden'],
+        },
+      ],
     }).filters).toEqual([
-      { field: 'source', operator: 'eq', value: 'Overridden' },
+      { field: 'source', operator: 'in', value: 'Runtime,Overridden' },
     ])
   })
 

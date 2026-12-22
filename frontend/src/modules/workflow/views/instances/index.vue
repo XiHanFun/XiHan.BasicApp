@@ -117,6 +117,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('workflow.instances.status'),
     dataType: 'enum',
     searchable: true,
+    searchMultiple: true,
     sortable: true,
     options: statusOptions.value,
     searchPlaceholder: t('workflow.instances.status_placeholder'),
@@ -213,11 +214,12 @@ const fields = computed<ListFieldSchema[]>(() => [
   },
 ])
 
-/** 分页：状态、定义名与业务单号精确匹配，创建时间按区间（后端白名单） */
+/** 分页：定义名与业务单号精确匹配，状态多选，创建时间按区间（后端白名单） */
 const resource: SchemaResource<WorkflowInstanceRow> = {
   page: async params => toSchemaPageResult(
     await workflowInstances.list(toPageRequest(params, {
-      filters: { status: 'eq', definitionName: 'eq', correlationId: 'eq' },
+      filters: { definitionName: 'eq', correlationId: 'eq' },
+      multiples: ['status'],
       ranges: ['createdAt'],
     })),
     params,

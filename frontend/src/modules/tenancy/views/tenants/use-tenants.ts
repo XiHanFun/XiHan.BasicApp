@@ -186,7 +186,7 @@ export function memberUserFilters(memberType: TenantMemberType): { field: string
 
 /** 租户列表的筛选登记 */
 const TENANT_QUERY: PageQueryMapping = {
-  filters: { status: 'eq' },
+  multiples: ['status'],
 }
 
 /**

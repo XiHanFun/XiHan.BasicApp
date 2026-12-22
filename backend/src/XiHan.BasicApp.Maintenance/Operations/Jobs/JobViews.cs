@@ -187,32 +187,6 @@ internal static class JobViews
     }
 
     /// <summary>
-    /// 解析逗号分隔的枚举名
-    /// </summary>
-    /// <remarks>
-    /// 有认不出的名字或一个都没有时为 <see langword="null"/>
-    /// </remarks>
-    /// <param name="value">逗号分隔的枚举名，不分大小写</param>
-    /// <returns>解析出的枚举值；认不出或一个都没有为空</returns>
-    public static List<T>? EnumsOf<T>(string value)
-        where T : struct, Enum
-    {
-        var result = new List<T>();
-        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            // 有一个认不出就整体不认；数字也能被解析，另核对是不是定义过的值
-            if (!Enum.TryParse<T>(part, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-            {
-                return null;
-            }
-
-            result.Add(parsed);
-        }
-
-        return result.Count == 0 ? null : result;
-    }
-
-    /// <summary>
     /// 时长的整秒数
     /// </summary>
     /// <remarks>

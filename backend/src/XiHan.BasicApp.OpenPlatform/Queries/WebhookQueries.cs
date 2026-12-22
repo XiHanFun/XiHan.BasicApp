@@ -58,7 +58,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
             var value = filter.Value?.Trim() ?? string.Empty;
             ISugarQueryable<SysWebhookSubscription>? filtered = (filter.Field, filter.Operator) switch
             {
-                ("status", "eq" or "in") when EnumsOf<WebhookSubscriptionStatus>(value) is { } statuses => query.Where(s => statuses.Contains(s.Status)),
+                ("status", "eq" or "in") when FilterEnums.Of<WebhookSubscriptionStatus>(value) is { } statuses => query.Where(s => statuses.Contains(s.Status)),
                 // 订阅的事件类型存成空格分隔的一串，按包含匹配
                 ("eventType", "eq") when value.Length > 0 => query.Where(s => s.EventTypes.Contains(value)),
                 ("userId", "eq") when Guid.TryParse(value, out var userId) => query.Where(s => s.UserId == userId),
@@ -174,7 +174,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
             // 别的字段只认下面这几种组合
             ISugarQueryable<SysWebhookDelivery>? filtered = (filter.Field, filter.Operator) switch
             {
-                ("status", "eq" or "in") when EnumsOf<WebhookDeliveryStatus>(value) is { } statuses => query.Where(d => statuses.Contains(d.Status)),
+                ("status", "eq" or "in") when FilterEnums.Of<WebhookDeliveryStatus>(value) is { } statuses => query.Where(d => statuses.Contains(d.Status)),
                 ("eventType", "eq") => query.Where(d => d.EventType == value),
                 ("eventId", "eq") => query.Where(d => d.EventId == value),
                 ("businessKey", "eq") => query.Where(d => d.BusinessKey == value),
@@ -314,31 +314,6 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
 
         var found = await users.FindInSideAsync(WebhookSubscriptionService.SideOf(context), ids, context.CancellationToken).ConfigureAwait(false);
         return found.ToDictionary(static p => p.Key, static p => p.Value.UserName);
-    }
-
-    /// <summary>
-    /// 解析逗号分隔的枚举名
-    /// </summary>
-    /// <remarks>
-    /// 有一个不认识即为空
-    /// </remarks>
-    /// <param name="value">逗号分隔的枚举名，不区分大小写</param>
-    /// <returns>各个取值；有不认识的或一个都没写为空</returns>
-    private static List<TEnum>? EnumsOf<TEnum>(string value)
-        where TEnum : struct, Enum
-    {
-        var values = new List<TEnum>();
-        foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            if (!Enum.TryParse<TEnum>(part, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-            {
-                return null;
-            }
-
-            values.Add(parsed);
-        }
-
-        return values.Count == 0 ? null : values;
     }
 
     /// <summary>

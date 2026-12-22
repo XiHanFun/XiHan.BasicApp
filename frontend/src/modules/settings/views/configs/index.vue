@@ -156,6 +156,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('settings.configs.fields.data_type'),
     dataType: 'enum',
     searchable: true,
+    searchMultiple: true,
     importable: true,
     exportable: true,
     options: dataTypeOptions.value,

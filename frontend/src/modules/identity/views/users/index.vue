@@ -253,6 +253,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('identity.users.fields.gender'),
     dataType: 'enum',
     advancedSearch: true,
+    searchMultiple: true,
     options: genderOptions.value,
     searchPlaceholder: t('identity.users.gender_placeholder'),
     exportable: true,

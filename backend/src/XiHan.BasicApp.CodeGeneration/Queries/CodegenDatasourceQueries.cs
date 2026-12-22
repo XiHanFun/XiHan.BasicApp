@@ -109,30 +109,6 @@ public sealed class CodegenDatasourceQueries(SqlSugarUnitOfWork unitOfWork)
     }
 
     /// <summary>
-    /// 逗号分隔的枚举值
-    /// </summary>
-    /// <param name="value">逗号分隔的枚举值，不分大小写</param>
-    /// <returns>都认得为列表，否则为 <see langword="null"/></returns>
-    internal static List<TEnum>? EnumsOf<TEnum>(string value)
-        where TEnum : struct, Enum
-    {
-        var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var parsed = new List<TEnum>(parts.Length);
-        foreach (var part in parts)
-        {
-            // 有一个不认得就整串作废，由调用方报筛选不支持
-            if (!Enum.TryParse<TEnum>(part, ignoreCase: true, out var item) || !Enum.IsDefined(item))
-            {
-                return null;
-            }
-
-            parsed.Add(item);
-        }
-
-        return parsed.Count == 0 ? null : parsed;
-    }
-
-    /// <summary>
     /// 套用一个筛选条件
     /// </summary>
     /// <param name="query">查询</param>
@@ -144,8 +120,8 @@ public sealed class CodegenDatasourceQueries(SqlSugarUnitOfWork unitOfWork)
         return (filter.Field, filter.Operator) switch
         {
             (FieldSourceName, "contains") => Result.Success(query.Where(s => s.SourceName.Contains(value))),
-            (FieldDatabaseType, "eq" or "in") when EnumsOf<CodeGenDatabaseType>(value) is { } types => Result.Success(query.Where(s => types.Contains(s.DatabaseType))),
-            (FieldStatus, "eq" or "in") when EnumsOf<CodeGenStatus>(value) is { } statuses => Result.Success(query.Where(s => statuses.Contains(s.Status))),
+            (FieldDatabaseType, "eq" or "in") when FilterEnums.Of<CodeGenDatabaseType>(value) is { } types => Result.Success(query.Where(s => types.Contains(s.DatabaseType))),
+            (FieldStatus, "eq" or "in") when FilterEnums.Of<CodeGenStatus>(value) is { } statuses => Result.Success(query.Where(s => statuses.Contains(s.Status))),
             (FieldIsDefault, "eq") when bool.TryParse(value, out var isDefault) => Result.Success(query.Where(s => s.IsDefault == isDefault)),
             _ => Error.Validation(CodeGenerationErrors.QueryUnsupported, CodeGenerationMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };

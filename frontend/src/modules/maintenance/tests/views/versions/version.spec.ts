@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { canReleaseLock, canUpgrade, databaseLabel, getVersion, planVersion, releaseVersionLock, statusLabel, statusOptions, statusTone, upgradeVersion, VERSION_QUERY, versionResource } from '@/modules/maintenance/views/versions/version'
 import { toPageRequest } from '~/contracts'
 import { configureRequest } from '~/request'
+import { QueryOperator } from '~/types/contracts'
 
 /** 假翻译：键原样返回 */
 const t = (key: string) => key
@@ -46,7 +47,7 @@ const ROW: VersionRow = {
 }
 
 describe('版本管理：列表筛选', () => {
-  it('应用版本、数据库版本、库类型与结构状态精确匹配，关键字去空白，排序原样下发', () => {
+  it('应用版本、数据库版本与库类型精确匹配，结构状态多选，关键字去空白，排序原样下发', () => {
     const request = toPageRequest({
       page: 1,
       pageSize: 20,
@@ -55,8 +56,15 @@ describe('版本管理：列表筛选', () => {
         appVersion: '6.0.0',
         dbVersion: ' 5.9.0 ',
         provider: 'mysql',
-        status: 'Failed',
+        status: ['Behind', 'Failed'],
       },
+      conditionFilters: [
+        {
+          field: 'status',
+          operator: QueryOperator.In,
+          values: ['Behind', 'Failed'],
+        },
+      ],
       sorts: [
         { field: 'upgradedAt', order: 'desc' },
       ],
@@ -65,10 +73,10 @@ describe('版本管理：列表筛选', () => {
       page: { index: 1, size: 20 },
       keyword: 'node',
       filters: [
+        { field: 'status', operator: 'in', value: 'Behind,Failed' },
         { field: 'appVersion', operator: 'eq', value: '6.0.0' },
         { field: 'dbVersion', operator: 'eq', value: '5.9.0' },
         { field: 'provider', operator: 'eq', value: 'mysql' },
-        { field: 'status', operator: 'eq', value: 'Failed' },
       ],
       sorts: [
         { field: 'upgradedAt', descending: true },

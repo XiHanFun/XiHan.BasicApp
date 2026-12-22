@@ -199,6 +199,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('settings.numbering_rules.fields.reset_cycle'),
     dataType: 'enum',
     advancedSearch: true,
+    searchMultiple: true,
     importable: true,
     exportable: true,
     options: resetCycleOptions.value,
