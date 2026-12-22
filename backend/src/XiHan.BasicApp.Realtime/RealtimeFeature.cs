@@ -104,6 +104,8 @@ public sealed class RealtimeFeature : IHostedFeature, IDisposable
         var signalR = context.Services.AddSignalR(RealtimeSignalROptions.FromConfiguration(context.Configuration).Apply);
         // Hub 绕过内核管道：认证交给框架的 XiHan 方案（与内核同一套令牌校验，ADR-0051），浏览器的 WebSocket / EventSource 只在 Hub 路径下认查询串令牌；会话门禁由过滤器做
         context.Services.AddAuthentication().AddXiHan(static options => options.QueryTokenPaths.Add(RealtimeHubs.Prefix));
+        // 会话门禁要看请求是不是长轮询在取消息
+        context.Services.AddHttpContextAccessor();
         context.Services.AddSingleton<IInvocationAuthenticationFilter, SessionAuthenticationFilter>();
         context.Services.AddSingleton(RealtimeNode.Create());
         context.Services.AddSingleton<ConnectionRegistry>();

@@ -63,7 +63,7 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        foreach (var (code, channel, name, subject, content, html, description, order) in Definitions())
+        foreach (var (code, channel, name, subject, content, html, description, order, enabled, remark) in Definitions())
         {
             // 平台已有同渠道、同编码的就不碰（停用的也算），内容归运营维护
             if (await templates.ExistsAsync(TenantIds.Platform, channel, code, context.CancellationToken).ConfigureAwait(false))
@@ -71,7 +71,7 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
                 continue;
             }
 
-            var created = await templates.CreateAsync(TenantIds.Platform, code, channel, new TemplateDraft(name, subject, content, html, description, IsEnabled: true, order, Remark: null), context.CancellationToken).ConfigureAwait(false);
+            var created = await templates.CreateAsync(TenantIds.Platform, code, channel, new TemplateDraft(name, subject, content, html, description, enabled, order, remark), context.CancellationToken).ConfigureAwait(false);
             if (created.IsFailure)
             {
                 return created.Error!;
@@ -87,11 +87,11 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
     /// <remarks>
     /// 说明里写明可用的变量，运营改模板时照着用
     /// </remarks>
-    /// <returns>编码、渠道、名称、主题、正文、是否 HTML、说明与排序</returns>
-    private static IEnumerable<(string Code, TemplateChannel Channel, string Name, string? Subject, string Content, bool Html, string Description, int Order)> Definitions()
+    /// <returns>编码、渠道、名称、主题、正文、是否 HTML、说明、排序、是否启用与备注</returns>
+    private static IEnumerable<(string Code, TemplateChannel Channel, string Name, string? Subject, string Content, bool Html, string Description, int Order, bool IsEnabled, string? Remark)> Definitions()
     {
-        yield return (EmailLoginCode, TemplateChannel.Email, "登录验证码邮件", "【{{brand}}】登录验证码", CodeEmail("登录验证码", "您正在登录 {{brand}}，请在登录页输入以下验证码完成验证："), true, "变量：code=验证码, minutes=有效分钟数, brand=品牌名", 10);
-        yield return (EmailVerificationCode, TemplateChannel.Email, "验证码邮件（绑定/换绑/两步验证）", "【{{brand}}】{{title}}", CodeEmail("{{title}}", "您的验证码如下，请在对应页面输入完成验证："), true, "变量：code=验证码, minutes=有效分钟数, brand=品牌名, title=用途标题", 15);
+        yield return (EmailLoginCode, TemplateChannel.Email, "登录验证码邮件", "【{{brand}}】登录验证码", CodeEmail("登录验证码", "您正在登录 {{brand}}，请在登录页输入以下验证码完成验证："), true, "变量：code=验证码, minutes=有效分钟数, brand=品牌名", 10, IsEnabled: true, Remark: null);
+        yield return (EmailVerificationCode, TemplateChannel.Email, "验证码邮件（绑定/换绑/两步验证）", "【{{brand}}】{{title}}", CodeEmail("{{title}}", "您的验证码如下，请在对应页面输入完成验证："), true, "变量：code=验证码, minutes=有效分钟数, brand=品牌名, title=用途标题", 15, IsEnabled: true, Remark: null);
         yield return (PasswordReset, TemplateChannel.Email, "重置密码邮件", "【{{brand}}】重置密码", Shell("重置密码", """
       <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>您申请了找回密码，请点击下方按钮设置新密码，该链接仅可使用一次：</p>
       <div style='margin:0 0 24px;text-align:center;'>
@@ -100,18 +100,18 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
       <p style='margin:0 0 8px;font-size:13px;line-height:1.7;color:#6b7280;'>若按钮无法点击，请复制以下链接到浏览器打开：</p>
       <p style='margin:0 0 24px;font-size:13px;line-height:1.7;color:#3b5bdb;word-break:break-all;'>{{reset_url}}</p>
       <p style='margin:0;font-size:13px;line-height:1.7;color:#9ca3af;'>如非本人操作，请忽略本邮件，您的账号仍然安全。</p>
-"""), true, "变量：reset_url=重置链接, brand=品牌名", 20);
+"""), true, "变量：reset_url=重置链接, brand=品牌名", 20, IsEnabled: true, Remark: null);
         yield return (Welcome, TemplateChannel.Email, "注册欢迎邮件", "欢迎加入 {{brand}}", Shell("欢迎加入", """
       <p style='margin:0 0 8px;font-size:14px;line-height:1.7;color:#6b7280;'>{{user_name}}，您好！</p>
       <p style='margin:0;font-size:14px;line-height:1.7;color:#6b7280;'>您的账号已创建成功，现在即可使用注册邮箱登录 {{brand}}。</p>
-"""), true, "变量：user_name=用户名, brand=品牌名", 30);
-        yield return (SmsLoginCode, TemplateChannel.Sms, "登录验证码短信", null, "【{{brand}}】您的登录验证码为 {{code}}，{{minutes}} 分钟内有效，请勿泄露。", false, "变量：code=验证码, minutes=有效分钟数, brand=品牌名", 40);
-        yield return (SmsVerificationCode, TemplateChannel.Sms, "验证码短信（绑定/换绑/两步验证）", null, "【{{brand}}】{{title}}：{{code}}，{{minutes}} 分钟内有效，请勿泄露。", false, "变量：code=验证码, minutes=有效分钟数, brand=品牌名, title=用途标题", 45);
+"""), true, "变量：user_name=用户名, brand=品牌名", 30, IsEnabled: true, Remark: null);
+        yield return (SmsLoginCode, TemplateChannel.Sms, "登录验证码短信", null, "【{{brand}}】您的登录验证码为 {{code}}，{{minutes}} 分钟内有效，请勿泄露。", false, "变量：code=验证码, minutes=有效分钟数, brand=品牌名", 40, IsEnabled: true, Remark: null);
+        yield return (SmsVerificationCode, TemplateChannel.Sms, "验证码短信（绑定/换绑/两步验证）", null, "【{{brand}}】{{title}}：{{code}}，{{minutes}} 分钟内有效，请勿泄露。", false, "变量：code=验证码, minutes=有效分钟数, brand=品牌名, title=用途标题", 45, IsEnabled: true, Remark: null);
         yield return (NotificationService.EmailTemplate, TemplateChannel.Email, "系统通知邮件", "【{{brand}}】{{title}}", Shell("{{title}}", """
       <div style='margin:0;font-size:14px;line-height:1.7;color:#4b5563;white-space:pre-wrap;word-break:break-word;'>{{content}}</div>
-"""), true, "变量：title=通知标题, content=通知内容, link=链接, brand=品牌名", 50);
-        yield return (NotificationService.SmsTemplate, TemplateChannel.Sms, "系统通知短信", null, "【{{brand}}】您有新的通知：{{title}}，详情请登录查看。", false, "变量：title=通知标题, brand=品牌名；云厂商发送须在短信配置的模板映射里登记 notification-sms 对应的服务商模板", 55);
-        yield return (NotificationService.BotTemplate, TemplateChannel.Bot, "系统通知机器人消息", null, "{{title}}{{ if content }}\n\n{{content}}{{ end }}{{ if link }}\n\n{{link}}{{ end }}", false, "变量：title=通知标题, content=通知内容（没有为空）, link=链接（没有为空）, brand=品牌名", 60);
+"""), true, "变量：title=通知标题, content=通知内容, link=链接, brand=品牌名", 50, IsEnabled: true, Remark: null);
+        yield return (NotificationService.SmsTemplate, TemplateChannel.Sms, "系统通知短信", null, "【{{brand}}】您有新的通知：{{title}}，详情请登录查看。", false, "变量：title=通知标题, brand=品牌名；云厂商发送须在短信配置的模板映射里登记 notification-sms 对应的服务商模板", 55, IsEnabled: true, Remark: null);
+        yield return (NotificationService.BotTemplate, TemplateChannel.Bot, "系统通知机器人消息", null, "{{title}}{{ if content }}\n\n{{content}}{{ end }}{{ if link }}\n\n{{link}}{{ end }}", false, "变量：title=通知标题, content=通知内容（没有为空）, link=链接（没有为空）, brand=品牌名", 60, IsEnabled: true, Remark: null);
     }
 
     /// <summary>

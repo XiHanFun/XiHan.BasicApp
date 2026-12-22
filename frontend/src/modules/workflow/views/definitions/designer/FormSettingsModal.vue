@@ -258,7 +258,7 @@ function apply(): void {
           <XhAlertDescription>{{ t('workflow.designer.form.template_missing', { code: settings.binding?.template }) }}</XhAlertDescription>
         </XhAlertContent>
       </XhAlertRoot>
-      <p v-else-if="selected" class="text-sm text-muted-foreground">
+      <p v-else-if="selected" class="m-0 text-sm text-muted-foreground">
         {{ boundVersion > 0 && boundVersion !== selected.version
           ? t('workflow.designer.form.version_upgrade', { from: boundVersion, to: selected.version })
           : t('workflow.designer.form.version_bound', { version: selected.version }) }}

@@ -63,7 +63,7 @@ public sealed class PlatformRoleSeeder(
         }
         else
         {
-            admin = new SysRole { Id = ids.NewId(), OwnerTenantId = TenantIds.Platform, Code = AdminRoleCode, Name = "管理员", Description = "平台内置管理员，拥有全部权限。", IsBuiltIn = true, DataScope = DataScope.All };
+            admin = new SysRole { Id = ids.NewId(), OwnerTenantId = TenantIds.Platform, Code = AdminRoleCode, Name = "管理员", Description = "平台内置管理员，拥有全部权限。", Order = 0, IsBuiltIn = true, Status = RoleStatus.Active, DataScope = DataScope.All, RequireTwoFactor = false };
             var added = await roles.AddAsync(admin, context.CancellationToken).ConfigureAwait(false);
             if (added.IsFailure)
             {

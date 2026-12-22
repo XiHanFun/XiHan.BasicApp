@@ -123,7 +123,7 @@ async function confirm() {
               <XhTagLabel>{{ signatureLabel(t, version.signature.status) }}</XhTagLabel>
             </XhTagRoot>
           </div>
-          <p class="text-caption text-fg-muted">
+          <p class="m-0 text-caption text-fg-muted">
             {{ version.requiredGrants.length > 0 ? t('plugins.installed.wizard.required_grants') : t('plugins.installed.wizard.no_required_grants') }}
           </p>
           <ul v-if="version.requiredGrants.length > 0" class="plugin-rollback__grants">

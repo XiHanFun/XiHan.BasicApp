@@ -54,6 +54,10 @@ export default {
       confirm_enable: 'Enable "{name}"?',
       confirm_disable: 'Disable "{name}"? This takes effect immediately.',
     },
+    ip_allow_list: {
+      invalid_entry: 'Entry {index} ({value}) is not a valid IP address or CIDR range',
+      too_many: 'At most {max} entries',
+    },
     gender: {
       female: 'Female',
       male: 'Male',
@@ -176,6 +180,27 @@ export default {
     },
     async_options: {
       load_failed: 'Failed to load options: {reason}',
+    },
+    attachment_upload: {
+      attach: 'Attach file',
+      remove: 'Remove attachment {name}',
+      too_many: 'Up to {max} attachments',
+    },
+    batch_action: {
+      col_item: 'Item',
+      col_reason: 'Reason',
+      confirm: '{label} the {count} selected item(s)?',
+      confirm_one: '{label} "{name}"?',
+      confirm_button: '{label} ({count})',
+      done: '{label}: {count} item(s) done.',
+      done_one: '{label}: "{name}" done.',
+      none_applicable: 'None of the selected items can be processed by {label}.',
+      reason_required: 'Please fill in {label}.',
+      result_hint: 'After closing, only the failed items stay selected so you can retry once they are fixed.',
+      result_summary: '{succeeded} succeeded, {failed} failed.',
+      result_title: '{label} results',
+      skipped: '{count} more item(s) do not apply and will be skipped.',
+      too_many: 'At most {max} items can be processed at once. Please split the selection.',
     },
     code_editor: {
       copy: 'Copy',
@@ -356,6 +381,7 @@ export default {
     schema_page: {
       action_confirm: 'Run this action?',
       actions_column: 'Actions',
+      batch_action_count: '{label} ({count})',
       batch_action_content: 'Confirm {label} {count} selected records?',
       batch_action_title: 'Batch {label}',
       batch_delete: 'Batch Delete',

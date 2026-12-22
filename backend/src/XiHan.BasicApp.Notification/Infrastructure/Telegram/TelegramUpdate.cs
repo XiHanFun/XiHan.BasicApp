@@ -105,6 +105,16 @@ public sealed record TelegramUpdate
     public string? Text { get; init; }
 
     /// <summary>
+    /// 消息带的图片（取最大的一张）或文件的 <c>file_id</c>
+    /// </summary>
+    public string? FileId { get; init; }
+
+    /// <summary>
+    /// 文件名（图片没有）
+    /// </summary>
+    public string? FileName { get; init; }
+
+    /// <summary>
     /// 是否回复了别的消息
     /// </summary>
     public bool IsReply { get; init; }
@@ -222,6 +232,7 @@ public sealed record TelegramUpdate
         var chat = Object(message, "chat");
         var from = Object(message, "from");
         var reply = Object(message, "reply_to_message");
+        var file = LargestPhoto(message) ?? Object(message, "document");
         return new TelegramUpdate
         {
             UpdateId = updateId,
@@ -233,10 +244,23 @@ public sealed record TelegramUpdate
             LanguageCode = from is { } lf ? String(lf, "language_code") ?? "zh-CN" : "zh-CN",
             MessageId = Int64(message, "message_id"),
             Text = String(message, "text") ?? String(message, "caption"),
+            FileId = file is { } attached ? String(attached, "file_id") : null,
+            FileName = file is { } named ? String(named, "file_name") : null,
             IsReply = reply is not null,
             ReplyToMessageId = reply is { } r ? Int64(r, "message_id") : null,
         };
     }
+
+    /// <summary>
+    /// 消息里图片最大的一张
+    /// </summary>
+    /// <remarks>
+    /// 同一张图片的各个尺寸由小到大排列，取最后一个
+    /// </remarks>
+    /// <param name="message">消息</param>
+    /// <returns>没有图片为空</returns>
+    private static JsonElement? LargestPhoto(JsonElement message)
+        => message.TryGetProperty("photo", out var sizes) && sizes.ValueKind == JsonValueKind.Array && sizes.GetArrayLength() > 0 && sizes[sizes.GetArrayLength() - 1] is { ValueKind: JsonValueKind.Object } largest ? largest : null;
 
     /// <summary>
     /// 取一个对象成员

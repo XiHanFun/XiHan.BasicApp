@@ -64,6 +64,17 @@ public interface IAttachmentFiles
     Task<Result<AttachmentLink>> SignAsync(InvocationContext context, Guid fileId, bool download);
 
     /// <summary>
+    /// 读出一个附件的全部内容
+    /// </summary>
+    /// <remarks>
+    /// 给要把附件转交给外部系统的业务用，调用方先按自己的范围核对过；整份读进内存，大小由业务在收下时限制
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="fileId">文件 ID</param>
+    /// <returns>文件与内容；文件不在这一侧或不可用为失败</returns>
+    Task<Result<AttachmentContent>> ReadAsync(InvocationContext context, Guid fileId);
+
+    /// <summary>
     /// 删除这一侧某个来源的附件
     /// </summary>
     /// <remarks>
@@ -88,6 +99,13 @@ public interface IAttachmentFiles
 /// <param name="Source">来源</param>
 /// <param name="UploadedBy">上传人（用户 ID 的文本）</param>
 public sealed record AttachmentFile(Guid Id, string Name, string ContentType, long Size, string Source, string? UploadedBy);
+
+/// <summary>
+/// 附件的内容
+/// </summary>
+/// <param name="File">文件</param>
+/// <param name="Content">内容</param>
+public sealed record AttachmentContent(AttachmentFile File, ReadOnlyMemory<byte> Content);
 
 /// <summary>
 /// 附件的下载地址

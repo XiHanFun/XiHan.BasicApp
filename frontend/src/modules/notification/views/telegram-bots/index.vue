@@ -362,7 +362,7 @@ async function removeRow(row: TelegramBotRow) {
             <XInput v-model:value="form.remark" name="remark" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.remark_placeholder')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p class="xh-span-2 text-caption text-fg-muted">
+        <p class="xh-span-2 m-0 text-caption text-fg-muted">
           {{ t('notification.telegram_bots.form.platform_settings_hint', { settingsKey: 'notification.telegram', secretKey: 'notification.telegram.webhook-secret-token' }) }}
         </p>
       </XhFormRoot>

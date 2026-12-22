@@ -54,6 +54,10 @@ export default {
       confirm_enable: 'Включить «{name}»?',
       confirm_disable: 'Отключить «{name}»? Изменение вступит в силу сразу.',
     },
+    ip_allow_list: {
+      invalid_entry: 'Запись {index} ({value}) не является корректным IP-адресом или диапазоном CIDR',
+      too_many: 'Не более {max} записей',
+    },
     gender: {
       female: 'Женский',
       male: 'Мужской',
@@ -176,6 +180,27 @@ export default {
     },
     async_options: {
       load_failed: 'Не удалось загрузить варианты: {reason}',
+    },
+    attachment_upload: {
+      attach: 'Прикрепить файл',
+      remove: 'Убрать вложение {name}',
+      too_many: 'Не более {max} вложений',
+    },
+    batch_action: {
+      col_item: 'Объект',
+      col_reason: 'Причина',
+      confirm: '{label}: выбрано {count}. Продолжить?',
+      confirm_one: '{label}: «{name}»?',
+      confirm_button: '{label} ({count})',
+      done: '{label}: выполнено {count}.',
+      done_one: '{label}: «{name}» — выполнено.',
+      none_applicable: 'Ни один из выбранных элементов не подходит для действия «{label}».',
+      reason_required: 'Заполните поле «{label}».',
+      result_hint: 'После закрытия выбранными останутся только элементы с ошибкой, чтобы повторить их после исправления.',
+      result_summary: 'Успешно: {succeeded}, с ошибкой: {failed}.',
+      result_title: 'Результат: {label}',
+      skipped: 'Ещё {count} не подходят и будут пропущены.',
+      too_many: 'За раз можно обработать не более {max} элементов. Разделите выбор.',
     },
     code_editor: {
       copy: 'Копировать',
@@ -356,6 +381,7 @@ export default {
     schema_page: {
       action_confirm: 'Выполнить это действие?',
       actions_column: 'Действия',
+      batch_action_count: '{label} ({count})',
       batch_action_content: 'Подтвердить «{label}» для выбранных записей ({count})?',
       batch_action_title: 'Массово: {label}',
       batch_delete: 'Массовое удаление',

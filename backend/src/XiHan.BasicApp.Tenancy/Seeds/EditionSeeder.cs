@@ -63,13 +63,13 @@ public sealed class EditionSeeder(IRepository<SysEdition, Guid> editions, Editio
         // 专业版：再加授权（角色、指派与规则）
         bool IsPro(PermissionDescriptor p) => IsBasic(p) || string.Equals(p.Package, "access", StringComparison.Ordinal);
 
-        // 四档的价格、周期与配额（存储按 MB）；企业版不限
-        (string Code, string Name, string Description, bool IsDefault, int Order, Func<PermissionDescriptor, bool> Includes, int? Users, long? StorageMb, decimal? Price, int? Months, bool IsFree)[] seeds =
+        // 四档的价格、周期、配额（存储按 MB）与启停；企业版不限
+        (string Code, string Name, string Description, bool IsDefault, int Order, Func<PermissionDescriptor, bool> Includes, int? Users, long? StorageMb, decimal? Price, int? Months, bool IsFree, EditionStatus Status)[] seeds =
         [
-            (Free, "免费版", "只读查看成员、组织与角色。", true, 10, IsRead, 5, 1024, 0m, 1, true),
-            (Basic, "基础版", "在免费版之上，可日常管理用户、组织、设置与文件。", false, 20, IsBasic, 20, 10240, 99m, 1, false),
-            (Pro, "专业版", "在基础版之上，可管理角色、授权与指派。", false, 30, IsPro, 100, 102400, 299m, 1, false),
-            (Enterprise, "企业版", "创建套餐时已有的全部租户侧权限。", false, 40, static _ => true, null, null, null, 12, false),
+            (Free, "免费版", "只读查看成员、组织与角色。", true, 10, IsRead, 5, 1024, 0m, 1, true, EditionStatus.Active),
+            (Basic, "基础版", "在免费版之上，可日常管理用户、组织、设置与文件。", false, 20, IsBasic, 20, 10240, 99m, 1, false, EditionStatus.Active),
+            (Pro, "专业版", "在基础版之上，可管理角色、授权与指派。", false, 30, IsPro, 100, 102400, 299m, 1, false, EditionStatus.Active),
+            (Enterprise, "企业版", "创建套餐时已有的全部租户侧权限。", false, 40, static _ => true, null, null, null, 12, false, EditionStatus.Active),
         ];
 
         foreach (var seed in seeds)
@@ -80,7 +80,7 @@ public sealed class EditionSeeder(IRepository<SysEdition, Guid> editions, Editio
                 continue;
             }
 
-            var edition = new SysEdition { Id = ids.NewId(), Code = seed.Code, Name = seed.Name, Description = seed.Description, IsDefault = seed.IsDefault, Order = seed.Order, UserLimit = seed.Users, StorageLimitMb = seed.StorageMb, Price = seed.Price, BillingPeriodMonths = seed.Months, IsFree = seed.IsFree };
+            var edition = new SysEdition { Id = ids.NewId(), Code = seed.Code, Name = seed.Name, Description = seed.Description, IsDefault = seed.IsDefault, Status = seed.Status, Order = seed.Order, UserLimit = seed.Users, StorageLimitMb = seed.StorageMb, Price = seed.Price, BillingPeriodMonths = seed.Months, IsFree = seed.IsFree };
             var added = await editions.AddAsync(edition, context.CancellationToken).ConfigureAwait(false);
             if (added.IsFailure)
             {

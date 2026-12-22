@@ -153,7 +153,7 @@ async function run() {
               </XhFieldControl>
             </XhFieldRoot>
           </div>
-          <p v-else class="text-sm text-muted-foreground">
+          <p v-else class="m-0 text-sm text-muted-foreground">
             {{ t('workflow.definitions.simulate_no_user_tasks') }}
           </p>
           <div class="flex justify-end">

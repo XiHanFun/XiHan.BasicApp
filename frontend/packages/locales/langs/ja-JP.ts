@@ -54,6 +54,10 @@ export default {
       confirm_enable: '「{name}」を有効にしますか？',
       confirm_disable: '「{name}」を無効にしますか？すぐに反映されます。',
     },
+    ip_allow_list: {
+      invalid_entry: '{index} 件目の {value} は有効な IP または CIDR ではありません',
+      too_many: '最大 {max} 件です',
+    },
     gender: {
       female: '女性',
       male: '男性',
@@ -176,6 +180,27 @@ export default {
     },
     async_options: {
       load_failed: '選択肢を読み込めませんでした：{reason}',
+    },
+    attachment_upload: {
+      attach: 'ファイルを添付',
+      remove: '添付 {name} を外す',
+      too_many: '添付は最大 {max} 件です',
+    },
+    batch_action: {
+      col_item: '対象',
+      col_reason: '理由',
+      confirm: '選択した {count} 件を{label}しますか？',
+      confirm_one: '「{name}」を{label}しますか？',
+      confirm_button: '{label}（{count}）',
+      done: '{count} 件を{label}しました。',
+      done_one: '「{name}」を{label}しました。',
+      none_applicable: '選択した項目はどれも{label}できません。',
+      reason_required: '{label}を入力してください。',
+      result_hint: '閉じると失敗した項目だけが選択されたままになり、直したらそのまま再実行できます。',
+      result_summary: '成功 {succeeded} 件、失敗 {failed} 件。',
+      result_title: '{label}の結果',
+      skipped: 'ほかに対象外の {count} 件はスキップします。',
+      too_many: '一度に処理できるのは {max} 件までです。分けて操作してください。',
     },
     code_editor: {
       copy: 'コピー',
@@ -356,6 +381,7 @@ export default {
     schema_page: {
       action_confirm: 'この操作を実行しますか？',
       actions_column: 'アクション',
+      batch_action_count: '{label}（{count}）',
       batch_action_content: '選択した {count} 件を{label}しますか？',
       batch_action_title: '一括{label}',
       batch_delete: '一括削除',

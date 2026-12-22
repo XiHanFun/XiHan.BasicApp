@@ -2,7 +2,7 @@
  * 页脚的批量浮条：电脑上一排按钮；手机上一排放不下，批量启停、页面声明的批量操作与批量删除收进一颗「批量操作」菜单
  * useIsMobile 换成可控 ref：jsdom 的 matchMedia 替身恒为 false，驱动不了断点
  */
-import type { PageSchema, SchemaPageResult } from '~/components/schema/types'
+import type { PageSchema, SchemaPageInstance, SchemaPageResult } from '~/components/schema/types'
 import { flushPromises, mount } from '@vue/test-utils'
 import { XhMenuRoot } from '@xihan-ui/vue'
 import { createPinia, setActivePinia } from 'pinia'
@@ -42,7 +42,9 @@ vi.mock('~/components/schema/useUserSettingSync', async () => {
   }
 })
 
-function schema(): PageSchema {
+function schema(actions: object[] = [
+  { key: 'export-selected', title: '导出所选', scope: 'batch' },
+]): PageSchema {
   return {
     pageCode: 'batch-bar-test',
     pageName: 'Batch',
@@ -62,16 +64,14 @@ function schema(): PageSchema {
     fields: [
       { key: 'name', title: '名称', dataType: 'string' },
     ],
-    actions: [
-      { key: 'export-selected', title: '导出所选', scope: 'batch' },
-    ],
+    actions,
   } as unknown as PageSchema
 }
 
-async function mountWithFirstChecked() {
+async function mountWithFirstChecked(actions?: object[]) {
   const wrapper = mount(SchemaPage, {
     props: {
-      schema: schema(),
+      schema: schema(actions),
     },
     global: {
       plugins: [i18n],
@@ -147,5 +147,45 @@ describe('页脚的批量浮条', () => {
     const bar = wrapper.find('.xh-batch-bar')
     expect(wrapper.findComponent(XhMenuRoot).exists()).toBe(false)
     expect(bar.findAll('button').map(button => button.text())).toStrictEqual(['清空选择', '批量启用', '批量停用', '批量删除', '导出所选'])
+  })
+
+  it('声明了适用行的按钮写明适用的条数，一条都不适用时置灰；勾选可以由页面换掉', async () => {
+    const wrapper = await mountWithFirstChecked([
+      {
+        key: 'first',
+        title: '重发',
+        scope: 'batch',
+        applicable: (row: { id: string }) => row.id === '1',
+      },
+      {
+        key: 'second',
+        title: '取消',
+        scope: 'batch',
+        applicable: (row: { id: string }) => row.id === '2',
+      },
+    ])
+    const menuItems = wrapper.findComponent(XhMenuRoot).props('collection') as Array<{ disabled?: boolean, label: string }>
+    expect(menuItems.slice(2, 4).map(item => [item.label, item.disabled])).toStrictEqual([
+      ['重发（1）', false],
+      ['取消（0）', true],
+    ])
+
+    mobile.ref!.value = false
+    await nextTick()
+    const states = () => wrapper.find('.xh-batch-bar').findAll('button').slice(-2).map(button => [
+      button.text(),
+      button.attributes('disabled') !== undefined,
+    ])
+    expect(states()).toStrictEqual([
+      ['重发（1）', false],
+      ['取消（0）', true],
+    ])
+
+    ;(wrapper.vm as unknown as SchemaPageInstance).select(['2'])
+    await nextTick()
+    expect(states()).toStrictEqual([
+      ['重发（0）', true],
+      ['取消（1）', false],
+    ])
   })
 })

@@ -178,7 +178,7 @@ const referenceColumns = computed<XDataTableColumn<ReferenceRow>[]>(() => [
               size="sm"
               max-height="20rem"
             />
-            <p v-if="preview.references.some(reference => reference.kind === 'PermissionRequest')" class="text-caption text-fg-muted">
+            <p v-if="preview.references.some(reference => reference.kind === 'PermissionRequest')" class="m-0 text-caption text-fg-muted">
               {{ t('plugins.installed.delete.requests_kept') }}
             </p>
           </template>

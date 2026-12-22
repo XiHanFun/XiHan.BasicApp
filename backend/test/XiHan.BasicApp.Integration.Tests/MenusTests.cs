@@ -3,6 +3,10 @@
 
 using System.Net;
 using System.Text.Json;
+using XiHan.BasicApp.Access;
+using XiHan.BasicApp.Access.Domain.Entities;
+using XiHan.BasicApp.Access.Domain.Services;
+using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -460,6 +464,52 @@ public sealed class MenusTests : IDisposable
         var (_, resetBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/menus/{dashboardId}:reset", "{}", superadmin));
         Assert.True(resetBody.GetProperty("isAffix").GetBoolean());
         Assert.False(resetBody.GetProperty("isCustomized").GetBoolean());
+    }
+
+    [Fact]
+    public async Task PageDefaults_ForVisibleKeepAliveAndStatus_ComeFromTheRegistration_AndTheOperatorsChangesStay()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddPageCatalog("demo",
+        [
+            new PageDescriptor("demo.quiet", "/demo/quiet", "demo.quiet.title", visible: false, keepAlive: true),
+            new PageDescriptor("demo.off", "/demo/off", "demo.off.title", enabled: false),
+        ]));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+
+        // 登记为隐藏、缓存的照此下发；登记为停用的不下发，菜单管理里照常列出，都不算定制
+        var (_, listBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/menus", token: superadmin));
+        var quiet = Node(listBody.GetProperty("items"), "demo.quiet");
+        Assert.Equal((false, true, "Active", false), (quiet.GetProperty("isVisible").GetBoolean(), quiet.GetProperty("keepAlive").GetBoolean(), quiet.GetProperty("status").GetString(), quiet.GetProperty("isCustomized").GetBoolean()));
+        var off = Node(listBody.GetProperty("items"), "demo.off");
+        Assert.Equal((true, false, "Disabled", false), (off.GetProperty("isVisible").GetBoolean(), off.GetProperty("keepAlive").GetBoolean(), off.GetProperty("status").GetString(), off.GetProperty("isCustomized").GetBoolean()));
+        var (_, delivered) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/auth:permissions", token: superadmin));
+        Assert.True(Node(delivered.GetProperty("menus"), "demo.quiet").GetProperty("hidden").GetBoolean());
+        Assert.DoesNotContain("demo.off", Codes(delivered.GetProperty("menus")));
+
+        // 运营启用后种子再跑不改回；恢复默认取回登记的停用
+        var offId = off.GetProperty("id").GetString()!;
+        var (enabled, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/menus/{offId}:set-status", """{"status":"Active"}""", superadmin));
+        Assert.Equal(HttpStatusCode.OK, enabled.StatusCode);
+        await server.RunSeedersAsync();
+        var (_, afterSeed) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/auth:permissions", token: superadmin));
+        Assert.Contains("demo.off", Codes(afterSeed.GetProperty("menus")));
+        var (_, resetBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/menus/{offId}:reset", "{}", superadmin));
+        Assert.Equal(("Disabled", false), (resetBody.GetProperty("status").GetString(), resetBody.GetProperty("isCustomized").GetBoolean()));
+    }
+
+    [Fact]
+    public void BuiltInNodes_AreWrittenWithEveryFieldOfTheirDefinition()
+    {
+        var (id, parentId) = (Guid.NewGuid(), Guid.NewGuid());
+        var row = MenuService.FromBuiltIn(id, new BuiltInMenu("custom.demo", MenuKind.Embed, "menu.demo", "lucide:box", 7, ParentCode: "custom.parent", ExternalUrl: "https://example.com", Permission: "access.roles.read", IsVisible: false, KeepAlive: true, IsAffix: true, Status: MenuStatus.Disabled, Badge: new MenuBadge("new", "brand", dot: true)), parentId);
+
+        Assert.Equal((id, "custom.demo", MenuKind.Embed, "menu.demo", "lucide:box", 7), (row.Id, row.Code, row.Kind, row.TitleKey, row.Icon, row.Order));
+        Assert.Equal((parentId, "https://example.com", "access.roles.read"), (row.ParentId, row.ExternalUrl, row.Permission));
+        Assert.Equal((false, true, true, MenuStatus.Disabled), (row.IsVisible, row.KeepAlive, row.IsAffix, row.Status));
+        Assert.Equal(("new", "brand", true), (row.Badge, row.BadgeType, row.BadgeDot));
+        Assert.Equal(MenuService.EmbedRoute("custom.demo"), row.Route);
     }
 
     [Fact]

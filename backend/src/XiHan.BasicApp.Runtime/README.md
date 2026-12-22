@@ -10,6 +10,7 @@ Tier 0 基座：把框架的持久化、租户与管道接到 BasicApp 的约定
 | `DemoReadOnlyMiddleware` + `DemoModeOptions` | 只读演示环境（`BasicApp:Demo:ReadOnly`）：Authorize 阶段开头、排在授权之前，来源是 HTTP、gRPC、MCP 的非只读操作一律 403（`RUNTIME_DENIED_001`），`SessionOperations` 里的会话操作（登录、刷新、退出、切换租户、模仿登录等）照常；没有来源的内部调用与作业、消息派发、工作流不受影响。宿主写入类普通端点（上传）由审计过滤器同样拒绝，站点解析把开关带给前端 |
 | `TenantScopedQuery.ForAsync<T>` | 包内 `Queries/` 的起手式：按实体落点取连接（`SqlSugarUnitOfWork.ConnectionFor`），补软删除、租户与实体过滤器（数据范围维度等）的条件；`OwnedByCurrentTenantOrPlatform` / `OwnedByCurrentTenant` 给 `IOwnedByTenant` 实体用 |
 | `DataScopeQuery` | 数据范围：取当前主体的判定（没装 Access 即不受限），`ApplyDataScope` 按归属人列 / 部门列、`ApplyDataScopeByCreator` 按审计列 `CreatedBy` 套到查询上 |
+| `TransactionLocks` | 事务级的按键锁（PostgreSQL 咨询锁）：保护「先查重再写入」中间的空档，提交或回滚时释放；其他库不加锁 |
 | `DatabaseProviders` / `SnakeCaseNaming` | 库类型名映射；框架数据库记录的命名约定 |
 | `ISecretProtector` | 可逆加密（ASP.NET Core Data Protection）：按用途隔离，密文带 `dp:` 前缀，解不开即失败、不回退明文；多实例共享密钥时配 `BasicApp:DataProtection:KeysDirectory` |
 | `RuntimePermissions` + `RuntimeMessages` | 宿主普通端点用到、不归哪个能力包的权限码，进权限目录：`runtime.cloud-events.deliver`（CloudEvents 入站端点 `/events`，平台侧，只授给服务账号或服务角色）；显示名在 `Localization/<区域>.json` |

@@ -11,6 +11,8 @@ export const XMdEditor = defineAsyncComponent(() => import('./XMdEditor.vue'))
 export const XRichTextEditor = defineAsyncComponent(() => import('./XRichTextEditor.vue'))
 export const NotificationContent = defineAsyncComponent(() => import('./NotificationContent.vue'))
 
+export type { AttachmentUpload, AttachmentUploadOptions, UploadedAttachment } from './attachment-upload'
+export { useAttachmentUpload } from './attachment-upload'
 export { default as XChartInView } from './ChartInView.vue'
 export type { DialogWidth } from './dialog-width'
 export { dialogWidthStyle } from './dialog-width'
@@ -25,6 +27,7 @@ export { renderTag } from './tag-cell'
 // 把 (row) => VNodeChild 这类渲染函数塞进模板的稳定壳子
 export { VNodeRender } from './VNodeRender'
 export { default as XArtboard } from './XArtboard.vue'
+export { default as XAttachmentUpload } from './XAttachmentUpload.vue'
 export { default as XCascader } from './XCascader.vue'
 export { default as XColorPicker } from './XColorPicker.vue'
 export { default as XCombobox } from './XCombobox.vue'
@@ -51,6 +54,7 @@ export { default as XSegmented } from './XSegmented.vue'
 export { default as XSelect } from './XSelect.vue'
 export { default as XSlider } from './XSlider.vue'
 export { default as XTagsInput } from './XTagsInput.vue'
+export { default as XTimeField } from './XTimeField.vue'
 export { default as XTooltip } from './XTooltip.vue'
 export { default as XTree } from './XTree.vue'
 export { default as XTreeSelect } from './XTreeSelect.vue'

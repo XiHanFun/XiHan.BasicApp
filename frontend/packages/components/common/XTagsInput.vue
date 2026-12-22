@@ -27,12 +27,24 @@ withDefaults(defineProps<{
   disabled?: boolean
   /** 最多几条 */
   maxTags?: number
+  /** 除回车外还有哪些字符断成一条，如逗号与空格 */
+  delimiter?: string | string[]
+  /** 粘贴时按 delimiter 一次拆成多条 */
+  addOnPaste?: boolean
+  /** 焦点离开时框里没回车的文字：add 成条，clear 丢掉；不写时原样留着 */
+  blurBehavior?: 'add' | 'clear'
+  /** 标出出错，接字段的 invalid */
+  invalid?: boolean
   /** 与表单里的其它字段同一档：缺省 sm，与 XInput / XSelect 一致 */
   size?: Size
 }>(), {
   placeholder: undefined,
   disabled: undefined,
   maxTags: undefined,
+  delimiter: undefined,
+  addOnPaste: false,
+  blurBehavior: undefined,
+  invalid: undefined,
   size: 'sm',
 })
 
@@ -53,6 +65,10 @@ const value = defineModel<string[]>('value', {
     :value="value"
     :disabled="disabled"
     :max-tags="maxTags"
+    :delimiter="delimiter"
+    :add-on-paste="addOnPaste"
+    :blur-behavior="blurBehavior"
+    :invalid="invalid"
     :size="size"
     @update:value="(next: string[]) => (value = next)"
   >

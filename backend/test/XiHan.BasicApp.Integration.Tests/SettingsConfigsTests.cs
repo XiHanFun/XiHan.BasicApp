@@ -230,6 +230,19 @@ public sealed class SettingsConfigsTests : IDisposable
     }
 
     [Fact]
+    public async Task BuiltInConfigs_FirstWrite_TakesTheRegisteredStatus()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddConfigCatalog("demo",
+        [
+            new ConfigDescriptor("demo.on", "On", "demo", ConfigDataType.Text, null, "Enabled at first"),
+            new ConfigDescriptor("demo.off", "Off", "demo", ConfigDataType.Text, null, "Disabled at first", IsEnabled: false),
+        ]));
+        await using var running = server;
+        Assert.Equal("Active", (await SettingsTestHost.BuiltInConfigAsync(server, platform, "demo.on")).GetProperty("status").GetString());
+        Assert.Equal("Disabled", (await SettingsTestHost.BuiltInConfigAsync(server, platform, "demo.off")).GetProperty("status").GetString());
+    }
+
+    [Fact]
     public async Task ConfigCatalogSeeder_AdoptsAHandMadeParameter_OnlyWhenItsValueFitsTheType()
     {
         var limit = new ConfigDescriptor("demo.limit", "Limit", "demo", ConfigDataType.Number, "10", "Upper bound");

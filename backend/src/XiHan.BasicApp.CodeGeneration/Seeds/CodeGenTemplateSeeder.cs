@@ -89,8 +89,8 @@ public sealed class CodeGenTemplateSeeder(IRepository<SysCodeGenTemplate, Guid> 
                 continue;
             }
 
-            // 没有：新建，缺省启用
-            var created = new SysCodeGenTemplate { Id = ids.NewId(), TemplateCode = builtIn.Code, Status = CodeGenStatus.Active };
+            // 没有：新建，启停取定义里的
+            var created = new SysCodeGenTemplate { Id = ids.NewId(), TemplateCode = builtIn.Code, Status = builtIn.Status };
             Apply(created, builtIn, content, order);
             var added = await templates.AddAsync(created, context.CancellationToken).ConfigureAwait(false);
             if (added.IsFailure)

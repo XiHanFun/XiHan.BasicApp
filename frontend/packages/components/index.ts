@@ -4,6 +4,7 @@
  */
 
 export * from '../iconify'
+export * from './batch'
 export * from './common'
 export * from './glass-art'
 export * from './schema'

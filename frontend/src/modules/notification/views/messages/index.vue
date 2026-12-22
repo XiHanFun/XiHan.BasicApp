@@ -679,6 +679,7 @@ function userRef(sender: null | string | undefined, receiver: null | string | un
 }
 
 .message-detail__hint {
+  margin: 0;
   padding: var(--xh-space-6) 0;
   text-align: center;
   color: var(--xh-fg-subtle);

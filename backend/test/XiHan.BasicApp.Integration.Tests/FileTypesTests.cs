@@ -234,6 +234,27 @@ public sealed class FileTypesTests : IDisposable
     }
 
     [Fact]
+    public async Task Attachments_ReadBackWhole_OnlyOnTheirOwnSide()
+    {
+        var (server, _, _) = await StartAsync();
+        await using var running = server;
+
+        // 平台侧存一个，下一次调用整份读回来，与存进去的一字不差
+        var fileId = await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+        {
+            using var stream = new MemoryStream(_png);
+            return (await ctx.Services.GetRequiredService<IAttachmentFiles>().UploadAsync(ctx, "chat", stream, "shot.png", "image/png")).ValueOrThrow().Id;
+        });
+        var read = await SettingsTestHost.InvokeAsync(server, null, async ctx => (await ctx.Services.GetRequiredService<IAttachmentFiles>().ReadAsync(ctx, fileId)).ValueOrThrow());
+        Assert.Equal(("shot.png", "image/png"), (read.File.Name, read.File.ContentType));
+        Assert.Equal(_png, read.Content.ToArray());
+
+        // 租户一侧读不到平台的附件
+        var refused = await SettingsTestHost.InvokeAsync(server, "contoso", async ctx => await ctx.Services.GetRequiredService<IAttachmentFiles>().ReadAsync(ctx, fileId));
+        Assert.Equal("FILES_NOTFOUND_001", refused.Error?.Code);
+    }
+
+    [Fact]
     public async Task UploadPolicy_TellsTheCallersSideWhatItTakes()
     {
         var (server, platform, tenant) = await StartAsync();

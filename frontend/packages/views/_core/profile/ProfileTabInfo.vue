@@ -894,7 +894,7 @@ function cancelChange() {
       :form-id="usernameFormId"
     >
       <XhFormRoot :id="usernameFormId" class="xh-edit-form-grid" novalidate @submit="submitUserName">
-        <p class="xh-span-2 text-caption text-fg-muted">
+        <p class="xh-span-2 m-0 mb-2 text-caption text-fg-muted">
           {{ t('component.profile.info.change_username_hint') }}
         </p>
         <XhFieldRoot class="xh-span-2" required :invalid="usernameErrors.invalid('userName')">

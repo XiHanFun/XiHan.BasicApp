@@ -1239,10 +1239,10 @@ function expiryReminderOutcome(item: TenantExpiryReminderItem): string {
           </XhFieldControl>
         </XhFieldRoot>
         <!-- 开通三步：独立库先初始化数据库，再初始化管理员 -->
-        <p v-if="!editor.isEdit.value && choosesDatabase" class="xh-span-2 text-caption text-fg-muted">
+        <p v-if="!editor.isEdit.value && choosesDatabase" class="xh-span-2 m-0 text-caption text-fg-muted">
           {{ t('tenancy.tenants.database.admin_hint') }}
         </p>
-        <p v-else-if="!editor.isEdit.value && auth.can('tenancy.tenants.initialize-admin')" class="xh-span-2 text-caption text-fg-muted">
+        <p v-else-if="!editor.isEdit.value && auth.can('tenancy.tenants.initialize-admin')" class="xh-span-2 m-0 text-caption text-fg-muted">
           {{ t('tenancy.tenants.create_admin_hint') }}
         </p>
       </XhFormRoot>
@@ -1343,7 +1343,7 @@ function expiryReminderOutcome(item: TenantExpiryReminderItem): string {
       :form-id="ownerFormId"
     >
       <XhFormRoot :id="ownerFormId" class="xh-edit-form-grid" data-testid="owner-form" @submit="onOwnerSubmit">
-        <p class="xh-span-2 text-caption text-fg-muted">
+        <p class="xh-span-2 m-0 mb-2 text-caption text-fg-muted">
           {{ t('tenancy.tenants.owner.current', { name: detail.detail.value?.adminUserName ?? '-' }) }}
         </p>
         <XhFieldRoot class="xh-span-2" required>

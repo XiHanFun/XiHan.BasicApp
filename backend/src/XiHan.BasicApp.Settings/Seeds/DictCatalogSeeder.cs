@@ -56,7 +56,7 @@ public sealed class DictCatalogSeeder(IRepository<SysDict, Guid> dicts, IReposit
             // 平台还没有就按登记新建；已有的收为内建，登记的字段有出入才写库，没变不写
             if (dict is null)
             {
-                dict = new SysDict { Id = ids.NewId(), OwnerTenantId = platform, Code = code, IsBuiltIn = true, Status = SettingStatus.Active, Order = descriptor.Order };
+                dict = new SysDict { Id = ids.NewId(), OwnerTenantId = platform, Code = code, IsBuiltIn = true, Status = descriptor.IsEnabled ? SettingStatus.Active : SettingStatus.Disabled, Order = descriptor.Order };
                 Align(dict, descriptor);
                 var added = await dicts.AddAsync(dict, context.CancellationToken).ConfigureAwait(false);
                 if (added.IsFailure)
@@ -150,8 +150,10 @@ public sealed class DictCatalogSeeder(IRepository<SysDict, Guid> dicts, IReposit
                 Code = item.Code,
                 Name = item.Name,
                 Value = item.Value,
+                Description = item.Description,
+                Metadata = item.Metadata,
                 IsDefault = created && item.IsDefault,
-                Status = SettingStatus.Active,
+                Status = item.IsEnabled ? SettingStatus.Active : SettingStatus.Disabled,
                 Order = (index + 1) * 10,
             };
             var added = await items.AddAsync(row, cancellationToken).ConfigureAwait(false);

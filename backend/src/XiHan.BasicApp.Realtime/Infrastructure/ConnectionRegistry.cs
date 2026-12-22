@@ -21,6 +21,15 @@ namespace XiHan.BasicApp.Realtime.Infrastructure;
 public sealed record RealtimeConnection(string ConnectionId, string Hub, Guid SessionId, Guid UserId, string Side, HubCallerContext Caller)
 {
     private readonly ConcurrentDictionary<string, byte> _groups = new(StringComparer.Ordinal);
+    private int _closing;
+
+    /// <summary>
+    /// 长轮询取消息时在查询串里带的标识
+    /// </summary>
+    /// <remarks>
+    /// 协商时只发给这个客户端，与对外的连接 ID 不同，不公开以免随记录的文本进日志。别的传输方式建立之后不再来取消息，为空
+    /// </remarks>
+    internal string? PollId { get; init; }
 
     /// <summary>
     /// Hub 另外让它加入的组
@@ -45,6 +54,12 @@ public sealed record RealtimeConnection(string ConnectionId, string Hub, Guid Se
     /// <param name="group">组名</param>
     /// <returns>原来在这个组里为真</returns>
     internal bool RemoveGroup(string group) => _groups.TryRemove(group, out _);
+
+    /// <summary>
+    /// 记下它要断开了
+    /// </summary>
+    /// <returns>头一次记下为真，已经在等断开为假</returns>
+    internal bool BeginClosing() => Interlocked.Exchange(ref _closing, 1) == 0;
 }
 
 /// <summary>
@@ -195,6 +210,15 @@ internal sealed class ConnectionRegistry
         var wanted = sessionIds.ToHashSet();
         return [.. _connections.Values.Where(c => wanted.Contains(c.SessionId))];
     }
+
+    /// <summary>
+    /// 按长轮询的标识找一个会话在本实例上的连接
+    /// </summary>
+    /// <param name="sessionId">会话</param>
+    /// <param name="pollId">请求带来的标识</param>
+    /// <returns>对应的连接；标识不对或不是这个会话的为空</returns>
+    public RealtimeConnection? FindPolling(Guid sessionId, string pollId)
+        => _connections.Values.FirstOrDefault(c => c.SessionId == sessionId && string.Equals(c.PollId, pollId, StringComparison.Ordinal));
 
     /// <summary>
     /// 通知登记有变化

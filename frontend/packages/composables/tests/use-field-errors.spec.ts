@@ -110,4 +110,37 @@ describe('表单字段错误', () => {
 
     expect(document.activeElement).toBe(document.body)
   })
+
+  it('离开字段即报出这一个，之后随输入重查；离开时没问题的不记', async () => {
+    const { form, errors } = setup()
+    errors.reveal('name')
+    errors.reveal('remark')
+    expect(errors.error('name')).toBe('请输入名称')
+    expect(errors.invalid('code')).toBe(false)
+
+    form.name = 'n'
+    await nextTick()
+    expect(errors.invalid('name')).toBe(false)
+    form.name = ''
+    await nextTick()
+    expect(errors.error('name')).toBe('请输入名称')
+
+    form.remark = '太长的备注内容'
+    await nextTick()
+    expect(errors.invalid('remark')).toBe(false)
+  })
+
+  it('接在表单上时按离开的控件的 name 报出', () => {
+    document.body.innerHTML = '<form><div name="name"><input id="inner"></div><input id="free"></form>'
+    const { errors } = setup()
+    errors.leave(new FocusEvent('focusout', { relatedTarget: null }))
+    const inner = document.getElementById('inner')!
+    errors.leave({
+      target: document.getElementById('free'),
+    } as unknown as FocusEvent)
+    expect(errors.invalid('name')).toBe(false)
+    errors.leave({ target: inner } as unknown as FocusEvent)
+    expect(errors.error('name')).toBe('请输入名称')
+    expect(errors.invalid('code')).toBe(false)
+  })
 })

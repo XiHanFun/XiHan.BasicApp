@@ -6,7 +6,7 @@ Tier 0 基座：跨包共享的契约，不含任何装配与基础设施。
 | --- | --- |
 | `Entities/` | 应用审计协议 `IHasCreator` / `IHasModifier` / `IHasDeleter`（框架只维护时间字段，操作人由 `Runtime` 写库时填充）、`IOwnedByTenant`；应用基类 `AppEntity` → `AppRecord` → `AppAuditedEntity` → `AppAggregateRoot`，以及加了 `IMultiTenant` 的 `TenantScoped*` 变体（只用于租户库实体） |
 | `Paging/` | `PageRequest { Page { Index, Size }, Filters[], Keyword, Sorts[] }`（页大小上限 500，约束折进 Schema）与 `PageResult<T> { Items, Total, Page }` |
-| `Batch/` | `BatchResult { Succeeded[], Failed[{ id, code }] }`：批量优先，集合入参的写操作统一返回它 |
+| `Batch/` | `BatchResult { Succeeded[], Failed[{ id, code }] }`：批量优先，集合入参的写操作统一返回它；`Batches.EachAsync` 逐条执行并汇总成它，一条失败不影响别的 |
 | `Security/` | `PermissionDescriptor`（码、显示名、作用侧、是否审计、说明）与三段权限码文法；字段安全的 `IFieldSecurity`（由 Access 实现）、合并后的 `FieldRules`（打码、查询门控与写入决定）、`FieldMaskStrategy` 与实体登记 `AddFieldSecurityCatalog` |
 | `Settings/` | `IConfigValueReader`（参数的生效值：租户覆盖优先、停用视为不存在、没有值回落缺省值、加密值解密后返回）、`IDictItemReader`（按编码读平台字典的项：带附加值与上级编码，字典停用即空；`DictItemValue`）与 `INumberGenerator`（按规则码发号，带幂等键；`NumberRequest` / `NumberAllocation` / `NumberingScope`），由 `Settings` 包实现；内建参数的登记 `ConfigDescriptor` / `AddConfigCatalog`（各包登记，`Settings` 的种子写入）与数据类型 `ConfigDataType`；内建字典的登记 `DictDescriptor` / `AddDictCatalog` |
 | `Printing/` | 打印数据源的定义记录（字段契约与样例 JSON）与 `AddPrintDataSource` 登记：业务包登记，`Printing` 的注册表在启动时收下并校验；只是元数据，Printing 关掉时没有消费方 |

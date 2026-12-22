@@ -134,6 +134,8 @@ export interface ActionSchema<TRow = Record<string, unknown>> {
   visible?: (row: TRow) => boolean
   /** 行级操作禁用判定 */
   disabled?: (row: TRow) => boolean
+  /** 批量操作适用的行：声明后按钮写明勾选里适用的条数（如「停用（3）」），一条都不适用或超过一次能提交的条数时置灰 */
+  applicable?: (row: TRow) => boolean
 }
 
 /**
@@ -237,6 +239,8 @@ export interface SchemaExportCenter {
   buildQuery?: (params: SchemaQueryParams) => unknown
   /** 列表操作一次返回整份、不分页也不收筛选（筛选在浏览器里做）：只给「全部」 */
   wholeList?: boolean
+  /** 列表总带着页面自己的条件（如当前模式、日期区间），去掉筛选就不是这张列表了：不给「全部」 */
+  searchOnly?: boolean
   /**
    * 在浏览器里算出来的字段：响应的一行里没有这个键
    * 值是响应里的取值路径（点号接下一层、数组用下标，如 `last.startedAt`、`triggers.0.kind`），`null` 即导出中心不导这一列
@@ -252,6 +256,10 @@ export interface SchemaPageInstance {
   reload: () => Promise<void>
   /** 按字段把一行格式化成显示文本（选项列取名称、日期按格式、布尔为是/否，空值为空串） */
   formatRow: (row: object) => Record<string, string>
+  /** 清空勾选 */
+  clearSelection: () => void
+  /** 把勾选换成这些行（按 rowKey）：批量操作有失败时只留失败的行 */
+  select: (keys: ReadonlyArray<number | string>) => void
 }
 
 /**

@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Security.Claims;
+using Microsoft.AspNetCore.Http.Connections;
+using Microsoft.AspNetCore.Http.Connections.Features;
 using Microsoft.AspNetCore.SignalR;
 using XiHan.BasicApp.Contracts;
 
@@ -49,7 +51,7 @@ public abstract class RealtimeHub(RealtimeHubServices realtime) : Hub
             await Groups.AddToGroupAsync(Context.ConnectionId, group, Context.ConnectionAborted).ConfigureAwait(false);
         }
 
-        var connection = new RealtimeConnection(Context.ConnectionId, realtime.HubPathOf(GetType()), sessionId, userId, side, Context);
+        var connection = new RealtimeConnection(Context.ConnectionId, realtime.HubPathOf(GetType()), sessionId, userId, side, Context) { PollId = PollIdOf(Context) };
         Context.Items[ConnectionItem] = connection;
         // 这个用户在这一侧的第一条连接到了，发布上线
         if (await realtime.Registry.AddAsync(connection, Context.ConnectionAborted).ConfigureAwait(false))
@@ -71,6 +73,16 @@ public abstract class RealtimeHub(RealtimeHubServices realtime) : Hub
 
         await base.OnDisconnectedAsync(exception).ConfigureAwait(false);
     }
+
+    /// <summary>
+    /// 长轮询连接取消息时带的标识
+    /// </summary>
+    /// <param name="caller">调用方上下文</param>
+    /// <returns>建立连接的请求里的标识；别的传输方式为空</returns>
+    private static string? PollIdOf(HubCallerContext caller)
+        => caller.Features.Get<IHttpTransportFeature>()?.TransportType == HttpTransportType.LongPolling
+            ? caller.GetHttpContext()?.Request.Query["id"].ToString()
+            : null;
 
     /// <summary>
     /// 让当前连接加入一个组并记进登记

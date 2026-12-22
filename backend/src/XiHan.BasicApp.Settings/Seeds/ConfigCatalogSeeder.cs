@@ -59,6 +59,7 @@ public sealed class ConfigCatalogSeeder(IRepository<SysConfig, Guid> configs, Co
                     Id = ids.NewId(),
                     OwnerTenantId = platform,
                     Key = key,
+                    Status = descriptor.IsEnabled ? SettingStatus.Active : SettingStatus.Disabled,
                     Order = descriptor.Order,
                     IsBuiltIn = true,
                     IsEncrypted = descriptor.IsEncrypted,

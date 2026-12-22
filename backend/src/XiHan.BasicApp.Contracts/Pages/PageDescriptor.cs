@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.Contracts.Pages;
 /// 页面登记
 /// </summary>
 /// <remarks>
-/// 方案 D4：每包一个 <c>&lt;包&gt;Pages</c>，列出页面码、路由、组件路径、图标、排序、所需权限码、子页面、是否缺省固定在标签栏与缺省徽标。菜单种子从各包登记派生，前端按组件路径精确映射
+/// 方案 D4：每包一个 <c>&lt;包&gt;Pages</c>，列出页面码、路由、组件路径、图标、排序、所需权限码、子页面，以及固定标签、徽标、显示、缓存与启停的缺省值。菜单种子从各包登记派生，前端按组件路径精确映射
 /// 组件路径 = 路由路径去前导斜杠 + <c>/index</c>，一律 kebab-case
 /// </remarks>
 public sealed partial record PageDescriptor
@@ -28,8 +28,11 @@ public sealed partial record PageDescriptor
     /// <param name="directory">缺省所属目录的节点编码，只对顶层页面有效；为空即留在顶层</param>
     /// <param name="affix">是否缺省固定在标签栏</param>
     /// <param name="badge">缺省徽标；为空即不显示</param>
+    /// <param name="visible">缺省是否在导航里显示；隐藏的页面仍可直接访问</param>
+    /// <param name="keepAlive">页面标签缺省是否参与缓存</param>
+    /// <param name="enabled">缺省是否启用；停用的页面连同子页面对所有角色都不下发</param>
     /// <exception cref="ArgumentException">页面码不符合 <c>&lt;包&gt;.&lt;页面&gt;</c> 文法、路由不以 <c>/</c> 开头或不是 kebab-case、权限码不符合三段文法时抛出</exception>
-    public PageDescriptor(string code, string route, string titleKey, string? icon = null, int order = 0, string? permission = null, IReadOnlyList<PageDescriptor>? children = null, string? directory = null, bool affix = false, MenuBadge? badge = null)
+    public PageDescriptor(string code, string route, string titleKey, string? icon = null, int order = 0, string? permission = null, IReadOnlyList<PageDescriptor>? children = null, string? directory = null, bool affix = false, MenuBadge? badge = null, bool visible = true, bool keepAlive = false, bool enabled = true)
     {
         ArgumentNullException.ThrowIfNull(code);
         ArgumentNullException.ThrowIfNull(route);
@@ -61,6 +64,9 @@ public sealed partial record PageDescriptor
         Directory = directory;
         Affix = affix;
         Badge = badge;
+        Visible = visible;
+        KeepAlive = keepAlive;
+        Enabled = enabled;
     }
 
     /// <summary>
@@ -124,6 +130,30 @@ public sealed partial record PageDescriptor
     /// 没被运营定制的页面节点按它对齐，为空即不显示徽标
     /// </remarks>
     public MenuBadge? Badge { get; }
+
+    /// <summary>
+    /// 缺省是否在导航里显示
+    /// </summary>
+    /// <remarks>
+    /// 没被运营定制的页面节点按它对齐；隐藏的页面仍有路由、可直接访问
+    /// </remarks>
+    public bool Visible { get; }
+
+    /// <summary>
+    /// 页面标签缺省是否参与缓存
+    /// </summary>
+    /// <remarks>
+    /// 没被运营定制的页面节点按它对齐
+    /// </remarks>
+    public bool KeepAlive { get; }
+
+    /// <summary>
+    /// 缺省是否启用
+    /// </summary>
+    /// <remarks>
+    /// 没被运营定制的页面节点按它对齐；停用的页面连同子页面不下发、没有路由，菜单管理里照常列出、可再启用
+    /// </remarks>
+    public bool Enabled { get; }
 
     /// <summary>
     /// 组件路径：路由去前导斜杠 + <c>/index</c>

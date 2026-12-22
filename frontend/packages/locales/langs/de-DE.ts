@@ -54,6 +54,10 @@ export default {
       confirm_enable: '„{name}“ aktivieren?',
       confirm_disable: '„{name}“ deaktivieren? Die Änderung wirkt sofort.',
     },
+    ip_allow_list: {
+      invalid_entry: 'Eintrag {index} ({value}) ist keine gültige IP-Adresse und kein gültiger CIDR-Bereich',
+      too_many: 'Höchstens {max} Einträge',
+    },
     gender: {
       female: 'Weiblich',
       male: 'Männlich',
@@ -176,6 +180,27 @@ export default {
     },
     async_options: {
       load_failed: 'Optionen konnten nicht geladen werden: {reason}',
+    },
+    attachment_upload: {
+      attach: 'Datei anhängen',
+      remove: 'Anhang {name} entfernen',
+      too_many: 'Höchstens {max} Anhänge',
+    },
+    batch_action: {
+      col_item: 'Eintrag',
+      col_reason: 'Grund',
+      confirm: '{count} ausgewählte Einträge: {label}?',
+      confirm_one: '„{name}“: {label}?',
+      confirm_button: '{label} ({count})',
+      done: '{label}: {count} Einträge erledigt.',
+      done_one: '{label}: „{name}“ erledigt.',
+      none_applicable: 'Keiner der ausgewählten Einträge ist für „{label}“ geeignet.',
+      reason_required: 'Bitte {label} ausfüllen.',
+      result_hint: 'Nach dem Schließen bleiben nur die fehlgeschlagenen Einträge ausgewählt, damit Sie sie nach der Korrektur erneut ausführen können.',
+      result_summary: '{succeeded} erfolgreich, {failed} fehlgeschlagen.',
+      result_title: 'Ergebnis: {label}',
+      skipped: 'Weitere {count} Einträge sind nicht betroffen und werden übersprungen.',
+      too_many: 'Es können höchstens {max} Einträge auf einmal verarbeitet werden. Bitte die Auswahl aufteilen.',
     },
     code_editor: {
       copy: 'Kopieren',
@@ -356,6 +381,7 @@ export default {
     schema_page: {
       action_confirm: 'Diese Aktion ausführen?',
       actions_column: 'Aktionen',
+      batch_action_count: '{label} ({count})',
       batch_action_content: '{label} der {count} ausgewählten Datensätze bestätigen?',
       batch_action_title: 'Massen-{label}',
       batch_delete: 'Massenlöschung',

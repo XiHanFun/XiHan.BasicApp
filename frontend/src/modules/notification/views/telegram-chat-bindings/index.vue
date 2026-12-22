@@ -420,10 +420,10 @@ async function removeRow(row: TelegramChatBindingRow) {
             <XInput v-model:value="form.remark" name="remark" clearable :max-length="500" :placeholder="t('notification.telegram_chat_bindings.form.remark_placeholder')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <p v-if="kindOptions.length === 0" class="xh-span-2 text-caption text-fg-muted">
+        <p v-if="kindOptions.length === 0" class="xh-span-2 m-0 mb-2 text-caption text-fg-muted">
           {{ t('notification.telegram_chat_bindings.form.no_owner_kinds') }}
         </p>
-        <p class="xh-span-2 text-caption text-fg-muted">
+        <p class="xh-span-2 m-0 text-caption text-fg-muted">
           {{ t('notification.telegram_chat_bindings.form.flow_hint') }}
         </p>
       </XhFormRoot>

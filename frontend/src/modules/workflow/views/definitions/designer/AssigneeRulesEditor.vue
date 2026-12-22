@@ -192,10 +192,10 @@ onMounted(async () => {
           :aria-label="t('workflow.designer.rule.value_label', { group: label, index: index + 1 })"
           @update:value="(raw: string | number | (string | number)[] | null) => updateRule(index, { values: raw ? [String(raw)] : [] })"
         />
-        <p v-else-if="editorOf(rule) === 'none'" class="text-xs text-muted-foreground">
+        <p v-else-if="editorOf(rule) === 'none'" class="m-0 text-xs text-muted-foreground">
           {{ t('workflow.designer.rule.starter_hint') }}
         </p>
-        <p v-else class="text-xs text-muted-foreground">
+        <p v-else class="m-0 text-xs text-muted-foreground">
           {{ t('workflow.designer.rule.custom_hint', { values: rule.values.join(', ') || '—' }) }}
         </p>
       </div>

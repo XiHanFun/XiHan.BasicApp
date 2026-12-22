@@ -1112,7 +1112,7 @@ async function submitAccountAction() {
       @update:show="(show: boolean) => !show && (accountAction = null)"
     >
       <XhFormRoot :id="accountFormId" class="xh-edit-form-grid" novalidate @submit="submitAccountAction">
-        <p class="xh-span-2 text-caption text-fg-muted">
+        <p class="xh-span-2 m-0 mb-2 text-caption text-fg-muted">
           {{ accountAction === 'delete' ? t('component.profile.security.delete_content') : t('component.profile.security.deactivate_content') }}
         </p>
         <XhFieldRoot class="xh-span-2" required :invalid="accountErrors.invalid('password')">
