@@ -2770,9 +2770,54 @@ export function configsResource(): SchemaResource<ConfigRow> {
 
 ## 合计
 
-报表一类的列表要看整个查询结果的合计，不只是这一页的。合计由后端算好、随分页结果一起返回，页面做两件事：
+报表一类的列表要看整个查询结果的合计，不只是这一页的。合计由后端算好、随分页结果一起返回，页面标出要显示的列。
 
-- 列表操作的响应带 `totals`：一组合计一项，字段名与行相同，如按币种各一组；`toSchemaPageResult` 会带上它，自己拼分页结果的资源写上 `totals` 即可。
+### 后端返回合计
+
+`PageResult<T>` 不带合计，要合计的列表操作自己定义响应：在 `items`、`total`、`page` 之外加一项 `totals`，一组合计一项，字段名与行相同。以按币种合计金额的订单列表为例：
+
+```csharp
+/// <summary>
+/// 一个币种的合计
+/// </summary>
+/// <param name="CurrencyCode">币种</param>
+/// <param name="Amount">金额</param>
+public sealed record OrderTotal(string CurrencyCode, decimal Amount);
+
+/// <summary>
+/// 一页订单，连同整个查询结果的合计
+/// </summary>
+/// <param name="Items">本页的行</param>
+/// <param name="Total">满足条件的总行数</param>
+/// <param name="Page">本页的页码与页大小</param>
+/// <param name="Totals">合计，一个币种一项</param>
+public sealed record OrderPage(IReadOnlyList<OrderResponse> Items, long Total, PageInfo Page, IReadOnlyList<OrderTotal> Totals);
+```
+
+`Queries/` 里先叠加关键字与筛选，再算合计，最后排序取页：
+
+```csharp
+// 关键字与筛选已经接在 query 上，排序还没接
+var sums = await query.Clone()
+    .GroupBy(o => o.CurrencyCode)
+    .OrderBy(o => o.CurrencyCode)
+    .Select(o => new { o.CurrencyCode, Amount = SqlFunc.AggregateSum(o.Amount) })
+    .ToListAsync(context.CancellationToken).ConfigureAwait(false);
+
+query = query.OrderBy(o => o.CreatedAt, OrderByType.Desc);
+var total = new RefAsync<int>();
+var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
+return new OrderPage([.. rows.Select(OrderResponse.From)], total.Value, request.Page, [.. sums.Select(s => new OrderTotal(s.CurrencyCode, s.Amount))]);
+```
+
+- 合计与列表用同一个 `query`，条件才一致；不要拿本页的 `rows` 相加，那只是这一页的。
+- 分组前先 `Clone()`：分组会留在原来的查询上，不复制时不报错，但总行数与本页的行都是分组之后的。
+- 不能相加的分开成组，如不同币种的金额；没有行时合计是空列表，页面不显示合计。
+- `OrderPage` 登记进本包的 `<包>JsonContext`，导出契约后 `totals` 随响应类型生成到前端。
+
+### 页面显示合计
+
+- 资源的 `page` 照常用 `toSchemaPageResult`，它会带上响应里的 `totals`；自己拼分页结果的资源写上 `totals` 即可。
 - 给要出现在合计里的字段写 `inTotals: true`：数字列，连同区分各组的列（如币种）。单元格照用这一列的 `render`。
 
 ```ts
