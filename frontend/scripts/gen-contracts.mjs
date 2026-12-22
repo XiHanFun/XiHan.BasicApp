@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 从后端导出的 contracts/openapi.json 生成前端契约层（方案 D5 / 6.3）：
+// 从后端导出的 contracts/openapi.json 生成前端契约层：
 //   packages/contracts/types.ts        openapi-typescript 的类型（paths / components / operations）
 //   packages/contracts/operations.ts   路由表 + 按资源分组的调用函数（users.create → invoke(...)）
 //   packages/contracts/permissions.ts  权限码字面量联合、操作 → 权限 / 策略映射、权限定义表

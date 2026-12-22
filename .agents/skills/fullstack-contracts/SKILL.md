@@ -5,7 +5,7 @@ description: 设计、变更、审查或诊断 XiHan.BasicApp 前后端契约时
 
 # XiHan.BasicApp 全栈契约
 
-用于 `backend/`、`frontend/` 之间的契约，以及 `docs/` 与 `plans/` 的同步。契约形态先读 `references/contracts.md`；涉及框架锁定、配置、Provider、表结构或部署时读 `references/operations.md`。方案 `plans/下一代总体方案.md` 的 D1–D12、5.4、5.13、5.14 与第 6.3 节是设计依据。
+用于 `backend/`、`frontend/` 之间的契约，以及 `docs/` 与 `plans/` 的同步。契约形态先读 `references/contracts.md`；涉及框架锁定、配置、Provider、表结构或部署时读 `references/operations.md`。设计依据是 `docs/why.md`、`docs/api-guide.md` 与 `docs/backend/contracts.md`。
 
 ## 契约清单
 
@@ -17,7 +17,7 @@ description: 设计、变更、审查或诊断 XiHan.BasicApp 前后端契约时
 4. 权限码、作用侧、`audited`、页面登记（页面码、路由、组件路径、读权限）与对应种子。
 5. 推送方法与载荷（`realtime.json`）。
 6. 后端 `contracts export` → `frontend/contracts/*` → `pnpm gen:contracts` → `packages/contracts/*` → 页面与测试。
-7. 后端测试、前端门禁、docs 与方案修订。
+7. 后端测试、前端门禁、docs、更新日志与 `plans/` 里正在做的方案。
 
 ## 不可变边界
 

@@ -24,7 +24,7 @@ using XiHan.Framework.Workflow.Abstractions.Tasks;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 待办、审批中心与审批业务（N3 第三批之四）
+/// 待办、审批中心与审批业务
 /// </summary>
 /// <remarks>
 /// 平台一侧：办理、转办、加签与审批记录，我已审批 / 抄送我的 / 我发起的，详情按参与关系鉴权与审批轨迹，撤回与中止回写，通知与按消息去重，工作台的「我的待办」，审批业务服务；

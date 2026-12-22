@@ -9,7 +9,7 @@ namespace XiHan.BasicApp.Host;
 /// 向量库连接 <c>BasicApp:AI:Qdrant</c>
 /// </summary>
 /// <remarks>
-/// 配了 <c>Host</c> 才登记 Qdrant 连接器并装框架的知识库 Provider（方案 D15）；没配即知识库不可用、操作返回框架的 <c>AI_UNAVAILABLE_002</c>，不悄悄退到内存
+/// 配了 <c>Host</c> 才登记 Qdrant 连接器并装框架的知识库 Provider；没配即知识库不可用、操作返回框架的 <c>AI_UNAVAILABLE_002</c>，不悄悄退到内存
 /// 向量维度、检索条数与切块参数在框架节 <c>XiHan:AI:Knowledge</c>
 /// </remarks>
 public sealed record QdrantSettings

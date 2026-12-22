@@ -23,7 +23,7 @@ namespace XiHan.BasicApp.Host.Endpoints;
 /// 文件的普通端点
 /// </summary>
 /// <remarks>
-/// 方案 5.4：只有 JSON 能进操作，上传与下载内容是普通端点，元数据管理是操作
+/// 只有 JSON 能进操作，上传与下载内容是普通端点，元数据管理是操作
 /// <list type="bullet">
 /// <item><c>POST /api/files/upload</c>：multipart 表单上传一个文件（字段 <c>file</c>，可选 <c>accessLevel</c>、<c>isTemporary</c>、<c>expiresAt</c>、<c>tags</c>、<c>remark</c>、<c>purpose</c>），要 <c>files.files.create</c>，返回文件；类型按用途的白名单与文件头核对</item>
 /// <item><c>GET /api/files/{id}/content</c>：已登录调用方按访问级别读当前一侧的文件内容（接口客户端用），支持单个区间的 <c>Range</c> 请求（206，不可满足 416）</item>

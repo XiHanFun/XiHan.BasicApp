@@ -104,7 +104,7 @@ public sealed class RealtimeScaleOutTests : IDisposable
         {
             var push = ctx.Services.GetRequiredService<IRealtimePush>();
 
-            // 操作都有工作单元，事务到第一次写入才开：开之前可以立即推送，开之后拒绝（方案 D10）
+            // 操作都有工作单元，事务到第一次写入才开：开之前可以立即推送，开之后拒绝
             await push.SendNowAsync(RealtimeHubs.Notification, RealtimeAudience.Users([Guid.NewGuid()]), "Ping", "now", TestJsonContext.Default.String, ctx.CancellationToken);
             await ctx.Services.GetRequiredService<SqlSugarUnitOfWork>().EnsureTransactionAsync(ctx.CancellationToken);
             await Assert.ThrowsAsync<InvalidOperationException>(() => push.SendNowAsync(RealtimeHubs.Notification, RealtimeAudience.Users([Guid.NewGuid()]), "Ping", "now", TestJsonContext.Default.String, ctx.CancellationToken).AsTask());

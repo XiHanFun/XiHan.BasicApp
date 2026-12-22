@@ -8,9 +8,6 @@ namespace XiHan.BasicApp.Notification;
 /// <summary>
 /// 通知包的页面登记
 /// </summary>
-/// <remarks>
-/// 方案 D4
-/// </remarks>
 public static class NotificationPages
 {
     /// <summary>

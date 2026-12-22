@@ -13,7 +13,7 @@ namespace XiHan.BasicApp.Architecture.Tests;
 /// 与框架 <c>SourceHygieneTests.XmlSummaries_AreOneConciseSentence</c> 同一套判定（框架 716db6db）：<c>&lt;summary&gt;</c> 三行写法、正文一行、
 /// 显示宽度不超过 40（中日韩字符与全角标点算 1，其余算 0.5，向上取整）、只一句（没有「；」与「。」）
 /// 注释（文档注释与行注释）句末一律不加「。」，一行里有多句时句间照常用「。」；注释里不写旧版本对照
-/// 规则、错误码、路由与方案出处写进 <c>&lt;remarks&gt;</c>，参数、返回值与异常写进 <c>&lt;param&gt;</c>、<c>&lt;returns&gt;</c>、<c>&lt;exception&gt;</c>：
+/// 规则、错误码与路由写进 <c>&lt;remarks&gt;</c>，参数、返回值与异常写进 <c>&lt;param&gt;</c>、<c>&lt;returns&gt;</c>、<c>&lt;exception&gt;</c>：
 /// 生成的 OpenAPI 与 Scalar 拿 summary 当标题与字段说明，长段说明会把页面挤乱。src 与 test 下的源码都查，不分访问级别
 /// </remarks>
 public sealed partial class XmlDocumentationTests

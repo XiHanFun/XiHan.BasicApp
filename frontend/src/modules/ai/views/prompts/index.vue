@@ -5,7 +5,7 @@
 
 <!--
   AI / 提示词
-  接口取自后端契约（ai-prompts.*）：列表不带正文，编辑先取详情；启停走行内操作（方案 N4 D4）
+  接口取自后端契约（ai-prompts.*）：列表不带正文，编辑先取详情；启停走行内操作
 -->
 <script setup lang="ts">
 import type { PromptRow, PromptStatus } from './use-prompts'

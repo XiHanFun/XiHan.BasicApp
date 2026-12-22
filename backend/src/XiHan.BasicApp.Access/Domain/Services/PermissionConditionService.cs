@@ -42,7 +42,6 @@ public sealed record ConditionBinding(GrantSubjectKind Kind, Guid SubjectId, str
 /// 权限条件的写入规则
 /// </summary>
 /// <remarks>
-/// 见方案 5.9
 /// 只挂在这一侧确实存在的授权绑定上（授予看框架授予存储，拒绝看规则行）；
 /// 角色须启用且不是内置角色；每个绑定最多 5 组、每组最多 10 条；子句按条件引擎编译，编译不过返回引擎的错误（<c>SECURITY_VALIDATION_002</c>）
 /// 停用的子句不校验结构以外的规则，启用时重新校验

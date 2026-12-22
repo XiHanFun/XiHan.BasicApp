@@ -21,7 +21,7 @@ namespace XiHan.BasicApp.Chat.Queries;
 /// 持有审计权限即看当前一侧全部会话的消息，不要求是成员。关键字匹配正文、发送人名与附件；
 /// 筛选 <c>conversationId</c>、<c>senderUserId</c>（<c>eq</c>）、<c>messageType</c>（<c>eq</c> / <c>in</c>）、<c>createdAt</c>（<c>ge</c> / <c>le</c>）、<c>isRecalled</c>（<c>eq</c>）；
 /// 没给 <c>isRecalled</c> 时缺省不含已撤回的，给 <c>includeRecalled</c> 为 <c>true</c> 即都看
-/// 排序 <c>createdAt</c>、<c>messageType</c>，缺省按发送时间倒序。另有消息详情与会话成员（方案 H4）
+/// 排序 <c>createdAt</c>、<c>messageType</c>，缺省按发送时间倒序。另有消息详情与会话成员
 /// 通话记录另列：筛选 <c>conversationId</c>、<c>initiatorUserId</c>、<c>participantUserId</c>（<c>eq</c>）、<c>media</c>、<c>status</c>、<c>endReason</c>（<c>eq</c> / <c>in</c>）、<c>startedAt</c>（<c>ge</c> / <c>le</c>），
 /// 排序 <c>startedAt</c>、缺省倒序，没有关键字
 /// </remarks>

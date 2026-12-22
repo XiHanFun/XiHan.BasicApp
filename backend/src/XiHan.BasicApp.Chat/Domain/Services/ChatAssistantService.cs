@@ -19,8 +19,8 @@ namespace XiHan.BasicApp.Chat.Domain.Services;
 /// </summary>
 /// <remarks>
 /// 回复是前端发出用户消息后单独发起的调用，生成期间增量推给本人，结束才落库为一条助手消息并按普通消息推送；助手输出与用户输入过同一套敏感词
-/// AI 关掉时没有 <see cref="IChatAssistants"/> 的实现，助手操作明确返回 <c>CHAT_UNAVAILABLE_001</c>；失败以 Problem Details 结束，同时立即推 <c>ChatAssistantCompleted</c> 带错误（方案 D13），不返回伪成功
-/// 写库都在生成结束之后：生成期间这次调用没有开事务，增量才能立即推（方案 D10）
+/// AI 关掉时没有 <see cref="IChatAssistants"/> 的实现，助手操作明确返回 <c>CHAT_UNAVAILABLE_001</c>；失败以 Problem Details 结束，同时立即推 <c>ChatAssistantCompleted</c> 带错误，不返回伪成功
+/// 写库都在生成结束之后：生成期间这次调用没有开事务，增量才能立即推
 /// </remarks>
 /// <param name="assistants">助手应答（AI 实现）</param>
 /// <param name="store">按侧读写聊天表</param>

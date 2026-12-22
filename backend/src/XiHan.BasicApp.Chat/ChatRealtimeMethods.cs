@@ -7,7 +7,7 @@ namespace XiHan.BasicApp.Chat;
 /// 聊天 Hub 的方法名
 /// </summary>
 /// <remarks>
-/// 服务端推 12 个方法（助手的两个随 N4 发出），客户端可调 4 个；<c>contracts export</c> 一并写进 <c>realtime.json</c>
+/// 服务端推 12 个方法（其中两个是助手的），客户端可调 4 个；<c>contracts export</c> 一并写进 <c>realtime.json</c>
 /// </remarks>
 public static class ChatRealtimeMethods
 {
@@ -58,12 +58,12 @@ public static class ChatRealtimeMethods
     public const string ChatPresenceChanged = "ChatPresenceChanged";
 
     /// <summary>
-    /// 助手回复的流式增量（N4）
+    /// 助手回复的流式增量
     /// </summary>
     public const string ChatAssistantDelta = "ChatAssistantDelta";
 
     /// <summary>
-    /// 助手回复结束（N4）
+    /// 助手回复结束
     /// </summary>
     public const string ChatAssistantCompleted = "ChatAssistantCompleted";
 

@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.Plugins.Domain.Packages;
 /// 插件包的信任判定
 /// </summary>
 /// <remarks>
-/// 方案第 7 节：按旁挂清单的发布者与签名里的公钥指纹在 <see cref="PluginsOptions.TrustedPublishers"/> 里找公钥，找到即核对签名，对不上的包一律拒绝
+/// 按旁挂清单的发布者与签名里的公钥指纹在 <see cref="PluginsOptions.TrustedPublishers"/> 里找公钥，找到即核对签名，对不上的包一律拒绝
 /// 没有签名、或签名的公钥不受信任，只在 <see cref="PluginsOptions.AllowUnsigned"/> 打开时放行
 /// 装好之后每次加载前按装时的结论与当时的配置再判一次：撤掉的公钥、关掉的放行开关对已装的版本同样生效
 /// </remarks>

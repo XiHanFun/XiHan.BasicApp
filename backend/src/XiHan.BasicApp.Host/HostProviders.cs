@@ -13,7 +13,7 @@ namespace XiHan.BasicApp.Host;
 /// 按配置装配的 Provider
 /// </summary>
 /// <remarks>
-/// 方案 5.13：配了连接才装 Redis（连同两级缓存）与消息代理，没配即 Full Profile 的内存实现，单机零外部依赖；配了依赖方 ID 才装 WebAuthn（通行密钥）
+/// 配了连接才装 Redis（连同两级缓存）与消息代理，没配即 Full Profile 的内存实现，单机零外部依赖；配了依赖方 ID 才装 WebAuthn（通行密钥）
 /// 连接的来源与框架 Provider 读取时同一套：显式的 <c>XiHan:Caching:Redis:Configuration</c> / <c>XiHan:Messaging:RabbitMQ:Configuration</c> / <c>XiHan:Messaging:Redis:Configuration</c>，
 /// 或绑定 <c>cache</c> / <c>queue</c>（<c>XiHan:Bindings</c> 与 <c>SERVICE_BINDING_ROOT</c> 目录）；值为空白即没配
 /// 消息代理只装一个：绑定 <c>queue</c> 的类型是 <c>cache:distributed</c> 或配了 <c>XiHan:Messaging:Redis:Configuration</c> 即 Redis Streams，其余配了的是 RabbitMQ；两个都配了启动即报错

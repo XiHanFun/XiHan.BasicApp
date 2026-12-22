@@ -17,7 +17,7 @@ export interface ViewSource {
   resolve: (component: string) => ViewLoader | undefined
 }
 
-// 全部页面：src/modules/<包>/views/**/index.vue。后端菜单的 component 字段是 kebab 路径 `<包>/<路径>/index`，去掉模块段后在这张表里精确匹配，不做多候选猜测（方案 6.5）
+// 全部页面：src/modules/<包>/views/**/index.vue。后端菜单的 component 字段是 kebab 路径 `<包>/<路径>/index`，去掉模块段后在这张表里精确匹配，不做多候选猜测
 const views = import.meta.glob<{ default: Component }>('/src/modules/*/views/**/index.vue')
 
 // 壳层自带、不归任何能力包的页面：后端照样登记进菜单，视图在 packages/views/_core 下

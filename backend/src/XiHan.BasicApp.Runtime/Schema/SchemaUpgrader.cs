@@ -38,7 +38,7 @@ public sealed record SchemaUpgradeReport(string? From, string? To, IReadOnlyList
 /// 结构升级执行器
 /// </summary>
 /// <remarks>
-/// 方案 5.14：表结构由 ORM 按实体建出与补齐，PostgreSQL、MySQL、SQL Server、Oracle 同一条路径。新库按实体建全部表、登记当前结构版本；
+/// 表结构由 ORM 按实体建出与补齐，PostgreSQL、MySQL、SQL Server、Oracle 同一条路径。新库按实体建全部表、登记当前结构版本；
 /// 已有库先执行脚本目录里比台账新的、本库类型的脚本（只做 ORM 做不了的改名、改类型、数据迁移），再按实体补缺的表与列（<see cref="SchemaMigration"/>）
 /// 多节点经台账行的条件更新抢升级锁（<see cref="SchemaLock"/>），别的节点等它升级完再看还有没有要做的；台账两张表先按实体建好再抢锁
 /// 平台库升完后，在同一把锁里逐个升级已就绪的租户独立库（<see cref="TenantSchemas"/>，台账在各自的库里，停用的租户也升）：平台库失败即升级失败；

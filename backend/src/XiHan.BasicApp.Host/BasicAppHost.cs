@@ -70,7 +70,7 @@ namespace XiHan.BasicApp.Host;
 /// 宿主的装配与端点映射
 /// </summary>
 /// <remarks>
-/// 方案 5.13：Full Profile + 显式 Provider + 全部能力包，可选模块按 <see cref="HostModules"/> 的开关装配，Redis 与 RabbitMQ 按 <see cref="HostProviders"/> 配了连接才装；端点按固定顺序映射。测试工程经 <see cref="Create"/> 复用同一份装配
+/// Full Profile + 显式 Provider + 全部能力包，可选模块按 <see cref="HostModules"/> 的开关装配，Redis 与 RabbitMQ 按 <see cref="HostProviders"/> 配了连接才装；端点按固定顺序映射。测试工程经 <see cref="Create"/> 复用同一份装配
 /// </remarks>
 public static class BasicAppHost
 {
@@ -140,7 +140,7 @@ public static class BasicAppHost
             .UseFeature<FilesFeature>()
             .UseFeature<NotificationFeature>()
             .UseFeature<AuditingFeature>()
-            // 配了 Redis 即跨实例：SignalR 背板、共享的在线登记、广播断开连接（方案 N3 第二批）
+            // 配了 Redis 即跨实例：SignalR 背板、共享的在线登记、广播断开连接
             .UseFeature(new RealtimeFeature(scaleOut: providers.Redis))
             .UseFeature<MaintenanceFeature>()
             // 入站 Webhook：第三方回调按接收方类型进 /webhooks/{kind}，报文存进开放平台的入站报文表（替换框架缺省的内存存储）

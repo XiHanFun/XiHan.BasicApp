@@ -24,7 +24,7 @@ namespace XiHan.BasicApp.AI.Infrastructure;
 /// 落库的 Provider 目录
 /// </summary>
 /// <remarks>
-/// 取代框架按配置建的目录（方案 A1，提供商落库）：启用中的提供商按编码映射成框架的 Provider 配置，聊天、嵌入与知识库都经它解析客户端
+/// 取代框架按配置建的目录（提供商落库）：启用中的提供商按编码映射成框架的 Provider 配置，聊天、嵌入与知识库都经它解析客户端
 /// 框架的目录接口是同步的，所以持一份内存快照：宿主启动时装载，提供商写入的调用提交之后重载（<c>AiProviderCatalogMiddleware</c>）；
 /// 配了 Redis 时写入方另写一个戳键，别的实例经共享缓存的变更通知重载，没配是单实例。重载只丢掉配置变了或没了的提供商缓存的客户端
 /// 解不开 API 密钥的提供商记 Warning 后不进快照，按未配置处理（fail-closed，不当明文用）
@@ -99,7 +99,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
     /// 提供商的聊天参数（最大输出与温度）
     /// </summary>
     /// <remarks>
-    /// 框架的 Provider 配置没有缺省聊天参数，由 BasicApp 随每次聊天调用带上（方案 D2）
+    /// 框架的 Provider 配置没有缺省聊天参数，由 BasicApp 随每次聊天调用带上
     /// </remarks>
     /// <param name="name">提供商的编码；为空即缺省提供商</param>
     /// <returns>聊天选项；提供商没配这两项或不在目录里为 <see langword="null"/></returns>

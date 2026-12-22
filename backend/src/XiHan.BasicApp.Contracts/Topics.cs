@@ -7,7 +7,7 @@ namespace XiHan.BasicApp.Contracts;
 /// 跨包的消息主题
 /// </summary>
 /// <remarks>
-/// 格式 <c>basicapp.&lt;包&gt;.&lt;事件&gt;</c>（方案 D7）。领域事件由发出的包经 <c>AddDomainEvent</c> 登记、随业务写入进发件箱，
+/// 格式 <c>basicapp.&lt;包&gt;.&lt;事件&gt;</c>。领域事件由发出的包经 <c>AddDomainEvent</c> 登记、随业务写入进发件箱，
 /// 订阅的包以 <c>AddMessageHandler</c> 订阅（竞争消费，按消息 ID 幂等）；载荷是 Contracts 里的记录。给插件的公开事件另在 <see cref="Events.PublicEvents"/> 列出，包内自用的主题（如 Realtime 的断开连接广播）不在这里
 /// </remarks>
 public static class Topics

@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.CodeGeneration;
 /// </summary>
 /// <remarks>
 /// 只在平台一侧。权限码的资源段与操作一致、按资源拆开，
-/// 启停与测试连接归 <c>update</c>（测试连接会写回结果，方案 C2）
+/// 启停与测试连接归 <c>update</c>（测试连接会写回结果）
 /// </remarks>
 public static class CodeGenerationPermissions
 {

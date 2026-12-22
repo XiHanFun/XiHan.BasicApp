@@ -197,7 +197,7 @@ public enum TenantDatabaseStatus
 /// 租户数据的隔离方式
 /// </summary>
 /// <remarks>
-/// 方案 5.10：Field（共库、按租户列过滤，缺省）与 Database（落租户库的实体在租户自己的库里）
+/// Field（共库、按租户列过滤，缺省）与 Database（落租户库的实体在租户自己的库里）
 /// </remarks>
 public enum TenantIsolationMode
 {

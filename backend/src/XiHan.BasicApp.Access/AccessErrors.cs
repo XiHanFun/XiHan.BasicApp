@@ -740,7 +740,7 @@ public static class AccessErrors
     /// 审批未启用
     /// </summary>
     /// <remarks>
-    /// Workflow 模块关掉时提交与重新提交授权申请即这个错误（方案 W1），列表照常、进度为空
+    /// Workflow 模块关掉时提交与重新提交授权申请即这个错误，列表照常、进度为空
     /// </remarks>
     public const string ApprovalUnavailable = "ACCESS_UNAVAILABLE_002";
 

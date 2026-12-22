@@ -12,7 +12,7 @@ namespace XiHan.BasicApp.Access.Domain.Entities;
 /// 约束规则（平台库实体，随所属侧）
 /// </summary>
 /// <remarks>
-/// 静态职责分离、动态职责分离、权限互斥、基数与条件五种约束（方案 5.9 与第 10 节第 7 项）收在一张表、按 <see cref="Type"/> 区分：五种共用编码、优先级、有效期与违规处理，判定入口只有 <c>ConstraintEnforcer</c> 一处
+/// 静态职责分离、动态职责分离、权限互斥、基数与条件五种约束收在一张表、按 <see cref="Type"/> 区分：五种共用编码、优先级、有效期与违规处理，判定入口只有 <c>ConstraintEnforcer</c> 一处
 /// 落平台库，按 <see cref="OwnerTenantId"/> 只在所属一侧判定：平台与各租户各自维护自己的合规规则，互不影响
 /// 约束的目标拆到 <see cref="SysConstraintRuleItem"/>，同一组号的项是一组、上限写在 <see cref="MaxAllowed"/>；条件只有条件类用到，以 JSON 存在 <see cref="Conditions"/>，不另建表
 /// 判定发生在授权变更时（指派角色、导入成员、直授权限、角色授予、改上级、委托角色、会话激活角色），只报这次变更带进来的违规：规则后加不会让已有的授权突然失效

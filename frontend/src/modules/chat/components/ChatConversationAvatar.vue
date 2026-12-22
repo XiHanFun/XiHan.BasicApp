@@ -36,7 +36,7 @@ const props = withDefaults(defineProps<{
 
 const FILE_ID = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i
 
-/** 群与部门群的文件头像以会话为访问范围（方案 H2）：凭会话换签名地址，不要通用文件权限 */
+/** 群与部门群的文件头像以会话为访问范围：凭会话换签名地址，不要通用文件权限 */
 const groupFile = computed(() => {
   const grouped = props.conversationType === 'Group' || props.conversationType === 'Department'
   return grouped && props.avatar && FILE_ID.test(props.avatar)

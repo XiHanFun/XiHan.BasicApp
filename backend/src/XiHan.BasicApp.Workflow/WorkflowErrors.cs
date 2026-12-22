@@ -7,7 +7,7 @@ namespace XiHan.BasicApp.Workflow;
 /// 工作流包的错误码
 /// </summary>
 /// <remarks>
-/// 与框架工作流的错误码同一个前缀 <c>WORKFLOW_</c>：框架占 001 段，BasicApp 自己的各类从 101 起编（设计稿 D5），前端按码就分得清是谁报的
+/// 与框架工作流的错误码同一个前缀 <c>WORKFLOW_</c>：框架占 001 段，BasicApp 自己的各类从 101 起编，前端按码就分得清是谁报的
 /// 引擎、定义目录与任务服务的失败（<c>WORKFLOW_VALIDATION_001</c> 定义不合法等）原样返回，不另起码
 /// </remarks>
 public static class WorkflowErrors

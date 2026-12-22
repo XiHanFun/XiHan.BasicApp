@@ -70,7 +70,7 @@ export function columnDataType(type: PluginColumnType | null | undefined): Schem
 
 /**
  * 列表操作一次取回全部行：关键字在各列的显示文本里找，再按页切片
- * 插件的列表操作不分页、不收筛选（方案 6.2），筛选与分页都在浏览器里做
+ * 插件的列表操作不分页、不收筛选，筛选与分页都在浏览器里做
  */
 export function pageRows(rows: readonly PluginRow[], view: PluginSchemaView, params: SchemaQueryParams): PageResult<PluginRow> {
   // 不分大小写，任一列的显示文本含关键字就算命中

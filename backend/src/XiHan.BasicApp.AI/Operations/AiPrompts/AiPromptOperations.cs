@@ -192,7 +192,7 @@ public sealed class SetAiPromptStatus(IRepository<SysAiPrompt, Guid> prompts, Ai
 /// 批量删除提示词
 /// </summary>
 /// <remarks>
-/// <c>DELETE /api/ai-prompts?ids=...</c>。逐项：不存在 <c>AI_NOTFOUND_102</c>，还被助手引用 <c>AI_CONFLICT_107</c>（方案 D5）。软删除，同编码可以重建
+/// <c>DELETE /api/ai-prompts?ids=...</c>。逐项：不存在 <c>AI_NOTFOUND_102</c>，还被助手引用 <c>AI_CONFLICT_107</c>。软删除，同编码可以重建
 /// </remarks>
 /// <param name="prompts">提示词仓储</param>
 /// <param name="assistants">助手仓储</param>

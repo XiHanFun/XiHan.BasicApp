@@ -23,7 +23,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 打开会话与开场白；回复的增量顺序到达、落库与两条推送；上下文取自库；检索增强带引用、只在调用方一侧；
-/// 失败以 Problem Details 结束并立即推送（方案 D13）；工具以调用方身份执行，没有权限时模型收到拒绝；AI 关掉后聊天照常、助手操作明确不可用
+/// 失败以 Problem Details 结束并立即推送；工具以调用方身份执行，没有权限时模型收到拒绝；AI 关掉后聊天照常、助手操作明确不可用
 /// 模型端点是仿真的 OpenAI 兼容端点，向量库用内存连接器
 /// </remarks>
 public sealed class ChatAssistantsTests : IDisposable
@@ -239,7 +239,7 @@ public sealed class ChatAssistantsTests : IDisposable
         Assert.Contains("Talk like a pirate.", messages[0]!["content"]!.ToJsonString(), StringComparison.Ordinal);
         Assert.Contains("second", messages[2]!["content"]!.ToJsonString(), StringComparison.Ordinal);
 
-        // 停用引用的提示词：回复失败、不回落到缺省，也不留消息（方案 D8）
+        // 停用引用的提示词：回复失败、不回落到缺省，也不留消息
         var (_, promptNow) = await SendAsync(server, HttpMethod.Get, $"/api/ai-prompts/{promptBody.GetProperty("id").GetString()}", null, Platform());
         var (disabled, _) = await SendAsync(server, HttpMethod.Post, $"/api/ai-prompts/{promptBody.GetProperty("id").GetString()}:set-status", new { concurrencyStamp = promptNow.GetProperty("concurrencyStamp").GetString(), status = "Disabled" }, Platform());
         Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
@@ -382,7 +382,7 @@ public sealed class ChatAssistantsTests : IDisposable
         var conversation = (await OpenAsync(server, assistant, token)).GetProperty("conversationId").GetString()!;
         await SayAsync(server, conversation, "Hello?", token);
 
-        // 检索失败不退化成纯模型回答（方案 D7）
+        // 检索失败不退化成纯模型回答
         var (failed, body) = await ReplyAsync(server, conversation, token);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, failed.StatusCode);
         Assert.Equal("AI_UNAVAILABLE_002", body.GetProperty("code").GetString());

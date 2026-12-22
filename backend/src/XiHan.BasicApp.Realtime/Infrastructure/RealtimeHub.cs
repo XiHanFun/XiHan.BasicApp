@@ -21,7 +21,7 @@ namespace XiHan.BasicApp.Realtime.Infrastructure;
 /// <param name="realtime">实时服务</param>
 public abstract class RealtimeHub(RealtimeHubServices realtime) : Hub
 {
-    // Identity 签发的访问令牌声明（方案 5.8），按原始类型名读
+    // Identity 签发的访问令牌声明，按原始类型名读
     private const string SubjectClaim = "sub";
     private const string SessionClaim = "sid";
     private const string TenantClaim = "tenant";

@@ -29,7 +29,7 @@ public sealed record ExternalLoginRequest([Required, StringLength(128)] string T
 /// </summary>
 /// <remarks>
 /// 匿名操作，登记在架构测试的匿名白名单。凭回调发的一次性票据，在登录页选的注册地里按（提供商, 第三方标识）找绑定的账号
-/// 没绑定即 <c>IDENTITY_DENIED_015</c>（拍板：不自动建号，先用账号密码登录、到个人中心绑定）；
+/// 没绑定即 <c>IDENTITY_DENIED_015</c>（不自动建号，先用账号密码登录、到个人中心绑定）；
 /// 之后与密码登录同样过租户、账号状态、锁定期与双因素，开会话前过登录守卫，并刷新绑定上的显示名、邮箱、头像与最近登录时间
 /// </remarks>
 /// <param name="cache">共享缓存（票据）</param>

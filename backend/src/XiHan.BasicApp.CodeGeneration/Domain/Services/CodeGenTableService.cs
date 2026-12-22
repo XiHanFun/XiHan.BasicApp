@@ -34,7 +34,7 @@ public sealed record CodeGenSyncResult(IReadOnlyList<string> Added, int Updated,
 /// 表配置的导入、同步结构与规则
 /// </summary>
 /// <remarks>
-/// 读库结构经框架的 <see cref="ISchemaReader"/>（主库传空，外部库传数据源的连接定义），表名照返回的原名、不自己转大小写（修订（八十三））
+/// 读库结构经框架的 <see cref="ISchemaReader"/>（主库传空，外部库传数据源的连接定义），表名照返回的原名、不自己转大小写
 /// 导入按表隔离：一张表读不到、已导入或没有列就记一条失败，其余照常导入；同步结构三路合并：结构字段以库为准，
 /// 推断字段只覆盖没被人工改过的，库里已删的列软删列配置
 /// </remarks>

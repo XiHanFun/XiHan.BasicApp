@@ -324,7 +324,7 @@ public sealed class UnpinChatMessage(ChatMessageService service) : IOperation<Ch
 /// 转发
 /// </summary>
 /// <remarks>
-/// <c>POST /api/chat-messages:forward</c>（方案 H1）。把同一个会话里的一条或多条消息转发到一个或多个会话，逐个会话成功或失败
+/// <c>POST /api/chat-messages:forward</c>。把同一个会话里的一条或多条消息转发到一个或多个会话，逐个会话成功或失败
 /// 逐条转发按原来的先后原样复制类型、正文与附件，不带「转发自」，助手回复按文本转出；<c>merge</c> 为真即合并成一条聊天记录转发
 /// </remarks>
 /// <param name="service">消息服务</param>
@@ -352,7 +352,7 @@ public sealed class ForwardChatMessage(ChatMessageService service) : IOperation<
 /// </summary>
 /// <remarks>
 /// <c>POST /api/chat-messages:fast-upload</c>。同一侧已有内容相同的正常文件时直接得到一个附件，没命中返回空，前端再走普通上传
-/// （<c>POST /api/chat-messages/attachments</c>）。只要聊天的发送权限（方案 H2）
+/// （<c>POST /api/chat-messages/attachments</c>）。只要聊天的发送权限
 /// </remarks>
 /// <param name="service">消息服务</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = ChatPermissions.ChatMessagesSend)]
@@ -377,7 +377,7 @@ public sealed class FastUploadChatAttachment(ChatMessageService service) : IOper
 /// </summary>
 /// <remarks>
 /// <c>GET /api/chat-messages:presign?conversationId=&amp;fileId=&amp;download=</c>。须是会话成员，附件须出现在这个会话的消息里、是会话现在的头像，
-/// 或是自己在聊天里上传、还没发出的文件（方案 H2）。地址原样使用、不能再拼参数
+/// 或是自己在聊天里上传、还没发出的文件。地址原样使用、不能再拼参数
 /// </remarks>
 /// <param name="service">消息服务</param>
 [Operation(Id, Stability = Stability.Preview, ReadOnly = true, Expose = Expose.Http, Permission = ChatPermissions.ChatMessagesRead)]
@@ -404,8 +404,8 @@ public sealed class PresignChatAttachment(ChatMessageService service) : IOperati
 /// </summary>
 /// <remarks>
 /// <c>POST /api/chat-messages:reply-assistant</c>。回复会话里最近一条用户提问：生成期间增量推给本人（<c>ChatAssistantDelta</c>），结束落库为一条助手消息、照常推送，再推 <c>ChatAssistantCompleted</c>
-/// 失败以 Problem Details 结束，同时立即推 <c>ChatAssistantCompleted</c> 带错误（方案 D13）；不是助手会话 <c>CHAT_VALIDATION_026</c>，没有提问 <c>CHAT_VALIDATION_027</c>，AI 关掉 <c>CHAT_UNAVAILABLE_001</c>，生成失败 <c>CHAT_UNAVAILABLE_002</c>，空输出 <c>CHAT_UNAVAILABLE_003</c>，命中敏感词 <c>CHAT_VALIDATION_023</c>
-/// 这次调用在写库之前不开事务，增量才能立即推（方案 D10）；工具以调用方身份执行，没有权限时模型收到拒绝、回复本身不失败
+/// 失败以 Problem Details 结束，同时立即推 <c>ChatAssistantCompleted</c> 带错误；不是助手会话 <c>CHAT_VALIDATION_026</c>，没有提问 <c>CHAT_VALIDATION_027</c>，AI 关掉 <c>CHAT_UNAVAILABLE_001</c>，生成失败 <c>CHAT_UNAVAILABLE_002</c>，空输出 <c>CHAT_UNAVAILABLE_003</c>，命中敏感词 <c>CHAT_VALIDATION_023</c>
+/// 这次调用在写库之前不开事务，增量才能立即推；工具以调用方身份执行，没有权限时模型收到拒绝、回复本身不失败
 /// </remarks>
 /// <param name="service">助手服务</param>
 [Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = ChatPermissions.ChatMessagesSend)]

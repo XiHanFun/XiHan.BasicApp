@@ -5,7 +5,7 @@ description: 实现、重构、审查或测试 XiHan.BasicApp 后端（backend/�
 
 # XiHan.BasicApp 后端开发
 
-用于 `backend/`。开始前读 `references/backend.md`，再读方案 `plans/下一代总体方案.md` 第 5 节里对应的小节、`docs/backend/development.md`，以及目标包的 `<包>Feature.cs`、相邻操作、`Queries/` 与集成测试。
+用于 `backend/`。开始前读 `references/backend.md`，再读 `docs/backend/development.md`、`docs/backend/` 里讲这项能力的那一页，以及目标包的 `<包>Feature.cs`、相邻操作、`Queries/` 与集成测试。
 
 ## 架构边界
 

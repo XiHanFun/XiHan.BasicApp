@@ -229,7 +229,7 @@ public static class WorkflowDefinitionLimits
     /// 设计器能放的活动类型
     /// </summary>
     /// <remarks>
-    /// 不含事件网关、补偿与外部任务（W4、W5）
+    /// 不含事件网关、补偿与外部任务
     /// </remarks>
     public static IReadOnlySet<string> ActivityTypes { get; } = new HashSet<string>(StringComparer.Ordinal)
     {

@@ -128,7 +128,7 @@ public sealed partial class KnowledgeDocumentService(
     /// 按命中的块生成答案
     /// </summary>
     /// <remarks>
-    /// 用框架内置的增强模板（方案 D9），最大输出与温度取提供商的配置（方案 D2）
+    /// 用框架内置的增强模板，最大输出与温度取提供商的配置
     /// </remarks>
     /// <param name="question">问题</param>
     /// <param name="chunks">命中的块</param>

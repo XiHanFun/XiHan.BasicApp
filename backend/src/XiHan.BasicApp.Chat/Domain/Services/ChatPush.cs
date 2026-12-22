@@ -138,7 +138,7 @@ public sealed class ChatPush(IRealtimePush push)
     /// 立即推一段助手增量，只给本人
     /// </summary>
     /// <remarks>
-    /// 增量不落库、不等提交：回复操作在写库之前没有开事务（方案 D10）
+    /// 增量不落库、不等提交：回复操作在写库之前没有开事务
     /// </remarks>
     /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
     /// <param name="conversationId">助手会话</param>

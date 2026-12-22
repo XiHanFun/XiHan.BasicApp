@@ -7,7 +7,7 @@ namespace XiHan.BasicApp.Contracts;
 /// 包的秩
 /// </summary>
 /// <remarks>
-/// 方案 D2：只能向下依赖、同层之间不引用。Tier 0 与 Tier 1 的链按箭头逐个递增，Tier 2 与 Tier 3 各自同秩（层内互不引用）
+/// 只能向下依赖、同层之间不引用。Tier 0 与 Tier 1 的链按箭头逐个递增，Tier 2 与 Tier 3 各自同秩（层内互不引用）
 /// 二开的包按它依赖到哪一层取值：只依赖 Contracts 与 Runtime 的业务包取 <see cref="Module"/>
 /// </remarks>
 public static class AppPackageRanks

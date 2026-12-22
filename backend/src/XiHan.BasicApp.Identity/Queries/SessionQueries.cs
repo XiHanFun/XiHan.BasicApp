@@ -198,7 +198,7 @@ public sealed class SessionQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IR
         query = context.GetSecurity().Tenant?.Id is { } tenantId
             ? query.Where(s => s.ActiveTenantId == tenantId)
             : query.Where(s => s.ActiveTenantId == null);
-        // 数据范围（方案 5.6）：受限主体只看得到自己与可见部门里的用户的会话
+        // 数据范围：受限主体只看得到自己与可见部门里的用户的会话
         return query.ApplyDataScope(await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false), static s => s.UserId);
     }
 

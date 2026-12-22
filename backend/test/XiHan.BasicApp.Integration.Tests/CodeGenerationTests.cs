@@ -17,7 +17,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证代码生成模块的数据源与模块开关
 /// </summary>
 /// <remarks>
-/// 数据源：名称唯一、口令与连接串加密存储且不回显、留空即不改、缺省最多一个、启停与修改带并发戳；方案 C2：被表配置引用的拒绝删除、
+/// 数据源：名称唯一、口令与连接串加密存储且不回显、留空即不改、缺省最多一个、启停与修改带并发戳；被表配置引用的拒绝删除、
 /// 测试连接要修改权限、解不开的密钥报错不当明文；只在平台一侧；关掉模块宿主照常启动、页面不下发
 /// </remarks>
 public sealed class CodeGenerationTests : IDisposable

@@ -20,7 +20,7 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <remarks>
 /// <c>PUT /api/users/{id}</c>。租户主体只能改注册在本租户的用户：外部成员的账号由其注册地维护，这里按不存在回答
 /// 联系方式能用来找回密码：改别人的邮箱或手机号要同时持有重置密码的权限，系统账号的只有本人能改，不然只有这个权限的人能绕过「系统账号不能被管理员重置密码」
-/// 字段安全（方案 5.9）：交回原值、脱敏值或空值的受保护字段视为没改、保留库里的原值；改了只读字段即拒绝。邮箱格式因此在决定之后才校验（脱敏后的邮箱不像邮箱）
+/// 字段安全：交回原值、脱敏值或空值的受保护字段视为没改、保留库里的原值；改了只读字段即拒绝。邮箱格式因此在决定之后才校验（脱敏后的邮箱不像邮箱）
 /// </remarks>
 /// <param name="users">用户仓储</param>
 /// <param name="permissions">权限判定（改联系方式）</param>
@@ -44,7 +44,7 @@ public sealed class UpdateUser(IRepository<SysUser, Guid> users, IPermissionChec
             return Error.NotFound(IdentityErrors.UserNotFound, IdentityMessages.UserNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
-        // 字段安全（方案 5.9）：只读字段的改动在 Access 的中间件里拒绝，交回的脱敏值已换回原值
+        // 字段安全：只读字段的改动在 Access 的中间件里拒绝，交回的脱敏值已换回原值
         var displayName = request.DisplayName.Trim();
         var email = Texts.Trimmed(request.Email);
         var phone = Texts.Trimmed(request.PhoneNumber);

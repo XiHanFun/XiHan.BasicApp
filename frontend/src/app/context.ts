@@ -748,7 +748,7 @@ export function registerApplicationContext(router: Router): void {
       }),
       popup: async () => (await inboxOps.popups({})).items.map(toShellDisplayItem),
     },
-    // 模仿登录（方案 5.8）：平台主体先选范围（平台账号或某个租户的成员），租户主体钉在本租户；候选、发起与结束都是 Identity 的操作
+    // 模仿登录：平台主体先选范围（平台账号或某个租户的成员），租户主体钉在本租户；候选、发起与结束都是 Identity 的操作
     impersonationApi: {
       // 可选范围：全部正常状态的租户（只有平台主体会调到；tenants.list 是平台专属操作）
       tenants: async () => (await tenantOps.list({

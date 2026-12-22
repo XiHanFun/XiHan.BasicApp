@@ -137,7 +137,7 @@ public sealed record GrantSource(GrantSubjectKind Kind, Guid SubjectId, IReadOnl
 /// 一条角色链：一个角色与它此刻传得到授予的上级
 /// </summary>
 /// <remarks>
-/// 见方案 5.9 角色继承。链上任一角色的 Deny 只拿走这条链，不影响别的角色
+/// 链上任一角色的 Deny 只拿走这条链，不影响别的角色
 /// </remarks>
 /// <param name="RoleId">链首的角色（持有或受委托的那个）</param>
 /// <param name="Members">链上的来源：首个是角色本身，其后是上级</param>

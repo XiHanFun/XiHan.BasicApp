@@ -12,7 +12,7 @@ import AccessDelegationsTab from './components/AccessDelegationsTab.vue'
 import AccessPermissionRequestsTab from './components/AccessPermissionRequestsTab.vue'
 
 /**
- * 授权申请页（一页两签，设计稿 D3）：页面码与路由仍是 access.delegations / /access/delegations，
+ * 授权申请页（一页两签）：页面码与路由仍是 access.delegations / /access/delegations，
  * 菜单权限是 access.permission-requests.read；「申请」页签在前，「委托」页签按 access.delegations.read 显示
  */
 defineOptions({ name: 'AccessDelegationsView' })

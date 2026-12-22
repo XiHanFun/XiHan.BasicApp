@@ -23,7 +23,7 @@ namespace XiHan.BasicApp.Plugins.Infrastructure;
 /// 把本节点加载的插件对齐到库里启用的插件（单例）
 /// </summary>
 /// <remarks>
-/// 方案 5.4：启动时与管理操作提交后各对齐一次。加载前按版本的签名结论与当时的受信任发布者再判一次信任（<see cref="PluginTrust.Recheck"/>），不过即记为失败、不起插件。已安装插件的页面变了先把菜单对齐过去（<see cref="PluginPages"/>）；再卸掉不再启用的，逐个加载启用的：版本或授予变了先卸后载；加载成功即把运行期贡献放进 <see cref="PluginRuntimeCatalog"/>
+/// 启动时与管理操作提交后各对齐一次。加载前按版本的签名结论与当时的受信任发布者再判一次信任（<see cref="PluginTrust.Recheck"/>），不过即记为失败、不起插件。已安装插件的页面变了先把菜单对齐过去（<see cref="PluginPages"/>）；再卸掉不再启用的，逐个加载启用的：版本或授予变了先卸后载；加载成功即把运行期贡献放进 <see cref="PluginRuntimeCatalog"/>
 /// 加载失败只让这个插件失败：错误码记进 <c>sys_plugin.last_error_code</c>，节点的健康项降级；换版本失败时重载旧版本，旧版本也起不来就留着失败
 /// 宿主加载成功后再核对插件的消息目录（随握手进本地化器）：接口文档的分组名与说明、每个资源标签的显示名要有 en-US，缺了即卸掉、记为失败
 /// 插件宿主按隔离级别取键控服务 <see cref="IPluginHost"/>，没装的隔离级别 <c>PLUGINS_UNAVAILABLE_101</c>

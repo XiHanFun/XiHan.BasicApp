@@ -9,7 +9,7 @@ namespace XiHan.BasicApp.Contracts.Files;
 /// 业务附件的文件（Files 实现）
 /// </summary>
 /// <remarks>
-/// 给自己界定访问范围的业务（如聊天以会话为范围，方案 H2）存取附件：上传与秒传按调用方所在的一侧存、记上来源，访问级别是「需要授权」（文件管理照旧要 <c>files.files.read</c>）；
+/// 给自己界定访问范围的业务（如聊天以会话为范围）存取附件：上传与秒传按调用方所在的一侧存、记上来源，访问级别是「需要授权」（文件管理照旧要 <c>files.files.read</c>）；
 /// 业务按自己的范围核对之后经 <see cref="SignAsync"/> 签出地址，不再要通用的文件权限。没装 Files 即没有实现
 /// </remarks>
 public interface IAttachmentFiles

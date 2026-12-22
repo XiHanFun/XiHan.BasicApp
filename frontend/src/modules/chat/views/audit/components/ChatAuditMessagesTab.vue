@@ -33,7 +33,7 @@ defineOptions({ name: 'ChatAuditMessagesTab' })
 const { t } = useI18n()
 const resource = chatAuditResource()
 
-// 消息列表之外有消息详情与会话成员（方案 H4）
+// 消息列表之外有消息详情与会话成员
 const detail = useAuditLoader((id: string) => chatAudit.get({ id }))
 const members = useAuditLoader((conversationId: string) => chatAudit.members({ conversationId }))
 

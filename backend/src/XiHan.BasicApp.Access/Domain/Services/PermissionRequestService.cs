@@ -24,7 +24,7 @@ namespace XiHan.BasicApp.Access.Domain.Services;
 /// <remarks>
 /// 提交即在同一个事务里经审批业务服务发起 <see cref="PermissionRequestStore.BusinessCode"/> 的流程；
 /// 修改后重新提交撤回旧流程、按新内容重新发起；申请人撤回与管理员手工驳回 / 撤回都同时撤回进行中的流程（业务自己撤回，不回调中止）
-/// Workflow 模块关掉时没有审批业务服务：列表照常、进度为空并标「审批未启用」，提交与重新提交即 <see cref="AccessErrors.ApprovalUnavailable"/>（方案 W1）
+/// Workflow 模块关掉时没有审批业务服务：列表照常、进度为空并标「审批未启用」，提交与重新提交即 <see cref="AccessErrors.ApprovalUnavailable"/>
 /// </remarks>
 /// <param name="store">读写与校验</param>
 /// <param name="ids">ID 生成</param>

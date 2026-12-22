@@ -374,8 +374,8 @@ public sealed class DeleteAiAssistants(IRepository<SysAiAssistant, Guid> assista
 /// 可勾选的工具
 /// </summary>
 /// <remarks>
-/// <c>GET /api/ai-assistants:tools</c>。从框架的工具目录列出，说明取调用方的区域；目录里的操作工具都是 <c>Expose.Ai</c> 的只读操作（方案 A3，<c>OperationExposureTests</c> 守护）
-/// 同时告诉表单有没有向量库：没有时开着「检索知识库」的助手回复会失败（方案 D7b）
+/// <c>GET /api/ai-assistants:tools</c>。从框架的工具目录列出，说明取调用方的区域；目录里的操作工具都是 <c>Expose.Ai</c> 的只读操作（<c>OperationExposureTests</c> 守护）
+/// 同时告诉表单有没有向量库：没有时开着「检索知识库」的助手回复会失败
 /// </remarks>
 /// <param name="tools">工具目录</param>
 /// <param name="services">本作用域的服务</param>

@@ -7,7 +7,7 @@ namespace XiHan.BasicApp.Contracts.Security;
 /// 套餐门控：租户能生效的权限白名单
 /// </summary>
 /// <remarks>
-/// 方案 5.9：有效权限与它求交。由 Tenancy 实现、Access 在 <c>auth.permissions</c>、权限目录与权限判定时消费；没有任何实现时不门控
+/// 有效权限与它求交。由 Tenancy 实现、Access 在 <c>auth.permissions</c>、权限目录与权限判定时消费；没有任何实现时不门控
 /// 平台侧不门控（调用方不该为平台调用它）；租户未绑定套餐即不受套餐限制（返回 <see langword="null"/>）
 /// </remarks>
 public interface IEditionGate

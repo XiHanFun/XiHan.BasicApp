@@ -7,7 +7,7 @@ import type { ChatCallMedia, ChatConversationType, ChatMemberRole, components, R
 
 /**
  * 在线聊天的类型：网络契约一律取生成的 `~/contracts`（后端 DTO 是真源），这里只起聊天侧的别名；
- * 推送载荷（后端 ChatPush.cs）不在 openapi.json 里，按后端记录逐字段写出；助手扩展点的类型随 AI 模块（N4）定
+ * 推送载荷（后端 ChatPush.cs）不在 openapi.json 里，按后端记录逐字段写出；助手扩展点的类型随 AI 模块定
  * 主键都是 GUID 字符串；消息在会话内的先后看 `seq`（会话内序号）
  */
 type Schemas = components['schemas']

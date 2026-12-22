@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.Access.Domain.Services;
 /// </summary>
 /// <remarks>
 /// 取 <see cref="RegisteredPermissions"/>：各包登记的 <see cref="PermissionCatalogSection"/> 加上运行期贡献的（已加载插件的权限码），随加载与卸载变化；按作用侧筛选（平台主体只命中 Platform / Both，租户主体只命中 Tenant / Both）
-/// 目录来自操作注册表侧的描述，不落库（方案 5.14：权限目录从注册表派生，不再手写清单）
+/// 目录来自操作注册表侧的描述，不落库（权限目录从注册表派生，不再手写清单）
 /// </remarks>
 /// <param name="registered">已登记的全部权限描述</param>
 public sealed class PermissionCatalog(RegisteredPermissions registered)

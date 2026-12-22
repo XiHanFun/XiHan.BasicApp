@@ -9,7 +9,7 @@ namespace XiHan.BasicApp.Runtime.Security;
 /// 应用侧的可逆加密
 /// </summary>
 /// <remarks>
-/// 方案 5.2 Runtime「数据保护」：用于要落库、用时又要还原的秘密（加密配置值，之后的渠道密钥、存储密钥、分库连接串）
+/// 用于要落库、用时又要还原的秘密（加密配置值、渠道密钥、存储密钥、分库连接串）
 /// 按用途（purpose）隔离：一个用途的密文换个用途解不开。密文带 <see cref="SecretProtection.CipherPrefix"/>；解不开按失败处理，不兼容历史明文
 /// </remarks>
 public interface ISecretProtector

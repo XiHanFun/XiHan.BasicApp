@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.AI;
 /// </summary>
 /// <remarks>
 /// 按资源分码，资源段与操作一致：启停与设缺省归 <c>update</c>，测试连接归 <c>execute</c>
-/// 提供商、提示词与助手的配置只在平台一侧（平台配置、租户经助手用到）；知识文档两侧都有（方案 A2：租户维护自己的知识）
+/// 提供商、提示词与助手的配置只在平台一侧（平台配置、租户经助手用到）；知识文档两侧都有（租户维护自己的知识）
 /// </remarks>
 public static class AIPermissions
 {

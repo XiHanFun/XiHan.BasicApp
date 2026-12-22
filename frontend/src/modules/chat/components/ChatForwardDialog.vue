@@ -80,7 +80,7 @@ async function handleForward(conversationId: string) {
   }
   sendingTo.value = conversationId
   try {
-    // 转发是服务端操作（方案 H1）：附件须是发送人自己上传的，前端原样重发转不了别人的附件；
+    // 转发是服务端操作：附件须是发送人自己上传的，前端原样重发转不了别人的附件；
     // 转出的消息经推送回到各会话（含本人的其他端）
     await getChatApi().forwardMessages(props.messages.map(message => message.messageId), [conversationId], props.merge)
     // 转发即发送，发出去了响一声

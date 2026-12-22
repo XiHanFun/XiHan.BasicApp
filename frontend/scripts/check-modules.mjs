@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 门禁：src/modules/<包> 是模块自己的声明（main.ts 按 setup.ts 装配，不另列清单）：每个模块有 setup.ts、locales/ 与 views/，目录名与视图路径是 kebab-case，视图键全局唯一，供后端菜单的 component 字段映射（方案 6.5）
+// 门禁：src/modules/<包> 是模块自己的声明（main.ts 按 setup.ts 装配，不另列清单）：每个模块有 setup.ts、locales/ 与 views/，目录名与视图路径是 kebab-case，视图键全局唯一，供后端菜单的 component 字段映射
 // 模块与后端包的对应由后端 PageViewsTests 双向核对：登记的组件都有视图，视图都有登记；二开加模块不改这个文件
 import { readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'

@@ -13,7 +13,7 @@ namespace XiHan.BasicApp.Runtime.Queries;
 /// 数据范围：取当前主体的判定并套到 SqlSugar 查询上
 /// </summary>
 /// <remarks>
-/// 方案 5.6：判定按「归属人列」或「部门列」套到查询上
+/// 判定按「归属人列」或「部门列」套到查询上
 /// 平台侧与没有装 Access 的宿主一律不受限；受限时生成 <c>owner IN (...) [OR department IN (...)]</c>
 /// </remarks>
 public static class DataScopeQuery

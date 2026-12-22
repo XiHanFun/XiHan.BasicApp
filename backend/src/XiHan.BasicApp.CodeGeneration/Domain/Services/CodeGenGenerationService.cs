@@ -28,7 +28,7 @@ namespace XiHan.BasicApp.CodeGeneration.Domain.Services;
 /// <remarks>
 /// 渲染之后按交付方式分流，产物包存成 Files 的临时文件（7 天，同导出中心），写进项目经 <see cref="CodeGenProjectWriter"/>；
 /// 每次生成不论成败都记一条历史，成功才回写表的生成状态与时间。失败的那条在独立的短事务里写（调用失败会回滚自己的写入）
-/// 产物包不放进响应，由历史的下载端点取（方案已定）
+/// 产物包不放进响应，由历史的下载端点取
 /// </remarks>
 /// <param name="engine">生成管线</param>
 /// <param name="tables">表配置服务</param>

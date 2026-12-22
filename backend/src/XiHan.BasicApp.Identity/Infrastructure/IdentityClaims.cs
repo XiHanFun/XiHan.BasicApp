@@ -9,7 +9,7 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// 本应用签发的 JWT 里的声明名
 /// </summary>
 /// <remarks>
-/// 见方案 5.8。框架 <c>Security.Jwt</c> 按 <c>sub</c> 认主体、<c>MultiTenancy</c> 按 <c>tenant</c> 解析租户、授权按 <c>role</c> 查授予
+/// 框架 <c>Security.Jwt</c> 按 <c>sub</c> 认主体、<c>MultiTenancy</c> 按 <c>tenant</c> 解析租户、授权按 <c>role</c> 查授予
 /// </remarks>
 public static class IdentityClaims
 {

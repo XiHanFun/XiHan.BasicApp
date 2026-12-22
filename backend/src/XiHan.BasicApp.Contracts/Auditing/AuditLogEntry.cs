@@ -152,7 +152,7 @@ public sealed class PermissionChangeLogEntry : AuditLogEntry
 /// 一条条件命中：访问策略或权限条件在一次调用上的判定结果
 /// </summary>
 /// <remarks>
-/// 方案 5.12。由 Auditing 落进按月分表的条件命中日志，同一批落库里键相同、同一分钟的合并计数
+/// 由 Auditing 落进按月分表的条件命中日志，同一批落库里键相同、同一分钟的合并计数
 /// </remarks>
 public sealed class ConditionHitLogEntry : AuditLogEntry
 {
@@ -213,7 +213,7 @@ public sealed class ConditionHitLogEntry : AuditLogEntry
 /// 一条开放接口日志：签名开放接口一次调用的接入方与签名结果
 /// </summary>
 /// <remarks>
-/// 方案 5.12，OpenPlatform 写入。成败、状态码、错误与耗时由 Auditing 取调用结果，
+/// OpenPlatform 写入。成败、状态码、错误与耗时由 Auditing 取调用结果，
 /// 无论成败都记（验签失败的调用本身就是失败）。请求与响应正文是解密后的明文摘要，由写入方截断
 /// </remarks>
 public sealed class OpenApiLogEntry : AuditLogEntry

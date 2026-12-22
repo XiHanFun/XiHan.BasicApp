@@ -14,7 +14,7 @@ namespace XiHan.BasicApp.Host.Endpoints;
 /// 代码生成的普通端点
 /// </summary>
 /// <remarks>
-/// <c>GET /api/codegen-histories/{id}/package</c>：以附件下载一次生成的产物包（Zip），要生成历史的读权限（方案 D1 列出的普通端点）
+/// <c>GET /api/codegen-histories/{id}/package</c>：以附件下载一次生成的产物包（Zip），要生成历史的读权限
 /// 产物包是 Files 的临时文件（7 天），经临时文件契约读出，不再要通用的文件权限；写进项目、生成失败或已到期的是 <c>CODEGENERATION_NOTFOUND_005</c>
 /// 生成的响应不带产物包，生成之后从这里下载。访问日志按 <c>codegen-histories.package</c> 记录。只在代码生成模块开着时映射
 /// </remarks>

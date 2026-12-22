@@ -11,7 +11,7 @@ namespace XiHan.BasicApp.Runtime.Persistence;
 /// </summary>
 /// <remarks>
 /// 框架的建表清单不公开，这里从仓储登记表重放出来：直接遍历登记项喂给只记类型的登记器，不改登记表的状态
-/// 容器建好之后第一次取用时才收集，那时各包都已登记完。租户库只建实现 <see cref="IMultiTenant"/> 的实体（方案 D3、D6）
+/// 容器建好之后第一次取用时才收集，那时各包都已登记完。租户库只建实现 <see cref="IMultiTenant"/> 的实体
 /// </remarks>
 public sealed class EntityTypeCatalog
 {
