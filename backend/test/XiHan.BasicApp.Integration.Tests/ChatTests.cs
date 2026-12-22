@@ -363,8 +363,8 @@ public sealed class ChatTests : IDisposable
         await using var aliceHub = Connect(server, (await AuthFlowTests.LoginAsync(server, "alice", Password, "acme")).GetProperty("accessToken").GetString()!);
         await using var carolHub = Connect(server, (await AuthFlowTests.LoginAsync(server, "carol", Password, "acme")).GetProperty("accessToken").GetString()!);
         var (kickedSeen, carolRemoved, carolStray) = (ExpectChange(aliceHub, "department-kicked"), ExpectChange(carolHub, "removed"), ExpectChange(carolHub, "department-kicked"));
-        await aliceHub.StartAsync();
-        await carolHub.StartAsync();
+        await StartReadyAsync(aliceHub);
+        await StartReadyAsync(carolHub);
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Delete, $"/api/memberships?ids={carolJoined.GetProperty("id").GetString()}", null, organizer)).Status);
         Assert.Equal(conversation, (await kickedSeen.Task.WaitAsync(_wait)).GetProperty("conversationId").GetString());
         Assert.Equal(conversation, (await carolRemoved.Task.WaitAsync(_wait)).GetProperty("conversationId").GetString());
@@ -402,7 +402,7 @@ public sealed class ChatTests : IDisposable
         // 改名并换负责人：群名与群主跟着变，接手的人解除禁言，群里的人收到会话变更
         await using var bobHub = Connect(server, (await AuthFlowTests.LoginAsync(server, "bob", Password, "acme")).GetProperty("accessToken").GetString()!);
         var infoChanged = ExpectChange(bobHub, "info-changed");
-        await bobHub.StartAsync();
+        await StartReadyAsync(bobHub);
         await UpdateAsync("Research", alice);
         Assert.Equal(conversation, (await infoChanged.Task.WaitAsync(_wait)).GetProperty("conversationId").GetString());
         await EventuallyAsync(async () => await RoleAsync(alice) == "Owner");
@@ -1052,9 +1052,9 @@ public sealed class ChatTests : IDisposable
         var (bobRemoved, bobStray) = (ExpectChange(bobHub, "removed"), ExpectChange(bobHub, "member-removed"));
         var (carolLeft, carolSawRemoval) = (ExpectChange(carolHub, "left"), ExpectChange(carolHub, "member-removed"));
         var aliceSawRemoval = ExpectChange(aliceHub, "member-removed");
-        await aliceHub.StartAsync();
-        await bobHub.StartAsync();
-        await carolHub.StartAsync();
+        await StartReadyAsync(aliceHub);
+        await StartReadyAsync(bobHub);
+        await StartReadyAsync(carolHub);
 
         // 被移出：留下的人收到成员少了；被移出的人收到的是「你被移出了」，不是让他去重读成员的那一种（重读只会被拒绝）
         Assert.Equal(HttpStatusCode.OK, (await CallAsync(server, HttpMethod.Post, "/api/chat-conversations:remove-members", new { conversationId = group, userIds = new[] { bob } }, alice)).Status);
@@ -1097,9 +1097,9 @@ public sealed class ChatTests : IDisposable
         var toBob = ExpectPresence(bobHub, alice);
         var toCarol = ExpectPresence(carolHub, alice);
         var toDave = ExpectPresence(daveHub, alice);
-        await bobHub.StartAsync();
-        await carolHub.StartAsync();
-        await daveHub.StartAsync();
+        await StartReadyAsync(bobHub);
+        await StartReadyAsync(carolHub);
+        await StartReadyAsync(daveHub);
         await carolHub.InvokeAsync(ChatRealtimeMethods.JoinConversation, group);
 
         // 读的时候带此刻的状态：alice 还没连上
@@ -1267,6 +1267,19 @@ public sealed class ChatTests : IDisposable
             options.AccessTokenProvider = () => Task.FromResult<string?>(token);
         })
         .Build();
+
+    /// <summary>
+    /// 连上 Hub，回来时服务端已经把连接加进推送组
+    /// </summary>
+    /// <remarks>
+    /// StartAsync 在握手完成时就返回，服务端随后才在 OnConnectedAsync 里进组；Hub 在它之后才处理调用，所以连上后先打一个来回，之后的推送不会漏
+    /// </remarks>
+    /// <param name="connection">要连上的连接</param>
+    private static async Task StartReadyAsync(HubConnection connection)
+    {
+        await connection.StartAsync();
+        await connection.InvokeAsync(ChatRealtimeMethods.LeaveConversation, Guid.Empty.ToString());
+    }
 
     private static TaskCompletionSource<JsonElement> Expect(HubConnection connection, string method)
     {
