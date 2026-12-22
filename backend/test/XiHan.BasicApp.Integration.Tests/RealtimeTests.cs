@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -24,10 +25,10 @@ public sealed class RealtimeTests : IDisposable
 
     public void Dispose() => _database.Dispose();
 
-    private static HubConnection Connect(BasicAppTestServer server, string token) => new HubConnectionBuilder()
+    private static HubConnection Connect(BasicAppTestServer server, string token, HttpMessageHandler? handler = null) => new HubConnectionBuilder()
         .WithUrl("http://localhost/hubs/notification", options =>
         {
-            options.HttpMessageHandlerFactory = _ => server.Server.CreateHandler();
+            options.HttpMessageHandlerFactory = _ => handler ?? server.Server.CreateHandler();
             options.Transports = HttpTransportType.LongPolling;
             options.AccessTokenProvider = () => Task.FromResult<string?>(token);
         })
@@ -133,5 +134,98 @@ public sealed class RealtimeTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
         var (_, after) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/sessions:summary", token: platform));
         Assert.Equal((1, 1), (after.GetProperty("activeSessions").GetInt32(), after.GetProperty("realtimeOnlineUsers").GetInt32()));
+    }
+
+    [Fact]
+    public async Task RevokedSession_CollectsTheForcedLogoutOnItsNextPoll_AndIsThenClosed()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var login = await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123");
+        var token = login.GetProperty("accessToken").GetString()!;
+        var session = login.GetProperty("sessionId").GetString()!;
+        using var polls = new PollGate(server.Server.CreateHandler());
+        await using var hub = Connect(server, token, polls);
+        var settingChanged = Expect(hub, "UserSettingChanged");
+        var forced = Expect(hub, "ForceLogout");
+        var closed = Closed(hub);
+        await hub.StartAsync();
+        await WaitOnlineAsync(server, platform, 1);
+
+        // 推一条把在等的那次轮询用掉，下一次扣住：吊销正好落在两次轮询之间
+        polls.Hold();
+        var (saved, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Put, "/api/user-settings", """{"scene":"Preference","key":"global","value":"{}","clientId":"tab-a","origin":"1,1"}""", platform));
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+        await settingChanged.Task.WaitAsync(_wait);
+        var (revoked, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/sessions:revoke", JsonSerializer.Serialize(new { ids = new[] { session }, reason = "maintenance" }), platform));
+        Assert.Equal(HttpStatusCode.OK, revoked.StatusCode);
+
+        // 放行后的这次轮询带着已吊销的令牌，照样取得到通知
+        polls.Release();
+        Assert.Equal("maintenance", (await forced.Task.WaitAsync(_wait)).GetProperty("reason").GetString());
+
+        // 放行的只有这条连接的轮询：往连接里发消息、拿别的标识来轮询、新建连接都拒绝
+        var poll = polls.LastPoll!;
+        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(HttpMethod.Post, poll));
+        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(HttpMethod.Get, new Uri("http://localhost/hubs/notification?id=" + Guid.NewGuid().ToString("N"))));
+        Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(HttpMethod.Post, new Uri("http://localhost/hubs/notification/negotiate?negotiateVersion=1")));
+
+        // 宽限过后断开，原来的标识也不能再轮询
+        await closed.Task.WaitAsync(_wait);
+        for (var attempt = 0; await StatusAsync(HttpMethod.Get, poll) != HttpStatusCode.Unauthorized; attempt++)
+        {
+            Assert.True(attempt < 100, "The closed connection could still be polled.");
+            await Task.Delay(50);
+        }
+
+        async Task<HttpStatusCode> StatusAsync(HttpMethod method, Uri uri)
+        {
+            using var client = new HttpClient(server.Server.CreateHandler());
+            using var request = new HttpRequestMessage(method, uri);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var response = await client.SendAsync(request);
+            return response.StatusCode;
+        }
+    }
+
+    /// <summary>
+    /// 能把长轮询的下一次轮询扣住的处理器
+    /// </summary>
+    /// <param name="inner">真正发请求的处理器</param>
+    private sealed class PollGate(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        private volatile TaskCompletionSource? _held;
+        private volatile Uri? _lastPoll;
+
+        /// <summary>
+        /// 最近一次轮询的地址，带着连接标识
+        /// </summary>
+        public Uri? LastPoll => _lastPoll;
+
+        /// <summary>
+        /// 扣住之后发出的轮询，已经在等的那次不受影响
+        /// </summary>
+        public void Hold() => _held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>
+        /// 放行扣住的轮询
+        /// </summary>
+        public void Release() => _held?.TrySetResult();
+
+        /// <inheritdoc />
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            // 轮询是 GET，协商与发消息是 POST
+            if (request.Method == HttpMethod.Get)
+            {
+                _lastPoll = request.RequestUri;
+                if (_held is { } held)
+                {
+                    await held.Task.WaitAsync(cancellationToken);
+                }
+            }
+
+            return await base.SendAsync(request, cancellationToken);
+        }
     }
 }

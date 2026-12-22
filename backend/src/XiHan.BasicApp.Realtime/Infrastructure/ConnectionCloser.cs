@@ -20,7 +20,7 @@ internal sealed record RealtimeNode(string Id)
 /// 移出与断开连接（单例）
 /// </summary>
 /// <remarks>
-/// 先把连接移出全部组（之后的推送不再送到它），宽限之后再断开：先发出的 <c>ForceLogout</c> 还在连接的发送缓冲里（长轮询要等下一次轮询取走），立即断开会把它丢掉
+/// 先把连接移出全部组（之后的推送不再送到它），宽限之后再断开：先发出的 <c>ForceLogout</c> 还在连接的发送缓冲里（长轮询要等下一次轮询取走，宽限里由 <see cref="SessionAuthenticationFilter"/> 放行），立即断开会把它丢掉
 /// 移出组走 Hub 的组管理，配了 Redis 时经背板对别的实例上的连接同样生效；断开只能断本实例上的连接
 /// </remarks>
 /// <param name="registry">本实例的连接登记</param>
@@ -62,10 +62,23 @@ internal sealed class ConnectionCloser(ConnectionRegistry registry, RealtimeHubC
             await RemoveFromGroupsAsync(connection.Hub, connection.ConnectionId, connection.AllGroups).ConfigureAwait(false);
         }
 
-        // 断开留到宽限之后在后台做，调用方不等
-        if (connections.Count > 0)
+        CloseLater(connections);
+    }
+
+    /// <summary>
+    /// 让一批连接在宽限之后断开
+    /// </summary>
+    /// <remarks>
+    /// 断开在后台做，调用方不等。已经在等断开的不重新计时，宽限从头一次算起
+    /// </remarks>
+    /// <param name="connections">要断开的连接</param>
+    public static void CloseLater(IReadOnlyList<RealtimeConnection> connections)
+    {
+        // 会话门禁与吊销都会走到这里，同一条连接只计时一次
+        var closing = connections.Where(static c => c.BeginClosing()).ToList();
+        if (closing.Count > 0)
         {
-            _ = AbortLaterAsync(connections);
+            _ = AbortLaterAsync(closing);
         }
     }
 
@@ -75,7 +88,7 @@ internal sealed class ConnectionCloser(ConnectionRegistry registry, RealtimeHubC
     /// <remarks>
     /// 先发出的强制下线通知可能还在发送缓冲里，马上断开会把它丢掉
     /// </remarks>
-    /// <param name="connections">已经移出全部组的连接</param>
+    /// <param name="connections">刚记下要断开的连接</param>
     private static async Task AbortLaterAsync(IReadOnlyList<RealtimeConnection> connections)
     {
         await Task.Delay(_disconnectGrace).ConfigureAwait(false);
