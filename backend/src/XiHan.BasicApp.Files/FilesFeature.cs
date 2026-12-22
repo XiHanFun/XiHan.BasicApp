@@ -106,11 +106,11 @@ public sealed class FilesFeature : IHostedFeature, IDisposable
         context.Services.AddScoped<IAttachmentFiles, AttachmentFiles>();
         context.Services.AddScoped<ITemporaryFiles, TemporaryFiles>();
         context.Services.AddScoped<StorageConfigQueries>();
-        context.Services.AddSingleton<ExportJobs>();
+        context.Services.AddSingleton<FileTaskJobs<ExportJob>>();
         context.Services.AddSingleton<ExportRunner>();
         context.Services.AddScoped<ExportTaskService>();
         context.Services.AddScoped<ExportTaskQueries>();
-        context.Services.AddSingleton<ImportJobs>();
+        context.Services.AddSingleton<FileTaskJobs<ImportJob>>();
         context.Services.AddSingleton<ImportRunner>();
         context.Services.AddScoped<ImportTaskService>();
         context.Services.AddSeeder<StorageConfigSeeder>();

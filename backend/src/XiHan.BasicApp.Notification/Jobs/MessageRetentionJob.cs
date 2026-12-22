@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using System.Linq.Expressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -50,11 +49,6 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
     public const int DefaultRetentionDays = 180;
 
     /// <summary>
-    /// 保留天数的上限（十年）
-    /// </summary>
-    public const int MaxRetentionDays = 3650;
-
-    /// <summary>
     /// 一批删除的条数
     /// </summary>
     public const int BatchSize = 1000;
@@ -81,7 +75,12 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
     {
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(context);
-        var days = await RetentionDaysAsync(context).ConfigureAwait(false);
+        var days = await RetentionDays.ReadAsync(
+            readers.FirstOrDefault(),
+            RetentionDaysConfigKey,
+            DefaultRetentionDays,
+            static value => Error.Validation(NotificationErrors.RetentionInvalid, NotificationMessages.RetentionInvalid, MessageArguments.Of(("value", value))),
+            context).ConfigureAwait(false);
         if (!days.TryGetValue(out var retention))
         {
             return days.Error!;
@@ -189,37 +188,6 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
                 return removed;
             }
         }
-    }
-
-    /// <summary>
-    /// 读取保留天数
-    /// </summary>
-    /// <remarks>
-    /// 没装 Settings 或参数没建即用缺省值；建了必须是 1 到 <see cref="MaxRetentionDays"/> 的整数
-    /// </remarks>
-    /// <param name="context">调用上下文</param>
-    /// <returns>保留天数；参数读不到或填得不合法即失败</returns>
-    private async ValueTask<Result<int>> RetentionDaysAsync(InvocationContext context)
-    {
-        if (readers.FirstOrDefault() is not { } reader)
-        {
-            return DefaultRetentionDays;
-        }
-
-        var configured = await reader.GetAsync(RetentionDaysConfigKey, context).ConfigureAwait(false);
-        if (!configured.TryGetValue(out var value))
-        {
-            return configured.Error!;
-        }
-
-        if (!value.TryGetValue(out var text))
-        {
-            return DefaultRetentionDays;
-        }
-
-        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) && days is >= 1 and <= MaxRetentionDays
-            ? days
-            : Error.Validation(NotificationErrors.RetentionInvalid, NotificationMessages.RetentionInvalid, MessageArguments.Of(("value", text)));
     }
 
     /// <summary>

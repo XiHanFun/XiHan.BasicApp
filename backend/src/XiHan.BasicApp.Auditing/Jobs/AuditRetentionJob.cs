@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Auditing.Domain.Entities;
@@ -44,11 +43,6 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
     /// </summary>
     public const int BatchSize = 1000;
 
-    /// <summary>
-    /// 保留天数的上限（十年）
-    /// </summary>
-    public const int MaxRetentionDays = 3650;
-
     private static readonly DateTimeOffset _earliest = new(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
     /// <summary>
@@ -72,7 +66,12 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
         ArgumentNullException.ThrowIfNull(run);
         ArgumentNullException.ThrowIfNull(context);
         var cancellationToken = context.CancellationToken;
-        var days = await RetentionDaysAsync(context).ConfigureAwait(false);
+        var days = await RetentionDays.ReadAsync(
+            configs,
+            AuditLogOptions.RetentionDaysConfigKey,
+            options.DefaultRetentionDays,
+            static value => Error.Validation(AuditingErrors.RetentionInvalid, AuditingMessages.RetentionInvalid, MessageArguments.Of(("value", value))),
+            context).ConfigureAwait(false);
         // 保留天数读不出或不合法就一条都不删：按错误的保留期删掉的补不回来
         if (!days.TryGetValue(out var retention))
         {
@@ -118,33 +117,6 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
 
         LogPurged(logger, retention, cutoff, removed, failures);
         return TenantSides.Outcome(Name, failures);
-    }
-
-    /// <summary>
-    /// 读取保留天数
-    /// </summary>
-    /// <remarks>
-    /// 参数没建用缺省值；建了必须是 1 到 <see cref="MaxRetentionDays"/> 的整数
-    /// </remarks>
-    /// <param name="context">调用上下文</param>
-    /// <returns>保留天数；参数读不出或值不合法为失败</returns>
-    private async ValueTask<Result<int>> RetentionDaysAsync(InvocationContext context)
-    {
-        var configured = await configs.GetAsync(AuditLogOptions.RetentionDaysConfigKey, context).ConfigureAwait(false);
-        if (!configured.TryGetValue(out var value))
-        {
-            return configured.Error!;
-        }
-
-        // 没建参数或值留空，用配置里的缺省天数
-        if (!value.TryGetValue(out var text))
-        {
-            return options.DefaultRetentionDays;
-        }
-
-        return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) && days is >= 1 and <= MaxRetentionDays
-            ? days
-            : Error.Validation(AuditingErrors.RetentionInvalid, AuditingMessages.RetentionInvalid, MessageArguments.Of(("value", text)));
     }
 
     /// <summary>

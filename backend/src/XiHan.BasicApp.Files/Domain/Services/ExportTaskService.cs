@@ -39,7 +39,7 @@ public sealed record ExportSubmission(string BusinessType, string? TaskName, Exp
 /// <param name="registry">操作登记表</param>
 /// <param name="ids">ID 生成器</param>
 /// <param name="clock">时钟</param>
-public sealed class ExportTaskService(SideRows rows, FileService files, ExportJobs queue, OperationRegistry registry, IIdGenerator<Guid> ids, TimeProvider clock)
+public sealed class ExportTaskService(SideRows rows, FileService files, FileTaskJobs<ExportJob> queue, OperationRegistry registry, IIdGenerator<Guid> ids, TimeProvider clock)
 {
     /// <summary>
     /// 取调用方的用户 ID
