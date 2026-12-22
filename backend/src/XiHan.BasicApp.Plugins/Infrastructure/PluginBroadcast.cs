@@ -14,7 +14,7 @@ namespace XiHan.BasicApp.Plugins.Infrastructure;
 /// 插件改动的跨实例广播（单例）
 /// </summary>
 /// <remarks>
-/// 方案 5.4：管理操作提交、本实例对齐之后发一条 <see cref="Topic"/>，其他实例收到后各自对齐（<see cref="PluginChangedHandler"/>）。消息不带内容，收到的实例重新读库
+/// 管理操作提交、本实例对齐之后发一条 <see cref="Topic"/>，其他实例收到后各自对齐（<see cref="PluginChangedHandler"/>）。消息不带内容，收到的实例重新读库
 /// 单实例时是内存代理，配了 RabbitMQ 等代理才跨实例。广播是尽力而为：发不出只记日志，漏掉的变更由定时对齐补上（<see cref="PluginReconciler.RefreshAsync"/>）
 /// </remarks>
 /// <param name="scopes">作用域工厂</param>

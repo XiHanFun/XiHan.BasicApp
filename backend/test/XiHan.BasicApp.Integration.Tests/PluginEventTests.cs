@@ -13,7 +13,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 插件订阅公开事件：示例插件 CrmPlugin 收到「建了用户」，记成客户管理的动态
 /// </summary>
 /// <remarks>
-/// 方案 E5.4：宿主为全部公开事件预先竞争订阅（插件都在运行期加载），投给批准过这个事件的插件；握手订阅了没批准的事件即加载失败
+/// 宿主为全部公开事件预先竞争订阅（插件都在运行期加载），投给批准过这个事件的插件；握手订阅了没批准的事件即加载失败
 /// </remarks>
 public sealed class PluginEventTests : IDisposable
 {

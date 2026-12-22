@@ -13,7 +13,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 真插件进程的全程：示例插件 CrmPlugin
 /// </summary>
 /// <remarks>
-/// 方案 E1 的退出条件：安装 → 启用 → HTTP 调用 → 租户隔离 → 套餐门控 → 分组文档出现插件 → 停用后路由与分组都撤回 → 卸载清理；插件的失败按握手的消息目录翻译，页面描述带调用方语言的前端文案
+/// 插件全程：安装 → 启用 → HTTP 调用 → 租户隔离 → 套餐门控 → 分组文档出现插件 → 停用后路由与分组都撤回 → 卸载清理；插件的失败按握手的消息目录翻译，页面描述带调用方语言的前端文案
 /// </remarks>
 public sealed class PluginEndToEndTests : IDisposable
 {

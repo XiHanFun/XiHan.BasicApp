@@ -45,7 +45,7 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 │  ├─ src/modules/<包>/                 # 别名 @：各能力包的页面、文案与 setup.ts
 │  └─ scripts/                          # gen-contracts 与各门禁
 ├─ docs/                                # 文档站
-├─ plans/                               # 总体方案、对齐矩阵与方案脚本
+├─ plans/                               # 总体方案与性能基准脚本
 └─ .github/workflows/                   # ci.yml 构建测试与门禁、release.yml 发布镜像、deploy-docs.yml 部署文档
 ```
 

@@ -20,7 +20,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 首批公开事件：建用户、改账号状态、开通租户，以及导出的事件契约
 /// </summary>
 /// <remarks>
-/// 方案 E5.4 与 D7：领域事件随业务写入进发件箱，信封带发生时的租户；事件契约 <c>events.json</c> 与 Contracts 的公开事件一一对应
+/// 方案 D7：领域事件随业务写入进发件箱，信封带发生时的租户；事件契约 <c>events.json</c> 与 Contracts 的公开事件一一对应
 /// </remarks>
 public sealed class PublicEventsTests : IDisposable
 {

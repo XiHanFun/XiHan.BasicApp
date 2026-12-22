@@ -19,7 +19,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 插件的审批业务：示例插件 CrmPlugin 的折扣申请走完宿主的审批
 /// </summary>
 /// <remarks>
-/// 方案 E5.3：提交时插件回调宿主发起审批，发起人是提交的用户；审批详情的单据取插件、单据组件是插件的脚本模块；办理到结论、撤回到中止都回写插件
+/// 提交时插件回调宿主发起审批，发起人是提交的用户；审批详情的单据取插件、单据组件是插件的脚本模块；办理到结论、撤回到中止都回写插件
 /// </remarks>
 public sealed class PluginApprovalTests : IDisposable
 {
