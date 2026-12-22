@@ -183,7 +183,7 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 作业没有调用主体，也没有租户上下文。要逐租户处理的，在作业里按 Runtime 的 `TenantSides` 逐侧遍历：
 
 - 遍历范围是平台、共库的租户与已就绪的独立库；配了连接还没初始化的独立库不算。停用、到期的租户照样算（清理不看租户是否启用）。
-- 每一侧开独立作用域，独立库先经 `TenantShardScope.BindTenantAsync` 绑定分片，再开带 `TenantId` 的工作单元；一批一个工作单元，成功即提交。
+- 每一侧的处理放进 Runtime 的 `StoreScope.InSideAsync(scopes, side, …)`：独立作用域，独立库先绑定分片，再开带 `TenantId` 的工作单元，执行完即提交、抛出即回滚；一批调一次。直接用 SqlSugar 客户端分几步写的，先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`，否则回滚不了前面几步。
 - 一侧失败只记日志、计入失败，其余照常处理完；最后用 `TenantSides.Outcome(Name, failures)` 汇总，有失败时整次记为失败（`RUNTIME_UNAVAILABLE_006`），作业页看得出来。
 
 完整写法参照 `Files/Jobs/FileUploadExpiryJob.cs`。作业写库时操作人字段为空。

@@ -6,12 +6,11 @@ using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Runtime.MultiTenancy;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Auditing.Database.Trail;
 using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
-using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
 
@@ -136,7 +135,7 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
         while (true)
         {
             // 一批一个工作单元：后面的批次失败，前面删掉的不回滚
-            var batch = await InScopeAsync(tenant, async (services, ct) =>
+            var batch = await StoreScope.InSideAsync(scopes, tenant, async (services, ct) =>
             {
                 var repository = services.GetRequiredService<IRepository<TEntity, Guid>>();
                 var rows = await repository.ListAsync(query, ct).ConfigureAwait(false);
@@ -169,7 +168,7 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
         while (true)
         {
             // 不带租户：各侧的操作审计都在同一张表里，一次清完
-            var batch = await InScopeAsync(null, async (services, ct) =>
+            var batch = await StoreScope.InSideAsync(scopes, null, async (services, ct) =>
             {
                 var repository = services.GetRequiredService<IRepository<AuditRecord, Guid>>();
                 var rows = await repository.ListAsync(query, ct).ConfigureAwait(false);
@@ -186,45 +185,6 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
             {
                 return removed;
             }
-        }
-    }
-
-    /// <summary>
-    /// 在独立作用域、带租户的工作单元里执行一批（独立库的租户先绑定分片）
-    /// </summary>
-    /// <remarks>
-    /// 成功即提交，抛出即回滚
-    /// </remarks>
-    /// <param name="tenant">哪一侧，为空即不带租户、也不绑定分片</param>
-    /// <param name="work">这一批要做的事，返回处理的条数</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns><paramref name="work"/> 返回的条数</returns>
-    private async Task<int> InScopeAsync(string? tenant, Func<IServiceProvider, CancellationToken, Task<int>> work, CancellationToken cancellationToken)
-    {
-        await using var scope = scopes.CreateAsyncScope();
-        // 独立库的租户：先按租户目录绑定分片（框架 TenantShardScope），清的是它自己的库
-        if (tenant is not null)
-        {
-            (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(tenant, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
-        }
-
-        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-        await unitOfWork.BeginAsync(new UnitOfWorkOptions { TenantId = tenant }, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var count = await work(scope.ServiceProvider, cancellationToken).ConfigureAwait(false);
-            (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
-            return count;
-        }
-        catch
-        {
-            // 工作单元还开着就先回滚，再把异常抛给上层计失败
-            if (unitOfWork.State == UnitOfWorkState.Active)
-            {
-                await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-
-            throw;
         }
     }
 

@@ -113,15 +113,13 @@ public abstract partial class WebhookRetentionJob<TRecord>(IEnumerable<IConfigVa
         var removed = 0L;
         while (true)
         {
-            var batch = 0;
             // 每批一个独立的工作单元：不长时间占着锁，中途失败时删过的批次已经落定
-            (await StoreScope.WriteAsync(scopes, async (services, ct) =>
+            var batch = await StoreScope.InSideAsync(scopes, null, async (services, ct) =>
             {
                 var client = ClientOf(services);
                 var ids = await client.Queryable<TRecord>().AS(table).Where(expired).OrderBy(e => e.Id).Take(BatchSize).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
-                batch = ids.Count == 0 ? 0 : await client.Deleteable<TRecord>().AS(table).In(ids).ExecuteCommandAsync(ct).ConfigureAwait(false);
-                return Result.Success();
-            }, cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
+                return ids.Count == 0 ? 0 : await client.Deleteable<TRecord>().AS(table).In(ids).ExecuteCommandAsync(ct).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
             removed += batch;
             if (batch < BatchSize)
             {

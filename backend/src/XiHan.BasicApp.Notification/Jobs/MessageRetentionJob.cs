@@ -8,8 +8,7 @@ using XiHan.BasicApp.Contracts.Entities;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Runtime.MultiTenancy;
-using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
-using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -151,38 +150,24 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
         var removed = 0L;
         while (true)
         {
-            // 一批一个作用域与工作单元，事务不会拖长，中途失败时前面几批已经删掉
-            // 独立库的租户要先绑定分片，再按这一侧开工作单元
-            await using var scope = scopes.CreateAsyncScope();
-            (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
-            var unitOfWork = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.BeginAsync(new UnitOfWorkOptions { TenantId = side }, cancellationToken).ConfigureAwait(false);
-            int batch;
-            try
+            // 一批一个工作单元，事务不会拖长，中途失败时前面几批已经删掉
+            var (batch, rows) = await StoreScope.InSideAsync(scopes, side, async (services, ct) =>
             {
+                var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
                 var client = unitOfWork.ConnectionFor(typeof(SysNotification));
                 // 去掉全局过滤器，已经软删除的也一并清掉
-                var ids = await client.Queryable<SysNotification>().ClearFilter().Where(n => n.TenantId == side && n.IsSystem && n.CreatedAt < cutoff).OrderBy(n => n.Id).Take(BatchSize).Select(n => n.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-                batch = ids.Count;
-                if (batch > 0)
+                var ids = await client.Queryable<SysNotification>().ClearFilter().Where(n => n.TenantId == side && n.IsSystem && n.CreatedAt < cutoff).OrderBy(n => n.Id).Take(BatchSize).Select(n => n.Id).ToListAsync(ct).ConfigureAwait(false);
+                if (ids.Count == 0)
                 {
-                    // 先删收件箱条目再删通知，不留下找不到通知的条目
-                    removed += await client.Deleteable<SysUserNotification>().Where(u => u.TenantId == side && ids.Contains(u.NotificationId)).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-                    removed += await client.Deleteable<SysNotification>().In(ids).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
+                    return (0, 0);
                 }
 
-                (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
-            }
-            catch
-            {
-                if (unitOfWork.State == UnitOfWorkState.Active)
-                {
-                    await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                }
-
-                throw;
-            }
-
+                // 先删收件箱条目再删通知，不留下找不到通知的条目；两步在一个事务里，后一步失败时前一步一起撤回
+                await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
+                var entries = await client.Deleteable<SysUserNotification>().Where(u => u.TenantId == side && ids.Contains(u.NotificationId)).ExecuteCommandAsync(ct).ConfigureAwait(false);
+                return (ids.Count, entries + await client.Deleteable<SysNotification>().In(ids).ExecuteCommandAsync(ct).ConfigureAwait(false));
+            }, cancellationToken).ConfigureAwait(false);
+            removed += rows;
             if (batch < BatchSize)
             {
                 return removed;
@@ -202,29 +187,14 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
         var removed = 0L;
         while (true)
         {
-            // 一批一个作用域与工作单元，事务不会拖长，中途失败时前面几批已经删掉
-            await using var scope = scopes.CreateAsyncScope();
-            var unitOfWork = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.BeginAsync(new UnitOfWorkOptions(), cancellationToken).ConfigureAwait(false);
-            int batch;
-            try
+            // 一批一个工作单元，事务不会拖长，中途失败时前面几批已经删掉；这几张是平台库的表，不分侧
+            var batch = await StoreScope.InSideAsync(scopes, null, async (services, ct) =>
             {
-                var client = unitOfWork.ConnectionFor(typeof(TEntity));
+                var client = services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(TEntity));
                 // 去掉全局过滤器，已经软删除的也一并清掉
-                var ids = await client.Queryable<TEntity>().ClearFilter().Where(due).OrderBy(e => e.Id).Take(BatchSize).Select(e => e.Id).ToListAsync(cancellationToken).ConfigureAwait(false);
-                batch = ids.Count == 0 ? 0 : await client.Deleteable<TEntity>().In(ids).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-                (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
-            }
-            catch
-            {
-                if (unitOfWork.State == UnitOfWorkState.Active)
-                {
-                    await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-                }
-
-                throw;
-            }
-
+                var ids = await client.Queryable<TEntity>().ClearFilter().Where(due).OrderBy(e => e.Id).Take(BatchSize).Select(e => e.Id).ToListAsync(ct).ConfigureAwait(false);
+                return ids.Count == 0 ? 0 : await client.Deleteable<TEntity>().In(ids).ExecuteCommandAsync(ct).ConfigureAwait(false);
+            }, cancellationToken).ConfigureAwait(false);
             removed += batch;
             if (batch < BatchSize)
             {

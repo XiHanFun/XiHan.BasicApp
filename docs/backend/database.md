@@ -218,8 +218,9 @@ XiHan__Bindings__db__value=Host=<主机>;Port=5432;Database=<库名>;Username=<�
 | 平台一侧的租户库实体 | Runtime 的 `SideRows` | 框架仓储要求调用带租户；平台一侧的行（租户为 `platform`）经它按侧读写，写之前开事务，与操作的其余写入一起提交 |
 | 按月分表的日志 | 仓储按 `[SplitTable(SplitType.Month)]` 自动走分表入口，`EntityQuery<T>.Within(from, to)` 限定扫描的表；`Queries/` 里用 `.SplitTable(from, to)` | 不给时间范围即扫全部分表 |
 | 独立于调用事务的读写 | `Runtime.Persistence.StoreScope.ReadAsync` / `ReadPrimaryAsync` / `WriteAsync` | 失败计数、会话门禁、读穿缓存的加载 |
+| 后台作业逐侧读写 | `Runtime.Persistence.StoreScope.InSideAsync` | 自建作用域，独立库先绑定分片，执行完即提交、抛出即回滚 |
 | 先查重再写入、又没有唯一索引可挡 | `Runtime.Persistence.TransactionLocks.AcquireAsync` | 在调用事务里按键加锁，提交或回滚时释放；PostgreSQL 用事务级咨询锁，其他数据库不加锁。能用唯一索引挡住的不用它 |
-| 后台对租户库的工作 | 框架 `TenantShardScope` 或 Contracts 的 `ITenantScopeRunner` | 在自建作用域里、首次取持久化客户端之前按租户绑定分片 |
+| 后台对租户库的其他工作 | 框架 `TenantShardScope` 或 Contracts 的 `ITenantScopeRunner` | 在自建作用域里、首次取持久化客户端之前按租户绑定分片 |
 
 参数列表的查询（`Settings/Queries/ConfigQueries.cs`，节选）就是这样起手的：
 

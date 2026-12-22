@@ -43,7 +43,7 @@ src/XiHan.BasicApp.<包>/
 | 按 ID、按规约、计数、增删改、批量 | `IRepository<TEntity, Guid>`（`AddGeneratedRepositories()` 登记），自动租户、软删除、并发戳、时间 |
 | 分页、投影、联表、聚合 | `Queries/` 注入 `ISqlSugarClient`，以 `TenantScopedQuery.ForAsync<T>(client, context)` 起手，数据范围用 `ApplyDataScope(...)`；取页用 `ToStablePageAsync(request.Page, total, ct)`（最后补主键排序，翻页不重不漏）；枚举筛选用 `Runtime.Queries.FilterEnums.Of<TEnum>(value)` 解析，`eq` 与 `in` 同一条，单选用 `FilterEnums.One`，时刻用 `FilterTimes.Of` |
 | 独立于调用事务的读写 | `Runtime.Persistence.StoreScope.ReadAsync / WriteAsync` |
-| 后台对租户库的工作 | `TenantShardScope.BindTenantAsync`（框架 ADR-0057）或 `ITenantScopeRunner` |
+| 后台对租户库的工作 | 逐侧处理用 `StoreScope.InSideAsync`（分几步直接写库的先调 `EnsureTransactionAsync`），其余用 `TenantShardScope.BindTenantAsync`（框架 ADR-0057）或 `ITenantScopeRunner` |
 
 - 小工具用现成的，不在包里另写：选填文本 `Texts.Trimmed`、超长截断 `Texts.Clip`、平台侧判断 `TenantIds.IsPlatform`、当前一侧 `SideRows.SideOf(context)`、生效区间 `EffectivePeriod.Covers`、清理作业的保留天数 `RetentionDays.ReadAsync`、先租户后平台取定义 `OwnOrPlatform.FindAsync`。前四个与 `Covers` 都只用在内存里的值上，SqlSugar 的查询条件照旧写成列的比较。
 - 库决定协议：平台库实体（租户、用户与账号、角色与授权、菜单、参数、字典、模板、存储配置……）不实现 `IMultiTenant`，用 `OwnerTenantId`（平台 = `TenantIds.Platform`）分侧；租户库实体（部门、文件、日志、通知投递……）用 `TenantScoped*` 基类，没有租户上下文时什么都查不到。

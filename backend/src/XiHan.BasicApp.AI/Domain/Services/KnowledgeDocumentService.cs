@@ -11,8 +11,6 @@ using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.AI.Abstractions.Chat;
 using XiHan.Framework.AI.Abstractions.Knowledge;
 using XiHan.Framework.Localization.Abstractions.Messages;
-using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
-using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.AI.Domain.Services;
@@ -258,28 +256,11 @@ public sealed partial class KnowledgeDocumentService(
     /// <param name="write">要做的写入，用这个工作单元里的 <see cref="SideRows"/></param>
     /// <param name="cancellationToken">取消令牌</param>
     private async Task WriteAsync(string side, Func<SideRows, CancellationToken, Task> write, CancellationToken cancellationToken)
-    {
-        await using var scope = scopes.CreateAsyncScope();
-        // 先绑定分片再取工作单元：取过数据库连接之后就不能再绑了
-        (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
-        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-        await unitOfWork.BeginAsync(new UnitOfWorkOptions { TenantId = side }, cancellationToken).ConfigureAwait(false);
-        try
+        => await StoreScope.InSideAsync(scopes, side, async (services, ct) =>
         {
-            await write(scope.ServiceProvider.GetRequiredService<SideRows>(), cancellationToken).ConfigureAwait(false);
-            (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
-        }
-        catch
-        {
-            // 没提交成就回滚，异常照样抛给调用方去补偿
-            if (unitOfWork.State == UnitOfWorkState.Active)
-            {
-                await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-
-            throw;
-        }
-    }
+            await write(services.GetRequiredService<SideRows>(), ct).ConfigureAwait(false);
+            return true;
+        }, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 记下补偿删除向量也失败了

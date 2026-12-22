@@ -8,8 +8,7 @@ using XiHan.BasicApp.Chat.Domain.Entities;
 using XiHan.BasicApp.Chat.Domain.Services;
 using XiHan.BasicApp.Contracts.Files;
 using XiHan.BasicApp.Runtime.MultiTenancy;
-using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
-using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -118,7 +117,7 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
         // 先删消息，不满一批即删完了；两段共用一个批数上限，免得一侧占住整次作业
         while (batches < MaxBatchesPerSide)
         {
-            var batch = await InScopeAsync(side, (client, files) => PurgeMessagesAsync(client, files, side, cutoff, cancellationToken), cancellationToken).ConfigureAwait(false);
+            var batch = await InSideAsync(side, (client, files) => PurgeMessagesAsync(client, files, side, cutoff, cancellationToken), cancellationToken).ConfigureAwait(false);
             purged += batch;
             batches++;
             if (batch.Messages < BatchSize)
@@ -130,7 +129,7 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
         // 剩下的批数删通话，通话也不满一批才算这一侧清完
         while (batches < MaxBatchesPerSide)
         {
-            var batch = await InScopeAsync(side, (client, _) => PurgeCallsAsync(client, side, cutoff, cancellationToken), cancellationToken).ConfigureAwait(false);
+            var batch = await InSideAsync(side, (client, _) => PurgeCallsAsync(client, side, cutoff, cancellationToken), cancellationToken).ConfigureAwait(false);
             purged += batch;
             batches++;
             if (batch.Calls < BatchSize)
@@ -143,36 +142,23 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
     }
 
     /// <summary>
-    /// 在独立作用域、带租户的工作单元里处理一批：成功即提交，抛出即回滚
+    /// 在一侧的库里处理一批
     /// </summary>
+    /// <remarks>
+    /// 附件与消息在同一侧的库里，文件的删除跟这批消息在同一个工作单元里提交
+    /// </remarks>
     /// <param name="side">侧（租户 ID 或 <c>platform</c>）</param>
     /// <param name="work">处理一批，拿到这一侧的连接与附件文件（没装 Files 为空）</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>这一批删除的条数</returns>
-    private async Task<Purged> InScopeAsync(string side, Func<ISqlSugarClient, IAttachmentFiles?, Task<Purged>> work, CancellationToken cancellationToken)
-    {
-        // 先绑定分片再开工作单元：独立库的租户要连到它自己的库
-        await using var scope = scopes.CreateAsyncScope();
-        (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
-        var unitOfWork = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>();
-        await unitOfWork.BeginAsync(new UnitOfWorkOptions { TenantId = side }, cancellationToken).ConfigureAwait(false);
-        try
+    private Task<Purged> InSideAsync(string side, Func<ISqlSugarClient, IAttachmentFiles?, Task<Purged>> work, CancellationToken cancellationToken)
+        => StoreScope.InSideAsync(scopes, side, async (services, ct) =>
         {
-            // 附件与消息在同一侧的库里，文件的删除跟这批消息在同一个工作单元里提交
-            var purged = await work(unitOfWork.ConnectionFor(typeof(SysChatMessage)), scope.ServiceProvider.GetService<IAttachmentFiles>()).ConfigureAwait(false);
-            (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
-            return purged;
-        }
-        catch
-        {
-            if (unitOfWork.State == UnitOfWorkState.Active)
-            {
-                await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-
-            throw;
-        }
-    }
+            // 一批要分几步删，先开事务：后面一步失败时前面删掉的一起撤回
+            var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
+            await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
+            return await work(unitOfWork.ConnectionFor(typeof(SysChatMessage)), services.GetService<IAttachmentFiles>()).ConfigureAwait(false);
+        }, cancellationToken);
 
     /// <summary>
     /// 一批过期消息：先删不再用到的附件文件，再删表情回应与消息

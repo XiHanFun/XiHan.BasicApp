@@ -5,8 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Files.Domain.Services;
 using XiHan.BasicApp.Runtime.MultiTenancy;
-using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
-using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
 using XiHan.Framework.Scheduling.Abstractions.Schedules;
@@ -67,7 +66,7 @@ public sealed partial class TemporaryFilePurgeJob(TenantSides sides, IServiceSco
                 // 取满一批说明可能还有，接着删；一侧到了批数上限就停，免得积压多的占住整次运行
                 do
                 {
-                    batch = await InScopeAsync(side, cancellationToken).ConfigureAwait(false);
+                    batch = await StoreScope.InSideAsync(scopes, side, (services, ct) => services.GetRequiredService<FileService>().PurgeExpiredAsync(side, ct), cancellationToken).ConfigureAwait(false);
                     purged += batch;
                     batches++;
                 }
@@ -89,40 +88,6 @@ public sealed partial class TemporaryFilePurgeJob(TenantSides sides, IServiceSco
         // 有一侧失败，这次运行就算失败；有剩余不算失败，只写进日志
         LogPurged(logger, purged, deferred, failures);
         return TenantSides.Outcome(Name, failures);
-    }
-
-    /// <summary>
-    /// 在独立作用域、带租户的工作单元里处理一批
-    /// </summary>
-    /// <remarks>
-    /// 成功即提交，抛出即回滚
-    /// </remarks>
-    /// <param name="side">侧</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>这一批删除的条数</returns>
-    private async Task<int> InScopeAsync(string side, CancellationToken cancellationToken)
-    {
-        await using var scope = scopes.CreateAsyncScope();
-        // 独立库的租户：先按租户目录绑定分片，处理的是它自己的库
-        (await scope.ServiceProvider.GetRequiredService<TenantShardScope>().BindTenantAsync(side, cancellationToken).ConfigureAwait(false)).ToResult().ThrowIfFailure();
-        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-        await unitOfWork.BeginAsync(new UnitOfWorkOptions { TenantId = side }, cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var count = await scope.ServiceProvider.GetRequiredService<FileService>().PurgeExpiredAsync(side, cancellationToken).ConfigureAwait(false);
-            (await unitOfWork.CommitAsync(cancellationToken).ConfigureAwait(false)).ThrowIfFailure();
-            return count;
-        }
-        catch
-        {
-            // 提交失败时工作单元可能已经结束，还开着才回滚
-            if (unitOfWork.State == UnitOfWorkState.Active)
-            {
-                await unitOfWork.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-
-            throw;
-        }
     }
 
     /// <summary>
