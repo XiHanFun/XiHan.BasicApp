@@ -661,7 +661,7 @@ const sidebarEnableState = computed(
         <!-- Center: Copyright -->
         <div v-if="shell.appStore.footerShowCopyright && site.copyright.owner" class="footer-section-center">
           <span>
-            Copyright &copy; {{ site.copyright.since || new Date().getFullYear() }}-{{ new Date().getFullYear() }}
+            Copyright &copy; {{ site.copyright.years }}
             <a
               v-if="site.copyright.url"
               :href="site.copyright.url"

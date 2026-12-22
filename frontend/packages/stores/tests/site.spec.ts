@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from 'pinia'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { configureRequest } from '~/request'
 import { DEFAULT_SITE_LOGO, DEFAULT_SITE_NAME, useSiteStore } from '~/stores/site'
 
@@ -43,6 +43,10 @@ function profile(extra: Record<string, unknown> = {}) {
 beforeEach(() => {
   setActivePinia(createPinia())
   document.head.querySelectorAll('link[rel~="icon"]').forEach(link => link.remove())
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('站点设置', () => {
@@ -96,11 +100,27 @@ describe('站点设置', () => {
     expect(site.copyright).toEqual({
       owner: 'Contoso',
       url: null,
-      since: null,
+      years: String(new Date().getFullYear()),
       icp: 'ICP-1',
       icpUrl: null,
     })
     expect(document.head.querySelector<HTMLLinkElement>('link[rel~="icon"]')?.href).toBe('https://api.example.test/api/site/assets/l-1')
+  })
+
+  it.each([
+    ['没设起始年份', null, '2026'],
+    ['起始年份就是今年', '2026', '2026'],
+    ['起始年份在往年', '2016', '2016-2026'],
+  ])('版权年份：%s', (_case, since, years) => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 5, 1))
+    const site = useSiteStore()
+    site.apply({
+      profile: profile({ copyrightOwner: 'Contoso', copyrightSince: since }),
+      tenantId: null,
+    })
+
+    expect(site.copyright.years).toBe(years)
   })
 
   it('系统名为空即回到缺省的名称，换了侧再取会替换掉上一份', () => {

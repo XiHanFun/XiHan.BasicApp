@@ -26,6 +26,17 @@ function assetUrl(asset: { url: string } | null | undefined): null | string {
     : null
 }
 
+/**
+ * 版权的年份：起始年份到今年；没设起始年份或就是今年时只写今年
+ * @param since 起始年份
+ */
+function copyrightYears(since: null | string | undefined): string {
+  const current = String(new Date().getFullYear())
+  return since && since !== current
+    ? `${since}-${current}`
+    : current
+}
+
 /** 把浏览器图标换成站点的 */
 function applyFavicon(href: string): void {
   if (typeof document === 'undefined')
@@ -58,7 +69,7 @@ export const useSiteStore = defineStore(SetupStoreId.Site, () => {
   const copyright = computed(() => ({
     owner: profile.value?.copyrightOwner ?? null,
     url: profile.value?.copyrightUrl ?? null,
-    since: profile.value?.copyrightSince ?? null,
+    years: copyrightYears(profile.value?.copyrightSince),
     icp: profile.value?.icp ?? null,
     icpUrl: profile.value?.icpUrl ?? null,
   }))
