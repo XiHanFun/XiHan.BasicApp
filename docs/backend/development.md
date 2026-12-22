@@ -67,6 +67,7 @@ public sealed record CreateConfigRequest(
 - 跨字段规则实现 `IValidatableObject`，文案用 `key.L()` 按调用方语言取。
 - 用属性写的请求 DTO，有缺省值的属性用 `set` 而不是 `init`：源生成的序列化把 `init` 属性当构造参数，JSON 里没写的成员会以 `null` 覆盖缺省值（`ContractDtoTests` 守护）。位置记录（主构造函数）不受影响。
 - 时间字段用 `DateTimeOffset`（UTC）；主键 `Guid`；租户 ID `string`；`long` 保持 `long`。
+- 分页列表收 `PageRequest`、返回 `PageResult<T>`；还要给出整个查询结果合计的自己定义响应，见[后端返回合计](../frontend/schema-page#后端返回合计)。
 - 请求与响应类型登记进本包的 `<包>JsonContext`（源生成的 `JsonSerializerContext`），枚举按字符串序列化。
 - XML 文档注释的 `<summary>` 三行写法、正文只写一句，显示宽度不超过 40（中日韩字符算 1，其余算 0.5），不出现「；」与「。」，细节写进 `<remarks>` / `<param>`；DTO 的注释会成为 OpenAPI 的字段说明。
 - 每个方法都写 XML 文档，私有方法也一样：`<summary>`、逐个 `<param>`、有返回值的 `<returns>`；方法体内的判断点、状态流转与多步流程的每一步写一行简要的 `//`，让人只读注释就能跟上流程。
