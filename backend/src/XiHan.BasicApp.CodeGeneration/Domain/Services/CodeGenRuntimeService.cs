@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using SqlSugar;
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.CodeGeneration.Operations.CodegenRuntime;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.Abstractions.Schema;
@@ -223,7 +224,7 @@ public sealed partial class CodeGenRuntimeService(CodeGenTableService tables, Co
     /// <param name="column">列配置</param>
     /// <returns>配置的属性名，没填按列名换算，首字母小写</returns>
     private static string PropertyOf(SysCodeGenTableColumn column)
-        => CodeGenNaming.Camelize(CodeGenDataSourceService.Trimmed(column.CSharpProperty) ?? CodeGenNaming.Pascalize(column.ColumnName));
+        => CodeGenNaming.Camelize(Texts.Trimmed(column.CSharpProperty) ?? CodeGenNaming.Pascalize(column.ColumnName));
 
     /// <summary>
     /// 按候选名找列

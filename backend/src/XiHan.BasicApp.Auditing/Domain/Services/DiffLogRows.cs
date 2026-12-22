@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using SqlSugar;
 using XiHan.BasicApp.Auditing.Domain.Entities;
+using XiHan.BasicApp.Contracts;
 using XiHan.Framework.Persistence.SqlSugar;
 
 namespace XiHan.BasicApp.Auditing.Domain.Services;
@@ -95,7 +96,7 @@ public static class DiffLogRows
                     continue;
                 }
 
-                changed = Clip(string.Join(',', columns), 2048);
+                changed = Texts.Clip(string.Join(',', columns), 2048);
             }
 
             yield return new SysDiffLog
@@ -103,9 +104,9 @@ public static class DiffLogRows
                 OperationId = operationId,
                 // 软删除标记由真变假，是把删掉的行恢复回来
                 Kind = kind == DiffKind.Update && IsSoftDeleted(old) == true && IsSoftDeleted(current) == false ? DiffKind.Restore : kind,
-                EntityType = Clip(entityType, 256)!,
-                TableName = Clip(row.TableName, 128),
-                EntityId = Clip(KeyOf(row), 128),
+                EntityType = Texts.Clip(entityType, 256)!,
+                TableName = Texts.Clip(row.TableName, 128),
+                EntityId = Texts.Clip(KeyOf(row), 128),
                 Before = old is null ? null : Json(old),
                 After = current is null ? null : Json(current),
                 ChangedFields = changed,
@@ -244,12 +245,4 @@ public static class DiffLogRows
         IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString() ?? string.Empty,
     };
-
-    /// <summary>
-    /// 把超长的文本截到列宽
-    /// </summary>
-    /// <param name="value">文本</param>
-    /// <param name="max">列宽（字符数）</param>
-    /// <returns>没超长原样返回</returns>
-    private static string? Clip(string? value, int max) => value is null || value.Length <= max ? value : value[..max];
 }

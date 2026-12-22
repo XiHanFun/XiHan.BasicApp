@@ -28,8 +28,7 @@ public sealed class DiffLogQueries(SqlSugarUnitOfWork unitOfWork) : AuditLogQuer
     protected override Result<ISugarQueryable<SysDiffLog>> ApplyFilter(ISugarQueryable<SysDiffLog> query, string field, string op, string value)
         => (field, op) switch
         {
-            ("kind", "eq") => TryParseEnum<DiffKind>(value, out var kind) ? Result.Success(query.Where(e => e.Kind == kind)) : InvalidValue(field, value),
-            ("kind", "in") => FilterEnums.Of<DiffKind>(value) is { } kinds ? Result.Success(query.Where(e => kinds.Contains(e.Kind))) : InvalidValue(field, value),
+            ("kind", "eq" or "in") => FilterEnums.Of<DiffKind>(value) is { } kinds ? Result.Success(query.Where(e => kinds.Contains(e.Kind))) : InvalidValue(field, value),
             ("entityType", "eq") => Result.Success(query.Where(e => e.EntityType == value)),
             ("entityType", "contains") => Result.Success(query.Where(e => e.EntityType.Contains(value))),
             ("tableName", "eq") => Result.Success(query.Where(e => e.TableName == value)),

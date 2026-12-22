@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Infrastructure;
@@ -368,9 +369,9 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
             config.Secret = secrets.Protect(SecretPurpose, draft.Secret);
         }
 
-        config.Keyword = string.IsNullOrWhiteSpace(draft.Keyword) ? null : draft.Keyword.Trim();
+        config.Keyword = Texts.Trimmed(draft.Keyword);
         config.IsEnabled = draft.IsEnabled;
         config.Order = draft.Order;
-        config.Remark = string.IsNullOrWhiteSpace(draft.Remark) ? null : draft.Remark.Trim();
+        config.Remark = Texts.Trimmed(draft.Remark);
     }
 }

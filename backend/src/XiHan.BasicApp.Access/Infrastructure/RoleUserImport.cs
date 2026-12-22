@@ -5,6 +5,7 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Contracts.Users;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Primitives;
@@ -51,7 +52,7 @@ public sealed class RoleUserImport(RoleService roles, RoleAssignmentService assi
             return Error.Denied(SecurityErrors.PermissionMissing, SecurityMessages.PermissionMissing, MessageArguments.Of(("permission", AccessPermissions.RolesAssign)));
         }
 
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var found = await ResolveAsync(owner, wanted, context.CancellationToken).ConfigureAwait(false);
         var issues = new List<UserImportIssue>();
         var members = new Dictionary<Guid, int>();
@@ -110,7 +111,7 @@ public sealed class RoleUserImport(RoleService roles, RoleAssignmentService assi
         }
 
         // 校验都已通过，这里还失败的一律按整批失败返回，由事务回滚
-        var found = await ResolveAsync(RoleService.OwnerOf(context), wanted, context.CancellationToken).ConfigureAwait(false);
+        var found = await ResolveAsync(SideRows.SideOf(context), wanted, context.CancellationToken).ConfigureAwait(false);
         var names = wanted.ToDictionary(static l => l.UserId, static l => l.UserName);
         foreach (var code in wanted.SelectMany(static l => l.RoleCodes).Distinct(StringComparer.Ordinal))
         {

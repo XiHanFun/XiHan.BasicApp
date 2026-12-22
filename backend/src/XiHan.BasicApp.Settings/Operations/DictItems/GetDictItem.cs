@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
@@ -28,7 +29,7 @@ public sealed class GetDictItem(IRepository<SysDictItem, Guid> items, DictServic
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 别的租户的项与不存在的同样回答，不透露有没有
-        if (!(await items.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var item) || !SettingsScope.IsVisible(item, SettingsScope.OwnerOf(context)))
+        if (!(await items.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var item) || !SettingsScope.IsVisible(item, SideRows.SideOf(context)))
         {
             return Error.NotFound(SettingsErrors.DictItemNotFound, SettingsMessages.DictItemNotFound, MessageArguments.Of(("id", request.Id)));
         }

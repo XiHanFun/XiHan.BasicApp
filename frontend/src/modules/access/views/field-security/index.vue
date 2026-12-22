@@ -11,7 +11,7 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, h, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, renderTag, SchemaPage, statusConfirmText, XCombobox, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { FIELD_MASK_STRATEGIES, FIELD_TARGET_KINDS, fieldRuleProblems, fieldSecurityResource, fieldTitleKey, MAX_MASK_KEEP, messageKeys, useFieldRuleEditor, useFieldSecurityEntities } from './use-field-security'
 
@@ -363,38 +363,17 @@ function onSearchTargets(keyword: string) {
 async function onSubmit() {
   if (!fieldErrors.check())
     return
-  try {
-    await editor.submit()
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  await runWithToast('save', () => editor.submit(), reload)
 }
 
 /** 删除规则；确认框由行操作弹出 */
 async function removeRow(row: FieldRuleRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 /** 启用或停用规则 */
 async function toggleStatus(row: FieldRuleRow) {
-  try {
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reload)
 }
 
 const modalTitle = computed(() => (editor.isEdit.value

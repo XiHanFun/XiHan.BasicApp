@@ -12,10 +12,10 @@ import type { SelectOption } from '~/types'
 import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerFooter, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSpinner, XhSwitch, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, SchemaPage, statusConfirmText, XDataTable, XEditModal, XFieldLabel, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, SchemaPage, statusConfirmText, XDataTable, XEditModal, XFieldLabel, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect, yesNoText } from '~/components'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import AccessRoleDataScopeEditor from './components/AccessRoleDataScopeEditor.vue'
 import DataScopeDimensionFields from './components/DataScopeDimensionFields.vue'
 import GrantConditionsDrawer from './components/GrantConditionsDrawer.vue'
@@ -96,20 +96,6 @@ function ownerLabel(owner: string): string {
   return owner === 'platform'
     ? t('access.roles.owner_platform')
     : owner
-}
-
-/** 布尔值显示成是 / 否 */
-function formatBoolean(value: boolean): string {
-  return value
-    ? t('common.statuses.yes')
-    : t('common.statuses.no')
-}
-
-/** 空值显示成短横，其余转成文字 */
-function formatNullable(value: unknown): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
 }
 
 /** 继承方式：1 级为直接继承，更深为经其他上级的间接继承 */
@@ -204,7 +190,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('access.roles.fields.built_in'),
     dataType: 'boolean',
     exportable: true,
-    render: row => renderTag(formatBoolean(asRow(row).isBuiltIn), asRow(row).isBuiltIn
+    render: row => renderTag(yesNoText(asRow(row).isBuiltIn), asRow(row).isBuiltIn
       ? 'warning'
       : 'neutral'),
     width: 82,
@@ -419,38 +405,17 @@ const modalTitle = computed(() => (editor.isEdit.value
 async function onSubmit() {
   if (!fieldErrors.check())
     return
-  try {
-    await editor.submit()
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  await runWithToast('save', () => editor.submit(), reload)
 }
 
 /** 删除一个角色并刷新列表；后端拒绝的（如内建角色）提示原因 */
 async function removeRow(row: RoleRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 /** 启用与停用互换，成功后刷新列表 */
 async function toggleStatus(row: RoleRow) {
-  try {
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reload)
 }
 
 /** 授予 / 指派的结果：逐项失败单独提示原因，其余按条数报成功；转为审批的另起一条提示 */
@@ -519,7 +484,7 @@ const permissionEntryColumns = computed<XDataTableColumn<RolePermissionEntry>[]>
     title: t('access.roles.th.reason'),
     minWidth: 120,
     ellipsis: true,
-    render: entry => formatNullable(entry.reason),
+    render: entry => orDash(entry.reason),
   },
   {
     key: 'actions',
@@ -752,11 +717,11 @@ async function saveScope() {
                   </XhDescriptionsItem>
                   <XhDescriptionsItem>
                     <XhDescriptionsLabel>{{ t('access.roles.fields.require_two_factor') }}</XhDescriptionsLabel>
-                    <XhDescriptionsValue>{{ formatBoolean(detailView.detail.value.role.requireTwoFactor) }}</XhDescriptionsValue>
+                    <XhDescriptionsValue>{{ yesNoText(detailView.detail.value.role.requireTwoFactor) }}</XhDescriptionsValue>
                   </XhDescriptionsItem>
                   <XhDescriptionsItem>
                     <XhDescriptionsLabel>{{ t('access.roles.fields.built_in') }}</XhDescriptionsLabel>
-                    <XhDescriptionsValue>{{ formatBoolean(detailView.detail.value.role.isBuiltIn) }}</XhDescriptionsValue>
+                    <XhDescriptionsValue>{{ yesNoText(detailView.detail.value.role.isBuiltIn) }}</XhDescriptionsValue>
                   </XhDescriptionsItem>
                   <XhDescriptionsItem>
                     <XhDescriptionsLabel>{{ t('access.roles.fields.status') }}</XhDescriptionsLabel>
@@ -776,7 +741,7 @@ async function saveScope() {
                   </XhDescriptionsItem>
                   <XhDescriptionsItem>
                     <XhDescriptionsLabel>{{ t('access.roles.fields.description') }}</XhDescriptionsLabel>
-                    <XhDescriptionsValue>{{ formatNullable(detailView.detail.value.role.description) }}</XhDescriptionsValue>
+                    <XhDescriptionsValue>{{ orDash(detailView.detail.value.role.description) }}</XhDescriptionsValue>
                   </XhDescriptionsItem>
                 </XhDescriptionsRoot>
               </XhTabsContent>
@@ -797,7 +762,7 @@ async function saveScope() {
                       <td>{{ item.code }}</td>
                       <td>{{ item.action === 'Deny' ? t('access.roles.action_deny') : t('access.roles.action_grant') }}</td>
                       <td>{{ validityRange(item.effectiveAt, item.expiresAt) }}</td>
-                      <td>{{ formatNullable(item.reason) }}</td>
+                      <td>{{ orDash(item.reason) }}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -849,7 +814,7 @@ async function saveScope() {
                   <tbody>
                     <tr v-for="item in detailView.detail.value.customDepartments" :key="item.departmentId">
                       <td>{{ detailView.departmentName(item.departmentId) }}</td>
-                      <td>{{ formatBoolean(item.includeChildren ?? false) }}</td>
+                      <td>{{ yesNoText(item.includeChildren ?? false) }}</td>
                     </tr>
                   </tbody>
                 </table>

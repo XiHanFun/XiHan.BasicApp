@@ -4,7 +4,9 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Access.Operations.Roles;
@@ -37,13 +39,13 @@ internal static class RolePermissionBatch
         Func<SysRole, IReadOnlyList<string>, CancellationToken, ValueTask<IReadOnlyList<PermissionOutcome>>> apply,
         Func<SysRole, IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<(string Permission, Error Reason)>>>? screen = null)
     {
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         if (!(await service.FindAsync(request.Id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var role))
         {
             return Error.NotFound(AccessErrors.RoleNotFound, AccessMessages.RoleNotFound, MessageArguments.Of(("id", request.Id)));
         }
 
-        var platformSide = RoleService.IsPlatform(owner);
+        var platformSide = TenantIds.IsPlatform(owner);
         var accepted = new List<string>();
         var failed = new List<PermissionFailure>();
         // 逐个校验：要在目录里，且作用侧与角色的一侧相符。不合格的记失败，其余照常

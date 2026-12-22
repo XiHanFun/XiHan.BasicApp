@@ -12,8 +12,9 @@ import XIconButton from '~/components/common/XIconButton.vue'
 import XUserAvatar from '~/components/common/XUserAvatar.vue'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
+import { errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
-import { chatErrorText, formatFileSize, formatMessageTime } from './chat-helpers'
+import { formatFileSize, formatMessageTime } from './chat-helpers'
 import { chatRecordTitle, parseChatRecord } from './chat-record'
 
 /**
@@ -89,7 +90,7 @@ async function handleOpenFile(fileId: string, download: boolean) {
     window.open(signed.url, '_blank', 'noopener')
   }
   catch (error) {
-    toast.danger(chatErrorText(error) || t('chat.thread.download_failed'))
+    toast.danger(errorText(error) || t('chat.thread.download_failed'))
   }
 }
 </script>

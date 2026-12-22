@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Forms.Domain.Entities;
@@ -105,8 +106,8 @@ public sealed class CreateFormTemplate(FormTemplateService service, IIdGenerator
             Id = ids.NewId(),
             TemplateCode = code,
             TemplateName = request.TemplateName.Trim(),
-            Category = FormTemplateService.Trimmed(request.Category),
-            Description = FormTemplateService.Trimmed(request.Description),
+            Category = Texts.Trimmed(request.Category),
+            Description = Texts.Trimmed(request.Description),
             DraftSchema = schema,
             Order = request.Order,
         };
@@ -150,8 +151,8 @@ public sealed class UpdateFormTemplate(FormTemplateService service) : IOperation
 
         // 只改元数据与草稿，已发布的版本不动；并发戳不对说明别人先改过，返回冲突
         template.TemplateName = request.TemplateName.Trim();
-        template.Category = FormTemplateService.Trimmed(request.Category);
-        template.Description = FormTemplateService.Trimmed(request.Description);
+        template.Category = Texts.Trimmed(request.Category);
+        template.Description = Texts.Trimmed(request.Description);
         template.DraftSchema = request.DraftSchema;
         template.Order = request.Order;
         var saved = await service.SaveAsync(template, request.ConcurrencyStamp, context.CancellationToken).ConfigureAwait(false);

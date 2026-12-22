@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
@@ -38,7 +39,7 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var key = request.Key.Trim();
         // 键只在自己这一侧唯一，租户可以与平台同键
         if (await configs.CountAsync(EntityQuery.All<SysConfig>().Where(new Specification<SysConfig>(c => c.OwnerTenantId == owner && c.Key == key)), context.CancellationToken).ConfigureAwait(false) > 0)
@@ -46,7 +47,7 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
             return Error.Conflict(SettingsErrors.ConfigKeyTaken, SettingsMessages.ConfigKeyTaken, MessageArguments.Of(("key", key)));
         }
 
-        var platform = SettingsScope.IsPlatform(owner);
+        var platform = TenantIds.IsPlatform(owner);
         // 租户用了平台已有的键就是覆盖它，平台没放开覆盖的不让建
         if (!platform)
         {
@@ -79,14 +80,14 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
             OwnerTenantId = owner,
             Key = key,
             Name = request.Name.Trim(),
-            Group = string.IsNullOrWhiteSpace(request.Group) ? null : request.Group.Trim(),
+            Group = Texts.Trimmed(request.Group),
             Value = request.IsEncrypted ? values.Protect(value) : value,
             DefaultValue = defaultValue,
             DataType = request.DataType,
             IsEncrypted = request.IsEncrypted,
             AllowTenantOverride = platform && request.AllowTenantOverride,
             Order = request.Order,
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Description = Texts.Trimmed(request.Description),
         };
         var added = await configs.AddAsync(config, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)

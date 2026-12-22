@@ -7,8 +7,7 @@ import type { MaybeRefOrGetter } from 'vue'
 import type { ResponseOf } from '~/contracts'
 import { ref, toValue, watch } from 'vue'
 import { workbench as workbenchApi } from '~/contracts'
-import { ApiError } from '~/request'
-import { getDisplayTimeZone, utcOffsetMinutes } from '~/utils'
+import { errorText, getDisplayTimeZone, utcOffsetMinutes } from '~/utils'
 
 /** 一个小组件的数据（后端 workbench.widget-data，按形态只填其中几项） */
 export type WidgetData = ResponseOf<'workbench.widget-data'>
@@ -21,16 +20,6 @@ export type WidgetEntry = ResponseOf<'workbench.widgets'>['items'][number]
  */
 export function viewerOffset(date: Date = new Date()): number {
   return utcOffsetMinutes(getDisplayTimeZone(), date)
-}
-
-/** 错误转成一句文案：后端的问题详情优先 */
-export function errorText(error: unknown): string {
-  // 后端按区域翻译好的说明，比状态码更有用
-  if (error instanceof ApiError)
-    return error.detail
-  return error instanceof Error
-    ? error.message
-    : String(error ?? '')
 }
 
 /** 取一个小组件的数据；天数变了重取，失败只记文案不抛出（看板上其它小组件照常） */

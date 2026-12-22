@@ -5,6 +5,7 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Contracts.Auditing;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 
@@ -35,7 +36,7 @@ public sealed class RevokeRole(RoleService service, PermissionCatalog catalog, R
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         return RolePermissionBatch.RunAsync(request, context, service, catalog, PermissionChangeType.RoleRevoke, async (role, permissions, ct) =>
         {
             // 撤掉授予，再清这些权限码上的规则（拒绝、有效期与原因）和挂在上面的条件

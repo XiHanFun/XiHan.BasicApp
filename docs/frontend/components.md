@@ -32,6 +32,7 @@ import { reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XEditModal, XFieldLabel, XNumberInput } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
+import { errorText } from '~/utils'
 
 const { t } = useI18n()
 const open = defineModel<boolean>('open', { required: true })
@@ -55,7 +56,7 @@ async function onSubmit() {
     // 调用操作…
   }
   catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
+    toast.danger(errorText(error) || t('common.messages.save_failed'))
   }
 }
 </script>
@@ -98,6 +99,7 @@ async function onSubmit() {
 | `XHelpTip` | 问号提示本体（`content`），`XFieldLabel` 与偏好设置都用它 |
 | `XBatchActionDialog` | 批量操作的确认框与结果框，配合 `useBatchAction`，见 [Schema 驱动页面](./schema-page#批量操作) |
 | `renderTag(label, tone)` | 状态列等的标签渲染 |
+| `yesNoText(value)` | 布尔值显示成是 / 否 |
 | `dialogWidthStyle(width)` | 给自己拼的对话框设最大宽（写到 `--xh-dialog-max-w`），与 `XEditModal` 同一算法 |
 | `VNodeRender` | 把 `(row) => VNodeChild` 这类渲染函数放进模板的稳定外壳 |
 
@@ -156,12 +158,24 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 | 服务 | 用途 |
 | --- | --- |
 | `toast` | 顶部轻提示：`success` / `info` / `warning` / `danger`，`loading` 返回可更新、可销毁的句柄 |
+| `runWithToast(action, run, done?)` | 执行一次删除、保存或启停（`'delete'` / `'save'` / `'status'`）并提示结果：成功提示后收尾，失败提示后端给的原因；`run` 返回 `false` 表示没有提交，不提示也不收尾 |
+| `toastLoadFailed(error)` | 数据没取到时提示原因，没有原因用通用的那句 |
 | `notification` | 右下角通知卡片 |
 | `dialog`、`confirmDanger` | 确认框与提示框；`confirmDanger` 是带危险色确认钮的两按钮确认 |
 | `prompt` | 命令式取值弹窗：给字段列表，返回填好的值或 `null` |
 | `loadingBar` | 顶部进度条，按在途计数起落 |
 
 进行中的长任务与需要一直看得见的状态放[灵动岛](./dynamic-island)，不用 toast 反复刷。
+
+### 文本与错误
+
+页面与资源适配器里常用的几个转换在 `~/utils`，不在各模块里另写：
+
+| 函数 | 用途 |
+| --- | --- |
+| `blankToNull(value)` | 选填文本提交前去掉首尾空白，没填或全是空白即 `null` |
+| `orDash(value)` | 空值显示成 `-`，`0` 与 `false` 照样显示 |
+| `errorText(error)` | 给用户看的失败原因，不带错误码；没有可说的为空串，用 `||` 接兜底文案 |
 
 ### 按文件路径引用的组件
 

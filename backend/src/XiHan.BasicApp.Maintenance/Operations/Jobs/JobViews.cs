@@ -3,6 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Primitives;
@@ -176,7 +177,7 @@ internal static class JobViews
         // 其余当 Cron 表达式；框架用异常表示写错（表达式或时区），这里换成解析失败
         try
         {
-            schedule = JobSchedule.FromCron(text, string.IsNullOrWhiteSpace(timeZone) ? null : timeZone.Trim());
+            schedule = JobSchedule.FromCron(text, Texts.Trimmed(timeZone));
             return true;
         }
         catch (ArgumentException)

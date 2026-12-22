@@ -77,7 +77,7 @@ public sealed class ExternalLogin(
         log.Detail = "external:" + ticket.ProviderType;
         // 租户账号：租户要在目录里、启用且没到期
         string? tenantName = null;
-        if (!string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal))
+        if (!TenantIds.IsPlatform(tenant))
         {
             var directory = await TenantDirectoryGate.CheckAsync(tenants, tenant, clock.GetUtcNow(), context.CancellationToken).ConfigureAwait(false);
             if (!directory.TryGetValue(out var info))
@@ -131,9 +131,9 @@ public sealed class ExternalLogin(
         }
 
         // 第三方给的资料每次登录都刷新
-        binding.DisplayName = Clip(ticket.Identity.DisplayName, 200);
-        binding.Email = Clip(ticket.Identity.Email, 200);
-        binding.AvatarUrl = Clip(ticket.Identity.AvatarUrl, 500);
+        binding.DisplayName = Texts.Clip(ticket.Identity.DisplayName, 200);
+        binding.Email = Texts.Clip(ticket.Identity.Email, 200);
+        binding.AvatarUrl = Texts.Clip(ticket.Identity.AvatarUrl, 500);
         binding.LastLoginAt = now;
         var refreshed = await bindings.UpdateAsync(binding, context.CancellationToken).ConfigureAwait(false);
         if (refreshed.IsFailure)
@@ -142,7 +142,7 @@ public sealed class ExternalLogin(
         }
 
         // 开了双因素照样要第二步，除非这台设备在信任期内
-        var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
+        var sessionTenant = TenantIds.IsPlatform(tenant) ? null : tenant;
         var trusted = false;
         if (security.TwoFactorEnabled)
         {
@@ -174,12 +174,4 @@ public sealed class ExternalLogin(
         var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }
-
-    /// <summary>
-    /// 截到列的长度上限
-    /// </summary>
-    /// <param name="value">第三方给的文本</param>
-    /// <param name="max">最多几个字符</param>
-    /// <returns>截过的文本；没有为 <see langword="null"/></returns>
-    private static string? Clip(string? value, int max) => value is null || value.Length <= max ? value : value[..max];
 }

@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Services;
 using XiHan.Framework.Domain.Specifications;
@@ -52,7 +53,7 @@ public sealed class CreatePosition(IRepository<SysPosition, Guid> positions, IId
             Code = code,
             Name = request.Name.Trim(),
             Order = request.Order,
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Description = Texts.Trimmed(request.Description),
         };
         var added = await positions.AddAsync(position, context.CancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : PositionResponse.From(position);

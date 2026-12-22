@@ -11,7 +11,8 @@ import type { SelectOption, TreeSelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { NOT_SUPPORT_MEMBER_FILTER } from '~/constants'
 import { departments as departmentsApi, memberships as membershipsApi, positions as positionsApi, users as usersApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+import { blankToNull, errorText } from '~/utils'
 
 export type DepartmentNode = ResponseOf<'departments.tree'>['items'][number]
 export type DepartmentRecord = DepartmentNode['department']
@@ -83,20 +84,6 @@ export type MembershipEditorMode = 'create' | 'edit'
 
 /** 候选清单与成员列表一次取多少条 */
 const LIST_LIMIT = 100
-
-/** 去掉首尾空白，空的写 null */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
-}
-
-/** 报错文案：问题详情取正文（已本地化），其余转成文字 */
-function describe(error: unknown): string {
-  return error instanceof ApiError
-    ? error.detail
-    : String(error)
-}
 
 /** 筛选值是否等于没填 */
 function isBlank(value: unknown): boolean {
@@ -435,7 +422,7 @@ export function useDepartmentDetail(canReadMembers: () => boolean) {
     }
     catch (failure) {
       // 失败显示在对话框里，不弹提示
-      error.value = describe(failure)
+      error.value = errorText(failure)
     }
     finally {
       loading.value = false

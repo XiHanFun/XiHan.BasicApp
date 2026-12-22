@@ -4,8 +4,8 @@
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Identity.Domain.Entities;
-using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Operations.ExternalParties;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -40,7 +40,7 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 只看当前一侧的主体，关键字与筛选都只在这里面收窄
-        var owner = ExternalPartyService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var query = (await TenantScopedQuery.ForAsync<SysExternalParty>(unitOfWork.ConnectionFor(typeof(SysExternalParty)), context).ConfigureAwait(false))
             .Where(p => p.OwnerTenantId == owner);
         if (!string.IsNullOrWhiteSpace(request.Keyword))
@@ -55,7 +55,7 @@ public sealed class ExternalPartyQueries(SqlSugarUnitOfWork unitOfWork)
             var value = filter.Value;
             switch (filter.Field, filter.Operator)
             {
-                case (FieldStatus, "eq") when Enum.TryParse<ExternalPartyStatus>(value, out var status) && Enum.IsDefined(status):
+                case (FieldStatus, "eq") when FilterEnums.One<ExternalPartyStatus>(value) is { } status:
                     query = query.Where(p => p.Status == status);
                     break;
                 case (FieldCategory, "eq") when !string.IsNullOrWhiteSpace(value):

@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Kernel;
@@ -45,8 +46,8 @@ public sealed class UpdateUser(IRepository<SysUser, Guid> users, IPermissionChec
 
         // 字段安全（方案 5.9）：只读字段的改动在 Access 的中间件里拒绝，交回的脱敏值已换回原值
         var displayName = request.DisplayName.Trim();
-        var email = Blank(request.Email);
-        var phone = Blank(request.PhoneNumber);
+        var email = Texts.Trimmed(request.Email);
+        var phone = Texts.Trimmed(request.PhoneNumber);
         // 换了邮箱才核对格式，沿用原值的不追究
         if (email is { } newEmail && !string.Equals(newEmail, user.Email, StringComparison.Ordinal) && !UserEmail.IsValid(newEmail))
         {
@@ -82,19 +83,12 @@ public sealed class UpdateUser(IRepository<SysUser, Guid> users, IPermissionChec
         user.PhoneVerified &= string.Equals(user.PhoneNumber, phone, StringComparison.Ordinal);
         user.Email = email;
         user.PhoneNumber = phone;
-        user.RealName = Blank(request.RealName);
+        user.RealName = Texts.Trimmed(request.RealName);
         user.Gender = request.Gender;
         user.Birthday = request.Birthday;
-        user.Country = Blank(request.Country);
-        user.Remark = Blank(request.Remark);
+        user.Country = Texts.Trimmed(request.Country);
+        user.Remark = Texts.Trimmed(request.Remark);
         var updated = await users.UpdateAsync(user, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : UserResponse.From(user);
     }
-
-    /// <summary>
-    /// 空白当作没填
-    /// </summary>
-    /// <param name="value">原值</param>
-    /// <returns>去掉首尾空白的值，为空或全是空白时为空</returns>
-    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

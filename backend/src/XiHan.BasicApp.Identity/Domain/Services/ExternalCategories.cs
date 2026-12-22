@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Settings;
 
@@ -64,6 +65,6 @@ public sealed class ExternalCategories(IEnumerable<IDictItemReader> readers)
     public static string? HomePathOf(DictItemValue category)
     {
         ArgumentNullException.ThrowIfNull(category);
-        return string.IsNullOrWhiteSpace(category.Value) ? null : category.Value.Trim();
+        return Texts.Trimmed(category.Value);
     }
 }

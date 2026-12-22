@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
@@ -30,7 +31,7 @@ public sealed class GetSite(SiteProfiles profiles) : IOperation<GetSiteRequest, 
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return await SiteResponses.SettingsOfAsync(profiles, SettingsScope.OwnerOf(context), context.CancellationToken).ConfigureAwait(false);
+        return await SiteResponses.SettingsOfAsync(profiles, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
     }
 }
 
@@ -55,7 +56,7 @@ public sealed class UpdateSite(SiteProfiles profiles) : IOperation<UpdateSiteReq
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var current = await profiles.OwnAsync(owner, context.CancellationToken).ConfigureAwait(false);
         if (!current.TryGetValue(out var own))
         {
@@ -106,7 +107,7 @@ public sealed class ResolveSite(SiteProfiles profiles, IEnumerable<ITenantDomain
         var security = context.GetSecurity();
         if (security.Principal.IsAuthenticated)
         {
-            owner = SettingsScope.OwnerOf(context);
+            owner = SideRows.SideOf(context);
         }
         else if (!string.IsNullOrWhiteSpace(request.Host) && domains.FirstOrDefault() is { } resolver
             && (await resolver.FindTenantAsync(request.Host, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var tenant))
@@ -161,7 +162,7 @@ public static class SiteResponses
         ArgumentNullException.ThrowIfNull(profiles);
         ArgumentNullException.ThrowIfNull(settings);
         // 平台没有可沿用的上一层
-        if (SettingsScope.IsPlatform(owner))
+        if (TenantIds.IsPlatform(owner))
         {
             return new SiteSettingsResponse(true, SiteProfileResponse.From(settings), null);
         }

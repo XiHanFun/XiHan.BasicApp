@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts.Batch;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
@@ -37,7 +38,7 @@ public sealed class DeleteDictItems(IRepository<SysDictItem, Guid> items, DictSe
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var found = (await items.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static i => i.Id);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();

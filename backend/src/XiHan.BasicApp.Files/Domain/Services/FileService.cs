@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Files.Domain.Entities;
@@ -1064,7 +1065,7 @@ public sealed partial class FileService(
         file.IsTemporary = details.IsTemporary;
         file.ExpiresAt = details.ExpiresAt;
         file.Tags = Normalize(details.Tags);
-        file.Remark = string.IsNullOrWhiteSpace(details.Remark) ? null : details.Remark.Trim();
+        file.Remark = Texts.Trimmed(details.Remark);
     }
 
     /// <summary>

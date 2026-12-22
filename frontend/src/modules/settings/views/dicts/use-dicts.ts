@@ -10,6 +10,7 @@ import type { TreeSelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { dictItems as dictItemsApi, dicts as dictsApi, exportCenter, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -82,13 +83,6 @@ export function dictItemProblems(t: Translate, form: DictItemForm, mode: EditorM
       field: t('settings.dicts.item_fields.name'),
     }),
   }
-}
-
-/** 去掉首尾空白，空的当作没填，提交 null */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
 }
 
 /** 新建字典的初始值 */

@@ -6,11 +6,13 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using SqlSugar;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.Contracts.Webhooks;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Messaging.Abstractions.Envelopes;
 using XiHan.Framework.Messaging.Abstractions.Publishing;
@@ -111,7 +113,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
         // 主键里的时刻取事件的发生时间：重投时算出同样的主键、落在同一张月表
         var occurredAt = Truncate(envelope.Time ?? clock.GetUtcNow());
         var body = WebhookProtocol.Envelope(envelope.Id, eventType, occurredAt, envelope.Data.Span);
-        var businessKey = WebhookProtocol.Clip(envelope.Subject, 128);
+        var businessKey = Texts.Clip(envelope.Subject, 128);
         var rows = subscriptions.Select(s => NewDelivery(s, WebhookProtocol.IdAt(occurredAt, $"{envelope.Id}\n{s.Id:N}"), occurredAt, envelope.Id, eventType, body, businessKey, s.Url)).ToList();
         // 主键是派生的，先按主键查一遍：这条消息重投时已经写过的不再写
         var candidates = rows.Select(static r => r.Id).ToList();
@@ -137,7 +139,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(deliveryIds);
-        var side = WebhookSubscriptionService.SideOf(context);
+        var side = SideRows.SideOf(context);
         var keys = deliveryIds.Distinct().ToList();
         // 别的侧的投递当作不存在，不透露它在
         var found = (await FindManyAsync(keys, context.CancellationToken).ConfigureAwait(false))
@@ -308,7 +310,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
     /// <returns>匹配的订阅，没有为空集合</returns>
     private static async Task<List<SysWebhookSubscription>> MatchAsync(InvocationContext context, string eventType, Guid? userId)
     {
-        var side = WebhookSubscriptionService.SideOf(context);
+        var side = SideRows.SideOf(context);
         var matched = new List<SysWebhookSubscription>();
         for (var page = 1; ; page++)
         {
@@ -370,7 +372,7 @@ public sealed class WebhookDispatcher(SqlSugarUnitOfWork unitOfWork, IMessageSch
         ConcurrencyStamp = Guid.NewGuid().ToString("N"),
         OwnerTenantId = subscription.OwnerTenantId,
         SubscriptionId = subscription.Id,
-        EventId = WebhookProtocol.Clip(eventId, 128)!,
+        EventId = Texts.Clip(eventId, 128)!,
         EventType = eventType,
         TargetUrl = targetUrl,
         Payload = body,

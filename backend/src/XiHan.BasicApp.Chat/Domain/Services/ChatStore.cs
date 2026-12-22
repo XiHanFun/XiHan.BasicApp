@@ -422,7 +422,7 @@ public sealed class ChatStore(SideRows rows, SqlSugarUnitOfWork unitOfWork, IRep
     {
         var members = new HashSet<Guid>();
         // 这里只有成员关系，注册地就在本租户的用户由调用方另判
-        if (!string.Equals(side, TenantIds.Platform, StringComparison.Ordinal))
+        if (!TenantIds.IsPlatform(side))
         {
             foreach (var resolver in memberships)
             {

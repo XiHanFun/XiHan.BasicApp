@@ -9,6 +9,7 @@ import type { ResponseOf } from '~/contracts'
 import { reactive, ref } from 'vue'
 import { knowledgeDocuments, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { LONG_TIMEOUT_MS, throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -60,13 +61,6 @@ export function emptyIngestForm(): IngestForm {
     embeddingProviderCode: '',
     remark: '',
   }
-}
-
-/** 去掉首尾空白；只有空白的按没填提交（null） */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
 }
 
 /** 摄取时要校验的字段 */

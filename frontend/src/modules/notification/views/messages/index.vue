@@ -26,12 +26,12 @@ import {
 } from '@xihan-ui/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { actionConfirmText, renderTag, SchemaPage } from '~/components'
+import { actionConfirmText, renderTag, SchemaPage, yesNoText } from '~/components'
 import { toast } from '~/composables'
 import { emails as emailsApi, sms as smsApi, MessageSendStatus as STATUSES } from '~/contracts'
 import { useAuthStore } from '~/stores'
-import { formatDate } from '~/utils'
-import { errorText, sendStatusLabel, sendStatusTone, smsProviderLabel } from '../../labels'
+import { errorText, formatDate } from '~/utils'
+import { sendStatusLabel, sendStatusTone, smsProviderLabel } from '../../labels'
 import { canCancel, cancelRecord, canDelete, canResend, emailRecordResource, formatAttempts, prettyJson, resendRecord, smsRecordResource } from './messages'
 
 defineOptions({ name: 'NotificationMessagesView' })
@@ -63,13 +63,6 @@ const statusOptions = computed<SelectOption[]>(() => STATUSES.map(status => ({
   label: sendStatusLabel(t, status),
   value: status,
 })))
-
-/** 布尔值显示成是 / 否 */
-function yesNo(value: boolean): string {
-  return value
-    ? t('common.statuses.yes')
-    : t('common.statuses.no')
-}
 
 /** 发送状态的标签，邮件与短信共用一套状态 */
 function statusTag(row: { status: EmailRecordRow['status'] }) {
@@ -119,7 +112,7 @@ const emailFields = computed<ListFieldSchema[]>(() => [
     dataType: 'boolean',
     width: 82,
     order: 4,
-    render: row => renderTag(yesNo(asEmail(row).isHtml), asEmail(row).isHtml
+    render: row => renderTag(yesNoText(asEmail(row).isHtml), asEmail(row).isHtml
       ? 'info'
       : 'neutral'),
   },
@@ -538,7 +531,7 @@ function userRef(sender: null | string | undefined, receiver: null | string | un
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.messages.detail_is_html') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ yesNo(currentEmail.isHtml) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(currentEmail.isHtml) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.messages.detail_business_ref') }}</XhDescriptionsLabel>

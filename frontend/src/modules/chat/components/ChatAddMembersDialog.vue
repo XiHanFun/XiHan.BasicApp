@@ -19,8 +19,8 @@ import {
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from '~/composables'
+import { errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
-import { chatErrorText } from './chat-helpers'
 import ChatMemberPicker from './ChatMemberPicker.vue'
 
 /**
@@ -69,7 +69,7 @@ async function handleConfirm() {
     emit('added')
   }
   catch (error) {
-    toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+    toast.danger(errorText(error) || t('common.messages.operation_failed'))
   }
   finally {
     adding.value = false

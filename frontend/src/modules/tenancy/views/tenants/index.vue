@@ -11,9 +11,9 @@ import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescr
 import { computed, h, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, XCombobox, XDataTable, XDatePicker, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, XTooltip } from '~/components'
-import { dialog, toast, useFieldErrors } from '~/composables'
+import { dialog, runWithToast, toast, toastLoadFailed, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import { adminFormProblems, canInitializeAdmin, canInitializeDatabase, DATABASE_PROVIDER_NAMES, inheritedEdition, initializeTenantDatabase, isMemberExpired, isOwnerCandidate, memberFormProblems, seatUsage, selectableEditions, storageUsage, TENANT_DATABASE_PROVIDERS, TENANT_DATABASE_STATUSES, TENANT_ISOLATION_MODES, TENANT_MEMBER_TYPES, TENANT_STATUSES, tenantFormProblems, tenantsResource, tenantStatusTone, useAdminInitializer, useEditionOptions, useMemberEditor, useOwnerTransfer, useQuotaAudit, useTenantDetail, useTenantEditor, useTenantQuotas } from './use-tenants'
 
 defineOptions({ name: 'TenancyTenantsView' })
@@ -674,27 +674,13 @@ async function onAdminSubmit() {
 
 /** 删除一个租户，确认框由 SchemaPage 出 */
 async function removeRow(row: TenantRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    // 还有用户的租户删不了，提示后端给的原因
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  // 还有用户的租户删不了，提示后端给的原因
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 /** 恢复（true）或停用（false）租户，确认框由 SchemaPage 出 */
 async function setStatus(row: TenantRow, enabled: boolean) {
-  try {
-    await resource.updateStatus?.(row.id, enabled)
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => resource.updateStatus?.(row.id, enabled), reload)
 }
 
 // ── 成员 ──
@@ -776,7 +762,7 @@ async function onOwnerSubmit() {
     await detail.refresh()
   }
   catch (error) {
-    toast.danger((error as Error).message || t('common.messages.load_failed'))
+    toastLoadFailed(error)
   }
 }
 
@@ -800,13 +786,6 @@ function confirmRemoveMember(member: TenantMember) {
       }
     },
   })
-}
-
-/** 空值显示为 - */
-function formatNullable(value: unknown): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
 }
 
 /** 时间显示到本地时区，没有为 - */
@@ -990,11 +969,11 @@ function expiryReminderOutcome(item: TenantExpiryReminderItem): string {
                   <!-- 前面十四个单格项两两成行；说明是长文本，独占一行 -->
                   <XhDescriptionsItem :span="2">
                     <XhDescriptionsLabel>{{ t('tenancy.tenants.fields.domain') }}</XhDescriptionsLabel>
-                    <XhDescriptionsValue>{{ formatNullable(detail.detail.value.tenant.domain) }}</XhDescriptionsValue>
+                    <XhDescriptionsValue>{{ orDash(detail.detail.value.tenant.domain) }}</XhDescriptionsValue>
                   </XhDescriptionsItem>
                   <XhDescriptionsItem>
                     <XhDescriptionsLabel>{{ t('tenancy.tenants.fields.description') }}</XhDescriptionsLabel>
-                    <XhDescriptionsValue>{{ formatNullable(detail.detail.value.tenant.description) }}</XhDescriptionsValue>
+                    <XhDescriptionsValue>{{ orDash(detail.detail.value.tenant.description) }}</XhDescriptionsValue>
                   </XhDescriptionsItem>
                 </XhDescriptionsRoot>
               </XhTabsContent>
@@ -1045,7 +1024,7 @@ function expiryReminderOutcome(item: TenantExpiryReminderItem): string {
                     <tbody>
                       <tr v-for="member in detail.members.value" :key="member.id">
                         <td>{{ member.userName }}</td>
-                        <td>{{ formatNullable(member.displayName) }}</td>
+                        <td>{{ orDash(member.displayName) }}</td>
                         <td>{{ member.homeTenantId }}</td>
                         <td>
                           <div class="flex flex-wrap items-center gap-1">

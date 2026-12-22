@@ -11,7 +11,7 @@ import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, 
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XDataTable } from '~/components'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import { formatFileSize } from '../../../components/chat-helpers'
 import { auditContentText, conversationTypeLabel, messageTypeLabel } from '../use-chat-audit'
 
@@ -35,13 +35,6 @@ const emit = defineEmits<{
 const show = defineModel<boolean>('show', { default: false })
 
 const { t } = useI18n()
-
-/** 显示值：空的写成「-」 */
-function text(value: null | number | string | undefined): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
-}
 
 /** 「是 / 否」；有发生时间的附在后面 */
 function yesNo(value: boolean, at?: null | string): string {
@@ -112,7 +105,7 @@ const reactionColumns = computed<XDataTableColumn<ChatReactionItem>[]>(() => [
     title: t('chat.audit.reaction_user'),
     minWidth: 140,
     ellipsis: true,
-    render: row => text(row.userName),
+    render: row => orDash(row.userName),
   },
   {
     key: 'userId',
@@ -164,7 +157,7 @@ const reactionColumns = computed<XDataTableColumn<ChatReactionItem>[]>(() => [
               </XhDescriptionsItem>
               <XhDescriptionsItem>
                 <XhDescriptionsLabel>{{ t('chat.audit.sender_user_id') }}</XhDescriptionsLabel>
-                <XhDescriptionsValue>{{ text(detail.message.senderUserId) }}</XhDescriptionsValue>
+                <XhDescriptionsValue>{{ orDash(detail.message.senderUserId) }}</XhDescriptionsValue>
               </XhDescriptionsItem>
               <XhDescriptionsItem>
                 <XhDescriptionsLabel>{{ t('chat.audit.seq') }}</XhDescriptionsLabel>
@@ -188,16 +181,16 @@ const reactionColumns = computed<XDataTableColumn<ChatReactionItem>[]>(() => [
               </XhDescriptionsItem>
               <XhDescriptionsItem>
                 <XhDescriptionsLabel>{{ t('chat.audit.client_message_id') }}</XhDescriptionsLabel>
-                <XhDescriptionsValue>{{ text(detail.clientMessageId) }}</XhDescriptionsValue>
+                <XhDescriptionsValue>{{ orDash(detail.clientMessageId) }}</XhDescriptionsValue>
               </XhDescriptionsItem>
               <XhDescriptionsItem>
                 <XhDescriptionsLabel>{{ t('chat.audit.reply_to') }}</XhDescriptionsLabel>
-                <XhDescriptionsValue>{{ text(detail.replyToMessageId) }}</XhDescriptionsValue>
+                <XhDescriptionsValue>{{ orDash(detail.replyToMessageId) }}</XhDescriptionsValue>
               </XhDescriptionsItem>
               <!-- 跨列项排在末尾：边框按子节点奇偶画竖线，跨列项之后的项奇偶会与实际列位错开 -->
               <XhDescriptionsItem style="grid-column: span 2">
                 <XhDescriptionsLabel>{{ t('chat.audit.reply_preview') }}</XhDescriptionsLabel>
-                <XhDescriptionsValue>{{ text(detail.replyPreview) }}</XhDescriptionsValue>
+                <XhDescriptionsValue>{{ orDash(detail.replyPreview) }}</XhDescriptionsValue>
               </XhDescriptionsItem>
               <XhDescriptionsItem style="grid-column: span 2">
                 <XhDescriptionsLabel>{{ t('chat.audit.mentions') }}</XhDescriptionsLabel>
@@ -207,7 +200,7 @@ const reactionColumns = computed<XDataTableColumn<ChatReactionItem>[]>(() => [
                 <XhDescriptionsLabel>{{ t('chat.audit.content') }}</XhDescriptionsLabel>
                 <XhDescriptionsValue>
                   <span v-if="detail.message.isRecalled && !detail.message.content" class="text-caption text-fg-muted">{{ t('chat.audit.content_recalled') }}</span>
-                  <span v-else class="chat-audit-content">{{ text(auditContentText(t, detail.message.messageType, detail.message.content, detail.conversation.conversationType)) }}</span>
+                  <span v-else class="chat-audit-content">{{ orDash(auditContentText(t, detail.message.messageType, detail.message.content, detail.conversation.conversationType)) }}</span>
                 </XhDescriptionsValue>
               </XhDescriptionsItem>
             </XhDescriptionsRoot>
@@ -220,7 +213,7 @@ const reactionColumns = computed<XDataTableColumn<ChatReactionItem>[]>(() => [
             <XhDescriptionsRoot :columns="2" variant="outline" size="sm">
               <XhDescriptionsItem>
                 <XhDescriptionsLabel>{{ t('chat.audit.conversation') }}</XhDescriptionsLabel>
-                <XhDescriptionsValue>{{ text(detail.conversation.conversationName) }}</XhDescriptionsValue>
+                <XhDescriptionsValue>{{ orDash(detail.conversation.conversationName) }}</XhDescriptionsValue>
               </XhDescriptionsItem>
               <XhDescriptionsItem>
                 <XhDescriptionsLabel>{{ t('chat.audit.conversation_type') }}</XhDescriptionsLabel>

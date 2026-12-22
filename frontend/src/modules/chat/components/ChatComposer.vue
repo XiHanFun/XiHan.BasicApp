@@ -21,7 +21,7 @@ import XUserAvatar from '~/components/common/XUserAvatar.vue'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { useUserStore } from '~/stores'
-import { LocalStorage } from '~/utils'
+import { errorText, LocalStorage } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { useVoiceRecorder } from '../composables/useVoiceRecorder'
 import {
@@ -33,7 +33,7 @@ import {
   CHAT_MAX_CONTENT_LENGTH,
   CHAT_MAX_MENTION_COUNT,
 } from '../types'
-import { chatErrorText, messageBodyLabel } from './chat-helpers'
+import { messageBodyLabel } from './chat-helpers'
 
 /**
  * 聊天输入区：正文、表情、@ 成员、图片与文件附件、语音消息，挂在消息区底部
@@ -457,7 +457,7 @@ async function handleSendText() {
       draft.value = chatStore.getDraft(props.conversationId)
     }
     catch (error) {
-      toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+      toast.danger(errorText(error) || t('common.messages.operation_failed'))
     }
     finally {
       sending.value = false
@@ -475,7 +475,7 @@ async function handleSendText() {
         ({ images, files } = await uploadPending(attachments))
       }
       catch (error) {
-        toast.danger(chatErrorText(error) || t('chat.composer.upload_failed'))
+        toast.danger(errorText(error) || t('chat.composer.upload_failed'))
         return
       }
       clearPendingAttachments()
@@ -616,7 +616,7 @@ async function stopTalking(): Promise<void> {
     // 发完留在面板：连着说几条是常态，退出交给 Esc 或「退出」
   }
   catch (error) {
-    toast.danger(chatErrorText(error) || t('chat.composer.voice_failed'))
+    toast.danger(errorText(error) || t('chat.composer.voice_failed'))
   }
   finally {
     sending.value = false

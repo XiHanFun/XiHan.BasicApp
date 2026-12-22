@@ -8,6 +8,7 @@ import { reactive, ref, shallowRef } from 'vue'
 import { site as siteApi } from '~/contracts'
 import { endpointUrl, uploadForm } from '~/request'
 import { useSiteStore } from '~/stores'
+import { blankToNull } from '~/utils'
 
 export type SiteSettings = ResponseOf<'site.get'>
 export type SiteProfile = SiteSettings['own']
@@ -41,13 +42,6 @@ export function siteAssetUrl(asset: null | SiteAsset | undefined): null | string
   return asset
     ? endpointUrl(asset.url)
     : null
-}
-
-/** 去掉首尾空白，空的当作没设，提交 null */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
 }
 
 /**

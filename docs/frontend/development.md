@@ -182,7 +182,7 @@ async function onSubmit() {
     await configsApi.update({ id, name: editor.form.name.trim() /* … */ })
   }
   catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
+    toast.danger(errorText(error) || t('common.messages.save_failed'))
   }
 }
 ```

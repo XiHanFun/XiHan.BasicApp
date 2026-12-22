@@ -43,7 +43,7 @@ public sealed class SideUsers(IRepository<SysUser, Guid> users, IEnumerable<ITen
         }
 
         // 在别处注册的：租户还认生效中的普通成员，平台没有成员
-        if (!string.Equals(side, TenantIds.Platform, StringComparison.Ordinal))
+        if (!TenantIds.IsPlatform(side))
         {
             foreach (var resolver in memberships)
             {
@@ -89,7 +89,7 @@ public sealed class SideUsers(IRepository<SysUser, Guid> users, IEnumerable<ITen
         var found = await users.FindManyAsync(userIds.Distinct().ToList(), cancellationToken).ConfigureAwait(false);
         var home = found.Where(u => string.Equals(u.HomeTenantId, side, StringComparison.Ordinal)).ToList();
         // 都在这一侧注册，或这一侧是平台（没有成员），不用再查成员关系
-        if (home.Count == found.Count || string.Equals(side, TenantIds.Platform, StringComparison.Ordinal))
+        if (home.Count == found.Count || TenantIds.IsPlatform(side))
         {
             return home;
         }
@@ -150,7 +150,7 @@ public sealed class SideUsers(IRepository<SysUser, Guid> users, IEnumerable<ITen
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
         var members = new HashSet<Guid>();
         // 平台没有成员，不用查
-        if (!string.Equals(side, TenantIds.Platform, StringComparison.Ordinal))
+        if (!TenantIds.IsPlatform(side))
         {
             foreach (var resolver in memberships)
             {

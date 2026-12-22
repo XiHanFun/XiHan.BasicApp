@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.CodeGeneration.Operations.CodegenHistories;
@@ -128,20 +127,9 @@ public sealed class CodegenHistoryQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldTableName, "contains") => Result.Success(query.Where(h => h.TableName.Contains(value))),
             (FieldGenerationStatus, "eq" or "in") when FilterEnums.Of<CodeGenGenerationStatus>(value) is { } results => Result.Success(query.Where(h => results.Contains(h.GenerationStatus))),
             (FieldDeliveryType, "eq" or "in") when FilterEnums.Of<CodeGenDeliveryType>(value) is { } deliveries => Result.Success(query.Where(h => deliveries.Contains(h.DeliveryType))),
-            (FieldGeneratedAt, "ge") when TimeOf(value, out var from) => Result.Success(query.Where(h => h.GeneratedAt >= from)),
-            (FieldGeneratedAt, "le") when TimeOf(value, out var to) => Result.Success(query.Where(h => h.GeneratedAt <= to)),
+            (FieldGeneratedAt, "ge") when FilterTimes.Of(value) is { } from => Result.Success(query.Where(h => h.GeneratedAt >= from)),
+            (FieldGeneratedAt, "le") when FilterTimes.Of(value) is { } to => Result.Success(query.Where(h => h.GeneratedAt <= to)),
             _ => Error.Validation(CodeGenerationErrors.QueryUnsupported, CodeGenerationMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }
-
-    /// <summary>
-    /// 解析筛选里的时间
-    /// </summary>
-    /// <remarks>
-    /// 没带时区的按 UTC
-    /// </remarks>
-    /// <param name="text">时间文本</param>
-    /// <param name="value">解析出的时间</param>
-    /// <returns>解析成功为真</returns>
-    private static bool TimeOf(string text, out DateTimeOffset value) => DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out value);
 }

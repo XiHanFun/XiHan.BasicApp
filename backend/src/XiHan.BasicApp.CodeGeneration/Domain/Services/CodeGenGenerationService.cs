@@ -9,6 +9,7 @@ using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.CodeGeneration.Domain.Generation;
 using XiHan.BasicApp.CodeGeneration.Operations.CodegenHistories;
 using XiHan.BasicApp.CodeGeneration.Operations.CodegenTables;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Files;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Runtime.Persistence;
@@ -112,7 +113,7 @@ public sealed class CodeGenGenerationService(
                 return await FailAsync(history, outcome.Error!, started, context).ConfigureAwait(false);
             }
 
-            history.GenPath = Clip(string.Join("; ", written.Roots), 1000);
+            history.GenPath = Texts.Trimmed(string.Join("; ", written.Roots), 1000);
         }
 
         // 交付完才算成功：先记历史，再把表配置的状态改成已生成
@@ -158,9 +159,9 @@ public sealed class CodeGenGenerationService(
             TableSnapshot = JsonSerializer.Serialize(
                 new CodegenTableSnapshot(table.TableName, table.TableComment, table.ClassName, table.Namespace, table.ModuleName, table.BusinessName, table.TemplateType, table.Scope, table.Target, table.EnabledActions),
                 CodeGenerationJsonContext.Default.CodegenTableSnapshot),
-            OperatorId = Clip(principal.Id, 64),
-            OperatorName = Clip(principal.ClaimValues(IdentityClaims.UserName).FirstOrDefault(), 100),
-            OperatorIp = context.FindOrigin().TryGetValue(out var origin) ? Clip(origin.RemoteAddress, 64) : null,
+            OperatorId = Texts.Trimmed(principal.Id, 64),
+            OperatorName = Texts.Trimmed(principal.ClaimValues(IdentityClaims.UserName).FirstOrDefault(), 100),
+            OperatorIp = context.FindOrigin().TryGetValue(out var origin) ? Texts.Trimmed(origin.RemoteAddress, 64) : null,
         };
     }
 
@@ -198,13 +199,4 @@ public sealed class CodeGenGenerationService(
         var list = values.ToList();
         return list.Count == 0 ? null : JsonSerializer.Serialize(list, CodeGenerationJsonContext.Default.ListString);
     }
-
-    /// <summary>
-    /// 截到列的长度
-    /// </summary>
-    /// <param name="value">原值</param>
-    /// <param name="max">最多几个字符</param>
-    /// <returns>空白为 <see langword="null"/></returns>
-    private static string? Clip(string? value, int max)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Length <= max ? value : value[..max];
 }

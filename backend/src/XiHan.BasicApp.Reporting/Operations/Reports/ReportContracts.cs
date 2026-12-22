@@ -2,8 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Reporting.Domain.Entities;
-using XiHan.BasicApp.Reporting.Domain.Services;
 
 namespace XiHan.BasicApp.Reporting.Operations.Reports;
 
@@ -56,7 +56,7 @@ public sealed record ReportResponse(
         ArgumentNullException.ThrowIfNull(report);
         return new ReportResponse(
             report.Id,
-            ReportService.IsPlatform(report.OwnerTenantId),
+            TenantIds.IsPlatform(report.OwnerTenantId),
             report.ReportCode,
             report.ReportName,
             report.CategoryCode,
@@ -122,7 +122,7 @@ public sealed record ReportDetailResponse(
         ArgumentNullException.ThrowIfNull(report);
         return new ReportDetailResponse(
             report.Id,
-            ReportService.IsPlatform(report.OwnerTenantId),
+            TenantIds.IsPlatform(report.OwnerTenantId),
             report.ReportCode,
             report.ReportName,
             report.CategoryCode,

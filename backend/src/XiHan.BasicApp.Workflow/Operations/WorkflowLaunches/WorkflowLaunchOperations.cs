@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Text.Json.Nodes;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Forms;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Users;
@@ -207,7 +208,7 @@ public sealed class StartWorkflowLaunch(IWorkflowDefinitionCatalog catalog, Work
             {
                 Name = launch.Definition.Name,
                 Version = launch.Definition.Version,
-                DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? null : request.DisplayName.Trim(),
+                DisplayName = Texts.Trimmed(request.DisplayName),
                 Variables = data.DeepClone().AsObject(),
                 StarterId = caller.EngineUser,
             },

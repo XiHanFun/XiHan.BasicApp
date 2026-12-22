@@ -16,12 +16,13 @@ import XInput from '~/components/common/XInput.vue'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { getChatAssistantProvider, useUserStore } from '~/stores'
+import { errorText } from '~/utils'
 import { useChatGlobalSearch } from '../composables/useChatGlobalSearch'
 import {
   CHAT_PERMISSIONS,
 } from '../constants'
 import { useChatStore } from '../store'
-import { chatErrorText, formatConversationTime, messageBodyLabel, previewText } from './chat-helpers'
+import { formatConversationTime, messageBodyLabel, previewText } from './chat-helpers'
 import ChatContextMenu from './ChatContextMenu.vue'
 import ChatConversationAvatar from './ChatConversationAvatar.vue'
 import ChatPresenceBadge from './ChatPresenceBadge.vue'
@@ -126,7 +127,7 @@ function handleStartSelect(key: string | number) {
 
 /** 用户操作的失败由界面提示（请求层不弹统一提示） */
 function notifyFailure(error: unknown) {
-  toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+  toast.danger(errorText(error) || t('common.messages.operation_failed'))
 }
 
 /** 手动重取会话列表 */

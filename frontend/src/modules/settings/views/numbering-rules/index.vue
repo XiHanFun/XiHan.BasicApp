@@ -14,11 +14,11 @@ import type { SelectOption } from '~/types'
 import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
+import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, yesNoText } from '~/components'
 import TimezoneSwitcher from '~/components/common/TimezoneSwitcher.vue'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import NumberingAllocationDrawer from './components/NumberingAllocationDrawer.vue'
 import NumberingPreviewModal from './components/NumberingPreviewModal.vue'
 import { ALLOCATION_MODES, DATE_FORMATS, datePattern, numberingRulesResource, RESET_CYCLES, resetProblems, ruleProblems, useNumberingReset, useNumberingRuleEditor } from './use-numbering-rules'
@@ -441,15 +441,8 @@ async function onSubmit() {
   // 必填没过就停在弹窗里，错误已显示在字段下方
   if (!fieldErrors.check())
     return
-  try {
-    await editor.submit()
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    // 后端拒绝：弹窗留着，改好可再存
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  // 后端拒绝：弹窗留着，改好可再存
+  await runWithToast('save', () => editor.submit(), reload)
 }
 
 /** 编辑弹窗里按表单当前的格式试一个号，号显示在弹窗里 */
@@ -480,27 +473,13 @@ async function onResetSubmit() {
 
 /** 删除一条规则，确认框由 SchemaPage 出 */
 async function removeRow(row: RuleRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    // 发过号的规则删不了，提示后端给的原因
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  // 发过号的规则删不了，提示后端给的原因
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 /** 启用与停用互换，确认框由 SchemaPage 出 */
 async function toggleStatus(row: RuleRow) {
-  try {
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reload)
 }
 
 // ── 查看详情 ──
@@ -511,20 +490,6 @@ const detail = ref<RuleRow | null>(null)
 function openDetail(row: RuleRow) {
   detail.value = row
   detailOpen.value = true
-}
-
-/** 空值显示为 - */
-function formatNullable(value: unknown): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
-}
-
-/** 布尔值显示为是 / 否 */
-function formatBoolean(value: boolean): string {
-  return value
-    ? t('common.statuses.yes')
-    : t('common.statuses.no')
 }
 </script>
 
@@ -577,11 +542,11 @@ function formatBoolean(value: boolean): string {
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.prefix') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.prefix) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.prefix) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.separator') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.separator) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.separator) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.serial_length') }}</XhDescriptionsLabel>
@@ -605,7 +570,7 @@ function formatBoolean(value: boolean): string {
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.current_period') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.currentPeriod) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.currentPeriod) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.current_value') }}</XhDescriptionsLabel>
@@ -613,11 +578,11 @@ function formatBoolean(value: boolean): string {
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.has_allocated') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatBoolean(detail.hasAllocated) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(detail.hasAllocated) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.allow_tenant_use') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatBoolean(detail.allowTenantUse) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(detail.allowTenantUse) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.order') }}</XhDescriptionsLabel>
@@ -634,7 +599,7 @@ function formatBoolean(value: boolean): string {
             <!-- 跨列项排在末尾：边框按子节点奇偶画竖线，跨列项之后的项奇偶会与实际列位错开 -->
             <XhDescriptionsItem style="grid-column: span 2">
               <XhDescriptionsLabel>{{ t('settings.numbering_rules.fields.description') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ formatNullable(detail.description) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ orDash(detail.description) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
           </XhDescriptionsRoot>
         </XhDialogBody>

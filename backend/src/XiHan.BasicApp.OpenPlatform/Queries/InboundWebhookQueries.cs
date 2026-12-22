@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
@@ -57,7 +56,7 @@ public sealed class InboundWebhookQueries(SqlSugarUnitOfWork unitOfWork)
             // 接收时间除了过滤行，还攒出起止范围，用来限定扫哪几张月表
             if (string.Equals(filter.Field, FieldReceivedAt, StringComparison.Ordinal))
             {
-                if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) || filter.Operator is not ("ge" or "gt" or "le" or "lt"))
+                if (FilterTimes.Of(value) is not { } at || filter.Operator is not ("ge" or "gt" or "le" or "lt"))
                 {
                     return Unsupported(filter);
                 }

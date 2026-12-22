@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
@@ -80,7 +81,7 @@ public sealed class InitializeAdmin(
             Id = ids.NewId(),
             UserName = userName,
             DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? userName : request.DisplayName.Trim(),
-            Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim(),
+            Email = Texts.Trimmed(request.Email),
             HomeTenantId = tenant.TenantId,
             Status = UserStatus.Active,
             IsSystemAccount = true,

@@ -13,6 +13,7 @@ import { auth as authApi } from '~/contracts'
 import { Icon } from '~/iconify'
 import { ApiError, ErrorCodes } from '~/request'
 import { useAuthStore } from '~/stores'
+import { errorText } from '~/utils'
 import XEditModal from './XEditModal.vue'
 import XFieldLabel from './XFieldLabel.vue'
 import XInput from './XInput.vue'
@@ -83,13 +84,6 @@ function methodLabel(value: StepUpMethod): string {
   return t('component.step_up.method_totp')
 }
 
-/** 取出能显示的错误文字；抛出来的不是 Error 就转成字符串 */
-function messageOf(error: unknown): string {
-  return error instanceof Error
-    ? error.message
-    : String(error)
-}
-
 /** 回到刚弹出的状态：方式、输入、报错与重发倒计时都清掉 */
 function reset() {
   methods.value = []
@@ -110,7 +104,7 @@ async function load() {
     method.value = result.method ?? result.methods[0] ?? null
   }
   catch (error) {
-    toast.danger(messageOf(error) || t('component.step_up.load_failed'))
+    toast.danger(errorText(error) || t('component.step_up.load_failed'))
   }
   finally {
     loading.value = false
@@ -167,7 +161,7 @@ async function sendCode() {
     resendSeconds.value = Math.min(result.expiresInSeconds, 60)
   }
   catch (error) {
-    toast.danger(messageOf(error))
+    toast.danger(errorText(error))
   }
   finally {
     sending.value = false
@@ -208,7 +202,7 @@ async function verify() {
     // 码错或密码错：框留着，清掉输入重填，错误文字里带剩余次数
     code.value = []
     password.value = ''
-    fieldError.value = messageOf(error)
+    fieldError.value = errorText(error)
   }
   finally {
     verifying.value = false

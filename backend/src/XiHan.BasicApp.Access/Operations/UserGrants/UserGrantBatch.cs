@@ -4,9 +4,11 @@
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Access.Operations.Roles;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Access.Operations.UserGrants;
@@ -52,14 +54,14 @@ internal static class UserGrantBatch
         Func<SysUser, string, IReadOnlyList<string>, CancellationToken, ValueTask<IReadOnlyList<PermissionOutcome>>> apply,
         Func<SysUser, string, IReadOnlyList<string>, CancellationToken, Task<IReadOnlyList<(string Permission, Error Reason)>>>? screen = null)
     {
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var found = await FindUserAsync(users, request.UserId, owner, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var user))
         {
             return found.Error!;
         }
 
-        var platformSide = RoleService.IsPlatform(owner);
+        var platformSide = TenantIds.IsPlatform(owner);
         var accepted = new List<string>();
         var failed = new List<PermissionFailure>();
         // 逐个校验：要在目录里，且作用侧与这一侧相符。不合格的记失败，其余照常

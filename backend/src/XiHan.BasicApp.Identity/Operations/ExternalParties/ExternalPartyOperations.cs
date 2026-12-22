@@ -1,11 +1,13 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Queries;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -58,7 +60,7 @@ public sealed class GetExternalParty(ExternalPartyService service) : IOperation<
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 别的一侧的主体当作不存在，下面各个操作都一样
-        if (!(await service.FindAsync(request.Id, ExternalPartyService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party))
         {
             return ExternalPartyService.NotFound(request.Id);
         }
@@ -123,7 +125,7 @@ public sealed class CreateExternalParty(ExternalPartyService service, IRepositor
             return category.Error!;
         }
 
-        var owner = ExternalPartyService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var code = request.Code.Trim();
         if (await queries.CodeTakenAsync(owner, code, context).ConfigureAwait(false))
         {
@@ -139,7 +141,7 @@ public sealed class CreateExternalParty(ExternalPartyService service, IRepositor
             Name = request.Name.Trim(),
             Category = request.Category.Trim(),
             Status = ExternalPartyStatus.Active,
-            Remark = string.IsNullOrWhiteSpace(request.Remark) ? null : request.Remark.Trim(),
+            Remark = Texts.Trimmed(request.Remark),
         };
         var added = await parties.AddAsync(party, context.CancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : ExternalPartyResponse.From(party, null, 0);
@@ -167,7 +169,7 @@ public sealed class UpdateExternalParty(ExternalPartyService service, IRepositor
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        if (!(await service.FindAsync(request.Id, ExternalPartyService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party))
         {
             return ExternalPartyService.NotFound(request.Id);
         }
@@ -181,7 +183,7 @@ public sealed class UpdateExternalParty(ExternalPartyService service, IRepositor
 
         party.Name = request.Name.Trim();
         party.Category = request.Category.Trim();
-        party.Remark = string.IsNullOrWhiteSpace(request.Remark) ? null : request.Remark.Trim();
+        party.Remark = Texts.Trimmed(request.Remark);
         var updated = await parties.UpdateAsync(party, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : await ExternalPartyDetails.BuildAsync(service, party, context.CancellationToken).ConfigureAwait(false);
     }
@@ -208,7 +210,7 @@ public sealed class SetExternalPartyStatus(ExternalPartyService service, IReposi
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = ExternalPartyService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐个处理、各记各的结果，一个改不了不影响其余
@@ -258,7 +260,7 @@ public sealed class DeleteExternalParties(ExternalPartyService service, IReposit
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = ExternalPartyService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐个处理、各记各的结果，一个删不了不影响其余
@@ -313,7 +315,7 @@ public sealed class AttachExternalPartyAccounts(ExternalPartyService service) : 
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return (await service.FindAsync(request.Id, ExternalPartyService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party)
+        return (await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party)
             ? await service.AttachAsync(party, request.UserIds, context.CancellationToken).ConfigureAwait(false)
             : ExternalPartyService.NotFound(request.Id);
     }
@@ -339,7 +341,7 @@ public sealed class DetachExternalPartyAccounts(ExternalPartyService service) : 
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return (await service.FindAsync(request.Id, ExternalPartyService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party)
+        return (await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party)
             ? await service.DetachAsync(party, request.UserIds, context.CancellationToken).ConfigureAwait(false)
             : ExternalPartyService.NotFound(request.Id);
     }
@@ -366,7 +368,7 @@ public sealed class SetExternalPartyMaster(ExternalPartyService service, IReposi
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        if (!(await service.FindAsync(request.Id, ExternalPartyService.OwnerOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party))
+        if (!(await service.FindAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var party))
         {
             return ExternalPartyService.NotFound(request.Id);
         }

@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Chat.Domain.Entities;
 using XiHan.BasicApp.Chat.Domain.Services;
@@ -364,7 +363,7 @@ public sealed class ChatAuditQueries(ChatStore store, ChatQueries chats)
                 return FilterEnums.Of<ChatCallEndReason>(value) is { } reasons ? Result.Success(query.Where(c => reasons.Contains(c.EndReason!.Value))) : Unsupported(filter);
             // 起止时间没带时区的按 UTC 算
             case (FieldStartedAt, "ge" or "le"):
-                if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at))
+                if (FilterTimes.Of(value) is not { } at)
                 {
                     return Unsupported(filter);
                 }
@@ -395,7 +394,7 @@ public sealed class ChatAuditQueries(ChatStore store, ChatQueries chats)
                 return FilterEnums.Of<ChatMessageType>(value) is { } types ? Result.Success(query.Where(m => types.Contains(m.Type))) : Unsupported(filter);
             // 起止时间没带时区的按 UTC 算
             case (FieldCreatedAt, "ge" or "le"):
-                if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at))
+                if (FilterTimes.Of(value) is not { } at)
                 {
                     return Unsupported(filter);
                 }

@@ -41,7 +41,7 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
         ArgumentNullException.ThrowIfNull(context);
         var owner = SideRows.SideOf(context);
         var reachable = (await bots.DefaultsAsync(owner, context.CancellationToken).ConfigureAwait(false)).Count > 0
-            || (IsPlatform(owner) && (await telegram.BroadcastTargetsAsync(context.CancellationToken).ConfigureAwait(false)).Count > 0);
+            || (TenantIds.IsPlatform(owner) && (await telegram.BroadcastTargetsAsync(context.CancellationToken).ConfigureAwait(false)).Count > 0);
         return reachable && await templates.ResolveAsync(owner, TemplateChannel.Bot, templateCode, context.CancellationToken).ConfigureAwait(false) is not null;
     }
 
@@ -86,7 +86,7 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
         var targets = (await bots.DefaultsAsync(owner, context.CancellationToken).ConfigureAwait(false))
             .Select(static b => ((BotChannel)(int)b.Provider, b.Id, (string?)null))
             .ToList();
-        if (IsPlatform(owner))
+        if (TenantIds.IsPlatform(owner))
         {
             targets.AddRange((await telegram.BroadcastTargetsAsync(context.CancellationToken).ConfigureAwait(false)).Select(static t => (BotChannel.Telegram, t.Bot.Id, (string?)t.ChatId)));
         }
@@ -121,11 +121,4 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
 
         return targets.Count;
     }
-
-    /// <summary>
-    /// 是否平台一侧
-    /// </summary>
-    /// <param name="owner">侧</param>
-    /// <returns>是平台为真</returns>
-    private static bool IsPlatform(string owner) => string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal);
 }

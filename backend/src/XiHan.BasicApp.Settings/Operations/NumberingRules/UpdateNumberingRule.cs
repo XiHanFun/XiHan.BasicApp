@@ -1,6 +1,8 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
@@ -33,7 +35,7 @@ public sealed class UpdateNumberingRule(IRepository<SysNumberingRule, Guid> rule
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 看不见的当作不存在；看得见却不归自己（租户看平台的）只能读
         if (!(await rules.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var rule) || !NumberingRuleService.IsVisible(rule, owner))
         {
@@ -91,9 +93,9 @@ public sealed class UpdateNumberingRule(IRepository<SysNumberingRule, Guid> rule
         }
 
         rule.Name = request.Name.Trim();
-        rule.AllowTenantUse = SettingsScope.IsPlatform(owner) && request.AllowTenantUse;
+        rule.AllowTenantUse = TenantIds.IsPlatform(owner) && request.AllowTenantUse;
         rule.Order = request.Order;
-        rule.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        rule.Description = Texts.Trimmed(request.Description);
         rule.Status = request.Status;
         rule.AllocationMode = request.AllocationMode;
         rule.SegmentSize = request.SegmentSize;

@@ -3,7 +3,7 @@
 
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts;
-using XiHan.BasicApp.Settings.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Infrastructure;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
@@ -33,9 +33,9 @@ public sealed class DictOptions(DictOptionSets sets) : IOperation<DictOptionsReq
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var code = request.Code.Trim();
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 先看本侧，没有这个编码再看平台的；平台主体只有平台这一侧
-        var options = (SettingsScope.IsPlatform(owner) ? null : await sets.OfAsync(owner, code, context.CancellationToken).ConfigureAwait(false))
+        var options = (TenantIds.IsPlatform(owner) ? null : await sets.OfAsync(owner, code, context.CancellationToken).ConfigureAwait(false))
             ?? await sets.OfAsync(TenantIds.Platform, code, context.CancellationToken).ConfigureAwait(false);
         if (options is null)
         {

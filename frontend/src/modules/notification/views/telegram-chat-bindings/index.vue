@@ -13,8 +13,7 @@ import { useI18n } from 'vue-i18n'
 import { Icon, renderTag, SchemaPage, XCombobox, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { telegramChatBindings as bindingsApi } from '~/contracts'
-import { copyToClipboard, formatDate } from '~/utils'
-import { errorText } from '../../labels'
+import { copyToClipboard, errorText, formatDate } from '~/utils'
 import {
   bindingDisplayStatus,
   bindingStatusLabel,

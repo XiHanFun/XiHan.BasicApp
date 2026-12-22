@@ -13,9 +13,10 @@ import XIconButton from '~/components/common/XIconButton.vue'
 import XSegmented from '~/components/common/XSegmented.vue'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
+import { errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { useChatFileUrls } from '../composables/useChatFileUrl'
-import { chatErrorText, formatFileSize, formatMessageTime } from './chat-helpers'
+import { formatFileSize, formatMessageTime } from './chat-helpers'
 import { chatGalleryKey, provideChatImageGallery } from './chat-image-gallery'
 import ChatImageViewer from './ChatImageViewer.vue'
 import ChatMessageImage from './ChatMessageImage.vue'
@@ -62,7 +63,7 @@ const kindOptions = computed(() => [
 
 /** 用户操作的失败由界面提示（请求层不弹统一提示） */
 function notifyFailure(error: unknown) {
-  toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+  toast.danger(errorText(error) || t('common.messages.operation_failed'))
 }
 
 /** 取一页图片或文件；append 为真接着往下取，否则从头取 */
@@ -165,7 +166,7 @@ async function handleDownload(conversationId: string, fileId: string) {
     window.open(signed.url, '_blank', 'noopener')
   }
   catch (error) {
-    toast.danger(chatErrorText(error) || t('chat.thread.download_failed'))
+    toast.danger(errorText(error) || t('chat.thread.download_failed'))
   }
 }
 

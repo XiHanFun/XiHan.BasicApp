@@ -3,6 +3,7 @@
 
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Runtime.Clients;
 using XiHan.Framework.Kernel.Pipeline;
@@ -32,7 +33,7 @@ public static class SessionClient
     public static string? AddressOf(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return context.FindOrigin().TryGetValue(out var origin) ? Clip(origin.RemoteAddress) : null;
+        return context.FindOrigin().TryGetValue(out var origin) ? Texts.Clip(origin.RemoteAddress, MaxLength) : null;
     }
 
     /// <summary>
@@ -43,7 +44,7 @@ public static class SessionClient
     public static string? AgentOf(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        return context.FindOrigin().TryGetValue(out var origin) ? Clip(origin.UserAgent) : null;
+        return context.FindOrigin().TryGetValue(out var origin) ? Texts.Clip(origin.UserAgent, MaxLength) : null;
     }
 
     /// <summary>
@@ -81,13 +82,6 @@ public static class SessionClient
 
         var location = region.Location;
         // 空文本也当作不知道；太长的截到列长 128
-        return location.Length == 0 ? null : location.Length <= 128 ? location : location[..128];
+        return location.Length == 0 ? null : Texts.Clip(location, 128);
     }
-
-    /// <summary>
-    /// 截到列长以内
-    /// </summary>
-    /// <param name="value">文本</param>
-    /// <returns>最多前 512 个字符</returns>
-    private static string? Clip(string? value) => value is null || value.Length <= MaxLength ? value : value[..MaxLength];
 }

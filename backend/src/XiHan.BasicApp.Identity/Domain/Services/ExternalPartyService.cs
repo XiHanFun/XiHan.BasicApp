@@ -1,11 +1,9 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -29,17 +27,6 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
     /// 吊销会话时记的原因
     /// </summary>
     public const string RevokeReason = "external-party-changed";
-
-    /// <summary>
-    /// 当前调用所在的一侧
-    /// </summary>
-    /// <param name="context">调用上下文</param>
-    /// <returns>租户主体是本租户，平台主体是 <c>platform</c></returns>
-    public static string OwnerOf(InvocationContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
-    }
 
     /// <summary>
     /// 类别能否选给主体

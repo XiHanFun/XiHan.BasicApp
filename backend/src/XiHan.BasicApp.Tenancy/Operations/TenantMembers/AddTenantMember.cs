@@ -62,7 +62,7 @@ public sealed class AddTenantMember(IRepository<SysTenantMember, Guid> members, 
         }
 
         // 平台账号只能以运维支持加入，运维支持也只能是平台账号，对不上就拒绝
-        var isPlatformAccount = string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal);
+        var isPlatformAccount = TenantIds.IsPlatform(user.HomeTenantId);
         if (isPlatformAccount != (request.MemberType == TenantMemberType.Support))
         {
             return Error.Validation(TenancyErrors.MemberTypeMismatch, TenancyMessages.MemberTypeMismatch, MessageArguments.Of(("userId", user.Id), ("user", user.DisplayName), ("memberType", request.MemberType.ToString())));

@@ -3,8 +3,6 @@
 
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Entities;
-using XiHan.Framework.Kernel.Security;
-using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Settings.Domain.Services;
 
@@ -17,24 +15,6 @@ namespace XiHan.BasicApp.Settings.Domain.Services;
 public static class SettingsScope
 {
     /// <summary>
-    /// 当前主体的一侧：租户主体是它的租户，平台主体是 <see cref="TenantIds.Platform"/>
-    /// </summary>
-    /// <param name="context">调用上下文</param>
-    /// <returns>租户 ID，或 <see cref="TenantIds.Platform"/></returns>
-    public static string OwnerOf(InvocationContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
-    }
-
-    /// <summary>
-    /// 是否为平台一侧
-    /// </summary>
-    /// <param name="owner">所属侧</param>
-    /// <returns>平台一侧为真</returns>
-    public static bool IsPlatform(string owner) => string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal);
-
-    /// <summary>
     /// 这行数据对这一侧是否可见：平台的谁都能读，租户的只有它自己能读
     /// </summary>
     /// <param name="row">带属主的数据行</param>
@@ -43,7 +23,7 @@ public static class SettingsScope
     public static bool IsVisible(IOwnedByTenant row, string owner)
     {
         ArgumentNullException.ThrowIfNull(row);
-        return IsPlatform(row.OwnerTenantId) || string.Equals(row.OwnerTenantId, owner, StringComparison.Ordinal);
+        return TenantIds.IsPlatform(row.OwnerTenantId) || string.Equals(row.OwnerTenantId, owner, StringComparison.Ordinal);
     }
 
     /// <summary>

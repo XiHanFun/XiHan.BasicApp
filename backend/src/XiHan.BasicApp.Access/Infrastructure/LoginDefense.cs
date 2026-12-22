@@ -165,7 +165,7 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
         }
 
         // 进平台一侧的登录没有租户层
-        if (string.Equals(attempt.TenantId, TenantIds.Platform, StringComparison.Ordinal))
+        if (TenantIds.IsPlatform(attempt.TenantId))
         {
             return false;
         }

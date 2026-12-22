@@ -12,7 +12,7 @@ import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage } from '~/components'
 import { toast } from '~/composables'
 import { chatAudit, ChatConversationType as CONVERSATION_TYPES } from '~/contracts'
-import { chatErrorText } from '../../../components/chat-helpers'
+import { errorText } from '~/utils'
 import {
   auditContentText,
   CHAT_MESSAGE_TYPES,
@@ -223,7 +223,7 @@ const schema = computed<PageSchema>(() => ({
 
 /** 详情或成员取不到时的提示 */
 function notifyLoadFailed(error: unknown) {
-  toast.danger(chatErrorText(error) || t('chat.audit.load_failed'))
+  toast.danger(errorText(error) || t('chat.audit.load_failed'))
 }
 
 /** 打开会话成员弹窗；取不到就收起并提示 */

@@ -6,6 +6,7 @@ using System.Linq.Expressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SqlSugar;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Security;
@@ -76,10 +77,10 @@ public sealed partial class InboundWebhookStore(IServiceScopeFactory scopes, ISe
             Id = InboundWebhookCodec.IdOf(id),
             Status = result.Outcome.IsSuccess ? InboundWebhookStatus.Succeeded : InboundWebhookStatus.Failed,
             Attempts = result.Attempt,
-            OperationId = InboundWebhookCodec.Clip(result.OperationId, 128),
-            BusinessKey = InboundWebhookCodec.Clip(result.BusinessKey, 128),
+            OperationId = Texts.Clip(result.OperationId, 128),
+            BusinessKey = Texts.Clip(result.BusinessKey, 128),
             ProcessedAt = result.ProcessedAt,
-            TraceId = InboundWebhookCodec.Clip(traceId, 64),
+            TraceId = Texts.Clip(traceId, 64),
         };
         InboundWebhookCodec.WriteError(row, result.Outcome.IsSuccess ? null : result.Outcome.Error);
 

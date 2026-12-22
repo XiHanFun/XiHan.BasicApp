@@ -9,6 +9,7 @@ import type { PageQueryMapping, ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { exportCenter, positions as positionsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 
 export type PositionRow = ResponseOf<'positions.list'>['items'][number]
 export type PositionStatus = PositionRow['status']
@@ -39,13 +40,6 @@ export function positionFormProblems(t: (key: string, values?: Record<string, un
     name: !form.name.trim() && required(t('organization.positions.fields.name')),
     code: !isEdit && !form.code.trim() && required(t('organization.positions.fields.code')),
   }
-}
-
-/** 去掉首尾空白，空的写 null */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
 }
 
 /** 新建时的初值 */

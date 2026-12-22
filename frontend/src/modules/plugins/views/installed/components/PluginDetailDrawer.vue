@@ -35,7 +35,7 @@ import {
 import { computed, h, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderRowActionMenu, renderTag, XDataTable } from '~/components'
-import { toast } from '~/composables'
+import { toast, toastLoadFailed } from '~/composables'
 import { plugins as pluginsApi } from '~/contracts'
 import { ApiError } from '~/request'
 import { useAuthStore } from '~/stores'
@@ -105,7 +105,7 @@ async function load(id: string) {
   }
   catch (error) {
     detail.value = null
-    toast.danger((error as Error).message || t('common.messages.load_failed'))
+    toastLoadFailed(error)
   }
   finally {
     loading.value = false

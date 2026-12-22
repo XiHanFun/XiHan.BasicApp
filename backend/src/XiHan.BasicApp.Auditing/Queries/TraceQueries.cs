@@ -7,7 +7,7 @@ using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Auditing.Operations.OperationLogs;
 using XiHan.BasicApp.Auditing.Operations.Traces;
 using XiHan.BasicApp.Contracts;
-using XiHan.Framework.Kernel.Security;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -152,7 +152,7 @@ public sealed class TraceQueries(SqlSugarUnitOfWork unitOfWork, OperationLogQuer
     private async Task<List<TEntity>> FetchAsync<TEntity>(TraceTimelineRequest request, string value, Guid? id, int take, InvocationContext context)
         where TEntity : AuditLogRecord, new()
     {
-        var tenant = context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
+        var tenant = SideRows.SideOf(context);
         var query = unitOfWork.ConnectionFor(typeof(TEntity)).Queryable<TEntity>().Where(e => e.TenantId == tenant).Where(DimensionOf<TEntity>(request.Dimension, value, id));
         DateTime? from = request.From?.UtcDateTime;
         DateTime? to = request.To?.UtcDateTime;
@@ -261,7 +261,7 @@ public sealed class TraceQueries(SqlSugarUnitOfWork unitOfWork, OperationLogQuer
     /// <param name="log">异常日志</param>
     /// <returns>时间线条目，摘要是截短的异常消息</returns>
     private static TraceTimelineItem ExceptionItem(SysExceptionLog log)
-        => Item(TraceLogType.Exception, log, log.ExceptionType, log.Message.Length > 256 ? log.Message[..256] : log.Message, TraceItemStatus.Failure, log.Method, log.Path);
+        => Item(TraceLogType.Exception, log, log.ExceptionType, Texts.Clip(log.Message, 256), TraceItemStatus.Failure, log.Method, log.Path);
 
     /// <summary>
     /// 数据变更日志的时间线条目

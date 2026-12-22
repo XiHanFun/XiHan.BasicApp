@@ -10,9 +10,8 @@ import { onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { dialog, toast } from '~/composables'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
-import { formatDate } from '~/utils'
+import { errorText, formatDate } from '~/utils'
 
 /**
  * 登录设备页签：本人在线的会话与记住了的受信设备，可逐个下线或取消信任
@@ -33,13 +32,6 @@ const sessions = ref<UserSessionItem[]>([])
 /** 取到过列表才为真：没取到之前不出「没有会话」的空态 */
 const sessionsLoaded = ref(false)
 
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
-
 /** 取本人在线的会话；失败只提示，留着上一次的列表 */
 async function loadSessions() {
   sessionsLoading.value = true
@@ -48,7 +40,7 @@ async function loadSessions() {
     sessionsLoaded.value = true
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.devices.err_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.devices.err_load_failed'))
   }
   finally {
     sessionsLoading.value = false
@@ -63,7 +55,7 @@ async function handleRevokeSession(sid: string) {
     await loadSessions()
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.devices.err_operation_failed'))
+    toast.danger(errorText(e) || t('component.profile.devices.err_operation_failed'))
   }
 }
 
@@ -90,7 +82,7 @@ function handleRevokeOthers() {
         await loadSessions()
       }
       catch (e: unknown) {
-        toast.danger(messageOf(e) || t('component.profile.devices.err_operation_failed'))
+        toast.danger(errorText(e) || t('component.profile.devices.err_operation_failed'))
       }
     },
   })
@@ -110,7 +102,7 @@ async function loadTrusted() {
     rememberDeviceDays.value = result.rememberDeviceDays
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.devices.err_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.devices.err_load_failed'))
   }
   finally {
     trustedLoading.value = false
@@ -124,7 +116,7 @@ async function handleUntrust(id: string) {
     toast.success(t('component.profile.devices.msg_untrusted'))
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.devices.err_operation_failed'))
+    toast.danger(errorText(e) || t('component.profile.devices.err_operation_failed'))
   }
   // 失败也重取：设备可能已经在别处被取消了
   await loadTrusted()
@@ -150,7 +142,7 @@ function confirmNotMe() {
         ])
       }
       catch (e: unknown) {
-        toast.danger(messageOf(e) || t('component.profile.devices.err_operation_failed'))
+        toast.danger(errorText(e) || t('component.profile.devices.err_operation_failed'))
       }
     },
   })

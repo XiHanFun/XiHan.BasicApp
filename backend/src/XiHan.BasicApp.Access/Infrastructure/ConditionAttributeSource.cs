@@ -211,7 +211,7 @@ public sealed class ConditionAttributeSource : IConditionAttributeSource
     private async Task<(IReadOnlyList<string> Departments, string? Main, IReadOnlyList<string> Positions)> LoadOrganizationAsync(CancellationToken cancellationToken)
     {
         // 没登录、或在平台一侧：没有部门可取
-        if (_request.UserId is not { } userId || string.Equals(_request.Owner, TenantIds.Platform, StringComparison.Ordinal))
+        if (_request.UserId is not { } userId || TenantIds.IsPlatform(_request.Owner))
         {
             return ([], null, []);
         }

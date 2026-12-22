@@ -86,7 +86,7 @@ public sealed class CreateTenant(IRepository<SysTenant, Guid> tenants, TenantSer
             Id = ids.NewId(),
             TenantId = tenantId,
             Name = request.Name.Trim(),
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Description = Texts.Trimmed(request.Description),
             Domain = domain,
             ExpiresAt = request.ExpiresAt,
             Order = request.Order,

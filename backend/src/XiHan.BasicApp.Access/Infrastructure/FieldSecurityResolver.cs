@@ -3,8 +3,10 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Organization.Domain.Entities;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -62,7 +64,7 @@ public sealed class FieldSecurityResolver(
             return FieldRules.None;
         }
 
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 同一次调用里解析过就直接用
         if (_resolved.TryGetValue((owner, userId, entity), out var cached))
         {
@@ -110,7 +112,7 @@ public sealed class FieldSecurityResolver(
         var holding = (await assignments.OfAsync(owner, userId, cancellationToken).ConfigureAwait(false)).Where(a => a.HoldsAt(now)).Select(static a => a.RoleId).ToHashSet();
         holding.IntersectWith(security.Principal.ClaimValues(options.RoleClaim).Select(static c => Guid.TryParse(c, out var id) ? id : Guid.Empty));
         // 平台侧没有部门
-        return new Subject(holding, RoleService.IsPlatform(owner) ? [] : await DepartmentsOfAsync(userId, cancellationToken).ConfigureAwait(false));
+        return new Subject(holding, TenantIds.IsPlatform(owner) ? [] : await DepartmentsOfAsync(userId, cancellationToken).ConfigureAwait(false));
     }
 
     /// <summary>

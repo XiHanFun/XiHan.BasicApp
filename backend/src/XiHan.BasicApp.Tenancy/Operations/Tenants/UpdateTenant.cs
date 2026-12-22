@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
@@ -51,7 +52,7 @@ public sealed class UpdateTenant(IRepository<SysTenant, Guid> tenants, TenantSer
         // 资料整体覆盖；租户 ID、状态与套餐各有自己的操作，不在这里改
         tenant.Domain = domain;
         tenant.Name = request.Name.Trim();
-        tenant.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        tenant.Description = Texts.Trimmed(request.Description);
         tenant.ExpiresAt = request.ExpiresAt;
         tenant.Order = request.Order;
         tenant.UserLimit = request.UserLimit;

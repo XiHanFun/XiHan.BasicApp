@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
@@ -138,11 +139,11 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
             BotId = draft.BotId,
             OwnerKind = draft.OwnerKind,
             OwnerKey = option.Key,
-            OwnerName = Clip(option.Label, 256) ?? option.Key,
+            OwnerName = Texts.Clip(option.Label, 256) ?? option.Key,
             Status = TelegramChatBindingStatus.CodeIssued,
             CodeHash = HashOf(code),
             CodeExpiresAt = clock.GetUtcNow().AddMinutes(draft.ValidMinutes),
-            Remark = string.IsNullOrWhiteSpace(draft.Remark) ? null : draft.Remark.Trim(),
+            Remark = Texts.Trimmed(draft.Remark),
         };
         var added = await bindings.AddAsync(binding, cancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : (binding, Format(code));
@@ -189,7 +190,7 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
         // 已发码转待确认：记下是哪个群、谁发起的，清掉码使它只能用一次，等管理员确认
         var binding = issued[0];
         binding.ChatId = update.ChatId;
-        binding.ChatTitle = Clip(update.ChatTitle, 256);
+        binding.ChatTitle = Texts.Clip(update.ChatTitle, 256);
         binding.RequestedBy = update.UserId == 0 ? null : update.UserId;
         binding.RequestedAt = now;
         binding.Status = TelegramChatBindingStatus.AwaitingConfirmation;
@@ -345,14 +346,6 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
     /// <param name="code">绑定码</param>
     /// <returns>带连字符的码，交回时连字符可有可无</returns>
     private static string Format(string code) => string.Join('-', code.Chunk(4).Select(static c => new string(c)));
-
-    /// <summary>
-    /// 截到列宽以内
-    /// </summary>
-    /// <param name="value">原文</param>
-    /// <param name="max">最多几个字符</param>
-    /// <returns>截过的文字；原文为空即为空</returns>
-    private static string? Clip(string? value, int max) => value is null || value.Length <= max ? value : value[..max];
 
     /// <summary>
     /// 取本侧的一条绑定

@@ -108,8 +108,8 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
             context.AddAuditDetail("durationMs", durationMs);
             context.AddAuditDetail("userName", caller.UserName);
             context.AddAuditDetail("sessionId", caller.SessionId?.ToString("D"));
-            context.AddAuditDetail("clientIp", Clip(origin?.RemoteAddress, 64));
-            context.AddAuditDetail("userAgent", Clip(origin?.UserAgent, 512));
+            context.AddAuditDetail("clientIp", Texts.Clip(origin?.RemoteAddress, 64));
+            context.AddAuditDetail("userAgent", Texts.Clip(origin?.UserAgent, 512));
             context.AddAuditDetail("browser", agent.Browser);
             context.AddAuditDetail("os", agent.Os);
             context.AddAuditDetail("device", agent.Device);
@@ -122,9 +122,9 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
             var access = new SysAccessLog
             {
                 OperationId = target,
-                Protocol = Clip(origin?.Protocol, 16),
-                Method = Clip(method, 16),
-                Path = Clip(path, 512),
+                Protocol = Texts.Clip(origin?.Protocol, 16),
+                Method = Texts.Clip(method, 16),
+                Path = Texts.Clip(path, 512),
                 Result = ResultOf(outcome),
                 StatusCode = origin?.Protocol == InvocationProtocols.Http ? StatusCodeOf(operation, endpoint, outcome) : null,
                 ErrorCode = outcome.Error?.Code,
@@ -133,7 +133,7 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
                 Browser = agent.Browser,
                 Os = agent.Os,
                 Device = agent.Device,
-                Referer = Clip(origin?.Referer, 1024),
+                Referer = Texts.Clip(origin?.Referer, 1024),
             };
             Enqueue(access, caller, origin, context, occurredAt);
         }
@@ -144,16 +144,16 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
             var failure = new SysExceptionLog
             {
                 OperationId = target,
-                Protocol = Clip(origin?.Protocol, 16),
-                Method = Clip(method, 16),
-                Path = Clip(path, 512),
-                ExceptionType = Clip(thrown.GetType().FullName ?? thrown.GetType().Name, 256)!,
+                Protocol = Texts.Clip(origin?.Protocol, 16),
+                Method = Texts.Clip(method, 16),
+                Path = Texts.Clip(path, 512),
+                ExceptionType = Texts.Clip(thrown.GetType().FullName ?? thrown.GetType().Name, 256)!,
                 Message = thrown.Message,
                 StackTrace = thrown.ToString(),
-                Source = Clip(thrown.Source, 256),
-                Location = Clip(LocationOf(thrown), 512),
-                MachineName = Clip(Environment.MachineName, 128),
-                EnvironmentName = Clip(_environmentName, 64),
+                Source = Texts.Clip(thrown.Source, 256),
+                Location = Texts.Clip(LocationOf(thrown), 512),
+                MachineName = Texts.Clip(Environment.MachineName, 128),
+                EnvironmentName = Texts.Clip(_environmentName, 64),
                 AppVersion = AppInfo.Version,
             };
             Enqueue(failure, caller, origin, context, occurredAt);
@@ -172,9 +172,9 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
                         Succeeded = outcome.IsSuccess,
                         ErrorCode = outcome.Error?.Code,
                         ErrorMessage = MessageOf(context, outcome),
-                        AccountTenantId = Clip(login.AccountTenantId, 64),
+                        AccountTenantId = Texts.Clip(login.AccountTenantId, 64),
                         ImpersonatorUserId = login.ImpersonatorUserId,
-                        Detail = Clip(login.Detail, 512),
+                        Detail = Texts.Clip(login.Detail, 512),
                         Browser = agent.Browser,
                         Os = agent.Os,
                         Device = agent.Device,
@@ -193,14 +193,14 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
                     {
                         ChangeType = change.ChangeType,
                         RoleId = change.RoleId,
-                        RoleName = Clip(change.RoleName, 256),
+                        RoleName = Texts.Clip(change.RoleName, 256),
                         TargetUserId = change.TargetUserId,
-                        TargetUserName = Clip(change.TargetUserName, 256),
+                        TargetUserName = Texts.Clip(change.TargetUserName, 256),
                         EditionId = change.EditionId,
-                        EditionCode = Clip(change.EditionCode, 64),
-                        TargetTenantId = Clip(change.TargetTenantId, 64),
+                        EditionCode = Texts.Clip(change.EditionCode, 64),
+                        TargetTenantId = Texts.Clip(change.TargetTenantId, 64),
                         PermissionCodes = change.PermissionCodes.Count == 0 ? null : string.Join(',', change.PermissionCodes),
-                        Detail = Clip(change.Detail, 512),
+                        Detail = Texts.Clip(change.Detail, 512),
                     };
                     Enqueue(changed, caller with { TenantId = change.TenantId ?? caller.TenantId }, origin, context, occurredAt);
                     break;
@@ -210,15 +210,15 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
                     {
                         Source = hit.Source,
                         PolicyId = hit.PolicyId,
-                        PolicyCode = Clip(hit.PolicyCode, 128)!,
-                        PolicyName = Clip(hit.PolicyName, 256),
+                        PolicyCode = Texts.Clip(hit.PolicyCode, 128)!,
+                        PolicyName = Texts.Clip(hit.PolicyName, 256),
                         Action = hit.Action,
                         Phase = hit.Phase,
                         IsBlocked = hit.IsBlocked,
-                        OperationId = Clip(target, 128),
-                        Method = Clip(method, 16),
-                        Path = Clip(path, 512),
-                        PermissionCodes = hit.PermissionCodes.Count == 0 ? null : Clip(string.Join(',', hit.PermissionCodes), 1024),
+                        OperationId = Texts.Clip(target, 128),
+                        Method = Texts.Clip(method, 16),
+                        Path = Texts.Clip(path, 512),
+                        PermissionCodes = hit.PermissionCodes.Count == 0 ? null : Texts.Clip(string.Join(',', hit.PermissionCodes), 1024),
                     };
                     Enqueue(hitRecord, caller with { TenantId = hit.TenantId ?? caller.TenantId }, origin, context, occurredAt);
                     break;
@@ -226,12 +226,12 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
                     // 签名调用的调用方是匿名的：用户取凭证的归属人，日志落在归属人的注册地
                     var openRecord = new SysOpenApiLog
                     {
-                        ClientId = Clip(open.ClientId, 128),
-                        AppName = Clip(open.AppName, 256),
-                        OperationId = Clip(target, 128),
-                        Method = Clip(method, 16) ?? string.Empty,
-                        Path = Clip(path, 512) ?? string.Empty,
-                        SignatureAlgorithm = Clip(open.SignatureAlgorithm, 32),
+                        ClientId = Texts.Clip(open.ClientId, 128),
+                        AppName = Texts.Clip(open.AppName, 256),
+                        OperationId = Texts.Clip(target, 128),
+                        Method = Texts.Clip(method, 16) ?? string.Empty,
+                        Path = Texts.Clip(path, 512) ?? string.Empty,
+                        SignatureAlgorithm = Texts.Clip(open.SignatureAlgorithm, 32),
                         SignatureValid = open.SignatureValid,
                         StatusCode = StatusCodeOf(operation, endpoint, outcome),
                         Succeeded = outcome.IsSuccess,
@@ -240,8 +240,8 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
                         DurationMs = durationMs,
                         RequestSize = open.RequestSize,
                         ResponseSize = open.ResponseSize,
-                        RequestBody = Clip(open.RequestBody, 4096),
-                        ResponseBody = Clip(open.ResponseBody, 4096),
+                        RequestBody = Texts.Clip(open.RequestBody, 4096),
+                        ResponseBody = Texts.Clip(open.ResponseBody, 4096),
                     };
                     Enqueue(openRecord, caller with
                     {
@@ -278,8 +278,8 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
     private void Enqueue(AuditLogRecord record, AuditCaller caller, InvocationOrigin? origin, InvocationContext context, DateTime occurredAt)
     {
         caller.Stamp(record);
-        record.ClientIp = Clip(origin?.RemoteAddress, 64);
-        record.UserAgent = Clip(origin?.UserAgent, 512);
+        record.ClientIp = Texts.Clip(origin?.RemoteAddress, 64);
+        record.UserAgent = Texts.Clip(origin?.UserAgent, 512);
         record.Id = ids.NewId();
         record.OccurredAt = occurredAt;
         record.TraceId = context.TraceId;
@@ -297,7 +297,7 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
     /// <returns>归属地文本，截到列宽</returns>
     private static string? LocationOf(string? address, InvocationContext context)
         => context.Services.GetService<IIpRegionResolver>() is { } regions && IPAddress.TryParse(address, out var ip) && regions.Resolve(ip).TryGetValue(out var region) && region.Location.Length > 0
-            ? Clip(region.Location, 128)
+            ? Texts.Clip(region.Location, 128)
             : null;
 
     /// <summary>
@@ -397,7 +397,7 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
     /// <param name="outcome">调用的最终结果</param>
     /// <returns>截到列宽的消息，成功为空</returns>
     private static string? MessageOf(InvocationContext context, Result outcome)
-        => outcome.IsFailure ? Clip(context.Localize(outcome.Error!), 1024) : null;
+        => outcome.IsFailure ? Texts.Clip(context.Localize(outcome.Error!), 1024) : null;
 
     /// <summary>
     /// 抛出点：堆栈第一帧的「类型.方法」
@@ -417,13 +417,4 @@ public sealed class AuditLogMiddleware(AuditLogWriter queue, AuditLogOptions opt
         var parameters = frame.IndexOf('(', StringComparison.Ordinal);
         return parameters > 0 ? frame[..parameters] : frame;
     }
-
-    /// <summary>
-    /// 把超长的文本截到列宽
-    /// </summary>
-    /// <param name="value">文本</param>
-    /// <param name="max">列宽（字符数）</param>
-    /// <returns>没超长原样返回</returns>
-    private static string? Clip(string? value, int max)
-        => value is null || value.Length <= max ? value : value[..max];
 }

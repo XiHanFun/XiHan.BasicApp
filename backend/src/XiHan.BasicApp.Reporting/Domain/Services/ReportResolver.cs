@@ -45,7 +45,7 @@ public sealed class ReportResolver(IRepository<SysReport, Guid> reports, IReposi
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
         // 平台一侧只有全局报表：不认 Tenant 作用域，也不看是否向租户开放
-        if (ReportService.IsPlatform(side))
+        if (TenantIds.IsPlatform(side))
         {
             if (scope == ReportScope.Tenant)
             {

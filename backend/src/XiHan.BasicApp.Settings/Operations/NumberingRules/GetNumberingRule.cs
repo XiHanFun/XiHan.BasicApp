@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
@@ -28,7 +29,7 @@ public sealed class GetNumberingRule(NumberingRuleService service) : IOperation<
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 没开放给租户的平台规则、别的租户的规则都当作不存在
-        var found = await service.FindVisibleAsync(request.Id, SettingsScope.OwnerOf(context), context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindVisibleAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var rule)
             ? NumberingRuleResponse.From(rule)
             : Error.NotFound(SettingsErrors.NumberingRuleNotFound, SettingsMessages.NumberingRuleNotFound, MessageArguments.Of(("id", request.Id)));

@@ -4,9 +4,11 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Reporting;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Settings;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Primitives;
@@ -153,7 +155,7 @@ public sealed class ReportDatasetGate(ReportDatasetRegistry registry, IPermissio
     /// <returns>能取为成功；不在这一侧 <c>REPORTING_DENIED_004</c>，缺权限 <c>REPORTING_DENIED_003</c>，判定本身失败原样返回</returns>
     private async ValueTask<Result> CheckAsync(ReportDatasetDefinition definition, InvocationContext context)
     {
-        if (!ReportDatasetRegistry.IsOffered(definition, ReportService.IsPlatform(ReportService.SideOf(context))))
+        if (!ReportDatasetRegistry.IsOffered(definition, TenantIds.IsPlatform(SideRows.SideOf(context))))
         {
             return Error.Denied(ReportingErrors.DatasetNotOnSide, ReportingMessages.DatasetNotOnSide, MessageArguments.Of(("dataset", definition.Code)));
         }

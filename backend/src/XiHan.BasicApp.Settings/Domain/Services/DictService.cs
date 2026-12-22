@@ -34,7 +34,7 @@ public sealed class DictService(IRepository<SysDict, Guid> dicts, IRepository<Sy
     public async Task<bool> IsCodeTakenAsync(string code, string owner, CancellationToken cancellationToken)
     {
         const string platform = TenantIds.Platform;
-        var specification = SettingsScope.IsPlatform(owner)
+        var specification = TenantIds.IsPlatform(owner)
             ? new Specification<SysDict>(d => d.Code == code)
             : new Specification<SysDict>(d => d.Code == code && (d.OwnerTenantId == owner || d.OwnerTenantId == platform));
         return await dicts.CountAsync(EntityQuery.All<SysDict>().Where(specification), cancellationToken).ConfigureAwait(false) > 0;

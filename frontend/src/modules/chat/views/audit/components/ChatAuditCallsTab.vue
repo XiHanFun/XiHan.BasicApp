@@ -12,8 +12,8 @@ import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage } from '~/components'
 import { toast } from '~/composables'
 import { ChatCallStatus as CALL_STATUSES, chatAudit, ChatConversationType as CONVERSATION_TYPES, ChatCallEndReason as END_REASONS, ChatCallMedia as MEDIAS } from '~/contracts'
+import { errorText } from '~/utils'
 import { callMediaLabel } from '../../../call/call-helpers'
-import { chatErrorText } from '../../../components/chat-helpers'
 import {
   callEndReasonLabel,
   callOutcomeLabel,
@@ -227,7 +227,7 @@ const schema = computed<PageSchema>(() => ({
 function openMembers(conversationId: string) {
   members.show(conversationId).catch((error: unknown) => {
     members.open.value = false
-    toast.danger(chatErrorText(error) || t('chat.audit.load_failed'))
+    toast.danger(errorText(error) || t('chat.audit.load_failed'))
   })
 }
 

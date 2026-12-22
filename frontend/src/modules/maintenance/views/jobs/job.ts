@@ -8,7 +8,7 @@ import type { SchemaQueryParams, SchemaResource, SchemaSelectOption } from '~/co
 import type { FieldProblems } from '~/composables'
 import type { JobRetryBackoff, JobRunState, JobScheduleKind, JobSource, JobTrigger, PageQueryMapping, PageRequest, RequestOf, ResponseOf, TriggerState } from '~/contracts'
 import { exportCenter, jobRuns as jobRunsApi, jobs as jobsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
 import { formatSeconds } from '../caches/cache'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -275,15 +275,6 @@ export function formatDuration(ms: null | number | undefined): string {
   return ms >= 1000
     ? `${(ms / 1000).toFixed(2)} s`
     : `${ms} ms`
-}
-
-/** 报错文案：问题详情只取已本地化的正文；都没有为空串，由调用点补兜底文案 */
-export function errorText(error: unknown): string {
-  if (error instanceof ApiError)
-    return error.detail
-  return error instanceof Error
-    ? error.message
-    : String(error ?? '')
 }
 
 /**

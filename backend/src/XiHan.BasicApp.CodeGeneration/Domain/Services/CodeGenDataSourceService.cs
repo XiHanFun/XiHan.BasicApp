@@ -7,6 +7,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Domain.Specifications;
@@ -57,13 +58,6 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
     /// <param name="id">数据源 ID</param>
     public static Error NotFound(Guid id)
         => Error.NotFound(CodeGenerationErrors.DataSourceNotFound, CodeGenerationMessages.DataSourceNotFound, MessageArguments.Of(("id", id)));
-
-    /// <summary>
-    /// 去掉首尾空白，空白即 <see langword="null"/>
-    /// </summary>
-    /// <param name="value">原值</param>
-    public static string? Trimmed(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>
     /// 运行时数据源的名字
@@ -383,7 +377,7 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
             _ => throw new ArgumentOutOfRangeException(nameof(source), source.DatabaseType, null),
         };
         // 附加参数接在最后，开头多写的分号去掉
-        var extra = Trimmed(source.ExtraParams);
+        var extra = Texts.Trimmed(source.ExtraParams);
         return extra is null ? built : $"{built};{extra.TrimStart(';')}";
     }
 

@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Infrastructure;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.AI.Abstractions.Chat;
 using XiHan.Framework.AI.Abstractions.Knowledge;
@@ -244,7 +245,7 @@ public sealed partial class KnowledgeDocumentService(
         var message = context.Localize(error);
         document.Status = KnowledgeIndexStatus.Failed;
         document.ErrorCode = error.Code;
-        document.ErrorMessage = message.Length <= 1000 ? message : message[..1000];
+        document.ErrorMessage = Texts.Clip(message, 1000);
     }
 
     /// <summary>

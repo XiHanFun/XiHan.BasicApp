@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using XiHan.BasicApp.Contracts;
 using XiHan.Framework.Kernel.Security;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
@@ -42,7 +43,7 @@ public sealed class TelegramHttp(OutboundAddressPolicy outbound) : ITelegramHttp
     public HttpClient ClientFor(TelegramNetwork network)
     {
         ArgumentNullException.ThrowIfNull(network);
-        var proxy = string.IsNullOrWhiteSpace(network.ProxyUrl) ? null : network.ProxyUrl.Trim();
+        var proxy = Texts.Trimmed(network.ProxyUrl);
         // 代理与超时都相同的共用一个客户端，设置变了才新建
         return _clients.GetOrAdd((proxy, network.EffectiveTimeout), key =>
         {

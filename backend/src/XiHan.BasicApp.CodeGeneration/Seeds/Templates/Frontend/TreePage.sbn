@@ -64,7 +64,8 @@
 {{~ has_actions = can_create || has_row_action ~}}
 {{~ # 保存、删除、启停后刷新列表；只开打印时不需要 ~}}
 {{~ has_reload = has_modal || CanDelete || CanStatus ~}}
-{{~ need_toast = has_actions ~}}
+{{~ # 删除、启停的提示走 runWithToast，保存、打印与取明细自己提示 ~}}
+{{~ need_toast = has_modal || CanPrint ~}}
 {{~ ui_imports = [] ~}}
 {{~ if has_modal ~}}
 {{~ ui_imports = ["XhFieldControl", "XhFieldLabel", "XhFieldRoot", "XhFormRoot"] ~}}
@@ -101,6 +102,9 @@
 {{~ end ~}}
 {{~ end ~}}
 {{~ composable_imports = [] ~}}
+{{~ if CanDelete || CanStatus ~}}
+{{~ composable_imports = composable_imports | array.add "runWithToast" ~}}
+{{~ end ~}}
 {{~ if need_toast ~}}
 {{~ composable_imports = composable_imports | array.add "toast" ~}}
 {{~ end ~}}
@@ -256,28 +260,14 @@ function onAction(payload: SchemaActionPayload) {
 
 /** 删除一个节点，成功后重取整棵树 */
 async function removeRow(row: {{ ClassName }}Row) {
-  try {
-    await pageResource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => pageResource.remove?.(row.id), reload)
 }
 {{~ end ~}}
 {{~ if CanStatus ~}}
 
 /** 启停切换：启用的停用，其余的启用 */
 async function toggleStatus(row: {{ ClassName }}Row) {
-  try {
-    await pageResource.updateStatus?.(row.id, row.{{ StatusColumn.Field }} !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => pageResource.updateStatus?.(row.id, row.{{ StatusColumn.Field }} !== 'Active'), reload)
 }
 {{~ end ~}}
 {{~ if CanPrint ~}}

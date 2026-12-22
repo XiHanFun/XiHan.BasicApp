@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n'
 import { HOME_PATH, LOCK_STATE_KEY } from '~/constants'
 import { ApiError } from '~/request'
 import { useAccessStore, useAppContext, useAppStore, useAuthStore, useLayoutBridgeStore } from '~/stores'
+import { errorText } from '~/utils'
 import {
   clearLockState,
   isLockedState,
@@ -27,13 +28,6 @@ export const ENROLL_PHONE = 4
 
 /** 服务端解锁之后要收起的锁定引导 */
 const SERVER_LOCK_MODES: ReadonlySet<LockMode> = new Set(['locked', 'password-change', 'two-factor-enrollment'])
-
-/** 后端错误只显示文案（不带错误码前缀），其他错误照旧显示消息 */
-function errorText(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error)?.message
-}
 
 /** 锁屏密码错误，服务端计一次失败，提示里带剩余次数 */
 const UNLOCK_PASSWORD_WRONG = 'IDENTITY_DENIED_013'

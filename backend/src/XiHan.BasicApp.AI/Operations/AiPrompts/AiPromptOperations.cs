@@ -4,6 +4,7 @@
 using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Domain.Services;
 using XiHan.BasicApp.AI.Queries;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.Framework.Domain.Specifications;
@@ -98,12 +99,12 @@ public sealed class CreateAiPrompt(IRepository<SysAiPrompt, Guid> prompts, AiPro
             Id = ids.NewId(),
             Code = code,
             Name = request.Name.Trim(),
-            Category = AiProviderService.Trimmed(request.Category),
-            Version = AiProviderService.Trimmed(request.Version),
+            Category = Texts.Trimmed(request.Category),
+            Version = Texts.Trimmed(request.Version),
             Content = request.Content,
             Status = request.Status,
             Order = request.Order,
-            Remark = AiProviderService.Trimmed(request.Remark),
+            Remark = Texts.Trimmed(request.Remark),
         };
         var added = await prompts.AddAsync(prompt, context.CancellationToken).ConfigureAwait(false);
         return added.IsSuccess ? AiPromptDetailResponse.From(prompt) : added.Error!;
@@ -140,11 +141,11 @@ public sealed class UpdateAiPrompt(IRepository<SysAiPrompt, Guid> prompts, AiPro
         // 带上读到的并发戳：与当前行不同即由仓储报冲突
         prompt.ConcurrencyStamp = request.ConcurrencyStamp;
         prompt.Name = request.Name.Trim();
-        prompt.Category = AiProviderService.Trimmed(request.Category);
-        prompt.Version = AiProviderService.Trimmed(request.Version);
+        prompt.Category = Texts.Trimmed(request.Category);
+        prompt.Version = Texts.Trimmed(request.Version);
         prompt.Content = request.Content;
         prompt.Order = request.Order;
-        prompt.Remark = AiProviderService.Trimmed(request.Remark);
+        prompt.Remark = Texts.Trimmed(request.Remark);
         var updated = await prompts.UpdateAsync(prompt, context.CancellationToken).ConfigureAwait(false);
         return updated.IsSuccess ? AiPromptDetailResponse.From(prompt) : updated.Error!;
     }
@@ -181,7 +182,7 @@ public sealed class SetAiPromptStatus(IRepository<SysAiPrompt, Guid> prompts, Ai
         prompt.ConcurrencyStamp = request.ConcurrencyStamp;
         prompt.Status = request.Status;
         // 备注没给就保留原来的
-        prompt.Remark = AiProviderService.Trimmed(request.Remark) ?? prompt.Remark;
+        prompt.Remark = Texts.Trimmed(request.Remark) ?? prompt.Remark;
         var updated = await prompts.UpdateAsync(prompt, context.CancellationToken).ConfigureAwait(false);
         return updated.IsSuccess ? AiPromptDetailResponse.From(prompt) : updated.Error!;
     }

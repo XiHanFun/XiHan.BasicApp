@@ -9,6 +9,7 @@ import type { FieldProblems } from '~/composables'
 import type { BotProvider, PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { botConfigs as botConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 import { MESSAGING_CODE_PATTERN } from '../../labels'
 
 export type BotConfigRow = ResponseOf<'bot-configs.list'>['items'][number]
@@ -109,11 +110,6 @@ export function botConfigProblems(t: Translate, form: BotConfigForm): FieldProbl
       ? t('notification.bot_configs.message.input_webhook_url')
       : !isOfficialWebhook(form.provider, form.webhookUrl) && t('notification.bot_configs.message.webhook_url_invalid'),
   }
-}
-
-/** 去掉首尾空白，空的写成 null */
-function blankToNull(value: string): null | string {
-  return value.trim() || null
 }
 
 /** 新建与修改共用的内容；企业微信不带签名密钥与关键词，空白写 null */

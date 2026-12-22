@@ -13,8 +13,8 @@ import { loadImageCropSource, releaseImageCropSource, XDatePicker, XEditModal, X
 import { dialog, toast, useFieldErrors } from '~/composables'
 import { islandStart } from '~/composables/useDynamicIsland'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext, useUserStore } from '~/stores'
+import { errorText } from '~/utils'
 import CodeCountdown from '../shared/CodeCountdown.vue'
 import { OTP_CODE_LENGTH } from '../shared/pin-code'
 
@@ -31,13 +31,6 @@ const emit = defineEmits<{ saved: [] }>()
 const { t } = useI18n()
 const userStore = useUserStore()
 const { apis } = useAppContext()
-
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
 
 // ==================== 用户名修改 ====================
 
@@ -98,7 +91,7 @@ async function submitUserName() {
     emit('saved')
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.info.err_username_update_failed'))
+    toast.danger(errorText(e) || t('component.profile.info.err_username_update_failed'))
   }
   finally {
     usernameChangeLoading.value = false
@@ -217,7 +210,7 @@ async function uploadCroppedAvatar(file: File) {
   }
   catch (e: unknown) {
     // 弹窗留着：裁切框还在，改一改或直接再传一次
-    task.error(messageOf(e) || t('island.avatar.upload_failed'))
+    task.error(errorText(e) || t('island.avatar.upload_failed'))
   }
   finally {
     avatarUploading.value = false
@@ -246,7 +239,7 @@ function handleAvatarRemove() {
         toast.success(t('component.profile.info.msg_avatar_removed'))
       }
       catch (e: unknown) {
-        toast.danger(messageOf(e) || t('component.profile.info.err_avatar_remove_failed'))
+        toast.danger(errorText(e) || t('component.profile.info.err_avatar_remove_failed'))
         return false
       }
       finally {
@@ -293,7 +286,7 @@ async function saveProfile() {
     emit('saved')
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.info.err_profile_save_failed'))
+    toast.danger(errorText(e) || t('component.profile.info.err_profile_save_failed'))
   }
   finally {
     profileSaving.value = false
@@ -364,7 +357,7 @@ async function sendVerifyCode(type: ContactTarget) {
     verifyResendSeconds.value = Math.min(res.expiresInSeconds, 60)
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.info.err_code_send_failed'))
+    toast.danger(errorText(e) || t('component.profile.info.err_code_send_failed'))
   }
   finally {
     verifyLoading.value = false
@@ -387,7 +380,7 @@ async function confirmVerify() {
     emit('saved')
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.info.err_verify_failed'))
+    toast.danger(errorText(e) || t('component.profile.info.err_verify_failed'))
   }
   finally {
     verifyLoading.value = false
@@ -436,7 +429,7 @@ async function sendChangeCode() {
     changeResendSeconds.value = Math.min(res.expiresInSeconds, 60)
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.info.err_code_send_failed'))
+    toast.danger(errorText(e) || t('component.profile.info.err_code_send_failed'))
   }
   finally {
     changeLoading.value = false
@@ -461,7 +454,7 @@ async function confirmChange() {
     emit('saved')
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.info.err_operation_failed'))
+    toast.danger(errorText(e) || t('component.profile.info.err_operation_failed'))
   }
   finally {
     changeLoading.value = false

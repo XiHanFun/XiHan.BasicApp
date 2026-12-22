@@ -3,7 +3,7 @@
 
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Settings;
-using XiHan.Framework.Kernel.Security;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Identity.Infrastructure;
@@ -31,6 +31,6 @@ public sealed class SystemName(IEnumerable<ISiteBrand> brands)
         // 没装站点设置用应用名；装了，租户主体取本租户的，平台主体取平台的
         return _brand is null
             ? AppInfo.Name
-            : await _brand.NameOfAsync(context.GetSecurity().Tenant?.Id ?? TenantIds.Platform, context.CancellationToken).ConfigureAwait(false);
+            : await _brand.NameOfAsync(SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
     }
 }

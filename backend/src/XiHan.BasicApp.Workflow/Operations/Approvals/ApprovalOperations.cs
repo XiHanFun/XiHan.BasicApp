@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Text.Json.Nodes;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workflow;
@@ -603,7 +604,7 @@ public sealed class UrgeApproval(IWorkflowEngine engine, IWorkflowTaskService ta
             return Error.Conflict(WorkflowErrors.UrgeCoolingDown, WorkflowMessages.UrgeCoolingDown, MessageArguments.Of(("minutes", Math.Max(1, (int)Math.Ceiling(wait.TotalMinutes)))));
         }
 
-        var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
+        var comment = Texts.Trimmed(request.Comment);
         var urged = await tasks.UrgeAsync([.. due.Select(t => new UserTaskUrge(t.Id, me) { Comment = comment })], context.CancellationToken).ConfigureAwait(false);
         foreach (var result in urged)
         {
@@ -674,7 +675,7 @@ public sealed class RevokeApproval(IWorkflowEngine engine, IWorkflowTaskService 
             return allowed.Error!;
         }
 
-        var comment = string.IsNullOrWhiteSpace(request.Comment) ? null : request.Comment.Trim();
+        var comment = Texts.Trimmed(request.Comment);
         var revoked = await tasks.RevokeAsync([new UserTaskRevocation(revocable.Node.Id, me) { Comment = comment }], context.CancellationToken).ConfigureAwait(false);
         if (!revoked[0].TryGetValue(out var after))
         {

@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Auditing;
 using XiHan.BasicApp.Chat;
 using XiHan.BasicApp.Chat.Domain.Entities;
@@ -84,19 +85,31 @@ public sealed class MultiValueFiltersTests : IDisposable
     {
         var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
         await using var running = server;
+        // 调度引擎在后台把代码登记的作业逐个写进作业表，写完之前触发器的数量还在变，等它写完再比
+        var scheduled = server.Services.GetRequiredService<JobRegistry>().Jobs.Count(static job => job.Triggers.Count > 0);
+        var kinds = Body("kind", string.Join(',', Enum.GetNames<JobScheduleKind>()));
+        var synced = await TotalAsync(server, platform, "jobs:list", kinds);
+        for (var attempt = 0; attempt < 150 && synced < scheduled; attempt++)
+        {
+            await Task.Delay(100);
+            synced = await TotalAsync(server, platform, "jobs:list", kinds);
+        }
+
+        Assert.Equal(scheduled, synced);
+
         var filled = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (path, field, names, error) in Fields())
         {
-            var all = await TotalAsync(server, platform, path, "{}");
-            if (all > 0)
+            // 选全部等于不筛（没有值的行除外）；大小写与空格不影响。日志由后台分批写进来，表可能还在长：前后各数一次总数，筛出的条数夹在中间，没在长时就是相等
+            var before = await TotalAsync(server, platform, path, "{}");
+            var every = await TotalAsync(server, platform, path, Body(field, string.Join(',', names)));
+            var loose = await TotalAsync(server, platform, path, Body(field, string.Join(" , ", names).ToLowerInvariant()));
+            var after = await TotalAsync(server, platform, path, "{}");
+            Assert.True(_optional.Contains(field) ? every == loose && loose <= after : before <= every && every <= loose && loose <= after, $"{path} {field}: {before} / {every} / {loose} / {after}");
+            if (after > 0)
             {
                 filled.Add(path);
             }
-
-            // 选全部等于不筛（没有值的行除外）；大小写与空格不影响
-            var every = await TotalAsync(server, platform, path, Body(field, string.Join(',', names)));
-            Assert.True(every == all || (every < all && _optional.Contains(field)), $"{path} {field}: {every} / {all}");
-            Assert.Equal(every, await TotalAsync(server, platform, path, Body(field, string.Join(" , ", names).ToLowerInvariant())));
 
             // 有一个不认识、写成数字或一个都没给，整条拒绝
             foreach (var value in new[] { $"{names[0]},Nope", $"{names[0]},1", "," })

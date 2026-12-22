@@ -8,8 +8,8 @@ import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { editions as editionsApi, exportCenter, permissions as permissionsApi, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
-import { randomString } from '~/utils'
+import { throwOnFailed } from '~/request'
+import { blankToNull, errorText, randomString } from '~/utils'
 
 export type EditionRow = ResponseOf<'editions.list'>['items'][number]
 export type EditionStatus = EditionRow['status']
@@ -82,21 +82,6 @@ function quotaOf(source: Pick<EditionRow, 'billingPeriodMonths' | 'isFree' | 'pr
 /** 搜索值是否等于没填 */
 function isBlank(value: unknown): boolean {
   return value === undefined || value === null || (typeof value === 'string' && value.trim() === '')
-}
-
-/** 去掉首尾空白，空的当作没填，提交 null */
-function blankToNull(value: string): null | string {
-  const trimmed = value.trim()
-  return trimmed === ''
-    ? null
-    : trimmed
-}
-
-/** 给用户看的失败原因：后端返回的取它的详情，其余转成文字 */
-function describe(error: unknown): string {
-  return error instanceof ApiError
-    ? error.detail
-    : String(error)
 }
 
 /** 两组权限码是否相同，不看顺序 */
@@ -373,7 +358,7 @@ export function useEditionPermissions() {
     }
     catch (error) {
       // 留下原因，抽屉转为只读，保存也会被挡住
-      loadError.value = describe(error)
+      loadError.value = errorText(error)
     }
     finally {
       loading.value = false
@@ -405,7 +390,7 @@ export function useEditionPermissions() {
       return true
     }
     catch (error) {
-      saveError.value = describe(error)
+      saveError.value = errorText(error)
       return false
     }
     finally {

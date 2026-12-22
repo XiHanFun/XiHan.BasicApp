@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Text.Json;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Notification;
@@ -807,28 +808,21 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         notification.Priority = draft.Priority;
         notification.TargetType = draft.TargetType;
         notification.TargetIds = NotificationTargets.Serialize(draft.TargetType, draft.TargetIds);
-        notification.Icon = Blank(draft.Icon);
-        notification.Link = Blank(draft.Link);
-        notification.BusinessType = Blank(draft.BusinessType);
-        notification.BusinessId = Blank(draft.BusinessId);
+        notification.Icon = Texts.Trimmed(draft.Icon);
+        notification.Link = Texts.Trimmed(draft.Link);
+        notification.BusinessType = Texts.Trimmed(draft.BusinessType);
+        notification.BusinessId = Texts.Trimmed(draft.BusinessId);
         notification.NeedConfirm = draft.NeedConfirm;
         notification.IsMandatory = draft.IsMandatory;
         notification.IsBanner = draft.IsBanner;
         notification.IsPopup = draft.IsPopup;
         notification.StartsAt = draft.StartsAt;
         notification.ExpiresAt = draft.ExpiresAt;
-        notification.Remark = Blank(draft.Remark);
+        notification.Remark = Texts.Trimmed(draft.Remark);
         notification.DeliveryChannels = draft.Channels;
         // 只有投给租户的才分全员与管理员，其余固定为全员
         notification.TenantAudience = NotificationTargets.IsTenantTarget(draft.TargetType) ? draft.TenantAudience : TenantAudience.AllUsers;
     }
-
-    /// <summary>
-    /// 去掉首尾空白，空白当作没填
-    /// </summary>
-    /// <param name="value">原文</param>
-    /// <returns>去掉首尾空白后的文字；空白为空</returns>
-    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>
     /// 按目标找人
@@ -886,8 +880,8 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         return
         [
             new("title", notification.Title),
-            new("content", string.IsNullOrWhiteSpace(notification.Content) ? null : notification.Content.Trim()),
-            new("link", string.IsNullOrWhiteSpace(notification.Link) ? null : notification.Link.Trim()),
+            new("content", Texts.Trimmed(notification.Content)),
+            new("link", Texts.Trimmed(notification.Link)),
         ];
     }
 

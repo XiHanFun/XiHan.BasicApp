@@ -44,7 +44,7 @@ public sealed class SiteProfiles(IRepository<SysConfig, Guid> configs, ConfigEnt
         var json = entry is null ? null : string.IsNullOrEmpty(entry.Value) ? entry.DefaultValue : entry.Value;
         if (string.IsNullOrEmpty(json))
         {
-            return SettingsScope.IsPlatform(owner) ? SiteSettings.Default : new SiteSettings();
+            return TenantIds.IsPlatform(owner) ? SiteSettings.Default : new SiteSettings();
         }
 
         // 手工改坏的值报错，不当作没设过
@@ -63,7 +63,7 @@ public sealed class SiteProfiles(IRepository<SysConfig, Guid> configs, ConfigEnt
     {
         var platform = await OwnAsync(TenantIds.Platform, cancellationToken).ConfigureAwait(false);
         // 平台主体看平台的就够了；平台的读不出来，租户的也没有底可叠
-        if (SettingsScope.IsPlatform(owner) || !platform.TryGetValue(out var baseline))
+        if (TenantIds.IsPlatform(owner) || !platform.TryGetValue(out var baseline))
         {
             return platform;
         }
@@ -113,11 +113,11 @@ public sealed class SiteProfiles(IRepository<SysConfig, Guid> configs, ConfigEnt
                     Group = descriptor.Group,
                     DataType = descriptor.DataType,
                     Value = trimmed.ToJson(),
-                    DefaultValue = SettingsScope.IsPlatform(owner) ? descriptor.DefaultValue : null,
+                    DefaultValue = TenantIds.IsPlatform(owner) ? descriptor.DefaultValue : null,
                     Description = descriptor.Description,
-                    AllowTenantOverride = SettingsScope.IsPlatform(owner) && descriptor.AllowTenantOverride,
+                    AllowTenantOverride = TenantIds.IsPlatform(owner) && descriptor.AllowTenantOverride,
                     Order = descriptor.Order,
-                    IsBuiltIn = SettingsScope.IsPlatform(owner),
+                    IsBuiltIn = TenantIds.IsPlatform(owner),
                 },
                 cancellationToken).ConfigureAwait(false);
         }

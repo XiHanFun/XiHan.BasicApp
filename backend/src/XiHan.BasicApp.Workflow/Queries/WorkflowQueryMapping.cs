@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.BasicApp.Workflow.Domain.Services;
@@ -78,13 +77,13 @@ public static class WorkflowQueryMapping
                 case ("category", "eq"):
                     category = value;
                     break;
-                case ("status", "eq") when Enum.TryParse<WorkflowDefinitionStatus>(value, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed):
+                case ("status", "eq") when FilterEnums.One<WorkflowDefinitionStatus>(value) is { } parsed:
                     status = parsed;
                     break;
-                case ("createdAt", "ge") when TryParseTime(value, out var from):
+                case ("createdAt", "ge") when FilterTimes.Of(value) is { } from:
                     createdFrom = from;
                     break;
-                case ("createdAt", "le") when TryParseTime(value, out var to):
+                case ("createdAt", "le") when FilterTimes.Of(value) is { } to:
                     // 框架的上界不含，请求的上界含
                     createdTo = to.AddTicks(1);
                     break;
@@ -145,10 +144,10 @@ public static class WorkflowQueryMapping
                 case ("starterId", "eq") when Guid.TryParse(value, out var starter):
                     query = query with { StarterId = WorkflowIds.ToEngineUser(starter) };
                     break;
-                case ("createdAt", "ge") when TryParseTime(value, out var from):
+                case ("createdAt", "ge") when FilterTimes.Of(value) is { } from:
                     query = query with { CreatedFrom = from };
                     break;
-                case ("createdAt", "le") when TryParseTime(value, out var to):
+                case ("createdAt", "le") when FilterTimes.Of(value) is { } to:
                     // 框架的上界不含，请求的上界含
                     query = query with { CreatedTo = to.AddTicks(1) };
                     break;
@@ -269,16 +268,4 @@ public static class WorkflowQueryMapping
     /// <param name="value">筛选值</param>
     /// <returns>去掉空白后的各段</returns>
     private static List<string> Split(string value) => value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
-
-    /// <summary>
-    /// 读筛选条件里的时刻
-    /// </summary>
-    /// <remarks>
-    /// 没写时区的按 UTC 算
-    /// </remarks>
-    /// <param name="value">筛选值</param>
-    /// <param name="time">读出的时刻</param>
-    /// <returns>读得出来为真</returns>
-    private static bool TryParseTime(string value, out DateTimeOffset time)
-        => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out time);
 }

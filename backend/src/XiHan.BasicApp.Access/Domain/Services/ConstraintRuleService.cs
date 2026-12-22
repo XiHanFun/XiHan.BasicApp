@@ -4,6 +4,7 @@
 using System.Text.Json;
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Infrastructure;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
@@ -369,8 +370,8 @@ public sealed class ConstraintRuleService(
         rule.Status = definition.Status;
         rule.EffectiveAt = definition.EffectiveAt;
         rule.ExpiresAt = definition.ExpiresAt;
-        rule.Description = Trimmed(definition.Description);
-        rule.Remark = Trimmed(definition.Remark);
+        rule.Description = Texts.Trimmed(definition.Description);
+        rule.Remark = Texts.Trimmed(definition.Remark);
         return Result.Success(normalized);
     }
 
@@ -432,7 +433,7 @@ public sealed class ConstraintRuleService(
                 return Error.Validation(AccessErrors.ConstraintItemDuplicate, AccessMessages.ConstraintItemDuplicate, MessageArguments.Of(("target", target)));
             }
 
-            normalized.Add(new ConstraintItemDefinition(target, item.GroupNo, Trimmed(item.Remark)));
+            normalized.Add(new ConstraintItemDefinition(target, item.GroupNo, Texts.Trimmed(item.Remark)));
         }
 
         // 最后查目标此刻是否可用，有一个不可用就整条不收
@@ -477,7 +478,7 @@ public sealed class ConstraintRuleService(
             default:
                 {
                     // 权限码不查库：目录里要有，且作用侧与这一侧相符
-                    var platform = RoleService.IsPlatform(owner);
+                    var platform = TenantIds.IsPlatform(owner);
                     return targets.FirstOrDefault(t => catalog.Find(t) is not { } descriptor || !PermissionCatalog.AllowsSide(descriptor, platform));
                 }
         }
@@ -521,11 +522,4 @@ public sealed class ConstraintRuleService(
 
         return Result.Success();
     }
-
-    /// <summary>
-    /// 去掉首尾空白，空白当作没填
-    /// </summary>
-    /// <param name="value">原文</param>
-    /// <returns>去掉首尾空白的文本；没有内容为空</returns>
-    private static string? Trimmed(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

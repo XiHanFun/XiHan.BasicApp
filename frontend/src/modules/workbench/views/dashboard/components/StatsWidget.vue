@@ -9,8 +9,9 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { workbench as workbenchApi } from '~/contracts'
 import { Icon } from '~/iconify'
+import { errorText } from '~/utils'
 import { useFormatters } from './charts/chart-helpers'
-import { errorText, isRuntimeWidget, runtimeIcon, viewerOffset } from './widget-data'
+import { isRuntimeWidget, runtimeIcon, viewerOffset } from './widget-data'
 import WidgetCard from './WidgetCard.vue'
 
 /**

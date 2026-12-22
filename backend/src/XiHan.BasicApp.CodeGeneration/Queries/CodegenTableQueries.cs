@@ -130,7 +130,7 @@ public sealed class CodegenTableQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldDeliveryType, "eq" or "in") when FilterEnums.Of<CodeGenDeliveryType>(value) is { } deliveries => Result.Success(query.Where(t => deliveries.Contains(t.DeliveryType))),
             (FieldGenerationStatus, "eq" or "in") when FilterEnums.Of<CodeGenGenerationStatus>(value) is { } results => Result.Success(query.Where(t => results.Contains(t.GenerationStatus))),
             (FieldStatus, "eq" or "in") when FilterEnums.Of<CodeGenStatus>(value) is { } statuses => Result.Success(query.Where(t => statuses.Contains(t.Status))),
-            (FieldTarget, "eq") when Enum.TryParse<CodeGenTarget>(value, ignoreCase: true, out var target) && Enum.IsDefined(target) => Result.Success(query.Where(t => t.Target == target)),
+            (FieldTarget, "eq") when FilterEnums.One<CodeGenTarget>(value) is { } target => Result.Success(query.Where(t => t.Target == target)),
             (FieldDataSourceId, "eq") when Guid.TryParse(value, out var source) => Result.Success(query.Where(t => t.DataSourceId == source)),
             _ => Error.Validation(CodeGenerationErrors.QueryUnsupported, CodeGenerationMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };

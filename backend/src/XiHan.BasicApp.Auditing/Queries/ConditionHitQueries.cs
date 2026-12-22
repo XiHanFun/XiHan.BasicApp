@@ -29,9 +29,8 @@ public sealed class ConditionHitQueries(SqlSugarUnitOfWork unitOfWork) : AuditLo
     protected override Result<ISugarQueryable<SysConditionHit>> ApplyFilter(ISugarQueryable<SysConditionHit> query, string field, string op, string value)
         => (field, op) switch
         {
-            ("source", "eq") => TryParseEnum<ConditionHitSource>(value, out var source) ? Result.Success(query.Where(e => e.Source == source)) : InvalidValue(field, value),
-            ("action", "eq") => TryParseEnum<ConditionHitAction>(value, out var action) ? Result.Success(query.Where(e => e.Action == action)) : InvalidValue(field, value),
-            ("action", "in") => FilterEnums.Of<ConditionHitAction>(value) is { } actions ? Result.Success(query.Where(e => actions.Contains(e.Action))) : InvalidValue(field, value),
+            ("source", "eq") => FilterEnums.One<ConditionHitSource>(value) is { } source ? Result.Success(query.Where(e => e.Source == source)) : InvalidValue(field, value),
+            ("action", "eq" or "in") => FilterEnums.Of<ConditionHitAction>(value) is { } actions ? Result.Success(query.Where(e => actions.Contains(e.Action))) : InvalidValue(field, value),
             ("phase", "eq" or "in") => FilterEnums.Of<ConditionHitPhase>(value) is { } phases ? Result.Success(query.Where(e => phases.Contains(e.Phase))) : InvalidValue(field, value),
             ("isBlocked", "eq") => bool.TryParse(value, out var blocked) ? Result.Success(query.Where(e => e.IsBlocked == blocked)) : InvalidValue(field, value),
             ("policyId", "eq") => Guid.TryParse(value, out var policyId) ? Result.Success(query.Where(e => e.PolicyId == policyId)) : InvalidValue(field, value),

@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Workflow.Domain.Entities;
@@ -51,7 +52,7 @@ public sealed class WorkflowStatisticsQueries(SideRows rows, IWorkflowEngine eng
             return Error.Validation(WorkflowErrors.StatisticsRangeInvalid, WorkflowMessages.StatisticsRangeInvalid, MessageArguments.Of(("days", MaxDays)));
         }
 
-        var name = string.IsNullOrWhiteSpace(request.DefinitionName) ? null : request.DefinitionName.Trim();
+        var name = Texts.Trimmed(request.DefinitionName);
         var definition = name is null ? (WorkflowName?)null : new WorkflowName(name);
         var cancellationToken = context.CancellationToken;
 

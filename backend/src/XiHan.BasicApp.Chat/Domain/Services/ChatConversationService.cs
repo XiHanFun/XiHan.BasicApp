@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Chat.Domain.Entities;
 using XiHan.BasicApp.Chat.Operations.ChatConversations;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Assistants;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Realtime;
@@ -483,19 +484,19 @@ public sealed class ChatConversationService(
         var announcementChanged = false;
         if (request.Announcement is not null)
         {
-            var announcement = ChatRules.Optional(request.Announcement, 2000);
+            var announcement = Texts.Trimmed(request.Announcement, 2000);
             announcementChanged = !string.Equals(conversation.Announcement, announcement, StringComparison.Ordinal);
             conversation.Announcement = announcement;
         }
 
         if (request.Description is not null)
         {
-            conversation.Description = ChatRules.Optional(request.Description, 500);
+            conversation.Description = Texts.Trimmed(request.Description, 500);
         }
 
         if (request.Avatar is not null)
         {
-            var avatar = ChatRules.Optional(request.Avatar, 500);
+            var avatar = Texts.Trimmed(request.Avatar, 500);
             if (Guid.TryParse(avatar, out var avatarFileId))
             {
                 // 文件主键统一存小写连字符形式，换地址时按它与会话头像比对
@@ -520,7 +521,7 @@ public sealed class ChatConversationService(
         {
             // 公告以操作人的身份进消息流（前端渲染为带发布人的公告卡片），正文是公告全文
             var users = await store.UsersAsync([caller.UserId], context.CancellationToken).ConfigureAwait(false);
-            var preview = texts.Render(context, ChatMessages.SystemAnnouncement, ("text", ChatRules.Truncate(text, 60)));
+            var preview = texts.Render(context, ChatMessages.SystemAnnouncement, ("text", Texts.Clip(text, 60)));
             var system = await messages.AppendSystemAsync(context, caller.Side, conversation.Id, text, preview, caller.UserId, users.GetValueOrDefault(caller.UserId)?.UserName).ConfigureAwait(false);
             if (!system.TryGetValue(out var appended))
             {

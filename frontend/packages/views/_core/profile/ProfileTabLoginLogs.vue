@@ -11,9 +11,8 @@ import { useI18n } from 'vue-i18n'
 import { SchemaPagination } from '~/components'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
-import { formatDate } from '~/utils'
+import { errorText, formatDate } from '~/utils'
 
 /**
  * 登录日志页签：本人的登录、登出与账号安全事件记录，分页只读
@@ -107,13 +106,6 @@ function isDanger(result: LoginAuditResult) {
   return ERROR_RESULTS.includes(result) || result === 'AccountLocked' || result === 'AccountDisabled'
 }
 
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
-
 /** 取一页登录日志；成功才翻到那一页 */
 async function loadLogs(nextPage = 1) {
   loading.value = true
@@ -127,7 +119,7 @@ async function loadLogs(nextPage = 1) {
   catch (e: unknown) {
     logs.value = []
     total.value = 0
-    toast.danger(messageOf(e) || t('component.profile.login_logs.err_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.login_logs.err_load_failed'))
   }
   finally {
     loading.value = false

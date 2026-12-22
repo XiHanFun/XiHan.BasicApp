@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Services;
 using XiHan.BasicApp.Organization.Infrastructure;
@@ -63,10 +64,10 @@ public sealed class UpdateDepartment(IRepository<SysDepartment, Guid> department
         department.LeaderUserId = request.LeaderUserId;
         department.DepartmentType = request.DepartmentType;
         department.Order = request.Order;
-        department.Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim();
-        department.Email = string.IsNullOrWhiteSpace(request.Email) ? null : request.Email.Trim();
-        department.Address = string.IsNullOrWhiteSpace(request.Address) ? null : request.Address.Trim();
-        department.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        department.Phone = Texts.Trimmed(request.Phone);
+        department.Email = Texts.Trimmed(request.Email);
+        department.Address = Texts.Trimmed(request.Address);
+        department.Description = Texts.Trimmed(request.Description);
         department.Status = request.Status;
         var updated = await departments.UpdateAsync(department, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)

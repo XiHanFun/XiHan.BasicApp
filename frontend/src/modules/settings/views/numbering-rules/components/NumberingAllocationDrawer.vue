@@ -10,7 +10,7 @@ import { XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhF
 import { computed, h, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XDataTable, XInput } from '~/components'
-import { toast } from '~/composables'
+import { toastLoadFailed } from '~/composables'
 import { formatDate } from '~/utils'
 import { useNumberingAllocations } from '../use-numbering-rules'
 
@@ -91,11 +91,6 @@ const columns = computed<XDataTableColumn<AllocationRow>[]>(() => [
   },
 ])
 
-/** 取记录失败用 toast 提示 */
-function reportLoadFailure(error: unknown) {
-  toast.danger((error as Error).message || t('common.messages.load_failed'))
-}
-
 // 抽屉打开或换了规则：撤掉没到点的搜索，从第一页重新取
 watch(
   () => [props.show, props.rule?.id] as const,
@@ -104,7 +99,7 @@ watch(
       return
     if (searchTimer)
       clearTimeout(searchTimer)
-    allocations.open(props.rule).catch(reportLoadFailure)
+    allocations.open(props.rule).catch(toastLoadFailed)
   },
 )
 
@@ -114,7 +109,7 @@ function changeKeyword(value: string): void {
   if (searchTimer)
     clearTimeout(searchTimer)
   searchTimer = setTimeout(() => {
-    allocations.search().catch(reportLoadFailure)
+    allocations.search().catch(toastLoadFailed)
   }, SEARCH_DEBOUNCE_MS)
 }
 
@@ -127,7 +122,7 @@ onUnmounted(() => {
 
 /** 翻到指定页 */
 function changePage(page: number): void {
-  allocations.changePage(page).catch(reportLoadFailure)
+  allocations.changePage(page).catch(toastLoadFailed)
 }
 </script>
 

@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Domain.Services;
@@ -502,7 +503,7 @@ public sealed partial class ExportRunner(ExportJobs queue, IServiceScopeFactory 
     private async Task FailAsync(ExportJob job, string message, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        var reason = message.Length <= 1000 ? message : message[..1000];
+        var reason = Texts.Clip(message, 1000);
         var taskId = job.TaskId;
         var updated = 0;
         var written = await StoreScope.WriteAsync(scopes, async (services, ct) =>

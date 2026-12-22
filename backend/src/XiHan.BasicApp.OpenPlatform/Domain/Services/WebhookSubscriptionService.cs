@@ -8,7 +8,6 @@ using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
 using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -44,17 +43,6 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     /// 签名密钥的加密用途
     /// </summary>
     public const string SecretPurpose = "XiHan.BasicApp.OpenPlatform.WebhookSecret";
-
-    /// <summary>
-    /// 调用所在的一侧
-    /// </summary>
-    /// <param name="context">调用上下文</param>
-    /// <returns>租户调用是租户 ID，平台是 <c>platform</c></returns>
-    public static string SideOf(InvocationContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
-    }
 
     /// <summary>
     /// 拆开存下的事件类型
@@ -281,7 +269,7 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
         subscription.EventTypes = string.Join(' ', eventTypes);
         subscription.SuccessText = string.IsNullOrWhiteSpace(draft.SuccessText) ? null : draft.SuccessText;
         subscription.FailureThreshold = draft.FailureThreshold;
-        subscription.Remark = string.IsNullOrWhiteSpace(draft.Remark) ? null : draft.Remark.Trim();
+        subscription.Remark = Texts.Trimmed(draft.Remark);
         return Result.Success();
     }
 }

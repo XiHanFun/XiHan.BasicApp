@@ -102,7 +102,7 @@ public sealed class ImportUsers(
             {
                 // 用户 ID 在这里就定下，部门与角色的校验、写入都按它对应
                 var roleCodes = (row.RoleCodes ?? []).Where(static c => !string.IsNullOrWhiteSpace(c)).Select(static c => c.Trim()).Distinct(StringComparer.Ordinal).ToList();
-                var departmentCode = string.IsNullOrWhiteSpace(row.DepartmentCode) ? null : row.DepartmentCode.Trim();
+                var departmentCode = Texts.Trimmed(row.DepartmentCode);
                 lines.Add((new UserImportLine(index, ids.NewId(), userName, departmentCode, roleCodes), row));
             }
         }
@@ -172,15 +172,15 @@ public sealed class ImportUsers(
             Id = l.Line.UserId,
             UserName = l.Line.UserName,
             DisplayName = l.Row.DisplayName!.Trim(),
-            Email = Blank(l.Row.Email),
-            PhoneNumber = Blank(l.Row.PhoneNumber),
+            Email = Texts.Trimmed(l.Row.Email),
+            PhoneNumber = Texts.Trimmed(l.Row.PhoneNumber),
             HomeTenantId = homeTenant,
             Status = UserStatus.Active,
-            RealName = Blank(l.Row.RealName),
+            RealName = Texts.Trimmed(l.Row.RealName),
             Gender = l.Row.Gender ?? UserGender.Unknown,
             Birthday = l.Row.Birthday,
-            Country = Blank(l.Row.Country),
-            Remark = Blank(l.Row.Remark),
+            Country = Texts.Trimmed(l.Row.Country),
+            Remark = Texts.Trimmed(l.Row.Remark),
         }).ToList();
         // 与单个新建一样，给每个用户发一条「已建用户」的事件
         var at = clock.GetUtcNow();
@@ -275,11 +275,4 @@ public sealed class ImportUsers(
     /// <param name="field">违规的字段键；问题出在整个请求上时是空串</param>
     /// <returns>字段名，问题不在某个字段上为空</returns>
     private static string? FieldOf(string field) => field.Length == 0 ? null : field;
-
-    /// <summary>
-    /// 空白当作没填
-    /// </summary>
-    /// <param name="value">原值</param>
-    /// <returns>去掉首尾空白的值，为空或全是空白时为空</returns>
-    private static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

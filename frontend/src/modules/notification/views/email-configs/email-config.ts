@@ -9,6 +9,7 @@ import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { emailConfigs as emailConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 import { MESSAGING_CODE_PATTERN } from '../../labels'
 
 export type EmailConfigRow = ResponseOf<'email-configs.list'>['items'][number]
@@ -106,11 +107,6 @@ export function emailConfigProblems(t: Translate, form: EmailConfigForm): FieldP
     smtpPort: (port === null || !Number.isInteger(port) || port < 1 || port > 65535) && t('notification.email_configs.message.input_smtp_port'),
     fromEmail: !isEmailAddress(form.fromEmail.trim()) && t('notification.email_configs.message.input_from_email'),
   }
-}
-
-/** 去掉首尾空白，空的写成 null */
-function blankToNull(value: string): null | string {
-  return value.trim() || null
 }
 
 /** 新建与修改共用的内容；空白写 null（密码为空即不认证 / 保留原值） */

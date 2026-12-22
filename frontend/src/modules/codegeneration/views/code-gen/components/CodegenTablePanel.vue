@@ -10,7 +10,7 @@ import type { SelectOption } from '~/types'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, renderTag, SchemaPage } from '~/components'
-import { toast } from '~/composables'
+import { runWithToast, toast } from '~/composables'
 import { codegenTables } from '~/contracts'
 import { LONG_TIMEOUT_MS, throwOnFailed } from '~/request'
 import CodegenColumnConfigModal from './CodegenColumnConfigModal.vue'
@@ -391,17 +391,12 @@ async function handleSync(row: TableRow) {
 
 /** 删除一份表配置 */
 async function handleDelete(row: TableRow) {
-  try {
+  await runWithToast('delete', async () => {
     const result = await codegenTables.delete({
       ids: [row.id],
     })
     throwOnFailed(result)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  }, reload)
 }
 </script>
 

@@ -42,7 +42,7 @@ import { XhFormRoot } from '@xihan-ui/vue'
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal } from '~/components'
-import { toast } from '~/composables'
+import { runWithToast } from '~/composables'
 import { configsResource, useConfigEditor } from './use-configs'
 
 const { t } = useI18n()
@@ -85,10 +85,8 @@ function onAction(payload: SchemaActionPayload) {
 }
 
 async function onSubmit() {
-  if (await editor.submit()) {
-    toast.success(t('common.messages.save_success'))
-    void schemaPageRef.value?.reload()
-  }
+  // submit 返回 false 表示没有提交，不提示也不刷新；后端拒绝时提示原因，弹窗留着
+  await runWithToast('save', () => editor.submit(), () => void schemaPageRef.value?.reload())
 }
 </script>
 

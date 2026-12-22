@@ -44,7 +44,7 @@ public sealed class PrintTemplateResolver(IRepository<SysPrintTemplate, Guid> te
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         ArgumentException.ThrowIfNullOrWhiteSpace(side);
-        if (PrintTemplateService.IsPlatform(side))
+        if (TenantIds.IsPlatform(side))
         {
             if (scope == PrintTemplateScope.Tenant)
             {

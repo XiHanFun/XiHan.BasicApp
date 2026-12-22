@@ -83,7 +83,7 @@ public sealed class Login(
 
         string? tenantName = null;
         // 租户账号：租户须在目录里、启用且没到期（停用或到期的租户连用户名都不核对，直接拒绝）
-        if (!string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal))
+        if (!TenantIds.IsPlatform(tenant))
         {
             var directory = await TenantDirectoryGate.CheckAsync(tenants, tenant, clock.GetUtcNow(), context.CancellationToken).ConfigureAwait(false);
             if (!directory.TryGetValue(out var info))
@@ -148,12 +148,12 @@ public sealed class Login(
                 return Error.Denied(IdentityErrors.InvalidCredentials, IdentityMessages.InvalidCredentials);
             }
 
-            await notices.LockedOutAsync(user, string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant, options.LockoutDuration, context).ConfigureAwait(false);
+            await notices.LockedOutAsync(user, TenantIds.IsPlatform(tenant) ? null : tenant, options.LockoutDuration, context).ConfigureAwait(false);
             return LockedOut(options.LockoutDuration);
         }
 
         // 开了双因素要过第二步，除非这台设备在信任期内；要过第二步时只发票据，不开会话
-        var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
+        var sessionTenant = TenantIds.IsPlatform(tenant) ? null : tenant;
         var trusted = false;
         if (security.TwoFactorEnabled)
         {

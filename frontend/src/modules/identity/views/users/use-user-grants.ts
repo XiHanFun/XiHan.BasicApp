@@ -9,8 +9,8 @@ import { computed, ref } from 'vue'
 import { partitionApprovals } from '@/modules/access/views/constraint-rules/constraint-rule'
 import { applyPermissionTransfer, diffPermissionGrants } from '@/modules/access/views/permissions/grant-actions'
 import { permissions as permissionsApi, userGrants as userGrantsApi } from '~/contracts'
-import { ApiError } from '~/request'
 import { useAppStore } from '~/stores'
+import { errorText } from '~/utils'
 
 export type GrantAction = ResponseOf<'user-grants.list'>['grants'][number]['action']
 type CatalogItem = ResponseOf<'permissions.list'>['items'][number]
@@ -47,13 +47,6 @@ export function toGrantItems(catalog: readonly CatalogItem[], current: Iterable<
     }
   }
   return items
-}
-
-/** 报错文案：问题详情只取已本地化的正文，其余转成文字 */
-function describe(error: unknown): string {
-  return error instanceof ApiError
-    ? error.detail
-    : String(error)
 }
 
 /** 逐项失败的权限码与原因，一项一句 */
@@ -117,7 +110,7 @@ export function useUserGrants(outsideGroup: () => string) {
     }
     catch (e) {
       if (opened === seq)
-        error.value = describe(e)
+        error.value = errorText(e)
     }
     finally {
       if (opened === seq)

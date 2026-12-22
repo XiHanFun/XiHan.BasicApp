@@ -14,7 +14,7 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, SchemaPage, XCombobox, XEditModal, XFieldLabel, XInput, XNumberInput } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toastLoadFailed, useFieldErrors } from '~/composables'
 import { stepUpRules } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { MAX_MAX_AGE, MIN_MAX_AGE, stepUpRuleProblems, stepUpRulesResource, useStepUpRuleEditor } from './use-step-up-rules'
@@ -159,7 +159,7 @@ function onAction(payload: SchemaActionPayload) {
     case 'create':
       // 弹窗先打开，候选操作随后取；取不到只提示，弹窗留着
       fieldErrors.clear()
-      editor.startCreate().catch((error: unknown) => toast.danger((error as Error).message || t('common.messages.load_failed')))
+      editor.startCreate().catch((error: unknown) => toastLoadFailed(error))
       break
     case 'edit':
       if (row) {
@@ -176,16 +176,11 @@ function onAction(payload: SchemaActionPayload) {
 
 /** 删除一条规则并刷新列表；批量接口里的逐项失败也抛出来提示 */
 async function handleDelete(row: StepUpRuleRow) {
-  try {
+  await runWithToast('delete', async () => {
     throwOnFailed(await stepUpRules.delete({
       ids: [row.id],
     }))
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  }, reload)
 }
 
 /** 新建时的候选操作：显示名在前，操作 ID 与代码声明的有效期作副文本（一起参与筛选） */
@@ -236,14 +231,7 @@ const modalTitle = computed(() => editor.isEdit.value
 async function onSubmit() {
   if (!fieldErrors.check())
     return
-  try {
-    await editor.submit()
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  await runWithToast('save', () => editor.submit(), reload)
 }
 </script>
 

@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Organization;
 using XiHan.BasicApp.Contracts.Paging;
@@ -237,10 +236,10 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
             (FieldPhoneNumber, "eq") => Result.Success(query.Where(u => u.PhoneNumber == value)),
             (FieldPhoneNumber, "contains") => Result.Success(query.Where(u => u.PhoneNumber != null && u.PhoneNumber.Contains(value))),
             (FieldGender, "eq" or "in") when FilterEnums.Of<UserGender>(value) is { } genders => Result.Success(query.Where(u => genders.Contains(u.Gender))),
-            (FieldCreatedAt, "ge") when TryParseTime(value, out var from) => Result.Success(query.Where(u => u.CreatedAt >= from)),
-            (FieldCreatedAt, "gt") when TryParseTime(value, out var after) => Result.Success(query.Where(u => u.CreatedAt > after)),
-            (FieldCreatedAt, "le") when TryParseTime(value, out var to) => Result.Success(query.Where(u => u.CreatedAt <= to)),
-            (FieldCreatedAt, "lt") when TryParseTime(value, out var before) => Result.Success(query.Where(u => u.CreatedAt < before)),
+            (FieldCreatedAt, "ge") when FilterTimes.Of(value) is { } from => Result.Success(query.Where(u => u.CreatedAt >= from)),
+            (FieldCreatedAt, "gt") when FilterTimes.Of(value) is { } after => Result.Success(query.Where(u => u.CreatedAt > after)),
+            (FieldCreatedAt, "le") when FilterTimes.Of(value) is { } to => Result.Success(query.Where(u => u.CreatedAt <= to)),
+            (FieldCreatedAt, "lt") when FilterTimes.Of(value) is { } before => Result.Success(query.Where(u => u.CreatedAt < before)),
             _ => Error.Validation(IdentityErrors.QueryUnsupported, IdentityMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }
@@ -269,13 +268,4 @@ public sealed class UserQueries(SqlSugarUnitOfWork unitOfWork, IEnumerable<IReci
         var members = await source.ResolveAsync(context, targets.Select(static id => id!.Value).ToList()).ConfigureAwait(false);
         return members.ToList();
     }
-
-    /// <summary>
-    /// ISO 8601 时间（没写时区按 UTC）
-    /// </summary>
-    /// <param name="value">时间文本</param>
-    /// <param name="time">读出的时间</param>
-    /// <returns>能解析为真</returns>
-    private static bool TryParseTime(string value, out DateTimeOffset time)
-        => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out time);
 }

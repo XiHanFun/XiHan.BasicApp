@@ -9,6 +9,7 @@ using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.OpenPlatform.Domain.Services;
 using XiHan.BasicApp.OpenPlatform.Operations.MyOauthApps;
 using XiHan.BasicApp.OpenPlatform.Queries;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 
@@ -57,7 +58,7 @@ public sealed class GetWebhookSubscription(WebhookSubscriptionService service, W
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         // 不限所属账号，本侧任一订阅都能取
-        var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, null, context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, null, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var subscription) ? await queries.ProjectAsync(subscription, context).ConfigureAwait(false) : found.Error!;
     }
 }
@@ -83,7 +84,7 @@ public sealed class CreateWebhookSubscription(WebhookSubscriptionService service
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var side = WebhookSubscriptionService.SideOf(context);
+        var side = SideRows.SideOf(context);
         Guid owner;
         // 指定了所属账号：须是本侧在用的账号；没指定：归调用人
         if (request.UserId is { } userId)
@@ -135,7 +136,7 @@ public sealed class UpdateWebhookSubscription(WebhookSubscriptionService service
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var side = WebhookSubscriptionService.SideOf(context);
+        var side = SideRows.SideOf(context);
         var found = await service.FindAsync(side, request.Id, null, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var subscription))
         {
@@ -178,7 +179,7 @@ public sealed class SetWebhookSubscriptionStatus(WebhookSubscriptionService serv
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, null, context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, null, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var subscription))
         {
             return found.Error!;
@@ -210,7 +211,7 @@ public sealed class ResetWebhookSubscriptionSecret(WebhookSubscriptionService se
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = await service.FindAsync(WebhookSubscriptionService.SideOf(context), request.Id, null, context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindAsync(SideRows.SideOf(context), request.Id, null, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var subscription))
         {
             return found.Error!;
@@ -242,7 +243,7 @@ public sealed class DeleteWebhookSubscriptions(WebhookSubscriptionService servic
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return await service.DeleteAsync(WebhookSubscriptionService.SideOf(context), request.Ids, null, context.CancellationToken).ConfigureAwait(false);
+        return await service.DeleteAsync(SideRows.SideOf(context), request.Ids, null, context.CancellationToken).ConfigureAwait(false);
     }
 }
 

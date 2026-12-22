@@ -103,7 +103,7 @@ public sealed class PluginQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldManifestId, "eq") => Result.Success(query.Where(p => p.ManifestId == value)),
             (FieldManifestId, "contains") => Result.Success(query.Where(p => p.ManifestId.Contains(value))),
             (FieldIsEnabled, "eq") when bool.TryParse(value, out var enabled) => Result.Success(query.Where(p => p.IsEnabled == enabled)),
-            (FieldIsolation, "eq") when Enum.TryParse<PluginIsolation>(value, ignoreCase: true, out var isolation) && Enum.IsDefined(isolation) => Result.Success(query.Where(p => p.Isolation == isolation)),
+            (FieldIsolation, "eq") when FilterEnums.One<PluginIsolation>(value) is { } isolation => Result.Success(query.Where(p => p.Isolation == isolation)),
             _ => Error.Validation(PluginsErrors.QueryUnsupported, PluginsMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };
     }

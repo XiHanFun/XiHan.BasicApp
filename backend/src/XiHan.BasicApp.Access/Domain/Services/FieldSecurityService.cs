@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Infrastructure;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
@@ -322,7 +323,7 @@ public sealed class FieldSecurityService(
             KeepHead = keepHead,
             KeepTail = keepTail,
             Replacement = replacement,
-            Remark = string.IsNullOrWhiteSpace(definition.Remark) ? null : definition.Remark.Trim(),
+            Remark = Texts.Trimmed(definition.Remark),
         };
     }
 
@@ -358,7 +359,7 @@ public sealed class FieldSecurityService(
                 return Result.Success();
             case FieldSecurityTargetKind.Department:
                 // 平台侧没有部门，直接拒绝
-                if (RoleService.IsPlatform(owner))
+                if (TenantIds.IsPlatform(owner))
                 {
                     return Error.Validation(AccessErrors.FieldTargetTenantOnly, AccessMessages.FieldTargetTenantOnly);
                 }

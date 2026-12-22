@@ -127,7 +127,7 @@ public sealed partial class FileTypeRules(FilesOptions options, ILogger<FileType
         }
 
         // 禁止名单优先，白名单里有也不收；其余要在这次用途的白名单里，只给平台用的还要在平台一侧
-        if (Forbidden.Contains(extension) || !allowed.Contains(extension) || (rule.PlatformOnly && !string.Equals(side, TenantIds.Platform, StringComparison.Ordinal)))
+        if (Forbidden.Contains(extension) || !allowed.Contains(extension) || (rule.PlatformOnly && !TenantIds.IsPlatform(side)))
         {
             return Reject(context, side, name, Error.Validation(FilesErrors.FileTypeNotAllowed, FilesMessages.FileTypeNotAllowed, MessageArguments.Of(("extension", extension))));
         }

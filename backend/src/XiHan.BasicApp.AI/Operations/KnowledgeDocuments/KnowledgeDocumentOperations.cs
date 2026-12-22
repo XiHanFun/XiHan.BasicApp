@@ -5,6 +5,7 @@ using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Domain.Services;
 using XiHan.BasicApp.AI.Infrastructure;
 using XiHan.BasicApp.AI.Queries;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Runtime.Persistence;
@@ -86,7 +87,7 @@ public sealed class IngestKnowledgeDocument(KnowledgeDocumentService service, Ai
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var provider = AiProviderService.Trimmed(request.EmbeddingProviderCode);
+        var provider = Texts.Trimmed(request.EmbeddingProviderCode);
         // 指定了嵌入提供商就得在目录里；没指定用缺省的
         if (provider is not null && !catalog.Find(provider).HasValue)
         {
@@ -99,12 +100,12 @@ public sealed class IngestKnowledgeDocument(KnowledgeDocumentService service, Ai
             TenantId = SideRows.SideOf(context),
             Title = request.Title.Trim(),
             SourceType = request.SourceType,
-            Source = AiProviderService.Trimmed(request.Source),
+            Source = Texts.Trimmed(request.Source),
             RawContent = request.Text.Trim(),
             EmbeddingProviderCode = provider,
             Status = KnowledgeIndexStatus.Pending,
             Order = request.Order,
-            Remark = AiProviderService.Trimmed(request.Remark),
+            Remark = Texts.Trimmed(request.Remark),
         };
         // 先存成待索引再去索引；索引失败也成功返回，状态与原因记在文档上，之后可以重建
         var ingested = await service.IngestAsync(document, context).ConfigureAwait(false);
@@ -221,7 +222,7 @@ public sealed class QueryKnowledgeDocuments(KnowledgeDocumentService service) : 
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var question = request.Question.Trim();
-        var provider = AiProviderService.Trimmed(request.Provider);
+        var provider = Texts.Trimmed(request.Provider);
         var retrieved = await service.RetrieveAsync(question, request.Top, provider, context).ConfigureAwait(false);
         if (!retrieved.TryGetValue(out var chunks))
         {
@@ -260,7 +261,7 @@ public sealed class SearchKnowledgeDocuments(KnowledgeDocumentService service) :
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var retrieved = await service.RetrieveAsync(request.Question.Trim(), request.Top, AiProviderService.Trimmed(request.Provider), context).ConfigureAwait(false);
+        var retrieved = await service.RetrieveAsync(request.Question.Trim(), request.Top, Texts.Trimmed(request.Provider), context).ConfigureAwait(false);
         return retrieved.TryGetValue(out var chunks)
             ? new KnowledgeSearchResponse(chunks.Select(KnowledgeCitationResponse.From).ToList())
             : retrieved.Error!;

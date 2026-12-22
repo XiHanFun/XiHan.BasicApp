@@ -13,7 +13,8 @@ import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { telegramBots as telegramBotsApi } from '~/contracts'
-import { enabledLabel, enabledOptions, errorText } from '../../labels'
+import { errorText } from '~/utils'
+import { enabledLabel, enabledOptions } from '../../labels'
 import { emptyTelegramBotForm, telegramBotProblems, telegramBotResource, toCreateBody, toTelegramBotForm, toUpdateBody } from './telegram-bot'
 
 defineOptions({ name: 'NotificationTelegramBotsView' })

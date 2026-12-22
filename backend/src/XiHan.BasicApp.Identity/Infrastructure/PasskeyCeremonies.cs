@@ -118,7 +118,7 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
         ArgumentException.ThrowIfNullOrWhiteSpace(systemName);
         ArgumentNullException.ThrowIfNull(registered);
         // 认证器的账号选择器里只显示名字：租户账号带上注册地，同名的账号才分得开
-        var name = string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal) ? user.UserName : user.UserName + "@" + user.HomeTenantId;
+        var name = TenantIds.IsPlatform(user.HomeTenantId) ? user.UserName : user.UserName + "@" + user.HomeTenantId;
         var entity = new WebAuthnUserEntity(UserHandleOf(user.Id), name, string.IsNullOrWhiteSpace(user.DisplayName) ? user.UserName : user.DisplayName);
         var created = ceremonies.CreateRegistrationOptions(entity, [.. registered.Select(DescriptorOf)]);
         // 框架的依赖方名称是全局的一个，换成当前一侧的系统名；名称只供显示，不参与核对，依赖方 ID 不动

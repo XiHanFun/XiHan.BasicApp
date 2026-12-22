@@ -3,6 +3,7 @@
 
 using System.Globalization;
 using Microsoft.AspNetCore.Http.Features;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Files;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Domain.Services;
@@ -98,8 +99,8 @@ internal static class FileEndpoints
             Enum.TryParse<FileAccessLevel>(form["accessLevel"], ignoreCase: true, out var level) && Enum.IsDefined(level) ? level : FileAccessLevel.Authorized,
             bool.TryParse(form["isTemporary"], out var temporary) && temporary,
             DateTimeOffset.TryParse(form["expiresAt"], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var expires) ? expires : null,
-            Clip(form["tags"], 500),
-            Clip(form["remark"], 500));
+            Texts.Trimmed(form["tags"], 500),
+            Texts.Trimmed(form["remark"], 500));
         // 用途决定收哪些扩展名，没写或认不出按通用
         var purpose = Enum.TryParse<FileUploadPurpose>(form["purpose"], ignoreCase: true, out var parsed) && Enum.IsDefined(parsed) ? parsed : FileUploadPurpose.General;
         var content = file.OpenReadStream();
@@ -310,16 +311,4 @@ internal static class FileEndpoints
     /// <returns>调用上下文</returns>
     internal static InvocationContext ContextOf(HttpContext http)
         => http.FindXiHanContext().TryGetValue(out var context) ? context : throw new InvalidOperationException("The file endpoints must run inside the XiHan pipeline.");
-
-    /// <summary>
-    /// 去掉首尾空白，超长就截断
-    /// </summary>
-    /// <param name="value">文本</param>
-    /// <param name="length">最多留多少个字符</param>
-    /// <returns>整理后的文本，空白时为空</returns>
-    private static string? Clip(string? value, int length)
-    {
-        var trimmed = value?.Trim();
-        return string.IsNullOrEmpty(trimmed) ? null : trimmed.Length <= length ? trimmed : trimmed[..length];
-    }
 }

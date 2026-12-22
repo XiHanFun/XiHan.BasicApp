@@ -2,9 +2,9 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Settings.Domain.Entities;
-using XiHan.BasicApp.Settings.Domain.Services;
 
 namespace XiHan.BasicApp.Settings.Operations.Dicts;
 
@@ -43,7 +43,7 @@ public sealed record DictResponse(
     public static DictResponse From(SysDict dict)
     {
         ArgumentNullException.ThrowIfNull(dict);
-        return new DictResponse(dict.Id, dict.OwnerTenantId, SettingsScope.IsPlatform(dict.OwnerTenantId), dict.Code, dict.Name, dict.Category, dict.Description, dict.IsBuiltIn, dict.Status, dict.Order, dict.CreatedAt);
+        return new DictResponse(dict.Id, dict.OwnerTenantId, TenantIds.IsPlatform(dict.OwnerTenantId), dict.Code, dict.Name, dict.Category, dict.Description, dict.IsBuiltIn, dict.Status, dict.Order, dict.CreatedAt);
     }
 }
 

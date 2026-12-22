@@ -5,6 +5,7 @@ using Microsoft.Extensions.AI;
 using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Domain.Services;
 using XiHan.BasicApp.AI.Queries;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.Framework.AI.Abstractions.Providers;
@@ -107,8 +108,8 @@ public sealed class CreateAiProvider(IRepository<SysAiProvider, Guid> providers,
             Name = request.Name.Trim(),
             Vendor = request.Vendor.Trim(),
             ChatModel = request.ChatModel.Trim(),
-            EmbeddingModel = AiProviderService.Trimmed(request.EmbeddingModel),
-            Endpoint = AiProviderService.Trimmed(request.Endpoint),
+            EmbeddingModel = Texts.Trimmed(request.EmbeddingModel),
+            Endpoint = Texts.Trimmed(request.Endpoint),
             ApiKey = service.Protect(request.ApiKey),
             MaxOutputTokens = request.MaxOutputTokens,
             Temperature = request.Temperature,
@@ -116,7 +117,7 @@ public sealed class CreateAiProvider(IRepository<SysAiProvider, Guid> providers,
             IsDefault = request.IsDefault,
             Status = request.Status,
             Order = request.Order,
-            Remark = AiProviderService.Trimmed(request.Remark),
+            Remark = Texts.Trimmed(request.Remark),
         };
         // 缺省最多一个：这一个要当，别的就取消
         if (provider.IsDefault)
@@ -175,7 +176,7 @@ public sealed class UpdateAiProvider(IRepository<SysAiProvider, Guid> providers,
         }
 
         // 留空的密钥保留旧值（只有空白的也算留空），但不能跟着改过的地址走：只有改配置权限的人也能把它发到自己的服务器
-        if (provider.ApiKey is not null && string.IsNullOrWhiteSpace(request.ApiKey) && !string.Equals(provider.Endpoint, AiProviderService.Trimmed(request.Endpoint), StringComparison.OrdinalIgnoreCase))
+        if (provider.ApiKey is not null && string.IsNullOrWhiteSpace(request.ApiKey) && !string.Equals(provider.Endpoint, Texts.Trimmed(request.Endpoint), StringComparison.OrdinalIgnoreCase))
         {
             return Error.Validation(AIErrors.ProviderSecretRequired, AIMessages.ProviderSecretRequired);
         }
@@ -185,14 +186,14 @@ public sealed class UpdateAiProvider(IRepository<SysAiProvider, Guid> providers,
         provider.Name = request.Name.Trim();
         provider.Vendor = request.Vendor.Trim();
         provider.ChatModel = request.ChatModel.Trim();
-        provider.EmbeddingModel = AiProviderService.Trimmed(request.EmbeddingModel);
-        provider.Endpoint = AiProviderService.Trimmed(request.Endpoint);
+        provider.EmbeddingModel = Texts.Trimmed(request.EmbeddingModel);
+        provider.Endpoint = Texts.Trimmed(request.Endpoint);
         provider.ApiKey = service.Protect(request.ApiKey) ?? provider.ApiKey;
         provider.MaxOutputTokens = request.MaxOutputTokens;
         provider.Temperature = request.Temperature;
         provider.TimeoutSeconds = request.TimeoutSeconds;
         provider.Order = request.Order;
-        provider.Remark = AiProviderService.Trimmed(request.Remark);
+        provider.Remark = Texts.Trimmed(request.Remark);
         if (request.IsDefault && !provider.IsDefault)
         {
             var cleared = await service.ClearOtherDefaultsAsync(provider.Id, context.CancellationToken).ConfigureAwait(false);
@@ -246,7 +247,7 @@ public sealed class SetAiProviderStatus(IRepository<SysAiProvider, Guid> provide
         provider.ConcurrencyStamp = request.ConcurrencyStamp;
         provider.Status = request.Status;
         // 备注没给就保留原来的
-        provider.Remark = AiProviderService.Trimmed(request.Remark) ?? provider.Remark;
+        provider.Remark = Texts.Trimmed(request.Remark) ?? provider.Remark;
         var updated = await providers.UpdateAsync(provider, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {

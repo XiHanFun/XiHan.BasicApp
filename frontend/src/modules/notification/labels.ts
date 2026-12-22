@@ -9,21 +9,8 @@
  */
 import type { Tone } from '@xihan-ui/core'
 import type { BotProvider, DeliveryChannel, MessageSendStatus, NotificationContentFormat, NotificationPriority, NotificationTargetType, NotificationTenantDeliveryStatus, NotificationType, SmsProvider, TemplateChannel, TenantAudience } from '~/contracts'
-import { ApiError } from '~/request'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
-
-/**
- * 报错文案：问题详情取正文（已本地化），其余取消息
- * 都没有时为空串，由调用点补兜底文案
- */
-export function errorText(error: unknown): string {
-  if (error instanceof ApiError)
-    return error.detail
-  return error instanceof Error
-    ? error.message
-    : String(error ?? '')
-}
 
 /** 通知类型的文案 */
 export function notificationTypeLabel(t: Translate, type: NotificationType): string {

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
@@ -193,9 +194,9 @@ public sealed class LinkExternalLogin(IRepository<SysUser, Guid> users, UserAcco
         var binding = existing.Count > 0 ? existing[0] : new SysUserExternalLogin { Id = ids.NewId(), UserId = userId, HomeTenantId = tenant, Provider = provider };
         var linked = existing.Count == 0 || !string.Equals(binding.ProviderKey, key, StringComparison.Ordinal);
         binding.ProviderKey = key;
-        binding.DisplayName = Clip(ticket.Identity.DisplayName, 200);
-        binding.Email = Clip(ticket.Identity.Email, 200);
-        binding.AvatarUrl = Clip(ticket.Identity.AvatarUrl, 500);
+        binding.DisplayName = Texts.Clip(ticket.Identity.DisplayName, 200);
+        binding.Email = Texts.Clip(ticket.Identity.Email, 200);
+        binding.AvatarUrl = Texts.Clip(ticket.Identity.AvatarUrl, 500);
         var saved = existing.Count > 0
             ? await bindings.UpdateAsync(binding, context.CancellationToken).ConfigureAwait(false)
             : await bindings.AddAsync(binding, context.CancellationToken).ConfigureAwait(false);
@@ -212,14 +213,6 @@ public sealed class LinkExternalLogin(IRepository<SysUser, Guid> users, UserAcco
 
         return new ExternalLoginResponse(binding.Provider, binding.DisplayName, binding.Email, binding.AvatarUrl, binding.CreatedAt, binding.LastLoginAt);
     }
-
-    /// <summary>
-    /// 截到列的长度上限
-    /// </summary>
-    /// <param name="value">第三方给的文本</param>
-    /// <param name="max">最多几个字符</param>
-    /// <returns>截过的文本；没有为 <see langword="null"/></returns>
-    private static string? Clip(string? value, int max) => value is null || value.Length <= max ? value : value[..max];
 }
 
 /// <summary>

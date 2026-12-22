@@ -25,7 +25,8 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { dialogWidthStyle, Icon, renderTag, XDataTable } from '~/components'
 import { plugins as pluginsApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+import { errorText } from '~/utils'
 import { referenceKindLabel } from '../use-plugins'
 
 /**
@@ -54,13 +55,6 @@ const problem = ref<string | null>(null)
 
 type ReferenceRow = PluginDeletePreview['references'][number]
 
-/** 报错文案：问题详情取正文（已本地化），其余取错误消息 */
-function messageOf(error: unknown): string {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error).message || t('common.messages.operation_failed')
-}
-
 // 每次打开都重取预览，授权与引用随时会变；先清掉上一个插件的
 watch(show, async (value) => {
   const plugin = props.plugin
@@ -73,7 +67,7 @@ watch(show, async (value) => {
     preview.value = await pluginsApi.deletePreview({ id: plugin.id })
   }
   catch (error) {
-    problem.value = messageOf(error)
+    problem.value = errorText(error) || t('common.messages.operation_failed')
   }
   finally {
     loading.value = false
@@ -96,7 +90,7 @@ async function confirm() {
     emit('deleted')
   }
   catch (error) {
-    problem.value = messageOf(error)
+    problem.value = errorText(error) || t('common.messages.operation_failed')
   }
   finally {
     deleting.value = false

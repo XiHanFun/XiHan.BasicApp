@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Users;
@@ -168,8 +169,8 @@ public sealed class StartWorkflowInstance(IWorkflowEngine engine, IUserDirectory
             {
                 Name = new WorkflowName(request.Name),
                 Version = request.Version,
-                DisplayName = string.IsNullOrWhiteSpace(request.DisplayName) ? null : request.DisplayName.Trim(),
-                CorrelationId = string.IsNullOrWhiteSpace(request.CorrelationId) ? null : request.CorrelationId.Trim(),
+                DisplayName = Texts.Trimmed(request.DisplayName),
+                CorrelationId = Texts.Trimmed(request.CorrelationId),
                 Variables = values.TryGetValue(out var given) ? given : null,
                 StarterId = WorkflowCaller.Of(context).EngineUser,
             },
@@ -345,7 +346,7 @@ public sealed class SignalWorkflowInstances(IWorkflowEngine engine) : IOperation
         }
 
         // 没给关联 ID 就唤醒这一侧所有在等这个信号的实例
-        var resumed = await engine.SignalAsync(request.Name.Trim(), values.TryGetValue(out var given) ? given : null, string.IsNullOrWhiteSpace(request.CorrelationId) ? null : request.CorrelationId.Trim(), context.CancellationToken).ConfigureAwait(false);
+        var resumed = await engine.SignalAsync(request.Name.Trim(), values.TryGetValue(out var given) ? given : null, Texts.Trimmed(request.CorrelationId), context.CancellationToken).ConfigureAwait(false);
         return resumed.TryGetValue(out var count) ? new SignalWorkflowInstancesResponse(count) : resumed.Error!;
     }
 }

@@ -4,6 +4,7 @@
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Access.Domain.Entities;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
@@ -27,7 +28,7 @@ public sealed record RoleAssignmentView(Guid RoleId, DateTimeOffset? EffectiveAt
     /// </summary>
     /// <param name="now">判定时刻</param>
     /// <returns>算数为真</returns>
-    public bool HoldsAt(DateTimeOffset now) => RoleActive && (EffectiveAt is null || EffectiveAt <= now) && (ExpiresAt is null || ExpiresAt > now);
+    public bool HoldsAt(DateTimeOffset now) => RoleActive && EffectivePeriod.Covers(EffectiveAt, ExpiresAt, now);
 }
 
 /// <summary>

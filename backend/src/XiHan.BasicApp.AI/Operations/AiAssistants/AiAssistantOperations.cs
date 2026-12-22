@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Domain.Services;
 using XiHan.BasicApp.AI.Queries;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.Framework.AI.Abstractions.Knowledge;
@@ -102,9 +103,9 @@ public sealed class CreateAiAssistant(IRepository<SysAiAssistant, Guid> assistan
         }
 
         // 引用的提示词、提供商与工具配错当场报，不等到回复时才失败
-        var promptCode = AiProviderService.Trimmed(request.PromptCode);
-        var providerCode = AiProviderService.Trimmed(request.ProviderCode);
-        var knowledgeProviderCode = AiProviderService.Trimmed(request.KnowledgeProviderCode);
+        var promptCode = Texts.Trimmed(request.PromptCode);
+        var providerCode = Texts.Trimmed(request.ProviderCode);
+        var knowledgeProviderCode = Texts.Trimmed(request.KnowledgeProviderCode);
         var tools = request.Tools?.Distinct(StringComparer.Ordinal).ToList() ?? [];
         var referenced = await service.CheckReferencesAsync(promptCode, providerCode, knowledgeProviderCode, tools, context.CancellationToken).ConfigureAwait(false);
         if (referenced.IsFailure)
@@ -117,9 +118,9 @@ public sealed class CreateAiAssistant(IRepository<SysAiAssistant, Guid> assistan
             Id = ids.NewId(),
             Code = code,
             Name = request.Name.Trim(),
-            Avatar = AiProviderService.Trimmed(request.Avatar),
-            Description = AiProviderService.Trimmed(request.Description),
-            Greeting = AiProviderService.Trimmed(request.Greeting),
+            Avatar = Texts.Trimmed(request.Avatar),
+            Description = Texts.Trimmed(request.Description),
+            Greeting = Texts.Trimmed(request.Greeting),
             PromptCode = promptCode,
             ProviderCode = providerCode,
             EnableKnowledge = request.EnableKnowledge,
@@ -130,7 +131,7 @@ public sealed class CreateAiAssistant(IRepository<SysAiAssistant, Guid> assistan
             IsDefault = request.IsDefault,
             Status = request.Status,
             Order = request.Order,
-            Remark = AiProviderService.Trimmed(request.Remark),
+            Remark = Texts.Trimmed(request.Remark),
         };
         var added = await assistants.AddAsync(assistant, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
@@ -186,9 +187,9 @@ public sealed class UpdateAiAssistant(IRepository<SysAiAssistant, Guid> assistan
         }
 
         // 引用照新建时一样核对
-        var promptCode = AiProviderService.Trimmed(request.PromptCode);
-        var providerCode = AiProviderService.Trimmed(request.ProviderCode);
-        var knowledgeProviderCode = AiProviderService.Trimmed(request.KnowledgeProviderCode);
+        var promptCode = Texts.Trimmed(request.PromptCode);
+        var providerCode = Texts.Trimmed(request.ProviderCode);
+        var knowledgeProviderCode = Texts.Trimmed(request.KnowledgeProviderCode);
         var tools = request.Tools?.Distinct(StringComparer.Ordinal).ToList() ?? [];
         var referenced = await service.CheckReferencesAsync(promptCode, providerCode, knowledgeProviderCode, tools, context.CancellationToken).ConfigureAwait(false);
         if (referenced.IsFailure)
@@ -199,9 +200,9 @@ public sealed class UpdateAiAssistant(IRepository<SysAiAssistant, Guid> assistan
         // 带上读到的并发戳：与当前行不同即由仓储报冲突
         assistant.ConcurrencyStamp = request.ConcurrencyStamp;
         assistant.Name = request.Name.Trim();
-        assistant.Avatar = AiProviderService.Trimmed(request.Avatar);
-        assistant.Description = AiProviderService.Trimmed(request.Description);
-        assistant.Greeting = AiProviderService.Trimmed(request.Greeting);
+        assistant.Avatar = Texts.Trimmed(request.Avatar);
+        assistant.Description = Texts.Trimmed(request.Description);
+        assistant.Greeting = Texts.Trimmed(request.Greeting);
         assistant.PromptCode = promptCode;
         assistant.ProviderCode = providerCode;
         assistant.EnableKnowledge = request.EnableKnowledge;
@@ -211,7 +212,7 @@ public sealed class UpdateAiAssistant(IRepository<SysAiAssistant, Guid> assistan
         assistant.Tools = AiAssistantService.SerializeTools(tools);
         assistant.IsDefault = request.IsDefault;
         assistant.Order = request.Order;
-        assistant.Remark = AiProviderService.Trimmed(request.Remark);
+        assistant.Remark = Texts.Trimmed(request.Remark);
         var updated = await assistants.UpdateAsync(assistant, context.CancellationToken).ConfigureAwait(false);
         if (updated.IsFailure)
         {
@@ -264,7 +265,7 @@ public sealed class SetAiAssistantStatus(IRepository<SysAiAssistant, Guid> assis
         assistant.ConcurrencyStamp = request.ConcurrencyStamp;
         assistant.Status = request.Status;
         // 备注没给就保留原来的
-        assistant.Remark = AiProviderService.Trimmed(request.Remark) ?? assistant.Remark;
+        assistant.Remark = Texts.Trimmed(request.Remark) ?? assistant.Remark;
         var updated = await assistants.UpdateAsync(assistant, context.CancellationToken).ConfigureAwait(false);
         return updated.IsSuccess ? AiAssistantResponse.From(assistant) : updated.Error!;
     }

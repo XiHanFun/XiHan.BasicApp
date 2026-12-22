@@ -138,12 +138,4 @@ public static class WebhookProtocol
             ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds).UtcDateTime
             : null;
     }
-
-    /// <summary>
-    /// 截到指定长度
-    /// </summary>
-    /// <param name="value">原值</param>
-    /// <param name="length">最多保留的字符数</param>
-    /// <returns>截断后的值；原值为空照样为空</returns>
-    public static string? Clip(string? value, int length) => value is null || value.Length <= length ? value : value[..length];
 }

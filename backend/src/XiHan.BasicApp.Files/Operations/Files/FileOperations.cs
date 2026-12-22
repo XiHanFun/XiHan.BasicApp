@@ -173,7 +173,7 @@ public sealed class PresignFile(FileService files) : IOperation<PresignFileReque
         if (!found.TryGetValue(out var file))
         {
             // 本侧没有再到平台侧找一次（头像固定存在平台侧）：只认公开级别的，其余照答「不存在」
-            if (string.Equals(side, TenantIds.Platform, StringComparison.Ordinal)
+            if (TenantIds.IsPlatform(side)
                 || !(await files.FindAsync(TenantIds.Platform, request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var shared)
                 || shared.AccessLevel != FileAccessLevel.Public)
             {

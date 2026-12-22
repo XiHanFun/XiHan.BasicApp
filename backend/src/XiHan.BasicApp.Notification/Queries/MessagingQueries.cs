@@ -279,7 +279,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     /// </summary>
     /// <param name="request">分页请求</param>
     /// <returns>去掉首尾空白的关键字，没填为空</returns>
-    private static string? Keyword(PageRequest request) => string.IsNullOrWhiteSpace(request.Keyword) ? null : request.Keyword.Trim();
+    private static string? Keyword(PageRequest request) => Texts.Trimmed(request.Keyword);
 
     /// <summary>
     /// 一张表里未删除的行

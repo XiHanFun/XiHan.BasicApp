@@ -7,8 +7,10 @@ using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Operations.DataScopeDimensions;
 using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Access.Operations.UserGrants;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Identity.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Primitives;
 
@@ -66,9 +68,9 @@ public sealed class GetUserDataScope(SideUsers users, UserDataScopeService scope
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 数据范围按部门收窄，平台一侧没有部门，这类覆盖只在租户侧有
-        if (RoleService.IsPlatform(owner))
+        if (TenantIds.IsPlatform(owner))
         {
             return Error.Validation(AccessErrors.UserDataScopeTenantOnly, AccessMessages.UserDataScopeTenantOnly);
         }
@@ -108,9 +110,9 @@ public sealed class SetUserDataScope(SideUsers users, UserDataScopeService scope
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = RoleService.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 数据范围按部门收窄，平台一侧没有部门，不能设
-        if (RoleService.IsPlatform(owner))
+        if (TenantIds.IsPlatform(owner))
         {
             return Error.Validation(AccessErrors.UserDataScopeTenantOnly, AccessMessages.UserDataScopeTenantOnly);
         }

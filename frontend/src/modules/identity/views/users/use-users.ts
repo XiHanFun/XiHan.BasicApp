@@ -10,6 +10,7 @@ import type { SelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { departments as departmentsApi, exportCenter, roles as rolesApi, sessions as sessionsApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 import { flattenDepartments } from './use-user-departments'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -37,13 +38,6 @@ export interface UserForm {
 }
 
 export type UserEditorMode = 'create' | 'edit'
-
-/** 去掉首尾空白，空的写成 null */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
-}
 
 /** 新建时的空表单 */
 function emptyForm(): UserForm {

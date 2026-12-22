@@ -150,7 +150,7 @@ internal sealed partial class ChatHub(RealtimeHubServices realtime, App app, ISe
     private InvocationContext ContextOf(IServiceProvider services, RealtimeConnection connection)
     {
         // 平台一侧不带租户，租户一侧经 Baggage 带上租户 ID
-        var baggage = string.Equals(connection.Side, TenantIds.Platform, StringComparison.Ordinal)
+        var baggage = TenantIds.IsPlatform(connection.Side)
             ? null
             : new Dictionary<string, string>(StringComparer.Ordinal) { [BaggageKeys.Tenant] = connection.Side };
         return App.CreateContext(services, new InvocationContextOptions { Baggage = baggage }, Context.ConnectionAborted);

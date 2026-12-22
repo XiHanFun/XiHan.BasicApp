@@ -11,9 +11,9 @@ import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, 
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XCombobox, XDataTable, XDatePicker, XEditModal, XInput, XNumberInput, XSelect, XTreeSelect } from '~/components'
-import { confirmDanger, toast, useFieldErrors } from '~/composables'
+import { confirmDanger, runWithToast, toast, toastLoadFailed, useFieldErrors } from '~/composables'
 import { usePermission } from '~/hooks'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import { departmentFormProblems, departmentsResource, findDepartmentRow, removeMembership, setPrimaryMembership, useDepartmentDetail, useDepartmentEditor, useMembershipEditor } from './use-departments'
 
 defineOptions({ name: 'OrganizationDepartmentsView' })
@@ -321,42 +321,20 @@ async function onSubmit() {
   // 前端查出问题就停在这里，错误显示在字段下方
   if (!departmentErrors.check())
     return
-  try {
-    if (await editor.submit()) {
-      toast.success(t('common.messages.save_success'))
-      reload()
-    }
-  }
-  catch (error) {
-    // 后端拒绝（如移动成环）时弹窗不关，改完可以再提交
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  // 后端拒绝（如移动成环）时弹窗不关，改完可以再提交
+  await runWithToast('save', () => editor.submit(), reload)
 }
 
 /** 删除一个部门 */
 async function removeRow(row: DepartmentRow) {
   // 还有子部门或成员的会被后端拒绝，原因走下面的提示
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 /** 切换部门的启停 */
 async function toggleStatus(row: DepartmentRow) {
-  try {
-    // 没有单独的启停接口，资源里取最新一份、只改状态再整体保存
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  // 没有单独的启停接口，资源里取最新一份、只改状态再整体保存
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reload)
 }
 
 // ── 查看详情（概览 / 子部门 / 部门成员） ──
@@ -377,13 +355,6 @@ function editFromDetail() {
   // 先关详情再开编辑，两个弹窗不叠着
   detail.open.value = false
   openEdit(row)
-}
-
-/** 空值显示成短横 */
-function formatNullable(value: unknown): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
 }
 
 const childColumns = computed<XDataTableColumn<DepartmentRow>[]>(() => [
@@ -525,21 +496,16 @@ const memberColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
     : []),
 ])
 
-/** 候选取不到时只提示，弹窗照常 */
-function onOptionsFailed(error: unknown) {
-  toast.danger((error as Error).message || t('common.messages.load_failed'))
-}
-
 /** 给详情里的部门添加成员 */
 function openAddMember() {
   const row = detail.row.value
   if (row)
-    memberEditor.startCreate(row.id, optionScope()).catch(onOptionsFailed)
+    memberEditor.startCreate(row.id, optionScope()).catch(toastLoadFailed)
 }
 
 /** 编辑一条任职 */
 function openEditMember(member: MembershipRow) {
-  memberEditor.startEdit(member, optionScope()).catch(onOptionsFailed)
+  memberEditor.startEdit(member, optionScope()).catch(toastLoadFailed)
 }
 
 const memberModalTitle = computed(() => {
@@ -557,7 +523,7 @@ async function afterMemberChange() {
     await detail.refresh()
   }
   catch (error) {
-    toast.danger((error as Error).message || t('common.messages.load_failed'))
+    toastLoadFailed(error)
   }
 }
 
@@ -671,7 +637,7 @@ function confirmRemoveMember(member: MembershipRow) {
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('organization.departments.fields.leader') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.detail.value.leaderUserName) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.detail.value.leaderUserName) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('organization.departments.fields.status') }}</XhDescriptionsLabel>
@@ -699,15 +665,15 @@ function confirmRemoveMember(member: MembershipRow) {
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('organization.departments.fields.phone') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.detail.value.department.phone) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.detail.value.department.phone) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('organization.departments.fields.email') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.detail.value.department.email) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.detail.value.department.email) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <XhDescriptionsItem>
                   <XhDescriptionsLabel>{{ t('organization.departments.fields.address') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.detail.value.department.address) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.detail.value.department.address) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
                 <!-- 跨列项排在末尾：边框按子节点奇偶画竖线，跨列项之后的项奇偶会与实际列位错开 -->
                 <XhDescriptionsItem style="grid-column: span 2">
@@ -716,7 +682,7 @@ function confirmRemoveMember(member: MembershipRow) {
                 </XhDescriptionsItem>
                 <XhDescriptionsItem style="grid-column: span 2">
                   <XhDescriptionsLabel>{{ t('organization.departments.fields.description') }}</XhDescriptionsLabel>
-                  <XhDescriptionsValue>{{ formatNullable(detail.detail.value.department.description) }}</XhDescriptionsValue>
+                  <XhDescriptionsValue>{{ orDash(detail.detail.value.department.description) }}</XhDescriptionsValue>
                 </XhDescriptionsItem>
               </XhDescriptionsRoot>
             </XhTabsContent>

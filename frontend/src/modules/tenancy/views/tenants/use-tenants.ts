@@ -10,8 +10,8 @@ import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { computed, reactive, ref, shallowRef } from 'vue'
 import { PLATFORM_TENANT_ID } from '~/constants'
 import { editions as editionsApi, exportCenter, tenantMembers as tenantMembersApi, tenants as tenantsApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
-import { formatFileSize } from '~/utils'
+import { throwOnFailed } from '~/request'
+import { blankToNull, errorText, formatFileSize } from '~/utils'
 import { formatSeats, quotaLevel, storageLimitBytes, usageText } from '../subscription/subscription'
 
 export type TenantRow = ResponseOf<'tenants.list'>['items'][number]
@@ -126,14 +126,6 @@ export interface MemberForm {
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
-/** 去掉首尾空白，空的当作没填，提交 null */
-function blankToNull(value: string): null | string {
-  const trimmed = value.trim()
-  return trimmed === ''
-    ? null
-    : trimmed
-}
-
 /** 后端给的时间转成日期选择用的毫秒时间戳，没有为 null */
 function toTimestamp(value: null | string | undefined): number | null {
   return value
@@ -146,13 +138,6 @@ function toIso(value: number | null): null | string {
   return value === null
     ? null
     : new Date(value).toISOString()
-}
-
-/** 给用户看的失败原因：后端返回的取它的详情，其余转成文字 */
-function describe(error: unknown): string {
-  return error instanceof ApiError
-    ? error.detail
-    : String(error)
 }
 
 /** 成员是否在有效期里，与后端 IsInEffect 同口径 */
@@ -234,7 +219,7 @@ export function useEditionOptions() {
     }
     catch (e) {
       editions.value = []
-      error.value = describe(e)
+      error.value = errorText(e)
     }
   }
 
@@ -312,7 +297,7 @@ export function useTenantQuotas(onError?: (message: string) => void) {
     catch (e) {
       // 清掉旧的，免得把上次的用量当成现在的
       byTenant.value = new Map()
-      error.value = describe(e)
+      error.value = errorText(e)
       onError?.(error.value)
     }
   }
@@ -345,7 +330,7 @@ export function useQuotaAudit() {
     catch (e) {
       // 取失败不留旧名单，抽屉里显示原因
       items.value = []
-      error.value = describe(e)
+      error.value = errorText(e)
     }
     finally {
       loading.value = false
@@ -437,7 +422,7 @@ export async function initializeTenantDatabase(row: Pick<TenantRow, 'id'>): Prom
     return {
       ready: false,
       tenant: null,
-      error: describe(e),
+      error: errorText(e),
     }
   }
 }
@@ -723,7 +708,7 @@ export function useTenantDetail(canReadMembers: () => boolean) {
     catch (e) {
       // 取失败不留旧成员，原因显示在成员表的位置
       members.value = []
-      membersError.value = describe(e)
+      membersError.value = errorText(e)
     }
     finally {
       membersLoading.value = false
@@ -743,7 +728,7 @@ export function useTenantDetail(canReadMembers: () => boolean) {
       detail.value = await tenantsApi.get({ id: row.id })
     }
     catch (e) {
-      error.value = describe(e)
+      error.value = errorText(e)
     }
     finally {
       loading.value = false
@@ -854,7 +839,7 @@ export function useMemberEditor(onError: (message: string) => void) {
       if (seq !== searchSeq)
         return
       userOptions.value = []
-      onError(describe(e))
+      onError(errorText(e))
     }
     finally {
       if (seq === searchSeq)
@@ -997,7 +982,7 @@ export function useOwnerTransfer(onError: (message: string) => void) {
     catch (e) {
       // 过期请求的失败不打扰用户；报完继续往下，用成员凑候选
       if (seq === searchSeq)
-        onError(describe(e))
+        onError(errorText(e))
     }
     finally {
       if (seq === searchSeq)

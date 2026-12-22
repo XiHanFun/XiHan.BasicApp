@@ -12,7 +12,7 @@ import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhBu
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XDatePicker, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { policies as policiesApi } from '~/contracts'
 import { usePermission } from '~/hooks'
 import { useAuthStore } from '~/stores'
@@ -672,26 +672,12 @@ async function onSubmitRateLimit() {
 
 /** 启用或停用策略 */
 async function toggleStatus(row: AccessPolicyRow) {
-  try {
-    await resource.updateStatus?.(row.id, row.status !== 'Active')
-    toast.success(t('common.messages.status_updated'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.status_failed'))
-  }
+  await runWithToast('status', () => resource.updateStatus?.(row.id, row.status !== 'Active'), reload)
 }
 
 /** 删除策略；确认框由行操作弹出 */
 async function removeRow(row: AccessPolicyRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 </script>
 

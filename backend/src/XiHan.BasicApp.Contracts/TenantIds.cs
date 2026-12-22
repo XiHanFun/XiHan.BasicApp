@@ -20,6 +20,13 @@ public static partial class TenantIds
     public const string Platform = "platform";
 
     /// <summary>
+    /// 是否为平台一侧
+    /// </summary>
+    /// <param name="owner">所属侧：平台或租户 ID</param>
+    /// <returns>平台一侧为真</returns>
+    public static bool IsPlatform(string? owner) => string.Equals(owner, Platform, StringComparison.Ordinal);
+
+    /// <summary>
     /// 判断一个字符串是否符合租户 ID 文法
     /// </summary>
     /// <param name="tenantId">要判断的字符串</param>

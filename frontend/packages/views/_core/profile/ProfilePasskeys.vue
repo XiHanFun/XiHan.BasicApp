@@ -11,9 +11,8 @@ import { useI18n } from 'vue-i18n'
 import { XEditModal, XFieldLabel, XInput } from '~/components'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
-import { formatDate, isPasskeyCancelled, passkeysSupported } from '~/utils'
+import { errorText, formatDate, isPasskeyCancelled, passkeysSupported } from '~/utils'
 
 /**
  * 账号安全里的通行密钥：登录方式开放了才出现
@@ -31,13 +30,6 @@ const passkeys = ref<PasskeyItem[]>([])
 const loading = ref(false)
 const loaded = ref(false)
 
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
-
 /** 取我的通行密钥 */
 async function loadPasskeys() {
   loading.value = true
@@ -46,7 +38,7 @@ async function loadPasskeys() {
     loaded.value = true
   }
   catch (error: unknown) {
-    toast.danger(messageOf(error) || t('component.profile.passkeys.err_load_failed'))
+    toast.danger(errorText(error) || t('component.profile.passkeys.err_load_failed'))
   }
   finally {
     loading.value = false
@@ -121,7 +113,7 @@ async function onSubmit() {
   catch (error: unknown) {
     // 本人在浏览器的弹窗里取消：留在弹窗里，可以再点一次
     if (!isPasskeyCancelled(error))
-      toast.danger(messageOf(error) || t('component.profile.passkeys.err_operation_failed'))
+      toast.danger(errorText(error) || t('component.profile.passkeys.err_operation_failed'))
   }
   finally {
     submitting.value = false
@@ -136,7 +128,7 @@ async function handleDelete(passkey: PasskeyItem) {
     await loadPasskeys()
   }
   catch (error: unknown) {
-    toast.danger(messageOf(error) || t('component.profile.passkeys.err_operation_failed'))
+    toast.danger(errorText(error) || t('component.profile.passkeys.err_operation_failed'))
   }
 }
 </script>

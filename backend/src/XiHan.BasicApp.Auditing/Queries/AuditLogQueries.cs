@@ -1,13 +1,11 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Auditing.Domain.Entities;
-using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
-using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -68,7 +66,7 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
             var value = filter.Value?.Trim() ?? string.Empty;
             if (string.Equals(filter.Field, FieldOccurredAt, StringComparison.Ordinal))
             {
-                if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at))
+                if (FilterTimes.Of(value) is not { } at)
                 {
                     return Invalid(filter);
                 }
@@ -181,7 +179,7 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
     /// <returns>只含这一侧日志的查询，还没施加分表</returns>
     protected ISugarQueryable<TEntity> Scope(InvocationContext context)
     {
-        var tenant = context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
+        var tenant = SideRows.SideOf(context);
         return unitOfWork.ConnectionFor(typeof(TEntity)).Queryable<TEntity>().Where(e => e.TenantId == tenant);
     }
 
@@ -231,19 +229,6 @@ public abstract class AuditLogQueries<TEntity, TItem, TDetail>(SqlSugarUnitOfWor
     /// </summary>
     /// <returns>还没带字段与运算符的校验错误</returns>
     protected static Error Unsupported() => Error.Validation(AuditingErrors.QueryUnsupported, AuditingMessages.FilterUnsupported);
-
-    /// <summary>
-    /// 枚举值按名字解析（不区分大小写）
-    /// </summary>
-    /// <remarks>
-    /// 数字写法也认，但要对得上已定义的成员
-    /// </remarks>
-    /// <param name="value">枚举名</param>
-    /// <param name="parsed">解析出的枚举</param>
-    /// <returns>认得出为真</returns>
-    protected static bool TryParseEnum<TEnum>(string value, out TEnum parsed)
-        where TEnum : struct, Enum
-        => Enum.TryParse(value, ignoreCase: true, out parsed) && Enum.IsDefined(parsed);
 
     /// <summary>
     /// 不合法的筛选值

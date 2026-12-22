@@ -49,7 +49,7 @@ import {
 } from '@xihan-ui/vue'
 import { computed, h, onBeforeUnmount, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { actionConfirmText, Icon, renderTag, SchemaPage, XDataTable, XDatePicker, XIconButton, XInput, XSelect } from '~/components'
+import { actionConfirmText, Icon, renderTag, SchemaPage, XDataTable, XDatePicker, XIconButton, XInput, XSelect, yesNoText } from '~/components'
 import { confirmDanger, dialog, islandStart, toast } from '~/composables'
 import { files as filesApi, storageConfigs as storageConfigsApi } from '~/contracts'
 import { typeRejectionOf, uploadAccept, uploadFile } from '~/files'
@@ -131,13 +131,6 @@ const yesNoOptions = computed<SelectOption[]>(() => [
     value: 'false',
   },
 ])
-
-/** 布尔值的文案 */
-function yesNo(value: boolean): string {
-  return value
-    ? t('common.statuses.yes')
-    : t('common.statuses.no')
-}
 
 // ── 字段单一事实源（列 + 搜索；仅搜索字段 visible:false；可排序、可筛选的只放后端白名单里的） ──
 const fields = computed<ListFieldSchema[]>(() => [
@@ -1155,7 +1148,7 @@ async function copyPreviewText() {
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('files.library.detail.temporary') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ yesNo(fileDetail.isTemporary) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(fileDetail.isTemporary) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('files.library.detail.download_count') }}</XhDescriptionsLabel>
@@ -1240,7 +1233,7 @@ async function copyPreviewText() {
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('files.library.detail.is_primary') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ yesNo(storageDetail.isPrimary) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ yesNoText(storageDetail.isPrimary) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('files.library.detail.status') }}</XhDescriptionsLabel>

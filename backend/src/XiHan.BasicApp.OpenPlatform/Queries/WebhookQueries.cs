@@ -1,15 +1,14 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
-using XiHan.BasicApp.OpenPlatform.Domain.Services;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
 using XiHan.BasicApp.OpenPlatform.Operations.WebhookDeliveries;
 using XiHan.BasicApp.OpenPlatform.Operations.WebhookSubscriptions;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -142,7 +141,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
             // 入队时间除了过滤行，还攒出起止范围，用来限定扫哪几张月表
             if (string.Equals(filter.Field, FieldCreatedAt, StringComparison.Ordinal))
             {
-                if (!DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) || filter.Operator is not ("ge" or "gt" or "le" or "lt"))
+                if (FilterTimes.Of(value) is not { } at || filter.Operator is not ("ge" or "gt" or "le" or "lt"))
                 {
                     return Unsupported(filter);
                 }
@@ -259,7 +258,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
     public async ValueTask<Result<WebhookDeliveryDetailResponse>> GetDeliveryAsync(Guid id, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var side = WebhookSubscriptionService.SideOf(context);
+        var side = SideRows.SideOf(context);
         var query = Client<SysWebhookDelivery>().Queryable<SysWebhookDelivery>().Where(d => d.Id == id && d.OwnerTenantId == side);
         // 主键带着入队时刻就只扫那一段的月表，没有的扫全部月表
         query = WebhookProtocol.TimeOf(id) is { } at ? query.SplitTable(at - WebhookDispatcher.Slack, at + WebhookDispatcher.Slack) : query.SplitTable();
@@ -312,7 +311,7 @@ public sealed class WebhookQueries(SqlSugarUnitOfWork unitOfWork, IUserDirectory
             return [];
         }
 
-        var found = await users.FindInSideAsync(WebhookSubscriptionService.SideOf(context), ids, context.CancellationToken).ConfigureAwait(false);
+        var found = await users.FindInSideAsync(SideRows.SideOf(context), ids, context.CancellationToken).ConfigureAwait(false);
         return found.ToDictionary(static p => p.Key, static p => p.Value.UserName);
     }
 

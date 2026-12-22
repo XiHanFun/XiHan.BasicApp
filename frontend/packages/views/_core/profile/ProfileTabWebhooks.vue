@@ -11,9 +11,8 @@ import { useI18n } from 'vue-i18n'
 import { XCombobox, XEditModal, XFieldLabel, XInput, XNumberInput, XTooltip } from '~/components'
 import { dialog, toast } from '~/composables'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext } from '~/stores'
-import { formatDate, webhookEventLabels, webhookEventNamesText, webhookEventTypesHint } from '~/utils'
+import { errorText, formatDate, webhookEventLabels, webhookEventNamesText, webhookEventTypesHint } from '~/utils'
 import { useCopyText } from './use-copy-text'
 
 /**
@@ -65,13 +64,6 @@ function eventsOf(subscription: MyWebhookSubscriptionItem): { text: string, hint
   }
 }
 
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
-
 /** http / https 的完整地址，不带用户信息与片段；内网与回环由后端按出站策略再核对 */
 function isWebhookUrl(value: string): boolean {
   try {
@@ -108,7 +100,7 @@ async function loadSubscriptions() {
     subscriptions.value = await apis.getMyWebhookSubscriptionsApi()
   }
   catch (e) {
-    toast.danger(messageOf(e) || t('component.profile.webhooks.err_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.webhooks.err_load_failed'))
   }
   finally {
     loading.value = false
@@ -121,7 +113,7 @@ async function loadEventTypes() {
     eventTypes.value = await apis.getWebhookEventTypesApi()
   }
   catch (e) {
-    toast.danger(messageOf(e) || t('component.profile.webhooks.err_events_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.webhooks.err_events_load_failed'))
   }
 }
 
@@ -195,7 +187,7 @@ async function handleSubmit() {
     return true
   }
   catch (e) {
-    toast.danger(messageOf(e) || t('component.profile.webhooks.err_save_failed'))
+    toast.danger(errorText(e) || t('component.profile.webhooks.err_save_failed'))
     return false
   }
   finally {
@@ -217,7 +209,7 @@ function handleRegenerate(subscription: MyWebhookSubscriptionItem) {
         toast.success(t('component.profile.webhooks.msg_secret_regenerated'))
       }
       catch (e) {
-        toast.danger(messageOf(e) || t('component.profile.webhooks.err_save_failed'))
+        toast.danger(errorText(e) || t('component.profile.webhooks.err_save_failed'))
       }
     },
   })
@@ -232,7 +224,7 @@ async function handleToggleStatus(subscription: MyWebhookSubscriptionItem, enabl
       : t('component.profile.webhooks.msg_disabled'))
   }
   catch (e) {
-    toast.danger(messageOf(e) || t('component.profile.webhooks.err_save_failed'))
+    toast.danger(errorText(e) || t('component.profile.webhooks.err_save_failed'))
   }
   // 成不成都重取，让开关与连续失败次数回到服务端的真实状态
   await loadSubscriptions()
@@ -258,7 +250,7 @@ function handleDelete(subscription: MyWebhookSubscriptionItem) {
         await loadSubscriptions()
       }
       catch (e) {
-        toast.danger(messageOf(e) || t('component.profile.webhooks.err_delete_failed'))
+        toast.danger(errorText(e) || t('component.profile.webhooks.err_delete_failed'))
       }
     },
   })

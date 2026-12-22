@@ -170,7 +170,7 @@ public sealed class LoginByCode(
 
         var tenantName = displayName.Length == 0 ? null : displayName;
 
-        if (!string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal))
+        if (!TenantIds.IsPlatform(tenant))
         {
             log.TenantId = tenant;
         }
@@ -215,7 +215,7 @@ public sealed class LoginByCode(
         }
 
         // 开了双因素照样要第二步，除非这台设备在信任期内
-        var sessionTenant = string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal) ? null : tenant;
+        var sessionTenant = TenantIds.IsPlatform(tenant) ? null : tenant;
         var trusted = false;
         if (security.TwoFactorEnabled)
         {
@@ -308,7 +308,7 @@ internal static partial class LoginCodes
     public static async ValueTask<Result<string>> EnsureTenantAsync(ITenantStore tenants, string tenant, DateTimeOffset now, CancellationToken cancellationToken)
     {
         // 平台不在租户目录里，没什么可核对
-        if (string.Equals(tenant, TenantIds.Platform, StringComparison.Ordinal))
+        if (TenantIds.IsPlatform(tenant))
         {
             return string.Empty;
         }

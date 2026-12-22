@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using SqlSugar;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
@@ -63,7 +64,7 @@ public sealed class RevokeSessions(SessionQueries queries, UserAccountService ac
             return new BatchResult([], failed);
         }
 
-        var reason = string.IsNullOrWhiteSpace(request.Reason) ? null : request.Reason.Trim();
+        var reason = Texts.Trimmed(request.Reason);
         var revoked = await accounts.RevokeAsync(targets, "revoked", reason, context.CancellationToken).ConfigureAwait(false);
         if (revoked.IsFailure)
         {

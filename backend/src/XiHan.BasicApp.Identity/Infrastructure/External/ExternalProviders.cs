@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.WebUtilities;
+using XiHan.BasicApp.Contracts;
 
 namespace XiHan.BasicApp.Identity.Infrastructure.External;
 
@@ -177,7 +178,7 @@ internal static class ProviderHttp
         // 错误说明要进日志：地址去掉查询参数（里面可能有密钥与令牌），正文截短
         if (!response.IsSuccessStatusCode)
         {
-            throw new ExternalLoginException($"{request.RequestUri?.GetLeftPart(UriPartial.Path)} returned {(int)response.StatusCode}: {Clip(text)}");
+            throw new ExternalLoginException($"{request.RequestUri?.GetLeftPart(UriPartial.Path)} returned {(int)response.StatusCode}: {Texts.Clip(text, 300)}");
         }
 
         try
@@ -186,7 +187,7 @@ internal static class ProviderHttp
         }
         catch (JsonException)
         {
-            throw new ExternalLoginException($"{request.RequestUri?.GetLeftPart(UriPartial.Path)} did not return JSON: {Clip(text)}");
+            throw new ExternalLoginException($"{request.RequestUri?.GetLeftPart(UriPartial.Path)} did not return JSON: {Texts.Clip(text, 300)}");
         }
     }
 
@@ -229,13 +230,6 @@ internal static class ProviderHttp
     /// <param name="value">文本</param>
     /// <returns>原文本；空白为 <see langword="null"/></returns>
     public static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
-
-    /// <summary>
-    /// 截短第三方的响应正文
-    /// </summary>
-    /// <param name="text">响应正文</param>
-    /// <returns>最多前 300 个字符</returns>
-    private static string Clip(string text) => text.Length <= 300 ? text : text[..300];
 }
 
 /// <summary>

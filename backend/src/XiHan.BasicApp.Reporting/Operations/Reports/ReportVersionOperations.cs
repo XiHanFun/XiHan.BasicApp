@@ -1,8 +1,10 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Reporting.Domain.Entities;
 using XiHan.BasicApp.Reporting.Domain.Services;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -44,7 +46,7 @@ public sealed class PublishReport(IRepository<SysReport, Guid> reports, IReposit
             return writable.Error!;
         }
 
-        var found = await service.FindOwnedAsync(request.Id, ReportService.SideOf(context), context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindOwnedAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var report))
         {
             return found.Error!;
@@ -71,7 +73,7 @@ public sealed class PublishReport(IRepository<SysReport, Guid> reports, IReposit
             OwnerTenantId = report.OwnerTenantId,
             Version = report.PublishedVersion + 1,
             ReportJson = report.DraftJson,
-            Note = ReportService.Trimmed(request.Note),
+            Note = Texts.Trimmed(request.Note),
         };
         var added = await versions.AddAsync(version, context.CancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
@@ -119,7 +121,7 @@ public sealed class ListReportVersions(ReportService service, ReportVersionServi
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = await service.FindOwnedAsync(request.Id, ReportService.SideOf(context), context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindOwnedAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var report))
         {
             return found.Error!;
@@ -161,7 +163,7 @@ public sealed class RestoreReportVersion(IRepository<SysReport, Guid> reports, R
             return writable.Error!;
         }
 
-        var found = await service.FindOwnedAsync(request.Id, ReportService.SideOf(context), context.CancellationToken).ConfigureAwait(false);
+        var found = await service.FindOwnedAsync(request.Id, SideRows.SideOf(context), context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var report))
         {
             return found.Error!;

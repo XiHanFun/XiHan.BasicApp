@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Text.Json;
 using XiHan.BasicApp.Chat.Domain.Entities;
 using XiHan.BasicApp.Chat.Operations.ChatMessages;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Security;
@@ -138,22 +139,6 @@ public static class ChatRules
         var (first, second) = string.CompareOrdinal(userId.ToString("N"), peerUserId.ToString("N")) <= 0 ? (userId, peerUserId) : (peerUserId, userId);
         return $"{first:N}_{second:N}";
     }
-
-    /// <summary>
-    /// 截断到上限
-    /// </summary>
-    /// <param name="value">原文</param>
-    /// <param name="maxLength">长度上限</param>
-    /// <returns>不超过上限的文本</returns>
-    public static string Truncate(string value, int maxLength) => value.Length <= maxLength ? value : value[..maxLength];
-
-    /// <summary>
-    /// 可选文本：空白为空，超长截断
-    /// </summary>
-    /// <param name="value">原文，可能为空</param>
-    /// <param name="maxLength">长度上限</param>
-    /// <returns>去掉首尾空白的文本，空白为空</returns>
-    public static string? Optional(string? value, int maxLength) => string.IsNullOrWhiteSpace(value) ? null : Truncate(value.Trim(), maxLength);
 }
 
 /// <summary>
@@ -224,7 +209,7 @@ public sealed class ChatTexts(IMessageLocalizer localizer)
             ChatMessageType.Record => Render(context, ChatMessages.PreviewRecord),
             _ => content ?? string.Empty,
         };
-        return ChatRules.Truncate(preview.Trim(), ChatRules.MaxPreviewLength);
+        return Texts.Clip(preview.Trim(), ChatRules.MaxPreviewLength);
     }
 
     /// <summary>

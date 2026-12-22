@@ -92,7 +92,7 @@ internal sealed partial class PresenceAnnouncer(RealtimePresenceOptions options,
                 Data = JsonSerializer.SerializeToUtf8Bytes(new PresenceChanged(userId), RealtimeJsonContext.Default.PresenceChanged),
             };
             // 租户一侧在信封上带租户，平台一侧不带
-            if (!string.Equals(side, TenantIds.Platform, StringComparison.Ordinal))
+            if (!TenantIds.IsPlatform(side))
             {
                 envelope = envelope.WithExtension(EnvelopeExtensions.Tenant, side);
             }

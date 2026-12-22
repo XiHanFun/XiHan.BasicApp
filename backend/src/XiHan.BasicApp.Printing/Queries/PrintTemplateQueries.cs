@@ -5,8 +5,8 @@ using SqlSugar;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Printing.Domain.Entities;
-using XiHan.BasicApp.Printing.Domain.Services;
 using XiHan.BasicApp.Printing.Operations.PrintTemplates;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Queries;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -44,7 +44,7 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var side = PrintTemplateService.SideOf(context);
+        var side = SideRows.SideOf(context);
         var scoped = ScopeOf(request);
         if (!scoped.TryGetValue(out var scope))
         {
@@ -52,7 +52,7 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
         }
 
         // 平台一侧没有「本租户的模板」可看
-        if (PrintTemplateService.IsPlatform(side) && scope == PrintTemplateScope.Tenant)
+        if (TenantIds.IsPlatform(side) && scope == PrintTemplateScope.Tenant)
         {
             return Error.Validation(PrintingErrors.ScopeInvalid, PrintingMessages.ScopeInvalid);
         }
@@ -77,7 +77,7 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
 
         // 可见范围最后追加：平台看全部全局模板，租户看启用且开放的全局模板或自己的模板
         const string platform = TenantIds.Platform;
-        if (PrintTemplateService.IsPlatform(side))
+        if (TenantIds.IsPlatform(side))
         {
             query = query.Where(t => t.OwnerTenantId == platform);
         }
@@ -133,10 +133,12 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
         // 写了几条时每条都要合格，以最后一条为准
         foreach (var filter in request.Filters.Where(static f => string.Equals(f.Field, FieldScope, StringComparison.Ordinal)))
         {
-            if (!string.Equals(filter.Operator, "eq", StringComparison.Ordinal) || !Enum.TryParse(filter.Value, ignoreCase: true, out scope) || !Enum.IsDefined(scope))
+            if (!string.Equals(filter.Operator, "eq", StringComparison.Ordinal) || FilterEnums.One<PrintTemplateScope>(filter.Value) is not { } given)
             {
                 return Error.Validation(PrintingErrors.QueryUnsupported, PrintingMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator)));
             }
+
+            scope = given;
         }
 
         return scope;
@@ -158,7 +160,7 @@ public sealed class PrintTemplateQueries(SqlSugarUnitOfWork unitOfWork)
             (FieldTemplateName, "contains") => Result.Success(query.Where(t => t.TemplateName.Contains(value))),
             (FieldDataSourceCode, "eq") => Result.Success(query.Where(t => t.DataSourceCode == value)),
             (FieldDataSourceCode, "contains") => Result.Success(query.Where(t => t.DataSourceCode != null && t.DataSourceCode.Contains(value))),
-            (FieldStatus, "eq") when Enum.TryParse<PrintTemplateStatus>(value, ignoreCase: true, out var status) && Enum.IsDefined(status) => Result.Success(query.Where(t => t.Status == status)),
+            (FieldStatus, "eq") when FilterEnums.One<PrintTemplateStatus>(value) is { } status => Result.Success(query.Where(t => t.Status == status)),
             (FieldAllowTenantUse, "eq") when bool.TryParse(value, out var open) => Result.Success(query.Where(t => t.AllowTenantUse == open)),
             _ => Error.Validation(PrintingErrors.QueryUnsupported, PrintingMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
         };

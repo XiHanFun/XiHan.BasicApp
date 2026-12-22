@@ -4,6 +4,7 @@
 using System.Text.Json;
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.CodeGeneration.Domain.Services;
+using XiHan.BasicApp.Contracts;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -116,9 +117,9 @@ public sealed class SaveCodegenTableColumns(IRepository<SysCodeGenTableColumn, G
     private static Result Apply(SysCodeGenTableColumn column, CodegenTableColumnInput input)
     {
         column.ConcurrencyStamp = input.ConcurrencyStamp;
-        column.CSharpType = CodeGenDataSourceService.Trimmed(input.CSharpType);
-        column.CSharpProperty = CodeGenDataSourceService.Trimmed(input.CSharpProperty);
-        column.TsType = CodeGenDataSourceService.Trimmed(input.TsType);
+        column.CSharpType = Texts.Trimmed(input.CSharpType);
+        column.CSharpProperty = Texts.Trimmed(input.CSharpProperty);
+        column.TsType = Texts.Trimmed(input.TsType);
         column.IsRequired = input.IsRequired;
         column.IsUnique = input.IsUnique;
         column.IsList = input.IsList;
@@ -127,11 +128,11 @@ public sealed class SaveCodegenTableColumns(IRepository<SysCodeGenTableColumn, G
         column.IsQuery = input.IsQuery;
         column.QueryType = input.QueryType;
         column.HtmlType = input.HtmlType;
-        column.DefaultValue = CodeGenDataSourceService.Trimmed(input.DefaultValue);
+        column.DefaultValue = Texts.Trimmed(input.DefaultValue);
         column.MinValue = input.MinValue;
         column.MaxValue = input.MaxValue;
-        column.RegexPattern = CodeGenDataSourceService.Trimmed(input.RegexPattern);
-        column.ValidationMessage = CodeGenDataSourceService.Trimmed(input.ValidationMessage);
+        column.RegexPattern = Texts.Trimmed(input.RegexPattern);
+        column.ValidationMessage = Texts.Trimmed(input.ValidationMessage);
         column.Order = input.Order;
         column.Status = input.Status;
         return ApplySelector(column, input);
@@ -160,18 +161,18 @@ public sealed class SaveCodegenTableColumns(IRepository<SysCodeGenTableColumn, G
             case null:
                 return Result.Success();
             case CodeGenDictSelectorType.DictSelector:
-                column.DictCode = CodeGenDataSourceService.Trimmed(input.DictCode);
+                column.DictCode = Texts.Trimmed(input.DictCode);
                 return column.DictCode is null ? Invalid(column, CodeGenerationMessages.SelectorDictCodeRequired) : Result.Success();
             case CodeGenDictSelectorType.EnumSelector:
-                column.EnumTypeName = CodeGenDataSourceService.Trimmed(input.EnumTypeName);
+                column.EnumTypeName = Texts.Trimmed(input.EnumTypeName);
                 return column.EnumTypeName is null ? Invalid(column, CodeGenerationMessages.SelectorEnumRequired) : Result.Success();
             case CodeGenDictSelectorType.ConstSelector:
-                column.ConstValues = CodeGenDataSourceService.Trimmed(input.ConstValues);
+                column.ConstValues = Texts.Trimmed(input.ConstValues);
                 return column.ConstValues is null || !IsJson(column.ConstValues) ? Invalid(column, CodeGenerationMessages.SelectorConstInvalid) : Result.Success();
             case CodeGenDictSelectorType.TableSelector:
             case CodeGenDictSelectorType.TreeSelector:
                 column.RelationTableId = input.RelationTableId;
-                column.RelationLabelColumn = CodeGenDataSourceService.Trimmed(input.RelationLabelColumn);
+                column.RelationLabelColumn = Texts.Trimmed(input.RelationLabelColumn);
                 if (column.RelationTableId is null)
                 {
                     return Invalid(column, CodeGenerationMessages.SelectorRelationRequired);

@@ -11,8 +11,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, renderTag, SchemaPage } from '~/components'
 import { dialog, toast } from '~/composables'
-import { formatDate } from '~/utils'
-import { errorText } from '../jobs/job'
+import { errorText, formatDate } from '~/utils'
 import { canReleaseLock, canUpgrade, databaseLabel, getVersion, planVersion, releaseVersionLock, statusLabel, statusOptions, statusTone, upgradeVersion, versionResource } from './version'
 
 defineOptions({ name: 'MaintenanceVersionsView' })

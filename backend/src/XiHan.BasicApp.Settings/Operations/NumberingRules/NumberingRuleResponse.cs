@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Settings.Domain.Entities;
@@ -71,7 +72,7 @@ public sealed record NumberingRuleResponse(
         return new NumberingRuleResponse(
             rule.Id,
             rule.OwnerTenantId,
-            SettingsScope.IsPlatform(rule.OwnerTenantId),
+            TenantIds.IsPlatform(rule.OwnerTenantId),
             rule.Code,
             rule.Name,
             rule.Prefix,

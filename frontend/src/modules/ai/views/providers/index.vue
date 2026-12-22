@@ -15,7 +15,7 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { actionConfirmText, deleteConfirmText, renderTag, SchemaPage, statusConfirmText, XCombobox, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
-import { notification, toast, useFieldErrors } from '~/composables'
+import { notification, runWithToast, toast, useFieldErrors } from '~/composables'
 import { aiProviders } from '~/contracts'
 import { LONG_TIMEOUT_MS, throwOnFailed } from '~/request'
 import { endpointRequired, probeLines, providerProblems, providersResource, useProviderEditor, vendorOptions } from './use-providers'
@@ -341,17 +341,12 @@ async function handleToggle(row: ProviderRow) {
 
 /** 删除一个提供商并刷新列表；批量接口里的逐项失败也抛出来提示 */
 async function handleDelete(row: ProviderRow) {
-  try {
+  await runWithToast('delete', async () => {
     const result = await aiProviders.delete({
       ids: [row.id],
     })
     throwOnFailed(result)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  }, reload)
 }
 
 const modalTitle = computed(() => editor.isEdit.value
@@ -362,14 +357,7 @@ const modalTitle = computed(() => editor.isEdit.value
 async function onSubmit() {
   if (!fieldErrors.check())
     return
-  try {
-    await editor.submit()
-    toast.success(t('common.messages.save_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.save_failed'))
-  }
+  await runWithToast('save', () => editor.submit(), reload)
 }
 </script>
 

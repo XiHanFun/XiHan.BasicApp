@@ -11,9 +11,8 @@ import { useI18n } from 'vue-i18n'
 import { XUserAvatar } from '~/components'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext, useAuthStore } from '~/stores'
-import { formatDate } from '~/utils'
+import { errorText, formatDate } from '~/utils'
 
 /**
  * 我的租户页签：本人能进入的租户与在其中的身份，可从这里切换租户
@@ -49,13 +48,6 @@ const loaded = ref(false)
 const switching = ref(false)
 const tenants = ref<AppTenantSwitcherItem[]>([])
 
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
-
 /** 取本人能进入的租户 */
 async function loadTenants() {
   loading.value = true
@@ -64,7 +56,7 @@ async function loadTenants() {
     loaded.value = true
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.tenants.err_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.tenants.err_load_failed'))
   }
   finally {
     loading.value = false
@@ -82,7 +74,7 @@ async function switchTo(tenantId: string) {
     await authStore.switchTenant(tenantId)
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.tenants.err_switch_failed'))
+    toast.danger(errorText(e) || t('component.profile.tenants.err_switch_failed'))
     // 只有失败才放开按钮；成功后整页重建，放开反而能连点
     switching.value = false
   }

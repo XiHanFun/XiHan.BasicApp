@@ -10,9 +10,8 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from '~/composables'
 import { Icon } from '~/iconify'
-import { ApiError } from '~/request'
 import { useAppContext, useAuthStore } from '~/stores'
-import { formatDate } from '~/utils'
+import { errorText, formatDate } from '~/utils'
 
 /**
  * 账号绑定页签：登录配置开放的第三方渠道逐个列出，本人可绑定或解除绑定
@@ -63,13 +62,6 @@ const providers = computed(() => {
   return rows
 })
 
-/** 服务端错误取本地化后的 detail（不带错误码前缀），其余取 message */
-function messageOf(error: unknown): string | undefined {
-  return error instanceof ApiError
-    ? error.detail
-    : (error as Error | undefined)?.message
-}
-
 /** 一起取已绑定的账号与登录配置开放的渠道 */
 async function loadData() {
   loading.value = true
@@ -85,7 +77,7 @@ async function loadData() {
     loaded.value = true
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.binding.err_load_failed'))
+    toast.danger(errorText(e) || t('component.profile.binding.err_load_failed'))
   }
   finally {
     loading.value = false
@@ -100,7 +92,7 @@ async function handleUnlinkAccount(provider: string) {
     await loadData()
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.binding.err_operation_failed'))
+    toast.danger(errorText(e) || t('component.profile.binding.err_operation_failed'))
   }
 }
 
@@ -136,7 +128,7 @@ async function handleStartBind(provider: string) {
     await authStore.startOAuthBind(provider)
   }
   catch (e: unknown) {
-    toast.danger(messageOf(e) || t('component.profile.binding.err_bind_start_failed'))
+    toast.danger(errorText(e) || t('component.profile.binding.err_bind_start_failed'))
   }
 }
 

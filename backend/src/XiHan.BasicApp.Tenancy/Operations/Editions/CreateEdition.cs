@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
@@ -67,7 +68,7 @@ public sealed class CreateEdition(IRepository<SysEdition, Guid> editions, Editio
             Id = ids.NewId(),
             Code = code,
             Name = request.Name.Trim(),
-            Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+            Description = Texts.Trimmed(request.Description),
             IsDefault = request.IsDefault,
             Status = request.Status,
             Order = request.Order,

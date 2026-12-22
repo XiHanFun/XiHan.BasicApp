@@ -106,14 +106,14 @@ public sealed record SiteSettings(
     /// <returns>整理过的设置</returns>
     public SiteSettings Trimmed() => this with
     {
-        Name = Clean(Name),
-        Subtitle = Clean(Subtitle),
-        Description = Clean(Description),
-        CopyrightOwner = Clean(CopyrightOwner),
-        CopyrightUrl = Clean(CopyrightUrl),
-        CopyrightSince = Clean(CopyrightSince),
-        Icp = Clean(Icp),
-        IcpUrl = Clean(IcpUrl),
+        Name = Texts.Trimmed(Name),
+        Subtitle = Texts.Trimmed(Subtitle),
+        Description = Texts.Trimmed(Description),
+        CopyrightOwner = Texts.Trimmed(CopyrightOwner),
+        CopyrightUrl = Texts.Trimmed(CopyrightUrl),
+        CopyrightSince = Texts.Trimmed(CopyrightSince),
+        Icp = Texts.Trimmed(Icp),
+        IcpUrl = Texts.Trimmed(IcpUrl),
     };
 
     /// <summary>
@@ -164,13 +164,6 @@ public sealed record SiteSettings(
 
         return node.ToJsonString();
     }
-
-    /// <summary>
-    /// 去首尾空白，空的当作没写
-    /// </summary>
-    /// <param name="text">字段原文</param>
-    /// <returns>整理后的文字；只有空白为 <c>null</c></returns>
-    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
 
     /// <summary>
     /// 没写或长度不超上限

@@ -494,7 +494,7 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
         if (await AlertAsync(user.Id, category: null, context).ConfigureAwait(false) is { } settings)
         {
             // 注册地是平台的投到平台一侧，否则投到注册地租户
-            var home = string.Equals(user.HomeTenantId, TenantIds.Platform, StringComparison.Ordinal) ? null : user.HomeTenantId;
+            var home = TenantIds.IsPlatform(user.HomeTenantId) ? null : user.HomeTenantId;
             await DeliverAsync(user.Id, home, IdentityMessages.PasswordRecoveredNoticeTitle, IdentityMessages.PasswordRecoveredNoticeContent, [("client", ClientOf(context))], NotMeLink, PasswordRecoveredBusinessType, user.Id, context, settings.Email).ConfigureAwait(false);
         }
     }

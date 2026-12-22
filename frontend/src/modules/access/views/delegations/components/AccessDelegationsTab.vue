@@ -11,7 +11,7 @@ import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { actionConfirmText, deleteConfirmText, renderTag, SchemaPage, XCombobox, XDatePicker, XEditModal, XFieldLabel, XInput, XSegmented } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 import { usePermissionNames } from '../../permissions/permission-names'
@@ -244,14 +244,7 @@ async function revoke(row: DelegationRow) {
 
 /** 删除委托记录；确认框由行操作弹出 */
 async function removeRow(row: DelegationRow) {
-  try {
-    await resource.remove?.(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove?.(row.id), reload)
 }
 
 /** 新建委托；校验不过不提交，失败时弹窗留着让用户改 */

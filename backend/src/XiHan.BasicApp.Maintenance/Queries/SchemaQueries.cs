@@ -1,7 +1,6 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using System.Globalization;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Maintenance.Operations.Migrations;
@@ -281,8 +280,8 @@ public sealed class SchemaQueries(SqlSugarUnitOfWork unitOfWork, TenantSchemas t
                 ("nodeName", "contains") => query.Where(m => m.NodeName != null && m.NodeName.Contains(value)),
                 ("success", "eq") when bool.TryParse(value, out var success) => query.Where(m => m.Success == success),
                 ("runId", "eq") when Guid.TryParse(value, out var runId) => query.Where(m => m.RunId == runId),
-                ("executedAt", "ge") when TimeOf(value) is { } from => query.Where(m => m.ExecutedAt >= from),
-                ("executedAt", "lt") when TimeOf(value) is { } to => query.Where(m => m.ExecutedAt < to),
+                ("executedAt", "ge") when FilterTimes.Of(value) is { } from => query.Where(m => m.ExecutedAt >= from),
+                ("executedAt", "lt") when FilterTimes.Of(value) is { } to => query.Where(m => m.ExecutedAt < to),
                 _ => null,
             };
             if (filtered is null)
@@ -416,15 +415,4 @@ public sealed class SchemaQueries(SqlSugarUnitOfWork unitOfWork, TenantSchemas t
     /// <returns>带字段的校验错误</returns>
     private static Error SortUnsupported(PageSort sort)
         => Error.Validation(MaintenanceErrors.QueryUnsupported, MaintenanceMessages.SortUnsupported, MessageArguments.Of(("field", sort.Field)));
-
-    /// <summary>
-    /// 解析筛选里的时间
-    /// </summary>
-    /// <remarks>
-    /// 没带时区的按 UTC
-    /// </remarks>
-    /// <param name="value">时间文本</param>
-    /// <returns>时间；认不出为空</returns>
-    private static DateTimeOffset? TimeOf(string value)
-        => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? time : null;
 }

@@ -306,7 +306,7 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
         // 授予存储里平台侧的租户为空
-        var tenant = string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal) ? null : owner;
+        var tenant = TenantIds.IsPlatform(owner) ? null : owner;
         var holding = await HoldingAsync(owner, userId, now, cancellationToken).ConfigureAwait(false);
         return await BuildAsync(owner, tenant, userId, [.. holding], now, cancellationToken).ConfigureAwait(false);
     }
@@ -447,7 +447,7 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
         }
 
         // 问的是权限码：要连同本人的授予与角色链一起判
-        var tenant = string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal) ? null : owner;
+        var tenant = TenantIds.IsPlatform(owner) ? null : owner;
         var context = new ViewBuilder(store, rules, conditions, owner, tenant, now, await hierarchy.GraphOfAsync(owner, cancellationToken).ConfigureAwait(false));
         var own = await OwnViewAsync(context, userId, holding, cancellationToken).ConfigureAwait(false);
         return own.Map(view => view.Allows(permission));
@@ -466,7 +466,7 @@ public sealed class GrantEvaluator(IPermissionGrantStore store, PermissionRules 
     public async Task<Result<IReadOnlySet<string>>> RoleGrantsAsync(string owner, Guid roleId, CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(owner);
-        var tenant = string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal) ? null : owner;
+        var tenant = TenantIds.IsPlatform(owner) ? null : owner;
         var context = new ViewBuilder(store, rules, conditions, owner, tenant, clock.GetUtcNow(), await hierarchy.GraphOfAsync(owner, cancellationToken).ConfigureAwait(false));
         var chains = await context.ChainsAsync([roleId], cancellationToken).ConfigureAwait(false);
         return chains.Map(static found => (IReadOnlySet<string>)found.SelectMany(static c => c.Members).SelectMany(static m => m.Grants).ToHashSet(StringComparer.Ordinal));

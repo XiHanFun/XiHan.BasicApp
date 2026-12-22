@@ -8,6 +8,7 @@ Tier 0 基座：把框架的持久化、租户与管道接到 BasicApp 的约定
 | `AuditorStampMiddleware` + `AuditorStamp` | Transaction 阶段把当前主体 ID 放进异步本地值，回调据此填 `CreatedBy` / `ModifiedBy` / `DeletedBy`。方式一的 `ConnectionConfig` 在装配时只建一份、没有作用域，回调拿不到作用域服务，异步本地值是能读到当前主体的方式（N0 冒烟结论） |
 | `CacheInvalidationMiddleware` + `CacheInvalidation` | 读穿缓存的失效推到工作单元之后：Transaction 阶段开头、排在框架工作单元中间件之前开一段范围，调用里经 `CacheInvalidation.RemoveAsync` / `RemoveManyAsync` 的失效只记下，工作单元提交或回滚之后才删键（回滚了照样删，同一缓存的键一次往返）。缓存未命中时经 `StoreScope` 在独立工作单元里读库、看不到未提交的写入，提交前失效会让同一请求或并发请求把旧数据写回缓存；管道之外（种子、作业）即刻删除。Access 的授权类缓存、Identity 的会话门禁与 Tenancy 的套餐门控都经它失效 |
 | `TenantScopedQuery.ForAsync<T>` | 包内 `Queries/` 的起手式：按实体落点取连接（`SqlSugarUnitOfWork.ConnectionFor`），补软删除、租户与实体过滤器（数据范围维度等）的条件；`OwnedByCurrentTenantOrPlatform` / `OwnedByCurrentTenant` 给 `IOwnedByTenant` 实体用 |
+| `FilterEnums` / `FilterTimes` | 列表筛选值的解析：多选枚举 `FilterEnums.Of`、单选枚举 `FilterEnums.One`、时刻 `FilterTimes.Of`；认不出为空，由调用方报筛选不支持 |
 | `DataScopeQuery` | 数据范围：取当前主体的判定（没装 Access 即不受限），`ApplyDataScope` 按归属人列 / 部门列、`ApplyDataScopeByCreator` 按审计列 `CreatedBy` 套到查询上 |
 | `TransactionLocks` | 事务级的按键锁（PostgreSQL 咨询锁）：保护「先查重再写入」中间的空档，提交或回滚时释放；其他库不加锁 |
 | `DatabaseProviders` / `SnakeCaseNaming` | 库类型名映射；框架数据库记录的命名约定 |

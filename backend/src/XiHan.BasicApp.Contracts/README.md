@@ -12,7 +12,8 @@ Tier 0 基座：跨包共享的契约，不含任何装配与基础设施。
 | `Printing/` | 打印数据源的定义记录（字段契约与样例 JSON）与 `AddPrintDataSource` 登记：业务包登记，`Printing` 的注册表在启动时收下并校验；只是元数据，Printing 关掉时没有消费方 |
 | `Forms/` | 表单模板与单据的 `IFormRecords`（取启用的已发布模板、按字段权限 `FormAccess` 校验并合并提交的数据、按流程实例建单据与写回），由 `Forms` 实现；Forms 关掉时没有实现，消费方以 `IEnumerable<IFormRecords>` 注入 |
 | `Webhooks/` | 出站 Webhook 的入队 `IWebhookDispatcher`，与入站 Webhook 接收方的权限码声明 `AddWebhookReceiverPermissions`（按作用侧，`OpenPlatform` 启动时核对并授给接收方的服务主体），都由 `OpenPlatform` 实现 |
-| `AppInfo` / `TenantIds` | 应用名与版本；租户 ID 文法与平台属主常量 `platform` |
+| `AppInfo` / `TenantIds` | 应用名与版本；租户 ID 文法、平台属主常量 `platform` 与判断 `IsPlatform` |
+| `Texts` / `EffectivePeriod` | 写入前的文本整理（去首尾空白、空白即空、超长截断）；内存里判断某一刻是否在生效区间内（起点含、终点不含） |
 
 ## 规则
 

@@ -8,7 +8,8 @@ import type { SchemaQueryParams, SchemaResource } from '~/components'
 import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { exportCenter, oauthApps as oauthAppsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
+import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -128,18 +129,6 @@ export function formatSeconds(t: Translate, seconds: number): string {
   })
 }
 
-/**
- * 报错文案：问题详情取正文（已本地化），其余取消息
- * 都没有时为空串，由调用点补兜底文案
- */
-export function errorText(error: unknown): string {
-  if (error instanceof ApiError)
-    return error.detail
-  return error instanceof Error
-    ? error.message
-    : String(error ?? '')
-}
-
 /** 回调地址的文本（一行一个，逗号也认）→ 地址列表，去掉空项 */
 export function splitRedirectUris(value: string): string[] {
   return value.split(/[\n,]/).map(uri => uri.trim()).filter(Boolean)
@@ -252,11 +241,6 @@ export function oauthAppProblems(t: Translate, form: OAuthAppForm): FieldProblem
     refreshTokenLifetime: lifetimeProblem(form.refreshTokenLifetime, LIFETIME_RANGES.refreshTokenLifetime),
     authorizationCodeLifetime: lifetimeProblem(form.authorizationCodeLifetime, LIFETIME_RANGES.authorizationCodeLifetime),
   }
-}
-
-/** 去掉首尾空白，空的写 null */
-function blankToNull(value: string): null | string {
-  return value.trim() || null
 }
 
 /** 有效期须已经 oauthAppProblems 校验，未填即抛错而不补缺省值 */

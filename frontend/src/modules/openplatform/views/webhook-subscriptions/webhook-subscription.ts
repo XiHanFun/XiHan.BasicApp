@@ -11,8 +11,8 @@ import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { h, ref } from 'vue'
 import { NOT_SUPPORT_MEMBER_FILTER, sideUserFilters } from '~/constants'
 import { toPageRequest, toSchemaPageResult, users as usersApi, WebhookSubscriptionStatus as WEBHOOK_SUBSCRIPTION_STATUSES, webhookSubscriptions } from '~/contracts'
-import { ApiError, throwOnFailed } from '~/request'
-import { webhookEventLabels, webhookEventNamesText, webhookEventTypesHint } from '~/utils'
+import { throwOnFailed } from '~/request'
+import { blankToNull, webhookEventLabels, webhookEventNamesText, webhookEventTypesHint } from '~/utils'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -164,18 +164,6 @@ export function useOwnerOptions(isPlatformCaller: () => boolean, selected: () =>
   return { options, loading, search, reset }
 }
 
-/**
- * 报错文案：问题详情取正文（已本地化），其余取消息
- * 都没有时为空串，由调用点补兜底文案
- */
-export function errorText(error: unknown): string {
-  if (error instanceof ApiError)
-    return error.detail
-  return error instanceof Error
-    ? error.message
-    : String(error ?? '')
-}
-
 /** 编辑弹窗的表单 */
 export interface WebhookSubscriptionForm {
   id: null | string
@@ -254,11 +242,6 @@ export function webhookSubscriptionProblems(t: Translate, form: WebhookSubscript
     url: !isWebhookUrl(form.url) && t('openplatform.webhook_subscriptions.msg_url_invalid'),
     eventTypes: form.eventTypes.length === 0 && t('openplatform.webhook_subscriptions.msg_select_event_types'),
   }
-}
-
-/** 去掉首尾空白，空的写 null */
-function blankToNull(value: string): null | string {
-  return value.trim() || null
 }
 
 /** 阈值须已经 webhookSubscriptionProblems 校验，未填即抛错而不补缺省值 */

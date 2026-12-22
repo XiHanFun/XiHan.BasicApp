@@ -3,6 +3,7 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -77,15 +78,15 @@ public sealed class CreateMenu(IRepository<SysMenu, Guid> menus, MenuService ser
             Route = request.Kind == MenuKind.Embed ? MenuService.EmbedRoute(code) : string.Empty,
             ParentId = request.ParentId,
             Title = request.Title.Trim(),
-            Icon = string.IsNullOrWhiteSpace(request.Icon) ? null : request.Icon.Trim(),
+            Icon = Texts.Trimmed(request.Icon),
             Order = request.Order,
-            Permission = string.IsNullOrWhiteSpace(request.Permission) ? null : request.Permission.Trim(),
+            Permission = Texts.Trimmed(request.Permission),
             ExternalUrl = request.Kind is MenuKind.Link or MenuKind.Embed ? request.ExternalUrl!.Trim() : null,
             IsVisible = request.IsVisible,
             IsAffix = request.IsAffix,
             Status = request.Status,
-            Badge = MenuRules.Normalize(request.Badge),
-            BadgeType = MenuRules.Normalize(request.BadgeType),
+            Badge = Texts.Trimmed(request.Badge),
+            BadgeType = Texts.Trimmed(request.BadgeType),
             BadgeDot = request.BadgeDot,
         };
         var added = await menus.AddAsync(row, context.CancellationToken).ConfigureAwait(false);
@@ -102,13 +103,6 @@ internal static class MenuRules
     /// 徽标语气的取值：与组件库的 tone 同名
     /// </summary>
     public const string BadgeTypePattern = MenuBadge.TonePattern;
-
-    /// <summary>
-    /// 去掉首尾空白，空白即空
-    /// </summary>
-    /// <param name="value">原值</param>
-    /// <returns>去掉首尾空白的值，原值为空或全是空白时为空</returns>
-    public static string? Normalize(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>
     /// 校验外部地址与权限码

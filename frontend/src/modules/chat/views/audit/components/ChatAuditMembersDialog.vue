@@ -10,7 +10,7 @@ import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, 
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, renderTag, XDataTable } from '~/components'
-import { formatDate } from '~/utils'
+import { formatDate, orDash } from '~/utils'
 import { conversationTypeLabel, memberRoleLabel, memberRoleTone } from '../use-chat-audit'
 
 /**
@@ -29,13 +29,6 @@ const show = defineModel<boolean>('show', { default: false })
 
 const { t } = useI18n()
 
-/** 显示值：空的写成「-」 */
-function text(value: null | number | string | undefined): string {
-  return value === null || value === undefined || value === ''
-    ? '-'
-    : String(value)
-}
-
 /** 群主的展示名：成员表里有群主就用他的名字，否则给主键 */
 const ownerName = computed(() => {
   const conversation = props.members?.conversation
@@ -53,14 +46,14 @@ const columns = computed<XDataTableColumn<ChatAuditMember>[]>(() => [
     title: t('chat.audit.display_name'),
     minWidth: 140,
     ellipsis: true,
-    render: row => text(row.displayName),
+    render: row => orDash(row.displayName),
   },
   {
     key: 'userName',
     title: t('chat.audit.user_name'),
     minWidth: 120,
     ellipsis: true,
-    render: row => text(row.userName),
+    render: row => orDash(row.userName),
   },
   {
     key: 'memberRole',
@@ -102,7 +95,7 @@ const columns = computed<XDataTableColumn<ChatAuditMember>[]>(() => [
             </div>
             <div class="min-w-0">
               <div class="det-hd-name">
-                {{ members ? text(members.conversation.conversationName) : t('chat.audit.members_title') }}
+                {{ members ? orDash(members.conversation.conversationName) : t('chat.audit.members_title') }}
               </div>
               <div v-if="members" class="det-hd-sub">
                 {{ conversationTypeLabel(t, members.conversation.conversationType) }} · {{ t('chat.members.count', { n: members.conversation.memberCount }) }}
@@ -144,7 +137,7 @@ const columns = computed<XDataTableColumn<ChatAuditMember>[]>(() => [
             <XhDescriptionsItem style="grid-column: span 2">
               <XhDescriptionsLabel>{{ t('chat.members.announcement_title') }}</XhDescriptionsLabel>
               <XhDescriptionsValue>
-                <span class="chat-audit-announcement">{{ text(members.conversation.announcement) }}</span>
+                <span class="chat-audit-announcement">{{ orDash(members.conversation.announcement) }}</span>
               </XhDescriptionsValue>
             </XhDescriptionsItem>
           </XhDescriptionsRoot>

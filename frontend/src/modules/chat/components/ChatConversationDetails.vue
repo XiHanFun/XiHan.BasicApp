@@ -18,10 +18,11 @@ import { renderRowActionMenu } from '~/components/schema'
 import { confirmDanger, dialog, toast } from '~/composables'
 import { Icon } from '~/iconify'
 import { useUserStore } from '~/stores'
+import { errorText } from '~/utils'
 import { getChatApi } from '../api-contract'
 import { CHAT_PERMISSIONS } from '../constants'
 import { useChatStore } from '../store'
-import { chatErrorText, formatMessageTime } from './chat-helpers'
+import { formatMessageTime } from './chat-helpers'
 import { useChatUserCard } from './chat-user-card'
 import ChatAddMembersDialog from './ChatAddMembersDialog.vue'
 import ChatConversationAvatar from './ChatConversationAvatar.vue'
@@ -134,7 +135,7 @@ function roleTone(role: ChatMemberRole): 'info' | 'warning' {
 
 /** 用户操作的失败由界面提示（请求层不弹统一提示） */
 function notifyFailure(error: unknown) {
-  toast.danger(chatErrorText(error) || t('common.messages.operation_failed'))
+  toast.danger(errorText(error) || t('common.messages.operation_failed'))
 }
 
 /** 从图片与文件里定位到一条消息：详情顶替着消息流时先让开 */

@@ -53,7 +53,7 @@ public sealed class AccessPolicyTrialService(
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(localize);
-        var ip = string.IsNullOrWhiteSpace(request.Ip) ? null : request.Ip.Trim();
+        var ip = Texts.Trimmed(request.Ip);
         IPAddress? address = null;
         if (ip is not null && !IPAddress.TryParse(ip, out address))
         {
@@ -107,7 +107,7 @@ public sealed class AccessPolicyTrialService(
             roleIds = [.. view.Roles.Select(static r => r.RoleId)];
         }
 
-        var userAgent = string.IsNullOrWhiteSpace(request.UserAgent) ? null : request.UserAgent.Trim();
+        var userAgent = Texts.Trimmed(request.UserAgent);
         // 把假设的情形拼成一次请求，没填的项按取不到处理
         var conditionRequest = new ConditionRequest(
             owner,
@@ -116,8 +116,8 @@ public sealed class AccessPolicyTrialService(
             false,
             roleIds,
             [.. (request.PermissionCodes ?? []).Where(static p => !string.IsNullOrWhiteSpace(p)).Select(static p => p.Trim())],
-            string.IsNullOrWhiteSpace(request.Path) ? null : request.Path.Trim(),
-            string.IsNullOrWhiteSpace(request.Method) ? null : request.Method.Trim().ToUpperInvariant(),
+            Texts.Trimmed(request.Path),
+            Texts.Trimmed(request.Method)?.ToUpperInvariant(),
             null,
             ip,
             userAgent,
@@ -132,7 +132,7 @@ public sealed class AccessPolicyTrialService(
             evaluation?.Outcome,
             action,
             evaluation?.IsMatched == true && action == AccessPolicyAction.Deny,
-            AccessPolicyEvaluator.PhaseOf(compiled, string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal)),
+            AccessPolicyEvaluator.PhaseOf(compiled, TenantIds.IsPlatform(owner)),
             [.. compiled.Errors.Select(e => localize(e.Error))],
             ip,
             LocationOf(address),

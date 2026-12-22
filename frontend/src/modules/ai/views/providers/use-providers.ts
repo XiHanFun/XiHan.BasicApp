@@ -9,6 +9,7 @@ import type { ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { aiProviders, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -87,13 +88,6 @@ export function emptyProviderForm(): ProviderForm {
     status: 'Active',
     remark: '',
   }
-}
-
-/** 去掉首尾空白；只有空白的按没填提交（null） */
-function blankToNull(value: string): null | string {
-  return value.trim() === ''
-    ? null
-    : value.trim()
 }
 
 /** 编码：小写字母或数字开头，其后是小写字母、数字与 . _ -，至多 64 个字符 */

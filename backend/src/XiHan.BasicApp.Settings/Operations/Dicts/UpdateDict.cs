@@ -1,6 +1,8 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
@@ -32,7 +34,7 @@ public sealed class UpdateDict(IRepository<SysDict, Guid> dicts, DictService ser
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var owner = SettingsScope.OwnerOf(context);
+        var owner = SideRows.SideOf(context);
         // 看不见的当作不存在；看得见却不归自己（租户看平台的）只能读
         if (!(await service.FindVisibleAsync(request.Id, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var dict))
         {
@@ -45,8 +47,8 @@ public sealed class UpdateDict(IRepository<SysDict, Guid> dicts, DictService ser
         }
 
         dict.Name = request.Name.Trim();
-        dict.Category = string.IsNullOrWhiteSpace(request.Category) ? null : request.Category.Trim();
-        dict.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
+        dict.Category = Texts.Trimmed(request.Category);
+        dict.Description = Texts.Trimmed(request.Description);
         dict.Order = request.Order;
         dict.Status = request.Status;
         var updated = await dicts.UpdateAsync(dict, context.CancellationToken).ConfigureAwait(false);

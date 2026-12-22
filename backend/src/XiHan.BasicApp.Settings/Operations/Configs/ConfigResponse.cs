@@ -2,9 +2,9 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Settings.Domain.Entities;
-using XiHan.BasicApp.Settings.Domain.Services;
 
 namespace XiHan.BasicApp.Settings.Operations.Configs;
 
@@ -63,7 +63,7 @@ public sealed record ConfigResponse(
         return new ConfigResponse(
             config.Id,
             config.OwnerTenantId,
-            SettingsScope.IsPlatform(config.OwnerTenantId),
+            TenantIds.IsPlatform(config.OwnerTenantId),
             config.Key,
             config.Name,
             config.Group,

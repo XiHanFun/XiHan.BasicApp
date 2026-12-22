@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Text.Json;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Reporting;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Reporting.Domain.Entities;
@@ -131,7 +132,7 @@ public sealed class ReportDefinitionValidator(ReportDatasetRegistry registry)
 
         var definition = registration.Definition;
         // 数据集按作用侧提供：平台的报表不能用只给租户的，反过来也一样
-        if (!ReportDatasetRegistry.IsOffered(definition, ReportService.IsPlatform(side)))
+        if (!ReportDatasetRegistry.IsOffered(definition, TenantIds.IsPlatform(side)))
         {
             return Mismatch(ReportingMessages.DatasetNotOffered, ("dataset", code));
         }

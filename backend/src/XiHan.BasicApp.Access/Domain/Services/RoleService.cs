@@ -4,7 +4,6 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Contracts;
 using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -21,24 +20,6 @@ namespace XiHan.BasicApp.Access.Domain.Services;
 /// <param name="roles">角色仓储</param>
 public sealed class RoleService(IRepository<SysRole, Guid> roles)
 {
-    /// <summary>
-    /// 当前主体的作用侧：租户主体是它的租户，平台主体是 <see cref="TenantIds.Platform"/>
-    /// </summary>
-    /// <param name="context">调用上下文</param>
-    /// <returns>租户 ID；平台主体为 <c>platform</c></returns>
-    public static string OwnerOf(InvocationContext context)
-    {
-        ArgumentNullException.ThrowIfNull(context);
-        return context.GetSecurity().Tenant?.Id ?? TenantIds.Platform;
-    }
-
-    /// <summary>
-    /// 是否平台侧
-    /// </summary>
-    /// <param name="owner">所属侧</param>
-    /// <returns>平台侧为真</returns>
-    public static bool IsPlatform(string owner) => string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal);
-
     /// <summary>
     /// 取角色的授予主体
     /// </summary>
@@ -58,7 +39,7 @@ public sealed class RoleService(IRepository<SysRole, Guid> roles)
     public static string? GrantTenantOf(SysRole role)
     {
         ArgumentNullException.ThrowIfNull(role);
-        return IsPlatform(role.OwnerTenantId) ? null : role.OwnerTenantId;
+        return TenantIds.IsPlatform(role.OwnerTenantId) ? null : role.OwnerTenantId;
     }
 
     /// <summary>

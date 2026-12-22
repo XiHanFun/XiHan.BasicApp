@@ -54,7 +54,7 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
     public async Task<Result<SysMessageTemplate>> FindVisibleAsync(string owner, Guid id, CancellationToken cancellationToken)
     {
         var found = await templates.FindAsync(id, cancellationToken).ConfigureAwait(false);
-        return found.TryGetValue(out var template) && (IsPlatform(template.OwnerTenantId) || string.Equals(template.OwnerTenantId, owner, StringComparison.Ordinal))
+        return found.TryGetValue(out var template) && (TenantIds.IsPlatform(template.OwnerTenantId) || string.Equals(template.OwnerTenantId, owner, StringComparison.Ordinal))
             ? template
             : Error.NotFound(NotificationErrors.TemplateNotFound, NotificationMessages.TemplateNotFound, MessageArguments.Of(("id", id)));
     }
@@ -81,13 +81,6 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
     }
 
     /// <summary>
-    /// 是否为平台的模板
-    /// </summary>
-    /// <param name="owner">属主</param>
-    /// <returns>是否平台</returns>
-    public static bool IsPlatform(string owner) => string.Equals(owner, TenantIds.Platform, StringComparison.Ordinal);
-
-    /// <summary>
     /// 发送时取模板：当前一侧启用的同编码模板，没有取平台启用的
     /// </summary>
     /// <remarks>
@@ -99,7 +92,7 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>模板；都没有为 <see langword="null"/></returns>
     public async Task<ResolvedTemplate?> ResolveAsync(string owner, TemplateChannel channel, string code, CancellationToken cancellationToken)
-        => (IsPlatform(owner) ? null : await entries.OfAsync(owner, channel, code, cancellationToken).ConfigureAwait(false))
+        => (TenantIds.IsPlatform(owner) ? null : await entries.OfAsync(owner, channel, code, cancellationToken).ConfigureAwait(false))
             ?? await entries.OfAsync(TenantIds.Platform, channel, code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
@@ -252,9 +245,9 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
         template.Subject = !titled || string.IsNullOrWhiteSpace(draft.Subject) ? null : draft.Subject;
         template.Content = draft.Content;
         template.IsHtml = template.Channel == TemplateChannel.Email && draft.IsHtml;
-        template.Description = string.IsNullOrWhiteSpace(draft.Description) ? null : draft.Description.Trim();
+        template.Description = Texts.Trimmed(draft.Description);
         template.IsEnabled = draft.IsEnabled;
         template.Order = draft.Order;
-        template.Remark = string.IsNullOrWhiteSpace(draft.Remark) ? null : draft.Remark.Trim();
+        template.Remark = Texts.Trimmed(draft.Remark);
     }
 }

@@ -17,7 +17,7 @@ import { XhButton, XhButtonIndicator, XhButtonLabel, XhCardContent, XhCardHeader
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XInput, XNumberInput } from '~/components'
-import { toast, useFieldErrors } from '~/composables'
+import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { knowledgeDocuments } from '~/contracts'
 import { usePermission } from '~/hooks'
 import { Icon } from '~/iconify'
@@ -267,14 +267,7 @@ async function handleReindex(row: KnowledgeRow) {
 
 /** 删除一个文档并刷新列表 */
 async function handleDelete(row: KnowledgeRow) {
-  try {
-    await resource.remove!(row.id)
-    toast.success(t('common.messages.delete_success'))
-    reload()
-  }
-  catch (error) {
-    toast.danger((error as Error).message || t('common.messages.delete_failed'))
-  }
+  await runWithToast('delete', () => resource.remove!(row.id), reload)
 }
 
 /** 选了文件：在浏览器里读成文本填进摄取表单，读不出来提示；没选（取消）不动 */
