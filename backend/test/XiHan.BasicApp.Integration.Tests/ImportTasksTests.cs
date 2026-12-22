@@ -111,6 +111,29 @@ public sealed class ImportTasksTests : IDisposable
         throw new TimeoutException($"Import task {id} did not finish.");
     }
 
+    /// <summary>
+    /// 等文件从文件列表里消失
+    /// </summary>
+    /// <remarks>
+    /// 任务先记为成功、随后才删源文件，看到成功时可能还没删完；一直不消失即失败
+    /// </remarks>
+    private static async Task WaitFileGoneAsync(BasicAppTestServer server, string token, string originalName)
+    {
+        for (var attempt = 0; attempt < 150; attempt++)
+        {
+            var (status, files) = await SendAsync(server, HttpMethod.Post, "/api/files:list", new { page = new { index = 1, size = 50 } }, token);
+            Assert.True(status == HttpStatusCode.OK, files.ToString());
+            if (files.GetProperty("items").EnumerateArray().All(f => f.GetProperty("originalName").GetString() != originalName))
+            {
+                return;
+            }
+
+            await Task.Delay(100);
+        }
+
+        Assert.Fail($"File {originalName} was not deleted in time.");
+    }
+
     private static async Task<byte[]> DownloadAsync(BasicAppTestServer server, string token, string fileId)
     {
         var link = (await SendAsync(server, HttpMethod.Get, $"/api/files/{fileId}:presign", null, token)).Body.GetProperty("url").GetString()!;
@@ -171,8 +194,7 @@ public sealed class ImportTasksTests : IDisposable
         var (_, recent) = await SendAsync(server, HttpMethod.Get, "/api/import-histories:recent?pageCode=identity.users", null, platform);
         var history = Assert.Single(recent.GetProperty("items").EnumerateArray());
         Assert.Equal(("users.csv", 6, 1, 5, "users"), (history.GetProperty("fileName").GetString(), history.GetProperty("totalCount").GetInt32(), history.GetProperty("successCount").GetInt32(), history.GetProperty("failCount").GetInt32(), history.GetProperty("resourceCode").GetString()));
-        var (_, files) = await SendAsync(server, HttpMethod.Post, "/api/files:list", new { page = new { index = 1, size = 50 } }, platform);
-        Assert.DoesNotContain(files.GetProperty("items").EnumerateArray(), static f => f.GetProperty("originalName").GetString() == "users.csv");
+        await WaitFileGoneAsync(server, platform, "users.csv");
     }
 
     [Fact]
