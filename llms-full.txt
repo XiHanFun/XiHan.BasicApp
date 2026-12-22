@@ -375,7 +375,8 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 - **调整** `menus.reset` 把显示、缓存与启停恢复成页面登记的值
 - **调整** 页脚与登录页底部缺省不显示开发版本信息，在偏好设置的「布局」里打开；存过偏好的账号不变
 - **调整** 列表筛选里的枚举值只认名称，不再接受数字
-- **调整** 二次开发：各包里重复的文本整理、平台侧判断、生效时间判断、筛选值解析、保留天数读取与「先租户后平台」的取法收成公共的一份，导出与导入共用同一套后台执行，原先几个包公开的同类方法与队列类移除（见[后端开发流程](./backend/development)）
+- **调整** 二次开发：各包里重复的文本整理、平台侧判断、生效时间判断、筛选值解析、保留天数读取、「先租户后平台」的取法与后台作业逐侧开事务的步骤收成公共的一份，导出与导入共用同一套后台执行，原先几个包公开的同类方法与队列类移除（见[后端开发流程](./backend/development)）
+- **修复** 聊天记录与系统通知的过期清理删到一半出错时，这一批整批撤回，不再只删掉其中一部分
 - **修复** 部门、用户授权、套餐与租户页面取数失败时，提示前面不再多出英文的「Error:」
 - **修复** 弹窗与抽屉里的说明文字不再留出多余空白
 - **修复** 页脚与登录页的版权没设起始年份时只写今年，不再写成「2026-2026」
@@ -11320,8 +11321,9 @@ XiHan__Bindings__db__value=Host=<主机>;Port=5432;Database=<库名>;Username=<�
 | 平台一侧的租户库实体 | Runtime 的 `SideRows` | 框架仓储要求调用带租户；平台一侧的行（租户为 `platform`）经它按侧读写，写之前开事务，与操作的其余写入一起提交 |
 | 按月分表的日志 | 仓储按 `[SplitTable(SplitType.Month)]` 自动走分表入口，`EntityQuery<T>.Within(from, to)` 限定扫描的表；`Queries/` 里用 `.SplitTable(from, to)` | 不给时间范围即扫全部分表 |
 | 独立于调用事务的读写 | `Runtime.Persistence.StoreScope.ReadAsync` / `ReadPrimaryAsync` / `WriteAsync` | 失败计数、会话门禁、读穿缓存的加载 |
+| 后台作业逐侧读写 | `Runtime.Persistence.StoreScope.InSideAsync` | 自建作用域，独立库先绑定分片，执行完即提交、抛出即回滚 |
 | 先查重再写入、又没有唯一索引可挡 | `Runtime.Persistence.TransactionLocks.AcquireAsync` | 在调用事务里按键加锁，提交或回滚时释放；PostgreSQL 用事务级咨询锁，其他数据库不加锁。能用唯一索引挡住的不用它 |
-| 后台对租户库的工作 | 框架 `TenantShardScope` 或 Contracts 的 `ITenantScopeRunner` | 在自建作用域里、首次取持久化客户端之前按租户绑定分片 |
+| 后台对租户库的其他工作 | 框架 `TenantShardScope` 或 Contracts 的 `ITenantScopeRunner` | 在自建作用域里、首次取持久化客户端之前按租户绑定分片 |
 
 参数列表的查询（`Settings/Queries/ConfigQueries.cs`，节选）就是这样起手的：
 
@@ -13493,7 +13495,7 @@ POST /api/tenants/{id}:initialize-database
 
 ## 平台扫租户库
 
-日志写入与清理、独立库的初始化与升级这类后台工作，在自建作用域里经框架 `TenantShardScope.BindTenantAsync` 按租户目录绑定分片，再开工作单元；不在同一个上下文里切换租户。要以某个租户的身份发起一次完整调用（种子、后台写入）用 `Contracts` 的 `ITenantScopeRunner`：到期提醒与[平台群发通知](./messaging#群发到租户)都这样逐家投进租户，某家投不进只记下这一家的原因。
+日志写入与清理、独立库的初始化与升级这类后台工作，在自建作用域里经框架 `TenantShardScope.BindTenantAsync` 按租户目录绑定分片，再开工作单元（逐侧处理的作业用 Runtime 的 `StoreScope.InSideAsync`，这几步都在里面）；不在同一个上下文里切换租户。要以某个租户的身份发起一次完整调用（种子、后台写入）用 `Contracts` 的 `ITenantScopeRunner`：到期提醒与[平台群发通知](./messaging#群发到租户)都这样逐家投进租户，某家投不进只记下这一家的原因。
 
 ## 进阶与大型项目建议
 
@@ -13508,7 +13510,7 @@ POST /api/tenants/{id}:initialize-database
 
 - **新实体选平台库还是租户库。** 属于某个租户、只在租户里用的业务数据继承 `TenantScoped*` 基类（带 `tenant_id`，随隔离方式落库）；平台与租户都要用、要跨租户查询的配置类数据做成平台库实体，用 `OwnerTenantId` 分侧（实体写法见[实体](./entity)）。
 - **开通时为新租户准备数据。** 实现 `Contracts` 的 `ITenantInitializer`，在开通管理员时逐个执行，任何一个失败即开通管理员失败；Access 的 `TenantRoleInitializer` 用它建内置角色并把管理员指派进去。所有权转移与移出成员时也会调用它（新所有者拿到管理员身份；移出的成员解除在这个租户的角色），实现要幂等。
-- **后台按租户处理。** 遍历租户时用 `TenantShardScope.BindTenantAsync` 在新作用域里绑定，或用 `ITenantScopeRunner` 以租户身份发起一次完整调用；不要在一个作用域里来回切换租户。
+- **后台按租户处理。** 遍历租户时逐侧用 `StoreScope.InSideAsync` 处理，或用 `ITenantScopeRunner` 以租户身份发起一次完整调用；不要在一个作用域里来回切换租户。
 - **限额与计费。** 自己的资源要计入配额时，在写入前调 `ITenantQuota` 的检查方法，超额返回它给出的冲突，不要自己读套餐算上限。
 - **测试。** 集成测试 `TenantDatabaseTests`（独立库）、`ExternalMembersTests`、`SupportMembersTests` 覆盖隔离与成员规则，`BasicAppTestServer` 下用令牌声明进入不同租户验证租户隔离。
 
@@ -16482,7 +16484,7 @@ Cron 支持 `*`、列表、范围、步长，日段的 `L`、`L-n`、`nW`、`LW`
 作业没有调用主体，也没有租户上下文。要逐租户处理的，在作业里按 Runtime 的 `TenantSides` 逐侧遍历：
 
 - 遍历范围是平台、共库的租户与已就绪的独立库；配了连接还没初始化的独立库不算。停用、到期的租户照样算（清理不看租户是否启用）。
-- 每一侧开独立作用域，独立库先经 `TenantShardScope.BindTenantAsync` 绑定分片，再开带 `TenantId` 的工作单元；一批一个工作单元，成功即提交。
+- 每一侧的处理放进 Runtime 的 `StoreScope.InSideAsync(scopes, side, …)`：独立作用域，独立库先绑定分片，再开带 `TenantId` 的工作单元，执行完即提交、抛出即回滚；一批调一次。直接用 SqlSugar 客户端分几步写的，先调 `SqlSugarUnitOfWork.EnsureTransactionAsync`，否则回滚不了前面几步。
 - 一侧失败只记日志、计入失败，其余照常处理完；最后用 `TenantSides.Outcome(Name, failures)` 汇总，有失败时整次记为失败（`RUNTIME_UNAVAILABLE_006`），作业页看得出来。
 
 完整写法参照 `Files/Jobs/FileUploadExpiryJob.cs`。作业写库时操作人字段为空。

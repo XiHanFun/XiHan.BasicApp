@@ -201,7 +201,7 @@ POST /api/tenants/{id}:initialize-database
 
 ## 平台扫租户库
 
-日志写入与清理、独立库的初始化与升级这类后台工作，在自建作用域里经框架 `TenantShardScope.BindTenantAsync` 按租户目录绑定分片，再开工作单元；不在同一个上下文里切换租户。要以某个租户的身份发起一次完整调用（种子、后台写入）用 `Contracts` 的 `ITenantScopeRunner`：到期提醒与[平台群发通知](./messaging#群发到租户)都这样逐家投进租户，某家投不进只记下这一家的原因。
+日志写入与清理、独立库的初始化与升级这类后台工作，在自建作用域里经框架 `TenantShardScope.BindTenantAsync` 按租户目录绑定分片，再开工作单元（逐侧处理的作业用 Runtime 的 `StoreScope.InSideAsync`，这几步都在里面）；不在同一个上下文里切换租户。要以某个租户的身份发起一次完整调用（种子、后台写入）用 `Contracts` 的 `ITenantScopeRunner`：到期提醒与[平台群发通知](./messaging#群发到租户)都这样逐家投进租户，某家投不进只记下这一家的原因。
 
 ## 进阶与大型项目建议
 
@@ -216,7 +216,7 @@ POST /api/tenants/{id}:initialize-database
 
 - **新实体选平台库还是租户库。** 属于某个租户、只在租户里用的业务数据继承 `TenantScoped*` 基类（带 `tenant_id`，随隔离方式落库）；平台与租户都要用、要跨租户查询的配置类数据做成平台库实体，用 `OwnerTenantId` 分侧（实体写法见[实体](./entity)）。
 - **开通时为新租户准备数据。** 实现 `Contracts` 的 `ITenantInitializer`，在开通管理员时逐个执行，任何一个失败即开通管理员失败；Access 的 `TenantRoleInitializer` 用它建内置角色并把管理员指派进去。所有权转移与移出成员时也会调用它（新所有者拿到管理员身份；移出的成员解除在这个租户的角色），实现要幂等。
-- **后台按租户处理。** 遍历租户时用 `TenantShardScope.BindTenantAsync` 在新作用域里绑定，或用 `ITenantScopeRunner` 以租户身份发起一次完整调用；不要在一个作用域里来回切换租户。
+- **后台按租户处理。** 遍历租户时逐侧用 `StoreScope.InSideAsync` 处理，或用 `ITenantScopeRunner` 以租户身份发起一次完整调用；不要在一个作用域里来回切换租户。
 - **限额与计费。** 自己的资源要计入配额时，在写入前调 `ITenantQuota` 的检查方法，超额返回它给出的冲突，不要自己读套餐算上限。
 - **测试。** 集成测试 `TenantDatabaseTests`（独立库）、`ExternalMembersTests`、`SupportMembersTests` 覆盖隔离与成员规则，`BasicAppTestServer` 下用令牌声明进入不同租户验证租户隔离。
 
