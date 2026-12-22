@@ -81,7 +81,7 @@ async function onSubmit() {
 
 - `form-id` 把保存钮与表单关联起来（HTML 的 `form` 属性允许跨节点关联），点保存触发表单的 `@submit`；不给 `form-id` 时保存钮发 `save` 事件，由页面自己校验。
 - 表单网格 `.xh-edit-form-grid` 是两列紧凑网格，跨整行的字段加 `.xh-span-2`（`src/styles/admin-page.css`）。
-- 错误按来源分两处：前端自己查出的问题（必填、格式、前后顺序）交给 `useFieldErrors`，用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在字段下方，提交时一次报出全部并聚焦第一个，改对即消失；后端返回的失败一律用 toast 提示，不挂回字段，见[契约与请求](./request)。
+- 错误按来源分两处：前端自己查出的问题（必填、格式、前后顺序）交给 `useFieldErrors`，用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在字段下方，提交时一次报出全部并聚焦第一个，改对即消失，要在离开字段时就报出的把 `leave` 接到表单的 `focusout`（按控件的 `name` 找）；后端返回的失败一律用 toast 提示，不挂回字段，见[契约与请求](./request)。
 - 针对单个字段的说明放进 `XFieldLabel` 的 `help`（字段名后面的问号提示），不放在字段下方；只有针对整张表单的说明才留在表单外面。
 
 表单、字段与校验的通用写法见 XiHan.UI 的[表单](https://ui.docs.xihanfun.com/guide/forms)。
@@ -96,13 +96,14 @@ async function onSubmit() {
 | `XEditModal` | 新增 / 编辑弹窗：`v-model:show`、`title`、`width`（缺省 640，数字按 px，字符串写完整的 CSS 长度如 `'80vw'`，小屏自动收窄）、`draggable`（按住标题栏拖动，键盘在标题栏的拖动把手上用方向键挪，缺省关）、`loading`、`save-disabled`、`save-text` / `cancel-text`、`save-tone`（终止、拒绝这类动作写 `danger`）、`form-id`、`initial-focus`；事件 `save`（没给 `form-id` 时）、`cancel`；插槽 `footer-extra` 放在取消钮之前。打开时焦点落到第一个真正的控件上（越过关闭钮与问号提示），点遮罩与 Esc 按取消收场 |
 | `XFieldLabel` | 字段名，可带 `help`（问号提示），与偏好设置各项同款 |
 | `XHelpTip` | 问号提示本体（`content`），`XFieldLabel` 与偏好设置都用它 |
+| `XBatchActionDialog` | 批量操作的确认框与结果框，配合 `useBatchAction`，见 [Schema 驱动页面](./schema-page#批量操作) |
 | `renderTag(label, tone)` | 状态列等的标签渲染 |
 | `dialogWidthStyle(width)` | 给自己拼的对话框设最大宽（写到 `--xh-dialog-max-w`），与 `XEditModal` 同一算法 |
 | `VNodeRender` | 把 `(row) => VNodeChild` 这类渲染函数放进模板的稳定外壳 |
 
 ## 表单控件
 
-`XInput`、`XNumberInput`、`XSelect`、`XCombobox`、`XCascader`、`XTreeSelect`、`XDatePicker`、`XDateRangePicker`、`XTagsInput`、`XSlider`、`XSegmented`、`XColorPicker`：统一尺寸、校验状态与占位文案，都用 `v-model:value`。
+`XInput`、`XNumberInput`、`XSelect`、`XCombobox`、`XCascader`、`XTreeSelect`、`XDatePicker`、`XDateRangePicker`、`XTimeField`、`XTagsInput`、`XSlider`、`XSegmented`、`XColorPicker`：统一尺寸、校验状态与占位文案，都用 `v-model:value`。
 
 | 控件 | 值的类型 | 说明 |
 | --- | --- | --- |
@@ -111,9 +112,13 @@ async function onSubmit() {
 | `XSelect` / `XCombobox` | 选项的 `value`，`multiple` 时是数组 | 下拉；可搜索的用 `XCombobox`，选项可带 `description` |
 | `XCascader` / `XTreeSelect` | 选中节点的 `value` | 级联与树形选择 |
 | `XDatePicker` / `XDateRangePicker` | 毫秒时间戳 / 两个时间戳 | 收发浏览器本地时区的时间戳，见[国际化与时区](./i18n#时区) |
+| `XTimeField` | `HH:mm` 字符串，没填为空串 | 一天里的时刻（24 小时制），逐段输入或用上下键调 |
+| `XTagsInput` | `string[]` | 标签输入；`delimiter` 设回车之外还按哪些字符断成一条，`add-on-paste` 粘贴时一次拆成多条，`blur-behavior` 定离开时没回车的文字怎样处理（`add` 成条、`clear` 丢掉，不写即留着） |
 | `XColorPicker` | 颜色字符串 | 取色 |
 
 这些封装把落在标签上的属性转交给里面真正可聚焦的控件，所以放在 `XhFieldControl` 里时字段的 `id` 与 `aria-*` 落在正确的位置，标签点得到、读屏念得出。封装必须是 `XhFieldControl` 的直接子节点。
+
+IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作 `delimiter`，`ipAllowListEntries` 去空去重，`ipAllowListProblem` 指出第几条写错了（IP 或 CIDR 网段，与后端同一规则），结果交给 `useFieldErrors`。
 
 ## 授权与选择
 
@@ -123,6 +128,7 @@ async function onSubmit() {
 | `XTree` | 树（数据范围里的部门、缓存键、生成代码的文件） |
 | `XUserAvatar` | 用户头像：值是文件 ID 时换签名地址，直链原样用，没有头像时显示名字首字母；`size`、`round` |
 | `XFileRefUpload` | 业务表单里的文件引用上传：与文件库页面同一条上传路径（秒传、大文件分片、中断后续传），字段只存文件 ID；`kind` 取 `image`（预览图）或 `file`（文件名），图片缺省限 10MB，文件以文件库的上限为准 |
+| `XAttachmentUpload` | 一次提交带多个附件：上传钮与已传清单，配合 `useAttachmentUpload({ source, max, maxBytes?, upload })`，可传的类型按来源的白名单；传完只记在这次提交里，提交时取 `ids`，换一次提交调 `clear()` |
 | `XImageCropDialog` | 图片裁切对话框：可锁宽高比、限出图宽度，确认时给出裁好的 `File`（头像、Logo 上传用） |
 
 ## 其他组件

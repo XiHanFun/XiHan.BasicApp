@@ -949,10 +949,12 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | 文件 | 入库 | 用途 |
 | --- | --- | --- |
 | `.env` | 是 | 各环境共用：缺省的系统名与图标、首页与通知 Hub |
-| `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、接口地址与路由模式 |
+| `.env.development` | 是 | `pnpm dev`：开发服务器端口、代理目标、系统名与图标、路由模式与部署子路径，并关掉欢迎页与页面引导 |
 | `.env.production` | 否 | `pnpm build`：各部署自己的系统名与图标、接口地址、路由模式与部署子路径，照 `.env.example` 自建；不建即同源、`hash` 路由、站点根 |
 | `.env.local` / `.env.<模式>.local` | 否 | 本机改动 |
-| `.env.example` | 是 | 常用变量与说明；全部变量见下表 |
+| `.env.example` | 是 | `.env.production` 的模板；全部变量见下表 |
+
+系统名与图标在 `.env` 与 `.env.development` 里都有，`pnpm dev` 用后者，要换就两处一起改。
 
 这些变量在构建时写进产物，改了要重新构建；只放公开的值，不放密钥。前后端不同源部署时，在 `.env.production` 写后端地址（`VITE_API_BASE_URL`），并在后端 [`BasicApp:Cors`](#basicapp-cors) 的 `AllowedOrigins` 列出前端的来源。
 
@@ -968,8 +970,8 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | `VITE_ROUTER_HISTORY` | `hash` | `history` 需要静态托管把未知路径回退到 `index.html` |
 | `VITE_BASE` | `/` | 前端路由与登录、重新登录跳转用的基路径；构建产物的静态资源仍按站点根 `/` 引用，所以前端目前要部署在站点根路径 |
 | `VITE_REALTIME_HUB` | `/hubs/notification` | 通知 Hub 路径；留空即不建实时连接（强制下线、站内通知、跨端设置同步都不再实时） |
-| `VITE_APP_WELCOME` | 空（开启） | 登录后首次进入新版本时出现一次的欢迎与亮点导览；写 `false` 关闭 |
-| `VITE_APP_GUIDE` | 空（开启） | 首次进入时介绍壳层、列表页与业务页的分步引导；写 `false` 关闭 |
+| `VITE_APP_WELCOME` | 空（开启） | 登录后首次进入新版本时出现一次的欢迎与亮点导览；写 `false` 关闭，`.env.development` 已关 |
+| `VITE_APP_GUIDE` | 空（开启） | 首次进入时介绍壳层、列表页与业务页的分步引导；写 `false` 关闭，`.env.development` 已关 |
 
 ## 下一步
 
