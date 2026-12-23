@@ -3628,7 +3628,8 @@ services.AddFieldSecurity("organization", OrganizationJsonContext.Default, field
 ```
 
 - 实体码是 `<包>.<资源>`；字段由响应类型的 JSON 元数据生成，与接口字段同名，可空性取自注解。主键、租户、并发戳、软删除等框架列以及嵌套对象与集合不进目录。
-- 字段显示名的文案键是前缀加 snake_case 的字段名，前端没有这个键时显示字段名。
+- 字段显示名的文案键是前缀加 snake_case 的字段名；前端没有这个键时，依次到实体所在页面（实体文案键的前两段）与通用字段词表（`access.field_security.common_fields`）里找同名的。页面上另有叫法的用 `Title("字段", "文案键")` 指过去。
+- 每个实体与字段都要找得到显示名，漏了的由集成测试 `FieldSecurityTitlesTests` 逐条报出。
 - 记录不在响应根上时用 `ReadsAt(操作, "属性")`；修改操作要给出取改动前记录的委托（`Runtime` 的 `FieldSecurityOriginal.FindAsync`）。
 - 两个包登记同一实体码即装配失败；求值时遇到没登记的实体码直接抛异常，不当作「没有规则」放过。
 
@@ -3721,7 +3722,7 @@ using (DataScopeFilter.Suspend(context, "crm.orders.summary 统计全租户订�
 }
 ```
 
-**登记字段安全。** 新的列表、详情、新建、修改操作写好后在 `<包>FieldSecurity.cs` 里用 `AddFieldSecurity` 登记，响应类型要在包的 JSON 源生成上下文里。字段的显示名补进 `<前缀><snake_case 字段名>` 的消息键。
+**登记字段安全。** 新的列表、详情、新建、修改操作写好后在 `<包>FieldSecurity.cs` 里用 `AddFieldSecurity` 登记，响应类型要在包的 JSON 源生成上下文里。字段的显示名补进前端 10 个区域文件的 `<前缀><snake_case 字段名>`，页面上已有的叫法用 `Title` 指过去，写完跑 `FieldSecurityTitlesTests`。
 
 **测试。** 集成测试 `DataScopeTests`、`DataScopeDimensionsTests` 与 `FieldSecurityTests` 是现成的写法参照：建角色、设范围、换用户登录后断言列表行数与打码结果。新的受限列表至少补一条「范围外的行看不到、按 ID 取是找不到」的用例。
 
