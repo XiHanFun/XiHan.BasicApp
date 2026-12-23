@@ -43,6 +43,7 @@ export default {
       search_keyword_placeholder: 'Buscar en título / contenido',
       col_title: 'Título',
       col_type: 'Tipo',
+      col_publisher_id: 'ID del publicador',
       search_type_placeholder: 'Tipo',
       col_target_type: 'Tipo de destino',
       col_is_published: 'Publicado',

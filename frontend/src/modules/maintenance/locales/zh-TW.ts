@@ -374,6 +374,7 @@ export default {
       run_id: '批次',
       run_id_placeholder: '批次號',
       sql_text: '執行的 SQL',
+      has_sql: '已記錄 SQL',
     },
     // 服务监控
     server: {

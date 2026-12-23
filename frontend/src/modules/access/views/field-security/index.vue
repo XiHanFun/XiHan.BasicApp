@@ -4,7 +4,7 @@
 -->
 
 <script lang="ts" setup>
-import type { FieldMaskStrategy, FieldRuleRow, FieldRuleStatus, FieldTargetKind } from './use-field-security'
+import type { FieldMaskStrategy, FieldRuleRow, FieldRuleStatus, FieldSecurityEntity, FieldTargetKind } from './use-field-security'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
 import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
@@ -87,9 +87,9 @@ function entityTitle(code: string): string | null {
     : null
 }
 
-/** 字段显示名：登记的键、同页的同名键与通用字段词表依次找，都没有即字段名 */
-function fieldLabel(field: { titleKey: string, name: string }): string {
-  const key = fieldTitleKey(field.titleKey, field.name, messageKeyList.value)
+/** 字段显示名：登记的键、实体所在页面的同名键与通用字段词表依次找，都没有即字段名 */
+function fieldLabel(entity: FieldSecurityEntity, field: FieldSecurityEntity['fields'][number]): string {
+  const key = fieldTitleKey(field, entity.titleKey, messageKeyList.value)
   return key
     ? t(key)
     : field.name
@@ -97,9 +97,10 @@ function fieldLabel(field: { titleKey: string, name: string }): string {
 
 /** 字段显示名；目录里没有这个字段为 null，由调用处决定显示什么 */
 function fieldTitle(code: string, name: string): string | null {
-  const field = catalog.find(code)?.fields.find(item => item.name === name)
-  return field
-    ? fieldLabel(field)
+  const entity = catalog.find(code)
+  const field = entity?.fields.find(item => item.name === name)
+  return entity && field
+    ? fieldLabel(entity, field)
     : null
 }
 
@@ -152,11 +153,17 @@ const comboEntityOptions = computed(() => catalog.entities.value.map(entity => (
   label: titleOf(entity.titleKey, entity.code),
   description: entity.code,
 })))
-const comboFieldOptions = computed(() => (editor.currentEntity.value?.fields ?? []).map(field => ({
-  value: field.name,
-  label: fieldLabel(field),
-  description: field.name,
-})))
+const comboFieldOptions = computed(() => {
+  const entity = editor.currentEntity.value
+  // 还没选实体，没有字段可选
+  if (!entity)
+    return []
+  return entity.fields.map(field => ({
+    value: field.name,
+    label: fieldLabel(entity, field),
+    description: field.name,
+  }))
+})
 
 const targetPlaceholder = computed(() => {
   switch (editor.form.targetKind) {

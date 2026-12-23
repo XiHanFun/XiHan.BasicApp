@@ -20,6 +20,8 @@ export default {
       template_name: 'Template Name',
       template_name_placeholder: 'Enter a recognizable template name',
       data_source: 'Data Source',
+      is_global: 'Platform Global Template',
+      template_json: 'Template Content',
       optional: 'Optional',
       free_template: 'Free Template',
       data_source_optional_placeholder: 'Optional; leave empty for a free template',

@@ -23,6 +23,11 @@ public static class MaintenanceFieldSecurity
     public static void Register(IServiceCollection services)
         => services.AddFieldSecurity("maintenance", MaintenanceJsonContext.Default, fields => fields
             .Entity<SchemaVersionResponse>("maintenance.versions", "maintenance.versions.title", "maintenance.versions.")
+                .Title("isUpgrading", "maintenance.versions.status_upgrading")
+                .Title("upgradeStartedAt", "maintenance.versions.upgrade_start_time")
+                .Title("upgradedAt", "maintenance.versions.upgraded_time")
+                .Title("lastFailedAt", "maintenance.versions.last_failed_time")
+                .Title("error", "maintenance.versions.read_error")
                 .Reads(ListVersions.Id, GetVersion.Id)
                 .Keyword("database", "appVersion", "dbVersion", "upgradeNode")
             .Entity<MigrationResponse>("maintenance.migrations", "maintenance.migrations.title", "maintenance.migrations.")

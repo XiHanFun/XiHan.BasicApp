@@ -55,11 +55,14 @@ public static class IdentityFieldSecurity
         => services.AddFieldSecurity("identity", IdentityJsonContext.Default, fields => fields
             .Entity<UserResponse>(Users, "identity.users.title", "identity.users.fields.")
                 .Title("phoneNumber", "identity.users.fields.phone")
+                .Title("isSupportMember", "identity.users.support_member_tag")
                 .Reads(ListUsers.Id, GetUser.Id)
                 .ReadsAt(GetUserDetail.Id, "user")
                 .Creates(CreateUser.Id)
                 .Updates<UpdateUserRequest>(UpdateUser.Id, static (request, context) => FieldSecurityOriginal.FindAsync<SysUser>(context, request.Id, UserResponse.From))
             .Entity<OnlineSessionResponse>(Sessions, "identity.online_users.title", "identity.online_users.col_")
+                .Title("ipAddressMasked", "identity.online_users.col_ip")
+                .Title("isRealtimeOnline", "identity.online_users.col_realtime")
                 .Reads(ListSessions.Id)
                 .Keyword(UserName, DisplayName));
 }

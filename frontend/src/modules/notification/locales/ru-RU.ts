@@ -43,6 +43,7 @@ export default {
       search_keyword_placeholder: 'Поиск по заголовку / тексту',
       col_title: 'Заголовок',
       col_type: 'Тип',
+      col_publisher_id: 'ID публикатора',
       search_type_placeholder: 'Тип',
       col_target_type: 'Тип получателей',
       col_is_published: 'Опубликовано',

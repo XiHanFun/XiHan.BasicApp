@@ -24,9 +24,13 @@ public static class WorkflowFieldSecurity
     public static void Register(IServiceCollection services)
         => services.AddFieldSecurity("workflow", WorkflowJsonContext.Default, fields => fields
             .Entity<WorkflowDefinitionDetailResponse>("workflow.workflow-definitions", "workflow.definitions.title", "workflow.definitions.fields.")
+                .Title("businessNameKey", "workflow.definitions.business")
                 .Reads(ListWorkflowDefinitions.Id, GetWorkflowDefinition.Id)
                 .Keyword("name", "displayName", "description")
             .Entity<WorkflowInstanceResponse>("workflow.workflow-instances", "workflow.instances.title", "workflow.instances.fields.")
+                .Title("definitionVersion", "workflow.instances.version")
+                .Title("starterName", "workflow.instances.starter")
+                .Title("endedAt", "workflow.instances.end_time")
                 .Reads(ListWorkflowInstances.Id)
                 .Keyword("title", "correlationId"));
 }

@@ -135,6 +135,10 @@ export default {
         updated: '中繼資料已更新',
         update_failed: '更新中繼資料失敗',
       },
+      storage_fields: {
+        storage_config_id: '儲存設定主鍵',
+        storage_config_code: '儲存設定編碼',
+      },
       storage_list: {
         title: '儲存副本 - {name}',
         total: '共 {count} 個副本',

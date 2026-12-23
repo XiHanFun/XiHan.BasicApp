@@ -374,6 +374,7 @@ export default {
       run_id: 'Запуск',
       run_id_placeholder: 'ID запуска',
       sql_text: 'Выполненный SQL',
+      has_sql: 'SQL записан',
     },
     // 服务监控
     server: {

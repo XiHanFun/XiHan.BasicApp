@@ -26,6 +26,7 @@ export default {
       description_placeholder: '範本的用途與填寫說明',
       status: '狀態',
       published_version: '已發佈版本',
+      draft_schema: '草稿內容',
       version_label: 'v{version}',
       unpublished: '未發佈',
       order: '排序',

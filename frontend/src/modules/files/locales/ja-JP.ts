@@ -135,6 +135,10 @@ export default {
         updated: 'メタデータを更新しました',
         update_failed: 'メタデータの更新に失敗しました',
       },
+      storage_fields: {
+        storage_config_id: 'ストレージ設定 ID',
+        storage_config_code: 'ストレージ設定コード',
+      },
       storage_list: {
         title: 'ストレージレプリカ - {name}',
         total: '合計 {count} 件のレプリカ',

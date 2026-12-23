@@ -34,6 +34,10 @@ public static class NotificationFieldSecurity
     public static void Register(IServiceCollection services)
         => services.AddFieldSecurity("notification", NotificationJsonContext.Default, fields => fields
             .Entity<NotificationResponse>("notification.notifications", "notification.notifications.title", "notification.notifications.col_")
+                .Title("notificationType", "notification.notifications.col_type")
+                .Title("isMandatory", "notification.notifications.detail.label.mandatory")
+                .Title("isBanner", "notification.notifications.detail.label.banner")
+                .Title("isPopup", "notification.notifications.detail.label.popup")
                 .Reads(ListNotifications.Id, GetNotification.Id)
                 .Creates(CreateNotification.Id)
                 .Updates<UpdateNotificationRequest>(UpdateNotification.Id, static (request, context) => FieldSecurityOriginal.FindAsync<SysNotification>(context, request.Id, NotificationResponse.From))

@@ -20,6 +20,8 @@ export default {
       template_name: 'テンプレート名',
       template_name_placeholder: '識別しやすいテンプレート名を入力',
       data_source: 'データソース',
+      is_global: 'プラットフォームのグローバルテンプレート',
+      template_json: 'テンプレートの内容',
       optional: '任意',
       free_template: 'フリーテンプレート',
       data_source_optional_placeholder: '任意。未選択の場合はフリーテンプレートを使用',

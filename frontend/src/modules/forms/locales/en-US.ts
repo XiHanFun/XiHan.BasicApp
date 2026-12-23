@@ -26,6 +26,7 @@ export default {
       description_placeholder: 'What the template is for and how to fill it in',
       status: 'Status',
       published_version: 'Published version',
+      draft_schema: 'Draft content',
       version_label: 'v{version}',
       unpublished: 'Unpublished',
       order: 'Order',

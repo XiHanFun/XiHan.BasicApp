@@ -374,6 +374,7 @@ export default {
       run_id: 'Lauf',
       run_id_placeholder: 'Lauf-ID',
       sql_text: 'Ausgeführtes SQL',
+      has_sql: 'SQL aufgezeichnet',
     },
     // 服务监控
     server: {

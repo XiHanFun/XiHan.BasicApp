@@ -37,7 +37,7 @@ public static class SettingsFieldSecurity
                 .Creates(CreateDict.Id)
                 .Updates<UpdateDictRequest>(UpdateDict.Id, static (request, context) => FieldSecurityOriginal.FindAsync<SysDict>(context, request.Id, DictResponse.From))
                 .Keyword("code", "name", "category")
-            .Entity<DictItemResponse>("settings.dict-items", "settings.dicts.items_title", "settings.dicts.item_fields.")
+            .Entity<DictItemResponse>("settings.dict-items", "settings.dicts.items", "settings.dicts.item_fields.")
                 .Reads(ListDictItems.Id, GetDictItem.Id)
                 .ReadsAt(DictItemTree.Id, "items")
                 .Creates(CreateDictItem.Id)
@@ -48,6 +48,8 @@ public static class SettingsFieldSecurity
                 .Creates(CreateNumberingRule.Id)
                 .Updates<UpdateNumberingRuleRequest>(UpdateNumberingRule.Id, static (request, context) => FieldSecurityOriginal.FindAsync<SysNumberingRule>(context, request.Id, NumberingRuleResponse.From))
                 .Keyword("code", "name")
-            .Entity<NumberingAllocationResponse>("settings.numbering-allocations", "settings.numbering_rules.allocations_title", "settings.numbering_rules.allocation_fields.")
+            .Entity<NumberingAllocationResponse>("settings.numbering-allocations", "settings.numbering_rules.actions.allocations", "settings.numbering_rules.allocation_fields.")
+                .Title("requestTenantId", "settings.numbering_rules.allocation_fields.requester")
+                .Title("periodKey", "settings.numbering_rules.allocation_fields.period")
                 .Reads(ListNumberingAllocations.Id));
 }

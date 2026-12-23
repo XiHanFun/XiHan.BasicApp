@@ -57,7 +57,8 @@ public sealed record FieldSecurityBinding(
 /// </summary>
 /// <remarks>
 /// 实体的字段由响应类型的 JSON 元数据生成（与接口字段同名，可空性取自注解）；租户、并发戳、软删除等框架列与主键不进目录，
-/// 嵌套对象与集合也不进（只登记标量）。字段显示名的文案键是给定前缀加 snake_case 的字段名，前端没有这个键时显示字段名
+/// 嵌套对象与集合也不进（只登记标量）。字段显示名的文案键是给定前缀加 snake_case 的字段名，前端没有这个键时到实体所在页面与通用字段词表里找同名的，
+/// 页面上另有叫法的用 <see cref="FieldSecurityEntityBuilder.Title"/> 指过去；每个实体与字段都要找得到显示名，由集成测试 <c>FieldSecurityTitlesTests</c> 核对
 /// </remarks>
 public sealed class FieldSecurityBuilder
 {

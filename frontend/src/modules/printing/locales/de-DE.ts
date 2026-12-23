@@ -20,6 +20,8 @@ export default {
       template_name: 'Vorlagenname',
       template_name_placeholder: 'Bitte einen erkennbaren Vorlagennamen eingeben',
       data_source: 'Datenquelle',
+      is_global: 'Globale Plattformvorlage',
+      template_json: 'Vorlageninhalt',
       optional: 'Optional',
       free_template: 'Freie Vorlage',
       data_source_optional_placeholder: 'Optional; leer lassen für eine freie Vorlage',

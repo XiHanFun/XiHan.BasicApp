@@ -24,8 +24,11 @@ namespace XiHan.BasicApp.Auditing;
 public static class AuditingFieldSecurity
 {
     /// <summary>
-    /// 共用的字段显示名前缀（日志页的列名都在 <c>auditing.common</c> 下）
+    /// 共用的字段显示名前缀
     /// </summary>
+    /// <remarks>
+    /// 各日志页共有的列名在 <c>auditing.common</c> 下，各页自己的列名由前端到本页的文案里找
+    /// </remarks>
     private const string Common = "auditing.common.";
 
     /// <summary>

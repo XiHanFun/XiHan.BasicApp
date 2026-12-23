@@ -135,6 +135,10 @@ export default {
         updated: 'Metadata updated',
         update_failed: 'Failed to update metadata',
       },
+      storage_fields: {
+        storage_config_id: 'Storage Config ID',
+        storage_config_code: 'Storage Config Code',
+      },
       storage_list: {
         title: 'Storage Copies - {name}',
         total: '{count} copies in total',

@@ -43,6 +43,7 @@ export default {
       search_keyword_placeholder: 'Search title / content',
       col_title: 'Title',
       col_type: 'Type',
+      col_publisher_id: 'Publisher ID',
       search_type_placeholder: 'Type',
       col_target_type: 'Target Type',
       col_is_published: 'Published',

@@ -49,6 +49,7 @@ export default {
       search_keyword_placeholder: '搜索标题/内容',
       col_title: '标题',
       col_type: '类型',
+      col_publisher_id: '发布人主键',
       search_type_placeholder: '类型',
       col_target_type: '目标类型',
       col_is_published: '是否发布',

@@ -26,6 +26,7 @@ export default {
       description_placeholder: 'Para que serve o modelo e como preenchê-lo',
       status: 'Status',
       published_version: 'Versão publicada',
+      draft_schema: 'Conteúdo do rascunho',
       version_label: 'v{version}',
       unpublished: 'Não publicado',
       order: 'Ordem',

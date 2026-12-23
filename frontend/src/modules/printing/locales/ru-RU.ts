@@ -20,6 +20,8 @@ export default {
       template_name: 'Название шаблона',
       template_name_placeholder: 'Введите понятное название',
       data_source: 'Источник данных',
+      is_global: 'Глобальный шаблон платформы',
+      template_json: 'Содержимое шаблона',
       optional: 'Необязательно',
       free_template: 'Свободный шаблон',
       data_source_optional_placeholder: 'Необязательно; оставьте пустым для свободного шаблона',

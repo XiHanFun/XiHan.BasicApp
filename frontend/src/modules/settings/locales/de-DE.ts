@@ -72,6 +72,7 @@ export default {
       },
       item_fields: {
         code: 'Eintragscode',
+        dict_id: 'Wörterbuch-ID',
         name: 'Eintragsname',
         value: 'Eintragswert',
         default: 'Standard',
@@ -140,6 +141,8 @@ export default {
         idempotency_key: 'Idempotenzschlüssel',
         period: 'Periode',
         serial_range: 'Laufnummernbereich',
+        start_value: 'Startlaufnummer',
+        end_value: 'Endlaufnummer',
         count: 'Anzahl',
         first_number: 'Erste Nummer',
         last_number: 'Letzte Nummer',
