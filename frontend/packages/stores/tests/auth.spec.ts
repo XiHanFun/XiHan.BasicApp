@@ -1,5 +1,5 @@
 import type { Router } from 'vue-router'
-import type { Session } from '~/stores/auth'
+import type { Permissions, Session } from '~/stores/auth'
 import type { AppContextApis } from '~/types'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import { SESSION_LOCK_CHANGED_EVENT } from '~/composables/session-lock'
 import { destroyAllSignalRConnections } from '~/composables/useSignalR'
 import { FAVORITES_KEY, LOCK_STATE_KEY, LOGIN_PATH, TABS_LIST_KEY } from '~/constants'
 import { configureRequest } from '~/request'
+import { useAccessStore } from '~/stores/access'
 import { useAppStore } from '~/stores/app'
 import { registerAppContext } from '~/stores/app-context'
 import { oauthChallengeUrl, takeIdentitySwitchedMarker, takeOAuthPending, useAuthStore } from '~/stores/auth'
@@ -647,6 +648,210 @@ describe('auth store', () => {
     expect(store.accessToken).toBe('a-1')
     expect(relaunchApp).not.toHaveBeenCalled()
     expect(takeIdentitySwitchedMarker()).toBe(false)
+  })
+})
+
+describe('刷新令牌后的权限与菜单', () => {
+  /** 一份权限：每个权限码配一个同名的菜单页 */
+  function granted(...codes: string[]): Permissions {
+    return {
+      permissions: codes,
+      roles: [],
+      menus: codes.map(code => ({
+        code,
+        kind: 'Page',
+        route: `/${code}`,
+        component: `${code}/index`,
+        titleKey: code,
+        children: [],
+      })),
+      pages: [],
+      isPlatform: false,
+    } as unknown as Permissions
+  }
+
+  /** 拦在半路的响应：由用例决定何时回来 */
+  function deferred(): { promise: Promise<Response>, resolve: (response: Response) => void } {
+    let resolve!: (response: Response) => void
+    const promise = new Promise<Response>((done) => {
+      resolve = done
+    })
+    return { promise, resolve }
+  }
+
+  const rejected = (status: number, code: string) => json(status, { code, status, detail: code }, 'application/problem+json')
+
+  /**
+   * 已登录、权限已装载的 store，请求层按应用入口接好未认证钩子
+   * 记下每次取权限带的令牌与换令牌的次数
+   */
+  function signedIn(respond: { refresh: () => Response, permissions: () => Promise<Response> | Response }) {
+    localStorage.setItem('xihan.next.session', JSON.stringify(session('a-1', 'r-1')))
+    const store = useAuthStore()
+    store.permissions = granted('jobs.read', 'jobs.create')
+    const bearers: (string | undefined)[] = []
+    const refreshes = vi.fn()
+    configureRequest({
+      baseUrl: '',
+      getToken: () => store.accessToken,
+      hooks: {
+        onUnauthenticated: () => store.refresh(),
+      },
+      fetch: (async (url: RequestInfo | URL, init?: RequestInit) => {
+        if (String(url).endsWith('/api/auth:refresh')) {
+          refreshes()
+          return respond.refresh()
+        }
+        expect(String(url)).toBe('/api/auth:permissions')
+        bearers.push((init!.headers as Record<string, string>).Authorization)
+        return respond.permissions()
+      }) as unknown as typeof fetch,
+    })
+    return { store, bearers, refreshes }
+  }
+
+  const menuCodes = () => useAuthStore().menus.map(node => node.code)
+
+  let consoleError: ReturnType<typeof vi.spyOn>
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    sessionStorage.clear()
+    consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    consoleError.mockRestore()
+  })
+
+  it('取到之前沿用手里这份，取到后换成最新的；菜单路由留到下次导航由守卫重装', async () => {
+    const pending = deferred()
+    const { store, bearers } = signedIn({
+      refresh: () => json(200, session('a-2', 'r-2')),
+      permissions: () => pending.promise,
+    })
+    const access = useAccessStore()
+    expect(access.isRoutesLoaded).toBe(true)
+
+    expect(await store.refresh()).toBe('a-2')
+    // 新的还没回来：菜单与按钮都在
+    expect(menuCodes()).toEqual(['jobs.read', 'jobs.create'])
+    expect(store.can('jobs.create')).toBe(true)
+    // 重取带的是新令牌
+    expect(bearers).toEqual(['Bearer a-2'])
+
+    pending.resolve(json(200, granted('jobs.read', 'jobs.export')))
+    await vi.waitFor(() => expect(menuCodes()).toEqual(['jobs.read', 'jobs.export']))
+    expect(store.can('jobs.create')).toBe(false)
+    expect(store.can('jobs.export')).toBe(true)
+
+    // 这里只换了数据，新菜单的路由还没装：守卫下次导航照常装载，装完才算好
+    expect(access.isRoutesLoaded).toBe(false)
+    configureRequest({
+      baseUrl: '',
+      getToken: () => store.accessToken,
+      fetch: (async () => json(200, granted('jobs.read'))) as unknown as typeof fetch,
+    })
+    await store.loadPermissions()
+    expect(access.isRoutesLoaded).toBe(true)
+    expect(menuCodes()).toEqual(['jobs.read'])
+  })
+
+  it('还没装载过权限时不抢着取，留给路由守卫', async () => {
+    const { store, bearers } = signedIn({
+      refresh: () => json(200, session('a-2', 'r-2')),
+      permissions: () => json(200, granted('jobs.read')),
+    })
+    store.permissions = null
+
+    expect(await store.refresh()).toBe('a-2')
+    expect(bearers).toEqual([])
+    expect(store.permissions).toBeNull()
+  })
+
+  it('重取失败：沿用手里这份并报出错误，下次导航再取', async () => {
+    const { store } = signedIn({
+      refresh: () => json(200, session('a-2', 'r-2')),
+      permissions: () => rejected(500, 'KERNEL_UNEXPECTED_000'),
+    })
+
+    await store.refresh()
+    await vi.waitFor(() => expect(consoleError).toHaveBeenCalledOnce())
+    expect(menuCodes()).toEqual(['jobs.read', 'jobs.create'])
+    expect(store.can('jobs.create')).toBe(true)
+    expect(useAccessStore().isRoutesLoaded).toBe(false)
+  })
+
+  it('权限接口一直回 401：重取只多换一次令牌就停，不循环', async () => {
+    let round = 1
+    const { store, bearers, refreshes } = signedIn({
+      refresh: () => {
+        round += 1
+        return json(200, session(`a-${round}`, `r-${round}`))
+      },
+      permissions: () => rejected(401, 'SECURITY_DENIED_001'),
+    })
+
+    await store.refresh()
+    await vi.waitFor(() => expect(consoleError).toHaveBeenCalledOnce())
+    expect(refreshes).toHaveBeenCalledTimes(2)
+    expect(bearers).toEqual(['Bearer a-2', 'Bearer a-3'])
+    expect(menuCodes()).toEqual(['jobs.read', 'jobs.create'])
+  })
+
+  it('换回来的是别的租户：旧权限当场清掉，换成新上下文的', async () => {
+    const pending = deferred()
+    const { store } = signedIn({
+      refresh: () => json(200, {
+        ...session('a-2', 'r-2'),
+        tenantId: 'globex',
+      }),
+      permissions: () => pending.promise,
+    })
+
+    await store.refresh()
+    expect(store.permissions).toBeNull()
+    expect(menuCodes()).toEqual([])
+
+    pending.resolve(json(200, granted('reports.read')))
+    await vi.waitFor(() => expect(menuCodes()).toEqual(['reports.read']))
+  })
+
+  it('等重取时会话换成了别人：晚到的那份丢掉，不给下一个人看', async () => {
+    const pending = deferred()
+    const { store } = signedIn({
+      refresh: () => json(200, session('a-2', 'r-2')),
+      permissions: () => pending.promise,
+    })
+    await store.refresh()
+
+    // 上一个人的会话没了，另一个人登录进来
+    store.clear()
+    expect(store.permissions).toBeNull()
+    store.session = {
+      ...session('b-1', 'rb-1'),
+      sessionId: 's-2',
+      user: { ...user, id: 'u-2' },
+    } as Session
+    pending.resolve(json(200, granted('jobs.read')))
+    // 等响应走完整条链路再看，确认没有写进来
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(store.permissions).toBeNull()
+  })
+
+  it('刷新令牌也换不回：会话与权限一起清掉，回到未登录', async () => {
+    const { store, bearers } = signedIn({
+      refresh: () => rejected(403, 'IDENTITY_DENIED_001'),
+      permissions: () => json(200, granted('jobs.read')),
+    })
+
+    expect(await store.refresh()).toBeNull()
+    expect(store.isAuthenticated).toBe(false)
+    expect(store.permissions).toBeNull()
+    expect(menuCodes()).toEqual([])
+    expect(bearers).toEqual([])
   })
 })
 
