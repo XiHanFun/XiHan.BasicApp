@@ -126,5 +126,6 @@
   "permissions.maintenance.versions.upgrade.name": "Tentar de novo a atualização de bancos de locatário",
   "permissions.maintenance.versions.upgrade.description": "Atualiza de novo um banco dedicado de locatário após uma falha; o locatário volta a ficar disponível em caso de sucesso.",
   "permissions.maintenance.versions.release_lock.name": "Liberar travas de atualização",
-  "permissions.maintenance.versions.release_lock.description": "Libera uma trava de atualização do esquema deixada por um nó que não existe mais."
+  "permissions.maintenance.versions.release_lock.description": "Libera uma trava de atualização do esquema deixada por um nó que não existe mais.",
+  "job_types.http_call.title": "Chamada HTTP"
 }

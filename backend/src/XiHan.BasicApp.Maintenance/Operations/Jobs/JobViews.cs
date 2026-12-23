@@ -17,7 +17,8 @@ namespace XiHan.BasicApp.Maintenance.Operations.Jobs;
 /// 作业状态到响应的投影与公共检查
 /// </summary>
 /// <remarks>
-/// 作业的显示名与说明取登记它的包按区域给出的 <c>jobs.&lt;作业名&gt;.title</c> / <c>.description</c>（连字符换下划线），没有即作业名与登记时的说明
+/// 作业的显示名与说明取登记它的包按区域给出的 <c>jobs.&lt;作业名&gt;.title</c> / <c>.description</c>（连字符换下划线），没有即作业名与登记时的说明；
+/// 作业类型的名称取 <c>job_types.&lt;登记键&gt;.title</c>，没有即用它的那个代码作业的显示名
 /// </remarks>
 internal static class JobViews
 {
@@ -85,9 +86,8 @@ internal static class JobViews
         var localizer = context.Services.GetService<IMessageLocalizer>();
         var locale = localizer?.Options.Resolve(context);
         // 显示名依次取区域文案、登记时的说明、作业名；说明与显示名相同就不重复给
-        var key = "jobs." + job.Name.Value.Replace('-', '_');
-        var title = Find(localizer, locale, key + ".title") ?? job.Description ?? job.Name.Value;
-        var description = Find(localizer, locale, key + ".description") ?? (job.Description == title ? null : job.Description);
+        var title = Find(localizer, locale, TextKey("jobs", job.Name.Value, "title")) ?? job.Description ?? job.Name.Value;
+        var description = Find(localizer, locale, TextKey("jobs", job.Name.Value, "description")) ?? (job.Description == title ? null : job.Description);
         var triggers = status.Triggers.Select(static t => new JobTriggerResponse(
             t.Name,
             t.Schedule.ToString(),
@@ -116,6 +116,29 @@ internal static class JobViews
         var retry = job.Retry is { } policy ? new JobRetryResponse(policy.MaxRetries, SecondsOf(policy.Delay), policy.Backoff, policy.MaxDelay is { } max ? SecondsOf(max) : null) : null;
         var timeout = job.Timeout is { } limit ? SecondsOf(limit) : (long?)null;
         return new JobResponse(job.Name.Value, title, description, job.JobTypeName, job.Source, job.Paused, status.RunningCount, job.AllowConcurrent, job.RunOnEveryInstance, retry, timeout, status.NextRun, triggers, last, job.UpdatedAt);
+    }
+
+    /// <summary>
+    /// 把已登记的作业类型投影成响应
+    /// </summary>
+    /// <param name="types">作业类型登记</param>
+    /// <param name="jobs">代码作业登记</param>
+    /// <param name="context">调用上下文，名称按它的区域取</param>
+    /// <returns>全部作业类型，按登记键的序数排序</returns>
+    public static IReadOnlyList<JobTypeResponse> TypesOf(JobTypeRegistry types, JobRegistry jobs, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        ArgumentNullException.ThrowIfNull(jobs);
+        ArgumentNullException.ThrowIfNull(context);
+        var localizer = context.Services.GetService<IMessageLocalizer>();
+        var locale = localizer?.Options.Resolve(context);
+        // 代码作业的类型一律以默认键（类型全名）登记，按它对回是哪个作业
+        var byType = jobs.Jobs.ToLookup(static job => JobTypeRegistry.KeyOf(job.JobType), StringComparer.Ordinal);
+        return [.. types.Keys.Select(key => new JobTypeResponse(key, Find(localizer, locale, TextKey("job_types", key, "title")) ?? TitleOfOnly([.. byType[key]])))];
+
+        // 只有一个代码作业用这个类型时，它的显示名就是类型的名称；几个作业共用一个类型，取哪个都会误导，不给
+        string? TitleOfOnly(IReadOnlyList<JobDefinition> definitions)
+            => definitions is [var only] ? Find(localizer, locale, TextKey("jobs", only.Name.Value, "title")) ?? only.Description : null;
     }
 
     /// <summary>
@@ -196,6 +219,15 @@ internal static class JobViews
     /// <param name="span">时长</param>
     /// <returns>向上取整的秒数</returns>
     private static long SecondsOf(TimeSpan span) => (long)Math.Ceiling(span.TotalSeconds);
+
+    /// <summary>
+    /// 作业或作业类型的文案键
+    /// </summary>
+    /// <param name="prefix">作业为 <c>jobs</c>，作业类型为 <c>job_types</c></param>
+    /// <param name="name">作业名或类型的登记键；文案键里没有连字符，换成下划线</param>
+    /// <param name="part">哪一项文案：<c>title</c> 或 <c>description</c></param>
+    /// <returns>文案键</returns>
+    private static string TextKey(string prefix, string name, string part) => $"{prefix}.{name.Replace('-', '_')}.{part}";
 
     /// <summary>
     /// 按区域取一条文案

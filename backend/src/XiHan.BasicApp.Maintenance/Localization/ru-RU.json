@@ -126,5 +126,6 @@
   "permissions.maintenance.versions.upgrade.name": "Повтор обновления баз арендаторов",
   "permissions.maintenance.versions.upgrade.description": "Снова обновляет выделенную базу арендатора после ошибки; после успеха арендатор снова доступен.",
   "permissions.maintenance.versions.release_lock.name": "Снятие блокировок обновления",
-  "permissions.maintenance.versions.release_lock.description": "Снимает блокировку обновления схемы, оставленную узлом, которого больше нет."
+  "permissions.maintenance.versions.release_lock.description": "Снимает блокировку обновления схемы, оставленную узлом, которого больше нет.",
+  "job_types.http_call.title": "HTTP-вызов"
 }

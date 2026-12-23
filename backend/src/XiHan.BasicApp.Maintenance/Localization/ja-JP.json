@@ -126,5 +126,6 @@
   "permissions.maintenance.versions.upgrade.name": "アップグレードの再試行",
   "permissions.maintenance.versions.upgrade.description": "失敗したテナント専用 DB をもう一度アップグレードします。成功するとテナントは使えるようになります。",
   "permissions.maintenance.versions.release_lock.name": "アップグレードロックの解放",
-  "permissions.maintenance.versions.release_lock.description": "いなくなったノードが残したスキーマのアップグレードロックを手動で解放します。"
+  "permissions.maintenance.versions.release_lock.description": "いなくなったノードが残したスキーマのアップグレードロックを手動で解放します。",
+  "job_types.http_call.title": "HTTP 呼び出し"
 }

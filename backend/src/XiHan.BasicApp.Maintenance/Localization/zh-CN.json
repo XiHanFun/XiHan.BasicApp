@@ -126,5 +126,6 @@
   "permissions.maintenance.versions.upgrade.name": "重试升级",
   "permissions.maintenance.versions.upgrade.description": "租户独立库升级失败后重新升级；成功后这个租户恢复可用。",
   "permissions.maintenance.versions.release_lock.name": "释放升级锁",
-  "permissions.maintenance.versions.release_lock.description": "持锁的节点已经不在时手动释放它留下的升级锁。"
+  "permissions.maintenance.versions.release_lock.description": "持锁的节点已经不在时手动释放它留下的升级锁。",
+  "job_types.http_call.title": "HTTP 调用"
 }

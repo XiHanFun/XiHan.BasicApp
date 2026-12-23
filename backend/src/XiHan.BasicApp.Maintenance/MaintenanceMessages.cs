@@ -372,6 +372,11 @@ public static class MaintenanceMessages
     /// </remarks>
     public const string JobAlertLost = "maintenance.job_alert.lost";
 
+    /// <summary>
+    /// 作业类型 <c>http-call</c> 的名称
+    /// </summary>
+    public const string HttpCallJobTypeTitle = "job_types.http_call.title";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(MaintenanceMessages)));
 
     /// <summary>

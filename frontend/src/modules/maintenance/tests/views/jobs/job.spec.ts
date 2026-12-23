@@ -25,6 +25,7 @@ import {
   kindLabel,
   kindOptions,
   listJobRuns,
+  loadJobTypeFilterOptions,
   loadJobTypeOptions,
   previewSchedule,
   rescheduleJob,
@@ -416,15 +417,31 @@ describe('任务调度：登记来源与作业类型筛选', () => {
     ])
   })
 
-  it('作业类型的候选取自 GET jobs:types，登记键即显示文本', async () => {
+  it('新建作业的类型候选取自 GET jobs:types：第一行登记键，第二行名称，没配名称的只有一行', async () => {
     const calls = stub({
-      items: ['auditing.retention', 'files.expire-uploads'],
+      items: [
+        { key: 'auditing.retention', title: '日志保留清理' },
+        { key: 'plugin.sync', title: null },
+      ],
     })
     expect(await loadJobTypeOptions()).toEqual([
-      { label: 'auditing.retention', value: 'auditing.retention' },
-      { label: 'files.expire-uploads', value: 'files.expire-uploads' },
+      { label: 'auditing.retention', value: 'auditing.retention', description: '日志保留清理' },
+      { label: 'plugin.sync', value: 'plugin.sync' },
     ])
     expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/jobs:types', body: undefined })
+  })
+
+  it('筛选框里的作业类型写名称、按登记键筛，没配名称的写登记键', async () => {
+    stub({
+      items: [
+        { key: 'auditing.retention', title: '日志保留清理' },
+        { key: 'plugin.sync', title: null },
+      ],
+    })
+    expect(await loadJobTypeFilterOptions()).toEqual([
+      { label: '日志保留清理', value: 'auditing.retention' },
+      { label: 'plugin.sync', value: 'plugin.sync' },
+    ])
   })
 
   it('作业类型多选合成 jobType in（逗号分隔），单选一个也走 in；多选的原始值不再按 eq 重复下发', () => {

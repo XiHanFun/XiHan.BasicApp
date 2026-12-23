@@ -16,7 +16,7 @@ import { usePermission } from '~/hooks'
 import { errorText, formatDate } from '~/utils'
 import JobCreateDialog from './components/JobCreateDialog.vue'
 import JobRescheduleDialog from './components/JobRescheduleDialog.vue'
-import { activeTriggerCount, canDelete, canReschedule, canRestore, deleteJob, enabledLabel, formatDuration, getJob, isRunning, jobResource, kindLabel, kindOptions, listJobRuns, loadJobTypeOptions, planTrigger, restoreJobs, retryText, runFailedOptions, runStateLabel, runStateOptions, runStateTone, runStatusLabel, runStatusOptions, runStatusTone, runTriggerLabel, sourceLabel, sourceOptions, sourceTone, statusOptions, timeoutText, triggerJob, triggerStateLabel, triggerStateTone } from './job'
+import { activeTriggerCount, canDelete, canReschedule, canRestore, deleteJob, enabledLabel, formatDuration, getJob, isRunning, jobResource, kindLabel, kindOptions, listJobRuns, loadJobTypeFilterOptions, planTrigger, restoreJobs, retryText, runFailedOptions, runStateLabel, runStateOptions, runStateTone, runStatusLabel, runStatusOptions, runStatusTone, runTriggerLabel, sourceLabel, sourceOptions, sourceTone, statusOptions, timeoutText, triggerJob, triggerStateLabel, triggerStateTone } from './job'
 
 defineOptions({ name: 'MaintenanceJobsView' })
 
@@ -87,7 +87,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     minWidth: 120,
     order: 3,
   },
-  // 作业类型仅搜索：候选取自 jobs.types（登记键即显示文本），可多选
+  // 作业类型仅搜索：候选取自 jobs.types（显示名称，按登记键筛），可多选
   {
     key: 'jobType',
     title: t('maintenance.jobs.job_type'),
@@ -95,7 +95,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     visible: false,
     searchable: true,
     searchMultiple: true,
-    optionsLoader: loadJobTypeOptions,
+    optionsLoader: loadJobTypeFilterOptions,
     searchPlaceholder: t('maintenance.jobs.job_type_placeholder'),
     order: 4,
   },

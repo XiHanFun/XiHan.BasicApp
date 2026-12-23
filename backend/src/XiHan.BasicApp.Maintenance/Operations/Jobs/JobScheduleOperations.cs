@@ -34,10 +34,17 @@ public sealed record RescheduleJobRequest(
     [Range(1, JobViews.MaxSeconds)] long? RetryMaxDelaySeconds = null);
 
 /// <summary>
+/// 一个已登记的作业类型
+/// </summary>
+/// <param name="Key">登记键，新建作业与按类型筛选时传它</param>
+/// <param name="Title">按调用方区域给出的名称；类型没配名称、也认不出是哪个代码作业时为空</param>
+public sealed record JobTypeResponse(string Key, string? Title);
+
+/// <summary>
 /// 已登记的作业类型
 /// </summary>
-/// <param name="Items">作业类型的登记键，按序数排序</param>
-public sealed record JobTypesResponse(IReadOnlyList<string> Items);
+/// <param name="Items">作业类型，按登记键的序数排序</param>
+public sealed record JobTypesResponse(IReadOnlyList<JobTypeResponse> Items);
 
 /// <summary>
 /// 改作业的计划、重试与执行时限
@@ -172,8 +179,9 @@ public sealed class RestoreJobs(IJobScheduler scheduler) : IOperation<JobIdsRequ
 /// <c>GET /api/jobs:types</c>（平台侧）。作业列表按类型筛选与新建运行时作业（<c>jobs.create</c>）时的候选，只读
 /// </remarks>
 /// <param name="types">作业类型登记</param>
+/// <param name="jobs">代码作业登记，没有单独配名称的类型用它的作业的显示名</param>
 [Operation(Id, ReadOnly = true, Expose = Expose.Http, Permission = MaintenancePermissions.JobsRead)]
-public sealed class ListJobTypes(JobTypeRegistry types) : IOperation<JobTypesRequest, JobTypesResponse>
+public sealed class ListJobTypes(JobTypeRegistry types, JobRegistry jobs) : IOperation<JobTypesRequest, JobTypesResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -188,7 +196,7 @@ public sealed class ListJobTypes(JobTypeRegistry types) : IOperation<JobTypesReq
         // 只在平台一侧；类型来自启动时的登记，不查库
         return JobViews.RequirePlatform(context) is { } denied
             ? ValueTask.FromResult(Result.Failure<JobTypesResponse>(denied))
-            : ValueTask.FromResult(Result.Success(new JobTypesResponse(types.Keys)));
+            : ValueTask.FromResult(Result.Success(new JobTypesResponse(JobViews.TypesOf(types, jobs, context))));
     }
 }
 

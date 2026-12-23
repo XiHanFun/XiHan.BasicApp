@@ -17101,6 +17101,13 @@ export interface components {
             /** @description 触发器出错的原因；没出错为 null */
             error?: string | null;
         };
+        /** @description 一个已登记的作业类型 */
+        JobTypeResponse: {
+            /** @description 登记键，新建作业与按类型筛选时传它 */
+            key: string;
+            /** @description 按调用方区域给出的名称；类型没配名称、也认不出是哪个代码作业时为空 */
+            title?: string | null;
+        };
         /** @description 命中的片段 */
         KnowledgeCitationResponse: {
             /** @description 知识文档 ID */
@@ -39745,8 +39752,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description 作业类型的登记键，按序数排序 */
-                        items: string[];
+                        /** @description 作业类型，按登记键的序数排序 */
+                        items: components["schemas"]["JobTypeResponse"][];
                     };
                 };
             };

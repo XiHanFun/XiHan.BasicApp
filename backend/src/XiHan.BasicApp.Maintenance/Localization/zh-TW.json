@@ -126,5 +126,6 @@
   "permissions.maintenance.versions.upgrade.name": "重試升級",
   "permissions.maintenance.versions.upgrade.description": "租戶獨立庫升級失敗後重新升級；成功後這個租戶恢復可用。",
   "permissions.maintenance.versions.release_lock.name": "釋放升級鎖",
-  "permissions.maintenance.versions.release_lock.description": "持鎖的節點已經不在時手動釋放它留下的升級鎖。"
+  "permissions.maintenance.versions.release_lock.description": "持鎖的節點已經不在時手動釋放它留下的升級鎖。",
+  "job_types.http_call.title": "HTTP 呼叫"
 }

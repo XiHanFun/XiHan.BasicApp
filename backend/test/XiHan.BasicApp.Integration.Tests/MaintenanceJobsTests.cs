@@ -129,10 +129,12 @@ public sealed class MaintenanceJobsTests : IDisposable
         Assert.True(withRetry == HttpStatusCode.OK, withRetryBody.ToString());
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, "/api/jobs:restore", new { ids = _retention }, platform)).Status);
 
-        // 作业类型：已登记的类型键
+        // 作业类型：已登记的类型键；代码作业的类型用那个作业的显示名，每个类型都有名称
         var (typed, types) = await SendAsync(server, HttpMethod.Get, "/api/jobs:types", null, platform);
         Assert.Equal(HttpStatusCode.OK, typed);
-        Assert.Contains(back.GetProperty("jobType").GetString(), types.GetProperty("items").EnumerateArray().Select(static k => k.GetString()));
+        var typeItems = types.GetProperty("items").EnumerateArray().ToList();
+        Assert.Equal("Log retention cleanup", typeItems.Single(t => t.GetProperty("key").GetString() == back.GetProperty("jobType").GetString()).GetProperty("title").GetString());
+        Assert.All(typeItems, static t => Assert.False(string.IsNullOrEmpty(t.GetProperty("title").GetString())));
         var (_, ofType) = await SendAsync(server, HttpMethod.Post, "/api/jobs:list", new { filters = new[] { new { field = "jobType", @operator = "eq", value = back.GetProperty("jobType").GetString() } } }, platform);
         Assert.Contains("auditing.retention", ofType.GetProperty("items").EnumerateArray().Select(static j => j.GetProperty("name").GetString()));
         Assert.All(ofType.GetProperty("items").EnumerateArray(), j => Assert.Equal(back.GetProperty("jobType").GetString(), j.GetProperty("jobType").GetString()));

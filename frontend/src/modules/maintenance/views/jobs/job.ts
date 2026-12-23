@@ -192,10 +192,29 @@ export function sourceOptions(t: Translate): { label: string, value: JobSource }
   }))
 }
 
-/** 作业类型的搜索选项：jobs.types 已按序数排好，键即显示文本 */
-export async function loadJobTypeOptions(): Promise<SchemaSelectOption<string>[]> {
+/** 新建作业里类型的候选：登记键是值与标签，名称是第二行（没配名称的不带）；jobs.types 已按序数排好 */
+export interface JobTypeOption {
+  label: string
+  value: string
+  description?: string
+}
+
+/** 取新建作业里类型的候选 */
+export async function loadJobTypeOptions(): Promise<JobTypeOption[]> {
   const { items } = await jobsApi.types({})
-  return items.map(type => ({ label: type, value: type }))
+  return items.map(type => ({
+    label: type.key,
+    value: type.key,
+    ...(type.title
+      ? { description: type.title }
+      : {}),
+  }))
+}
+
+/** 作业类型的搜索选项：筛选框只有一行，写名称；没配名称的写登记键 */
+export async function loadJobTypeFilterOptions(): Promise<SchemaSelectOption<string>[]> {
+  const { items } = await jobsApi.types({})
+  return items.map(type => ({ label: type.title || type.key, value: type.key }))
 }
 
 /** 一次运行的状态 */

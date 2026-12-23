@@ -4,11 +4,11 @@
 -->
 
 <script setup lang="ts">
-import type { JobCreateForm, JobResponse, RetryForm } from '../job'
+import type { JobCreateForm, JobResponse, JobTypeOption, RetryForm } from '../job'
 import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { XCombobox, XEditModal, XFieldLabel, XInput, XSelect } from '~/components'
+import { XCombobox, XEditModal, XFieldLabel, XInput } from '~/components'
 import { toast, useFieldErrors, useTimezoneOptions } from '~/composables'
 import { errorText } from '~/utils'
 import { blankHttpCall, blankRetry, createJob, HTTP_CALL_JOB_TYPE, jobCreateProblems, loadJobTypeOptions } from '../job'
@@ -58,7 +58,7 @@ function blank(): Omit<JobCreateForm, keyof RetryForm> {
 const form = reactive(blank())
 const retry = ref<RetryForm>(blankRetry())
 const saving = ref(false)
-const typeOptions = ref<{ label: string, value: string }[]>([])
+const typeOptions = ref<JobTypeOption[]>([])
 const concurrentLabelId = useId()
 const fieldErrors = useFieldErrors({
   validate: () => jobCreateProblems(t, {
@@ -140,7 +140,13 @@ async function submit() {
       <XhFieldRoot :invalid="fieldErrors.invalid('jobType')" required>
         <XhFieldLabel>{{ t('maintenance.jobs.job_type') }}</XhFieldLabel>
         <XhFieldControl>
-          <XSelect v-model:value="form.jobType" name="jobType" filterable :options="typeOptions" :placeholder="t('maintenance.jobs.job_type_placeholder')" />
+          <XCombobox
+            :value="form.jobType || null"
+            name="jobType"
+            :options="typeOptions"
+            :placeholder="t('maintenance.jobs.job_type_placeholder')"
+            @update:value="value => form.jobType = typeof value === 'string' ? value : ''"
+          />
         </XhFieldControl>
         <XhFieldErrorText>{{ fieldErrors.error('jobType') }}</XhFieldErrorText>
       </XhFieldRoot>

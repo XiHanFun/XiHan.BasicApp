@@ -35311,10 +35311,10 @@
                   "type": "object",
                   "properties": {
                     "items": {
-                      "description": "\u4F5C\u4E1A\u7C7B\u578B\u7684\u767B\u8BB0\u952E\uFF0C\u6309\u5E8F\u6570\u6392\u5E8F",
+                      "description": "\u4F5C\u4E1A\u7C7B\u578B\uFF0C\u6309\u767B\u8BB0\u952E\u7684\u5E8F\u6570\u6392\u5E8F",
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "$ref": "#/components/schemas/JobTypeResponse"
                       }
                     }
                   },
@@ -88561,6 +88561,26 @@
           "kind",
           "state",
           "fireCount"
+        ]
+      },
+      "JobTypeResponse": {
+        "description": "\u4E00\u4E2A\u5DF2\u767B\u8BB0\u7684\u4F5C\u4E1A\u7C7B\u578B",
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "\u767B\u8BB0\u952E\uFF0C\u65B0\u5EFA\u4F5C\u4E1A\u4E0E\u6309\u7C7B\u578B\u7B5B\u9009\u65F6\u4F20\u5B83",
+            "type": "string"
+          },
+          "title": {
+            "description": "\u6309\u8C03\u7528\u65B9\u533A\u57DF\u7ED9\u51FA\u7684\u540D\u79F0\uFF1B\u7C7B\u578B\u6CA1\u914D\u540D\u79F0\u3001\u4E5F\u8BA4\u4E0D\u51FA\u662F\u54EA\u4E2A\u4EE3\u7801\u4F5C\u4E1A\u65F6\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key"
         ]
       },
       "KnowledgeCitationResponse": {
