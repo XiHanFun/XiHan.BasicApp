@@ -210,7 +210,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 - **先封装后复用的门槛**：一个组合在两个以上模块里出现、且形状稳定，再提到 `packages/components`；只在一个模块里用的放模块自己的 `components/`，避免公共包膨胀。
 - **公共组件不发请求**：`packages/` 不反向引用 `@/`，需要后端数据的组件经应用上下文（`useAppContext().apis`）拿接口，像 `XFileRefUpload` 那样；这样组件能在测试里替换接口。
 - **重型依赖异步加载**：编辑器类组件用 `defineAsyncComponent` 导出，不进首屏依赖图。新加类似的组件照此处理。
-- **改公共组件要跑全套门禁**：`pnpm check`、`pnpm test`、`pnpm build`，并在真实浏览器里看亮 / 暗色、窄视口、键盘与焦点。代码生成的前端模板也照这些组件写页面，改了 `XEditModal` 或表单写法要同步改模板。
+- **改公共组件要跑全套门禁**：先 `pnpm test components`，再逐个跑用到它的模块；通过后跑 `pnpm check`、`pnpm build`，并在真实浏览器里看亮 / 暗色、窄视口、键盘与焦点。代码生成的前端模板也照这些组件写页面，改了 `XEditModal` 或表单写法要同步改模板。
 
 ## 扩展与二次开发
 
@@ -710,10 +710,12 @@ async function onSubmit() {
 ## 门禁与测试
 
 ```bash
-pnpm check   # type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
-pnpm test    # Vitest + jsdom
+pnpm test components   # Vitest + jsdom，一次只跑一个包；pnpm test --list 列出包
+pnpm check             # type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
 pnpm build
 ```
+
+先逐个跑受影响的包，单测通过后再跑 `pnpm check` 与 `pnpm build`。本机没有全量单测的入口，不写包名或写几个包会被拒绝；只看一份用例用 `pnpm exec vitest run <用例路径>`，边改边跑用 `pnpm test:watch <包>`。全部单测由 CI 跑。
 
 | 门禁 | 检查 |
 | --- | --- |
@@ -1668,7 +1670,7 @@ frontend/
 | 开发 | `pnpm dev`（`http://localhost:9100`） |
 | 生成契约 | `pnpm gen:contracts` |
 | 综合检查 | `pnpm check` |
-| 单测 | `pnpm test` |
+| 单测 | `pnpm test <包>`，一次一个包（`pnpm test --list` 列出包） |
 | 构建 | `pnpm build` |
 | 全新打包 | `pnpm build:fresh`（先全新安装再构建） |
 | 端到端冒烟 | `pnpm e2e`（见[开发流程](./development#端到端冒烟)） |
@@ -1702,7 +1704,7 @@ frontend/
 - **大页面拆成页面加组合式函数**：`index.vue` 只放模板与事件分发，数据与表单状态放 `use-<页面>.ts`（样板 `src/modules/settings/views/configs`）。
 - **状态放在该放的地方**：跨页面的（会话、权限、偏好、标签栏）用 Pinia；筛选、弹窗、选择、分页这类局部状态留在页面或局部组合式函数里，不进全局 store。
 - **契约改动走同一提交**：后端操作、导出的 `contracts/*`、生成的 `packages/contracts/*`、页面与测试一起提交，CI 才能对得上。
-- **把门禁当成约束而不是负担**：`pnpm check` 的各项检查把「别手写权限码」「别写裸 px」「各区域键集对称」这些约定落成了机器检查，人多的时候尤其有用。改共享组件、路由、请求、权限或主题时，`pnpm check`、`pnpm test`、`pnpm build` 都跑。
+- **把门禁当成约束而不是负担**：`pnpm check` 的各项检查把「别手写权限码」「别写裸 px」「各区域键集对称」这些约定落成了机器检查，人多的时候尤其有用。改共享组件、路由、请求、权限或主题时，先逐个跑受影响包的单测，通过后 `pnpm check`、`pnpm build` 都跑。
 
 ## 扩展与二次开发
 
@@ -2896,7 +2898,7 @@ return new OrderPage([.. rows.Select(OrderResponse.From)], total.Value, request.
 
 ## 个人设置
 
-列设置（含合计的位置）、搜索设置与条件预设按 `pageCode` 存在本地，并写入用户设置（`user-settings`，场景 `Page`）：开着同步时以后端那份为准，换设备打开页面即取到；其他设备上改了，已打开的页面经实时推送（`UserSettingChanged`）即时应用。偏好设置「通用」里「搜索设置」「表格设置」「条件预设」各有一个同步开关，缺省都开，关掉的那一类只存在本机。
+列设置（含合计的位置）、搜索设置与条件预设按 `pageCode` 存在本地，并写入用户设置（`user-settings`，场景 `Page`）：开着同步时以后端那份为准，换设备打开页面即取到；其他设备上改了，已打开的页面经实时推送（`UserSettingChanged`）即时应用。存过设置之后页面又新加的列与筛选项，排在缺省顺序里它前面那一项的后面，不堆到最后。偏好设置「通用」里「搜索设置」「表格设置」「条件预设」各有一个同步开关，缺省都开，关掉的那一类只存在本机。
 
 排序有三处来源：列设置里每列的升 / 降箭头是这页的默认排序（多列时按列的先后定优先级），点列头排序只在本次浏览有效，条件预设存的是保存那一刻正在用的排序。首次加载时设了默认预设的按预设，否则按默认排序；开着同步时等后端那份回来再定，换了设备也按账号上的默认排序。搜索区「重置」清空筛选后回到默认排序。
 
@@ -2937,7 +2939,7 @@ return new OrderPage([.. rows.Select(OrderResponse.From)], total.Value, request.
 | 本页的操作引导 | 在 `guide` 里写步骤，目标用 `schemaGuideTarget` 取列头、首行单元格、页面操作与行操作 |
 | 搜索字段要特殊映射 | 在资源里自己构造请求，或用 `bounds` 把两个输入框落到同一后端字段 |
 
-通用能力（新的字段类型、新的批量行为）加在 `packages/components/schema`，改完跑 `pnpm check`、`pnpm test`，并按仓库约定跑端到端冒烟，因为列表页引擎在主干流程上。组件本身的问题（表格、菜单、对话框）属于组件库，见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/components/)。
+通用能力（新的字段类型、新的批量行为）加在 `packages/components/schema`，改完先跑 `pnpm test components`，通过后跑 `pnpm check`，并按仓库约定跑端到端冒烟，因为列表页引擎在主干流程上。组件本身的问题（表格、菜单、对话框）属于组件库，见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/components/)。
 
 ## 常见问题
 

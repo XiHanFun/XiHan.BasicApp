@@ -572,12 +572,12 @@ public sealed class InventoryTests : IDisposable
 | 步骤 | 命令 | 本例结果 |
 | --- | --- | --- |
 | 还原与构建 | `dotnet restore backend/XiHan.BasicApp.slnx`，再 `dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore` | 0 个警告、0 个错误 |
-| 架构测试 | `dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build --filter-class <类名>`，或直接运行 `XiHan.BasicApp.Architecture.Tests` 的测试程序 | 全部通过，只跳过一条源码模式专用的 `FrameworkCheckout_IsAtThePinnedCommit` |
+| 架构测试 | `pwsh -File backend/scripts/Test-Project.ps1 Architecture`，`-Class <类名>` 只跑几个测试类 | 全部通过，只跳过一条源码模式专用的 `FrameworkCheckout_IsAtThePinnedCommit` |
 | 操作清单 | `dotnet run --project backend/src/XiHan.BasicApp.Host -- operations` | 多出一行 `warehouses.list	Preview	Http	permission=inventory.warehouses.read` |
 | 能力图 | `… -- graph` | `xihan.basicapp.inventory` 提供 `basicapp.inventory@1`，依赖逐条解析到提供方 |
 | 模块开关 | 配 `BasicApp__Modules__Inventory__Enabled=false` 再跑 `operations` | 不再有 `warehouses.*` |
 | 契约导出 | `… -- contracts export --out <目录>` | `openapi.json` 里有 `/api/warehouses:list`，`x-tagGroups` 多出一组，含标签 `warehouses` |
-| 集成测试 | `--filter-class XiHan.BasicApp.Integration.Tests.InventoryTests` 与 `PageViewsTests` | 通过；前端缺视图时 `PageViewsTests` 失败 |
+| 集成测试 | `pwsh -File backend/scripts/Test-Project.ps1 Integration -Class InventoryTests,PageViewsTests` | 通过；前端缺视图时 `PageViewsTests` 失败 |
 
 `operations`、`graph` 这类命令会按正常启动的要求连数据库、读 JWT 密钥；本地开发配置齐全时直接用 `--launch-profile Development` 即可。
 

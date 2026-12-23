@@ -49,6 +49,7 @@ backend/
 ├─ .editorconfig                 # 代码风格，构建期执行
 ├─ Dockerfile  .dockerignore     # 后端镜像（框架从 NuGet 还原）
 ├─ deploy/                       # 原生部署的进程托管配置（Supervisor）
+├─ scripts/                      # 测试运行器 Test-Project.ps1：本机一次只跑一个测试项目
 ├─ src/                          # 能力包与宿主，见下表
 ├─ samples/CrmPlugin/            # 进程外插件示例（短名 crm），集成测试把它装成插件包走全程
 └─ test/

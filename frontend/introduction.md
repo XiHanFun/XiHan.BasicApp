@@ -148,7 +148,7 @@ frontend/
 | 开发 | `pnpm dev`（`http://localhost:9100`） |
 | 生成契约 | `pnpm gen:contracts` |
 | 综合检查 | `pnpm check` |
-| 单测 | `pnpm test` |
+| 单测 | `pnpm test <包>`，一次一个包（`pnpm test --list` 列出包） |
 | 构建 | `pnpm build` |
 | 全新打包 | `pnpm build:fresh`（先全新安装再构建） |
 | 端到端冒烟 | `pnpm e2e`（见[开发流程](./development#端到端冒烟)） |
@@ -182,7 +182,7 @@ frontend/
 - **大页面拆成页面加组合式函数**：`index.vue` 只放模板与事件分发，数据与表单状态放 `use-<页面>.ts`（样板 `src/modules/settings/views/configs`）。
 - **状态放在该放的地方**：跨页面的（会话、权限、偏好、标签栏）用 Pinia；筛选、弹窗、选择、分页这类局部状态留在页面或局部组合式函数里，不进全局 store。
 - **契约改动走同一提交**：后端操作、导出的 `contracts/*`、生成的 `packages/contracts/*`、页面与测试一起提交，CI 才能对得上。
-- **把门禁当成约束而不是负担**：`pnpm check` 的各项检查把「别手写权限码」「别写裸 px」「各区域键集对称」这些约定落成了机器检查，人多的时候尤其有用。改共享组件、路由、请求、权限或主题时，`pnpm check`、`pnpm test`、`pnpm build` 都跑。
+- **把门禁当成约束而不是负担**：`pnpm check` 的各项检查把「别手写权限码」「别写裸 px」「各区域键集对称」这些约定落成了机器检查，人多的时候尤其有用。改共享组件、路由、请求、权限或主题时，先逐个跑受影响包的单测，通过后 `pnpm check`、`pnpm build` 都跑。
 
 ## 扩展与二次开发
 

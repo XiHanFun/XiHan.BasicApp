@@ -1956,7 +1956,8 @@ dotnet user-secrets set "BasicApp:Auth:OAuth:Providers:0:ClientSecret" "<客户�
 ```bash [后端（仓库根）]
 dotnet restore backend/XiHan.BasicApp.slnx
 dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore
-dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build
+pwsh -File backend/scripts/Test-Project.ps1 Architecture
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Class SettingsConfigsTests   # 集成测试写明跑哪几个测试类
 dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development
 dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development -- seed
 dotnet run --project backend/src/XiHan.BasicApp.Host -- operations          # 列出操作 ID、稳定性、暴露面与权限
@@ -1968,7 +1969,7 @@ pnpm install --no-frozen-lockfile
 pnpm dev
 pnpm gen:contracts   # 由 contracts/openapi.json 生成 packages/contracts/*
 pnpm check           # type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
-pnpm test
+pnpm test components # 一次只跑一个包的单测；pnpm test --list 列出包
 pnpm build
 pnpm e2e             # 端到端冒烟：自起后端与前端；首次先 pnpm exec playwright install chromium
 ```
@@ -1979,7 +1980,9 @@ pnpm e2e             # 端到端冒烟：自起后端与前端；首次先 pnpm 
 
 ### 测试
 
-测试走 Microsoft.Testing.Platform（仓库根 `global.json`）：解决方案必须用 `--solution` 传入，要报告时加 `-- --report-xunit-trx`。集成测试缺省用 SQLite 临时库；连外部服务的用例读环境变量，没设即跳过：
+本机一次只跑一个后端测试项目或一个前端包，没有全量入口：集成测试每个用例都起一次宿主，一起跑会占满开发机。只跑改动影响到的测试，通过后再跑构建、`pnpm check` 等门禁；全部测试由 CI 跑。
+
+后端测试走 Microsoft.Testing.Platform（仓库根 `global.json`），用 `backend/scripts/Test-Project.ps1` 跑；直接 `dotnet test` 会报「运行 ComputeRunArguments 目标失败」。集成测试缺省用 SQLite 临时库；连外部服务的用例读环境变量，没设即跳过：
 
 | 变量 | 用途 |
 | --- | --- |
@@ -1993,7 +1996,7 @@ pnpm e2e             # 端到端冒烟：自起后端与前端；首次先 pnpm 
 
 ```bash
 XIHAN_TEST_POSTGRES='Host=127.0.0.1;Port=5432;Username=postgres;Password=<密码>' \
-  dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build
+  pwsh -File backend/scripts/Test-Project.ps1 Integration -Class MultiDatabaseSmokeTests
 ```
 
 前端的端到端冒烟（`pnpm e2e`）以 Development 环境自起后端与前端预览，用本机 PostgreSQL 的 `xihan_basicapp_e2e` 库，并把缓存与队列绑定置空，不连本机 Redis。
@@ -3226,6 +3229,7 @@ backend/
 ├─ .editorconfig                 # 代码风格，构建期执行
 ├─ Dockerfile  .dockerignore     # 后端镜像（框架从 NuGet 还原）
 ├─ deploy/                       # 原生部署的进程托管配置（Supervisor）
+├─ scripts/                      # 测试运行器 Test-Project.ps1：本机一次只跑一个测试项目
 ├─ src/                          # 能力包与宿主，见下表
 ├─ samples/CrmPlugin/            # 进程外插件示例（短名 crm），集成测试把它装成插件包走全程
 └─ test/
@@ -5455,7 +5459,7 @@ cd frontend && pnpm check
 | `PageViewsTests` | 通过 | 后端登记的组件路径找不到对应的 `index.vue`，或者反过来 |
 | `pnpm check` | 十项依次通过 | lint 的换行规则（一行写了 4 个以上属性、又超过 40 个字符的对象要一个属性一行）、前端文案键不对称、忘了重新生成契约 |
 
-提交之前再照常跑一遍全量测试（`dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build`）。
+提交之前把这次改动影响到的测试类再跑一遍（`pwsh -File backend/scripts/Test-Project.ps1 Integration -Class <类名>`）；全部测试由 CI 跑，本机不跑全量。
 
 ## 跑起来看
 
@@ -5607,7 +5611,7 @@ curl -X POST http://localhost:9710/api/warehouses:list \
 
 ## 团队的质量门禁
 
-多人并行时，约定靠门禁守，不靠评审记忆。本地与 CI 跑的是同一套：
+多人并行时，约定靠门禁守，不靠评审记忆。本地与 CI 用的是同一套门禁，只是测试在本地只跑改动影响到的，全部测试由 CI 跑：
 
 | 门禁 | 守什么 | 在哪跑 |
 | --- | --- | --- |
@@ -5616,7 +5620,7 @@ curl -X POST http://localhost:9710/api/warehouses:list \
 | 集成测试 | 经真实 HTTP 验证权限、租户隔离、事务、取消与错误码；页面登记与前端视图双向核对（`PageViewsTests`） | 缺省用 SQLite；CI 另在 PostgreSQL、MySQL、SQL Server 上分片跑全量 |
 | 契约漂移 | 后端重新导出的 `openapi.json` 与入库的一致，再生成的契约层也没有差异 | CI 的契约漂移门禁；本地是 `pnpm check` 里的 `contracts:check` |
 | 前端门禁 | 类型、lint、裸 px、令牌、文案键对称、模块结构、测试位置、版权头、契约、权限码，共十项 | `pnpm check` |
-| 单测、构建与冒烟 | 前端逻辑、生产构建；登录、开通租户、审批主干的端到端流程 | `pnpm test`、`pnpm build`、`pnpm e2e` |
+| 单测、构建与冒烟 | 前端逻辑、生产构建；登录、开通租户、审批主干的端到端流程 | `pnpm test <包>`、`pnpm build`、`pnpm e2e` |
 
 **取舍建议**：
 
@@ -7125,8 +7129,8 @@ upstream basicapp_hubs {
 - 页面放 frontend/src/modules/<包>/views/**/index.vue，组件路径由后端页面登记决定；列表用 SchemaPage，新增 / 编辑用 XEditModal + XhFormRoot，按钮 permission 填后端权限码。
 - 只用 XiHan.UI 与语义令牌，不新增裸 px；模块文案 10 个区域键集一致。
 
-完成前：dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore（0 警告）、dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build；
-前端在 frontend/ 跑 pnpm check、pnpm test、pnpm build。
+完成前先跑受影响的测试，一次一个，绝对禁止全量单测：后端 pwsh -File backend/scripts/Test-Project.ps1 Integration -Class <类名> 与 … Architecture，前端在 frontend/ 跑 pnpm test <包>；
+测试通过后再跑门禁：dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore（0 警告），前端 pnpm check、pnpm build。
 ```
 
 | 工具 | 放在哪里 |
@@ -11372,7 +11376,7 @@ CI（`.github/workflows/ci.yml`）的主作业起 `postgres:19-alpine` 服务并
 
 ::: details 各片耗时不均时重算权重、本机复现某一片
 - 重算权重：用 `gh run download` 下载一轮全绿 CI 的各片结果，交给 `.github/scripts/test-weights.mjs` 重新生成 `test-weights.json`。
-- 复现某一片：先用测试程序的 `-list methods/json -noColor` 列出方法，再用 `test-shard.mjs` 算出这一片的类，按 `--filter-class` 跑。
+- 复现某一片：先用测试程序的 `-list methods/json -noColor` 列出方法，再用 `test-shard.mjs` 算出这一片的类，从失败的类开始用 `pwsh -File backend/scripts/Test-Project.ps1 Integration -Class <类名>` 跑，本机不整片跑。
 :::
 
 ## 进阶与大型项目建议
@@ -11636,12 +11640,15 @@ public sealed class SettingsConfigsTests : IDisposable
 
 ```bash
 dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore
-dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build
-# 只跑一个类（一次一个类）
-dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build --filter-class XiHan.BasicApp.Integration.Tests.SettingsConfigsTests
+# 集成测试写明跑哪几个测试类，多个用逗号隔开
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Class SettingsConfigsTests
+# 架构测试可以整个项目跑
+pwsh -File backend/scripts/Test-Project.ps1 Architecture
 ```
 
-Release 构建要 0 警告（`TreatWarningsAsErrors`）。测试工程是 xUnit v3 的进程内运行器，也可以直接运行构建出的测试程序，用 `-class <全名>` / `-method <全名>` 过滤。
+本机没有全量测试的入口：集成测试每个用例都起一次宿主，一起跑会占满开发机，直接 `dotnet test` 会被拦下。只跑改动影响到的测试类，通过后再跑整个解决方案的 Release 构建；全部测试由 CI 跑。
+
+Release 构建要 0 警告（`TreatWarningsAsErrors`）。测试工程是 xUnit v3 的进程内运行器，也可以直接运行构建出的测试程序，用 `-class <全名>` / `-method <全名>` 写明跑哪几个。
 
 ## 导出契约
 
@@ -14630,12 +14637,12 @@ public sealed class InventoryTests : IDisposable
 | 步骤 | 命令 | 本例结果 |
 | --- | --- | --- |
 | 还原与构建 | `dotnet restore backend/XiHan.BasicApp.slnx`，再 `dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore` | 0 个警告、0 个错误 |
-| 架构测试 | `dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build --filter-class <类名>`，或直接运行 `XiHan.BasicApp.Architecture.Tests` 的测试程序 | 全部通过，只跳过一条源码模式专用的 `FrameworkCheckout_IsAtThePinnedCommit` |
+| 架构测试 | `pwsh -File backend/scripts/Test-Project.ps1 Architecture`，`-Class <类名>` 只跑几个测试类 | 全部通过，只跳过一条源码模式专用的 `FrameworkCheckout_IsAtThePinnedCommit` |
 | 操作清单 | `dotnet run --project backend/src/XiHan.BasicApp.Host -- operations` | 多出一行 `warehouses.list	Preview	Http	permission=inventory.warehouses.read` |
 | 能力图 | `… -- graph` | `xihan.basicapp.inventory` 提供 `basicapp.inventory@1`，依赖逐条解析到提供方 |
 | 模块开关 | 配 `BasicApp__Modules__Inventory__Enabled=false` 再跑 `operations` | 不再有 `warehouses.*` |
 | 契约导出 | `… -- contracts export --out <目录>` | `openapi.json` 里有 `/api/warehouses:list`，`x-tagGroups` 多出一组，含标签 `warehouses` |
-| 集成测试 | `--filter-class XiHan.BasicApp.Integration.Tests.InventoryTests` 与 `PageViewsTests` | 通过；前端缺视图时 `PageViewsTests` 失败 |
+| 集成测试 | `pwsh -File backend/scripts/Test-Project.ps1 Integration -Class InventoryTests,PageViewsTests` | 通过；前端缺视图时 `PageViewsTests` 失败 |
 
 `operations`、`graph` 这类命令会按正常启动的要求连数据库、读 JWT 密钥；本地开发配置齐全时直接用 `--launch-profile Development` 即可。
 
@@ -17830,7 +17837,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 - **先封装后复用的门槛**：一个组合在两个以上模块里出现、且形状稳定，再提到 `packages/components`；只在一个模块里用的放模块自己的 `components/`，避免公共包膨胀。
 - **公共组件不发请求**：`packages/` 不反向引用 `@/`，需要后端数据的组件经应用上下文（`useAppContext().apis`）拿接口，像 `XFileRefUpload` 那样；这样组件能在测试里替换接口。
 - **重型依赖异步加载**：编辑器类组件用 `defineAsyncComponent` 导出，不进首屏依赖图。新加类似的组件照此处理。
-- **改公共组件要跑全套门禁**：`pnpm check`、`pnpm test`、`pnpm build`，并在真实浏览器里看亮 / 暗色、窄视口、键盘与焦点。代码生成的前端模板也照这些组件写页面，改了 `XEditModal` 或表单写法要同步改模板。
+- **改公共组件要跑全套门禁**：先 `pnpm test components`，再逐个跑用到它的模块；通过后跑 `pnpm check`、`pnpm build`，并在真实浏览器里看亮 / 暗色、窄视口、键盘与焦点。代码生成的前端模板也照这些组件写页面，改了 `XEditModal` 或表单写法要同步改模板。
 
 ## 扩展与二次开发
 
@@ -18330,10 +18337,12 @@ async function onSubmit() {
 ## 门禁与测试
 
 ```bash
-pnpm check   # type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
-pnpm test    # Vitest + jsdom
+pnpm test components   # Vitest + jsdom，一次只跑一个包；pnpm test --list 列出包
+pnpm check             # type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions
 pnpm build
 ```
+
+先逐个跑受影响的包，单测通过后再跑 `pnpm check` 与 `pnpm build`。本机没有全量单测的入口，不写包名或写几个包会被拒绝；只看一份用例用 `pnpm exec vitest run <用例路径>`，边改边跑用 `pnpm test:watch <包>`。全部单测由 CI 跑。
 
 | 门禁 | 检查 |
 | --- | --- |
@@ -19288,7 +19297,7 @@ frontend/
 | 开发 | `pnpm dev`（`http://localhost:9100`） |
 | 生成契约 | `pnpm gen:contracts` |
 | 综合检查 | `pnpm check` |
-| 单测 | `pnpm test` |
+| 单测 | `pnpm test <包>`，一次一个包（`pnpm test --list` 列出包） |
 | 构建 | `pnpm build` |
 | 全新打包 | `pnpm build:fresh`（先全新安装再构建） |
 | 端到端冒烟 | `pnpm e2e`（见[开发流程](./development#端到端冒烟)） |
@@ -19322,7 +19331,7 @@ frontend/
 - **大页面拆成页面加组合式函数**：`index.vue` 只放模板与事件分发，数据与表单状态放 `use-<页面>.ts`（样板 `src/modules/settings/views/configs`）。
 - **状态放在该放的地方**：跨页面的（会话、权限、偏好、标签栏）用 Pinia；筛选、弹窗、选择、分页这类局部状态留在页面或局部组合式函数里，不进全局 store。
 - **契约改动走同一提交**：后端操作、导出的 `contracts/*`、生成的 `packages/contracts/*`、页面与测试一起提交，CI 才能对得上。
-- **把门禁当成约束而不是负担**：`pnpm check` 的各项检查把「别手写权限码」「别写裸 px」「各区域键集对称」这些约定落成了机器检查，人多的时候尤其有用。改共享组件、路由、请求、权限或主题时，`pnpm check`、`pnpm test`、`pnpm build` 都跑。
+- **把门禁当成约束而不是负担**：`pnpm check` 的各项检查把「别手写权限码」「别写裸 px」「各区域键集对称」这些约定落成了机器检查，人多的时候尤其有用。改共享组件、路由、请求、权限或主题时，先逐个跑受影响包的单测，通过后 `pnpm check`、`pnpm build` 都跑。
 
 ## 扩展与二次开发
 
@@ -20516,7 +20525,7 @@ return new OrderPage([.. rows.Select(OrderResponse.From)], total.Value, request.
 
 ## 个人设置
 
-列设置（含合计的位置）、搜索设置与条件预设按 `pageCode` 存在本地，并写入用户设置（`user-settings`，场景 `Page`）：开着同步时以后端那份为准，换设备打开页面即取到；其他设备上改了，已打开的页面经实时推送（`UserSettingChanged`）即时应用。偏好设置「通用」里「搜索设置」「表格设置」「条件预设」各有一个同步开关，缺省都开，关掉的那一类只存在本机。
+列设置（含合计的位置）、搜索设置与条件预设按 `pageCode` 存在本地，并写入用户设置（`user-settings`，场景 `Page`）：开着同步时以后端那份为准，换设备打开页面即取到；其他设备上改了，已打开的页面经实时推送（`UserSettingChanged`）即时应用。存过设置之后页面又新加的列与筛选项，排在缺省顺序里它前面那一项的后面，不堆到最后。偏好设置「通用」里「搜索设置」「表格设置」「条件预设」各有一个同步开关，缺省都开，关掉的那一类只存在本机。
 
 排序有三处来源：列设置里每列的升 / 降箭头是这页的默认排序（多列时按列的先后定优先级），点列头排序只在本次浏览有效，条件预设存的是保存那一刻正在用的排序。首次加载时设了默认预设的按预设，否则按默认排序；开着同步时等后端那份回来再定，换了设备也按账号上的默认排序。搜索区「重置」清空筛选后回到默认排序。
 
@@ -20557,7 +20566,7 @@ return new OrderPage([.. rows.Select(OrderResponse.From)], total.Value, request.
 | 本页的操作引导 | 在 `guide` 里写步骤，目标用 `schemaGuideTarget` 取列头、首行单元格、页面操作与行操作 |
 | 搜索字段要特殊映射 | 在资源里自己构造请求，或用 `bounds` 把两个输入框落到同一后端字段 |
 
-通用能力（新的字段类型、新的批量行为）加在 `packages/components/schema`，改完跑 `pnpm check`、`pnpm test`，并按仓库约定跑端到端冒烟，因为列表页引擎在主干流程上。组件本身的问题（表格、菜单、对话框）属于组件库，见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/components/)。
+通用能力（新的字段类型、新的批量行为）加在 `packages/components/schema`，改完先跑 `pnpm test components`，通过后跑 `pnpm check`，并按仓库约定跑端到端冒烟，因为列表页引擎在主干流程上。组件本身的问题（表格、菜单、对话框）属于组件库，见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/components/)。
 
 ## 常见问题
 

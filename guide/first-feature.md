@@ -1425,7 +1425,7 @@ cd frontend && pnpm check
 | `PageViewsTests` | 通过 | 后端登记的组件路径找不到对应的 `index.vue`，或者反过来 |
 | `pnpm check` | 十项依次通过 | lint 的换行规则（一行写了 4 个以上属性、又超过 40 个字符的对象要一个属性一行）、前端文案键不对称、忘了重新生成契约 |
 
-提交之前再照常跑一遍全量测试（`dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build`）。
+提交之前把这次改动影响到的测试类再跑一遍（`pwsh -File backend/scripts/Test-Project.ps1 Integration -Class <类名>`）；全部测试由 CI 跑，本机不跑全量。
 
 ## 跑起来看
 

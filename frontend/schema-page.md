@@ -391,7 +391,7 @@ return new OrderPage([.. rows.Select(OrderResponse.From)], total.Value, request.
 
 ## 个人设置
 
-列设置（含合计的位置）、搜索设置与条件预设按 `pageCode` 存在本地，并写入用户设置（`user-settings`，场景 `Page`）：开着同步时以后端那份为准，换设备打开页面即取到；其他设备上改了，已打开的页面经实时推送（`UserSettingChanged`）即时应用。偏好设置「通用」里「搜索设置」「表格设置」「条件预设」各有一个同步开关，缺省都开，关掉的那一类只存在本机。
+列设置（含合计的位置）、搜索设置与条件预设按 `pageCode` 存在本地，并写入用户设置（`user-settings`，场景 `Page`）：开着同步时以后端那份为准，换设备打开页面即取到；其他设备上改了，已打开的页面经实时推送（`UserSettingChanged`）即时应用。存过设置之后页面又新加的列与筛选项，排在缺省顺序里它前面那一项的后面，不堆到最后。偏好设置「通用」里「搜索设置」「表格设置」「条件预设」各有一个同步开关，缺省都开，关掉的那一类只存在本机。
 
 排序有三处来源：列设置里每列的升 / 降箭头是这页的默认排序（多列时按列的先后定优先级），点列头排序只在本次浏览有效，条件预设存的是保存那一刻正在用的排序。首次加载时设了默认预设的按预设，否则按默认排序；开着同步时等后端那份回来再定，换了设备也按账号上的默认排序。搜索区「重置」清空筛选后回到默认排序。
 
@@ -432,7 +432,7 @@ return new OrderPage([.. rows.Select(OrderResponse.From)], total.Value, request.
 | 本页的操作引导 | 在 `guide` 里写步骤，目标用 `schemaGuideTarget` 取列头、首行单元格、页面操作与行操作 |
 | 搜索字段要特殊映射 | 在资源里自己构造请求，或用 `bounds` 把两个输入框落到同一后端字段 |
 
-通用能力（新的字段类型、新的批量行为）加在 `packages/components/schema`，改完跑 `pnpm check`、`pnpm test`，并按仓库约定跑端到端冒烟，因为列表页引擎在主干流程上。组件本身的问题（表格、菜单、对话框）属于组件库，见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/components/)。
+通用能力（新的字段类型、新的批量行为）加在 `packages/components/schema`，改完先跑 `pnpm test components`，通过后跑 `pnpm check`，并按仓库约定跑端到端冒烟，因为列表页引擎在主干流程上。组件本身的问题（表格、菜单、对话框）属于组件库，见 [XiHan.UI 文档](https://ui.docs.xihanfun.com/components/)。
 
 ## 常见问题
 
