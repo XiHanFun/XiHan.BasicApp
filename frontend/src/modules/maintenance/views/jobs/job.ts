@@ -9,6 +9,7 @@ import type { FieldProblems } from '~/composables'
 import type { JobRetryBackoff, JobRunState, JobScheduleKind, JobSource, JobTrigger, PageQueryMapping, PageRequest, RequestOf, ResponseOf, TriggerState } from '~/contracts'
 import { exportCenter, jobRuns as jobRunsApi, jobs as jobsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { jsonTextProblem } from '~/utils'
 import { formatSeconds } from '../caches/cache'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -703,7 +704,13 @@ function isHttpUrl(text: string): boolean {
 }
 
 /** HTTP 调用参数提交前要校验的字段 */
-export type HttpCallField = 'httpHeaders' | 'httpUrl'
+export type HttpCallField = 'httpBody' | 'httpHeaders' | 'httpUrl'
+
+/** 请求体是不是按 JSON 发：没写 Content-Type 即 JSON，写了的看类型 */
+export function httpCallBodyIsJson(form: Pick<HttpCallForm, 'headers'>): boolean {
+  const contentType = form.headers.find(row => row.name.trim().toLowerCase() === 'content-type')?.value.trim()
+  return !contentType || /[/+]json\b/i.test(contentType)
+}
 
 /**
  * HTTP 调用参数的问题，字段名 → 文案；保留的请求头与内容类型这类细则由后端判定
@@ -724,6 +731,8 @@ export function httpCallProblems(t: Translate, form: HttpCallForm): FieldProblem
     httpHeaders: rows.some(row => !HEADER_NAME.test(row.name.trim()) || /[\r\n]/.test(row.value))
       ? t('maintenance.jobs.http.header_invalid')
       : new Set(names).size !== names.length && t('maintenance.jobs.http.header_duplicate'),
+    // 不带请求体的方法与别的内容类型不看
+    httpBody: httpCallHasBody(form.method) && httpCallBodyIsJson(form) && jsonTextProblem(t, form.body),
   }
 }
 
@@ -742,19 +751,6 @@ export type JobCreateField = 'data' | 'expression' | 'jobType' | 'name' | HttpCa
 
 /** 作业名的文法（与框架的 JobName 一致）：小写字母或数字开头，只含小写字母、数字、点、连字符与下划线，最长 128 */
 const JOB_NAME = /^[a-z0-9][a-z0-9._-]{0,127}$/
-
-/** 参数留空，或是 JSON 对象（不是数组、null 或其他值） */
-function isJobData(text: string): boolean {
-  if (!text.trim())
-    return true
-  try {
-    const value: unknown = JSON.parse(text)
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-  }
-  catch {
-    return false
-  }
-}
 
 /**
  * 新建作业表单的全部问题（提交前校验），字段名 → 文案
@@ -776,7 +772,9 @@ export function jobCreateProblems(t: Translate, form: JobCreateForm): FieldProbl
     expression: !form.expression.trim() && t('maintenance.jobs.expression_required'),
     ...(form.jobType === HTTP_CALL_JOB_TYPE
       ? httpCallProblems(t, form.http)
-      : { data: !isJobData(form.data) && t('maintenance.jobs.data_invalid') }),
+      : {
+          data: jsonTextProblem(t, form.data, 'object'),
+        }),
     ...retryProblems(t, form),
   }
 }

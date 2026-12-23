@@ -58,6 +58,12 @@ export default {
       invalid_entry: '{index}번째 {value}은(는) 올바른 IP 또는 CIDR이 아닙니다',
       too_many: '최대 {max}개입니다',
     },
+    input_problems: {
+      number: '숫자를 입력하세요(예: 100, 0.5)',
+      json: '올바른 JSON이 아닙니다. 따옴표, 쉼표, 괄호를 확인하세요',
+      json_object: '가장 바깥쪽은 JSON 객체(중괄호)여야 합니다',
+      json_array: '가장 바깥쪽은 JSON 배열(대괄호)이어야 합니다',
+    },
     gender: {
       female: '여성',
       male: '남성',

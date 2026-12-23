@@ -79,7 +79,6 @@ export default {
       simulate_starter_placeholder: 'Leer = Sie selbst',
       simulate_starter_help: 'Wer den Workflow startet; Regeln wie Vorgesetzter oder Abteilungsleiter des Initiators verwenden ihn',
       simulate_variables_help: 'Startvariablen (ein JSON-Objekt); Standardwerte und Pflichtprüfungen wie beim Start',
-      simulate_variables_invalid: 'Variablen müssen ein JSON-Objekt sein',
       simulate_outcome_help: 'Für diesen Genehmigungsknoten angenommene Entscheidung',
       simulate_no_user_tasks: 'Dieser Workflow hat keine Genehmigungsknoten',
       btn_simulate: 'Simulieren',

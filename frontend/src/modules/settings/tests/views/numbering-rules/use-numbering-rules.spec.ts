@@ -407,6 +407,16 @@ describe('useNumberingReset', () => {
     })
     expect(Object.keys(problemsOf(resetProblems(t, empty, false)))).toEqual(['nextValue', 'reason'])
     expect(problemsOf(resetProblems(t, { nextValue: '42', reason: 'jump', confirmCode: 'order' }, true))).toEqual({})
+    for (const nextValue of [
+      '0',
+      '042',
+      '-1',
+      '1.5',
+      'abc',
+      '1234567890123456789',
+    ])
+      expect(problemsOf(resetProblems(t, { nextValue, reason: 'jump', confirmCode: '' }, false)), nextValue).toEqual({ nextValue: 'settings.numbering_rules.next_value_invalid' })
+    expect(problemsOf(resetProblems(t, { nextValue: '123456789012345678', reason: 'jump', confirmCode: '' }, false))).toEqual({})
   })
 })
 

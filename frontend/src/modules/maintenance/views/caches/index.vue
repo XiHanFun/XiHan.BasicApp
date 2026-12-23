@@ -5,13 +5,13 @@
 
 <script setup lang="ts">
 import type { CacheNamespace, CacheToast, CacheTreeOption } from './cache'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhCardContent, XhCardHeader, XhCardRoot, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhSpinner, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhCardContent, XhCardHeader, XhCardRoot, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhSpinner, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, h, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Icon, XIconButton, XInput, XSegmented, XSelect, XTooltip, XTree } from '~/components'
-import { dialog, toast } from '~/composables'
+import { Icon, XCodeEditor, XIconButton, XInput, XSegmented, XSelect, XTooltip, XTree } from '~/components'
+import { dialog, toast, useFieldErrors } from '~/composables'
 import { usePermission } from '~/hooks'
-import { copyToClipboard, errorText } from '~/utils'
+import { copyToClipboard, errorText, jsonTextProblem } from '~/utils'
 import {
   batchDeleteToast,
   buildKeyTree,
@@ -77,6 +77,11 @@ const { key: detailKey, entry, loading: loadingValue } = entryState
 const draft = ref('')
 const format = ref<'json' | 'text'>('text')
 const editing = ref(false)
+/** 正在改的值原来就是 JSON：用 JSON 编辑器，写坏了不让保存，读它的程序解析不了 */
+const editingJson = ref(false)
+const valueErrors = useFieldErrors({
+  validate: () => ({ value: editingJson.value && jsonTextProblem(t, draft.value) }),
+})
 const saving = ref(false)
 
 // ── 键列表（左侧） ──
@@ -277,6 +282,8 @@ async function handleCopy() {
 /** 进入编辑：草稿取现在的值，切到文本视图改原文 */
 function startEdit() {
   draft.value = valueText.value ?? ''
+  editingJson.value = isJson(draft.value)
+  valueErrors.clear()
   format.value = 'text'
   editing.value = true
 }
@@ -289,8 +296,8 @@ function cancelEdit() {
 
 /** 保存：过期设置沿用原项，以返回的缓存项刷新详情 */
 async function handleSave() {
-  // 没选中键或内容为空不提交
-  if (!detailKey.value || !draft.value) {
+  // 没选中键、内容为空或 JSON 写坏了不提交
+  if (!detailKey.value || !draft.value || !valueErrors.check()) {
     return
   }
   saving.value = true
@@ -653,18 +660,28 @@ onMounted(async () => {
                       <XhEmptyStateDescription>{{ reason === 'binary' ? t('maintenance.caches.binary_hint') : t('maintenance.caches.unrenderable_hint') }}</XhEmptyStateDescription>
                     </XhEmptyStateRoot>
                   </div>
-                  <!-- 编辑态：文本域 + 保存/取消 -->
+                  <!-- 编辑态：编辑框 + 保存/取消；原值是 JSON 的用 JSON 编辑器，内容按原文改，不重排 -->
                   <template v-else-if="editing">
-                    <XhFieldRoot class="cache-value-field" required>
+                    <XhFieldRoot class="cache-value-field" :invalid="valueErrors.invalid('value')" required @focusout="valueErrors.reveal('value')">
                       <XhFieldLabel>{{ t('maintenance.caches.value') }}</XhFieldLabel>
                       <XhFieldControl>
+                        <XCodeEditor
+                          v-if="editingJson"
+                          v-model:value="draft"
+                          language="json"
+                          inline
+                          class="cache-value-code"
+                          height="auto"
+                        />
                         <XInput
+                          v-else
                           v-model:value="draft"
                           type="textarea"
                           class="cache-value-editor"
                           :placeholder="t('maintenance.caches.value_placeholder')"
                         />
                       </XhFieldControl>
+                      <XhFieldErrorText>{{ valueErrors.error('value') }}</XhFieldErrorText>
                     </XhFieldRoot>
                     <div class="cache-edit-actions">
                       <XhButton variant="subtle" size="sm" @click="cancelEdit">
@@ -946,6 +963,11 @@ onMounted(async () => {
   flex: 1;
   flex-direction: column;
   min-height: 0;
+}
+
+.cache-value-code {
+  flex: 1;
+  min-block-size: 0;
 }
 
 /* 视觉盒是组件库的 control 部件：吃掉编辑区的余量，并当 textarea 的定位参照 */

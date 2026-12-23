@@ -58,6 +58,12 @@ export default {
       invalid_entry: 'L\'entrée {index} ({value}) n\'est ni une IP ni une plage CIDR valide',
       too_many: '{max} entrées au plus',
     },
+    input_problems: {
+      number: 'Saisissez un nombre, par exemple 100 ou 0.5',
+      json: 'JSON non valide ; vérifiez les guillemets, les virgules et les crochets',
+      json_object: 'Le niveau externe doit être un objet JSON (accolades)',
+      json_array: 'Le niveau externe doit être un tableau JSON (crochets)',
+    },
     gender: {
       female: 'Femme',
       male: 'Homme',

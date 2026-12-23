@@ -1378,7 +1378,7 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
               <XNumberInput v-model:value="editor.loginPolicy.maxLoginDevices" name="maxLoginDevices" :min="0" :max="99" :disabled="!editor.loginPolicy.allowMultiLogin" />
             </XhFieldControl>
           </XhFieldRoot>
-          <XhFieldRoot class="xh-span-2" :invalid="policyErrors.invalid('loginIpAllowList')">
+          <XhFieldRoot class="xh-span-2" :invalid="policyErrors.invalid('loginIpAllowList')" @focusout="policyErrors.reveal('loginIpAllowList')">
             <XFieldLabel :help="t('identity.users.login_ip_allow_list_hint', { max: IP_ALLOW_LIST_MAX })">
               {{ t('identity.users.login_ip_allow_list') }}
             </XFieldLabel>

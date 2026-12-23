@@ -57,10 +57,22 @@ const nameOf = (code: string) => names.get(code) ?? code
 const catalog = [
   {
     name: 'subject.roleCodes',
+    kind: 'String' as const,
     aliases: ['subject.role'],
     isFamily: false,
   },
-  { name: 'resource.route.*', aliases: [], isFamily: true },
+  {
+    name: 'resource.route.*',
+    kind: 'String' as const,
+    aliases: [],
+    isFamily: true,
+  },
+  {
+    name: 'environment.hour',
+    kind: 'Number' as const,
+    aliases: [],
+    isFamily: false,
+  },
 ]
 
 describe('授权条件的条目', () => {
@@ -102,7 +114,10 @@ describe('属性与运算符', () => {
     expect(valueHintKey('IpAddress', 'In')).toBe('hint_ip_list')
     expect(valueHintKey('TimeOfDay', 'Between')).toBe('hint_time_range')
     expect(valueHintKey('String', 'IsNotNull')).toBe('hint_no_value')
-    expect(valueHintKey('Number', 'GreaterThan')).toBe('hint_number')
+    expect(valueHintKey('IpAddress', 'Equals')).toBe('hint_ip')
+    // 控件本身就说清了怎么填的不给提示
+    expect(valueHintKey('Number', 'GreaterThan')).toBeNull()
+    expect(valueHintKey('Boolean', 'Equals')).toBeNull()
   })
 
   it('提交前查出全部问题：属性要选，一族属性要填名称，判空以外要填条件值', () => {
@@ -133,6 +148,17 @@ describe('属性与运算符', () => {
       operator: 'In',
       value: 'admin',
     }, catalog)).filter(Boolean)).toEqual([])
+    // 填了的还要对得上值种类
+    expect(conditionProblems(t, {
+      attribute: 'environment.hour',
+      familySuffix: '',
+      operator: 'Between',
+      value: '18,9',
+    }, catalog)).toEqual({
+      attribute: false,
+      familySuffix: false,
+      value: 'access.conditions.value_problems.range_reversed',
+    })
   })
 
   it('一行文字：属性、取反与运算符、值；判空不带值', () => {
@@ -215,11 +241,13 @@ describe('试算与盘点的展示', () => {
     const t = (key: string, values?: Record<string, unknown>) => values
       ? `${key}:${String(values.field)}`
       : key
-    expect(conditionTrialProblems(t, { userId: null, permission: null })).toEqual({
+    expect(conditionTrialProblems(t, { userId: null, permission: null, ip: '10.0.0' })).toEqual({
+      ip: 'access.conditions.value_problems.ip',
       userId: 'common.messages.field_required:access.conditions.label_user',
       permission: 'common.messages.field_required:access.conditions.label_permission',
     })
-    expect(conditionTrialProblems(t, { userId: 'u-1', permission: 'identity.users.read' })).toEqual({
+    expect(conditionTrialProblems(t, { userId: 'u-1', permission: 'identity.users.read', ip: '' })).toEqual({
+      ip: false,
       userId: false,
       permission: false,
     })

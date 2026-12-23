@@ -58,6 +58,12 @@ export default {
       invalid_entry: '第 {index} 條 {value} 不是合法的 IP 或 CIDR 網段',
       too_many: '最多 {max} 條',
     },
+    input_problems: {
+      number: '請填寫數字，如 100 或 0.5',
+      json: '不是合法的 JSON，請檢查引號、逗號與括號',
+      json_object: '最外層必須是 JSON 物件（大括號）',
+      json_array: '最外層必須是 JSON 陣列（中括號）',
+    },
     gender: {
       female: '女',
       male: '男',

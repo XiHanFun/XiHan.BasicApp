@@ -121,6 +121,10 @@ describe('访问策略的条件编辑', () => {
     row.familySuffix = 'id'
     expect(conditionRowGap(row, catalog)).toBe('value')
     expect(conditionsProblem(t, groups, catalog)).toBe('access.policies.editor.warn_value_required{"index":2}')
+    row.attribute = 'environment.ip'
+    row.value = '10.0.0'
+    expect(conditionRowGap(row, catalog)).toBe('value_invalid')
+    expect(conditionsProblem(t, groups, catalog)).toBe('access.policies.editor.warn_value_invalid{"index":2}')
     row.operator = 'IsNull'
     expect(conditionRowGap(row, catalog)).toBeNull()
     expect(conditionsProblem(t, groups, catalog)).toBe(false)

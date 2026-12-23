@@ -223,8 +223,8 @@ describe('configProblems', () => {
       defaultValue: 'few',
     }
     expect(problemsOf(form, 'create')).toEqual({
-      value: 'settings.configs.problems.number',
-      defaultValue: 'settings.configs.problems.number',
+      value: 'common.input_problems.number',
+      defaultValue: 'common.input_problems.number',
     })
     expect(problemsOf({ ...form, value: '10', defaultValue: '' }, 'edit')).toEqual({})
   })
@@ -251,47 +251,47 @@ describe('configValueProblem', () => {
         '79228162514264337593543950335',
       ],
       [
-        ['abc', 'number'],
-        ['1,000', 'number'],
-        ['0x1F', 'number'],
-        ['Infinity', 'number'],
-        ['-', 'number'],
-        ['1e40', 'number'],
+        ['abc', 'common.input_problems.number'],
+        ['1,000', 'common.input_problems.number'],
+        ['0x1F', 'common.input_problems.number'],
+        ['Infinity', 'common.input_problems.number'],
+        ['-', 'common.input_problems.number'],
+        ['1e40', 'common.input_problems.number'],
       ],
     ],
     [
       'Boolean',
       ['true', 'false'],
       [
-        ['True', 'boolean'],
-        ['1', 'boolean'],
-        [' true', 'boolean'],
+        ['True', 'settings.configs.problems.boolean'],
+        ['1', 'settings.configs.problems.boolean'],
+        [' true', 'settings.configs.problems.boolean'],
       ],
     ],
     [
       'Json',
       ['{}', '{ "a": [1, null] }'],
       [
-        ['{ a: 1 }', 'json'],
-        ['{ "a": 1, }', 'json'],
-        ['[]', 'json_object'],
-        ['null', 'json_object'],
-        ['"text"', 'json_object'],
+        ['{ a: 1 }', 'common.input_problems.json'],
+        ['{ "a": 1, }', 'common.input_problems.json'],
+        ['[]', 'common.input_problems.json_object'],
+        ['null', 'common.input_problems.json_object'],
+        ['"text"', 'common.input_problems.json_object'],
       ],
     ],
     [
       'Array',
       ['[]', '["a", 1]'],
       [
-        ['["a"', 'json'],
-        ['{}', 'json_array'],
-        ['1', 'json_array'],
+        ['["a"', 'common.input_problems.json'],
+        ['{}', 'common.input_problems.json_array'],
+        ['1', 'common.input_problems.json_array'],
       ],
     ],
   ])('%s：空白不校验，符合的放行，不符的指出问题', (type, accepted, rejected) => {
     for (const text of ['', '  ', ...accepted])
       expect(configValueProblem(t, type, text), text).toBe(false)
     for (const [text, problem] of rejected)
-      expect(configValueProblem(t, type, text), text).toBe(`settings.configs.problems.${problem}`)
+      expect(configValueProblem(t, type, text), text).toBe(problem)
   })
 })

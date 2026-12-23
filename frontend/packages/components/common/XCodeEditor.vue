@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import type * as Monaco from 'monaco-editor'
 import type { StyleValue } from 'vue'
+import type { CodeEditorAutosize } from './code-editor-size'
 import { XhButton } from '@xihan-ui/vue'
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
@@ -17,6 +18,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '~/stores'
 import { copyToClipboard } from '~/utils'
+import { CODE_LINE_HEIGHT, INLINE_PADDING, inlineEditorHeight } from './code-editor-size'
 import { useControlAttrs } from './control-attrs'
 
 declare global {
@@ -29,7 +31,7 @@ declare global {
  * 代码编辑器：monaco 的封装，只读预览与模板编辑都用它
  *
  * 语言取 language，没给按 fileName 的扩展名推断；主题跟随应用的亮暗色
- * 写 inline 即可嵌在表单里当一个字段用，字段挂来的 aria-* 落到编辑器真正接焦点的输入元素上，其余属性落在根上
+ * 写 inline 即可嵌在表单里当一个字段用，字段挂来的 aria-* 落到编辑器真正接焦点的输入元素上，其余属性落在根上；填 JSON 的字段直接用 XJsonInput
  * monaco 体积大，由 index.ts 异步导出，不进首屏依赖图
  */
 defineOptions({ name: 'XCodeEditor', inheritAttrs: false })
@@ -51,6 +53,8 @@ const props = withDefaults(defineProps<{
   placeholder?: string
   /** 当表单字段用：外观同输入框，不显示行号，自动折行，不弹补全，Tab 去下一个控件而不是缩进 */
   inline?: boolean
+  /** 当表单字段用时高度随内容走的行数区间；不写时按 height 定高 */
+  autosize?: CodeEditorAutosize
 }>(), {
   value: '',
   language: null,
@@ -60,6 +64,7 @@ const props = withDefaults(defineProps<{
   copyable: false,
   placeholder: undefined,
   inline: false,
+  autosize: undefined,
 })
 
 const emit = defineEmits<{
@@ -116,7 +121,7 @@ const INLINE_OPTIONS: Monaco.editor.IStandaloneEditorConstructionOptions = {
   glyphMargin: false,
   folding: false,
   lineDecorationsWidth: 10,
-  padding: { top: 6, bottom: 6 },
+  padding: { top: INLINE_PADDING, bottom: INLINE_PADDING },
   wordWrap: 'on',
   renderLineHighlight: 'none',
   overviewRulerLanes: 0,
@@ -131,6 +136,11 @@ const appStore = useAppStore()
 const { attrs, controlAttrs } = useControlAttrs()
 const containerRef = useTemplateRef<HTMLElement>('container')
 const copied = ref(false)
+/** 内容的高度，含上下留空；折行与增删行时由编辑器报来 */
+const contentHeight = ref(0)
+const editorHeight = computed(() => (props.autosize
+  ? inlineEditorHeight(props.autosize, contentHeight.value)
+  : props.height))
 
 const resolvedLanguage = computed(() => {
   if (props.language) {
@@ -200,7 +210,7 @@ onMounted(() => {
     automaticLayout: true,
     minimap: { enabled: false },
     fontSize: 12,
-    lineHeight: 20,
+    lineHeight: CODE_LINE_HEIGHT,
     tabSize: 2,
     insertSpaces: true,
     scrollBeyondLastLine: false,
@@ -215,6 +225,11 @@ onMounted(() => {
       : {}),
   })
   applyInputAttrs()
+
+  contentHeight.value = instance.getContentHeight()
+  instance.onDidContentSizeChange((event) => {
+    contentHeight.value = event.contentHeight
+  })
 
   instance.onDidChangeModelContent(() => {
     if (suppressChange || !instance) {
@@ -307,7 +322,7 @@ async function handleCopy() {
     v-bind="splitAttrs.root"
     class="xh-editor"
     :class="[attrs.class, { 'xh-editor--inline': inline }]"
-    :style="[{ height }, attrs.style as StyleValue]"
+    :style="[{ height: editorHeight }, attrs.style as StyleValue]"
   >
     <!-- 悬停才露出：显隐与定位落在外层，不在组件库按钮的根上写过渡 -->
     <span v-if="copyable" class="xh-editor__copy">
@@ -359,9 +374,10 @@ async function handleCopy() {
   outline-offset: var(--xh-ring-offset);
 }
 
+/* 铺满外层：外层的高由弹性布局给出时，百分比高度算不出来 */
 .xh-editor__body {
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  inset: 0;
 }
 
 .xh-editor__copy {

@@ -9,6 +9,7 @@ import type { PageQueryMapping, ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { configs as configsApi, exportCenter, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { jsonTextProblem, numberTextProblem } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -44,43 +45,15 @@ export type ConfigEditorMode = 'create' | 'edit' | 'override'
 /** 提交前要校验的字段 */
 export type ConfigField = 'defaultValue' | 'key' | 'name' | 'value'
 
-/** 十进制数的写法：可带正负号、小数与指数，不收千分位、十六进制与 Infinity */
-const DECIMAL_PATTERN = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
-
-/** 后端按 decimal 解析，绝对值到 2 的 96 次方为止 */
-const DECIMAL_LIMIT = 2 ** 96
-
-/** 文本能不能当数字参数的值，与后端同一口径；首尾空白不计 */
-export function isConfigNumber(text: string): boolean {
-  const trimmed = text.trim()
-  return DECIMAL_PATTERN.test(trimmed) && Math.abs(Number(trimmed)) <= DECIMAL_LIMIT
-}
-
-/** JSON 参数的问题：先看是不是合法 JSON，再看最外层是不是要的那一种 */
-function jsonProblem(t: Translate, type: 'Array' | 'Json', text: string): false | string {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  }
-  catch {
-    return t('settings.configs.problems.json')
-  }
-  if (type === 'Array')
-    return !Array.isArray(parsed) && t('settings.configs.problems.json_array')
-  // null 与数组的 typeof 也是 object，要另外排除
-  const isObject = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-  return !isObject && t('settings.configs.problems.json_object')
-}
-
 /** 值或缺省值与数据类型不符时的文案，规则与后端保存时一致；空白即没有值，不校验 */
 export function configValueProblem(t: Translate, type: ConfigDataType, text: string): false | string {
   if (text.trim() === '')
     return false
   switch (type) {
-    case 'Number': return !isConfigNumber(text) && t('settings.configs.problems.number')
+    case 'Number': return numberTextProblem(t, text)
     case 'Boolean': return text !== 'true' && text !== 'false' && t('settings.configs.problems.boolean')
-    case 'Json':
-    case 'Array': return jsonProblem(t, type, text)
+    case 'Json': return jsonTextProblem(t, text, 'object')
+    case 'Array': return jsonTextProblem(t, text, 'array')
     default: return false
   }
 }

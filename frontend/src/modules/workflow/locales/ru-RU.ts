@@ -79,7 +79,6 @@ export default {
       simulate_starter_placeholder: 'Вы сами, если пусто',
       simulate_starter_help: 'Кто запускает процесс; используется правилами вроде руководителя или начальника отдела инициатора',
       simulate_variables_help: 'Начальные переменные (объект JSON); значения по умолчанию и обязательные поля — как при запуске',
-      simulate_variables_invalid: 'Переменные должны быть объектом JSON',
       simulate_outcome_help: 'Предполагаемое решение для этого узла',
       simulate_no_user_tasks: 'В этом процессе нет узлов согласования',
       btn_simulate: 'Смоделировать',

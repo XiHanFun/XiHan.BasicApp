@@ -10,7 +10,7 @@ import type { ServerDiagnostic } from './server-diagnostics'
 import type { FlowDesignerEventMap, FlowDocument, WorkflowJsonDefinition, XhFlowDesigner } from '~/designers/flow'
 import { computed, getCurrentInstance, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { XEditModal, XInput } from '~/components'
+import { XCodeEditor, XEditModal } from '~/components'
 import { toast } from '~/composables'
 import { workflowDefinitions } from '~/contracts'
 import { DesignerMenubarTitle, DesignerStatusText } from '~/designers'
@@ -340,11 +340,12 @@ function handleSave() {
       :save-text="t('workflow.designer.btn_apply_json')"
       @save="applyJsonToCanvas"
     >
-      <XInput
+      <XCodeEditor
         v-model:value="jsonText"
-        type="textarea"
-        class="workflow-designer__json font-mono"
+        language="json"
+        height="var(--xh-viewport-h-lg)"
         :placeholder="t('workflow.designer.json_placeholder')"
+        :aria-label="t('workflow.designer.engine_json')"
       />
     </XEditModal>
   </div>
@@ -355,11 +356,5 @@ function handleSave() {
 .workflow-designer__canvas {
   flex: 1 1 0;
   min-block-size: 0;
-}
-
-/* 引擎定义 JSON 一屏放得下常见的流程，再长就在文本域里滚动 */
-.workflow-designer__json :deep(textarea) {
-  block-size: var(--xh-viewport-h-lg);
-  resize: vertical;
 }
 </style>

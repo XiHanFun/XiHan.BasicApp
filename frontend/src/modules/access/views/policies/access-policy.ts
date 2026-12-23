@@ -9,6 +9,7 @@ import type { FieldProblems } from '~/composables'
 import type { RequestOf, ResponseOf } from '~/contracts'
 import { policies as policiesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { conditionValueProblem } from '../roles/condition-value'
 import { composeAttributeName, requiresValue, resolveAttribute } from '../roles/permission-condition'
 
 export type AccessPolicyRow = ResponseOf<'policies.list'>['items'][number]
@@ -135,10 +136,10 @@ export function toConditions(groups: readonly ConditionGroupModel[], catalog: re
     }))
 }
 
-/** 一条条件第一处没填完的地方：属性、一族属性的名称或条件值；填好为空 */
-export type ConditionRowGap = 'attribute' | 'family_suffix' | 'value'
+/** 一条条件第一处没填好的地方：没选属性、没填一族属性的名称、没填条件值或条件值写得不对 */
+export type ConditionRowGap = 'attribute' | 'family_suffix' | 'value' | 'value_invalid'
 
-/** 按属性、一族属性的名称、条件值的顺序找第一处没填的；都填好为 null */
+/** 按属性、一族属性的名称、条件值的顺序找第一处没填好的；都填好为 null */
 export function conditionRowGap(row: ConditionRowModel, catalog: readonly ConditionAttribute[]): ConditionRowGap | null {
   const attribute = catalog.find(item => item.name === row.attribute)
   if (!attribute)
@@ -147,12 +148,14 @@ export function conditionRowGap(row: ConditionRowModel, catalog: readonly Condit
     return 'family_suffix'
   if (requiresValue(row.operator) && !row.value.trim())
     return 'value'
-  return null
+  return conditionValueProblem(key => key, attribute.kind, row.operator, row.value)
+    ? 'value_invalid'
+    : null
 }
 
 /**
- * 条件编辑的问题（提交前校验）：一条条件都没有，或第一条没填完的条件；都填好为 false
- * 没填完的各条在编辑器里按 conditionRowGap 标出
+ * 条件编辑的问题（提交前校验）：一条条件都没有，或第一条没填好的条件；都填好为 false
+ * 没填好的各条在编辑器里按 conditionRowGap 标出
  */
 export function conditionsProblem(t: Translate, groups: readonly ConditionGroupModel[], catalog: readonly ConditionAttribute[]): false | string {
   const rows = groups.flatMap(group => group.rows)
@@ -163,6 +166,7 @@ export function conditionsProblem(t: Translate, groups: readonly ConditionGroupM
       case 'attribute': return t('access.policies.editor.warn_attribute_required', { index: index + 1 })
       case 'family_suffix': return t('access.policies.editor.warn_family_suffix_required', { index: index + 1 })
       case 'value': return t('access.policies.editor.warn_value_required', { index: index + 1 })
+      case 'value_invalid': return t('access.policies.editor.warn_value_invalid', { index: index + 1 })
     }
   }
   return false

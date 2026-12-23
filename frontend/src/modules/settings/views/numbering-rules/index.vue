@@ -756,7 +756,7 @@ function openDetail(row: RuleRow) {
         </XhAlertContent>
       </XhAlertRoot>
       <XhFormRoot :id="resetFormId" data-testid="numbering-reset-form" @submit="onResetSubmit">
-        <XhFieldRoot :invalid="resetFieldErrors.invalid('nextValue')" required>
+        <XhFieldRoot :invalid="resetFieldErrors.invalid('nextValue')" required @focusout="resetFieldErrors.reveal('nextValue')">
           <XhFieldLabel>{{ t('settings.numbering_rules.next_value') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="resetter.form.nextValue" name="nextValue" :max-length="18" inputmode="numeric" autocomplete="off" />

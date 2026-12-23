@@ -124,17 +124,19 @@ export function ruleProblems(t: Translate, form: RuleForm, mode: EditorMode): Fi
 }
 
 /**
- * 安全重置表单的全部问题（提交前校验必填），字段名 → 文案
- * 值是否在位数范围内、是否大于已发出的最大值与确认码是否对得上由后端判定
+ * 安全重置表单的全部问题（必填、流水值的写法），字段名 → 文案
+ * 值是否大于已发出的最大值与确认码是否对得上由后端判定
  * @param t 翻译
  * @param form 表单
  * @param needsConfirm 是否要回填规则编码（平台规则）
  */
 export function resetProblems(t: Translate, form: ResetForm, needsConfirm: boolean): FieldProblems<keyof ResetForm> {
   return {
-    nextValue: !form.nextValue.trim() && t('common.messages.field_required', {
-      field: t('settings.numbering_rules.next_value'),
-    }),
+    nextValue: form.nextValue.trim()
+      ? !SEQUENCE_VALUE.test(form.nextValue.trim()) && t('settings.numbering_rules.next_value_invalid')
+      : t('common.messages.field_required', {
+          field: t('settings.numbering_rules.next_value'),
+        }),
     reason: !form.reason.trim() && t('common.messages.field_required', {
       field: t('settings.numbering_rules.reset_reason'),
     }),

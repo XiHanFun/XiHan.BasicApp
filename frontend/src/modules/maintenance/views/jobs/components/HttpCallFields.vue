@@ -9,15 +9,15 @@ import type { HttpCallForm, HttpCallMethod, HttpHeaderRow } from '../job'
 import { XhFieldArrayAddTrigger, XhFieldArrayColumnHeader, XhFieldArrayHeader, XhFieldArrayItem, XhFieldArrayItemAction, XhFieldArrayItemCell, XhFieldArrayItemDeleteTrigger, XhFieldArrayItemLabel, XhFieldArrayRoot, XhFieldArrayTable, XhFieldBoundary, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Icon, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
-import { HTTP_CALL_MAX_HEADERS, HTTP_CALL_MAX_TIMEOUT, HTTP_CALL_METHODS, httpCallHasBody } from '../job'
+import { Icon, XFieldLabel, XInput, XJsonInput, XNumberInput, XSelect } from '~/components'
+import { HTTP_CALL_MAX_HEADERS, HTTP_CALL_MAX_TIMEOUT, HTTP_CALL_METHODS, httpCallBodyIsJson, httpCallHasBody } from '../job'
 
 /**
  * HTTP 调用作业的参数：地址、方法、等响应的秒数、请求头（逐行，可标为密钥）与请求体
  *
  * 新建作业选了 HTTP 调用类型时代替参数 JSON，放在父表单的两列网格里；请求头是字段数组的表格，
  * 字段的标签接到表格上，格里的控件用字段边界断开、各取列名；
- * 标为密钥的请求头由后端加密存储、之后不再回显，GET 与 HEAD 不显示请求体
+ * 标为密钥的请求头由后端加密存储、之后不再回显，GET 与 HEAD 不显示请求体，请求体按 JSON 发时用 JSON 编辑器
  */
 defineOptions({ name: 'HttpCallFields' })
 
@@ -26,6 +26,13 @@ defineProps<{
   urlError?: string
   /** 请求头的提交前校验文案；没报出为空 */
   headersError?: string
+  /** 请求体的校验文案；没报出为空 */
+  bodyError?: string
+}>()
+
+const emit = defineEmits<{
+  /** 焦点离开请求体，由父表单报出它的问题 */
+  bodyLeave: []
 }>()
 
 const model = defineModel<HttpCallForm>({ required: true })
@@ -172,13 +179,15 @@ function onRows(details: FieldArrayValueChangeDetails) {
     <XhFieldErrorText>{{ headersError }}</XhFieldErrorText>
   </XhFieldRoot>
 
-  <XhFieldRoot v-if="httpCallHasBody(model.method)" class="xh-span-2">
+  <XhFieldRoot v-if="httpCallHasBody(model.method)" class="xh-span-2" :invalid="!!bodyError" @focusout="emit('bodyLeave')">
     <XFieldLabel :help="t('maintenance.jobs.http.body_hint')">
       {{ t('maintenance.jobs.http.body') }}
     </XFieldLabel>
     <XhFieldControl>
-      <XInput :value="model.body" name="httpBody" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }" :placeholder="BODY_EXAMPLE" @update:value="(value: string) => set('body', value)" />
+      <XJsonInput v-if="httpCallBodyIsJson(model)" :value="model.body" name="httpBody" :placeholder="BODY_EXAMPLE" @update:value="(value: string) => set('body', value)" />
+      <XInput v-else :value="model.body" name="httpBody" type="textarea" :autosize="{ minRows: 4, maxRows: 12 }" @update:value="(value: string) => set('body', value)" />
     </XhFieldControl>
+    <XhFieldErrorText>{{ bodyError }}</XhFieldErrorText>
   </XhFieldRoot>
 </template>
 

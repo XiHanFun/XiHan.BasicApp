@@ -79,7 +79,6 @@ export default {
       simulate_starter_placeholder: 'Vous-même si vide',
       simulate_starter_help: 'Qui démarre le workflow ; les règles comme le responsable ou le chef de service de l\'initiateur l\'utilisent',
       simulate_variables_help: 'Variables de départ (un objet JSON) ; valeurs par défaut et champs obligatoires comme au démarrage',
-      simulate_variables_invalid: 'Les variables doivent être un objet JSON',
       simulate_outcome_help: 'Décision supposée pour ce nœud d\'approbation',
       simulate_no_user_tasks: 'Ce workflow n\'a aucun nœud d\'approbation',
       btn_simulate: 'Simuler',

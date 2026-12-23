@@ -10,12 +10,12 @@ import type { FlowNodeStatus } from '~/designers/flow'
 import { XhButton, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormFieldGroup, XhFormRoot, XhSeparator, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { actionConfirmText, renderTag, SchemaPage, XEditModal, XInput, XJsonBlock } from '~/components'
+import { actionConfirmText, renderTag, SchemaPage, XEditModal, XInput, XJsonBlock, XJsonInput } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { toPageRequest, toSchemaPageResult, workflowInstances } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { useAuthStore } from '~/stores'
-import { formatDate } from '~/utils'
+import { formatDate, jsonTextProblem } from '~/utils'
 import WorkflowGraphView from '../definitions/designer/WorkflowGraphView.vue'
 import { graphStatuses, instanceStatusTone, nodeStatusTone, nodeTitles, outcomeTone, standardOutcome } from './instance-labels'
 import InstanceJumpModal from './InstanceJumpModal.vue'
@@ -467,10 +467,11 @@ const signalFormId = useId()
 const signalVisible = ref(false)
 const signalLoading = ref(false)
 const signalForm = ref({ name: '', correlationId: '', payload: '{}' })
-/** 信号名称必填，报在字段下方；后端返回的错误用 toast */
+/** 信号名称必填、载荷要是 JSON 对象，报在字段下方；后端返回的错误用 toast */
 const signalFieldErrors = useFieldErrors({
   validate: () => ({
     name: !signalForm.value.name.trim() && t('workflow.instances.signal_name_required'),
+    payload: jsonTextProblem(t, signalForm.value.payload, 'object'),
   }),
   root: signalFormId,
 })
@@ -787,12 +788,12 @@ function onAction(payload: SchemaActionPayload) {
           </XhFieldRoot>
         </XhFormFieldGroup>
         <XhFormFieldGroup name="payload" class="xh-span-2">
-          <XhFieldRoot>
+          <XhFieldRoot :invalid="signalFieldErrors.invalid('payload')" @focusout="signalFieldErrors.reveal('payload')">
             <XhFieldLabel>{{ t('workflow.instances.signal_payload') }}</XhFieldLabel>
             <XhFieldControl>
-              <XInput v-model:value="signalForm.payload" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" class="font-mono" />
+              <XJsonInput v-model:value="signalForm.payload" />
             </XhFieldControl>
-            <XhFieldErrorText />
+            <XhFieldErrorText>{{ signalFieldErrors.error('payload') }}</XhFieldErrorText>
           </XhFieldRoot>
         </XhFormFieldGroup>
       </XhFormRoot>

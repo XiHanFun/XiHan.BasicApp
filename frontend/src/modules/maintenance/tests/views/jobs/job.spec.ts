@@ -739,9 +739,9 @@ describe('任务调度：新建与删除运行时作业', () => {
       'null',
       '7',
       '"text"',
-      '{ days: 7 }',
     ])
-      expect(problemsOf(jobCreateProblems(t, { ...valid, data }))).toEqual({ data: 'maintenance.jobs.data_invalid' })
+      expect(problemsOf(jobCreateProblems(t, { ...valid, data }))).toEqual({ data: 'common.input_problems.json_object' })
+    expect(problemsOf(jobCreateProblems(t, { ...valid, data: '{ days: 7 }' }))).toEqual({ data: 'common.input_problems.json' })
   })
 
   it('hTTP 调用的参数：密钥请求头进 secretHeaders，空行与留空的项不写，GET 与 HEAD 不带请求体', () => {
@@ -775,6 +775,29 @@ describe('任务调度：新建与删除运行时作业', () => {
       url: 'https://example.com/hook',
       method: 'GET',
     })
+  })
+
+  it('hTTP 请求体按 JSON 发的要是合法 JSON：没写 Content-Type 即 JSON，写了的看类型，不带请求体的方法不查', () => {
+    /** 给定内容类型与请求体时报的问题 */
+    const bodyProblem = (contentType: null | string, body: string, method: 'GET' | 'POST' = 'POST') => problemsOf(httpCallProblems(t, {
+      ...blankHttpCall(),
+      url: 'https://example.com/hook',
+      method,
+      headers: contentType === null
+        ? []
+        : [
+            { name: 'content-type', value: contentType, secret: false },
+          ],
+      body,
+    }))
+    const broken = { httpBody: 'common.input_problems.json' }
+    expect(bodyProblem(null, '{"a":1}')).toEqual({})
+    expect(bodyProblem(null, '')).toEqual({})
+    expect(bodyProblem(null, 'a=1')).toEqual(broken)
+    expect(bodyProblem('application/json; charset=utf-8', 'a=1')).toEqual(broken)
+    expect(bodyProblem('application/cloudevents+json', 'a=1')).toEqual(broken)
+    expect(bodyProblem('application/x-www-form-urlencoded', 'a=1')).toEqual({})
+    expect(bodyProblem(null, 'a=1', 'GET')).toEqual({})
   })
 
   it('hTTP 调用提交前校验地址与请求头，新建时代替参数 JSON 的校验并拼成参数', () => {

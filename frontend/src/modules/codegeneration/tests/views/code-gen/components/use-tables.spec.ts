@@ -1,6 +1,6 @@
 import type { TableEditForm } from '@/modules/codegeneration/views/code-gen/components/use-tables'
 import { describe, expect, it } from 'vitest'
-import { actionsConflict, enumKey, parseEnabledActions, serializeEnabledActions, tableEditProblems, tablesResource } from '@/modules/codegeneration/views/code-gen/components/use-tables'
+import { actionsConflict, constValuesProblem, enumKey, parseEnabledActions, serializeEnabledActions, tableEditProblems, tablesResource } from '@/modules/codegeneration/views/code-gen/components/use-tables'
 import { configureRequest } from '~/request'
 
 describe('包含操作', () => {
@@ -148,5 +148,24 @@ describe('tablesResource', () => {
         ],
       },
     })
+  })
+})
+
+describe('常量选项', () => {
+  it('选项来源是常量的列要填且是合法 JSON；别的来源与基类的列不查', () => {
+    /** 一列常量选项报的问题 */
+    const problem = (constValues: null | string, patch: { dictSelectorType?: 'DictSelector', isBase?: boolean } = {}) =>
+      constValuesProblem(key => key, {
+        constValues,
+        dictSelectorType: 'ConstSelector',
+        isBase: false,
+        ...patch,
+      })
+    expect(problem('[{"value":1,"label":"启用"}]')).toBe(false)
+    expect(problem('[{value:1}]')).toBe('common.input_problems.json')
+    expect(problem(null)).toBe('common.messages.field_required')
+    expect(problem(' ')).toBe('common.messages.field_required')
+    expect(problem('{', { dictSelectorType: 'DictSelector' })).toBe(false)
+    expect(problem('{', { isBase: true })).toBe(false)
   })
 })

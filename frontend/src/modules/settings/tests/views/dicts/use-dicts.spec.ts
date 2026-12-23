@@ -467,5 +467,8 @@ describe('useDictItemEditor', () => {
       name: 'common.messages.field_required{"field":"settings.dicts.item_fields.name"}',
     })
     expect(itemProblemsOf({ ...editor.form, code: 'hangzhou', name: 'Hangzhou' }, 'create')).toEqual({})
+    // 元数据只要是合法 JSON，不限对象
+    expect(itemProblemsOf({ ...editor.form, name: 'Hangzhou', metadata: '["a"]' }, 'edit')).toEqual({})
+    expect(itemProblemsOf({ ...editor.form, name: 'Hangzhou', metadata: '{bad' }, 'edit')).toEqual({ metadata: 'common.input_problems.json' })
   })
 })

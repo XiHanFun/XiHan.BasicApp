@@ -58,6 +58,12 @@ export default {
       invalid_entry: 'Entry {index} ({value}) is not a valid IP address or CIDR range',
       too_many: 'At most {max} entries',
     },
+    input_problems: {
+      number: 'Enter a number, such as 100 or 0.5',
+      json: 'Not valid JSON; check the quotes, commas and brackets',
+      json_object: 'The outermost level must be a JSON object (curly braces)',
+      json_array: 'The outermost level must be a JSON array (square brackets)',
+    },
     gender: {
       female: 'Female',
       male: 'Male',

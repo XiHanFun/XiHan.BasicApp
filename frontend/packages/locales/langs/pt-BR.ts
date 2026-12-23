@@ -58,6 +58,12 @@ export default {
       invalid_entry: 'A entrada {index} ({value}) não é um IP nem uma faixa CIDR válida',
       too_many: 'No máximo {max} entradas',
     },
+    input_problems: {
+      number: 'Informe um número, por exemplo 100 ou 0.5',
+      json: 'JSON inválido; verifique as aspas, as vírgulas e os colchetes',
+      json_object: 'O nível externo deve ser um objeto JSON (chaves)',
+      json_array: 'O nível externo deve ser um array JSON (colchetes)',
+    },
     gender: {
       female: 'Feminino',
       male: 'Masculino',

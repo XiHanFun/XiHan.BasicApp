@@ -10,7 +10,7 @@ import type { SimulationNode, SimulationResult } from './definition-simulation'
 import { XhButton, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhSeparator, XhStepsDescription, XhStepsIndicator, XhStepsItem, XhStepsList, XhStepsRoot, XhStepsSeparator, XhStepsTitle, XhStepsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Icon, XFieldLabel, XInput, XSelect } from '~/components'
+import { Icon, XFieldLabel, XJsonInput, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { workflowDefinitions } from '~/contracts'
 import WorkflowUserPicker from '../../components/WorkflowUserPicker.vue'
@@ -130,12 +130,12 @@ async function run() {
               />
             </XhFieldControl>
           </XhFieldRoot>
-          <XhFieldRoot :invalid="fieldErrors.invalid('variables')">
+          <XhFieldRoot :invalid="fieldErrors.invalid('variables')" @focusout="fieldErrors.reveal('variables')">
             <XFieldLabel :help="t('workflow.definitions.simulate_variables_help')">
               {{ t('workflow.definitions.variables') }}
             </XFieldLabel>
             <XhFieldControl>
-              <XInput v-model:value="form.variables" type="textarea" :autosize="{ minRows: 3, maxRows: 8 }" class="font-mono" />
+              <XJsonInput v-model:value="form.variables" />
             </XhFieldControl>
             <XhFieldErrorText>{{ fieldErrors.error('variables') }}</XhFieldErrorText>
           </XhFieldRoot>

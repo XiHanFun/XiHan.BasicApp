@@ -216,11 +216,12 @@ watch(open, (value) => {
             </XhFieldControl>
             <XhFieldErrorText>{{ fieldErrors.error('permission') }}</XhFieldErrorText>
           </XhFieldRoot>
-          <XhFieldRoot>
+          <XhFieldRoot :invalid="fieldErrors.invalid('ip')" @focusout="fieldErrors.reveal('ip')">
             <XhFieldLabel>{{ t('access.conditions.label_ip') }}</XhFieldLabel>
             <XhFieldControl>
               <XInput v-model:value="form.ip" name="ip" clearable :placeholder="t('access.conditions.ph_ip')" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('ip') }}</XhFieldErrorText>
           </XhFieldRoot>
           <XhFieldRoot>
             <XhFieldLabel>{{ t('access.conditions.label_time') }}</XhFieldLabel>

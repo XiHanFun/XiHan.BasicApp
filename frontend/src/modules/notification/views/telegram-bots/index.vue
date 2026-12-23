@@ -309,14 +309,14 @@ async function removeRow(row: TelegramBotRow) {
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('token') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="fieldErrors.invalid('adminUsers')" class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('adminUsers')" class="xh-span-2" @focusout="fieldErrors.reveal('adminUsers')">
           <XhFieldLabel>{{ t('notification.telegram_bots.form.admin_users') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.adminUsers" name="adminUsers" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.admin_users_placeholder')" />
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('adminUsers') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="fieldErrors.invalid('allowedGroupChatIds')" class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('allowedGroupChatIds')" class="xh-span-2" @focusout="fieldErrors.reveal('allowedGroupChatIds')">
           <XhFieldLabel>{{ t('notification.telegram_bots.form.allowed_group_chat_ids') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.allowedGroupChatIds" name="allowedGroupChatIds" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.allowed_group_chat_ids_placeholder')" />
@@ -330,7 +330,7 @@ async function removeRow(row: TelegramBotRow) {
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('allowedCommands') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="fieldErrors.invalid('broadcastChatIds')" class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('broadcastChatIds')" class="xh-span-2" @focusout="fieldErrors.reveal('broadcastChatIds')">
           <XFieldLabel :help="t('notification.telegram_bots.form.broadcast_chat_ids_hint')">
             {{ t('notification.telegram_bots.form.broadcast_chat_ids') }}
           </XFieldLabel>

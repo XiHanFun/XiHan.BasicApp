@@ -9,7 +9,7 @@ import type { FieldProblems } from '~/composables'
 import type { PageQueryMapping, RequestOf, ResponseOf, SmsProvider } from '~/contracts'
 import { smsConfigs as smsConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
-import { blankToNull } from '~/utils'
+import { blankToNull, jsonTextProblem } from '~/utils'
 import { MESSAGING_CODE_PATTERN } from '../../labels'
 
 export type SmsConfigRow = ResponseOf<'sms-configs.list'>['items'][number]
@@ -119,7 +119,9 @@ export function smsConfigProblems(t: Translate, form: SmsConfigForm, hasSecret: 
     accessKeyId: !form.accessKeyId.trim() && t('notification.sms_configs.message.input_access_key_id'),
     accessKeySecret: !form.accessKeySecret.trim() && !(form.id && hasSecret) && t('notification.sms_configs.message.input_access_key_secret'),
     sdkAppId: needsSdkAppId(form.provider) && !form.sdkAppId.trim() && t('notification.sms_configs.message.input_sdk_app_id'),
-    templateMap: !isValidTemplateMap(form.templateMap) && t('notification.sms_configs.message.template_map_invalid'),
+    // 先指出 JSON 本身写坏的，再看值是不是都是字符串
+    templateMap: jsonTextProblem(t, form.templateMap, 'object')
+      || (!isValidTemplateMap(form.templateMap) && t('notification.sms_configs.message.template_map_invalid')),
   }
 }
 

@@ -7,13 +7,13 @@
 import type { ColumnRow, DictSelectorType, HtmlType, QueryType, TableRow } from './use-tables'
 import type { XDataTableColumn } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhCheckbox, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
-import { computed, h, reactive, ref, watch } from 'vue'
+import { XhCheckbox, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { computed, h, reactive, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XDataTable, XEditModal, XInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { codegenTableColumns, codegenTables, dicts } from '~/contracts'
-import { DICT_SELECTOR_TYPES, enumKey, HTML_TYPES, QUERY_TYPES } from './use-tables'
+import { constValuesProblem, DICT_SELECTOR_TYPES, enumKey, HTML_TYPES, QUERY_TYPES } from './use-tables'
 
 /**
  * 代码生成的列配置弹窗：一张表的列配置整体保存
@@ -38,6 +38,15 @@ const { t } = useI18n()
 const loading = ref(false)
 const submitLoading = ref(false)
 const rows = ref<ColumnRow[]>([])
+const tableRef = useTemplateRef<HTMLElement>('table')
+/** 常量选项的问题按列报在格子里，键是列配置的 ID；后端返回的错误用 toast */
+const constErrors = useFieldErrors<string>({
+  validate: () => Object.fromEntries(rows.value.map(row => [
+    row.id,
+    constValuesProblem(t, row),
+  ])),
+  root: tableRef,
+})
 
 // 每次打开都重取：列配置，以及字典与关联表的候选
 watch(
@@ -183,6 +192,7 @@ async function loadColumns() {
   if (!props.tableId)
     return
   loading.value = true
+  constErrors.clear()
   try {
     rows.value = (await codegenTableColumns.list({ tableId: props.tableId })).items
     // 已配了关联的列，先把关联表的列取回来，显示列下拉才有候选
@@ -295,15 +305,23 @@ function renderSelectorValue(row: ColumnRow) {
     ])
   }
   if (row.dictSelectorType === 'ConstSelector') {
-    return h(XInput, {
-      'size': 'sm',
-      'disabled': isLocked(row),
-      'value': row.constValues ?? '',
-      'placeholder': t('codegeneration.code_gen.column.col_const_values_placeholder'),
-      'onUpdate:value': (raw: string | number | (string | number)[] | null) => {
-        row.constValues = raw as string
-      },
-    })
+    // 问题直接写在格子里；离开这一格就报，提交前再整表查一遍
+    return h(XhFieldRoot, {
+      invalid: constErrors.invalid(row.id),
+      onFocusout: () => constErrors.reveal(row.id),
+    }, () => [
+      h(XhFieldControl, () => h(XInput, {
+        'size': 'sm',
+        'disabled': isLocked(row),
+        'value': row.constValues ?? '',
+        'placeholder': t('codegeneration.code_gen.column.col_const_values_placeholder'),
+        'aria-label': `${t('codegeneration.code_gen.column.col_dict_value')} · ${row.columnName}`,
+        'onUpdate:value': (raw: string) => {
+          row.constValues = raw
+        },
+      })),
+      h(XhFieldErrorText, () => constErrors.error(row.id)),
+    ])
   }
   // 没有选项来源的列没什么可配
   return h('span', { class: 'empty-cell' }, '—')
@@ -459,9 +477,9 @@ const columns = computed<XDataTableColumn<ColumnRow>[]>(() => [
   },
 ])
 
-/** 整批保存列配置，成了收起弹窗 */
+/** 整批保存列配置，成了收起弹窗；常量选项没写对的报在格子里，不提交 */
 async function handleSubmit() {
-  if (!props.tableId)
+  if (!props.tableId || !constErrors.check())
     return
   submitLoading.value = true
   try {
@@ -519,13 +537,15 @@ async function handleSubmit() {
     @update:show="emit('update:show', $event)"
     @save="handleSubmit"
   >
-    <XDataTable
-      :columns="columns"
-      :data="rows"
-      :loading="loading"
-      max-height="60vh"
-      :row-key="(row: ColumnRow) => row.id"
-    />
+    <div ref="table">
+      <XDataTable
+        :columns="columns"
+        :data="rows"
+        :loading="loading"
+        max-height="60vh"
+        :row-key="(row: ColumnRow) => row.id"
+      />
+    </div>
   </XEditModal>
 </template>
 

@@ -79,7 +79,6 @@ export default {
       simulate_starter_placeholder: '비워 두면 본인',
       simulate_starter_help: '누가 기안한 것으로 결재자를 찾을지 정합니다(기안자의 상급자, 부서장 등 규칙에 쓰임)',
       simulate_variables_help: '시작 변수(JSON 객체). 기안할 때처럼 기본값을 채우고 필수를 확인합니다',
-      simulate_variables_invalid: '변수는 JSON 객체여야 합니다',
       simulate_outcome_help: '이 결재 노드에서 가정할 결과',
       simulate_no_user_tasks: '이 워크플로에는 결재 노드가 없습니다',
       btn_simulate: '시뮬레이션',
