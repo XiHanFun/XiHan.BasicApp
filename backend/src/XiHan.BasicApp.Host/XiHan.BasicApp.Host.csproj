@@ -4,7 +4,7 @@
     <Description>XiHan.BasicApp 宿主：Full Profile + SqlSugar + JWT + 数据库 Provider + 发件箱，配了连接时装 Redis 与 RabbitMQ，映射 HTTP / OpenAPI / Scalar / MCP / gRPC / CloudEvents 端点。</Description>
     <!-- 最小 API 的端点委托在编译期生成，去掉反射绑定 -->
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
-    <UserSecretsId>xihan-basicapp-next</UserSecretsId>
+    <UserSecretsId>xihan-basicapp</UserSecretsId>
     <!-- App_Data 是本机运行时写入的文件存储，不属于工程：不进编译、发布与解决方案资源管理器 -->
     <DefaultItemExcludes>$(DefaultItemExcludes);App_Data/**</DefaultItemExcludes>
   </PropertyGroup>

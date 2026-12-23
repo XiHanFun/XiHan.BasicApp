@@ -4,6 +4,10 @@
 
 ## 未发布
 
+::: tip 升级须知
+- 用 `dotnet user-secrets` 存过本机开发配置的：宿主工程的 `UserSecretsId` 改为 `xihan-basicapp`，把 `%APPDATA%\Microsoft\UserSecrets`（Linux、macOS 是 `~/.microsoft/usersecrets`）下的 `xihan-basicapp-next` 文件夹改成这个名字，否则读不到
+:::
+
 - **新增** 登录 IP 白名单：账号可以限定只从哪些 IP 登录和使用，本人在个人中心「安全设置」里设，管理员在用户管理里设，保存立即生效（见[身份认证](./backend/authentication#登录-ip-白名单)）
 - **新增** 配置项 `BasicApp:Auth:LoginIpAllowListEnabled`：把自己锁在外面时暂停核对
 - **调整** 二次开发的后端：`ISessionStatus.IsActiveAsync` 改收调用上下文，判定时一并核对来源地址
