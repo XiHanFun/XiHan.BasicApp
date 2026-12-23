@@ -12,7 +12,7 @@ import { XInput } from '~/components'
 import { toast } from '~/composables'
 import { useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
-import { useAppContext, useAuthStore } from '~/stores'
+import { useAppContext, useAuthStore, useSiteStore } from '~/stores'
 import CodeCountdown from '../shared/CodeCountdown.vue'
 import { OTP_CODE_LENGTH } from '../shared/pin-code'
 import { useAuthFormInvalid } from './use-auth-form-invalid'
@@ -29,7 +29,7 @@ const redirect = useAuthRedirect()
 const resendSeconds = ref(0)
 
 const formData = ref({
-  tenant: '',
+  tenant: useSiteStore().loginTenant,
   phone: '',
   code: '',
 })

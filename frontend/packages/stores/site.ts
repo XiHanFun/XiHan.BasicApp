@@ -25,6 +25,9 @@ export const DEFAULT_SITE_SUBTITLE = import.meta.env.VITE_APP_SUBTITLE || null
 /** 站点设置里没有登录页说明时的说明，取 .env 的 VITE_APP_DESCRIPTION；没配为 null，登录页用界面自带的 */
 export const DEFAULT_SITE_DESCRIPTION = import.meta.env.VITE_APP_DESCRIPTION || null
 
+/** 登录相关页面缺省填进租户框的租户，取 .env 的 VITE_APP_TENANT；没配为空串，租户框留空 */
+export const DEFAULT_SITE_TENANT = import.meta.env.VITE_APP_TENANT || ''
+
 /** 站点素材的访问地址，没设置为 null */
 function assetUrl(asset: { url: string } | null | undefined): null | string {
   return asset
@@ -64,8 +67,10 @@ function applyFavicon(href: string): void {
  */
 export const useSiteStore = defineStore(SetupStoreId.Site, () => {
   const profile = shallowRef<null | SiteProfile>(null)
-  /** 没登录时按域名找到的租户，登录页预填进租户框 */
+  /** 没登录时按域名找到的租户 */
   const tenantId = ref<null | string>(null)
+  /** 登录相关页面填进租户框的初值：域名绑定的租户优先，没有才用缺省的；只是方便，登录仍由后端按账号判定 */
+  const loginTenant = computed(() => tenantId.value ?? DEFAULT_SITE_TENANT)
 
   const name = computed(() => profile.value?.name || DEFAULT_SITE_NAME)
   const subtitle = computed(() => profile.value?.subtitle || DEFAULT_SITE_SUBTITLE)
@@ -95,6 +100,7 @@ export const useSiteStore = defineStore(SetupStoreId.Site, () => {
   return {
     profile,
     tenantId,
+    loginTenant,
     name,
     subtitle,
     description,

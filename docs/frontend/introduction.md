@@ -165,6 +165,7 @@ frontend/
 | `VITE_API_BASE_URL` | 构建期的接口源；留空或不写即同源 | 不写 |
 | `VITE_APP_TITLE`、`VITE_APP_LOGO` | 缺省的系统名与图标，站点设置里没有时用 | `XiHan.BasicApp`、`/favicon.png` |
 | `VITE_APP_SUBTITLE`、`VITE_APP_DESCRIPTION` | 登录页缺省的标语与说明，站点设置里没有时用；留空即用界面自带的各语言文案 | 空 |
+| `VITE_APP_TENANT` | 登录相关页面缺省填进租户框的租户 ID，访问的域名没有绑定租户时用 | 空 |
 | `VITE_HOME_PATH` | 首页兜底路径（菜单里没有页面时用） | `/workbench/dashboard` |
 | `VITE_ROUTER_HISTORY` | `hash`（缺省）或 `history`（静态托管要回退到 `index.html`） | `hash` |
 | `VITE_BASE` | 部署子路径 | `/` |
