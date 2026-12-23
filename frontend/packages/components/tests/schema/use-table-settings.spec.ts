@@ -3,6 +3,7 @@
  * 合计的位置：缺省浮出，随「保存」落地
  * 手机上的排法：缺省卡片，随「保存」落地、随「恢复默认」回到卡片
  * 密度与竖线：直接存组件库的尺寸档与 split，旧值 small / medium / large 与 singleLine 读到时换算
+ * 存过设置之后页面新加的列：排到缺省位置，已不存在的列丢掉
  * 跨端同步换成替身：这里只看本地状态与本地存储
  */
 import type { ListFieldSchema } from '~/components/schema/types'
@@ -83,6 +84,33 @@ describe('useTableSettings 对齐', () => {
     const { settings, stop } = setup()
     expect(settings.align.value).toBe('left')
     stop()
+  })
+})
+
+describe('useTableSettings 新加的列', () => {
+  it('排到缺省位置，存过的先后、显隐不变，已不存在的列丢掉', () => {
+    storage.set('xh:table-settings:new-column', {
+      columns: [
+        { key: 'status', visible: true },
+        { key: 'removed', visible: true },
+        { key: 'name', visible: false },
+        { key: 'createdAt', visible: true },
+      ],
+    })
+    const scope = effectScope()
+    const settings = scope.run(() => useTableSettings('new-column', ref([
+      { key: 'name', title: '名称' },
+      { key: 'code', title: '编码' },
+      { key: 'status', title: '状态' },
+      { key: 'createdAt', title: '创建时间' },
+    ] as ListFieldSchema[])))!
+    expect(settings.columns.value.map(column => [column.key, column.visible])).toStrictEqual([
+      ['status', true],
+      ['name', false],
+      ['code', true],
+      ['createdAt', true],
+    ])
+    scope.stop()
   })
 })
 
