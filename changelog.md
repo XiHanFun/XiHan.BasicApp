@@ -10,6 +10,8 @@
 - **新增** 配置项 `BasicApp:Auth:LoginIpAllowListEnabled`：把自己锁在外面时暂停核对
 - **调整** 二次开发的后端：`ISessionStatus.IsActiveAsync` 改收调用上下文，判定时一并核对来源地址
 - **新增** 子账号：外部主体的主账号自己开子账号、勾权限、重置密码，数量由系统参数 `access.sub-accounts` 限制；已有的租户套餐要先放行 `access.sub-accounts.*`（见[子账号](./backend/authentication#子账号)）
+- **新增** 前端环境变量 `VITE_APP_TENANT`：登录页缺省填好租户，域名绑定了租户的仍以域名为准（见[配置](./configuration#前端-env)）
+- **修复** 验证码登录与找回密码页没有预填域名绑定的租户
 - **修复** 子账号的菜单与按钮把别人委托给主账号的权限也算进上限，点了才被拒绝
 - **修复** 重置密码后显示新密码的框，复制按钮没有图标
 

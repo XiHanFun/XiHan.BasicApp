@@ -371,6 +371,8 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 - **新增** 配置项 `BasicApp:Auth:LoginIpAllowListEnabled`：把自己锁在外面时暂停核对
 - **调整** 二次开发的后端：`ISessionStatus.IsActiveAsync` 改收调用上下文，判定时一并核对来源地址
 - **新增** 子账号：外部主体的主账号自己开子账号、勾权限、重置密码，数量由系统参数 `access.sub-accounts` 限制；已有的租户套餐要先放行 `access.sub-accounts.*`（见[子账号](./backend/authentication#子账号)）
+- **新增** 前端环境变量 `VITE_APP_TENANT`：登录页缺省填好租户，域名绑定了租户的仍以域名为准（见[配置](./configuration#前端-env)）
+- **修复** 验证码登录与找回密码页没有预填域名绑定的租户
 - **修复** 子账号的菜单与按钮把别人委托给主账号的权限也算进上限，点了才被拒绝
 - **修复** 重置密码后显示新密码的框，复制按钮没有图标
 
@@ -1713,6 +1715,7 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | `VITE_APP_LOGO` | `/favicon.png` | 缺省的 Logo 与浏览器图标：`public/` 下文件的站内路径，或完整地址；站点设置里没传时用它 |
 | `VITE_APP_SUBTITLE` | 空 | 登录页缺省的标语（左侧大标题），站点设置取不到或没填时用；留空即用界面自带的各语言文案，填了各语言都显示这一句 |
 | `VITE_APP_DESCRIPTION` | 空 | 登录页缺省的说明（标语下面那句），取用规则与标语相同 |
+| `VITE_APP_TENANT` | 空 | 登录、验证码登录与找回密码页缺省填进租户框的租户 ID；访问的域名绑定了租户时以那个租户为准。填了它，平台账号登录前要先清空租户框 |
 | `VITE_HOME_PATH` | `/workbench/dashboard` | 首页（守卫兜底、标签栏缺省激活项）；关掉工作台模块时留空，登录后落到第一个有权限的页面 |
 | `VITE_ROUTER_HISTORY` | `hash` | `history` 需要静态托管把未知路径回退到 `index.html` |
 | `VITE_BASE` | `/` | 前端路由与登录、重新登录跳转用的基路径；构建产物的静态资源仍按站点根 `/` 引用，所以前端目前要部署在站点根路径 |
@@ -19374,6 +19377,7 @@ frontend/
 | `VITE_API_BASE_URL` | 构建期的接口源；留空或不写即同源 | 不写 |
 | `VITE_APP_TITLE`、`VITE_APP_LOGO` | 缺省的系统名与图标，站点设置里没有时用 | `XiHan.BasicApp`、`/favicon.png` |
 | `VITE_APP_SUBTITLE`、`VITE_APP_DESCRIPTION` | 登录页缺省的标语与说明，站点设置里没有时用；留空即用界面自带的各语言文案 | 空 |
+| `VITE_APP_TENANT` | 登录相关页面缺省填进租户框的租户 ID，访问的域名没有绑定租户时用 | 空 |
 | `VITE_HOME_PATH` | 首页兜底路径（菜单里没有页面时用） | `/workbench/dashboard` |
 | `VITE_ROUTER_HISTORY` | `hash`（缺省）或 `history`（静态托管要回退到 `index.html`） | `hash` |
 | `VITE_BASE` | 部署子路径 | `/` |
