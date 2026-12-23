@@ -102,21 +102,26 @@ public sealed class OperationContractTests
     }
 
     /// <summary>
-    /// 管理类包的权限码都不对外开放
+    /// 管理类包的权限码都不对外开放，管理子账号的四个除外
     /// </summary>
     /// <remarks>
     /// 外部账号只能持有对外开放的码；平台与租户的管理（账号、授权、租户、参数、运维、审计、插件、代码生成）一个都不能开给外部
+    /// 管理子账号是例外：只归外部主体的主账号，操作只认令牌里的主体，碰不到主体以外的账号。逐个写明，再要加得先想清楚
     /// </remarks>
     [Fact]
     public void ManagementPermissions_AreNeverExternal()
     {
         string[] management = ["Identity", "Tenancy", "Organization", "Access", "Settings", "Auditing", "Maintenance", "Plugins", "CodeGeneration"];
-        var leaked = management
+        string[] exceptions = ["access.sub-accounts.read", "access.sub-accounts.create", "access.sub-accounts.update", "access.sub-accounts.reset-credentials"];
+        var external = management
             .SelectMany(static package => PermissionCatalog.Of(package))
             .Where(static p => p.External)
             .Select(static p => p.Code)
             .ToList();
+        var leaked = external.Except(exceptions, StringComparer.Ordinal).ToList();
         Assert.True(leaked.Count == 0, $"Management permissions marked external: {string.Join(", ", leaked)}");
+        // 例外也要真的对外开放，不留过期的名单
+        Assert.Equal(exceptions.Order(StringComparer.Ordinal), external.Order(StringComparer.Ordinal));
     }
 
     private static string ToPascal(string kebab)

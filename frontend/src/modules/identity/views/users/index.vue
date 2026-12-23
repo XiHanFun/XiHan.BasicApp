@@ -11,24 +11,24 @@ import type { LoginPolicyField, UserGender, UserRow, UserStatus } from './use-us
 import type { GrantTransferGroup, ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance, XDataTableColumn } from '~/components'
 import type { TwoFactorMethod } from '~/contracts'
 import type { SelectOption } from '~/types'
-import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhClipboardControl, XhClipboardCopyTrigger, XhClipboardIndicator, XhClipboardInput, XhClipboardLabel, XhClipboardRoot, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerFooter, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerFooter, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, h, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AccessRoleDataScopeEditor from '@/modules/access/views/roles/components/AccessRoleDataScopeEditor.vue'
 import DataScopeDimensionFields from '@/modules/access/views/roles/components/DataScopeDimensionFields.vue'
 import GrantConditionsDrawer from '@/modules/access/views/roles/components/GrantConditionsDrawer.vue'
-import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, schemaGuideTarget, SchemaPage, XDataTable, XDatePicker, XEditModal, XFieldLabel, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect, XUserAvatar } from '~/components'
+import { deleteConfirmText, Icon, renderCopyField, renderRowActionMenu, renderTag, schemaGuideTarget, SchemaPage, XDataTable, XDatePicker, XEditModal, XFieldLabel, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect, XUserAvatar } from '~/components'
 import { dialog, runWithToast, toast, toastLoadFailed, useFieldErrors } from '~/composables'
 import { PLATFORM_TENANT_ID } from '~/constants'
 import { useAuthStore, useUserStore } from '~/stores'
-import { formatDate, IP_ALLOW_LIST_MAX, orDash } from '~/utils'
+import { formatDate, generateTempPassword, IP_ALLOW_LIST_MAX, orDash } from '~/utils'
 import { deviceLabel, formatDuration } from '../online-users/use-online-users'
 import { useUserDataScope } from './use-user-data-scope'
 import { useUserDepartments } from './use-user-departments'
 import { useUserDetail } from './use-user-detail'
 import { useUserGrants } from './use-user-grants'
 import { useUserRoles } from './use-user-roles'
-import { displayNameOf, forceSignOut, generateTempPassword, loadDepartmentOptions, loadRoleOptions, loginPolicyProblems, passwordResetProblems, resetUserTwoFactor, revokeUserTrustedDevices, setUserDisabled, setUserLocked, usePasswordReset, USER_GENDERS, USER_STATUSES, userFormProblems, usersResource, useUserEditor } from './use-users'
+import { displayNameOf, forceSignOut, loadDepartmentOptions, loadRoleOptions, loginPolicyProblems, passwordResetProblems, resetUserTwoFactor, revokeUserTrustedDevices, setUserDisabled, setUserLocked, usePasswordReset, USER_GENDERS, USER_STATUSES, userFormProblems, usersResource, useUserEditor } from './use-users'
 
 defineOptions({ name: 'IdentityUsersView' })
 
@@ -991,23 +991,10 @@ async function onResetSubmit() {
   void dialog.success({
     title: t('identity.users.reset_done_title'),
     okText: t('common.actions.close'),
-    // 正文摆一个只读的新密码与复制钮，复制态由剪贴板部件自己反馈
-    content: () => [
-      h(XhClipboardRoot, { value: password }, () => [
-        h(XhClipboardLabel, () => t('identity.users.reset_done_content', {
-          name: displayNameOf(row),
-        })),
-        h(XhClipboardControl, null, () => [
-          h(XhClipboardInput),
-          h(XhClipboardCopyTrigger, {
-            'aria-label': t('identity.users.reset_copy'),
-          }, () => [
-            h(XhClipboardIndicator),
-            h(XhClipboardIndicator, { copied: true }),
-          ]),
-        ]),
-      ]),
-    ],
+    // 新密码只在这里显示一次，带复制钮
+    content: () => renderCopyField(password, t('identity.users.reset_done_content', {
+      name: displayNameOf(row),
+    }), t('identity.users.reset_copy')),
   })
 }
 

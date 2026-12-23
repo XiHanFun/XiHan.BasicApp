@@ -108,6 +108,8 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddScoped<DeviceCookie>();
         context.Services.AddScoped<UserDevices>();
         context.Services.AddScoped<UserAccountService>();
+        // 替别人管理账号：用户管理与 Access 的子账号共用
+        context.Services.AddScoped<UserAdministrationService>();
         context.Services.AddScoped<SideUsers>();
         context.Services.AddScoped<UserQueries>();
         context.Services.AddReportDataset<UserReportDataset>(UserReportDataset.Definition);

@@ -136,7 +136,7 @@ Authorization: Bearer <accessToken>
 
 - 外部账号只能持有对外开放的码：直接授予不对外开放的码逐项被拒（`ACCESS_VALIDATION_064`）；委托给外部账号时，委托的码不对外开放、或委托的角色（连同它的上级）授予了不对外开放的码，新建即拒绝（`ACCESS_VALIDATION_065`，提示带个数并列出被拒的码，过多时只列前 10 个）；经角色等别的途径拿到的，判定与 `auth.permissions` 时一律去掉，写入时的拒绝之外这一道照旧兜底。
 - 子账号再以主账号此刻持有的为上限（按指派判定）：主账号持有的随时会变，只在判定时收窄，写入时不核对。
-- 管理类包（Identity、Tenancy、Organization、Access、Settings、Auditing、Maintenance、Plugins、CodeGeneration）的码不能对外开放，架构测试守护。
+- 管理类包（Identity、Tenancy、Organization、Access、Settings、Auditing、Maintenance、Plugins、CodeGeneration）的码不能对外开放，架构测试守护；唯一的例外是[子账号管理](#子账号)的四个码，它们的操作只碰得到调用方自己主体下的账号。
 
 **登录与会话。**
 
@@ -158,7 +158,28 @@ Authorization: Bearer <accessToken>
 | `external-parties.attach-accounts` / `detach-accounts` / `set-master` | `identity.external-parties.update` | 只能挂本侧注册的、不是系统账号、也没挂在别处的用户（`IDENTITY_VALIDATION_031`）；没有主账号时第一个挂入的成为主账号 |
 | `external-parties.delete` | `identity.external-parties.delete` | 还挂着账号的不能删（`IDENTITY_CONFLICT_021`） |
 
-页面 `identity.external-parties`（系统权限目录下）：列表、新建与修改、启停、删除，「账号」抽屉里挂入、移出与指定主账号。账号先在用户管理里建好。
+页面 `identity.external-parties`（系统权限目录下）：列表、新建与修改、启停、删除，「账号」抽屉里挂入、移出与指定主账号。账号先在用户管理里建好；子账号也可以由主账号自己开，见下。
+
+### 子账号
+
+外部主体的主账号自己开子账号、勾权限、重置密码，不用找管理员。操作在 Access 包：建账号与配权限要在同一个事务里完成。
+
+| 操作 | 权限码 | 说明 |
+| --- | --- | --- |
+| `sub-accounts.list` / `get` / `grantable-permissions` | `access.sub-accounts.read` | 列表按状态筛选，关键字匹配登录名与姓名；详情带勾选的、角色带来的与管理员禁止的权限；能勾的权限按资源分组 |
+| `sub-accounts.create` | `access.sub-accounts.create` | 登录名、姓名、初始密码、权限、[登录 IP 白名单](#登录-ip-白名单)与备注；哪一步不成就整个不成立 |
+| `sub-accounts.update` / `set-status` | `access.sub-accounts.update` | 登录名不能改；停用即下线全部会话、取消可信设备 |
+| `sub-accounts.reset-password` / `reset-two-factor` | `access.sub-accounts.reset-credentials` | 与管理员重置同一套规则：旧会话全部下线并通知本人 |
+
+写操作都要[二次验证](#二次验证)，模仿态不能做。
+
+- **只有主账号用得上。** 子账号与主账号挂了同一个角色、员工持有 `*`，都当作没有这四个码，菜单也不出现；不是主账号的调用为 `ACCESS_DENIED_013`。主体从令牌里取，别的主体的账号与主账号自己一律按不存在回答（`ACCESS_NOTFOUND_015`）。
+- **能勾的权限**是主账号此刻持有的码去掉这四个，勾了别的为 `ACCESS_VALIDATION_066`。保存以勾选为准：新勾的授予，去掉的收回，没变的不动（管理员设过的有效期与条件保留）。角色带来的与管理员明确禁止的，这里改不了。约束规则照常判定，被拦下或需要审批的整个保存失败（`ACCESS_CONFLICT_022`）。
+- **数据范围**：租户一侧的子账号一建就是「仅本人」，看不到租户里别的用户；业务数据照旧按外部主体的维度收窄。
+- **管理员锁定的账号**主账号启停都不行（`ACCESS_CONFLICT_023`）；子账号不能由主账号删除，不用的停用即可。
+- **数量**由系统参数 `access.sub-accounts` 的 `maxPerParty` 限制（缺省 10，停用的也算，主账号不算），到了上限为 `ACCESS_CONFLICT_021`；填 0 即不让新开，已有的照常使用。
+
+页面 `access.sub-accounts`（`/access/sub-accounts`）在系统权限目录下，排在用户管理后面。要给一类外部账号开放，把这四个码授给主账号的角色；租户的套餐白名单里没有它们的，先在套餐管理里加上。
 
 ## 令牌与会话
 
@@ -352,7 +373,7 @@ GitHub、Gitee、GitLab、Google、微软、QQ、微信、企业微信、飞书�
 
 **二次验证**：发起本身要求发起人 5 分钟内认证过，过了即 401 `SECURITY_DENIED_007`，前端弹验证框、通过后重放。模仿会话的令牌没有 `auth_time`、带 `act`，声明或配置了二次验证的操作一律 403 `SECURITY_DENIED_008`（见[二次验证](#二次验证)），在模仿态里再发起模仿也是它。
 
-**模仿态拒绝的权限码**：接管账号（重置密码、重置双因素、锁定、登录策略）、变更授权（角色的修改、授予、指派、继承，用户直授，用户数据范围，委托的新建、撤销与删除）、销毁数据（删除用户、角色、租户，初始化独立库）、OAuth 应用的修改（含重置客户端密钥）。持 `*` 也拦，`auth.permissions` 也不返回这些。
+**模仿态拒绝的权限码**：接管账号（重置密码、重置双因素、锁定、登录策略）、变更授权（角色的修改、授予、指派、继承，用户直授，用户数据范围，委托的新建、撤销与删除，[子账号](#子账号)的新建、修改与重置）、销毁数据（删除用户、角色、租户，初始化独立库）、OAuth 应用的修改（含重置客户端密钥）。持 `*` 也拦，`auth.permissions` 也不返回这些。
 
 系统参数 `identity.impersonation`（JSON，按发起人所在的一侧取，租户可建同键参数覆盖，写错或越界即 `IDENTITY_VALIDATION_027`、不发起）：
 

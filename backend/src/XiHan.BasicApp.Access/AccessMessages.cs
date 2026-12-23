@@ -1373,6 +1373,99 @@ public static class AccessMessages
     /// </remarks>
     public const string StepUpRuleNotStricter = "access.step_up_rule.not_stricter";
 
+    /// <summary>
+    /// 操作 <c>sub-accounts.list</c> 的说明
+    /// </summary>
+    public const string ListSubAccountsDescription = "sub_accounts.list.description";
+
+    /// <summary>
+    /// 操作 <c>sub-accounts.get</c> 的说明
+    /// </summary>
+    public const string GetSubAccountDescription = "sub_accounts.get.description";
+
+    /// <summary>
+    /// 操作 <c>sub-accounts.grantable-permissions</c> 的说明
+    /// </summary>
+    public const string ListGrantableSubAccountPermissionsDescription = "sub_accounts.grantable_permissions.description";
+
+    /// <summary>
+    /// 操作 <c>sub-accounts.create</c> 的说明
+    /// </summary>
+    public const string CreateSubAccountDescription = "sub_accounts.create.description";
+
+    /// <summary>
+    /// 操作 <c>sub-accounts.update</c> 的说明
+    /// </summary>
+    public const string UpdateSubAccountDescription = "sub_accounts.update.description";
+
+    /// <summary>
+    /// 操作 <c>sub-accounts.set-status</c> 的说明
+    /// </summary>
+    public const string SetSubAccountStatusDescription = "sub_accounts.set_status.description";
+
+    /// <summary>
+    /// 操作 <c>sub-accounts.reset-password</c> 的说明
+    /// </summary>
+    public const string ResetSubAccountPasswordDescription = "sub_accounts.reset_password.description";
+
+    /// <summary>
+    /// 操作 <c>sub-accounts.reset-two-factor</c> 的说明
+    /// </summary>
+    public const string ResetSubAccountTwoFactorDescription = "sub_accounts.reset_two_factor.description";
+
+    /// <summary>
+    /// 只有外部主体的主账号能管理子账号
+    /// </summary>
+    public const string SubAccountMasterOnly = "access.sub_account.master_only";
+
+    /// <summary>
+    /// 子账号不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string SubAccountNotFound = "access.sub_account.not_found";
+
+    /// <summary>
+    /// 子账号数到了上限
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>max</c>
+    /// </remarks>
+    public const string SubAccountLimitReached = "access.sub_account.limit_reached";
+
+    /// <summary>
+    /// 勾给子账号的权限没能授予或撤销
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>permission</c>、<c>reason</c>
+    /// </remarks>
+    public const string SubAccountPermissionRejected = "access.sub_account.permission_rejected";
+
+    /// <summary>
+    /// 子账号被管理员锁定
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>
+    /// </remarks>
+    public const string SubAccountLocked = "access.sub_account.locked";
+
+    /// <summary>
+    /// 勾了不能给这个子账号的权限
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>permissions</c>
+    /// </remarks>
+    public const string SubAccountPermissionNotGrantable = "access.sub_account.permission_not_grantable";
+
+    /// <summary>
+    /// 子账号的系统参数写得不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>
+    /// </remarks>
+    public const string SubAccountSettingsInvalid = "access.sub_account.settings_invalid";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(AccessMessages)));
 
     /// <summary>

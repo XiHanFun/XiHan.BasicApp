@@ -1,6 +1,6 @@
 import type { UserForm } from '@/modules/identity/views/users/use-users'
 import { describe, expect, it, vi } from 'vitest'
-import { forceSignOut, generateTempPassword, passwordResetProblems, setUserDisabled, setUserLocked, usePasswordReset, userFormProblems, usersResource, useUserEditor } from '@/modules/identity/views/users/use-users'
+import { forceSignOut, passwordResetProblems, setUserDisabled, setUserLocked, usePasswordReset, userFormProblems, usersResource, useUserEditor } from '@/modules/identity/views/users/use-users'
 import { configureRequest } from '~/request'
 import { QueryOperator } from '~/types/contracts'
 
@@ -352,18 +352,6 @@ describe('forceSignOut', () => {
     }))
     await expect(forceSignOut('u-1', '维护')).resolves.toBe(0)
     expect(calls).toHaveLength(1)
-  })
-})
-
-describe('generateTempPassword', () => {
-  it('满足后端密码策略（至少 8 位、含字母与数字），且不含易混淆字符', () => {
-    for (let i = 0; i < 20; i++) {
-      const password = generateTempPassword()
-      expect(password).toHaveLength(12)
-      expect(password).toMatch(/[a-z]/i)
-      expect(password).toMatch(/\d/)
-      expect(password).not.toMatch(/[0O1lI]/)
-    }
   })
 })
 

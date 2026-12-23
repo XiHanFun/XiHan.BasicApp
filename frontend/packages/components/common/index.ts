@@ -14,6 +14,7 @@ export const NotificationContent = defineAsyncComponent(() => import('./Notifica
 export type { AttachmentUpload, AttachmentUploadOptions, UploadedAttachment } from './attachment-upload'
 export { useAttachmentUpload } from './attachment-upload'
 export { default as XChartInView } from './ChartInView.vue'
+export { renderCopyField } from './copy-field'
 export type { DialogWidth } from './dialog-width'
 export { dialogWidthStyle } from './dialog-width'
 export { indexDropdownOptions, toDropdownCollection } from './dropdown-collection'

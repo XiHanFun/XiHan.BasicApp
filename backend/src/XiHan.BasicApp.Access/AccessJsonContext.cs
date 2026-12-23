@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Text.Json.Serialization;
+using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Access.Operations.Auth;
 using XiHan.BasicApp.Access.Operations.ConstraintRules;
@@ -17,6 +18,7 @@ using XiHan.BasicApp.Access.Operations.Permissions;
 using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Access.Operations.SessionRoles;
 using XiHan.BasicApp.Access.Operations.StepUpRules;
+using XiHan.BasicApp.Access.Operations.SubAccounts;
 using XiHan.BasicApp.Access.Operations.UserDataScopes;
 using XiHan.BasicApp.Access.Operations.UserGrants;
 using XiHan.BasicApp.Contracts.Batch;
@@ -159,5 +161,16 @@ namespace XiHan.BasicApp.Access;
 [JsonSerializable(typeof(StepUpRuleIdsRequest))]
 [JsonSerializable(typeof(StepUpRuleResponse))]
 [JsonSerializable(typeof(PageResult<StepUpRuleResponse>))]
+[JsonSerializable(typeof(SubAccountSettings))]
+[JsonSerializable(typeof(SubAccountIdRequest))]
+[JsonSerializable(typeof(GrantableSubAccountPermissionsRequest))]
+[JsonSerializable(typeof(CreateSubAccountRequest))]
+[JsonSerializable(typeof(UpdateSubAccountRequest))]
+[JsonSerializable(typeof(SetSubAccountStatusRequest))]
+[JsonSerializable(typeof(ResetSubAccountPasswordRequest))]
+[JsonSerializable(typeof(SubAccountResponse))]
+[JsonSerializable(typeof(PageResult<SubAccountListItemResponse>))]
+[JsonSerializable(typeof(SubAccountDetailResponse))]
+[JsonSerializable(typeof(GrantableSubAccountPermissionsResponse))]
 [JsonSerializable(typeof(Dictionary<string, int>))]
 public sealed partial class AccessJsonContext : JsonSerializerContext;

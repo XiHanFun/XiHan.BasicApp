@@ -24,6 +24,7 @@ public static class ImpersonationLimits
         IdentityPermissions.UsersResetTwoFactor,
         IdentityPermissions.UsersLock,
         IdentityPermissions.UsersLoginPolicy,
+        AccessPermissions.SubAccountsResetCredentials,
 
         // 变更授权
         AccessPermissions.RolesUpdate,
@@ -35,6 +36,8 @@ public static class ImpersonationLimits
         AccessPermissions.DelegationsCreate,
         AccessPermissions.DelegationsRevoke,
         AccessPermissions.DelegationsDelete,
+        AccessPermissions.SubAccountsCreate,
+        AccessPermissions.SubAccountsUpdate,
 
         // 销毁数据
         IdentityPermissions.UsersDelete,

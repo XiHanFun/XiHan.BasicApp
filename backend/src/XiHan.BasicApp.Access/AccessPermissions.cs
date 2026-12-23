@@ -289,6 +289,29 @@ public static class AccessPermissions
     public const string StepUpRulesDelete = "access.step-up-rules.delete";
 
     /// <summary>
+    /// 查看子账号与能勾给它们的权限
+    /// </summary>
+    /// <remarks>
+    /// 子账号的四个权限码只有外部主体的主账号用得上（<see cref="Domain.Services.SubAccountLimits"/>）
+    /// </remarks>
+    public const string SubAccountsRead = "access.sub-accounts.read";
+
+    /// <summary>
+    /// 新建子账号：<c>sub-accounts.create</c>
+    /// </summary>
+    public const string SubAccountsCreate = "access.sub-accounts.create";
+
+    /// <summary>
+    /// 改子账号的资料、权限与登录 IP 白名单，启用与停用
+    /// </summary>
+    public const string SubAccountsUpdate = "access.sub-accounts.update";
+
+    /// <summary>
+    /// 重置子账号的密码与双因素
+    /// </summary>
+    public const string SubAccountsResetCredentials = "access.sub-accounts.reset-credentials";
+
+    /// <summary>
     /// 全部权限描述
     /// </summary>
     public static IReadOnlyList<PermissionDescriptor> All { get; } =
@@ -344,5 +367,9 @@ public static class AccessPermissions
         new(StepUpRulesCreate, "Create step-up rules", PermissionScope.Platform, audited: true, description: "Require a recent identity verification for an operation, or shorten the window its code declares."),
         new(StepUpRulesUpdate, "Update step-up rules", PermissionScope.Platform, audited: true, description: "Change the verification window of step-up rules; a rule can only be stricter than the code."),
         new(StepUpRulesDelete, "Delete step-up rules", PermissionScope.Platform, audited: true, description: "Delete step-up rules; what the code declares still applies."),
+        new(SubAccountsRead, "Read sub-accounts", PermissionScope.Both, description: "View the sub-accounts of your own external party and the permissions you can give them. Only the master account can use it.", external: true),
+        new(SubAccountsCreate, "Create sub-accounts", PermissionScope.Both, audited: true, description: "Create sub-accounts under your own external party. Only the master account can use it.", external: true),
+        new(SubAccountsUpdate, "Update sub-accounts", PermissionScope.Both, audited: true, description: "Edit sub-accounts, their permissions and sign-in IP allow-list, and enable or disable them. Only the master account can use it.", external: true),
+        new(SubAccountsResetCredentials, "Reset sub-account credentials", PermissionScope.Both, audited: true, description: "Reset the password and two-factor of sub-accounts. Only the master account can use it.", external: true),
     ];
 }

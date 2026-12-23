@@ -122,6 +122,10 @@ public sealed class AccessFeature : IFeature
         context.Services.AddScoped<RoleService>();
         context.Services.AddScoped<RoleAssignmentService>();
         context.Services.AddScoped<UserGrantService>();
+        // 主账号管理自己外部主体下的子账号
+        context.Services.AddScoped<SubAccountPermissionService>();
+        context.Services.AddScoped<SubAccountService>();
+        context.Services.AddScoped<SubAccountQueries>();
         context.Services.AddScoped<MenuService>();
         context.Services.AddScoped<MenuAligner>();
         context.Services.AddScoped<IPermissionReferences, AccessPermissionReferences>();
@@ -178,7 +182,7 @@ public sealed class AccessFeature : IFeature
         context.Services.AddCacheNamespace("access", CacheValueAccess.ReadOnly);
         context.Services.AddPageCatalog("access", AccessPages.All);
         context.Services.AddPageCatalog(AccessPages.AboutPackage, AccessPages.About);
-        context.Services.AddConfigCatalog("access", [LoginAutoBanSettings.Config]);
+        context.Services.AddConfigCatalog("access", [LoginAutoBanSettings.Config, SubAccountSettings.Config]);
         foreach (var permission in AccessPermissions.All)
         {
             context.AddPermission(permission.ToDefinition());

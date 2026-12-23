@@ -51,9 +51,17 @@ public static class AccessPages
     public static PageDescriptor StepUpRules { get; } = new("access.step-up-rules", "/access/step-up-rules", "access.step_up_rules.title", "lucide:fingerprint", 211, AccessPermissions.StepUpRulesRead, directory: MenuDirectories.SystemPermission);
 
     /// <summary>
+    /// 子账号页：外部主体的主账号管理自己的子账号
+    /// </summary>
+    /// <remarks>
+    /// 排在用户管理后面；只有主账号看得到，管理员在用户管理与外部主体里管这些账号
+    /// </remarks>
+    public static PageDescriptor SubAccounts { get; } = new("access.sub-accounts", "/access/sub-accounts", "access.sub_accounts.title", "lucide:users-round", 122, AccessPermissions.SubAccountsRead, directory: MenuDirectories.SystemPermission);
+
+    /// <summary>
     /// 全部页面
     /// </summary>
-    public static IReadOnlyList<PageDescriptor> All { get; } = [Roles, Permissions, Delegations, FieldSecurity, Policies, ConstraintRules, Menus, StepUpRules];
+    public static IReadOnlyList<PageDescriptor> All { get; } = [Roles, Permissions, Delegations, FieldSecurity, Policies, ConstraintRules, Menus, StepUpRules, SubAccounts];
 
     /// <summary>
     /// 关于页的包段（页面码的首段）

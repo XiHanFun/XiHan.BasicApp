@@ -90,10 +90,11 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
     }
 
     /// <summary>
-    /// 外部账号能持有的那部分
+    /// 按账号种类收窄
     /// </summary>
     /// <remarks>
-    /// 与 <see cref="AccessPermissionFilter"/> 同一规则：只留对外开放的码，主体停用即一个不留，子账号再以主账号此刻持有的为上限；员工原样
+    /// 与 <see cref="AccessPermissionFilter"/> 同一规则：外部账号只留对外开放的码，主体停用即一个不留，子账号再以主账号此刻自己持有的为上限
+    /// 管理子账号的码（<see cref="SubAccountLimits"/>）只留给主账号，员工也没有
     /// </remarks>
     /// <param name="security">主体的安全上下文</param>
     /// <param name="side">这一侧目录里的权限</param>
@@ -101,10 +102,10 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
     /// <returns>收窄后的权限；查主账号的授予失败时是那个失败</returns>
     private async Task<Result<List<PermissionDescriptor>>> ExternalSideAsync(SecurityContext security, List<PermissionDescriptor> side, CancellationToken cancellationToken)
     {
-        // 员工账号不收窄
+        // 员工账号只去掉归主账号的码
         if (!ExternalAccounts.PartyOf(security).TryGetValue(out var partyId))
         {
-            return side;
+            return side.Where(static p => !SubAccountLimits.Covers(p.Code)).ToList();
         }
 
         // 主体停用或已删除：一个不留
@@ -113,9 +114,10 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
             return new List<PermissionDescriptor>();
         }
 
-        // 只留对外开放的码；没设主账号、或本人就是主账号，到这里为止
-        var external = side.Where(static p => p.External).ToList();
-        if (party.MasterUserId is not { } master || string.Equals(master.ToString("D"), security.Principal.Id, StringComparison.OrdinalIgnoreCase))
+        // 只留对外开放的码，管理子账号的只留给主账号；没设主账号、或本人就是主账号，到这里为止
+        var isMaster = SubAccountLimits.IsMaster(security, party);
+        var external = side.Where(p => p.External && (isMaster || !SubAccountLimits.Covers(p.Code))).ToList();
+        if (party.MasterUserId is not { } master || isMaster)
         {
             return external;
         }
@@ -127,7 +129,14 @@ public sealed class EffectivePermissions(IPermissionGrantStore store, Permission
         }
 
         var masterView = await evaluator.ViewOfAsync(party.OwnerTenantId, master, clock.GetUtcNow(), cancellationToken).ConfigureAwait(false);
-        return masterView.TryGetValue(out var view) ? external.Where(p => view.Allows(p.Code)).ToList() : masterView.Error!;
+        if (!masterView.TryGetValue(out var view))
+        {
+            return masterView.Error!;
+        }
+
+        // 别人委托给主账号的不算：委托不再往下传
+        var own = view.WithoutDelegations();
+        return external.Where(p => own.Allows(p.Code)).ToList();
     }
 
     /// <summary>
