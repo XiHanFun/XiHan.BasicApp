@@ -57555,6 +57555,66 @@
         }
       }
     },
+    "/api/profile:login-ip-allow-list": {
+      "get": {
+        "operationId": "profile.login-ip-allow-list",
+        "tags": [
+          "profile"
+        ],
+        "summary": "Get my sign-in IP allow-list",
+        "description": "See your own sign-in IP allow-list and your current IP; an empty list means no restriction.\n\nRequires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u672C\u4EBA\u7684\u767B\u5F55 IP \u767D\u540D\u5355",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "MyLoginIpAllowListResponse",
+                  "description": "\u672C\u4EBA\u7684\u767B\u5F55 IP \u767D\u540D\u5355",
+                  "type": "object",
+                  "properties": {
+                    "ipAllowList": {
+                      "description": "\u540D\u5355\uFF08IP \u6216 CIDR\uFF09\uFF1B\u7A7A\u5373\u4E0D\u9650",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "currentIp": {
+                      "description": "\u8FD9\u6B21\u8C03\u7528\u7684\u6765\u6E90\u5730\u5740\uFF0C\u4FDD\u5B58\u7684\u540D\u5355\u8981\u542B\u5B83\uFF1B\u8BA4\u4E0D\u51FA\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "enabled": {
+                      "description": "\u540E\u7AEF\u662F\u5426\u5728\u6838\u5BF9\u540D\u5355\uFF1B\u8FD0\u7EF4\u5173\u6389\u65F6\u4E3A\u5047\uFF0C\u8FD9\u65F6\u7167\u5E38\u80FD\u6539\u3001\u53EA\u662F\u4E0D\u62E6",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ipAllowList",
+                    "enabled"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/profile:notification-preference": {
       "get": {
         "operationId": "profile.notification-preference",
@@ -58356,6 +58416,93 @@
                   },
                   "required": [
                     "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/profile:update-login-ip-allow-list": {
+      "post": {
+        "operationId": "profile.update-login-ip-allow-list",
+        "tags": [
+          "profile"
+        ],
+        "summary": "Update my sign-in IP allow-list",
+        "description": "Replace your own sign-in IP allow-list; it must include your current IP. Applies at once: other devices signed in from an IP outside the list are signed out. Not available while impersonating.\n\nRequires sign-in.\n\nRequires identity verification within the last 300 seconds.",
+        "x-xihan-policy": "authenticated",
+        "x-xihan-step-up-max-age": 300,
+        "parameters": [],
+        "requestBody": {
+          "description": "profile.update-login-ip-allow-list \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateMyLoginIpAllowListRequest",
+                "description": "profile.update-login-ip-allow-list \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "ipAllowList": {
+                    "description": "\u540D\u5355\uFF08\u6BCF\u6761\u4E00\u4E2A IP \u6216 CIDR\uFF0C\u6700\u591A 50 \u6761\uFF09\uFF0C\u6574\u4EFD\u66FF\u6362\uFF1B\u7A7A\u5373\u4E0D\u9650",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 50
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u672C\u4EBA\u7684\u767B\u5F55 IP \u767D\u540D\u5355",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "MyLoginIpAllowListResponse",
+                  "description": "\u672C\u4EBA\u7684\u767B\u5F55 IP \u767D\u540D\u5355",
+                  "type": "object",
+                  "properties": {
+                    "ipAllowList": {
+                      "description": "\u540D\u5355\uFF08IP \u6216 CIDR\uFF09\uFF1B\u7A7A\u5373\u4E0D\u9650",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "currentIp": {
+                      "description": "\u8FD9\u6B21\u8C03\u7528\u7684\u6765\u6E90\u5730\u5740\uFF0C\u4FDD\u5B58\u7684\u540D\u5355\u8981\u542B\u5B83\uFF1B\u8BA4\u4E0D\u51FA\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "enabled": {
+                      "description": "\u540E\u7AEF\u662F\u5426\u5728\u6838\u5BF9\u540D\u5355\uFF1B\u8FD0\u7EF4\u5173\u6389\u65F6\u4E3A\u5047\uFF0C\u8FD9\u65F6\u7167\u5E38\u80FD\u6539\u3001\u53EA\u662F\u4E0D\u62E6",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ipAllowList",
+                    "enabled"
                   ]
                 }
               }
@@ -72562,7 +72709,7 @@
           "users"
         ],
         "summary": "Get a user\u0027s login policy",
-        "description": "See whether a user may sign in on several devices and how many.\n\nRequires permission identity.users.read (Read users).",
+        "description": "See whether a user may sign in on several devices and how many, and their sign-in IP allow-list.\n\nRequires permission identity.users.read (Read users).",
         "x-xihan-permission": "identity.users.read",
         "parameters": [
           {
@@ -72600,12 +72747,20 @@
                       "description": "\u6700\u5927\u8BBE\u5907\u6570\uFF0C0 \u5373\u4E0D\u9650",
                       "type": "integer",
                       "format": "int32"
+                    },
+                    "loginIpAllowList": {
+                      "description": "\u767B\u5F55 IP \u767D\u540D\u5355\uFF08IP \u6216 CIDR\uFF09\uFF0C\u7A7A\u5373\u4E0D\u9650",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
                     "userId",
                     "allowMultiLogin",
-                    "maxLoginDevices"
+                    "maxLoginDevices",
+                    "loginIpAllowList"
                   ]
                 }
               }
@@ -72731,7 +72886,7 @@
           "users"
         ],
         "summary": "Set a user\u0027s login policy",
-        "description": "Decide whether a user may sign in on several devices and how many; applies from their next sign-in, and the oldest sessions over the limit are revoked.\n\nRequires permission identity.users.login-policy (Set login policies).",
+        "description": "Decide whether a user may sign in on several devices and how many (applies from their next sign-in, and the oldest sessions over the limit are revoked), and set their sign-in IP allow-list (applies at once).\n\nRequires permission identity.users.login-policy (Set login policies).",
         "x-xihan-permission": "identity.users.login-policy",
         "parameters": [
           {
@@ -72771,6 +72926,17 @@
                     "format": "int32",
                     "minimum": 0,
                     "maximum": 99
+                  },
+                  "loginIpAllowList": {
+                    "description": "\u767B\u5F55 IP \u767D\u540D\u5355\uFF08\u6BCF\u6761\u4E00\u4E2A IP \u6216 CIDR\uFF0C\u6700\u591A 50 \u6761\uFF09\uFF0C\u6574\u4EFD\u66FF\u6362\uFF1B\u4E0D\u4F20\u5373\u4E0D\u6539\uFF0C\u7A7A\u6570\u7EC4\u5373\u4E0D\u9650",
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 50
                   }
                 },
                 "required": [
@@ -72805,12 +72971,20 @@
                       "description": "\u6700\u5927\u8BBE\u5907\u6570\uFF0C0 \u5373\u4E0D\u9650",
                       "type": "integer",
                       "format": "int32"
+                    },
+                    "loginIpAllowList": {
+                      "description": "\u767B\u5F55 IP \u767D\u540D\u5355\uFF08IP \u6216 CIDR\uFF09\uFF0C\u7A7A\u5373\u4E0D\u9650",
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   },
                   "required": [
                     "userId",
                     "allowMultiLogin",
-                    "maxLoginDevices"
+                    "maxLoginDevices",
+                    "loginIpAllowList"
                   ]
                 }
               }
@@ -98144,7 +98318,7 @@
       "identity.users.login-policy": {
         "code": "identity.users.login-policy",
         "displayName": "Set login policies",
-        "description": "Decide whether a user may sign in on several devices and how many; applies from their next sign-in."
+        "description": "Decide whether a user may sign in on several devices and how many (applies from their next sign-in), and their sign-in IP allow-list (applies at once)."
       },
       "identity.users.read": {
         "code": "identity.users.read",

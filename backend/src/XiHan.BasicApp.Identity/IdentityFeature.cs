@@ -117,6 +117,8 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddSingleton<ExternalCategories>();
         context.Services.AddScoped<ExternalPartyService>();
         context.Services.AddScoped<ILoginGuard, ExternalPartyLoginGuard>();
+        context.Services.AddScoped<LoginIpAllowListService>();
+        context.Services.AddScoped<ILoginGuard, LoginIpGuard>();
         context.Services.AddDataScopeDimension<ExternalPartyDimension>();
         context.Services.AddTelegramBindingOwner<ExternalPartyTelegramOwner>();
         context.Services.AddScoped<IWorkbenchWidgetProvider, IdentityWidgets>();

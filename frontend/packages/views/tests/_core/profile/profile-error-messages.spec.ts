@@ -29,6 +29,7 @@ beforeEach(() => {
     'getApiCredentialsApi',
     'getApiCallSettingsApi',
     'getLoginConfigApi',
+    'getLoginIpAllowListApi',
     'getMyOAuthAppsApi',
     'getMyWebhookSubscriptionsApi',
     'getOAuthConsentsApi',

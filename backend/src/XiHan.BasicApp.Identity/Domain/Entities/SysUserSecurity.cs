@@ -18,7 +18,7 @@ namespace XiHan.BasicApp.Identity.Domain.Entities;
 /// 认证器密钥经 <c>ISecretProtector</c> 加密存，校验验证码要明文、不能存散列；<see cref="TwoFactorLastStep"/> 记最近通过的时间步，同一步的码不能再用
 /// 恢复码只存散列（<see cref="RecoveryCodeHashes"/>），用掉一个删一个；关闭双因素或管理员重置时一并清掉
 /// 密码由他人设置时记下 <see cref="MustChangePassword"/>，逼不逼改看登录时的系统参数 <c>identity.password</c>：标记随密码写下，策略事后打开也对已有账号生效
-/// 多端登录与设备数、开放接口的签名算法与 IP 白名单放在这里而不是各会话或各凭证上：按人设一次，作用于本人全部会话与凭证
+/// 多端登录与设备数、登录 IP 白名单、开放接口的签名算法与 IP 白名单放在这里而不是各会话或各凭证上：按人设一次，作用于本人全部会话与凭证
 /// 安全戳在设密码、开关或重置双因素、本人停用账号时换新；会话签发时记下当时的戳，门禁与续签时对不上即失效，换新的同时照常吊销旧会话（本人当前会话改记新戳）
 /// 只有本人注销账号时连同账号软删，管理员删除用户不动本行
 /// </remarks>
@@ -181,6 +181,16 @@ public sealed class SysUserSecurity : AppAuditedEntity
     /// </remarks>
     [SugarColumn(ColumnName = "max_login_devices", IsNullable = false, ColumnDescription = "最大登录设备数")]
     public int MaxLoginDevices { get; set; }
+
+    /// <summary>
+    /// 登录 IP 白名单
+    /// </summary>
+    /// <remarks>
+    /// 每行一个 IP 或 CIDR，登录、续签与每次请求都核对。为空即不限
+    /// </remarks>
+    [SugarColumn(ColumnName = "login_ip_allow_list", IsNullable = true, ColumnDescription = "登录 IP 白名单")]
+    [LongText]
+    public string? LoginIpAllowList { get; set; }
 }
 
 /// <summary>

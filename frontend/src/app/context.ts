@@ -5,7 +5,7 @@
 
 import type { Router } from 'vue-router'
 import type { components, LoginEvent, ResponseOf, TwoFactorMethod, UserGender } from '~/contracts'
-import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, AppContextApis, AppUserInboxDisplayItem, AppUserInboxItem, ExternalLoginItem, ImportCenterTask, LoginAuditResult, LoginLogItem, MyOAuthAppItem, MyOAuthAppSecret, MyWebhookSubscriptionInput, MyWebhookSubscriptionItem, NotificationPreference, OAuthConsentItem, PasskeyItem, TrustedDeviceItem, UserActivity, UserActivityPeriod, UserProfile, UserSessionItem } from '~/types'
+import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, AppContextApis, AppUserInboxDisplayItem, AppUserInboxItem, ExternalLoginItem, ImportCenterTask, LoginAuditResult, LoginIpAllowList, LoginLogItem, MyOAuthAppItem, MyOAuthAppSecret, MyWebhookSubscriptionInput, MyWebhookSubscriptionItem, NotificationPreference, OAuthConsentItem, PasskeyItem, TrustedDeviceItem, UserActivity, UserActivityPeriod, UserProfile, UserSessionItem } from '~/types'
 import type { NotificationContentFormat, NotificationPriority, NotificationStatus, NotificationType } from '~/types/enums'
 import { auth as authOps, dicts as dictOps, exportTasks as exportTaskOps, files as fileOps, impersonation as impersonationOps, importHistories as importHistoryOps, importTasks as importTaskOps, inbox as inboxOps, myActivity as myActivityOps, myApiCredentials as myApiCredentialOps, myLoginLogs as myLoginLogOps, myOauthApps as myOAuthAppOps, myPasskeys as myPasskeyOps, myTrustedDevices as myTrustedDeviceOps, myWebhookSubscriptions as myWebhookSubscriptionOps, oauthConsents as oauthConsentOps, profile as profileOps, tenants as tenantOps, userSettings as userSettingOps, webhookSubscriptions as webhookSubscriptionOps } from '~/contracts'
 import { uploadFile } from '~/files'
@@ -409,6 +409,15 @@ function toShellSecret(secret: ResponseOf<'my-api-credentials.create'>): ApiCred
   return { basicId: secret.id, appKey: secret.appKey, appSecret: secret.secret }
 }
 
+/** 登录 IP 白名单 → 壳层的名单 */
+function toShellLoginIps(settings: ResponseOf<'profile.login-ip-allow-list'>): LoginIpAllowList {
+  return {
+    ipAllowList: [...settings.ipAllowList],
+    currentIp: settings.currentIp ?? null,
+    enabled: settings.enabled,
+  }
+}
+
 /** 开放接口的调用设置 → 壳层的设置：签名算法、可选算法与 IP 白名单 */
 function toShellCallSettings(settings: ResponseOf<'my-api-credentials.settings'>): ApiCallSettings {
   return {
@@ -669,6 +678,9 @@ export function registerApplicationContext(router: Router): void {
     getSessionsApi: async () => (await profileOps.sessions({})).items.map(toShellSession),
     revokeSessionApi: sessionId => profileOps.revokeSession({ sessionId }),
     revokeOtherSessionsApi: () => profileOps.revokeOtherSessions({}),
+    // 登录 IP 白名单（Identity 的 profile.login-ip-allow-list / update-login-ip-allow-list）：改要二次验证，由请求层弹框
+    getLoginIpAllowListApi: async () => toShellLoginIps(await profileOps.loginIpAllowList({})),
+    saveLoginIpAllowListApi: async ipAllowList => toShellLoginIps(await profileOps.updateLoginIpAllowList({ ipAllowList })),
     // 可信设备（Identity 的 my-trusted-devices.*，只要求已登录）：信任凭设备 Cookie 认，页面只列与取消；「不是我」是 profile.secure-account
     getTrustedDevicesApi: async () => {
       const result = await myTrustedDeviceOps.list({})

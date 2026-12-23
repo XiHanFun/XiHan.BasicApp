@@ -8,6 +8,9 @@ type Translate = (key: string, values?: Record<string, unknown>) => string
 /** 白名单标签的分隔：逗号、分号与空白都断成一条，粘贴一串也能一次成条 */
 export const IP_DELIMITERS = [',', ';', ' ', '\t', '\r', '\n']
 
+/** 一份白名单最多几条，与后端 `ApiIpAllowList.MaxEntries` 一致 */
+export const IP_ALLOW_LIST_MAX = 50
+
 /** IPv4 换成 32 位整数，不合法为 null */
 function ipv4Bits(text: string): bigint | null {
   const parts = text.split('.')
@@ -100,6 +103,14 @@ export function ipAllowListEntries(values: readonly string[]): string[] {
   return [
     ...new Set(values.map(value => value.trim()).filter(value => value !== '')),
   ]
+}
+
+/**
+ * 把多行文本框里的白名单拆成各条：一行一条，逗号、分号与空白也断开，去掉空的与重复的
+ * @param text 文本框的内容
+ */
+export function ipAllowListFromText(text: string): string[] {
+  return ipAllowListEntries(text.split(/[\s,;]+/))
 }
 
 /**

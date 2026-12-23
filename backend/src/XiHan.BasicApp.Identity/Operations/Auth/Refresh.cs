@@ -25,7 +25,7 @@ namespace XiHan.BasicApp.Identity.Operations.Auth;
 /// 刷新令牌：轮换刷新令牌并签发新的访问令牌
 /// </summary>
 /// <remarks>
-/// 匿名操作。按散列找到有效会话，轮换刷新令牌、顺延会话有效期，签发新的访问令牌。会话已吊销、过期或签发时的安全戳已换新即 <c>IDENTITY_DENIED_001</c>，客户端重新登录；会话以成员身份所在的租户里，成员关系被移除或到期即 <c>IDENTITY_DENIED_006</c>
+/// 匿名操作。按散列找到有效会话，轮换刷新令牌、顺延会话有效期，签发新的访问令牌。会话已吊销、过期或签发时的安全戳已换新即 <c>IDENTITY_DENIED_001</c>，客户端重新登录；来源地址不在账号的登录 IP 白名单里即 <c>IDENTITY_DENIED_030</c>；会话以成员身份所在的租户里，成员关系被移除或到期即 <c>IDENTITY_DENIED_006</c>
 /// 续签不是认证：新令牌的 <c>auth_time</c> 沿用会话记下的最近一次认证时间（登录或二次验证），不刷新它
 /// 模仿会话只换令牌不顺延：到期时间在发起时定死，新令牌也不超过它（模仿时长可以比访问令牌长，所以让刷新，但续不了期）
 /// 作废的旧令牌再来即令牌被复制过：凭令牌的家族认出有效会话，吊销它（<c>refresh-reused</c>）、记登录日志并提醒本人，调用方照样只拿到 <c>IDENTITY_DENIED_001</c>；刚作废的上一枚在宽限期内（<see cref="IdentityOptions.RefreshReuseGrace"/>）再来只拒绝
@@ -111,6 +111,7 @@ public sealed class Refresh(
 
         // 模仿会话随发起人的原会话一起失效，续签前再核一次
         string? impersonator = null;
+        var operatorId = session.UserId;
         if (session.ImpersonatorSessionId is { } originId)
         {
             if (!(await sessions.FindAsync(originId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var origin) || !origin.IsActive(now))
@@ -118,6 +119,7 @@ public sealed class Refresh(
                 return Error.Denied(IdentityErrors.SessionInvalid, IdentityMessages.SessionInvalid);
             }
 
+            operatorId = origin.UserId;
             if (session.ImpersonatorUserId is { } actorId && (await users.FindAsync(actorId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var actor))
             {
                 impersonator = actor.UserName;
@@ -151,6 +153,23 @@ public sealed class Refresh(
         if (!session.MatchesStamp(stamp))
         {
             return Error.Denied(IdentityErrors.SessionInvalid, IdentityMessages.SessionInvalid);
+        }
+
+        // 来源地址要在登录 IP 白名单里；模仿会话在操作的是发起人，看他的名单
+        var guarded = operatorId == user.Id ? stamp : null;
+        if (guarded is null)
+        {
+            var actorSecurity = await accounts.SecurityOfAsync(operatorId, context.CancellationToken).ConfigureAwait(false);
+            if (!actorSecurity.TryGetValue(out guarded))
+            {
+                return actorSecurity.Error!;
+            }
+        }
+
+        var allowedAddress = LoginIpAllowListService.Check(LoginIpAllowListService.EffectiveOf(guarded, options), context);
+        if (allowedAddress.IsFailure)
+        {
+            return allowedAddress.Error!;
         }
 
         // 以成员身份所在的租户（非注册地、非模仿）：成员关系移除或到期即不再续签

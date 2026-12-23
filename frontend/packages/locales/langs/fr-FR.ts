@@ -840,6 +840,18 @@ export default {
         type_confidential: 'Client confidentiel (avec secret, pour les applications côté serveur)',
         type_public: 'Client public (PKCE, pour SPA / mobile)',
       },
+      login_ips: {
+        section_title: 'Liste d’IP autorisées à se connecter',
+        section_desc: 'N’autoriser la connexion et l’utilisation de ce compte que depuis les IP de la liste ; laissez vide pour ne rien restreindre',
+        field_desc: 'Une IP ou une plage CIDR par ligne, {max} au maximum. Effet dès l’enregistrement : les autres appareils hors de la liste sont déconnectés.',
+        current_ip: 'IP actuelle : {ip}',
+        current_ip_unknown: 'IP actuelle : non reconnue',
+        btn_add_current: 'Ajouter l’IP actuelle',
+        disabled_hint: 'Le contrôle des IP de connexion est désactivé pour le moment. La liste est conservée et s’appliquera dès sa réactivation.',
+        msg_saved: 'Liste d’IP autorisées enregistrée',
+        err_load_failed: 'Échec du chargement de la liste d’IP autorisées',
+        err_save_failed: 'Échec de l’enregistrement de la liste d’IP autorisées',
+      },
       passkeys: {
         btn_add: 'Ajouter',
         btn_continue: 'Continuer',

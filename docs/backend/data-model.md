@@ -59,7 +59,7 @@
 | 实体 | 说明 |
 | --- | --- |
 | `SysUser` | 账号：`HomeTenantId` 为注册地租户（平台账号为 `platform`），状态、是否系统内置账号、资料与头像；外部主体的账号经 `ExternalPartyId` 挂到主体下 |
-| `SysUserSecurity` | 账号安全：密码散列、失败计数、锁定期、双因素（密钥加密存储）、开放接口签名设置、登录策略 |
+| `SysUserSecurity` | 账号安全：密码散列、失败计数、锁定期、双因素（密钥加密存储）、开放接口签名设置、登录策略、登录 IP 白名单 |
 | `SysUserSession` | 会话：ID 即令牌的 `sid`，`ActiveTenantId` 为会话当前所在的租户；刷新令牌散列、客户端信息、登录地点、设备标识、锁屏、模仿发起人 |
 | `SysUserDevice` | 账号登录过的设备：账号加设备唯一，只存设备 Cookie 的散列；判断新设备提醒，「记住此设备」的信任期也在这一行，每个账号最多 50 台 |
 | `SysPasswordHistory` | 密码历史（不可复用的深度见系统参数 `identity.password` 的 `historyDepth`） |

@@ -16,11 +16,12 @@ import { Icon } from '~/iconify'
 import { useAppContext, useAuthStore } from '~/stores'
 import { downloadBlob, errorText, formatDate, passwordPolicyError } from '~/utils'
 import CodeCountdown from '../shared/CodeCountdown.vue'
+import ProfileLoginIps from './ProfileLoginIps.vue'
 import ProfilePasskeys from './ProfilePasskeys.vue'
 import { useCopyText } from './use-copy-text'
 
 /**
- * 账号安全页签：修改密码、两步验证、恢复码、通行密钥，以及停用或注销账号
+ * 账号安全页签：修改密码、两步验证、恢复码、通行密钥、登录 IP 白名单，以及停用或注销账号
  *
  * 两步验证的认证器、邮箱、手机各自开关；改动后经 updated 让个人中心重取资料
  * 停用或注销成功后会话已被服务端吊销，清掉本机属于这个账号的东西并回登录页
@@ -992,6 +993,9 @@ async function submitAccountAction() {
     </section>
 
     <ProfilePasskeys />
+
+    <!-- 登录 IP 白名单 -->
+    <ProfileLoginIps />
 
     <!-- 安全状态 -->
     <section class="pf-section">

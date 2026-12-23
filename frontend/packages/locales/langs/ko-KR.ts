@@ -840,6 +840,18 @@ export default {
         type_confidential: '기밀 클라이언트(시크릿 있음, 서버 애플리케이션용)',
         type_public: '퍼블릭 클라이언트(PKCE, SPA / 모바일용)',
       },
+      login_ips: {
+        section_title: '로그인 IP 허용 목록',
+        section_desc: '목록에 있는 IP에서만 이 계정으로 로그인하고 사용할 수 있어요. 비워 두면 제한하지 않아요',
+        field_desc: '한 줄에 IP 또는 CIDR 대역 하나, 최대 {max}개. 저장하면 바로 적용되며 목록에 없는 다른 기기는 로그아웃돼요.',
+        current_ip: '현재 IP: {ip}',
+        current_ip_unknown: '현재 IP: 확인할 수 없음',
+        btn_add_current: '현재 IP 추가',
+        disabled_hint: '로그인 IP 확인이 잠시 꺼져 있어요. 목록은 유지되며 다시 켜지면 적용돼요.',
+        msg_saved: '로그인 IP 허용 목록을 저장했어요',
+        err_load_failed: '로그인 IP 허용 목록을 불러오지 못했어요',
+        err_save_failed: '로그인 IP 허용 목록을 저장하지 못했어요',
+      },
       passkeys: {
         btn_add: '추가',
         btn_continue: '계속',

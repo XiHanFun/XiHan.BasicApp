@@ -840,6 +840,18 @@ export default {
         type_confidential: 'Confidential client (with secret, for server-side apps)',
         type_public: 'Public client (PKCE, for SPA / mobile)',
       },
+      login_ips: {
+        section_title: 'Sign-in IP allow-list',
+        section_desc: 'Only allow signing in to and using this account from the IPs in the list; leave empty for no restriction',
+        field_desc: 'One IP or CIDR range per line, up to {max}. Applies as soon as you save: other devices outside the list are signed out.',
+        current_ip: 'Current IP: {ip}',
+        current_ip_unknown: 'Current IP: not recognized',
+        btn_add_current: 'Add current IP',
+        disabled_hint: 'Sign-in IP checks are turned off for now. The list is kept and applies once they are turned on again.',
+        msg_saved: 'Sign-in IP allow-list saved',
+        err_load_failed: 'Failed to load the sign-in IP allow-list',
+        err_save_failed: 'Failed to save the sign-in IP allow-list',
+      },
       passkeys: {
         btn_add: 'Add',
         btn_continue: 'Continue',

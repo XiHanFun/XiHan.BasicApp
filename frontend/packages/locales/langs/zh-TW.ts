@@ -840,6 +840,18 @@ export default {
         type_confidential: '機密用戶端（有金鑰，用於伺服器端應用）',
         type_public: '公開用戶端（PKCE，用於 SPA / 行動裝置）',
       },
+      login_ips: {
+        section_title: '登入 IP 白名單',
+        section_desc: '只允許從名單裡的 IP 登入和使用這個帳號，留空則不限制',
+        field_desc: '每行一個 IP 或 CIDR 網段，最多 {max} 條。儲存後立即生效，不在名單裡的其他裝置會被登出。',
+        current_ip: '目前 IP：{ip}',
+        current_ip_unknown: '目前 IP：未能識別',
+        btn_add_current: '加入目前 IP',
+        disabled_hint: '系統暫時關閉了登入 IP 核對，名單會保留，重新開啟後才生效',
+        msg_saved: '登入 IP 白名單已儲存',
+        err_load_failed: '登入 IP 白名單載入失敗',
+        err_save_failed: '登入 IP 白名單儲存失敗',
+      },
       passkeys: {
         btn_add: '新增',
         btn_continue: '繼續',

@@ -840,6 +840,18 @@ export default {
         type_confidential: '机密客户端（有密钥，用于服务端应用）',
         type_public: '公开客户端（PKCE，用于 SPA / 移动端）',
       },
+      login_ips: {
+        section_title: '登录 IP 白名单',
+        section_desc: '只允许从名单里的 IP 登录和使用这个账号，留空则不限制',
+        field_desc: '每行一个 IP 或 CIDR 网段，最多 {max} 条。保存后立即生效，不在名单里的其他设备会被下线。',
+        current_ip: '当前 IP：{ip}',
+        current_ip_unknown: '当前 IP：未能识别',
+        btn_add_current: '加入当前 IP',
+        disabled_hint: '系统暂时关闭了登录 IP 核对，名单会保留，重新打开后才生效',
+        msg_saved: '登录 IP 白名单已保存',
+        err_load_failed: '登录 IP 白名单加载失败',
+        err_save_failed: '登录 IP 白名单保存失败',
+      },
       passkeys: {
         btn_add: '添加',
         btn_continue: '继续',

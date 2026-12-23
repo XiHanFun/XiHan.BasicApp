@@ -7,7 +7,7 @@
 import type { Tone } from '@xihan-ui/core'
 import type { MembershipRow } from './use-user-detail'
 import type { RoleGrantItem } from './use-user-roles'
-import type { UserGender, UserRow, UserStatus } from './use-users'
+import type { LoginPolicyField, UserGender, UserRow, UserStatus } from './use-users'
 import type { GrantTransferGroup, ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance, XDataTableColumn } from '~/components'
 import type { TwoFactorMethod } from '~/contracts'
 import type { SelectOption } from '~/types'
@@ -21,14 +21,14 @@ import { deleteConfirmText, Icon, renderRowActionMenu, renderTag, schemaGuideTar
 import { dialog, runWithToast, toast, toastLoadFailed, useFieldErrors } from '~/composables'
 import { PLATFORM_TENANT_ID } from '~/constants'
 import { useAuthStore, useUserStore } from '~/stores'
-import { formatDate, orDash } from '~/utils'
+import { formatDate, IP_ALLOW_LIST_MAX, orDash } from '~/utils'
 import { deviceLabel, formatDuration } from '../online-users/use-online-users'
 import { useUserDataScope } from './use-user-data-scope'
 import { useUserDepartments } from './use-user-departments'
 import { useUserDetail } from './use-user-detail'
 import { useUserGrants } from './use-user-grants'
 import { useUserRoles } from './use-user-roles'
-import { displayNameOf, forceSignOut, generateTempPassword, loadDepartmentOptions, loadRoleOptions, passwordResetProblems, resetUserTwoFactor, revokeUserTrustedDevices, setUserDisabled, setUserLocked, usePasswordReset, USER_GENDERS, USER_STATUSES, userFormProblems, usersResource, useUserEditor } from './use-users'
+import { displayNameOf, forceSignOut, generateTempPassword, loadDepartmentOptions, loadRoleOptions, loginPolicyProblems, passwordResetProblems, resetUserTwoFactor, revokeUserTrustedDevices, setUserDisabled, setUserLocked, usePasswordReset, USER_GENDERS, USER_STATUSES, userFormProblems, usersResource, useUserEditor } from './use-users'
 
 defineOptions({ name: 'IdentityUsersView' })
 
@@ -58,6 +58,13 @@ const schemaPageRef = ref<SchemaPageInstance | null>(null)
 /** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
 const userErrors = useFieldErrors({
   validate: () => userFormProblems(t, editor.form, editor.isEdit.value),
+  root: editFormId,
+})
+const policyErrors = useFieldErrors<LoginPolicyField>({
+  // 没有这一栏（新建、没有设置权限、外部成员）时不校验
+  validate: () => editor.isEdit.value && editor.loadedPolicy.value
+    ? loginPolicyProblems(t, editor.loginPolicy)
+    : {},
   root: editFormId,
 })
 const resetErrors = useFieldErrors({
@@ -738,6 +745,7 @@ function onAction(payload: SchemaActionPayload) {
   switch (payload.key) {
     case 'create':
       userErrors.clear()
+      policyErrors.clear()
       editor.startCreate()
       break
     case 'view':
@@ -747,6 +755,7 @@ function onAction(payload: SchemaActionPayload) {
     case 'edit':
       if (row) {
         userErrors.clear()
+        policyErrors.clear()
         void openEdit(row)
       }
       break
@@ -828,8 +837,9 @@ async function openEdit(row: UserRow) {
 
 /** 提交用户弹窗，存好后刷新列表；弹窗由 editor 自己关 */
 async function onSubmit() {
-  // 没填对的报在字段下方，不发请求
-  if (!userErrors.check())
+  // 没填对的报在字段下方，不发请求；两组都查一遍，问题一次报全
+  const policyValid = policyErrors.check()
+  if (!userErrors.check() || !policyValid)
     return
   await runWithToast('save', () => editor.submit(), reload)
 }
@@ -1380,6 +1390,15 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
             <XhFieldControl>
               <XNumberInput v-model:value="editor.loginPolicy.maxLoginDevices" name="maxLoginDevices" :min="0" :max="99" :disabled="!editor.loginPolicy.allowMultiLogin" />
             </XhFieldControl>
+          </XhFieldRoot>
+          <XhFieldRoot class="xh-span-2" :invalid="policyErrors.invalid('loginIpAllowList')">
+            <XFieldLabel :help="t('identity.users.login_ip_allow_list_hint', { max: IP_ALLOW_LIST_MAX })">
+              {{ t('identity.users.login_ip_allow_list') }}
+            </XFieldLabel>
+            <XhFieldControl>
+              <XInput v-model:value="editor.loginPolicy.loginIpAllowList" name="loginIpAllowList" type="textarea" placeholder="192.168.1.1&#10;10.0.0.0/24" :autosize="{ minRows: 2, maxRows: 6 }" />
+            </XhFieldControl>
+            <XhFieldErrorText>{{ policyErrors.error('loginIpAllowList') }}</XhFieldErrorText>
           </XhFieldRoot>
         </template>
         <XhFieldRoot class="xh-span-2">

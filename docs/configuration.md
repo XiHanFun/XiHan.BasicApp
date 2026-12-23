@@ -701,6 +701,7 @@ BasicApp 的存储（本地目录、S3 兼容）在后台「存储配置」页�
 | `SessionMaxDays` | `30` | 会话从登录起算最长存活几天，刷新顺延不超过它，到了即须重新登录 |
 | `MaxFailedAccessAttempts` / `LockoutMinutes` | `5` / `15` | 连续登录失败多少次锁定账号、锁定多久 |
 | `SessionCacheSeconds` | `30` | 会话门禁的缓存秒数；吊销会话最迟在这么久后对其他实例生效 |
+| `LoginIpAllowListEnabled` | `true` | 是否核对账号的登录 IP 白名单；关掉即全部账号暂停核对、名单保留，用于把自己锁在外面时应急（见[身份认证](./backend/authentication#登录-ip-白名单)） |
 | `RefreshReuseGraceSeconds` | `30` | 刷新令牌轮换后的宽限秒数：刚作废的上一枚在这段时间内再来（两处同时刷新、响应丢了重发）只拒绝；过了宽限期或更早的令牌再来，即当令牌被复制，吊销那个会话并提醒本人 |
 | `CaptchaEnabled` / `CaptchaSeconds` | `true` / `300` | 密码登录是否要求图形验证码、验证码有效期 |
 | `LoginThrottleWindowSeconds` | `60` | 登录节流的固定窗口 |

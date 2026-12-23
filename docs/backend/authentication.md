@@ -167,9 +167,9 @@ Authorization: Bearer <accessToken>
 | 访问令牌 | HS256 JWT，缺省 120 分钟（`AccessTokenMinutes`）。声明：`sub` 用户 ID、`name` 显示名、`preferred_username` 登录名、`tenant` 当前租户（平台没有）、`sid` 会话 ID、`role` 本会话激活的角色 ID（可多条）、模仿时 `act`（发起人）；外部账号另有 `account_kind` 与 `external_party`；`auth_time` 是会话最近一次认证的时刻（登录或[二次验证](#二次验证)时写入，续签、切换租户与激活角色沿用，模仿会话没有） |
 | 刷新令牌 | 32 字节随机数，库里只存 SHA-256 散列，缺省 7 天（`RefreshTokenDays`）；每次刷新轮换、上一张立即失效，并顺延会话有效期，但不超过从登录起算的 `SessionMaxDays`（缺省 30 天），到了即须重新登录；模仿会话的到期时间不顺延。令牌形如「家族.密文」，家族随会话不变：作废的令牌再来即凭家族认出会话，吊销它（原因 `refresh-reused`）、记一条说明为 `RefreshTokenReused` 的失败刷新日志并提醒本人；刚作废的上一枚在 `RefreshReuseGraceSeconds`（缺省 30 秒）内再来只拒绝，照顾两处同时刷新与响应丢失后的重发 |
 | 会话 | `SysUserSession`（`sys_user_session`）一行一个，ID 即 `sid`；记下浏览器、操作系统、设备类型、IP、登录地点（IP 归属地）与登录的设备（见[可信设备](#可信设备)） |
-| 会话门禁 | `SessionGateMiddleware` 在 Authenticate 阶段、框架 JWT 认证之后核对会话仍有效（结果缓存 `SessionCacheSeconds` 秒，缺省 30），已吊销、已过期、用户不正常或签发时的安全戳已换新即 `IDENTITY_DENIED_001`；模仿会话还要求发起人的原会话仍有效 |
+| 会话门禁 | `SessionGateMiddleware` 在 Authenticate 阶段、框架 JWT 认证之后核对会话仍有效（结果缓存 `SessionCacheSeconds` 秒，缺省 30），已吊销、已过期、用户不正常或签发时的安全戳已换新即 `IDENTITY_DENIED_001`；模仿会话还要求发起人的原会话仍有效。账号设了[登录 IP 白名单](#登录-ip-白名单)的，来源地址不在名单里即 `IDENTITY_DENIED_030` |
 
-吊销会话的场景：注销、改密、管理员重置密码、找回密码、本人开关双因素、管理员重置双因素、锁定或停用用户、删除用户、本人关闭账号、登录策略超限、强制下线、结束模仿、锁屏密码连错 5 次、作废的刷新令牌被再次使用。吊销提交之后经 Realtime 推 `ForceLogout` 并断开这些会话的连接。
+吊销会话的场景：注销、改密、管理员重置密码、找回密码、本人开关双因素、管理员重置双因素、锁定或停用用户、删除用户、本人关闭账号、登录策略超限、登录 IP 白名单改动后不在名单里、强制下线、结束模仿、锁屏密码连错 5 次、作废的刷新令牌被再次使用。吊销提交之后经 Realtime 推 `ForceLogout` 并断开这些会话的连接。
 
 账号的安全戳在设密码、开关或重置双因素、本人停用账号时换新。会话签发时记下当时的戳，门禁与 `auth.refresh` 对不上即 `IDENTITY_DENIED_001`：与换新并发的登录开出的会话也用不了。换新的同时吊销本人的其余会话；本人改密、开关双因素时当前会话改记新戳，照常可用。
 
@@ -185,7 +185,7 @@ Authorization: Bearer <accessToken>
 2. 图形验证码（`CaptchaEnabled`，缺省开）：`auth.captcha` 发一张 4 位数字的 SVG（数字画成随机变形的路径、混着干扰曲线，SVG 里没有可直接读出的文本），共享缓存里只存散列，`CaptchaSeconds`（300 秒）内用一次即作废，错了是 `IDENTITY_VALIDATION_007`。
 3. 账号与密码：租户账号先核对租户存在、启用且没到期；连续失败达到 `MaxFailedAccessAttempts`（5）次锁定 `LockoutMinutes`（15）分钟。用户名错还是密码错不区分，都是 `IDENTITY_DENIED_003`。同一账号的核对排队（分布式锁）：并发的尝试排不上即 `IDENTITY_UNAVAILABLE_001`、不核对密码，失败次数一次不少记，锁定才作数；两步验证的第二步同一把锁。
 
-账号开了双因素即返回挑战（见[双因素](#双因素)）；否则先过登录守卫（Access 实现：访问策略的登录时机、登录失败自动封禁；外部账号另核对主体状态），再开会话、签令牌对。
+账号开了双因素即返回挑战（见[双因素](#双因素)）；否则先过登录守卫（Access 实现：访问策略的登录时机、登录失败自动封禁；外部账号另核对主体状态；账号自己的[登录 IP 白名单](#登录-ip-白名单)），再开会话、签令牌对。
 
 <AuthLoginGatesDiagram />
 
@@ -299,7 +299,7 @@ GitHub、Gitee、GitLab、Google、微软、QQ、微信、企业微信、飞书�
 
 | 操作 | 说明 |
 | --- | --- |
-| `auth.refresh` | 匿名，凭刷新令牌换新令牌对，刷新令牌轮换；会话已吊销或过期即 `IDENTITY_DENIED_001`，成员租户里的成员关系被移除或到期即 `IDENTITY_DENIED_006`；作废的令牌被再次使用时同样是 `IDENTITY_DENIED_001`，并吊销那个会话 |
+| `auth.refresh` | 匿名，凭刷新令牌换新令牌对，刷新令牌轮换；会话已吊销或过期即 `IDENTITY_DENIED_001`，成员租户里的成员关系被移除或到期即 `IDENTITY_DENIED_006`，来源地址不在登录 IP 白名单里即 `IDENTITY_DENIED_030`（会话不吊销）；作废的令牌被再次使用时同样是 `IDENTITY_DENIED_001`，并吊销那个会话 |
 | `auth.logout` | 吊销当前会话；模仿会话的发起人注销时一并吊销模仿会话 |
 | `auth.switch-tenant` | 换到注册地租户、生效中的成员租户（含运维支持），平台账号还可回到平台：会话续用（同一 `sid`）、刷新令牌轮换、按新租户重算角色；先过目标一侧的登录守卫；模仿态不能切换 |
 | `auth.activate-roles` / `auth.session-roles` | 换 / 查本会话激活的角色（动态职责分离，见[约束规则与审批](./approval)）；`auth.session-roles` 在 Access 包 |
@@ -373,6 +373,29 @@ GitHub、Gitee、GitLab、Google、微软、QQ、微信、企业微信、飞书�
 
 模仿会话不算设备。被吊销的会话先收到登录提醒（见[安全通知](#安全通知)），再收到 `ForceLogout`。
 
+## 登录 IP 白名单
+
+每个账号可以限定只从哪些地址登录和使用，名单为空（缺省）即不限。条目是单个 IP 或 CIDR 网段，IPv4 与 IPv6 都行，最多 50 条，与开放接口的 IP 白名单同一套写法。
+
+| 谁来设 | 操作 | 说明 |
+| --- | --- | --- |
+| 本人 | `profile.login-ip-allow-list` / `profile.update-login-ip-allow-list` | 个人中心「安全设置」，登录即可，改要[二次验证](#二次验证)，模仿态不能改。整份替换，名单非空时必须含本人当前的地址，否则 `IDENTITY_VALIDATION_034` |
+| 管理员 | `users.login-policy` / `users.set-login-policy` | 与[登录策略](#登录策略)同一处、同一个权限码。`loginIpAllowList` 不传即不改，空数组即清掉；不要求含管理员或对方当前的地址 |
+
+保存立即生效：名单外的其他会话当场吊销（原因 `login-ip-allow-list`）并收到 `ForceLogout`。之后在三处核对，不在名单里都是 `IDENTITY_DENIED_030`，文案带着来源地址：
+
+| 时机 | 说明 |
+| --- | --- |
+| 登录与切换租户 | 登录守卫，各种登录方式都过，开会话之前判定；记一条失败的登录日志 |
+| 每次调用 | 会话门禁，名单随会话一起缓存；名单外只放行 `auth.logout`。Hub 连接同样核对 |
+| 续签 | `auth.refresh` 拒绝但不吊销会话，回到名单里的地址就能接着用 |
+
+- 模仿会话看发起人的名单，不看被模仿者的。
+- 认不出来源地址时，设了名单的账号一律拒绝。
+- 开放接口的签名调用看的是凭证归属人的开放接口白名单，与这里互不影响。
+
+把自己锁在外面时由管理员在用户管理里清掉名单。没有别的管理员能登录时，把配置项 `BasicApp:Auth:LoginIpAllowListEnabled` 设为 `false` 后重启：全部账号暂停核对，名单照常保留、可以修改，改好再打开。
+
 ## 在线用户与会话管理
 
 | 操作 | 权限 | 说明 |
@@ -443,9 +466,9 @@ GitHub、Gitee、GitLab、Google、微软、QQ、微信、企业微信、飞书�
 - **多实例必须共用缓存。** 会话门禁缓存、图形验证码、两步验证票据、验证码、登录节流与锁屏计数都在共享缓存里，同一账号的核对排队靠分布式锁。只配一台时进程内实现就够；多实例部署要配 Redis（绑定 `cache`），否则各实例各算各的：节流被分摊、一台上吊销的会话在另一台上最多再活一个门禁缓存周期。见[集群部署](/deployment/cluster)。
 - **令牌密钥。** `XiHan:Security:Jwt:Secret` 至少 32 字节，所有实例同一份，不进代码库（用环境变量或配置中心）。换密钥会让已签发的访问令牌全部失效，刷新令牌不受影响：前端下一次刷新即可拿到新签的令牌。
 - **令牌时长的取舍。** 访问令牌越长，单个令牌泄露的窗口越大，但会话门禁照样能立即拦下已吊销的会话；刷新令牌（会话）越长，用户越少重新登录。对外系统可以把 `AccessTokenMinutes` 调到 15 到 30 分钟，内网系统维持缺省即可。
-- **反向代理与真实地址。** 节流、自动封禁、登录地点与访问策略都按客户端地址计，放在反向代理后要配好 `BasicApp:ForwardedHeaders`，否则所有人都是代理的地址，同一地址跨账号的失败上限很快被占满，大家一起被节流。见[反向代理与 HTTPS](/deployment/nginx)。
+- **反向代理与真实地址。** 节流、自动封禁、登录地点、登录 IP 白名单与访问策略都按客户端地址计，放在反向代理后要配好 `BasicApp:ForwardedHeaders`，否则所有人都是代理的地址，同一地址跨账号的失败上限很快被占满，大家一起被节流。见[反向代理与 HTTPS](/deployment/nginx)。
 - **通行密钥与域名。** 依赖方 ID 定下来就别改（换域名已登记的全部失效）。前端有几个域名时，依赖方 ID 取它们共同的上级域名（WebAuthn 要求依赖方 ID 是来源的域名本身或它的上级），各个来源逐个写进 `XiHan:Security:WebAuthn:Origins`。
-- **高价值账号。** 平台管理员与租户管理员的角色勾「要求开启双因素」，再用登录策略限制同时登录的设备数；超级管理员只在必要时使用，日常运维另建受限的平台账号。
+- **高价值账号。** 平台管理员与租户管理员的角色勾「要求开启双因素」，再用登录策略限制同时登录的设备数，固定办公地点的加上登录 IP 白名单；超级管理员只在必要时使用，日常运维另建受限的平台账号。
 - **审计。** 每一次登录、第二步、二次验证、切换租户、模仿的开始与结束都进登录日志，失败的调用回滚了也照样记，见[日志审计](./logging)。
 
 ## 扩展与二次开发
@@ -458,7 +481,7 @@ GitHub、Gitee、GitLab、Google、微软、QQ、微信、企业微信、飞书�
 | 让某个操作要求二次验证 | 在 `[Operation]` 上写 `StepUpMaxAge = StepUpMaxAges.Sensitive`；只想在部署里加严的，用「二次验证规则」页 |
 | 要第三方系统以本系统账号登录 | 不要自己发 JWT，在「应用管理」里建 OAuth 应用，走 OIDC（见[开放平台](./open-api)） |
 
-改了登录相关的行为，相应的集成测试在 `backend/test/XiHan.BasicApp.Integration.Tests`：`AuthFlowTests`、`LoginByCodeTests`、`PasskeyTests`、`ExternalLoginTests`、`TwoFactorCodesTests`、`TwoFactorEnforcementTests`、`StepUpTests`、`ImpersonationTests`、`ForcePasswordChangeTests`、`PasswordPolicyTests`、`LoginGuardTests` 等。
+改了登录相关的行为，相应的集成测试在 `backend/test/XiHan.BasicApp.Integration.Tests`：`AuthFlowTests`、`LoginByCodeTests`、`PasskeyTests`、`ExternalLoginTests`、`TwoFactorCodesTests`、`TwoFactorEnforcementTests`、`StepUpTests`、`ImpersonationTests`、`ForcePasswordChangeTests`、`PasswordPolicyTests`、`LoginGuardTests`、`LoginIpAllowListTests` 等。
 
 ## 常见问题
 

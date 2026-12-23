@@ -114,6 +114,8 @@ export default {
       allow_multi_login_hint: 'Si se desactiva, un nuevo inicio de sesión cierra la sesión anterior',
       max_login_devices: 'Máximo de dispositivos',
       max_login_devices_hint: '0 = sin límite; se revocan las sesiones más antiguas que superen el límite',
+      login_ip_allow_list: 'Lista de IP permitidas para iniciar sesión',
+      login_ip_allow_list_hint: 'Una IP o un rango CIDR por línea, hasta {max}; vacía = sin restricción. Se aplica al momento: se cierran las sesiones fuera de la lista',
       confirm_lock: '¿Bloquear «{name}»? La cuenta dejará de poder iniciar sesión y sus sesiones actuales se cerrarán.',
       confirm_unlock: '¿Desbloquear «{name}»?',
       locked: 'Cuenta bloqueada',

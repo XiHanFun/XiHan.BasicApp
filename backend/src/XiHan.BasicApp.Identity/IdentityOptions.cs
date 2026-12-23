@@ -67,6 +67,14 @@ public sealed record IdentityOptions
     public TimeSpan RefreshReuseGrace { get; init; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
+    /// 是否核对账号的登录 IP 白名单
+    /// </summary>
+    /// <remarks>
+    /// 配置键 <c>LoginIpAllowListEnabled</c>，缺省开。反向代理配错或管理员自己被拦在外面时，由运维关掉后重启，名单还在、只是不核对
+    /// </remarks>
+    public bool LoginIpAllowListEnabled { get; init; } = true;
+
+    /// <summary>
     /// 密码登录是否要求图形验证码（<c>CaptchaEnabled</c>，缺省开）
     /// </summary>
     public bool CaptchaEnabled { get; init; } = true;
@@ -217,6 +225,11 @@ public sealed record IdentityOptions
         if (ReadPositive(section, "RefreshReuseGraceSeconds") is { } graceSeconds)
         {
             options = options with { RefreshReuseGrace = TimeSpan.FromSeconds(graceSeconds) };
+        }
+
+        if (ReadBoolean(section, "LoginIpAllowListEnabled") is { } loginIpEnabled)
+        {
+            options = options with { LoginIpAllowListEnabled = loginIpEnabled };
         }
 
         if (ReadBoolean(section, "CaptchaEnabled") is { } captchaEnabled)

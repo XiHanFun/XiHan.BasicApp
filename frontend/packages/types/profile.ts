@@ -262,6 +262,13 @@ export interface ApiCallSettings {
   algorithms: string[]
 }
 
+/** 本人的登录 IP 白名单；enabled 为后端是否在核对，currentIp 是这次请求的来源地址 */
+export interface LoginIpAllowList {
+  ipAllowList: string[]
+  currentIp: string | null
+  enabled: boolean
+}
+
 /** 我的 OAuth 应用（个人中心开发者设置；与后端 MyOAuthAppItemDto 对应） */
 export interface MyOAuthAppItem {
   basicId: number | string

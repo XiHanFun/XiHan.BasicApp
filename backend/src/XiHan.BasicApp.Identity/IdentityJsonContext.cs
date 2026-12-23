@@ -142,6 +142,8 @@ namespace XiHan.BasicApp.Identity;
 [JsonSerializable(typeof(MySessionResponse))]
 [JsonSerializable(typeof(MySessionsResponse))]
 [JsonSerializable(typeof(RevokeMySessionRequest))]
+[JsonSerializable(typeof(MyLoginIpAllowListResponse))]
+[JsonSerializable(typeof(UpdateMyLoginIpAllowListRequest))]
 [JsonSerializable(typeof(NotificationPreferenceResponse))]
 [JsonSerializable(typeof(UpdateNotificationPreferenceRequest))]
 [JsonSerializable(typeof(UpdateProfileRequest))]

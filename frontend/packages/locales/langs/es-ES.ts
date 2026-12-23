@@ -840,6 +840,18 @@ export default {
         type_confidential: 'Cliente confidencial (con secreto, para aplicaciones de servidor)',
         type_public: 'Cliente público (PKCE, para SPA / móvil)',
       },
+      login_ips: {
+        section_title: 'Lista de IP permitidas para iniciar sesión',
+        section_desc: 'Permite iniciar sesión y usar esta cuenta solo desde las IP de la lista; déjela vacía para no restringir',
+        field_desc: 'Una IP o un rango CIDR por línea, hasta {max}. Se aplica al guardar: se cierra la sesión de los demás dispositivos fuera de la lista.',
+        current_ip: 'IP actual: {ip}',
+        current_ip_unknown: 'IP actual: no reconocida',
+        btn_add_current: 'Añadir la IP actual',
+        disabled_hint: 'La comprobación de IP está desactivada por ahora. La lista se conserva y se aplicará cuando se vuelva a activar.',
+        msg_saved: 'Lista de IP permitidas guardada',
+        err_load_failed: 'No se pudo cargar la lista de IP permitidas',
+        err_save_failed: 'No se pudo guardar la lista de IP permitidas',
+      },
       passkeys: {
         btn_add: 'Añadir',
         btn_continue: 'Continuar',

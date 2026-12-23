@@ -18,8 +18,8 @@ import { registerLanguages } from './app/languages'
 import { router } from './router'
 import './styles/index.css'
 
-/** 维护提示的最短间隔：一批请求同时撞上维护只提示一次 */
-const MAINTENANCE_NOTICE_INTERVAL_MS = 10_000
+/** 同一种全局提示的最短间隔：一批请求同时撞上维护、或同时因 IP 被拒，只提示一次 */
+const NOTICE_INTERVAL_MS = 10_000
 
 /** 启动应用：装图标与状态库 → 登记语言与能力包 → 配请求层 → 装文案与站点设置 → 装路由，最后挂载 */
 async function bootstrap() {
@@ -41,6 +41,7 @@ async function bootstrap() {
   const auth = useAuthStore()
   const appStore = useAppStore()
   let lastMaintenanceNotice = 0
+  let lastLoginIpNotice = 0
   configureRequest({
     baseUrl: import.meta.env.VITE_API_BASE_URL ?? '',
     getToken: () => auth.accessToken,
@@ -60,6 +61,15 @@ async function bootstrap() {
       },
       // 会话被吊销（注销、改密、锁定、重置密码、二次验证连错用完）：刷新令牌同样失效，直接回登录页
       onSessionInvalid: () => void auth.expire(),
+      // 换了网络、当前 IP 不在登录 IP 白名单里：后端的文案带着当前 IP，提示一次并回登录页
+      onLoginIpDenied: (error) => {
+        const now = Date.now()
+        if (now - lastLoginIpNotice >= NOTICE_INTERVAL_MS) {
+          lastLoginIpNotice = now
+          toast.danger(error.message)
+        }
+        void auth.expire()
+      },
       // 敏感操作要求最近验证过身份：弹统一的验证框，通过即用新令牌重放原调用，取消即原调用失败
       onStepUpRequired: requestStepUp,
       // 会话被锁屏（IDENTITY_DENIED_002，带锁定原因）：拉回锁定态，锁屏遮罩接管
@@ -70,7 +80,7 @@ async function bootstrap() {
       onMaintenance: () => {
         const now = Date.now()
         // 刚提示过就不再弹
-        if (now - lastMaintenanceNotice < MAINTENANCE_NOTICE_INTERVAL_MS)
+        if (now - lastMaintenanceNotice < NOTICE_INTERVAL_MS)
           return
         lastMaintenanceNotice = now
         toast.warning($t('error.maintenance'))

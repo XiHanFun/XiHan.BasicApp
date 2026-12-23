@@ -9243,6 +9243,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profile:login-ip-allow-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get my sign-in IP allow-list
+         * @description See your own sign-in IP allow-list and your current IP; an empty list means no restriction.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["profile.login-ip-allow-list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile:notification-preference": {
         parameters: {
             query?: never;
@@ -9479,6 +9501,30 @@ export interface paths {
          *     Requires sign-in.
          */
         post: operations["profile.unlink-external"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/profile:update-login-ip-allow-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update my sign-in IP allow-list
+         * @description Replace your own sign-in IP allow-list; it must include your current IP. Applies at once: other devices signed in from an IP outside the list are signed out. Not available while impersonating.
+         *
+         *     Requires sign-in.
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        post: operations["profile.update-login-ip-allow-list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11743,7 +11789,7 @@ export interface paths {
         };
         /**
          * Get a user's login policy
-         * @description See whether a user may sign in on several devices and how many.
+         * @description See whether a user may sign in on several devices and how many, and their sign-in IP allow-list.
          *
          *     Requires permission identity.users.read (Read users).
          */
@@ -11791,7 +11837,7 @@ export interface paths {
         put?: never;
         /**
          * Set a user's login policy
-         * @description Decide whether a user may sign in on several devices and how many; applies from their next sign-in, and the oldest sessions over the limit are revoked.
+         * @description Decide whether a user may sign in on several devices and how many (applies from their next sign-in, and the oldest sessions over the limit are revoked), and set their sign-in IP allow-list (applies at once).
          *
          *     Requires permission identity.users.login-policy (Set login policies).
          */
@@ -50814,6 +50860,42 @@ export interface operations {
             };
         };
     };
+    "profile.login-ip-allow-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人的登录 IP 白名单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 名单（IP 或 CIDR）；空即不限 */
+                        ipAllowList: string[];
+                        /** @description 这次调用的来源地址，保存的名单要含它；认不出为空 */
+                        currentIp?: string | null;
+                        /** @description 后端是否在核对名单；运维关掉时为假，这时照常能改、只是不拦 */
+                        enabled: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "profile.notification-preference": {
         parameters: {
             query?: never;
@@ -51301,6 +51383,50 @@ export interface operations {
                     "application/json": {
                         /** @description 绑定 */
                         items: components["schemas"]["ExternalLoginResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "profile.update-login-ip-allow-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description profile.update-login-ip-allow-list 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 名单（每条一个 IP 或 CIDR，最多 50 条），整份替换；空即不限 */
+                    ipAllowList?: string[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 本人的登录 IP 白名单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 名单（IP 或 CIDR）；空即不限 */
+                        ipAllowList: string[];
+                        /** @description 这次调用的来源地址，保存的名单要含它；认不出为空 */
+                        currentIp?: string | null;
+                        /** @description 后端是否在核对名单；运维关掉时为假，这时照常能改、只是不拦 */
+                        enabled: boolean;
                     };
                 };
             };
@@ -58585,6 +58711,8 @@ export interface operations {
                          * @description 最大设备数，0 即不限
                          */
                         maxLoginDevices: number;
+                        /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+                        loginIpAllowList: string[];
                     };
                 };
             };
@@ -58683,6 +58811,8 @@ export interface operations {
                      * @description 允许多端登录时的最大设备数，超过时吊销最早的会话；0 即不限
                      */
                     maxLoginDevices: number;
+                    /** @description 登录 IP 白名单（每条一个 IP 或 CIDR，最多 50 条），整份替换；不传即不改，空数组即不限 */
+                    loginIpAllowList?: string[] | null;
                 };
             };
         };
@@ -58706,6 +58836,8 @@ export interface operations {
                          * @description 最大设备数，0 即不限
                          */
                         maxLoginDevices: number;
+                        /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+                        loginIpAllowList: string[];
                     };
                 };
             };

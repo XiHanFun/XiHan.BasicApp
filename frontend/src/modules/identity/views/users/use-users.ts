@@ -10,7 +10,7 @@ import type { SelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { departments as departmentsApi, exportCenter, roles as rolesApi, sessions as sessionsApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
 import { throwOnFailed } from '~/request'
-import { blankToNull } from '~/utils'
+import { blankToNull, IP_ALLOW_LIST_MAX, ipAllowListFromText, ipAllowListProblem } from '~/utils'
 import { flattenDepartments } from './use-user-departments'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -59,6 +59,8 @@ function emptyForm(): UserForm {
 export interface LoginPolicyForm {
   allowMultiLogin: boolean
   maxLoginDevices: number
+  /** 登录 IP 白名单，文本框里一行一条 */
+  loginIpAllowList: string
 }
 
 /** 展示名：显示名为空时退回用户名 */
@@ -271,6 +273,16 @@ export function userFormProblems(t: Translate, form: UserForm, isEdit: boolean):
   }
 }
 
+/** 登录策略里提交前要校验的字段 */
+export type LoginPolicyField = 'loginIpAllowList'
+
+/** 登录策略的问题：白名单每条都要是 IP 或 CIDR，条数不超过上限 */
+export function loginPolicyProblems(t: Translate, form: LoginPolicyForm): FieldProblems<LoginPolicyField> {
+  return {
+    loginIpAllowList: ipAllowListProblem(t, ipAllowListFromText(form.loginIpAllowList), IP_ALLOW_LIST_MAX),
+  }
+}
+
 /** 重置密码弹窗提交前要校验的字段 */
 export type PasswordResetField = 'newPassword'
 
@@ -297,7 +309,7 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
 
   const isEdit = computed(() => mode.value === 'edit')
   const readonly = computed(() => isEdit.value && editing.value?.isExternalMember === true)
-  const loginPolicy = reactive<LoginPolicyForm>({ allowMultiLogin: true, maxLoginDevices: 0 })
+  const loginPolicy = reactive<LoginPolicyForm>({ allowMultiLogin: true, maxLoginDevices: 0, loginIpAllowList: '' })
   const loadedPolicy = ref<LoginPolicyForm | null>(null)
 
   /** 表单回到空白，再填上给出的值 */
@@ -323,8 +335,13 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
     if (editing.value?.id !== row.id)
       return
     // 一份给表单改，一份留作原值，保存时比较改没改
-    Object.assign(loginPolicy, { allowMultiLogin: policy.allowMultiLogin, maxLoginDevices: policy.maxLoginDevices })
-    loadedPolicy.value = { allowMultiLogin: policy.allowMultiLogin, maxLoginDevices: policy.maxLoginDevices }
+    const loaded = {
+      allowMultiLogin: policy.allowMultiLogin,
+      maxLoginDevices: policy.maxLoginDevices,
+      loginIpAllowList: policy.loginIpAllowList.join('\n'),
+    }
+    Object.assign(loginPolicy, loaded)
+    loadedPolicy.value = loaded
   }
 
   /** 打开编辑弹窗：先用列表行填表，登录策略另取，到了再显示；取不到时抛出（弹窗照样打开，没有这一栏），由页面提示 */
@@ -379,8 +396,18 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
         })
         // 登录策略是单独的操作，改过才提交
         const before = loadedPolicy.value
-        if (before && (before.allowMultiLogin !== loginPolicy.allowMultiLogin || before.maxLoginDevices !== loginPolicy.maxLoginDevices)) {
-          await usersApi.setLoginPolicy({ id: current.id, allowMultiLogin: loginPolicy.allowMultiLogin, maxLoginDevices: loginPolicy.maxLoginDevices })
+        const entries = ipAllowListFromText(loginPolicy.loginIpAllowList)
+        const allowListChanged = before !== null && before.loginIpAllowList !== entries.join('\n')
+        if (before && (allowListChanged || before.allowMultiLogin !== loginPolicy.allowMultiLogin || before.maxLoginDevices !== loginPolicy.maxLoginDevices)) {
+          await usersApi.setLoginPolicy({
+            id: current.id,
+            allowMultiLogin: loginPolicy.allowMultiLogin,
+            maxLoginDevices: loginPolicy.maxLoginDevices,
+            // 名单没改就不带，后端按不传即不改
+            ...(allowListChanged
+              ? { loginIpAllowList: entries }
+              : {}),
+          })
         }
       }
       else {

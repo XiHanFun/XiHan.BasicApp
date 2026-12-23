@@ -478,15 +478,27 @@ describe('useUserEditor', () => {
 
   it('编辑：有设置权限才读登录策略，改了才提交', async () => {
     const calls = record((call) => {
-      if (call.url.endsWith(':login-policy'))
-        return json(200, { userId: 'u-1', allowMultiLogin: true, maxLoginDevices: 0 })
-      if (call.url.endsWith(':set-login-policy'))
-        return json(200, { userId: 'u-1', allowMultiLogin: false, maxLoginDevices: 0 })
+      if (call.url.endsWith(':login-policy')) {
+        return json(200, {
+          userId: 'u-1',
+          allowMultiLogin: true,
+          maxLoginDevices: 0,
+          loginIpAllowList: ['10.0.0.1'],
+        })
+      }
+      if (call.url.endsWith(':set-login-policy')) {
+        return json(200, {
+          userId: 'u-1',
+          allowMultiLogin: false,
+          maxLoginDevices: 0,
+          loginIpAllowList: ['10.0.0.1'],
+        })
+      }
       return json(200, user('u-1', 'alice'))
     })
     const editor = useUserEditor(() => true)
     editor.startEdit(user('u-1', 'alice') as never)
-    await vi.waitFor(() => expect(editor.loadedPolicy.value).toEqual({ allowMultiLogin: true, maxLoginDevices: 0 }))
+    await vi.waitFor(() => expect(editor.loadedPolicy.value).toEqual({ allowMultiLogin: true, maxLoginDevices: 0, loginIpAllowList: '10.0.0.1' }))
     expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/users/u-1:login-policy' })
 
     // 没改：只提交资料
@@ -499,7 +511,23 @@ describe('useUserEditor', () => {
     editor.loginPolicy.allowMultiLogin = false
     await editor.submit()
     expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/users/u-1:set-login-policy' })
+    // 名单没改就不带，后端按不传即不改
     expect(calls.at(-1)!.body).toEqual({ allowMultiLogin: false, maxLoginDevices: 0 })
+
+    // 名单改了：整份带上，清空即空数组
+    for (const [text, sent] of [
+      [
+        '10.0.0.1\n 10.0.1.0/24 \n',
+        ['10.0.0.1', '10.0.1.0/24'],
+      ],
+      ['', []],
+    ] as const) {
+      editor.startEdit(user('u-1', 'alice') as never)
+      await vi.waitFor(() => expect(editor.loadedPolicy.value).not.toBeNull())
+      editor.loginPolicy.loginIpAllowList = text
+      await editor.submit()
+      expect(calls.at(-1)!.body).toEqual({ allowMultiLogin: true, maxLoginDevices: 0, loginIpAllowList: sent })
+    }
 
     // 没权限：不读也不写
     calls.length = 0

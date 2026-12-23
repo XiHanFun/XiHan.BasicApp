@@ -15,7 +15,7 @@ namespace XiHan.BasicApp.Realtime.Infrastructure;
 /// </summary>
 /// <remarks>
 /// 认证方案 <c>XiHan</c> 认过令牌之后，按令牌的 <c>sid</c> 经 <see cref="ISessionStatus"/> 核对会话仍有效（Hub 绕过内核管道，HTTP 调用的会话门禁管不到这里）；
-/// 没有会话或会话已吊销、过期即认证失败（401），连接建立不起来
+/// 没有会话，会话已吊销、过期，或来源地址不在账号的登录 IP 白名单里，即认证失败（401），连接建立不起来
 /// 长轮询每次取消息都是一个新请求，都要过这里；WebSocket 只在建立时过一次。会话失效后，已经建立的长轮询连接在断开前的宽限里还能来取消息，
 /// 不然吊销落在两次轮询之间，先发出的 <c>ForceLogout</c> 就取不到了。放行的只有这一种请求，发消息与新建连接照样拒绝
 /// </remarks>
@@ -33,7 +33,7 @@ internal sealed class SessionAuthenticationFilter(ISessionStatus sessions, Conne
         ArgumentNullException.ThrowIfNull(principal);
         if (Guid.TryParse(principal.ClaimValues(SessionClaim).FirstOrDefault(), out var sessionId))
         {
-            if (await sessions.IsActiveAsync(sessionId, context.CancellationToken).ConfigureAwait(false))
+            if (await sessions.IsActiveAsync(sessionId, context).ConfigureAwait(false))
             {
                 return Result.Success();
             }

@@ -7,10 +7,10 @@ using System.Net;
 namespace XiHan.BasicApp.Contracts.Security;
 
 /// <summary>
-/// 开放接口的 IP 白名单
+/// IP 白名单的写法与匹配
 /// </summary>
 /// <remarks>
-/// 每条是一个 IP（v4 / v6）或 CIDR 网段。Identity 保存时校验，OpenPlatform 验签时匹配，两边同一套规则
+/// 每条是一个 IP（v4 / v6）或 CIDR 网段。开放接口的白名单由 Identity 保存时校验、OpenPlatform 验签时匹配，账号的登录 IP 白名单都在 Identity，几处同一套规则
 /// </remarks>
 public static class ApiIpAllowList
 {

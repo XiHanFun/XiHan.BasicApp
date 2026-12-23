@@ -645,4 +645,20 @@ public static class IdentityErrors
     /// 参数 <c>key</c>（系统参数的键）
     /// </remarks>
     public const string SecurityAlertSettingsInvalid = "IDENTITY_VALIDATION_033";
+
+    /// <summary>
+    /// 来源地址不在账号的登录 IP 白名单里
+    /// </summary>
+    /// <remarks>
+    /// 登录、续签与每次请求都可能返回，会话不因此吊销。参数 <c>ip</c>
+    /// </remarks>
+    public const string LoginIpNotAllowed = "IDENTITY_DENIED_030";
+
+    /// <summary>
+    /// 给自己设的登录 IP 白名单不含当前地址
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>ip</c>
+    /// </remarks>
+    public const string LoginIpCurrentExcluded = "IDENTITY_VALIDATION_034";
 }
