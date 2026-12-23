@@ -4,16 +4,24 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
-## 未发布
+## v6.6.0（2026-12-24）
+
+::: tip 升级须知
+- 账号安全表 `sys_user_security` 多一列 `login_ip_allow_list`，启动时自动补上；关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./backend/cli#schema-upgrade)
+- 已有的租户套餐要用子账号的，先在套餐管理里放行 `access.sub-accounts.*`
+- 二次开发的后端：`ISessionStatus.IsActiveAsync` 改收调用上下文，判定时一并核对来源地址
+- 用 `dotnet user-secrets` 存过本机开发配置的：宿主工程的 `UserSecretsId` 改为 `xihan-basicapp`，把 `%APPDATA%\Microsoft\UserSecrets`（Linux、macOS 是 `~/.microsoft/usersecrets`）下的 `xihan-basicapp-next` 文件夹改成这个名字，否则读不到
+:::
 
 - **新增** 登录 IP 白名单：账号可以限定只从哪些 IP 登录和使用，本人在个人中心「安全设置」里设，管理员在用户管理里设，保存立即生效（见[身份认证](./backend/authentication#登录-ip-白名单)）
 - **新增** 配置项 `BasicApp:Auth:LoginIpAllowListEnabled`：把自己锁在外面时暂停核对
-- **调整** 二次开发的后端：`ISessionStatus.IsActiveAsync` 改收调用上下文，判定时一并核对来源地址
-- **新增** 子账号：外部主体的主账号自己开子账号、勾权限、重置密码，数量由系统参数 `access.sub-accounts` 限制；已有的租户套餐要先放行 `access.sub-accounts.*`（见[子账号](./backend/authentication#子账号)）
+- **新增** 子账号：外部主体的主账号自己开子账号、勾权限、重置密码，数量由系统参数 `access.sub-accounts` 限制（见[子账号](./backend/authentication#子账号)）
 - **新增** 前端环境变量 `VITE_APP_TENANT`：登录页缺省填好租户，域名绑定了租户的仍以域名为准（见[配置](./configuration#前端-env)）
 - **修复** 验证码登录与找回密码页没有预填域名绑定的租户
 - **修复** 子账号的菜单与按钮把别人委托给主账号的权限也算进上限，点了才被拒绝
 - **修复** 重置密码后显示新密码的框，复制按钮没有图标
+- **修复** 字段安全页面的实体与字段补齐十种语言的名称，不再显示字段代码
+- **修复** 存过列设置或搜索设置的列表页，之后新加的列与筛选项排在缺省位置，不再堆到最后
 
 ## v6.5.0（2026-12-23）
 

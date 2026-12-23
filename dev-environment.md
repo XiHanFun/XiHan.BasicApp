@@ -102,7 +102,7 @@ $env:XiHan__Bindings__cache__value = ' '
 
 :::
 
-长期使用的个人设置可以写进[用户机密](https://learn.microsoft.com/zh-cn/aspnet/core/security/app-secrets)（宿主工程的 `UserSecretsId` 是 `xihan-basicapp-next`），只对本机的 Development 生效：
+长期使用的个人设置可以写进[用户机密](https://learn.microsoft.com/zh-cn/aspnet/core/security/app-secrets)（宿主工程的 `UserSecretsId` 是 `xihan-basicapp`），只对本机的 Development 生效：
 
 ```bash
 cd backend/src/XiHan.BasicApp.Host
