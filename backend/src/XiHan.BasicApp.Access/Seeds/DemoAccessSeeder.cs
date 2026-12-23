@@ -26,8 +26,9 @@ namespace XiHan.BasicApp.Access.Seeds;
 /// </summary>
 /// <remarks>
 /// 号段 900 + 模块偏移 20 + 5（排在演示组织之后），<c>BasicApp:Seed:EnableDemoData</c> 打开才写
-/// 主演示租户 <c>demo</c> 按 <see cref="DemoRoster"/> 建七个角色并按名册指派：数据范围五种都有（人事专员是自定义的研发中心与市场部），
+/// 主演示租户 <c>demo</c> 按 <see cref="DemoRoster"/> 建八个角色并按名册指派：数据范围五种都有（人事专员是自定义的研发中心与市场部），
 /// 部门经理继承普通员工，实习生角色停用；另有一条限时指派（实习期内有效）与一条已过期的临时指派
+/// 外部主体主账号这个角色指派给两个外部主体的主账号，它们登录后能管理自己的子账号
 /// 平台一侧建运维与审计两个角色，指派给平台演示人员
 /// 可选模块的权限码按字符串写，只授出权限目录里已登记、这一侧可用的那些（模块关掉即跳过）。角色按编码只首写，删掉的不补
 /// </remarks>
@@ -85,6 +86,14 @@ public sealed class DemoAccessSeeder(
 
     private static readonly string[] _intern = ["workflow.workflow-definitions.read", "chat.chat-conversations.read", "chat.chat-messages.read"];
 
+    private static readonly string[] _partyMaster =
+    [
+        AccessPermissions.SubAccountsRead, AccessPermissions.SubAccountsCreate, AccessPermissions.SubAccountsUpdate, AccessPermissions.SubAccountsResetCredentials,
+    ];
+
+    // 担任外部主体主账号这个角色的演示外部账号，都是各自主体的主账号
+    private static readonly string[] _partyMasters = ["huaxin.zhangtao", "jinding.wanghai"];
+
     private static readonly string[] _platformOperator =
     [
         "tenancy.tenants.read", "tenancy.tenants.update", "tenancy.editions.read", "tenancy.tenant-members.read", "tenancy.tenant-members.create",
@@ -109,6 +118,11 @@ public sealed class DemoAccessSeeder(
     /// 人事专员的角色编码
     /// </summary>
     public const string HrSpecialistRoleCode = DemoRoster.HrSpecialistRole;
+
+    /// <summary>
+    /// 外部主体主账号的角色编码
+    /// </summary>
+    public const string PartyMasterRoleCode = "party_master";
 
     /// <summary>
     /// 平台运维的角色编码
@@ -156,7 +170,10 @@ public sealed class DemoAccessSeeder(
             auditors.Add(new Assignment(xuming, now.AddDays(-20), now.AddDays(-3)));
         }
 
-        // 主演示租户的七个角色：角色本身、要授的权限码、指派给谁、自定义数据范围的部门
+        // 外部账号不在名册里，按登录名取
+        var partyMasters = _partyMasters.Where(found.ContainsKey).Select(n => new Assignment(found[n], null, null)).ToList();
+
+        // 主演示租户的八个角色：角色本身、要授的权限码、指派给谁、自定义数据范围的部门
         var plans = new List<(SysRole Role, IReadOnlyList<string> Permissions, IReadOnlyList<Assignment> Holders, IReadOnlyList<Guid> Custom)>
         {
             (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.EmployeeRole, Name = "普通员工", Description = "只看本人数据；可查看与发起流程、使用聊天、查看报表与文件。", DataScope = DataScope.SelfOnly, Order = 20 }, _employee, HoldersOf(DemoRoster.EmployeeRole), []),
@@ -166,6 +183,7 @@ public sealed class DemoAccessSeeder(
             (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.SalesRole, Name = "销售", Description = "只看本人的客户与单据；表单、打印与报表查看。", DataScope = DataScope.SelfOnly, Order = 55 }, _sales, HoldersOf(DemoRoster.SalesRole), []),
             (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.AuditorRole, Name = "审计员", Description = "全部数据只读：各类日志、聊天审计、角色与权限。须开启双因素。", DataScope = DataScope.All, Order = 60, RequireTwoFactor = true }, _auditor, auditors, []),
             (new SysRole { OwnerTenantId = tenant, Code = DemoRoster.InternRole, Name = "实习生", Description = "实习期角色，已停用：指派还在，权限不生效。", DataScope = DataScope.SelfOnly, Order = 90, Status = RoleStatus.Disabled }, _intern, intern, []),
+            (new SysRole { OwnerTenantId = tenant, Code = PartyMasterRoleCode, Name = "外部主体主账号", Description = "给供应商、客户等外部主体的主账号：自己开子账号、勾权限与重置密码。", DataScope = DataScope.SelfOnly, Order = 95 }, _partyMaster, partyMasters, []),
         };
 
         // 平台一侧的两个角色，指派给平台演示人员

@@ -119,13 +119,21 @@ public sealed class DemoIdentityAccessSeedTests : IDisposable
             await LoginAsync(server, "admin", "Demo@123456", tenant);
         }
 
+        // 外部主体的主账号登录后看得到自己的子账号，含停用的
+        foreach (var (master, sub, status) in new[] { ("huaxin.zhangtao", "huaxin.liumei", "Active"), ("jinding.wanghai", "jinding.chenxi", "Disabled") })
+        {
+            var subAccount = Assert.Single(await ItemsAsync(server, "/api/sub-accounts:list", await LoginAsync(server, master, "Demo@123456", "demo")));
+            Assert.Equal((sub, status), (subAccount.GetProperty("userName").GetString(), subAccount.GetProperty("status").GetString()));
+        }
+
         // 种子再跑：不重复，也不改已有的
         await server.RunSeedersAsync();
         Assert.Equal(users.Count, (await ItemsAsync(server, "/api/users:list", admin)).Count);
         Assert.Equal(credentials.Count, (await ItemsAsync(server, "/api/api-credentials:list", admin)).Count);
         Assert.Equal(parties.Count, (await ItemsAsync(server, "/api/external-parties:list", admin)).Count);
         var again = await ItemsAsync(server, "/api/sessions:list", admin);
-        Assert.Equal(sessions.Count + _demoGuests.Length, again.Count);
+        // 多出来的是常用演示账号与两个主账号刚才的登录
+        Assert.Equal(sessions.Count + _demoGuests.Length + 2, again.Count);
         Assert.Equal(2, (await DetailAsync(server, users["wuting"], admin)).GetProperty("security").GetProperty("failedAccessCount").GetInt32());
     }
 
