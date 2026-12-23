@@ -105,7 +105,7 @@ context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
 
 | 数据 | 键前缀 | 时长 | 失效 |
 | --- | --- | --- | --- |
-| 会话门禁 | `identity:session:` | `BasicApp:Auth:SessionCacheSeconds`（缺省 30 秒） | 注销、吊销、改密、开启双因素、锁屏与解锁、切换租户、二次验证、结束模仿等改变会话状态时 |
+| 会话门禁 | `identity:session:` | `BasicApp:Auth:SessionCacheSeconds`（缺省 30 秒） | 注销、吊销、改密、开启双因素、锁屏与解锁、切换租户、二次验证、结束模仿、改登录 IP 白名单等改变会话状态时 |
 | 用户设置（用户 × 场景 × 键，没存过的也缓存） | `identity:user-settings:` | 10 分钟 | 写这一条设置时 |
 | 套餐门控（按租户） | `tenancy:edition-gate:` | 30 秒 | 换套餐、改套餐的放行范围时 |
 | 权限规则、角色指派、继承图、委托、权限条件 | `access:` | 60 秒 | 写入方即时失效 |

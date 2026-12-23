@@ -68,6 +68,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 | `identity.security-alerts` | Identity | JSON | 安全提醒（只认平台的）：`email` 缺省 `true`（高危提醒一并发邮件）、`cooldownMinutes` 缺省 15（被动触发的提醒同一账号同一类多久只发一条，0–1440）、`twoFactorFailureThreshold` 缺省 3（一次登录的第二步连错几次即提醒，1–20）；写错的值保存时即拒绝，见[统一认证](./authentication#安全通知) |
 | `identity.impersonation` | Identity | JSON | 模仿登录（租户可覆盖）：`sessionMinutes` 缺省 30、`notifyTarget` 缺省 `true`；写错即不能发起，见[统一认证](./authentication#模仿登录) |
 | `access.security.login-auto-ban` | Access | JSON | 登录失败自动封禁（只认平台的，缺省关闭），见[访问策略](./access-policy#登录失败自动封禁) |
+| `access.sub-accounts` | Access | JSON | 外部主体开子账号（租户可覆盖）：`{"maxPerParty":10}`，每个主体最多几个子账号（0–1000，0 即不让新开），写错即不能新建，见[子账号](./authentication#子账号) |
 | `auditing.retention-days` | Auditing | 数字 | 日志保留天数（1–3650，只认平台的）；不给缺省值，为空即配置项 `BasicApp:Auditing:DefaultRetentionDays`（缺省 180） |
 | `notification.telegram` | Notification | JSON | Telegram 的总开关、Webhook 根地址、刷新周期、兜底回复与网络设置（只认平台的，缺省关） |
 | `notification.telegram.webhook-secret-token` | Notification | 文本（加密） | Telegram Webhook 密钥（只认平台的） |

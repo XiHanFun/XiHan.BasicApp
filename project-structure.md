@@ -66,7 +66,7 @@ backend/
 | `XiHan.BasicApp.Identity` | 1 | 账号、登录、令牌与会话、个人中心、模仿登录、外部主体、开放接口凭证 |
 | `XiHan.BasicApp.Tenancy` | 1 | 租户、套餐、成员、我的订阅 |
 | `XiHan.BasicApp.Organization` | 1 | 部门、岗位、部门成员 |
-| `XiHan.BasicApp.Access` | 1 | 角色、授权与收窄规则、数据范围、字段安全、菜单 |
+| `XiHan.BasicApp.Access` | 1 | 角色、授权与收窄规则、数据范围、字段安全、子账号、菜单 |
 | `XiHan.BasicApp.Settings` | 2 | 参数、字典、业务编号、站点设置 |
 | `XiHan.BasicApp.Files` | 2 | 存储配置、文件、导出中心、导入任务 |
 | `XiHan.BasicApp.Notification` | 2 | 通知公告、收件箱、模板、邮件短信、机器人 |
