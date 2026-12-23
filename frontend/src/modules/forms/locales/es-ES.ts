@@ -26,6 +26,7 @@ export default {
       description_placeholder: 'Para qué sirve la plantilla y cómo se rellena',
       status: 'Estado',
       published_version: 'Versión publicada',
+      draft_schema: 'Contenido del borrador',
       version_label: 'v{version}',
       unpublished: 'Sin publicar',
       order: 'Orden',

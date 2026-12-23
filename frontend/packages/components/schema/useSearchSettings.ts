@@ -7,6 +7,7 @@ import type { Ref } from 'vue'
 import type { ListFieldSchema } from './types'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { storage } from '~/utils'
+import { insertByDefaultOrder } from './setting-order'
 import { useUserSettingSync } from './useUserSettingSync'
 
 /**
@@ -67,7 +68,7 @@ export function useSearchSettings(
     return map
   })
 
-  /** 应用一份持久化设置（按 key 合并，丢弃已不存在字段、追加新字段） */
+  /** 应用一份持久化设置（按 key 合并，丢弃已不存在的字段，新加的字段放到缺省位置） */
   function applyPersisted(persisted: PersistedSearchSettings) {
     const defaults = buildDefault()
     const defaultMap = new Map(defaults.map(s => [s.key, s]))
@@ -82,15 +83,11 @@ export function useSearchSettings(
           pinned: p.pinned,
           visible: p.visible ?? true,
         })
+        // 同一个字段只收一次
         defaultMap.delete(p.key)
       }
     }
-    for (const def of defaults) {
-      if (defaultMap.has(def.key)) {
-        ordered.push(def)
-      }
-    }
-    settings.value = ordered
+    settings.value = insertByDefaultOrder(ordered, defaults)
   }
 
   /** 从 localStorage 恢复 */

@@ -110,6 +110,37 @@ describe('站点设置', () => {
     vi.resetModules()
   })
 
+  it.each([
+    [
+      '域名绑了租户',
+      'contoso',
+      'fabrikam',
+      'contoso',
+    ],
+    [
+      '域名没绑租户',
+      null,
+      'fabrikam',
+      'fabrikam',
+    ],
+    ['两处都没有', null, '', ''],
+  ])('填进租户框的初值，%s', async (_case, bound, fallback, expected) => {
+    vi.resetModules()
+    vi.stubEnv('VITE_APP_TENANT', fallback)
+    const site = (await import('~/stores/site')).useSiteStore()
+    // 还没取到站点设置时就用缺省的
+    expect(site.loginTenant).toBe(fallback)
+
+    site.apply({
+      profile: profile(),
+      tenantId: bound,
+      demoReadOnly: false,
+    })
+    expect([site.tenantId, site.loginTenant]).toEqual([bound, expected])
+
+    vi.resetModules()
+  })
+
   it('按当前主机名取，图片地址按接口源补全，浏览器图标随之换上', async () => {
     const calls = respond({
       profile: profile({

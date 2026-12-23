@@ -4,6 +4,7 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Auditing;
 using XiHan.BasicApp.Chat.Domain.Services;
@@ -186,7 +187,7 @@ public sealed class SettingsConfigsTests : IDisposable
         // 每个代码读取的参数都登记了，种子建成内建参数、值留空
         var registered = server.Services.GetServices<ConfigCatalogSection>().SelectMany(static s => s.Configs).ToList();
         Assert.Equal(
-            ["access.security.login-auto-ban", "auditing.retention-days", "chat.policy", "identity.impersonation", "identity.login-methods", "identity.password", "identity.security-alerts", "identity.two-factor", "maintenance.job-alert", "notification.retention-days", "notification.telegram", "notification.telegram.webhook-secret-token", "openplatform.api-credential-rate-limit", "openplatform.inbound-webhooks.retention-days", "openplatform.webhook-deliveries.retention-days", "settings.business-time-zone", "settings.site", "tenancy.expiry-reminder"],
+            ["access.security.login-auto-ban", "access.sub-accounts", "auditing.retention-days", "chat.policy", "identity.impersonation", "identity.login-methods", "identity.password", "identity.security-alerts", "identity.two-factor", "maintenance.job-alert", "notification.retention-days", "notification.telegram", "notification.telegram.webhook-secret-token", "openplatform.api-credential-rate-limit", "openplatform.inbound-webhooks.retention-days", "openplatform.webhook-deliveries.retention-days", "settings.business-time-zone", "settings.site", "tenancy.expiry-reminder"],
             registered.Select(static c => c.Key).Order(StringComparer.Ordinal));
         foreach (var descriptor in registered)
         {
@@ -204,6 +205,7 @@ public sealed class SettingsConfigsTests : IDisposable
             Alerts: (await SecurityAlertSettings.ReadAsync(ctx)).ValueOrThrow(),
             Impersonation: (await ImpersonationSettings.ReadAsync(ctx)).ValueOrThrow(),
             Ban: (await LoginDefense.SettingsAsync(ctx)).ValueOrThrow(),
+            SubAccounts: (await SubAccountSettings.ReadAsync(ctx)).ValueOrThrow(),
             Telegram: (await TelegramSettings.LoadAsync(ctx)).ValueOrThrow(),
             Chat: (await ctx.Services.GetRequiredService<ChatPolicy>().ReadAsync(ctx)).ValueOrThrow(),
             JobAlert: (await JobAlertSettings.ReadAsync(ctx)).ValueOrThrow(),
@@ -218,6 +220,7 @@ public sealed class SettingsConfigsTests : IDisposable
         Assert.Equal(SiteSettings.Default, read.Site);
         Assert.Equal(ImpersonationSettings.Default, read.Impersonation);
         Assert.Equal(LoginAutoBanSettings.Default, read.Ban);
+        Assert.Equal(SubAccountSettings.Default, read.SubAccounts);
         Assert.Equal(TelegramSettings.Default with { Network = new TelegramNetwork() }, read.Telegram);
         Assert.Equal((ChatPolicy.DefaultRetentionDays, 0), (read.Chat.RetentionDays, read.Chat.SensitiveWords.Count));
         Assert.Equal((JobAlertSettings.Default.IsEnabled, JobAlertSettings.Default.CooldownMinutes, JobAlertSettings.Default.Email), (read.JobAlert.IsEnabled, read.JobAlert.CooldownMinutes, read.JobAlert.Email));

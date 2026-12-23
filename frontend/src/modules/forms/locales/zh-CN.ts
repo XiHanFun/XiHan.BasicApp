@@ -26,6 +26,7 @@ export default {
       description_placeholder: '模板的用途与填写说明',
       status: '状态',
       published_version: '已发布版本',
+      draft_schema: '草稿内容',
       version_label: 'v{version}',
       unpublished: '未发布',
       order: '排序',

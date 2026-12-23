@@ -24,7 +24,7 @@ import { toast } from '~/composables'
 import { LOGIN_PATH } from '~/constants'
 import { useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
-import { useAppContext } from '~/stores'
+import { useAppContext, useSiteStore } from '~/stores'
 import { passwordPolicyError } from '~/utils'
 import CodeCountdown from '../shared/CodeCountdown.vue'
 import { OTP_CODE_LENGTH } from '../shared/pin-code'
@@ -45,7 +45,7 @@ const { apis } = useAppContext()
 const resendSeconds = ref(0)
 
 const formData = ref({
-  tenant: '',
+  tenant: useSiteStore().loginTenant,
   email: '',
   code: '',
   newPassword: '',

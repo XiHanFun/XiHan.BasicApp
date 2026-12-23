@@ -20,6 +20,8 @@ export default {
       template_name: '模板名称',
       template_name_placeholder: '请输入便于识别的模板名称',
       data_source: '数据源',
+      is_global: '平台全局模板',
+      template_json: '模板内容',
       optional: '可选',
       free_template: '自由模板',
       data_source_optional_placeholder: '可选；不选择即使用自由模板',

@@ -26,6 +26,7 @@ export default {
       description_placeholder: 'テンプレートの用途と記入方法',
       status: '状態',
       published_version: '公開済みバージョン',
+      draft_schema: '下書きの内容',
       version_label: 'v{version}',
       unpublished: '未公開',
       order: '並び順',

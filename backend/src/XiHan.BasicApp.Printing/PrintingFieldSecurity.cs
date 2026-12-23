@@ -25,6 +25,7 @@ public static class PrintingFieldSecurity
     public static void Register(IServiceCollection services)
         => services.AddFieldSecurity("printing", PrintingJsonContext.Default, fields => fields
             .Entity<PrintTemplateDetailResponse>("printing.print-templates", "printing.print_templates.title", "printing.print_templates.fields.")
+                .Title("dataSourceCode", "printing.print_templates.data_source")
                 .Reads(ListPrintTemplates.Id, GetPrintTemplate.Id)
                 .Creates(CreatePrintTemplate.Id)
                 .Updates<UpdatePrintTemplateRequest>(UpdatePrintTemplate.Id, static (request, context) => FieldSecurityOriginal.FindAsync<SysPrintTemplate>(context, request.Id, PrintTemplateDetailResponse.From))

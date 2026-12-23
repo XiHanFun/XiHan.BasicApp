@@ -140,13 +140,9 @@ public sealed class DenyUser(SideUsers users, PermissionCatalog catalog, Infrast
 /// <remarks>
 /// <c>POST /api/user-grants:revoke</c>。连同这些权限码上的规则一起删；只有 Deny 的撤销即解除拒绝，算成功；两者都没有的是 NotFound
 /// </remarks>
-/// <param name="users">这一侧的用户</param>
-/// <param name="catalog">权限目录</param>
-/// <param name="grants">用户直接授予</param>
-/// <param name="rules">授予规则</param>
-/// <param name="conditions">权限条件（绑定没了连同删除）</param>
+/// <param name="grants">直授</param>
 [Operation(Id, Expose = Expose.Http, Permission = AccessPermissions.UserGrantsGrant)]
-public sealed class RevokeUser(SideUsers users, PermissionCatalog catalog, Infrastructure.UserGrants grants, PermissionRuleWriter rules, PermissionConditionService conditions) : IOperation<UserPermissionsRequest, PermissionBatchResult>
+public sealed class RevokeUser(UserGrantService grants) : IOperation<UserPermissionsRequest, PermissionBatchResult>
 {
     /// <summary>
     /// 操作 ID
@@ -154,19 +150,11 @@ public sealed class RevokeUser(SideUsers users, PermissionCatalog catalog, Infra
     public const string Id = "user-grants.revoke";
 
     /// <inheritdoc />
-    public ValueTask<Result<PermissionBatchResult>> HandleAsync(UserPermissionsRequest request, InvocationContext context)
+    public async ValueTask<Result<PermissionBatchResult>> HandleAsync(UserPermissionsRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return UserGrantBatch.RunAsync(request, context, users, catalog, PermissionChangeType.UserRevoke, async (user, owner, permissions, ct) =>
-        {
-            // 撤掉授予，再清这些权限码上的规则（拒绝、有效期与原因）和挂在上面的条件，失败就抛出、整次调用回滚
-            var outcomes = await grants.RevokeAsync(user.Id, owner, permissions, ct).ConfigureAwait(false);
-            var removed = await rules.RemoveAsync(owner, GrantSubjectKind.User, user.Id, permissions, ct).ConfigureAwait(false);
-            (await conditions.RemoveBindingsAsync(owner, GrantSubjectKind.User, user.Id, permissions, null, ct).ConfigureAwait(false)).ThrowIfFailure();
-            var cleared = removed.ValueOrThrow();
-            // 只有规则、没有授予的（如单独的拒绝），授予存储报没找到，规则既已删掉就算撤销成功
-            return outcomes.Select(o => o.Outcome.IsFailure && o.Outcome.Error!.Kind == "NOTFOUND" && cleared.Contains(o.Grant.Permission) ? o with { Outcome = Result.Success() } : o).ToList();
-        });
+        // 撤销的规则在直授服务里，主账号给子账号去掉权限也走它
+        return await grants.RevokeAsync(request, context).ConfigureAwait(false);
     }
 }

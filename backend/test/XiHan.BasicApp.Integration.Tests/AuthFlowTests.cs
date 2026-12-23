@@ -166,7 +166,7 @@ public sealed class AuthFlowTests : IDisposable
         {
             var outcome = await ActivatorUtilities.CreateInstance<RevokeSessions>(ctx.Services).HandleAsync(new RevokeSessionsRequest([sessionId]), ctx);
             succeeded = outcome.TryGetValue(out var batch) ? batch.Succeeded : [];
-            concurrentValid = (await ctx.Services.GetRequiredService<SessionGate>().ValidateAsync(sessionId, ctx.CancellationToken)).IsSuccess;
+            concurrentValid = (await ctx.Services.GetRequiredService<SessionGate>().ValidateAsync(sessionId, ctx)).IsSuccess;
             return outcome.ToResult();
         }, admin);
         revoked.ThrowIfFailure();

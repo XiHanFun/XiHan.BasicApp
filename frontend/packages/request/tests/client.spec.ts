@@ -191,6 +191,25 @@ describe('invoke', () => {
     expect(onSessionInvalid).toHaveBeenCalledOnce()
   })
 
+  it('invokes the sign-in IP hook on IDENTITY_DENIED_030, also when the refresh is refused, but not for the sign-in itself', async () => {
+    const onLoginIpDenied = vi.fn()
+    const onSessionInvalid = vi.fn()
+    configureRequest({
+      baseUrl: '',
+      fetch: (async () => problem(403, { code: 'IDENTITY_DENIED_030', status: 403, detail: 'not in the list' })) as unknown as typeof fetch,
+      getToken: () => 't',
+      hooks: { onLoginIpDenied, onSessionInvalid },
+    })
+    await expect(invoke('users.list', list, {})).rejects.toMatchObject({ code: 'IDENTITY_DENIED_030' })
+    expect(onLoginIpDenied).toHaveBeenCalledTimes(1)
+    await expect(invoke('auth.refresh', list, {}, { anonymous: true })).rejects.toMatchObject({ code: 'IDENTITY_DENIED_030' })
+    expect(onLoginIpDenied).toHaveBeenCalledTimes(2)
+    // 登录被拒由登录页自己显示
+    await expect(invoke('auth.login', list, {}, { anonymous: true })).rejects.toMatchObject({ code: 'IDENTITY_DENIED_030' })
+    expect(onLoginIpDenied).toHaveBeenCalledTimes(2)
+    expect(onSessionInvalid).not.toHaveBeenCalled()
+  })
+
   it('invokes the lock hook on IDENTITY_DENIED_002 and still throws', async () => {
     const onLocked = vi.fn()
     configureRequest({

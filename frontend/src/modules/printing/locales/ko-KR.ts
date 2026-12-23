@@ -20,6 +20,8 @@ export default {
       template_name: '템플릿 이름',
       template_name_placeholder: '알아보기 쉬운 템플릿 이름을 입력하세요',
       data_source: '데이터 소스',
+      is_global: '플랫폼 전역 템플릿',
+      template_json: '템플릿 내용',
       optional: '선택 사항',
       free_template: '자유 템플릿',
       data_source_optional_placeholder: '선택 사항. 선택하지 않으면 자유 템플릿을 사용해요',

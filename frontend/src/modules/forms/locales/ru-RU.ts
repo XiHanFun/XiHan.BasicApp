@@ -26,6 +26,7 @@ export default {
       description_placeholder: 'Для чего шаблон и как его заполнять',
       status: 'Статус',
       published_version: 'Опубликованная версия',
+      draft_schema: 'Содержимое черновика',
       version_label: 'v{version}',
       unpublished: 'Не опубликован',
       order: 'Порядок',

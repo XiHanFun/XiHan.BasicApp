@@ -114,6 +114,8 @@ export default {
       allow_multi_login_hint: 'When off, a new login kicks out the old session',
       max_login_devices: 'Max login devices',
       max_login_devices_hint: '0 = unlimited; the oldest sessions over the limit are revoked',
+      login_ip_allow_list: 'Sign-in IP allow-list',
+      login_ip_allow_list_hint: 'One IP or CIDR range per line, up to {max}; empty = no restriction. Applies at once: sessions outside the list are signed out',
       confirm_lock: 'Lock "{name}"? The account can no longer sign in and its current sessions are signed out.',
       confirm_unlock: 'Unlock "{name}"?',
       locked: 'Account locked',

@@ -4,6 +4,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Identity.Domain.Entities;
+using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
@@ -26,6 +27,11 @@ public sealed class SessionGate
     private const string Valid = "valid";
     private const string Invalid = "invalid";
     private const string LockedPrefix = "locked:";
+
+    /// <summary>
+    /// 缓存文本里判定与名单各条之间的分隔
+    /// </summary>
+    private const char LineSeparator = '\n';
 
     private readonly ISharedCache _cache;
     private readonly IServiceScopeFactory _scopes;
@@ -51,20 +57,25 @@ public sealed class SessionGate
     /// 检查会话是否仍可用
     /// </summary>
     /// <param name="sessionId">会话 ID</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>不可用返回 <c>IDENTITY_DENIED_001</c>，锁定返回 <c>IDENTITY_DENIED_002</c>（参数 <c>reason</c>）</returns>
-    public async ValueTask<Result> ValidateAsync(Guid sessionId, CancellationToken cancellationToken)
+    /// <param name="context">调用上下文（来源地址与取消令牌）</param>
+    /// <returns>不可用返回 <c>IDENTITY_DENIED_001</c>，来源地址不在登录 IP 白名单里返回 <c>IDENTITY_DENIED_030</c>，锁定返回 <c>IDENTITY_DENIED_002</c>（参数 <c>reason</c>）</returns>
+    public async ValueTask<Result> ValidateAsync(Guid sessionId, InvocationContext context)
     {
-        // 判定存成一段文本：有效、失效，或「locked:」加锁定原因；缓存里没有才读库
-        var state = await _cache.GetOrCreateAsync(KeyOf(sessionId), ct => LoadAsync(sessionId, ct), CacheEntryOptions.Expires(_options.SessionCacheTimeToLive), cancellationToken).ConfigureAwait(false);
-        if (string.Equals(state, Valid, StringComparison.Ordinal))
-        {
-            return Result.Success();
-        }
-
-        if (!state.StartsWith(LockedPrefix, StringComparison.Ordinal))
+        ArgumentNullException.ThrowIfNull(context);
+        // 第一行是判定：有效、失效，或「locked:」加锁定原因；其余各行是登录 IP 白名单。缓存里没有才读库
+        var cached = await _cache.GetOrCreateAsync(KeyOf(sessionId), ct => LoadAsync(sessionId, ct), CacheEntryOptions.Expires(_options.SessionCacheTimeToLive), context.CancellationToken).ConfigureAwait(false);
+        var lines = cached.Split(LineSeparator);
+        var state = lines[0];
+        if (string.Equals(state, Invalid, StringComparison.Ordinal))
         {
             return Error.Denied(IdentityErrors.SessionInvalid, IdentityMessages.SessionInvalid);
+        }
+
+        // 地址不对只拒绝这一次、不吊销会话：别人拿着令牌在别处试，不该把本人踢下线
+        var allowed = LoginIpAllowListService.Check(lines[1..], context);
+        if (allowed.IsFailure || string.Equals(state, Valid, StringComparison.Ordinal))
+        {
+            return allowed;
         }
 
         // 锁定的会话还在，按原因告诉用户该改密、开启双因素还是解锁
@@ -129,7 +140,7 @@ public sealed class SessionGate
     /// </summary>
     /// <param name="sessionId">会话 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>有效、失效，或「locked:」加锁定原因</returns>
+    /// <returns>第一行是有效、失效，或「locked:」加锁定原因；会话可用且设了登录 IP 白名单时，后面一行一条</returns>
     private async ValueTask<string> LoadAsync(Guid sessionId, CancellationToken cancellationToken)
     {
         var now = _clock.GetUtcNow();
@@ -144,6 +155,7 @@ public sealed class SessionGate
             }
 
             // 模仿会话随发起人的原会话一起失效：发起人注销或被吊销后，被模仿身份的令牌也不能再用
+            var operatorId = row.UserId;
             if (row.ImpersonatorSessionId is { } originId)
             {
                 var origin = await sessions.FindAsync(originId, ct).ConfigureAwait(false);
@@ -151,6 +163,9 @@ public sealed class SessionGate
                 {
                     return Invalid;
                 }
+
+                // 在操作的是发起人，登录 IP 白名单看他的
+                operatorId = originRow.UserId;
             }
 
             // 账号要还在用，停用或锁定的账号所有会话一起失效
@@ -168,15 +183,29 @@ public sealed class SessionGate
             }
 
             // 签发之后账号换过安全戳（改密、开关双因素等），旧会话失效
-            var userId = row.UserId;
-            var security = await services.GetRequiredService<IRepository<SysUserSecurity, Guid>>().ListAsync(EntityQuery.All<SysUserSecurity>().Where(new Specification<SysUserSecurity>(s => s.UserId == userId)).Page(0, 1), ct).ConfigureAwait(false);
-            if (security.Count == 0 || !row.MatchesStamp(security[0]))
+            var security = await SecurityAsync(services, row.UserId, ct).ConfigureAwait(false);
+            if (security is null || !row.MatchesStamp(security))
             {
                 return Invalid;
             }
 
-            // 会话有效但可能锁着，带上原因
-            return row.LockReason is { } reason ? LockedPrefix + reason : Valid;
+            // 会话有效但可能锁着，带上原因；再带上名单，之后每次请求不用读库就能核对地址
+            var state = row.LockReason is { } reason ? LockedPrefix + reason : Valid;
+            var guarded = operatorId == row.UserId ? security : await SecurityAsync(services, operatorId, ct).ConfigureAwait(false);
+            return string.Join(LineSeparator, [state, .. LoginIpAllowListService.EffectiveOf(guarded, _options)]);
         }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 读一个账号的安全信息
+    /// </summary>
+    /// <param name="services">只读作用域的服务</param>
+    /// <param name="userId">账号</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>账号安全；还没有这一行为 <see langword="null"/></returns>
+    private static async Task<SysUserSecurity?> SecurityAsync(IServiceProvider services, Guid userId, CancellationToken cancellationToken)
+    {
+        var rows = await services.GetRequiredService<IRepository<SysUserSecurity, Guid>>().ListAsync(EntityQuery.All<SysUserSecurity>().Where(new Specification<SysUserSecurity>(s => s.UserId == userId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
+        return rows.Count == 0 ? null : rows[0];
     }
 }

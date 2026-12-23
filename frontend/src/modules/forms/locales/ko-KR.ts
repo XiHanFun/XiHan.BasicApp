@@ -26,6 +26,7 @@ export default {
       description_placeholder: '템플릿의 용도와 작성 방법',
       status: '상태',
       published_version: '게시된 버전',
+      draft_schema: '초안 내용',
       version_label: 'v{version}',
       unpublished: '미게시',
       order: '정렬',

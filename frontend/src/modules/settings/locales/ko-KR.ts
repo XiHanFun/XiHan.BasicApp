@@ -72,6 +72,7 @@ export default {
       },
       item_fields: {
         code: '항목 코드',
+        dict_id: '사전 ID',
         name: '항목 이름',
         value: '항목 값',
         default: '기본',
@@ -140,6 +141,8 @@ export default {
         idempotency_key: '멱등 키',
         period: '주기',
         serial_range: '일련번호 구간',
+        start_value: '시작 일련번호',
+        end_value: '종료 일련번호',
         count: '개수',
         first_number: '첫 번째 채번',
         last_number: '마지막 채번',

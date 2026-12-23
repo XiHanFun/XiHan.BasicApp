@@ -8,6 +8,7 @@ import type { Ref } from 'vue'
 import type { ListFieldSchema } from './types'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { storage } from '~/utils'
+import { insertByDefaultOrder } from './setting-order'
 import { useUserSettingSync } from './useUserSettingSync'
 
 /**
@@ -157,7 +158,7 @@ export function useTableSettings(
   const totalsPlacement = ref<TableTotalsPlacement>(DEFAULT_TOTALS_PLACEMENT)
   const mobileLayout = ref<TableMobileLayout>(DEFAULT_MOBILE_LAYOUT)
 
-  /** 应用一份持久化设置（按 key 合并，丢弃已不存在的列、追加新列） */
+  /** 应用一份持久化设置（按 key 合并，丢弃已不存在的列，新加的列放到缺省位置） */
   function applyPersisted(persisted: PersistedTableSettings) {
     const defaults = buildDefault()
     const defaultMap = new Map(defaults.map(c => [c.key, c]))
@@ -183,16 +184,11 @@ export function useTableSettings(
             ? (p.sort ?? legacySortMap.get(p.key))
             : undefined,
         })
+        // 同一列只收一次
         defaultMap.delete(p.key)
       }
     }
-    // 追加新增字段（持久化里没有的）
-    for (const def of defaults) {
-      if (defaultMap.has(def.key)) {
-        ordered.push(def)
-      }
-    }
-    columns.value = ordered
+    columns.value = insertByDefaultOrder(ordered, defaults)
     density.value = readDensity(persisted.density)
     style.value = readStyle(persisted.style)
     align.value = persisted.align ?? 'left'

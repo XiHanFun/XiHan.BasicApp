@@ -114,6 +114,8 @@ export default {
       allow_multi_login_hint: '关闭后新登录会挤掉旧会话',
       max_login_devices: '最大登录设备数',
       max_login_devices_hint: '0 表示不限；超过时吊销最早的会话',
+      login_ip_allow_list: '登录 IP 白名单',
+      login_ip_allow_list_hint: '每行一个 IP 或 CIDR 网段，最多 {max} 条，留空则不限；保存后立即生效，不在名单里的会话会被下线',
       confirm_lock: '确定锁定「{name}」？锁定后该账号立即无法登录，现有会话一并下线。',
       confirm_unlock: '确定解锁「{name}」？',
       locked: '账号已锁定',

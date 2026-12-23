@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ipAllowListEntries, ipAllowListProblem, isIpAddress, isIpOrCidr } from '~/utils/ip-allow-list'
+import { ipAllowListEntries, ipAllowListFromText, ipAllowListProblem, isIpAddress, isIpOrCidr } from '~/utils/ip-allow-list'
 
 function t(key: string, values?: Record<string, unknown>) {
   return `${key}${values
@@ -60,6 +60,13 @@ describe('isIpOrCidr', () => {
       '10.0.0.0/a',
     ])
       expect(isIpOrCidr(cidr), cidr).toBe(false)
+  })
+})
+
+describe('ipAllowListFromText', () => {
+  it('一行一条，逗号与分号也断开，去掉空行与重复的', () => {
+    expect(ipAllowListFromText(' 10.0.0.1 \r\n\n10.0.1.0/24, 2001:db8::1;10.0.0.1\n')).toEqual(['10.0.0.1', '10.0.1.0/24', '2001:db8::1'])
+    expect(ipAllowListFromText(' \n ')).toEqual([])
   })
 })
 

@@ -5,7 +5,6 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
-using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -20,13 +19,10 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// 不能停用自己，租户的所有者要先转移所有权。锁定中的用户停用后也是停用（解锁不再适用，要启用）
 /// </remarks>
 /// <param name="users">用户仓储</param>
-/// <param name="accounts">账号服务（吊销会话）</param>
+/// <param name="administration">停用（改状态、下线会话、取消可信设备、通知本人）</param>
 /// <param name="memberships">租户成员解析（找出所有者）</param>
-/// <param name="clock">时间源（事件的发生时间）</param>
-/// <param name="devices">登录过的设备与可信设备</param>
-/// <param name="notices">发给本人的安全通知</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersDisable)]
-public sealed class DisableUsers(IRepository<SysUser, Guid> users, UserAccountService accounts, IEnumerable<ITenantMembershipResolver> memberships, TimeProvider clock, UserDevices devices, SecurityNotices notices) : IOperation<UserIdsRequest, BatchResult>
+public sealed class DisableUsers(IRepository<SysUser, Guid> users, UserAdministrationService administration, IEnumerable<ITenantMembershipResolver> memberships) : IOperation<UserIdsRequest, BatchResult>
 {
     /// <summary>
     /// 操作 ID
@@ -47,33 +43,9 @@ public sealed class DisableUsers(IRepository<SysUser, Guid> users, UserAccountSe
             return new BatchResult([], failed);
         }
 
-        // 状态改为停用，并下线全部会话。吊销失败不归到单条：整次调用失败，随事务回滚
-        foreach (var user in targets)
-        {
-            user.ChangeStatus(UserStatus.Disabled, clock.GetUtcNow());
-            var revoked = await accounts.RevokeSessionsAsync(user.Id, "disabled", context.CancellationToken).ConfigureAwait(false);
-            if (revoked.IsFailure)
-            {
-                return revoked.Error!;
-            }
-        }
-
-        // 写入停用状态，写成了的再取消可信设备、提醒本人
-        var outcomes = await users.UpdateRangeAsync(targets, context.CancellationToken).ConfigureAwait(false);
-        var result = UserBatch.Combine(targets, outcomes, failed);
-        foreach (var user in targets.Where(u => result.Succeeded.Contains(u.Id)))
-        {
-            // 可信设备显式取消：账号恢复后也要重新过第二步
-            var untrusted = await devices.UntrustAsync(user.Id, null, context.CancellationToken).ConfigureAwait(false);
-            if (untrusted.IsFailure)
-            {
-                return untrusted.Error!;
-            }
-
-            await notices.AdminActionAsync(user, AdminAction.Disabled, context).ConfigureAwait(false);
-        }
-
-        return result;
+        // 剩下的停用，某一个写不成只记它失败；会话吊销不掉则整次失败、随事务回滚
+        var disabled = await administration.DisableAsync(targets, context).ConfigureAwait(false);
+        return disabled.TryGetValue(out var outcomes) ? UserBatch.Combine(targets, outcomes, failed) : disabled.Error!;
     }
 }
 

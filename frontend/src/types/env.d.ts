@@ -27,6 +27,8 @@ interface ImportMetaEnv {
   readonly VITE_APP_SUBTITLE?: string
   /** 登录页缺省的说明（标语下面那句）：站点设置里没有时用；为空即用界面自带的各语言文案 */
   readonly VITE_APP_DESCRIPTION?: string
+  /** 登录相关页面缺省填进租户框的租户 ID：访问的域名没有绑定租户时用；为空即不填 */
+  readonly VITE_APP_TENANT?: string
   /** 新版欢迎页开关：设为 false 即不出现（缺省开） */
   readonly VITE_APP_WELCOME?: string
   /** 界面与页面引导开关：设为 false 即不自动播放、也不出重看入口（缺省开） */

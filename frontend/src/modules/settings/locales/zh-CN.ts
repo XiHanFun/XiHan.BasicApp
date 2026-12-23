@@ -72,6 +72,7 @@ export default {
       },
       item_fields: {
         code: '项编码',
+        dict_id: '字典主键',
         name: '项名称',
         value: '项值',
         default: '默认',
@@ -140,6 +141,8 @@ export default {
         idempotency_key: '幂等键',
         period: '周期',
         serial_range: '流水区间',
+        start_value: '起始流水',
+        end_value: '结束流水',
         count: '数量',
         first_number: '首个编号',
         last_number: '末个编号',

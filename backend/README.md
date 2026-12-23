@@ -31,7 +31,8 @@ backend/
 ```bash
 dotnet restore backend/XiHan.BasicApp.slnx
 dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore
-XIHAN_TEST_POSTGRES='Host=127.0.0.1;Port=5432;Username=postgres;Password=postgres' dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build
+pwsh -File backend/scripts/Test-Project.ps1 Architecture
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Class SettingsConfigsTests
 dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development
 dotnet run --project backend/src/XiHan.BasicApp.Host -- contracts export --out "$PWD/frontend/contracts"
 ```

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
@@ -19,7 +20,8 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="Id">用户 ID</param>
 /// <param name="AllowMultiLogin">是否允许多端登录；不允许时登录只保留最新的一个会话</param>
 /// <param name="MaxLoginDevices">允许多端登录时的最大设备数，超过时吊销最早的会话；0 即不限</param>
-public sealed record SetUserLoginPolicyRequest(Guid Id, bool AllowMultiLogin, [Range(0, 99)] int MaxLoginDevices);
+/// <param name="LoginIpAllowList">登录 IP 白名单（每条一个 IP 或 CIDR，最多 50 条），整份替换；不传即不改，空数组即不限</param>
+public sealed record SetUserLoginPolicyRequest(Guid Id, bool AllowMultiLogin, [Range(0, 99)] int MaxLoginDevices, [MaxLength(ApiIpAllowList.MaxEntries)] IReadOnlyList<string>? LoginIpAllowList = null);
 
 /// <summary>
 /// 用户的登录策略
@@ -27,7 +29,8 @@ public sealed record SetUserLoginPolicyRequest(Guid Id, bool AllowMultiLogin, [R
 /// <param name="UserId">用户 ID</param>
 /// <param name="AllowMultiLogin">是否允许多端登录</param>
 /// <param name="MaxLoginDevices">最大设备数，0 即不限</param>
-public sealed record UserLoginPolicyResponse(Guid UserId, bool AllowMultiLogin, int MaxLoginDevices)
+/// <param name="LoginIpAllowList">登录 IP 白名单（IP 或 CIDR），空即不限</param>
+public sealed record UserLoginPolicyResponse(Guid UserId, bool AllowMultiLogin, int MaxLoginDevices, IReadOnlyList<string> LoginIpAllowList)
 {
     /// <summary>
     /// 由账号安全投影
@@ -37,7 +40,7 @@ public sealed record UserLoginPolicyResponse(Guid UserId, bool AllowMultiLogin, 
     public static UserLoginPolicyResponse From(SysUserSecurity security)
     {
         ArgumentNullException.ThrowIfNull(security);
-        return new UserLoginPolicyResponse(security.UserId, !security.DenyMultiLogin, security.MaxLoginDevices);
+        return new UserLoginPolicyResponse(security.UserId, !security.DenyMultiLogin, security.MaxLoginDevices, LoginIpAllowListService.EntriesOf(security));
     }
 }
 
@@ -78,14 +81,15 @@ public sealed class GetUserLoginPolicy(IRepository<SysUser, Guid> users, UserAcc
 /// 设置用户的登录策略
 /// </summary>
 /// <remarks>
-/// <c>POST /api/users/{id}:set-login-policy</c>。下次登录生效，已有的会话不动
-/// 在登录时执行（<see cref="UserAccountService.EnforceLoginPolicyAsync"/>）
+/// <c>POST /api/users/{id}:set-login-policy</c>。多端与设备数下次登录生效（<see cref="UserAccountService.EnforceLoginPolicyAsync"/>），已有的会话不动
+/// 登录 IP 白名单立即生效，登录地址不在新名单里的会话当场下线；给自己设的要含当前地址（<c>IDENTITY_VALIDATION_034</c>）
 /// </remarks>
 /// <param name="users">用户仓储</param>
 /// <param name="securities">账号安全仓储</param>
 /// <param name="accounts">账号域服务</param>
+/// <param name="allowLists">登录 IP 白名单</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersLoginPolicy)]
-public sealed class SetUserLoginPolicy(IRepository<SysUser, Guid> users, IRepository<SysUserSecurity, Guid> securities, UserAccountService accounts) : IOperation<SetUserLoginPolicyRequest, UserLoginPolicyResponse>
+public sealed class SetUserLoginPolicy(IRepository<SysUser, Guid> users, IRepository<SysUserSecurity, Guid> securities, UserAccountService accounts, LoginIpAllowListService allowLists) : IOperation<SetUserLoginPolicyRequest, UserLoginPolicyResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -110,10 +114,36 @@ public sealed class SetUserLoginPolicy(IRepository<SysUser, Guid> users, IReposi
             return securityResult.Error!;
         }
 
-        // 只写策略，下次登录时才按它挤掉多出来的会话，已登录着的不动
+        // 没带名单即不改它
+        var allowListChanged = false;
+        if (request.LoginIpAllowList is { } allowList)
+        {
+            var applied = LoginIpAllowListService.Apply(security, allowList, context);
+            if (!applied.TryGetValue(out allowListChanged))
+            {
+                return applied.Error!;
+            }
+        }
+
+        // 多端与设备数只写下来，下次登录时才按它挤掉多出来的会话
         security.DenyMultiLogin = !request.AllowMultiLogin;
         security.MaxLoginDevices = request.MaxLoginDevices;
         var updated = await securities.UpdateAsync(security, context.CancellationToken).ConfigureAwait(false);
-        return updated.IsFailure ? updated.Error! : UserLoginPolicyResponse.From(security);
+        if (updated.IsFailure)
+        {
+            return updated.Error!;
+        }
+
+        // 名单变了的立即生效，存好之后再清旧会话
+        if (allowListChanged)
+        {
+            var enforced = await allowLists.EnforceAsync(security, context).ConfigureAwait(false);
+            if (enforced.IsFailure)
+            {
+                return enforced.Error!;
+            }
+        }
+
+        return UserLoginPolicyResponse.From(security);
     }
 }

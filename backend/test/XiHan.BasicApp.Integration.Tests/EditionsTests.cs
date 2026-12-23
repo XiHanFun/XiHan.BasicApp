@@ -35,6 +35,11 @@ public sealed class EditionsTests : IDisposable
 
     private static List<string?> Codes(JsonElement body, string property) => body.GetProperty(property).EnumerateArray().Select(static p => p.ValueKind == JsonValueKind.String ? p.GetString() : p.GetProperty("code").GetString()).ToList();
 
+    /// <summary>
+    /// 去掉只归外部主体主账号的码
+    /// </summary>
+    private static List<string?> WithoutSubAccounts(IEnumerable<string?> codes) => codes.Where(static c => !c!.StartsWith("access.sub-accounts.", StringComparison.Ordinal)).ToList();
+
     [Fact]
     public async Task DisabledEditions_CannotBeAssigned_ButBoundTenantsKeepThem()
     {
@@ -166,7 +171,8 @@ public sealed class EditionsTests : IDisposable
             return Codes(body, "permissions");
         }
 
-        Assert.Equal(reads, await EffectiveAsync());
+        // 管理子账号的码在套餐里、可以授出去，但只有外部主体的主账号用得上，员工持 * 也没有
+        Assert.Equal(WithoutSubAccounts(reads), await EffectiveAsync());
         var (gated, gatedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", """{"userName":"bob","displayName":"Bob","password":"Bob@1234567"}""", tenantAdmin));
         Assert.Equal(HttpStatusCode.Forbidden, gated.StatusCode);
         Assert.Equal("SECURITY_DENIED_004", gatedBody.GetProperty("code").GetString());
@@ -213,7 +219,7 @@ public sealed class EditionsTests : IDisposable
         var (unrestricted, unrestrictedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/tenants/{contosoId}:change-edition", "{}", superadmin));
         Assert.Equal(HttpStatusCode.OK, unrestricted.StatusCode);
         Assert.Equal(JsonValueKind.Null, unrestrictedBody.GetProperty("editionId").ValueKind);
-        Assert.Equal(tenantSide, await EffectiveAsync());
+        Assert.Equal(WithoutSubAccounts(tenantSide), await EffectiveAsync());
         var (missing, missingBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/tenants/{contosoId}:change-edition", $$"""{"editionId":"{{Guid.NewGuid()}}"}""", superadmin));
         Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
         Assert.Equal("TENANCY_NOTFOUND_004", missingBody.GetProperty("code").GetString());

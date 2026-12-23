@@ -788,4 +788,57 @@ public static class AccessErrors
     /// 参数 <c>operationId</c>、<c>declared</c>（代码声明的秒数）
     /// </remarks>
     public const string StepUpRuleNotStricter = "ACCESS_VALIDATION_060";
+
+    /// <summary>
+    /// 只有外部主体的主账号能管理子账号
+    /// </summary>
+    public const string SubAccountMasterOnly = "ACCESS_DENIED_013";
+
+    /// <summary>
+    /// 子账号不存在，或不是本主体下的子账号
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string SubAccountNotFound = "ACCESS_NOTFOUND_015";
+
+    /// <summary>
+    /// 子账号数到了上限
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>max</c>
+    /// </remarks>
+    public const string SubAccountLimitReached = "ACCESS_CONFLICT_021";
+
+    /// <summary>
+    /// 勾给子账号的权限没能授予或撤销，整个保存不成立
+    /// </summary>
+    /// <remarks>
+    /// 被约束规则拦下，或规则要求审批。参数 <c>permission</c>（权限名称）、<c>reason</c>
+    /// </remarks>
+    public const string SubAccountPermissionRejected = "ACCESS_CONFLICT_022";
+
+    /// <summary>
+    /// 子账号被管理员锁定，主账号不能启停
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>
+    /// </remarks>
+    public const string SubAccountLocked = "ACCESS_CONFLICT_023";
+
+    /// <summary>
+    /// 勾了不能给这个子账号的权限
+    /// </summary>
+    /// <remarks>
+    /// 主账号自己没有，或管理员对这个子账号明确禁止了。参数 <c>permissions</c>（权限名称，过多时只列前几个）
+    /// </remarks>
+    public const string SubAccountPermissionNotGrantable = "ACCESS_VALIDATION_066";
+
+    /// <summary>
+    /// 子账号的系统参数写得不对
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>
+    /// </remarks>
+    public const string SubAccountSettingsInvalid = "ACCESS_VALIDATION_067";
 }

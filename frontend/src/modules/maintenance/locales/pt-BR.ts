@@ -374,6 +374,7 @@ export default {
       run_id: 'Execução',
       run_id_placeholder: 'ID da execução',
       sql_text: 'SQL executado',
+      has_sql: 'SQL registrado',
     },
     // 服务监控
     server: {

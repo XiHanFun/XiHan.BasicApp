@@ -203,14 +203,18 @@ function snakeOf(name: string): string {
   return name.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`)
 }
 
-/** 字段显示名的文案键：登记的键 → 同页同名键 → 通用字段词表，都没有为 null */
-export function fieldTitleKey(titleKey: string, name: string, keys: readonly string[]): string | null {
+/**
+ * 字段显示名的文案键：登记的键 → 实体所在页面的同名键 → 通用字段词表，都没有为 null
+ * 页面按实体的文案键认：几个页面共用的列名登记在公用的前缀下，按字段的键认不出是哪一页
+ * 后端集成测试 FieldSecurityTitlesTests 按同一规则核对每个字段都有译名，改这里时一起改
+ */
+export function fieldTitleKey(field: { titleKey: string, name: string }, entityTitleKey: string, keys: readonly string[]): string | null {
   const known = new Set(keys)
-  if (known.has(titleKey))
-    return titleKey
-  const snake = snakeOf(name)
-  // 同一页的文案里找：键的前两段相同，末段是字段名或带列、详情、表单前缀的
-  const namespace = `${titleKey.split('.').slice(0, 2).join('.')}.`
+  if (known.has(field.titleKey))
+    return field.titleKey
+  const snake = snakeOf(field.name)
+  // 实体所在页面的文案里找：键的前两段相同，末段是字段名或带列、详情、表单前缀的
+  const namespace = `${entityTitleKey.split('.').slice(0, 2).join('.')}.`
   const tails = new Set([
     snake,
     `col_${snake}`,

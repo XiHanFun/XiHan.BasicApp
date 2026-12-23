@@ -135,6 +135,10 @@ export default {
         updated: '元数据已更新',
         update_failed: '更新元数据失败',
       },
+      storage_fields: {
+        storage_config_id: '存储配置主键',
+        storage_config_code: '存储配置编码',
+      },
       storage_list: {
         title: '存储副本 - {name}',
         total: '共 {count} 个副本',

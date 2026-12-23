@@ -72,6 +72,7 @@ export default {
       },
       item_fields: {
         code: 'Código do item',
+        dict_id: 'ID do dicionário',
         name: 'Nome do item',
         value: 'Valor do item',
         default: 'Padrão',
@@ -140,6 +141,8 @@ export default {
         idempotency_key: 'Chave de idempotência',
         period: 'Período',
         serial_range: 'Faixa da sequência',
+        start_value: 'Sequência inicial',
+        end_value: 'Sequência final',
         count: 'Quantidade',
         first_number: 'Primeiro número',
         last_number: 'Último número',

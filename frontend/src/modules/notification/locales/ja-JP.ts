@@ -43,6 +43,7 @@ export default {
       search_keyword_placeholder: 'タイトル / 本文を検索',
       col_title: 'タイトル',
       col_type: '種別',
+      col_publisher_id: '公開者 ID',
       search_type_placeholder: '種別',
       col_target_type: '対象種別',
       col_is_published: '公開状態',

@@ -840,6 +840,18 @@ export default {
         type_confidential: 'Vertraulicher Client (mit Secret, für serverseitige Anwendungen)',
         type_public: 'Öffentlicher Client (PKCE, für SPA / Mobilgeräte)',
       },
+      login_ips: {
+        section_title: 'Anmelde-IP-Zulassungsliste',
+        section_desc: 'Anmeldung und Nutzung dieses Kontos nur von den IPs auf der Liste erlauben; leer lassen für keine Einschränkung',
+        field_desc: 'Eine IP oder ein CIDR-Bereich pro Zeile, höchstens {max}. Gilt sofort nach dem Speichern: Andere Geräte außerhalb der Liste werden abgemeldet.',
+        current_ip: 'Aktuelle IP: {ip}',
+        current_ip_unknown: 'Aktuelle IP: nicht erkannt',
+        btn_add_current: 'Aktuelle IP hinzufügen',
+        disabled_hint: 'Die Prüfung der Anmelde-IP ist vorübergehend ausgeschaltet. Die Liste bleibt erhalten und gilt, sobald sie wieder eingeschaltet ist.',
+        msg_saved: 'Anmelde-IP-Zulassungsliste gespeichert',
+        err_load_failed: 'Anmelde-IP-Zulassungsliste konnte nicht geladen werden',
+        err_save_failed: 'Anmelde-IP-Zulassungsliste konnte nicht gespeichert werden',
+      },
       passkeys: {
         btn_add: 'Hinzufügen',
         btn_continue: 'Weiter',

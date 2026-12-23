@@ -114,6 +114,8 @@ export default {
       allow_multi_login_hint: '關閉後新登入會擠掉舊工作階段',
       max_login_devices: '最大登入裝置數',
       max_login_devices_hint: '0 表示不限；超過時撤銷最早的工作階段',
+      login_ip_allow_list: '登入 IP 白名單',
+      login_ip_allow_list_hint: '每行一個 IP 或 CIDR 網段，最多 {max} 條，留空則不限；儲存後立即生效，不在名單裡的工作階段會被登出',
       confirm_lock: '確定鎖定「{name}」？鎖定後該帳號立即無法登入，現有工作階段一併登出。',
       confirm_unlock: '確定解鎖「{name}」？',
       locked: '已鎖定帳號',

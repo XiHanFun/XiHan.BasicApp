@@ -22,7 +22,7 @@ import type {
   VerificationCodeResult,
 } from './auth'
 import type { NotificationContentFormat, NotificationPriority, NotificationStatus, NotificationType, TenantMemberType } from './enums'
-import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, ChangeEmailParams, ChangePasswordParams, ChangePhoneParams, ChangeUserNameParams, ExternalLoginItem, LoginLogPage, MyOAuthAppCreateInput, MyOAuthAppItem, MyOAuthAppSecret, MyOAuthAppUpdateInput, MyWebhookSubscriptionInput, MyWebhookSubscriptionItem, MyWebhookSubscriptionSecret, NotificationPreference, OAuthConsentItem, PasskeyItem, RecoveryCodesResult, SecureAccountResult, TrustedDeviceList, TwoFactorSetupResult, UpdateProfileParams, UserActivity, UserProfile, UserSessionItem, WebhookEventTypeItem } from './profile'
+import type { ApiCallSettings, ApiCredentialItem, ApiCredentialSecret, ChangeEmailParams, ChangePasswordParams, ChangePhoneParams, ChangeUserNameParams, ExternalLoginItem, LoginIpAllowList, LoginLogPage, MyOAuthAppCreateInput, MyOAuthAppItem, MyOAuthAppSecret, MyOAuthAppUpdateInput, MyWebhookSubscriptionInput, MyWebhookSubscriptionItem, MyWebhookSubscriptionSecret, NotificationPreference, OAuthConsentItem, PasskeyItem, RecoveryCodesResult, SecureAccountResult, TrustedDeviceList, TwoFactorSetupResult, UpdateProfileParams, UserActivity, UserProfile, UserSessionItem, WebhookEventTypeItem } from './profile'
 /**
  * 租户切换器条目（`tenants.mine` 的投影）：控制中心按它画卡片，个人中心「我的租户」按它列表
  * 注册地租户 `isHome`（没有成员类型），成员租户带 `memberType`（Member 普通成员 / Support 运维支持）；
@@ -202,6 +202,10 @@ export interface AppContextApis {
   revokeSessionApi: (sessionId: string) => Promise<unknown>
   /** 下线本人除当前会话外的全部会话 */
   revokeOtherSessionsApi: () => Promise<unknown>
+  /** 登录 IP 白名单（个人中心「账号安全」）：名单、当前地址与后端是否在核对 */
+  getLoginIpAllowListApi: () => Promise<LoginIpAllowList>
+  /** 整份替换登录 IP 白名单，空即不限；立即生效，不在名单里的其他设备会被下线 */
+  saveLoginIpAllowListApi: (ipAllowList: string[]) => Promise<LoginIpAllowList>
   /** 可信设备（个人中心「登录设备」）：本人仍在信任期内的设备与平台给的信任天数 */
   getTrustedDevicesApi: () => Promise<TrustedDeviceList>
   /** 取消本人一台设备的信任，之后在它上面登录要完成两步验证 */

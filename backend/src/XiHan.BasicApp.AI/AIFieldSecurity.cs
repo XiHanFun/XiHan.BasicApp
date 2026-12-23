@@ -45,6 +45,8 @@ public static class AIFieldSecurity
                 .Updates<SetAiAssistantStatusRequest>(SetAiAssistantStatus.Id, static (request, context) => FieldSecurityOriginal.FindAsync<SysAiAssistant>(context, request.Id, AiAssistantResponse.From))
                 .Keyword("code", "name")
             .Entity<KnowledgeDocumentDetailResponse>("ai.knowledge-documents", "ai.knowledge_documents.title", "ai.knowledge_documents.fields.")
+                .Title("rawContent", "ai.knowledge_documents.detail_raw")
+                .Title("embeddingProviderCode", "ai.knowledge_documents.form_provider")
                 .Reads(ListKnowledgeDocuments.Id, GetKnowledgeDocument.Id)
                 .Creates(IngestKnowledgeDocument.Id)
                 .Keyword("title", "source"));

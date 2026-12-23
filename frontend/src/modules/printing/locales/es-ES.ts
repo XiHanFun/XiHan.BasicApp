@@ -20,6 +20,8 @@ export default {
       template_name: 'Nombre de plantilla',
       template_name_placeholder: 'Introduzca un nombre reconocible',
       data_source: 'Fuente de datos',
+      is_global: 'Plantilla global de la plataforma',
+      template_json: 'Contenido de la plantilla',
       optional: 'Opcional',
       free_template: 'Plantilla libre',
       data_source_optional_placeholder: 'Opcional; déjelo vacío para una plantilla libre',

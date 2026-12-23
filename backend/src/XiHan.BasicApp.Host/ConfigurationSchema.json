@@ -2291,6 +2291,11 @@
               "description": "刷新令牌轮换后的宽限秒数；刚作废的上一枚在这段时间内再来只拒绝，过了即当令牌被复制、吊销会话",
               "default": 30
             },
+            "LoginIpAllowListEnabled": {
+              "type": "boolean",
+              "description": "是否核对账号的登录 IP 白名单；反向代理配错或管理员自己被拦在外面时关掉后重启，名单还在、只是不核对",
+              "default": true
+            },
             "CaptchaEnabled": {
               "type": "boolean",
               "description": "密码登录是否要求图形验证码",

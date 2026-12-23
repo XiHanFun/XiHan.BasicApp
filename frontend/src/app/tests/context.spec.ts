@@ -913,6 +913,34 @@ describe('应用上下文：壳层接口接到契约操作', () => {
     expect(calls[2]).toEqual({ method: 'POST', url: '/api/profile:revoke-other-sessions', body: {} })
   })
 
+  it('登录 IP 白名单：查与改都走 profile，改是整份替换，认不出来源地址为空', async () => {
+    const calls: Call[] = []
+    record(calls, url => json(200, url.endsWith(':update-login-ip-allow-list')
+      ? {
+          ipAllowList: ['10.0.0.1'],
+          currentIp: '10.0.0.1',
+          enabled: true,
+        }
+      : { ipAllowList: [], enabled: false }))
+    const apis = useAppContext().apis
+    expect(await apis.getLoginIpAllowListApi()).toEqual({ ipAllowList: [], currentIp: null, enabled: false })
+    expect(await apis.saveLoginIpAllowListApi(['10.0.0.1'])).toEqual({
+      ipAllowList: ['10.0.0.1'],
+      currentIp: '10.0.0.1',
+      enabled: true,
+    })
+    expect(calls).toEqual([
+      { method: 'GET', url: '/api/profile:login-ip-allow-list', body: null },
+      {
+        method: 'POST',
+        url: '/api/profile:update-login-ip-allow-list',
+        body: {
+          ipAllowList: ['10.0.0.1'],
+        },
+      },
+    ])
+  })
+
   it('可信设备：my-trusted-devices.list 投影成壳层的条目并带回信任天数；取消信任按 ID 删、被拒即抛；「不是我」调 profile.secure-account', async () => {
     const calls: Call[] = []
     record(calls, (url) => {

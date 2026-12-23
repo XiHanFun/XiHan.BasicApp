@@ -135,6 +135,10 @@ export default {
         updated: 'Метаданные обновлены',
         update_failed: 'Не удалось обновить метаданные',
       },
+      storage_fields: {
+        storage_config_id: 'ID конфигурации хранилища',
+        storage_config_code: 'Код конфигурации хранилища',
+      },
       storage_list: {
         title: 'Копии в хранилищах - {name}',
         total: 'Всего копий: {count}',

@@ -17,6 +17,7 @@ namespace XiHan.BasicApp.Access.Infrastructure;
 /// 不能模仿同级或更高权限的账号
 /// 平台侧持 <c>*</c> 的超级管理员不比较；别的发起人不能模仿持 <c>*</c> 的账号，目标在目标上下文持有的权限码都要在发起人手里
 /// 平台账号的授予与租户侧的权限码对不上，所以平台上权限受限的账号模仿不了租户里持有租户侧权限的人
+/// 管理子账号的码（<see cref="SubAccountLimits"/>）不比较：员工一律没有它们，比较就谁也模仿不了主账号；其中的写操作在模仿态里本来就拒绝
 /// </remarks>
 /// <param name="evaluator">授予全貌</param>
 /// <param name="catalog">权限目录</param>
@@ -52,7 +53,7 @@ public sealed class ImpersonationPrivilegeGuard(GrantEvaluator evaluator, Permis
             return theirs.Error!;
         }
 
-        // 目标持 * 就不行；否则他在这一侧持有的每个码，发起人都要有
-        return !target.Allows(PermissionGrant.All) && catalog.ForSide(platformSide: tenantId is null).All(p => !target.Allows(p.Code) || mine.Allows(p.Code));
+        // 目标持 * 就不行；否则他在这一侧持有的每个码，发起人都要有，只归主账号的除外
+        return !target.Allows(PermissionGrant.All) && catalog.ForSide(platformSide: tenantId is null).All(p => SubAccountLimits.Covers(p.Code) || !target.Allows(p.Code) || mine.Allows(p.Code));
     }
 }

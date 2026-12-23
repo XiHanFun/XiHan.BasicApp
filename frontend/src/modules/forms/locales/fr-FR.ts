@@ -26,6 +26,7 @@ export default {
       description_placeholder: 'À quoi sert le modèle et comment le remplir',
       status: 'Statut',
       published_version: 'Version publiée',
+      draft_schema: 'Contenu du brouillon',
       version_label: 'v{version}',
       unpublished: 'Non publié',
       order: 'Ordre',

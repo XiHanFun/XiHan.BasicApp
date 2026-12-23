@@ -16,6 +16,7 @@ import ProfileTabSecurity from '~/views/_core/profile/ProfileTabSecurity.vue'
 const apis = {
   getLoginConfigApi: vi.fn(),
   getPasskeysApi: vi.fn(),
+  getLoginIpAllowListApi: vi.fn(),
   send2FASetupCodeApi: vi.fn(),
   enable2FAApi: vi.fn(),
   deactivateAccountApi: vi.fn(),
@@ -45,6 +46,7 @@ beforeEach(() => {
   for (const fn of Object.values(apis))
     fn.mockReset()
   apis.getLoginConfigApi.mockResolvedValue({ loginMethods: [], passwordPolicy: null })
+  apis.getLoginIpAllowListApi.mockResolvedValue({ ipAllowList: [], currentIp: null, enabled: true })
   registerAppContext({ apis: apis as unknown as AppContextApis })
 })
 

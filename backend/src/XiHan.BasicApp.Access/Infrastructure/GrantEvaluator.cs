@@ -187,12 +187,34 @@ public sealed record GrantView(DateTimeOffset Now, GrantSource User, IReadOnlyLi
             return false;
         }
 
-        // 有一条路径给出即持有：用户本身、受委托的权限码、持有的角色链、受委托的角色链
-        return User.GrantsAt(permission, Now)
-            || Delegated.Contains(permission)
+        // 有一条路径给出即持有：用户本身，或角色与委托
+        return User.GrantsAt(permission, Now) || Inherits(permission);
+    }
+
+    /// <summary>
+    /// 角色与委托是否给出权限码
+    /// </summary>
+    /// <remarks>
+    /// 不看用户本身的授予与拒绝
+    /// </remarks>
+    /// <param name="permission">权限码</param>
+    /// <returns>受委托的权限码、持有的角色链或受委托的角色链有一处给出为真</returns>
+    public bool Inherits(string permission)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(permission);
+        return Delegated.Contains(permission)
             || Roles.Any(c => c.Allows(permission, Now, ConditionsApply))
             || DelegatedRoles.Any(c => c.Allows(permission, Now, ConditionsApply));
     }
+
+    /// <summary>
+    /// 去掉委托带来的部分
+    /// </summary>
+    /// <remarks>
+    /// 委托不再往下传：看一个人能把什么交给别人时，只算他自己与他的角色持有的
+    /// </remarks>
+    /// <returns>只含用户本身与持有角色的授予全貌</returns>
+    public GrantView WithoutDelegations() => this with { Delegated = new HashSet<string>(StringComparer.Ordinal), DelegatedRoles = [] };
 
     /// <summary>
     /// 持有的权限码上有没有要按请求判定的条件（条件不生效时一律没有）

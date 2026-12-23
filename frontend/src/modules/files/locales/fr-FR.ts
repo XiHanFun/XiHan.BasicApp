@@ -135,6 +135,10 @@ export default {
         updated: 'Métadonnées mises à jour',
         update_failed: 'Échec de la mise à jour des métadonnées',
       },
+      storage_fields: {
+        storage_config_id: 'ID de la configuration de stockage',
+        storage_config_code: 'Code de la configuration de stockage',
+      },
       storage_list: {
         title: 'Copies de stockage - {name}',
         total: '{count} copies au total',

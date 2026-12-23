@@ -13,7 +13,8 @@ import { toast } from '~/composables'
 import { CODE_LOGIN_PATH, EMAIL_LOGIN_PATH } from '~/constants'
 import { i18n } from '~/locales'
 import { configureRequest } from '~/request'
-import { registerAppContext } from '~/stores'
+import { registerAppContext, useSiteStore } from '~/stores'
+import { DEFAULT_SITE_TENANT } from '~/stores/site'
 import CodeLogin from '~/views/_core/authentication/code-login.vue'
 import EmailLogin from '~/views/_core/authentication/email-login.vue'
 
@@ -121,11 +122,19 @@ describe.each([
           channel,
           target,
           code: '123456',
-          tenant: null,
+          tenant: DEFAULT_SITE_TENANT || null,
         },
       },
     ])
     expect(replace).toHaveBeenCalledWith('/settings/configs')
+  })
+
+  it('域名绑定的租户预填进租户框，随登录带上', async () => {
+    useSiteStore().tenantId = 'contoso'
+    const wrapper = await signIn(page, path, target)
+
+    expect(wrapper.find<HTMLInputElement>('input').element.value).toBe('contoso')
+    expect(calls[0]!.body).toMatchObject({ tenant: 'contoso' })
   })
 
   it.each(['//evil.example', 'https://evil.example', ''])('回跳地址 %j 不是站内路径：回首页', async (redirect) => {
@@ -141,7 +150,7 @@ describe.each([
     await wrapper.findAll('button').find(button => button.text() === t('page.auth.send_code'))!.trigger('click')
     await flushPromises()
 
-    expect(send).toHaveBeenCalledWith(target, undefined)
+    expect(send).toHaveBeenCalledWith(target, DEFAULT_SITE_TENANT || undefined)
     expect(success).toHaveBeenCalledWith(t('page.auth.code_sent'))
     expect(wrapper.findAll('button').some(button => button.text() === t('page.auth.send_code'))).toBe(false)
   })

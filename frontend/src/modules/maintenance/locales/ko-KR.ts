@@ -374,6 +374,7 @@ export default {
       run_id: '배치',
       run_id_placeholder: '배치 ID',
       sql_text: '실행한 SQL',
+      has_sql: 'SQL 기록됨',
     },
     // 服务监控
     server: {

@@ -15,6 +15,7 @@ namespace XiHan.BasicApp.Identity.Middleware;
 /// <remarks>
 /// Authenticate 阶段、排在框架 JWT 认证之后
 /// 令牌带 <c>sid</c> 声明时核对会话仍有效，已吊销 / 已过期 / 用户非正常即以 <c>IDENTITY_DENIED_001</c> 拒绝（前端据此登出）
+/// 来源地址不在账号的登录 IP 白名单里即以 <c>IDENTITY_DENIED_030</c> 拒绝，只放行 <c>auth.logout</c>
 /// 没有 <c>sid</c> 的令牌（非本应用签发）不经门禁，由授权阶段按授予判定
 /// 锁定的会话（<c>IDENTITY_DENIED_002</c>）只放行 <c>auth.unlock</c> 与 <c>auth.logout</c>，强制改密锁另放行 <c>profile.change-password</c>（解开它的办法就是改密），强制双因素锁另放行读个人资料与开启双因素那几步；刷新是匿名调用，本来就不经门禁
 /// </remarks>
@@ -40,9 +41,9 @@ public sealed class SessionGateMiddleware : IPipelineMiddleware
         var principal = context.GetSecurity().Principal;
         if (principal.IsAuthenticated && principal.ClaimValues(IdentityClaims.Session).FirstOrDefault() is { } sid && Guid.TryParse(sid, out var sessionId))
         {
-            var checkedSession = await _gate.ValidateAsync(sessionId, context.CancellationToken).ConfigureAwait(false);
-            // 会话失效，或锁定着又不是解锁要用的操作，到这里就结束
-            if (checkedSession.IsFailure && !AllowedWhileLocked(checkedSession.Error!, context))
+            var checkedSession = await _gate.ValidateAsync(sessionId, context).ConfigureAwait(false);
+            // 会话失效、地址不在名单里，或锁定着又不是解锁要用的操作，到这里就结束
+            if (checkedSession.IsFailure && !AllowedAnyway(checkedSession.Error!, context))
             {
                 context.SetOutcome(checkedSession);
                 return;
@@ -67,15 +68,27 @@ public sealed class SessionGateMiddleware : IPipelineMiddleware
     };
 
     /// <summary>
-    /// 锁定中的会话能不能照样调用这个操作
+    /// 门禁拒绝了的会话能不能照样调用这个操作
     /// </summary>
     /// <param name="error">门禁返回的错误</param>
     /// <param name="context">调用上下文</param>
     /// <returns>能放行为真</returns>
-    private static bool AllowedWhileLocked(Error error, InvocationContext context)
+    private static bool AllowedAnyway(Error error, InvocationContext context)
     {
-        // 不是锁定（已吊销、过期、用户停用）一律不放行；认不出是哪个操作的也不放行
-        if (!string.Equals(error.Code, IdentityErrors.SessionLocked, StringComparison.Ordinal) || !context.FindOperation().TryGetValue(out var operation))
+        // 认不出是哪个操作的不放行
+        if (!context.FindOperation().TryGetValue(out var operation))
+        {
+            return false;
+        }
+
+        // 地址不在登录 IP 白名单里：只许注销，人在哪里都能退出
+        if (string.Equals(error.Code, IdentityErrors.LoginIpNotAllowed, StringComparison.Ordinal))
+        {
+            return operation.Id is Operations.Auth.Logout.Id;
+        }
+
+        // 不是锁定（已吊销、过期、用户停用）一律不放行
+        if (!string.Equals(error.Code, IdentityErrors.SessionLocked, StringComparison.Ordinal))
         {
             return false;
         }

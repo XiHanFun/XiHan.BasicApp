@@ -26,6 +26,7 @@ export default {
       description_placeholder: 'Wofür die Vorlage ist und wie sie ausgefüllt wird',
       status: 'Status',
       published_version: 'Veröffentlichte Version',
+      draft_schema: 'Entwurfsinhalt',
       version_label: 'v{version}',
       unpublished: 'Nicht veröffentlicht',
       order: 'Reihenfolge',

@@ -248,7 +248,7 @@ jobs:
         run: pnpm run check
 
       - name: 单测
-        run: pnpm run test
+        run: pnpm run test --all
 
       - name: 生产构建
         run: pnpm run build

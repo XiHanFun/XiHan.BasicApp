@@ -72,6 +72,7 @@ export default {
       },
       item_fields: {
         code: '項編碼',
+        dict_id: '字典主鍵',
         name: '項名稱',
         value: '項值',
         default: '預設',
@@ -140,6 +141,8 @@ export default {
         idempotency_key: '冪等鍵',
         period: '週期',
         serial_range: '流水區間',
+        start_value: '起始流水號',
+        end_value: '結束流水號',
         count: '數量',
         first_number: '第一個編號',
         last_number: '最後一個編號',

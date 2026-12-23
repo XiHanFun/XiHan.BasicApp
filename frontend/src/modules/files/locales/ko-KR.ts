@@ -135,6 +135,10 @@ export default {
         updated: '메타데이터를 업데이트했어요',
         update_failed: '메타데이터 업데이트에 실패했어요',
       },
+      storage_fields: {
+        storage_config_id: '스토리지 설정 ID',
+        storage_config_code: '스토리지 설정 코드',
+      },
       storage_list: {
         title: '스토리지 사본 - {name}',
         total: '사본 총 {count}개',

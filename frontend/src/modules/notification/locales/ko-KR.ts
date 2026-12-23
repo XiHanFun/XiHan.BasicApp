@@ -43,6 +43,7 @@ export default {
       search_keyword_placeholder: '제목/내용 검색',
       col_title: '제목',
       col_type: '유형',
+      col_publisher_id: '게시자 ID',
       search_type_placeholder: '유형',
       col_target_type: '대상 유형',
       col_is_published: '게시 여부',

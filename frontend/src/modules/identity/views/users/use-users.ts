@@ -10,7 +10,7 @@ import type { SelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { departments as departmentsApi, exportCenter, roles as rolesApi, sessions as sessionsApi, toPageRequest, toSchemaPageResult, users as usersApi } from '~/contracts'
 import { throwOnFailed } from '~/request'
-import { blankToNull } from '~/utils'
+import { blankToNull, generateTempPassword, IP_ALLOW_LIST_MAX, ipAllowListFromText, ipAllowListProblem } from '~/utils'
 import { flattenDepartments } from './use-user-departments'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -59,6 +59,8 @@ function emptyForm(): UserForm {
 export interface LoginPolicyForm {
   allowMultiLogin: boolean
   maxLoginDevices: number
+  /** 登录 IP 白名单，文本框里一行一条 */
+  loginIpAllowList: string
 }
 
 /** 展示名：显示名为空时退回用户名 */
@@ -216,35 +218,6 @@ export async function revokeUserTrustedDevices(id: string): Promise<void> {
   }))
 }
 
-/**
- * 生成临时密码：大小写、数字、符号各至少一个，不含易混淆字符（0O1lI）
- * 须满足后端「至少 8 位、含字母与数字」的策略
- */
-export function generateTempPassword(length = 12): string {
-  const upper = 'ABCDEFGHJKMNPQRSTUVWXYZ'
-  const lower = 'abcdefghjkmnpqrstuvwxyz'
-  const digits = '23456789'
-  const symbols = '!@#$%&*'
-  const all = upper + lower + digits + symbols
-  const buf = new Uint32Array(length)
-  crypto.getRandomValues(buf)
-  const pick = (set: string, seed: number) => set[seed % set.length]!
-  const chars = [
-    pick(upper, buf[0]!),
-    pick(lower, buf[1]!),
-    pick(digits, buf[2]!),
-    pick(symbols, buf[3]!),
-  ]
-  for (let i = chars.length; i < length; i++)
-    chars.push(pick(all, buf[i]!))
-  // Fisher-Yates 打乱（复用随机源）
-  for (let i = chars.length - 1; i > 0; i--) {
-    const j = buf[i]! % (i + 1)
-    ;[chars[i], chars[j]] = [chars[j]!, chars[i]!]
-  }
-  return chars.join('')
-}
-
 /** 用户名的格式，与后端同一口径：小写字母开头，3–64 位小写字母、数字与 . _ - */
 const USER_NAME_PATTERN = /^[a-z][a-z0-9._-]{2,63}$/
 
@@ -268,6 +241,16 @@ export function userFormProblems(t: Translate, form: UserForm, isEdit: boolean):
     displayName: !form.displayName.trim() && t('common.messages.field_required', {
       field: t('identity.users.fields.display_name'),
     }),
+  }
+}
+
+/** 登录策略里提交前要校验的字段 */
+export type LoginPolicyField = 'loginIpAllowList'
+
+/** 登录策略的问题：白名单每条都要是 IP 或 CIDR，条数不超过上限 */
+export function loginPolicyProblems(t: Translate, form: LoginPolicyForm): FieldProblems<LoginPolicyField> {
+  return {
+    loginIpAllowList: ipAllowListProblem(t, ipAllowListFromText(form.loginIpAllowList), IP_ALLOW_LIST_MAX),
   }
 }
 
@@ -297,7 +280,7 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
 
   const isEdit = computed(() => mode.value === 'edit')
   const readonly = computed(() => isEdit.value && editing.value?.isExternalMember === true)
-  const loginPolicy = reactive<LoginPolicyForm>({ allowMultiLogin: true, maxLoginDevices: 0 })
+  const loginPolicy = reactive<LoginPolicyForm>({ allowMultiLogin: true, maxLoginDevices: 0, loginIpAllowList: '' })
   const loadedPolicy = ref<LoginPolicyForm | null>(null)
 
   /** 表单回到空白，再填上给出的值 */
@@ -323,8 +306,13 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
     if (editing.value?.id !== row.id)
       return
     // 一份给表单改，一份留作原值，保存时比较改没改
-    Object.assign(loginPolicy, { allowMultiLogin: policy.allowMultiLogin, maxLoginDevices: policy.maxLoginDevices })
-    loadedPolicy.value = { allowMultiLogin: policy.allowMultiLogin, maxLoginDevices: policy.maxLoginDevices }
+    const loaded = {
+      allowMultiLogin: policy.allowMultiLogin,
+      maxLoginDevices: policy.maxLoginDevices,
+      loginIpAllowList: policy.loginIpAllowList.join('\n'),
+    }
+    Object.assign(loginPolicy, loaded)
+    loadedPolicy.value = loaded
   }
 
   /** 打开编辑弹窗：先用列表行填表，登录策略另取，到了再显示；取不到时抛出（弹窗照样打开，没有这一栏），由页面提示 */
@@ -379,8 +367,18 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
         })
         // 登录策略是单独的操作，改过才提交
         const before = loadedPolicy.value
-        if (before && (before.allowMultiLogin !== loginPolicy.allowMultiLogin || before.maxLoginDevices !== loginPolicy.maxLoginDevices)) {
-          await usersApi.setLoginPolicy({ id: current.id, allowMultiLogin: loginPolicy.allowMultiLogin, maxLoginDevices: loginPolicy.maxLoginDevices })
+        const entries = ipAllowListFromText(loginPolicy.loginIpAllowList)
+        const allowListChanged = before !== null && before.loginIpAllowList !== entries.join('\n')
+        if (before && (allowListChanged || before.allowMultiLogin !== loginPolicy.allowMultiLogin || before.maxLoginDevices !== loginPolicy.maxLoginDevices)) {
+          await usersApi.setLoginPolicy({
+            id: current.id,
+            allowMultiLogin: loginPolicy.allowMultiLogin,
+            maxLoginDevices: loginPolicy.maxLoginDevices,
+            // 名单没改就不带，后端按不传即不改
+            ...(allowListChanged
+              ? { loginIpAllowList: entries }
+              : {}),
+          })
         }
       }
       else {

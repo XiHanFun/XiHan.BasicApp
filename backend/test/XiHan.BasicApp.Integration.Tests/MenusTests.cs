@@ -47,7 +47,7 @@ public sealed class MenusTests : IDisposable
             + "custom.message-center[notification.inbox, notification.notifications, notification.templates, notification.messages, chat.conversations, chat.audit], "
             + "custom.tenant-management[tenancy.tenants, tenancy.editions, tenancy.subscription], "
             + "custom.system-management["
-            + "custom.system-permission[organization.departments, organization.positions, identity.users, identity.external-parties, access.roles, access.permissions, access.delegations, access.policies, access.constraint-rules, access.field-security, access.menus, access.step-up-rules], "
+            + "custom.system-permission[organization.departments, organization.positions, identity.users, access.sub-accounts, identity.external-parties, access.roles, access.permissions, access.delegations, access.policies, access.constraint-rules, access.field-security, access.menus, access.step-up-rules], "
             + "custom.system-settings[settings.configs, settings.dicts, settings.numbering-rules, settings.site], "
             + "custom.system-services[maintenance.jobs, maintenance.caches, maintenance.versions, maintenance.migrations, plugins.installed], "
             + "custom.system-monitor[maintenance.server, identity.online-users], "

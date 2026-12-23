@@ -185,14 +185,10 @@ public sealed class ApiCredentialService(IRepository<SysUserApiCredential, Guid>
             return Error.Validation(IdentityErrors.ApiSignatureAlgorithmInvalid, IdentityMessages.ApiSignatureAlgorithmInvalid, MessageArguments.Of(("value", algorithm ?? string.Empty)));
         }
 
-        if (!ApiIpAllowList.TryNormalize(string.Join('\n', ipAllowList ?? []), out var entries, out var invalid))
+        var allowList = LoginIpAllowListService.Normalize(ipAllowList);
+        if (!allowList.TryGetValue(out var entries))
         {
-            return Error.Validation(IdentityErrors.ApiIpAllowListInvalid, IdentityMessages.ApiIpAllowListInvalid, MessageArguments.Of(("value", invalid)));
-        }
-
-        if (entries.Count > ApiIpAllowList.MaxEntries)
-        {
-            return Error.Validation(IdentityErrors.ApiIpAllowListTooLong, IdentityMessages.ApiIpAllowListTooLong, MessageArguments.Of(("max", ApiIpAllowList.MaxEntries)));
+            return allowList.Error!;
         }
 
         // 选的是缺省算法、名单是空的都存成空，等于没单独设过

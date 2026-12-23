@@ -115,6 +115,7 @@ BasicApp 各包登记的内核中间件，按管道顺序：
 | 令牌过期或签名不符 | Authenticate | `SECURITY_DENIED_003`，401 | 刷新一次并重放 |
 | 会话被吊销或已过期 | Authenticate（会话门禁） | `IDENTITY_DENIED_001`，403 | 回登录页 |
 | 会话被锁定 | Authenticate（会话门禁） | `IDENTITY_DENIED_002`，403 | 按 `details.reason` 显示锁屏、强制改密或强制开启双因素 |
+| 来源地址不在账号的登录 IP 白名单里 | Authenticate（会话门禁） | `IDENTITY_DENIED_030`，403 | 提示原因并回登录页 |
 | 来源地址被自动封禁 | Tenant（访问策略） | `ACCESS_UNAVAILABLE_001`，503 | 按重试秒数提示 |
 | 访问策略拒绝 | Tenant（访问策略） | `ACCESS_DENIED_004`，403 | 提示无权访问 |
 | 租户独立库未初始化 | Tenant（结构门禁） | `RUNTIME_UNAVAILABLE_008`，503 | 提示稍后重试，由平台管理员处理 |

@@ -20,6 +20,8 @@ export default {
       template_name: '範本名稱',
       template_name_placeholder: '請輸入便於識別的範本名稱',
       data_source: '資料來源',
+      is_global: '平台全域範本',
+      template_json: '範本內容',
       optional: '可選',
       free_template: '自由範本',
       data_source_optional_placeholder: '可選；未選擇即使用自由範本',

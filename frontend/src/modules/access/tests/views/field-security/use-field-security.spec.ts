@@ -214,6 +214,11 @@ describe('字段显示名的兜底查找', () => {
         col_is_default: '缺省',
       },
     },
+    auditing: {
+      common: { trace_id: '链路追踪 ID' },
+      login_logs: { event: '事件' },
+      exception_logs: { source: '异常源' },
+    },
     access: {
       field_security: {
         common_fields: { created_at: '创建时间' },
@@ -230,17 +235,27 @@ describe('字段显示名的兜底查找', () => {
       'notification.bot_configs.columns.config_code',
       'notification.bot_configs.detail.webhook_url',
       'notification.bot_configs.col_is_default',
+      'auditing.common.trace_id',
+      'auditing.login_logs.event',
+      'auditing.exception_logs.source',
       'access.field_security.common_fields.created_at',
       'preference.layout.name',
     ])
   })
 
-  it('登记的键优先，再找同页命名空间里末段同名（或 col_ / detail_ / form_ 前缀）的键，再查通用词表，都没有为空', () => {
-    expect(fieldTitleKey('notification.bot_configs.columns.config_code', 'code', keys)).toBe('notification.bot_configs.columns.config_code')
-    expect(fieldTitleKey('notification.bot_configs.columns.webhook_url', 'webhookUrl', keys)).toBe('notification.bot_configs.detail.webhook_url')
-    expect(fieldTitleKey('notification.bot_configs.columns.is_default', 'isDefault', keys)).toBe('notification.bot_configs.col_is_default')
-    expect(fieldTitleKey('notification.bot_configs.columns.created_at', 'createdAt', keys)).toBe(`${COMMON_FIELD_PREFIX}created_at`)
+  it('登记的键优先，再找实体所在页面里末段同名（或 col_ / detail_ / form_ 前缀）的键，再查通用词表，都没有为空', () => {
+    expect(fieldTitleKey({ titleKey: 'notification.bot_configs.columns.config_code', name: 'code' }, 'notification.bot_configs.title', keys)).toBe('notification.bot_configs.columns.config_code')
+    expect(fieldTitleKey({ titleKey: 'notification.bot_configs.columns.webhook_url', name: 'webhookUrl' }, 'notification.bot_configs.title', keys)).toBe('notification.bot_configs.detail.webhook_url')
+    expect(fieldTitleKey({ titleKey: 'notification.bot_configs.columns.is_default', name: 'isDefault' }, 'notification.bot_configs.title', keys)).toBe('notification.bot_configs.col_is_default')
+    expect(fieldTitleKey({ titleKey: 'notification.bot_configs.columns.created_at', name: 'createdAt' }, 'notification.bot_configs.title', keys)).toBe(`${COMMON_FIELD_PREFIX}created_at`)
     // 别的页面的同名键不借（语义未必一样），没有即显示字段名
-    expect(fieldTitleKey('notification.bot_configs.columns.name', 'name', keys)).toBeNull()
+    expect(fieldTitleKey({ titleKey: 'notification.bot_configs.columns.name', name: 'name' }, 'notification.bot_configs.title', keys)).toBeNull()
+  })
+
+  it('字段登记在几个页面共用的前缀下时，按实体认页面', () => {
+    expect(fieldTitleKey({ titleKey: 'auditing.common.trace_id', name: 'traceId' }, 'auditing.login_logs.title', keys)).toBe('auditing.common.trace_id')
+    expect(fieldTitleKey({ titleKey: 'auditing.common.event', name: 'event' }, 'auditing.login_logs.title', keys)).toBe('auditing.login_logs.event')
+    // 异常日志页的「异常源」不借给登录日志
+    expect(fieldTitleKey({ titleKey: 'auditing.common.source', name: 'source' }, 'auditing.login_logs.title', keys)).toBeNull()
   })
 })

@@ -72,6 +72,7 @@ export default {
       },
       item_fields: {
         code: '項目コード',
+        dict_id: '辞書 ID',
         name: '項目名',
         value: '項目値',
         default: 'デフォルト',
@@ -140,6 +141,8 @@ export default {
         idempotency_key: '冪等キー',
         period: '周期',
         serial_range: '連番範囲',
+        start_value: '開始連番',
+        end_value: '終了連番',
         count: '件数',
         first_number: '最初の採番',
         last_number: '最後の採番',

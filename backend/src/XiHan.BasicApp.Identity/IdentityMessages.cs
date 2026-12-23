@@ -1011,6 +1011,27 @@ public static class IdentityMessages
     public const string ApiIpAllowListTooLong = "identity.api_credentials.ip_too_many";
 
     /// <summary>
+    /// 来源地址不在账号的登录 IP 白名单里
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>ip</c>
+    /// </remarks>
+    public const string LoginIpNotAllowed = "identity.login_ip.not_allowed";
+
+    /// <summary>
+    /// 给自己设的登录 IP 白名单不含当前地址
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>ip</c>
+    /// </remarks>
+    public const string LoginIpCurrentExcluded = "identity.login_ip.current_excluded";
+
+    /// <summary>
+    /// 改了登录 IP 白名单、登录地址不在新名单里而被下线
+    /// </summary>
+    public const string LoginIpSessionRevoked = "identity.login_ip.session_revoked";
+
+    /// <summary>
     /// 操作 <c>auth.external-login</c> 的说明
     /// </summary>
     public const string ExternalLoginDescription = "auth.external_login.description";
@@ -1104,6 +1125,16 @@ public static class IdentityMessages
     /// 操作 <c>profile.secure-account</c> 的说明
     /// </summary>
     public const string SecureAccountDescription = "profile.secure_account.description";
+
+    /// <summary>
+    /// 操作 <c>profile.login-ip-allow-list</c> 的说明
+    /// </summary>
+    public const string MyLoginIpAllowListDescription = "profile.login_ip_allow_list.description";
+
+    /// <summary>
+    /// 操作 <c>profile.update-login-ip-allow-list</c> 的说明
+    /// </summary>
+    public const string UpdateMyLoginIpAllowListDescription = "profile.update_login_ip_allow_list.description";
 
     /// <summary>
     /// 操作 <c>profile.notification-preference</c> 的说明

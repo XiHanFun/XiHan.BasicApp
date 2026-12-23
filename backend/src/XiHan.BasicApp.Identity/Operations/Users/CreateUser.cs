@@ -2,13 +2,11 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts;
-using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Identity.Operations.Users;
@@ -21,13 +19,10 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// 注册地租户：租户主体只能建本租户的用户；平台主体可指定租户，不指定即平台账号。统计行只在当前租户就是注册地时创建（租户库写入需要租户上下文），其余情形不建
 /// 管理类写操作只暴露给 HTTP
 /// </remarks>
-/// <param name="users">用户仓储（默认连接）</param>
-/// <param name="accounts">账号域服务</param>
+/// <param name="administration">建账号（登录名、席位、初始密码）</param>
 /// <param name="ids">标识生成器（UUID v7）</param>
-/// <param name="quotas">租户配额（租户一侧建用户占一个席位；没装 Tenancy 即不限）</param>
-/// <param name="clock">时间源（事件的发生时间）</param>
 [Operation(Id, Expose = Expose.Http, Permission = IdentityPermissions.UsersCreate)]
-public sealed class CreateUser(IRepository<SysUser, Guid> users, UserAccountService accounts, IIdGenerator<Guid> ids, IEnumerable<ITenantQuota> quotas, TimeProvider clock) : IOperation<CreateUserRequest, UserResponse>
+public sealed class CreateUser(UserAdministrationService administration, IIdGenerator<Guid> ids) : IOperation<CreateUserRequest, UserResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -46,22 +41,14 @@ public sealed class CreateUser(IRepository<SysUser, Guid> users, UserAccountServ
             return Error.Validation(IdentityErrors.TenantMismatch, IdentityMessages.TenantMismatch, MessageArguments.Of(("requested", requested), ("current", currentTenant)));
         }
 
-        var homeTenant = currentTenant ?? requested ?? TenantIds.Platform;
-
-        var userName = request.UserName.Trim();
-        if ((await accounts.FindByNameAsync(homeTenant, userName, context.CancellationToken).ConfigureAwait(false)).HasValue)
-        {
-            return Error.Conflict(IdentityErrors.UserNameTaken, IdentityMessages.UserNameTaken, MessageArguments.Of(("userName", userName), ("tenant", homeTenant)));
-        }
-
         var user = new SysUser
         {
             Id = ids.NewId(),
-            UserName = userName,
+            UserName = request.UserName.Trim(),
             DisplayName = request.DisplayName.Trim(),
             Email = Texts.Trimmed(request.Email),
             PhoneNumber = Texts.Trimmed(request.PhoneNumber),
-            HomeTenantId = homeTenant,
+            HomeTenantId = currentTenant ?? requested ?? TenantIds.Platform,
             Status = UserStatus.Active,
             RealName = Texts.Trimmed(request.RealName),
             Gender = request.Gender ?? UserGender.Unknown,
@@ -69,41 +56,8 @@ public sealed class CreateUser(IRepository<SysUser, Guid> users, UserAccountServ
             Country = Texts.Trimmed(request.Country),
             Remark = Texts.Trimmed(request.Remark),
         };
-        user.RecordCreated(clock.GetUtcNow());
-
-        // 席位配额：只约束租户主体的调用，平台代租户建用户不受限
-        foreach (var quota in quotas)
-        {
-            var seat = await quota.EnsureSeatsAsync(context, homeTenant, 1).ConfigureAwait(false);
-            if (seat.IsFailure)
-            {
-                return seat.Error!;
-            }
-        }
-
-        // 仓储返回 Result 而不是抛异常：失败直接作为操作结果，工作单元回滚全部写入
-        var added = await users.AddAsync(user, context.CancellationToken).ConfigureAwait(false);
-        if (added.IsFailure)
-        {
-            return added.Error!;
-        }
-
-        var securityResult = await accounts.SecurityOfAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
-        if (!securityResult.TryGetValue(out var security))
-        {
-            return securityResult.Error!;
-        }
-
-        if (request.Password is { Length: > 0 })
-        {
-            // 密码由管理员定的：记下来，系统参数 identity.password 打开时登录要先改
-            var set = await accounts.SetPasswordAsync(security, request.Password, mustChange: true, context).ConfigureAwait(false);
-            if (set.IsFailure)
-            {
-                return set.Error!;
-            }
-        }
-
-        return UserResponse.From(user);
+        // 登录名占用、席位与密码策略都在里面核对，哪一步不成就整个不成立
+        var created = await administration.CreateAsync(user, request.Password, context).ConfigureAwait(false);
+        return created.IsFailure ? created.Error! : UserResponse.From(user);
     }
 }

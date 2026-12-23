@@ -38,6 +38,8 @@ export interface RequestHooks {
   onUnauthenticated?: () => Promise<string | null>
   /** 会话已吊销或过期（IDENTITY_DENIED_001，或二次验证连错用完 IDENTITY_DENIED_025）：刷新令牌同样失效，清会话回登录页 */
   onSessionInvalid?: (error: ApiError) => void
+  /** 来源地址不在账号的登录 IP 白名单里（IDENTITY_DENIED_030，含续签被拒）：会话还在，但这个地址用不了，清本机会话回登录页并说明原因 */
+  onLoginIpDenied?: (error: ApiError) => void
   /**
    * 敏感操作要求最近验证过身份（SECURITY_DENIED_007，401 带 insufficient_user_authentication 质询）：
    * 弹验证框，通过即返回换发的访问令牌、原调用以它重放一次（截止时间重新算），取消返回 null、原调用以这个错误结束
@@ -89,6 +91,8 @@ export const ErrorCodes = {
   tokenRejected: 'SECURITY_DENIED_003',
   sessionInvalid: 'IDENTITY_DENIED_001',
   locked: 'IDENTITY_DENIED_002',
+  /** 来源地址不在账号的登录 IP 白名单里 */
+  loginIpDenied: 'IDENTITY_DENIED_030',
   /** 敏感操作要求最近验证过身份：401，走二次验证钩子 */
   stepUpRequired: 'SECURITY_DENIED_007',
   /** 以他人身份（模仿）调敏感操作：403，不弹验证框 */
@@ -320,6 +324,9 @@ async function invokeOnce<TResponse>(id: string, route: RouteDef, request: unkno
       error = withDetail(error, config.getStepUpDelegatedMessage())
     if ((error.code === ErrorCodes.sessionInvalid || error.code === ErrorCodes.stepUpExhausted) && !options.anonymous)
       config.hooks?.onSessionInvalid?.(error)
+    // 匿名调用里只有续签要通知：登录被拒由登录页自己显示
+    if (error.code === ErrorCodes.loginIpDenied && (!options.anonymous || id === 'auth.refresh'))
+      config.hooks?.onLoginIpDenied?.(error)
     if (error.code === ErrorCodes.locked)
       config.hooks?.onLocked?.(error)
     if (error.code === ErrorCodes.maintenance || error.code === ErrorCodes.notServing)
@@ -429,6 +436,8 @@ export async function uploadForm<TResponse>(path: string, form: FormData, option
     }
     if (error.code === ErrorCodes.sessionInvalid)
       config.hooks?.onSessionInvalid?.(error)
+    if (error.code === ErrorCodes.loginIpDenied)
+      config.hooks?.onLoginIpDenied?.(error)
     throw error
   }
   return readBody<TResponse>(response)
@@ -494,6 +503,8 @@ export async function downloadEndpoint(path: string, options: { signal?: AbortSi
     }
     if (error.code === ErrorCodes.sessionInvalid)
       config.hooks?.onSessionInvalid?.(error)
+    if (error.code === ErrorCodes.loginIpDenied)
+      config.hooks?.onLoginIpDenied?.(error)
     throw error
   }
   return {

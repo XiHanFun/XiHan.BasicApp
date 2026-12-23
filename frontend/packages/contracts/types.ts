@@ -9243,6 +9243,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/profile:login-ip-allow-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get my sign-in IP allow-list
+         * @description See your own sign-in IP allow-list and your current IP; an empty list means no restriction.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["profile.login-ip-allow-list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/profile:notification-preference": {
         parameters: {
             query?: never;
@@ -9479,6 +9501,30 @@ export interface paths {
          *     Requires sign-in.
          */
         post: operations["profile.unlink-external"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/profile:update-login-ip-allow-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update my sign-in IP allow-list
+         * @description Replace your own sign-in IP allow-list; it must include your current IP. Applies at once: other devices signed in from an IP outside the list are signed out. Not available while impersonating.
+         *
+         *     Requires sign-in.
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        post: operations["profile.update-login-ip-allow-list"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10768,6 +10814,176 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sub-accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create sub-account
+         * @description Creates a sub-account under your own external party with the chosen permissions; if the user name is taken, the limit is reached or one permission cannot be given, nothing is created.
+         *
+         *     Requires permission access.sub-accounts.create (Create sub-accounts).
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        post: operations["sub-accounts.create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sub-accounts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get sub-account
+         * @description Gets a sub-account and its permissions: those you can change, those from roles and those denied by an administrator, listed separately.
+         *
+         *     Requires permission access.sub-accounts.read (Read sub-accounts).
+         */
+        get: operations["sub-accounts.get"];
+        /**
+         * Update sub-account
+         * @description Changes the name, remark, permissions and sign-in IP allow-list of a sub-account; permissions left out are taken back, those from roles and those denied by an administrator are untouched.
+         *
+         *     Requires permission access.sub-accounts.update (Update sub-accounts).
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        put: operations["sub-accounts.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sub-accounts/{id}:reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset sub-account password
+         * @description Sets a new password for a sub-account and signs it out everywhere.
+         *
+         *     Requires permission access.sub-accounts.reset-credentials (Reset sub-account credentials).
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        post: operations["sub-accounts.reset-password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sub-accounts/{id}:reset-two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset sub-account two-factor
+         * @description Clears the two-factor methods and recovery codes of a sub-account and signs it out everywhere; it then signs in with its password and sets two-factor up again.
+         *
+         *     Requires permission access.sub-accounts.reset-credentials (Reset sub-account credentials).
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        post: operations["sub-accounts.reset-two-factor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sub-accounts/{id}:set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable or disable sub-account
+         * @description Enables or disables a sub-account; disabling signs it out everywhere, and one locked by an administrator can be neither enabled nor disabled.
+         *
+         *     Requires permission access.sub-accounts.update (Update sub-accounts).
+         *
+         *     Requires identity verification within the last 300 seconds.
+         */
+        post: operations["sub-accounts.set-status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sub-accounts:grantable-permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List permissions for sub-accounts
+         * @description Lists the permissions the master account holds itself right now and can give to sub-accounts, except managing sub-accounts.
+         *
+         *     Requires permission access.sub-accounts.read (Read sub-accounts).
+         */
+        get: operations["sub-accounts.grantable-permissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sub-accounts:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List sub-accounts
+         * @description Lists the sub-accounts of the master account’s own external party page by page, with status, the number of permissions usable right now, two-factor and the sign-in IP allow-list.
+         *
+         *     Requires permission access.sub-accounts.read (Read sub-accounts).
+         */
+        post: operations["sub-accounts.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/subscription": {
         parameters: {
             query?: never;
@@ -11743,7 +11959,7 @@ export interface paths {
         };
         /**
          * Get a user's login policy
-         * @description See whether a user may sign in on several devices and how many.
+         * @description See whether a user may sign in on several devices and how many, and their sign-in IP allow-list.
          *
          *     Requires permission identity.users.read (Read users).
          */
@@ -11791,7 +12007,7 @@ export interface paths {
         put?: never;
         /**
          * Set a user's login policy
-         * @description Decide whether a user may sign in on several devices and how many; applies from their next sign-in, and the oldest sessions over the limit are revoked.
+         * @description Decide whether a user may sign in on several devices and how many (applies from their next sign-in, and the oldest sessions over the limit are revoked), and set their sign-in IP allow-list (applies at once).
          *
          *     Requires permission identity.users.login-policy (Set login policies).
          */
@@ -19769,6 +19985,71 @@ export interface components {
          * @enum {string}
          */
         StorageType: "Local" | "S3" | "Oss" | "Cos" | "MinIO";
+        /** @description 列表里的一个子账号 */
+        SubAccountListItemResponse: {
+            /**
+             * Format: uuid
+             * @description 用户 ID
+             */
+            id: string;
+            /** @description 登录名 */
+            userName: string;
+            /** @description 姓名 */
+            displayName: string;
+            /** @description 状态 */
+            status: components["schemas"]["UserStatus"];
+            /**
+             * Format: int32
+             * @description 此刻真正能用的权限数（角色带来的也算，主账号没有的不算）
+             */
+            permissionCount: number;
+            /** @description 是否开启了双因素 */
+            twoFactorEnabled: boolean;
+            /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+            loginIpAllowList: string[];
+            /** @description 备注 */
+            remark?: string | null;
+            /**
+             * Format: date-time
+             * @description 最近登录时间（UTC），没登录过为空
+             */
+            lastLoginAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 创建时间（UTC）
+             */
+            createdAt: string;
+        };
+        /** @description 一个子账号 */
+        SubAccountResponse: {
+            /**
+             * Format: uuid
+             * @description 用户 ID
+             */
+            id: string;
+            /** @description 登录名 */
+            userName: string;
+            /** @description 姓名 */
+            displayName: string;
+            /** @description 状态 */
+            status: components["schemas"]["UserStatus"];
+            /** @description 是否开启了双因素 */
+            twoFactorEnabled: boolean;
+            /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+            loginIpAllowList: string[];
+            /** @description 备注 */
+            remark?: string | null;
+            /**
+             * Format: date-time
+             * @description 最近登录时间（UTC），没登录过为空
+             */
+            lastLoginAt?: string | null;
+            /**
+             * Format: date-time
+             * @description 创建时间（UTC）
+             */
+            createdAt: string;
+        };
         /** @description 一个能绑群的机器人 */
         TelegramBindingBotResponse: {
             /**
@@ -50814,6 +51095,42 @@ export interface operations {
             };
         };
     };
+    "profile.login-ip-allow-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 本人的登录 IP 白名单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 名单（IP 或 CIDR）；空即不限 */
+                        ipAllowList: string[];
+                        /** @description 这次调用的来源地址，保存的名单要含它；认不出为空 */
+                        currentIp?: string | null;
+                        /** @description 后端是否在核对名单；运维关掉时为假，这时照常能改、只是不拦 */
+                        enabled: boolean;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "profile.notification-preference": {
         parameters: {
             query?: never;
@@ -51301,6 +51618,50 @@ export interface operations {
                     "application/json": {
                         /** @description 绑定 */
                         items: components["schemas"]["ExternalLoginResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "profile.update-login-ip-allow-list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description profile.update-login-ip-allow-list 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 名单（每条一个 IP 或 CIDR，最多 50 条），整份替换；空即不限 */
+                    ipAllowList?: string[] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 本人的登录 IP 白名单 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 名单（IP 或 CIDR）；空即不限 */
+                        ipAllowList: string[];
+                        /** @description 这次调用的来源地址，保存的名单要含它；认不出为空 */
+                        currentIp?: string | null;
+                        /** @description 后端是否在核对名单；运维关掉时为假，这时照常能改、只是不拦 */
+                        enabled: boolean;
                     };
                 };
             };
@@ -55365,6 +55726,493 @@ export interface operations {
             };
         };
     };
+    "sub-accounts.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description 新建子账号 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 登录名：3 到 64 个字符，小写字母开头，只含小写字母、数字、.、_、- */
+                    userName: string;
+                    /** @description 姓名：1 到 64 个字符 */
+                    displayName: string;
+                    /** @description 初始密码 */
+                    password: string;
+                    /** @description 勾给它的权限码，最多 500 个，可以一个都不勾 */
+                    permissions: string[];
+                    /** @description 登录 IP 白名单（每条一个 IP 或 CIDR，最多 50 条），不填即不限 */
+                    loginIpAllowList?: string[] | null;
+                    /** @description 备注，可空 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 一个子账号 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 用户 ID
+                         */
+                        id: string;
+                        /** @description 登录名 */
+                        userName: string;
+                        /** @description 姓名 */
+                        displayName: string;
+                        /** @description 状态 */
+                        status: components["schemas"]["UserStatus"];
+                        /** @description 是否开启了双因素 */
+                        twoFactorEnabled: boolean;
+                        /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+                        loginIpAllowList: string[];
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 最近登录时间（UTC），没登录过为空
+                         */
+                        lastLoginAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "sub-accounts.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 子账号的用户 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 一个子账号与它的权限 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 子账号 */
+                        account: components["schemas"]["SubAccountResponse"];
+                        /** @description 直接勾给它的，可以改 */
+                        permissions: string[];
+                        /** @description 管理员挂的角色或别人的委托带来的，不能在这里改 */
+                        inheritedPermissions: string[];
+                        /** @description 管理员对这个账号明确禁止的，不能勾 */
+                        deniedPermissions: string[];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "sub-accounts.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 子账号的用户 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 修改子账号 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 子账号的用户 ID
+                     */
+                    id: string;
+                    /** @description 姓名：1 到 64 个字符 */
+                    displayName: string;
+                    /** @description 勾给它的权限码，最多 500 个；没列出的收回，角色带来的与管理员禁止的不受影响 */
+                    permissions: string[];
+                    /** @description 登录 IP 白名单（每条一个 IP 或 CIDR，最多 50 条），不填即不限 */
+                    loginIpAllowList?: string[] | null;
+                    /** @description 备注，可空 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 一个子账号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 用户 ID
+                         */
+                        id: string;
+                        /** @description 登录名 */
+                        userName: string;
+                        /** @description 姓名 */
+                        displayName: string;
+                        /** @description 状态 */
+                        status: components["schemas"]["UserStatus"];
+                        /** @description 是否开启了双因素 */
+                        twoFactorEnabled: boolean;
+                        /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+                        loginIpAllowList: string[];
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 最近登录时间（UTC），没登录过为空
+                         */
+                        lastLoginAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "sub-accounts.reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 子账号的用户 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 重置子账号的密码 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 子账号的用户 ID
+                     */
+                    id: string;
+                    /** @description 新密码，按密码规则核对 */
+                    newPassword: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 一个子账号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 用户 ID
+                         */
+                        id: string;
+                        /** @description 登录名 */
+                        userName: string;
+                        /** @description 姓名 */
+                        displayName: string;
+                        /** @description 状态 */
+                        status: components["schemas"]["UserStatus"];
+                        /** @description 是否开启了双因素 */
+                        twoFactorEnabled: boolean;
+                        /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+                        loginIpAllowList: string[];
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 最近登录时间（UTC），没登录过为空
+                         */
+                        lastLoginAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "sub-accounts.reset-two-factor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 子账号的用户 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 只要子账号标识的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 子账号的用户 ID
+                     */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 一个子账号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 用户 ID
+                         */
+                        id: string;
+                        /** @description 登录名 */
+                        userName: string;
+                        /** @description 姓名 */
+                        displayName: string;
+                        /** @description 状态 */
+                        status: components["schemas"]["UserStatus"];
+                        /** @description 是否开启了双因素 */
+                        twoFactorEnabled: boolean;
+                        /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+                        loginIpAllowList: string[];
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 最近登录时间（UTC），没登录过为空
+                         */
+                        lastLoginAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "sub-accounts.set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 子账号的用户 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description 启用或停用子账号 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 子账号的用户 ID
+                     */
+                    id: string;
+                    /** @description 启用为真，停用为假 */
+                    isEnabled: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description 一个子账号 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 用户 ID
+                         */
+                        id: string;
+                        /** @description 登录名 */
+                        userName: string;
+                        /** @description 姓名 */
+                        displayName: string;
+                        /** @description 状态 */
+                        status: components["schemas"]["UserStatus"];
+                        /** @description 是否开启了双因素 */
+                        twoFactorEnabled: boolean;
+                        /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+                        loginIpAllowList: string[];
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 最近登录时间（UTC），没登录过为空
+                         */
+                        lastLoginAt?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "sub-accounts.grantable-permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 能勾给子账号的权限 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 主账号此刻自己持有的权限，管理子账号的除外，按权限码排序 */
+                        items: components["schemas"]["PermissionResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "sub-accounts.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SubAccountListItemResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "subscription.get": {
         parameters: {
             query?: never;
@@ -58587,6 +59435,8 @@ export interface operations {
                          * @description 最大设备数，0 即不限
                          */
                         maxLoginDevices: number;
+                        /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+                        loginIpAllowList: string[];
                     };
                 };
             };
@@ -58685,6 +59535,8 @@ export interface operations {
                      * @description 允许多端登录时的最大设备数，超过时吊销最早的会话；0 即不限
                      */
                     maxLoginDevices: number;
+                    /** @description 登录 IP 白名单（每条一个 IP 或 CIDR，最多 50 条），整份替换；不传即不改，空数组即不限 */
+                    loginIpAllowList?: string[] | null;
                 };
             };
         };
@@ -58708,6 +59560,8 @@ export interface operations {
                          * @description 最大设备数，0 即不限
                          */
                         maxLoginDevices: number;
+                        /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
+                        loginIpAllowList: string[];
                     };
                 };
             };

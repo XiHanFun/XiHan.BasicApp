@@ -39,12 +39,13 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 │  ├─ props/framework.props             # 框架引用方式：包版本与源码的锁定提交
 │  ├─ src/XiHan.BasicApp.<包>/          # 能力包；Host 是宿主（配置、表结构脚本、普通端点）
 │  ├─ samples/CrmPlugin/                # 进程外插件示例，集成测试装成插件包走全程
+│  ├─ scripts/                          # Test-Project.ps1：本机一次只跑一个测试项目
 │  └─ test/                             # Architecture.Tests、Integration.Tests
 ├─ frontend/
 │  ├─ contracts/                        # 后端导出的 openapi.json、realtime.json（入库）
 │  ├─ packages/                         # 别名 ~：生成的契约层、请求、壳层、公共组件、文案
 │  ├─ src/modules/<包>/                 # 别名 @：各能力包的页面、文案与 setup.ts
-│  └─ scripts/                          # gen-contracts 与各门禁
+│  └─ scripts/                          # gen-contracts、单测运行器与各门禁
 ├─ docs/                                # 文档站
 ├─ plans/                               # 新功能的方案（落地后删）与性能基准脚本
 └─ .github/workflows/                   # ci.yml 构建测试与门禁、release.yml 发布镜像、deploy-docs.yml 部署文档
@@ -57,14 +58,15 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 | 任务 | 命令 |
 | --- | --- |
 | 还原 | `dotnet restore backend/XiHan.BasicApp.slnx` |
+| 集成测试（必须写测试类，没有全量入口） | `pwsh -File backend/scripts/Test-Project.ps1 Integration -Class <类名>[,<类名>]`（会先构建；`-NoBuild` 跳过） |
+| 架构测试 | `pwsh -File backend/scripts/Test-Project.ps1 Architecture` |
 | 构建 | `dotnet build backend/XiHan.BasicApp.slnx -c Release --no-restore` |
-| 测试 | `dotnet test --solution backend/XiHan.BasicApp.slnx -c Release --no-build` |
 | 启动 | `dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development` |
 | 种子 | `dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development -- seed` |
 | 导出契约 | `dotnet run --project backend/src/XiHan.BasicApp.Host -- contracts export --out "$PWD/frontend/contracts"` |
 | 列出操作 | `dotnet run --project backend/src/XiHan.BasicApp.Host -- operations` |
 
-测试走 Microsoft.Testing.Platform（仓库根 `global.json`）：解决方案必须由 `--solution` 传入；要报告时用 `-- --report-xunit-trx`。连真实 PostgreSQL、Redis、RabbitMQ 的用例读 `XIHAN_TEST_*` 环境变量，没设即跳过。
+测试走 Microsoft.Testing.Platform（仓库根 `global.json`）。本机直接 `dotnet test` 会报「运行 ComputeRunArguments 目标失败」：那是 `backend/test/Directory.Build.targets` 的限制，改用 `Test-Project.ps1`。连真实 PostgreSQL、Redis、RabbitMQ 的用例读 `XIHAN_TEST_*` 环境变量，没设即跳过。
 
 框架引用方式由解决方案决定（`backend/props/framework.props`）：`backend/XiHan.BasicApp.slnx` 与 CI、镜像都用 NuGet 包（`XiHanFrameworkPackageVersion`），单独克隆即可构建；`backend/XiHanFun.Local.slnx`（另登记同级 `XiHan.Framework/framework/src` 的工程，新建包时 BasicApp 与框架两边都要补进去）以源码引用，同级检出要在锁定提交 `XiHanFrameworkCommit` 上，源码模式下 `FrameworkPinTests` 核对 HEAD。升级框架时包版本与锁定提交一起改，BasicApp 只依赖已发包的框架；联调框架未发包的改动时用 `XiHanFun.Local.slnx`，或按后端技能 `references/backend.md` 的快照做法构建（`-p:XiHanFrameworkSrc=<快照> --artifacts-path artifacts/pin`）。
 
@@ -76,7 +78,7 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 | 开发 | `pnpm dev`（9100，`/api`、`/blobs`、`/hubs` 代理到后端 9710） |
 | 生成契约层 | `pnpm gen:contracts` |
 | 综合门禁 | `pnpm check`（type-check → lint → px → token → i18n → modules → tests → headers → contracts → permissions） |
-| 单测 | `pnpm test` |
+| 单测（一次一个包，没有全量入口） | `pnpm test <包>`，如 `components`、`modules/files`（`--list` 列出包，`-- <vitest 参数>` 透传） |
 | 生产构建 | `pnpm build` |
 | 端到端冒烟 | `pnpm e2e`（自起后端 9730 与前端 9130，用本机 PostgreSQL 的 `xihan_basicapp_e2e` 库；首次先 `pnpm exec playwright install chromium`） |
 
@@ -139,11 +141,25 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 
 ## 测试
 
-- 后端修改先跑相关的集成测试类，再跑解决方案构建与全量测试；Release 构建 0 警告。
+### 分开跑，禁止全量
+
+本机跑测试必须分开，一次只跑一个后端测试项目或一个前端包，跑完一个再跑下一个；绝对禁止全量单测。集成测试每个用例都起一次宿主，一起跑会占满开发机，宿主启动也会超时。
+
+- 后端用 `pwsh -File backend/scripts/Test-Project.ps1 Integration -Class <类名>` 或 `… Architecture`，前端在 `frontend/` 用 `pnpm test <包>`；只验一处改动时跑单份用例 `pnpm exec vitest run <用例路径>`。
+- 不写项目、包或测试类，或写几个项目、几个包，脚本直接拒绝；不改脚本与 `backend/test/Directory.Build.targets`，不手工设 `GITHUB_ACTIONS` 或 `XIHAN_SINGLE_TEST_PROJECT` 去绕开它们。
+- 不用别的写法凑出全量：不写循环把所有测试类或包依次跑完，不同时开几个测试命令，不直接运行测试程序或 `vitest run` 跑完全部，前后端测试也不同时跑。
+- 只跑改动影响到的测试：后端先跑相关的集成测试类，动了包结构、操作、权限码、实体映射或文案再跑架构测试；前端跑被改的包，改了共享包再逐个跑受影响的模块。没跑的如实写明。
+- 先测试，后门禁：等受影响的测试跑完、结果出来并通过，再跑解决方案的 Release 构建、`pnpm check`（含类型检查）与 `pnpm build`；测试运行时不同时跑它们，测试红了先修。
+- 测试线程数与 worker 数用脚本的缺省值，不往上调；中途停掉测试后，确认它起的子进程也退出了。
+- 全部测试都过一遍只由 CI 做。
+
+### 覆盖范围
+
+- 后端 Release 构建 0 警告。
 - 架构测试守护层级、`Expose`、权限码文法、匿名白名单、目录结构、文案键集、DTO 写法与 XML 文档格式；集成测试经 `BasicAppTestServer` 走真实 HTTP，验证权限、租户隔离、事务、取消与错误码；正式种子没有租户，要租户里的人与组织用 `Infrastructure/SampleTenant`。
 - 前端逻辑使用 Vitest，测试放所属包或模块的 `tests/` 目录、按被测文件的子路径摆放、命名 `*.spec.ts`；视觉与交互改动还要在真实浏览器检查亮 / 暗色、窄视口、键盘、焦点和 reduced motion。
 - 端到端冒烟（Playwright）在 `frontend/e2e/`，按真实用户操作走登录、开通租户、成员申请与审批这条主干，聊天另有一条（单聊、语音通话与聊天审计）；`playwright.config.ts` 以 Development 环境自起后端（专用库、关掉图形验证码）与前端生产构建的预览。改登录、壳层、路由、列表页引擎或这两条主干上的页面时跑 `pnpm e2e`。
-- 修改共享组件、路由、请求、权限或主题时，运行 `pnpm check`、`pnpm test` 和 `pnpm build`。
+- 修改共享组件、路由、请求、权限或主题时，先逐个跑受影响包的 `pnpm test <包>`，通过后运行 `pnpm check` 和 `pnpm build`。
 - 不删除断言、忽略失败、扩大 allowlist 或降低门禁来制造绿色结果。
 
 ## 分支与 worktree
@@ -184,11 +200,12 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 - 使用 Conventional Commits：`<type>(<scope>): <中文说明>`。
 - 提交信息只写一行标题，不写正文。说明一句话讲这次改动的结果，不超过 40 个字（汉字、字母、数字、标点各算一个，末尾的 `（ADR-NNNN）` 不计）；不再用「：」「；」往下展开，不罗列文件、成员、取值与改前改后，不写测试数量与门禁结果，这些细节写进更新日志、`plans/` 或 PR 描述。细则见 `commit-msg` 技能。
 - 每项完整功能独立提交；同一契约所需的后端、前端、测试、种子和文档可以同一提交。
-- 提交前运行 `git diff --check`、相关测试和必要构建。
+- 提交前运行 `git diff --check` 与受影响的测试（分开跑，不跑全量），通过后再跑必要的门禁与构建。
 - 不推送、不发布、不创建远程 PR，除非用户明确要求。
 
 ## 禁止事项
 
+- 不在本机跑全量单测，也不绕开测试脚本的限制。
 - 不把业务接口写成 Controller 或 Minimal API，不绕过操作管道。
 - 不绕过权限、租户过滤或数据范围。
 - 不引入 EF Core、其他组件库或另一套通用脚手架替代当前技术栈。

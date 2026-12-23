@@ -840,6 +840,18 @@ export default {
         type_confidential: '機密クライアント（シークレットあり、サーバーサイドアプリ向け）',
         type_public: 'パブリッククライアント（PKCE、SPA / モバイル向け）',
       },
+      login_ips: {
+        section_title: 'ログイン IP 許可リスト',
+        section_desc: 'リストにある IP からのみ、このアカウントへのログインと利用を許可します。空の場合は制限しません',
+        field_desc: '1 行に 1 つの IP または CIDR 範囲、最大 {max} 件。保存するとすぐに有効になり、リストにない他の端末はログアウトされます。',
+        current_ip: '現在の IP：{ip}',
+        current_ip_unknown: '現在の IP：認識できません',
+        btn_add_current: '現在の IP を追加',
+        disabled_hint: 'ログイン IP の確認は現在オフになっています。リストは保持され、再びオンになると有効になります。',
+        msg_saved: 'ログイン IP 許可リストを保存しました',
+        err_load_failed: 'ログイン IP 許可リストの読み込みに失敗しました',
+        err_save_failed: 'ログイン IP 許可リストの保存に失敗しました',
+      },
       passkeys: {
         btn_add: '追加',
         btn_continue: '続ける',

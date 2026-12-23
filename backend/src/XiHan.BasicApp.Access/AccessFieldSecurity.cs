@@ -40,6 +40,7 @@ public static class AccessFieldSecurity
                 .Updates<UpdateConstraintRuleRequest>(UpdateConstraintRule.Id, static (request, context) => FieldSecurityOriginal.FindAsync<SysConstraintRule>(context, request.Id, static async (rule, ctx) => await ctx.Services.GetRequiredService<ConstraintRuleProjection>().ToAsync(rule, ctx).ConfigureAwait(false)))
                 .Keyword("code", "name", "description", "remark")
             .Entity<AccessPolicyResponse>("access.policies", "access.policies.title", "access.policies.fields.")
+                .Title("templateCode", "access.policies.fields.template")
                 .Reads(ListAccessPolicies.Id, GetAccessPolicy.Id)
                 .Creates(CreateAccessPolicy.Id)
                 .Updates<UpdateAccessPolicyRequest>(UpdateAccessPolicy.Id, static (request, context) => FieldSecurityOriginal.FindAsync<SysAccessPolicy>(context, request.Id, static async (policy, ctx) => await ctx.Services.GetRequiredService<AccessPolicyProjection>().ToAsync(policy, ctx.CancellationToken).ConfigureAwait(false)))

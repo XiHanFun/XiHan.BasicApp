@@ -17,7 +17,7 @@ description: 设计、变更、审查或诊断 XiHan.BasicApp 前后端契约时
 4. 权限码、作用侧、`audited`、页面登记（页面码、路由、组件路径、读权限）与对应种子。
 5. 推送方法与载荷（`realtime.json`）。
 6. 后端 `contracts export` → `frontend/contracts/*` → `pnpm gen:contracts` → `packages/contracts/*` → 页面与测试。
-7. 后端测试、前端门禁、docs、更新日志与 `plans/` 里正在做的方案。
+7. 受影响的后端测试类与前端包的单测（分开跑，不跑全量），通过后再跑构建与前端门禁；docs、更新日志与 `plans/` 里正在做的方案。
 
 ## 不可变边界
 

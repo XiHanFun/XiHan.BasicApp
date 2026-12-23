@@ -12,11 +12,11 @@ using XiHan.Framework.Primitives;
 namespace XiHan.BasicApp.Access.Domain.Services;
 
 /// <summary>
-/// 给用户直接授予
+/// 给用户直接授予与撤销
 /// </summary>
 /// <remarks>
 /// 直授的规则（权限目录与作用侧、约束规则的互斥筛查、有效期与理由、去掉同码的禁止、权限变更日志）集中在这里：
-/// <c>user-grants.grant</c> 与审批通过后的授予（授权申请）都经它，规则只有一份
+/// <c>user-grants.grant</c>、<c>user-grants.revoke</c>、审批通过后的授予（授权申请）与主账号给子账号勾权限都经它，规则只有一份
 /// </remarks>
 /// <param name="users">这一侧的用户</param>
 /// <param name="catalog">权限目录</param>
@@ -61,5 +61,27 @@ public sealed class UserGrantService(SideUsers users, PermissionCatalog catalog,
             return blocked;
         }).ConfigureAwait(false);
         return granted.TryGetValue(out var batch) ? new UserGrantResult(batch, needApproval) : granted.Error!;
+    }
+
+    /// <summary>
+    /// 撤销用户的直接授予或拒绝
+    /// </summary>
+    /// <param name="request">用户与权限码（有效期与理由不看）</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>逐个权限码的结果，两者都没有的记为没找到；用户不存在时整体失败</returns>
+    public async Task<Result<PermissionBatchResult>> RevokeAsync(UserPermissionsRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(context);
+        return await UserGrantBatch.RunAsync(request, context, users, catalog, PermissionChangeType.UserRevoke, async (user, owner, permissions, ct) =>
+        {
+            // 撤掉授予，再清这些权限码上的规则（拒绝、有效期与原因）和挂在上面的条件，失败就抛出、整次调用回滚
+            var outcomes = await grants.RevokeAsync(user.Id, owner, permissions, ct).ConfigureAwait(false);
+            var removed = await rules.RemoveAsync(owner, GrantSubjectKind.User, user.Id, permissions, ct).ConfigureAwait(false);
+            (await conditions.RemoveBindingsAsync(owner, GrantSubjectKind.User, user.Id, permissions, null, ct).ConfigureAwait(false)).ThrowIfFailure();
+            var cleared = removed.ValueOrThrow();
+            // 只有规则、没有授予的（如单独的拒绝），授予存储报没找到，规则既已删掉就算撤销成功
+            return outcomes.Select(o => o.Outcome.IsFailure && o.Outcome.Error!.Kind == "NOTFOUND" && cleared.Contains(o.Grant.Permission) ? o with { Outcome = Result.Success() } : o).ToList();
+        }).ConfigureAwait(false);
     }
 }

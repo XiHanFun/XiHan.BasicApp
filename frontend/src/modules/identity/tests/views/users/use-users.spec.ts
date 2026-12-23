@@ -1,6 +1,6 @@
 import type { UserForm } from '@/modules/identity/views/users/use-users'
 import { describe, expect, it, vi } from 'vitest'
-import { forceSignOut, generateTempPassword, passwordResetProblems, setUserDisabled, setUserLocked, usePasswordReset, userFormProblems, usersResource, useUserEditor } from '@/modules/identity/views/users/use-users'
+import { forceSignOut, passwordResetProblems, setUserDisabled, setUserLocked, usePasswordReset, userFormProblems, usersResource, useUserEditor } from '@/modules/identity/views/users/use-users'
 import { configureRequest } from '~/request'
 import { QueryOperator } from '~/types/contracts'
 
@@ -355,18 +355,6 @@ describe('forceSignOut', () => {
   })
 })
 
-describe('generateTempPassword', () => {
-  it('满足后端密码策略（至少 8 位、含字母与数字），且不含易混淆字符', () => {
-    for (let i = 0; i < 20; i++) {
-      const password = generateTempPassword()
-      expect(password).toHaveLength(12)
-      expect(password).toMatch(/[a-z]/i)
-      expect(password).toMatch(/\d/)
-      expect(password).not.toMatch(/[0O1lI]/)
-    }
-  })
-})
-
 describe('useUserEditor', () => {
   it('新建：字段去空白，空值发 null，未设置的性别不传；保存成功关掉弹窗', async () => {
     const calls = record(() => json(201, user('u-9', 'carol')))
@@ -478,15 +466,27 @@ describe('useUserEditor', () => {
 
   it('编辑：有设置权限才读登录策略，改了才提交', async () => {
     const calls = record((call) => {
-      if (call.url.endsWith(':login-policy'))
-        return json(200, { userId: 'u-1', allowMultiLogin: true, maxLoginDevices: 0 })
-      if (call.url.endsWith(':set-login-policy'))
-        return json(200, { userId: 'u-1', allowMultiLogin: false, maxLoginDevices: 0 })
+      if (call.url.endsWith(':login-policy')) {
+        return json(200, {
+          userId: 'u-1',
+          allowMultiLogin: true,
+          maxLoginDevices: 0,
+          loginIpAllowList: ['10.0.0.1'],
+        })
+      }
+      if (call.url.endsWith(':set-login-policy')) {
+        return json(200, {
+          userId: 'u-1',
+          allowMultiLogin: false,
+          maxLoginDevices: 0,
+          loginIpAllowList: ['10.0.0.1'],
+        })
+      }
       return json(200, user('u-1', 'alice'))
     })
     const editor = useUserEditor(() => true)
     editor.startEdit(user('u-1', 'alice') as never)
-    await vi.waitFor(() => expect(editor.loadedPolicy.value).toEqual({ allowMultiLogin: true, maxLoginDevices: 0 }))
+    await vi.waitFor(() => expect(editor.loadedPolicy.value).toEqual({ allowMultiLogin: true, maxLoginDevices: 0, loginIpAllowList: '10.0.0.1' }))
     expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/users/u-1:login-policy' })
 
     // 没改：只提交资料
@@ -499,7 +499,23 @@ describe('useUserEditor', () => {
     editor.loginPolicy.allowMultiLogin = false
     await editor.submit()
     expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/users/u-1:set-login-policy' })
+    // 名单没改就不带，后端按不传即不改
     expect(calls.at(-1)!.body).toEqual({ allowMultiLogin: false, maxLoginDevices: 0 })
+
+    // 名单改了：整份带上，清空即空数组
+    for (const [text, sent] of [
+      [
+        '10.0.0.1\n 10.0.1.0/24 \n',
+        ['10.0.0.1', '10.0.1.0/24'],
+      ],
+      ['', []],
+    ] as const) {
+      editor.startEdit(user('u-1', 'alice') as never)
+      await vi.waitFor(() => expect(editor.loadedPolicy.value).not.toBeNull())
+      editor.loginPolicy.loginIpAllowList = text
+      await editor.submit()
+      expect(calls.at(-1)!.body).toEqual({ allowMultiLogin: true, maxLoginDevices: 0, loginIpAllowList: sent })
+    }
 
     // 没权限：不读也不写
     calls.length = 0

@@ -43,6 +43,7 @@ export default {
       search_keyword_placeholder: '搜尋標題/內容',
       col_title: '標題',
       col_type: '類型',
+      col_publisher_id: '發布人主鍵',
       search_type_placeholder: '類型',
       col_target_type: '目標類型',
       col_is_published: '是否發布',

@@ -135,6 +135,10 @@ export default {
         updated: 'Metadatos actualizados',
         update_failed: 'No se pudieron actualizar los metadatos',
       },
+      storage_fields: {
+        storage_config_id: 'ID de la configuración de almacenamiento',
+        storage_config_code: 'Código de la configuración de almacenamiento',
+      },
       storage_list: {
         title: 'Copias de almacenamiento - {name}',
         total: '{count} copias en total',

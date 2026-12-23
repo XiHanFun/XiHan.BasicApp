@@ -120,10 +120,10 @@ function isOfflineMethod(method: string) {
   return method === 'totp' || method === 'recovery'
 }
 
-// 按访问的域名找到了租户（站点设置）即预填进租户框，只是方便，登录仍由后端按账号判定
+// 租户框先填上域名绑定的租户或缺省租户，可以改；平台账号要清空
 const site = useSiteStore()
 const formData = ref({
-  tenant: site.tenantId ?? '',
+  tenant: site.loginTenant,
   username: '',
   password: '',
 })

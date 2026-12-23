@@ -374,6 +374,7 @@ export default {
       run_id: 'バッチ',
       run_id_placeholder: 'バッチ ID',
       sql_text: '実行した SQL',
+      has_sql: 'SQL 記録済み',
     },
     // 服务监控
     server: {

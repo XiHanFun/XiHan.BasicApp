@@ -479,6 +479,7 @@ export const routes = {
   'profile.generate-recovery-codes': { method: 'POST', template: '/api/profile:generate-recovery-codes', path: [], query: [], success: 200 },
   'profile.get': { method: 'GET', template: '/api/profile', path: [], query: [], success: 200 },
   'profile.link-external': { method: 'POST', template: '/api/profile:link-external', path: [], query: [], success: 200 },
+  'profile.login-ip-allow-list': { method: 'GET', template: '/api/profile:login-ip-allow-list', path: [], query: [], success: 200 },
   'profile.notification-preference': { method: 'GET', template: '/api/profile:notification-preference', path: [], query: [], success: 200 },
   'profile.remove-avatar': { method: 'POST', template: '/api/profile:remove-avatar', path: [], query: [], success: 200 },
   'profile.revoke-other-sessions': { method: 'POST', template: '/api/profile:revoke-other-sessions', path: [], query: [], success: 200 },
@@ -491,6 +492,7 @@ export const routes = {
   'profile.setup-totp': { method: 'POST', template: '/api/profile:setup-totp', path: [], query: [], success: 200 },
   'profile.unlink-external': { method: 'POST', template: '/api/profile:unlink-external', path: [], query: [], success: 200 },
   'profile.update': { method: 'PUT', template: '/api/profile', path: [], query: [], success: 200 },
+  'profile.update-login-ip-allow-list': { method: 'POST', template: '/api/profile:update-login-ip-allow-list', path: [], query: [], success: 200 },
   'profile.update-notification-preference': { method: 'POST', template: '/api/profile:update-notification-preference', path: [], query: [], success: 200 },
   'profile.verify-contact': { method: 'POST', template: '/api/profile:verify-contact', path: [], query: [], success: 200 },
   'report-dataset-rows.list': { method: 'POST', template: '/api/report-dataset-rows:list', path: [], query: [], success: 200 },
@@ -555,6 +557,14 @@ export const routes = {
   'storage-configs.set-default': { method: 'POST', template: '/api/storage-configs/{id}:set-default', path: ['id'], query: [], success: 200 },
   'storage-configs.set-status': { method: 'POST', template: '/api/storage-configs/{id}:set-status', path: ['id'], query: [], success: 200 },
   'storage-configs.update': { method: 'PUT', template: '/api/storage-configs/{id}', path: ['id'], query: [], success: 200 },
+  'sub-accounts.create': { method: 'POST', template: '/api/sub-accounts', path: [], query: [], success: 201 },
+  'sub-accounts.get': { method: 'GET', template: '/api/sub-accounts/{id}', path: ['id'], query: [], success: 200 },
+  'sub-accounts.grantable-permissions': { method: 'GET', template: '/api/sub-accounts:grantable-permissions', path: [], query: [], success: 200 },
+  'sub-accounts.list': { method: 'POST', template: '/api/sub-accounts:list', path: [], query: [], success: 200 },
+  'sub-accounts.reset-password': { method: 'POST', template: '/api/sub-accounts/{id}:reset-password', path: ['id'], query: [], success: 200 },
+  'sub-accounts.reset-two-factor': { method: 'POST', template: '/api/sub-accounts/{id}:reset-two-factor', path: ['id'], query: [], success: 200 },
+  'sub-accounts.set-status': { method: 'POST', template: '/api/sub-accounts/{id}:set-status', path: ['id'], query: [], success: 200 },
+  'sub-accounts.update': { method: 'PUT', template: '/api/sub-accounts/{id}', path: ['id'], query: [], success: 200 },
   'subscription.get': { method: 'GET', template: '/api/subscription', path: [], query: [], success: 200 },
   'tasks.add-assignees': { method: 'POST', template: '/api/tasks/{id}:add-assignees', path: ['id'], query: [], success: 200 },
   'tasks.approve': { method: 'POST', template: '/api/tasks:approve', path: [], query: [], success: 200 },
@@ -1473,6 +1483,7 @@ export const profile = {
   generateRecoveryCodes: (request: RequestOf<'profile.generate-recovery-codes'>, options?: CallOptions) => invoke<RequestOf<'profile.generate-recovery-codes'>, ResponseOf<'profile.generate-recovery-codes'>>('profile.generate-recovery-codes', routes['profile.generate-recovery-codes'], request, options),
   get: (request: RequestOf<'profile.get'>, options?: CallOptions) => invoke<RequestOf<'profile.get'>, ResponseOf<'profile.get'>>('profile.get', routes['profile.get'], request, options),
   linkExternal: (request: RequestOf<'profile.link-external'>, options?: CallOptions) => invoke<RequestOf<'profile.link-external'>, ResponseOf<'profile.link-external'>>('profile.link-external', routes['profile.link-external'], request, options),
+  loginIpAllowList: (request: RequestOf<'profile.login-ip-allow-list'>, options?: CallOptions) => invoke<RequestOf<'profile.login-ip-allow-list'>, ResponseOf<'profile.login-ip-allow-list'>>('profile.login-ip-allow-list', routes['profile.login-ip-allow-list'], request, options),
   notificationPreference: (request: RequestOf<'profile.notification-preference'>, options?: CallOptions) => invoke<RequestOf<'profile.notification-preference'>, ResponseOf<'profile.notification-preference'>>('profile.notification-preference', routes['profile.notification-preference'], request, options),
   removeAvatar: (request: RequestOf<'profile.remove-avatar'>, options?: CallOptions) => invoke<RequestOf<'profile.remove-avatar'>, ResponseOf<'profile.remove-avatar'>>('profile.remove-avatar', routes['profile.remove-avatar'], request, options),
   revokeOtherSessions: (request: RequestOf<'profile.revoke-other-sessions'>, options?: CallOptions) => invoke<RequestOf<'profile.revoke-other-sessions'>, ResponseOf<'profile.revoke-other-sessions'>>('profile.revoke-other-sessions', routes['profile.revoke-other-sessions'], request, options),
@@ -1485,6 +1496,7 @@ export const profile = {
   setupTotp: (request: RequestOf<'profile.setup-totp'>, options?: CallOptions) => invoke<RequestOf<'profile.setup-totp'>, ResponseOf<'profile.setup-totp'>>('profile.setup-totp', routes['profile.setup-totp'], request, options),
   unlinkExternal: (request: RequestOf<'profile.unlink-external'>, options?: CallOptions) => invoke<RequestOf<'profile.unlink-external'>, ResponseOf<'profile.unlink-external'>>('profile.unlink-external', routes['profile.unlink-external'], request, options),
   update: (request: RequestOf<'profile.update'>, options?: CallOptions) => invoke<RequestOf<'profile.update'>, ResponseOf<'profile.update'>>('profile.update', routes['profile.update'], request, options),
+  updateLoginIpAllowList: (request: RequestOf<'profile.update-login-ip-allow-list'>, options?: CallOptions) => invoke<RequestOf<'profile.update-login-ip-allow-list'>, ResponseOf<'profile.update-login-ip-allow-list'>>('profile.update-login-ip-allow-list', routes['profile.update-login-ip-allow-list'], request, options),
   updateNotificationPreference: (request: RequestOf<'profile.update-notification-preference'>, options?: CallOptions) => invoke<RequestOf<'profile.update-notification-preference'>, ResponseOf<'profile.update-notification-preference'>>('profile.update-notification-preference', routes['profile.update-notification-preference'], request, options),
   verifyContact: (request: RequestOf<'profile.verify-contact'>, options?: CallOptions) => invoke<RequestOf<'profile.verify-contact'>, ResponseOf<'profile.verify-contact'>>('profile.verify-contact', routes['profile.verify-contact'], request, options),
 }
@@ -1597,6 +1609,18 @@ export const storageConfigs = {
   setDefault: (request: RequestOf<'storage-configs.set-default'>, options?: CallOptions) => invoke<RequestOf<'storage-configs.set-default'>, ResponseOf<'storage-configs.set-default'>>('storage-configs.set-default', routes['storage-configs.set-default'], request, options),
   setStatus: (request: RequestOf<'storage-configs.set-status'>, options?: CallOptions) => invoke<RequestOf<'storage-configs.set-status'>, ResponseOf<'storage-configs.set-status'>>('storage-configs.set-status', routes['storage-configs.set-status'], request, options),
   update: (request: RequestOf<'storage-configs.update'>, options?: CallOptions) => invoke<RequestOf<'storage-configs.update'>, ResponseOf<'storage-configs.update'>>('storage-configs.update', routes['storage-configs.update'], request, options),
+}
+
+/** 资源 `sub-accounts` 的操作 */
+export const subAccounts = {
+  create: (request: RequestOf<'sub-accounts.create'>, options?: CallOptions) => invoke<RequestOf<'sub-accounts.create'>, ResponseOf<'sub-accounts.create'>>('sub-accounts.create', routes['sub-accounts.create'], request, options),
+  get: (request: RequestOf<'sub-accounts.get'>, options?: CallOptions) => invoke<RequestOf<'sub-accounts.get'>, ResponseOf<'sub-accounts.get'>>('sub-accounts.get', routes['sub-accounts.get'], request, options),
+  grantablePermissions: (request: RequestOf<'sub-accounts.grantable-permissions'>, options?: CallOptions) => invoke<RequestOf<'sub-accounts.grantable-permissions'>, ResponseOf<'sub-accounts.grantable-permissions'>>('sub-accounts.grantable-permissions', routes['sub-accounts.grantable-permissions'], request, options),
+  list: (request: RequestOf<'sub-accounts.list'>, options?: CallOptions) => invoke<RequestOf<'sub-accounts.list'>, ResponseOf<'sub-accounts.list'>>('sub-accounts.list', routes['sub-accounts.list'], request, options),
+  resetPassword: (request: RequestOf<'sub-accounts.reset-password'>, options?: CallOptions) => invoke<RequestOf<'sub-accounts.reset-password'>, ResponseOf<'sub-accounts.reset-password'>>('sub-accounts.reset-password', routes['sub-accounts.reset-password'], request, options),
+  resetTwoFactor: (request: RequestOf<'sub-accounts.reset-two-factor'>, options?: CallOptions) => invoke<RequestOf<'sub-accounts.reset-two-factor'>, ResponseOf<'sub-accounts.reset-two-factor'>>('sub-accounts.reset-two-factor', routes['sub-accounts.reset-two-factor'], request, options),
+  setStatus: (request: RequestOf<'sub-accounts.set-status'>, options?: CallOptions) => invoke<RequestOf<'sub-accounts.set-status'>, ResponseOf<'sub-accounts.set-status'>>('sub-accounts.set-status', routes['sub-accounts.set-status'], request, options),
+  update: (request: RequestOf<'sub-accounts.update'>, options?: CallOptions) => invoke<RequestOf<'sub-accounts.update'>, ResponseOf<'sub-accounts.update'>>('sub-accounts.update', routes['sub-accounts.update'], request, options),
 }
 
 /** 资源 `subscription` 的操作 */

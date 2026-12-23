@@ -75,7 +75,7 @@ context.Services.AddRealtimeHub<ChatHub>(RealtimeHubs.Chat, ChatRealtimeMethods.
 | 地址 | `/hubs/notification`（只推不收，客户端没有可调用的方法）；各包登记的 Hub（如 Chat 的 `/hubs/chat`） |
 | 认证 | 绕过内核管道，用 ASP.NET Core 认证的 XiHan 方案，与内核同一套令牌校验 |
 | 令牌 | 只在 `/hubs` 下从查询串 `access_token` 读（浏览器的 WebSocket 与 EventSource 带不了请求头） |
-| 会话门禁 | `SessionAuthenticationFilter` 在认证时核对会话仍有效，吊销的会话连不上；已经建立的长轮询连接在断开前的宽限里仍可取消息，见[强制下线](#强制下线) |
+| 会话门禁 | `SessionAuthenticationFilter` 在认证时核对会话仍有效，吊销的会话、不在登录 IP 白名单里的地址连不上；已经建立的长轮询连接在断开前的宽限里仍可取消息，见[强制下线](#强制下线) |
 
 ### Hub 参数
 

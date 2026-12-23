@@ -20,6 +20,8 @@ export default {
       template_name: 'Nome do modelo',
       template_name_placeholder: 'Informe um nome reconhecível',
       data_source: 'Fonte de dados',
+      is_global: 'Modelo global da plataforma',
+      template_json: 'Conteúdo do modelo',
       optional: 'Opcional',
       free_template: 'Modelo livre',
       data_source_optional_placeholder: 'Opcional; deixe vazio para um modelo livre',

@@ -18,7 +18,7 @@ description: 为 XiHan.BasicApp 准备版本、同步后端前端与文档版本
 1. 核对上一 tag 到当前提交的后端、前端、权限、表结构和依赖变化。
 2. 四处版本号手工改成同一个值；不替用户预选版本级别或通道。
 3. 检查 changelog 标题与版本号一致，内容按 `changelog-collect` 技能的「写法」精简过；结构版本升了的，在升级须知里写明。
-4. 运行后端 Release 构建与测试、前端 `pnpm check && pnpm test && pnpm build`、文档 `pnpm build`。
+4. 先逐个跑这一版改到的测试类与前端包，通过后运行后端 Release 构建、前端 `pnpm check && pnpm build`、文档 `pnpm build`。发版前同样绝对禁止在本机跑全量单测，全部测试的结果看这个提交的 CI。
 5. 版本提交使用 `build: vX.Y.Z`，并确认提交进入对应的发布分支：预览版 `preview`，正式版 `main`。
 
 ## 发布

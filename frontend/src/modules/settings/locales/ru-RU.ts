@@ -72,6 +72,7 @@ export default {
       },
       item_fields: {
         code: 'Код элемента',
+        dict_id: 'ID словаря',
         name: 'Название элемента',
         value: 'Значение элемента',
         default: 'По умолчанию',
@@ -140,6 +141,8 @@ export default {
         idempotency_key: 'Ключ идемпотентности',
         period: 'Период',
         serial_range: 'Диапазон счётчика',
+        start_value: 'Начальное значение',
+        end_value: 'Конечное значение',
         count: 'Количество',
         first_number: 'Первый номер',
         last_number: 'Последний номер',
