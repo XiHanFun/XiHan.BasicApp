@@ -14,6 +14,7 @@ import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEdi
 import { runWithToast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate, orDash } from '~/utils'
+import ConfigValueInput from './components/ConfigValueInput.vue'
 import { CONFIG_DATA_TYPES, configProblems, configsResource, useConfigEditor } from './use-configs'
 
 defineOptions({ name: 'SettingsConfigsView' })
@@ -369,9 +370,22 @@ const modalTitle = computed(() => {
   }
 })
 
+/** 数字与布尔的控件只占一列，值与缺省值并排；文本与 JSON 各占整行 */
+const isWideValue = computed(() => editor.form.dataType !== 'Number' && editor.form.dataType !== 'Boolean')
+
+/** 编辑加密参数时拿不到原值，值留空即保留它 */
+const keepsValue = computed(() => editor.isEdit.value && editor.form.isEncrypted)
+
+/** 换数据类型：填过的内容留着，与新类型不符的当场报在字段下方 */
+function changeDataType(type: ConfigDataType) {
+  editor.form.dataType = type
+  fieldErrors.reveal('value')
+  fieldErrors.reveal('defaultValue')
+}
+
 /** 保存编辑弹窗 */
 async function onSubmit() {
-  // 必填没过就停在弹窗里，错误已显示在字段下方
+  // 必填或类型没过就停在弹窗里，错误已显示在字段下方
   if (!fieldErrors.check())
     return
   // 后端拒绝：弹窗留着，改好可再存
@@ -526,28 +540,39 @@ function openDetail(row: ConfigRow) {
         <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.configs.fields.data_type') }}</XhFieldLabel>
           <XhFieldControl>
-            <XSelect v-model:value="editor.form.dataType" name="dataType" :options="dataTypeOptions" />
-          </XhFieldControl>
-        </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2">
-          <XhFieldLabel>{{ t('settings.configs.fields.value') }}</XhFieldLabel>
-          <XhFieldControl>
-            <XInput
-              v-model:value="editor.form.value"
-              name="value"
-              type="textarea"
-              :rows="4"
-              clearable
-              autocomplete="off"
-              :placeholder="editor.isEdit.value && editor.form.isEncrypted ? t('settings.configs.encrypted_hint') : undefined"
+            <XSelect
+              :value="editor.form.dataType"
+              name="dataType"
+              :options="dataTypeOptions"
+              @update:value="type => changeDataType(type as ConfigDataType)"
             />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2">
-          <XhFieldLabel>{{ t('settings.configs.fields.default_value') }}</XhFieldLabel>
-          <XhFieldControl>
-            <XInput v-model:value="editor.form.defaultValue" name="defaultValue" type="textarea" :rows="3" clearable autocomplete="off" />
+        <!-- 值与缺省值的控件随数据类型换；离开字段时就报出与类型不符的内容 -->
+        <XhFieldRoot :class="{ 'xh-span-2': isWideValue }" :invalid="fieldErrors.invalid('value')" @focusout="fieldErrors.reveal('value')">
+          <XhFieldLabel>{{ t('settings.configs.fields.value') }}</XhFieldLabel>
+          <XhFieldControl :as-child="false">
+            <ConfigValueInput
+              v-model:value="editor.form.value"
+              name="value"
+              :data-type="editor.form.dataType"
+              :rows="4"
+              :keeps-value="keepsValue"
+            />
           </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('value') }}</XhFieldErrorText>
+        </XhFieldRoot>
+        <XhFieldRoot :class="{ 'xh-span-2': isWideValue }" :invalid="fieldErrors.invalid('defaultValue')" @focusout="fieldErrors.reveal('defaultValue')">
+          <XhFieldLabel>{{ t('settings.configs.fields.default_value') }}</XhFieldLabel>
+          <XhFieldControl :as-child="false">
+            <ConfigValueInput
+              v-model:value="editor.form.defaultValue"
+              name="defaultValue"
+              :data-type="editor.form.dataType"
+              :rows="3"
+            />
+          </XhFieldControl>
+          <XhFieldErrorText>{{ fieldErrors.error('defaultValue') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('settings.configs.fields.encrypted') }}</XhFieldLabel>

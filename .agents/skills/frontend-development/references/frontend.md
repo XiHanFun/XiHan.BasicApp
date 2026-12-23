@@ -53,7 +53,7 @@ export function takeOAuthPending(): OAuthPending | null {
 - 编辑弹窗：`XEditModal` + `XhFormRoot`（表单写 `novalidate`），每个字段有可见标签；针对单个字段的说明收进字段名后面的问号提示（`XFieldLabel :help`，与偏好设置同款），不放在字段下方，只有针对整张表单的说明才留在外面；前端自己能查的问题（必填、格式、前后顺序）经 `useFieldErrors`（`~/composables`）用 `XhFieldRoot :invalid` + `XhFieldErrorText` 显示在字段下方，后端返回的失败一律 toast，不挂回字段，也不在表单里另放错误段落；数字字段用 `XhNumberFieldRoot`（`v-model:value` 是字符串）。
 - 小工具用现成的，不在模块里另写：列表页的删除、启停、保存用 `runWithToast`，数据没取到用 `toastLoadFailed`（都在 `~/composables`）；选填文本 `blankToNull`、空值显示 `orDash`、失败原因 `errorText`（`~/utils`）；是 / 否 `yesNoText`（`~/components`）。
 - 弹窗里的表格与列表页同样式（`XDataTable` 缺省尺寸 + 列分隔线，分页出同款底栏）。`XDataTable` 的 `rowKey` 缺省是 `basicId`，行没有这个字段时要显式传 `row-key`；大量只读行放 `shallowRef`。
-- 公共组件里有代码编辑器 `XCodeEditor`（monaco，只读预览与模板编辑）与文件引用上传 `XFileRefUpload`（存文件库的文件 ID），用到时直接取 `~/components`。上传到文件库一律用 `~/files` 的 `uploadFile`（秒传、分片重试、中断续传），不另拼上传请求。复制一律用 `~/utils` 的 `copyToClipboard`（没有启用 HTTPS 时、在弹出层里都能用），按返回值提示成败，不直接调 `navigator.clipboard`。
+- 公共组件里有代码编辑器 `XCodeEditor`（monaco，只读预览与模板编辑；表单里填 JSON 用 `language="json"` 加 `inline`）与文件引用上传 `XFileRefUpload`（存文件库的文件 ID），用到时直接取 `~/components`。上传到文件库一律用 `~/files` 的 `uploadFile`（秒传、分片重试、中断续传），不另拼上传请求。复制一律用 `~/utils` 的 `copyToClipboard`（没有启用 HTTPS 时、在弹出层里都能用），按返回值提示成败，不直接调 `navigator.clipboard`。
 - 代码生成的前端模板（后端 `CodeGeneration/Seeds/Templates/Frontend/*.sbn`）照这里的页面写法出页面与 schema：改了 SchemaPage、编辑弹窗或契约层的写法要同时改模板，并跑后端技能里的代码生成退出验证。
 - 列 `render` / 树 `render-label` 用 `h()` 生成的节点不带页面 scope，样式写 `:deep()`。
 - 权限：按钮 `permission` 与 `can('…')` 写三段权限码字面量，`permissions:check` 核对它们都在生成的权限表里；`auth.can` 精确匹配。

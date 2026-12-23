@@ -5,6 +5,7 @@
 
 <script setup lang="ts">
 import type * as Monaco from 'monaco-editor'
+import type { StyleValue } from 'vue'
 import { XhButton } from '@xihan-ui/vue'
 import * as monaco from 'monaco-editor'
 import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
@@ -16,6 +17,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, wa
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '~/stores'
 import { copyToClipboard } from '~/utils'
+import { useControlAttrs } from './control-attrs'
 
 declare global {
   interface Window {
@@ -27,9 +29,10 @@ declare global {
  * 代码编辑器：monaco 的封装，只读预览与模板编辑都用它
  *
  * 语言取 language，没给按 fileName 的扩展名推断；主题跟随应用的亮暗色
+ * 写 inline 即可嵌在表单里当一个字段用，字段挂来的 aria-* 落到编辑器真正接焦点的输入元素上，其余属性落在根上
  * monaco 体积大，由 index.ts 异步导出，不进首屏依赖图
  */
-defineOptions({ name: 'XCodeEditor' })
+defineOptions({ name: 'XCodeEditor', inheritAttrs: false })
 
 const props = withDefaults(defineProps<{
   /** 代码内容（v-model:value） */
@@ -44,6 +47,10 @@ const props = withDefaults(defineProps<{
   height?: string
   /** 是否显示复制按钮 */
   copyable?: boolean
+  /** 没有内容时的占位文案 */
+  placeholder?: string
+  /** 当表单字段用：外观同输入框，不显示行号，自动折行，不弹补全，Tab 去下一个控件而不是缩进 */
+  inline?: boolean
 }>(), {
   value: '',
   language: null,
@@ -51,6 +58,8 @@ const props = withDefaults(defineProps<{
   readonly: false,
   height: '320px',
   copyable: false,
+  placeholder: undefined,
+  inline: false,
 })
 
 const emit = defineEmits<{
@@ -97,8 +106,29 @@ const EXTENSION_LANGUAGE_MAP: Record<string, string> = {
   md: 'markdown',
 }
 
+/** 编辑器里接焦点的输入元素：浏览器支持 EditContext 时是前一种，否则是后一种 */
+const INPUT_SELECTOR = '.native-edit-context, textarea.inputarea'
+
+/** 当表单字段用时换掉的选项 */
+const INLINE_OPTIONS: Monaco.editor.IStandaloneEditorConstructionOptions = {
+  lineNumbers: 'off',
+  lineNumbersMinChars: 0,
+  glyphMargin: false,
+  folding: false,
+  lineDecorationsWidth: 10,
+  padding: { top: 6, bottom: 6 },
+  wordWrap: 'on',
+  renderLineHighlight: 'none',
+  overviewRulerLanes: 0,
+  quickSuggestions: false,
+  suggestOnTriggerCharacters: false,
+  wordBasedSuggestions: 'off',
+  tabFocusMode: true,
+}
+
 const { t } = useI18n()
 const appStore = useAppStore()
+const { attrs, controlAttrs } = useControlAttrs()
 const containerRef = useTemplateRef<HTMLElement>('container')
 const copied = ref(false)
 
@@ -114,10 +144,43 @@ const resolvedLanguage = computed(() => {
   return EXTENSION_LANGUAGE_MAP[name.slice(dot + 1).toLowerCase()] ?? 'plaintext'
 })
 
+/** 属性分成两份：aria-* 归接焦点的输入元素，id 等留在根上（点字段名时组件库从根里找能聚焦的那个） */
+const splitAttrs = computed(() => {
+  const root: Record<string, unknown> = {}
+  const input: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(controlAttrs.value)) {
+    if (key.startsWith('aria-'))
+      input[key] = value
+    else
+      root[key] = value
+  }
+  return { root, input }
+})
+
+/** 把 aria-* 写到输入元素上；没有值的去掉 */
+function applyInputAttrs() {
+  const input = containerRef.value?.querySelector(INPUT_SELECTOR)
+  if (!input)
+    return
+  for (const [key, value] of Object.entries(splitAttrs.value.input)) {
+    if (value === undefined || value === null)
+      input.removeAttribute(key)
+    else
+      input.setAttribute(key, String(value))
+  }
+}
+
 let instance: Monaco.editor.IStandaloneCodeEditor | null = null
 // 外部 setValue 会触发 onDidChangeModelContent，需抑制以免回环把光标顶回开头
 let suppressChange = false
 let copyTimer: ReturnType<typeof setTimeout> | null = null
+
+/** 取编辑器里的内容；当表单字段用时换行一律为 \n，与多行输入框存出来的一样，不随操作系统变 */
+function readValue(editor: Monaco.editor.IStandaloneCodeEditor): string {
+  return props.inline
+    ? editor.getValue({ preserveBOM: false, lineEnding: '\n' })
+    : editor.getValue()
+}
 
 /** 编辑器主题跟随应用的亮暗色 */
 function currentTheme() {
@@ -146,13 +209,18 @@ onMounted(() => {
     wordWrap: 'off',
     fixedOverflowWidgets: true,
     scrollbar: { alwaysConsumeMouseWheel: false },
+    placeholder: props.placeholder,
+    ...(props.inline
+      ? INLINE_OPTIONS
+      : {}),
   })
+  applyInputAttrs()
 
   instance.onDidChangeModelContent(() => {
     if (suppressChange || !instance) {
       return
     }
-    emit('update:value', instance.getValue())
+    emit('update:value', readValue(instance))
   })
 
   // 若初次挂载时容器不可见（弹窗动画中）尺寸为 0，下一帧强制重新布局
@@ -164,7 +232,7 @@ watch(() => props.value, (next) => {
     return
   }
   const value = next ?? ''
-  if (value !== instance.getValue()) {
+  if (value !== readValue(instance)) {
     suppressChange = true
     try {
       instance.setValue(value)
@@ -187,6 +255,13 @@ watch(resolvedLanguage, (language) => {
 watch(() => props.readonly, (readonly) => {
   instance?.updateOptions({ readOnly: readonly })
 })
+
+watch(() => props.placeholder, (placeholder) => {
+  instance?.updateOptions({ placeholder })
+})
+
+// 字段的出错、必填等状态变了，跟着更新输入元素
+watch(() => splitAttrs.value.input, applyInputAttrs)
 
 watch(() => appStore.isDark, () => {
   monaco.editor.setTheme(currentTheme())
@@ -228,7 +303,12 @@ async function handleCopy() {
 </script>
 
 <template>
-  <div class="xh-editor" :style="{ height }">
+  <div
+    v-bind="splitAttrs.root"
+    class="xh-editor"
+    :class="[attrs.class, { 'xh-editor--inline': inline }]"
+    :style="[{ height }, attrs.style as StyleValue]"
+  >
     <!-- 悬停才露出：显隐与定位落在外层，不在组件库按钮的根上写过渡 -->
     <span v-if="copyable" class="xh-editor__copy">
       <XhButton variant="outline" size="sm" @click="handleCopy">
@@ -246,6 +326,37 @@ async function handleCopy() {
   overflow: hidden;
   border: 1px solid var(--xh-border-default);
   border-radius: var(--xh-shape-control);
+}
+
+/* 当表单字段用：底色、描边、悬停、聚焦与出错的样子与旁边的输入框一致 */
+.xh-editor--inline {
+  border-color: var(--xh-border-control);
+  background-color: var(--xh-bg-field);
+  transition:
+    background-color var(--xh-motion-duration-micro) var(--xh-motion-ease-enter),
+    border-color var(--xh-motion-duration-micro) var(--xh-motion-ease-enter);
+}
+
+/* 编辑器自己的底色让开，露出字段的底色 */
+.xh-editor--inline :deep(.monaco-editor) {
+  --vscode-editor-background: transparent;
+  --vscode-editorGutter-background: transparent;
+}
+
+.xh-editor--inline:hover {
+  border-color: var(--xh-border-strong);
+}
+
+.xh-editor--inline[data-invalid] {
+  border-color: var(--xh-border-invalid);
+  background-color: var(--xh-bg-field-invalid);
+}
+
+.xh-editor--inline:focus-within {
+  border-color: var(--xh-border-control-focus);
+  background-color: var(--xh-bg-surface);
+  outline: var(--xh-ring-width) solid var(--xh-border-control-focus);
+  outline-offset: var(--xh-ring-offset);
 }
 
 .xh-editor__body {
