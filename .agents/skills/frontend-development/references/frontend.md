@@ -82,6 +82,7 @@ export function takeOAuthPending(): OAuthPending | null {
 - 锚定浮层走 frosted（实体底 + 描边 + 柔和投影，不叠背景模糊），不用组件库的 glass 材质与兼容别名。玻璃拟态只用在命令面板、登录与注册页的卡片和右上角工具条、灵动岛、标签总览遮罩、控制中心面板、页面切换的加载遮罩：面板加 `packages/design/ui.css` 的 `.app-glass`，自带底色的（灵动岛、遮罩）只取 `--app-glass-backdrop`，整块罩层（加载遮罩）取 `--app-glass-bg` 与 `--app-glass-backdrop`，组件里不另写半透明底与模糊；减少透明度、提高对比度时退回实心、不模糊。
 - 前端紧凑、清晰、任务导向，不在控制台页面用营销式大标题、装饰性 Hero、夸张渐变或装饰留白。
 - 只有图标的操作要有可访问名称或提示，键盘焦点可见。
+- 按钮里的图标放 `XhButtonPrefix` / `XhButtonSuffix`，只有图标的按钮用 `XIconButton`；`XhButtonIndicator` 只在加载中显示，有 `:loading` 的按钮放一个空的，不往里放图标（eslint 守护）。
 - 组件选择：先找 XiHan.UI 与 `packages/components`；业务组合留在 BasicApp，通用能力回 XiHan.UI 实现；不用页面 CSS 修补组件库的通用缺陷；主题桥只映射应用品牌与布局语义，不重写组件结构。
 - 亮 / 暗色、窄视口、RTL、键盘、粗指针、强制色与打印按改动的影响范围验证；jsdom 不能代替真实布局与计算样式。
 

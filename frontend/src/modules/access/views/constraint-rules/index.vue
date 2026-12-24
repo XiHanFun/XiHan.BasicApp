@@ -9,10 +9,10 @@ import type { ConditionAttribute } from '../roles/permission-condition'
 import type { ConstraintItemModel, ConstraintRuleRow, ConstraintTargetType, ConstraintType, ConstraintViolationAction } from './constraint-rule'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonLabel, XhButtonPrefix, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XCombobox, XDatePicker, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
+import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XCombobox, XDatePicker, XEditModal, XFieldLabel, XIconButton, XInput, XNumberInput, XSelect } from '~/components'
 import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { NOT_SUPPORT_MEMBER_FILTER, sideUserFilters } from '~/constants'
 import { constraintRules as constraintRulesApi, permissions as permissionsApi, policies as policiesApi, roles as rolesApi, users as usersApi } from '~/contracts'
@@ -801,18 +801,12 @@ async function removeRow(row: ConstraintRuleRow) {
                 @update:value="value => (item.targetId = typeof value === 'string' ? value : '')"
               />
               <XInput v-model:value="item.remark" clearable :max-length="500" :aria-label="t('access.constraint_rules.fields.remark')" />
-              <XhButton variant="ghost" size="sm" tone="danger" :aria-label="t('access.constraint_rules.remove_item')" @click="removeItem(index)">
-                <XhButtonIndicator>
-                  <Icon icon="lucide:x" width="16" />
-                </XhButtonIndicator>
-              </XhButton>
+              <XIconButton icon="lucide:x" tone="danger" :label="t('access.constraint_rules.remove_item')" @click="removeItem(index)" />
             </div>
           </div>
         </div>
         <XhButton variant="dashed" size="sm" @click="addItem">
-          <XhButtonIndicator>
-            <Icon icon="lucide:plus" width="16" />
-          </XhButtonIndicator>
+          <XhButtonPrefix><Icon icon="lucide:plus" /></XhButtonPrefix>
           <XhButtonLabel>{{ t('access.constraint_rules.add_item') }}</XhButtonLabel>
         </XhButton>
         <XhFieldRoot v-if="fieldErrors.invalid('items')" invalid>

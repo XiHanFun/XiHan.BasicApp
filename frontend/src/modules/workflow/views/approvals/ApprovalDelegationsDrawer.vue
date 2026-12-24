@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { DelegationRow } from './approval-delegations'
 import type { XDataTableColumn } from '~/components'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, renderRowActionMenu, renderTag, XDataTable, XDatePicker, XEditModal, XFieldLabel, XInput } from '~/components'
@@ -209,15 +209,12 @@ watch(open, (value) => {
         </p>
         <div class="approval-delegations__bar">
           <XhButton variant="solid" tone="brand" size="sm" @click="startEdit()">
-            <XhButtonIndicator>
-              <Icon icon="lucide:plus" width="14" />
-            </XhButtonIndicator>
+            <XhButtonPrefix><Icon icon="lucide:plus" /></XhButtonPrefix>
             <XhButtonLabel>{{ t('workflow.delegations.create') }}</XhButtonLabel>
           </XhButton>
           <XhButton variant="ghost" size="sm" :loading="loading" @click="load">
-            <XhButtonIndicator>
-              <Icon icon="lucide:refresh-cw" width="14" />
-            </XhButtonIndicator>
+            <XhButtonIndicator />
+            <XhButtonPrefix><Icon icon="lucide:refresh-cw" /></XhButtonPrefix>
             <XhButtonLabel>{{ t('workflow.delegations.refresh') }}</XhButtonLabel>
           </XhButton>
         </div>

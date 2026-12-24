@@ -7,7 +7,7 @@
 import type { ApproverStatistics, DayRange, NodeStatistics, WorkflowStatistics } from './statistics'
 import type { XDataTableColumn } from '~/components'
 import { dateRangePickerPresetMonth, dateRangePickerPresetRange } from '@xihan-ui/headless'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhCardContent, XhCardHeader, XhCardRoot, XhCardTitle, XhStatisticLabel, XhStatisticRoot, XhStatisticValue } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhCardContent, XhCardHeader, XhCardRoot, XhCardTitle, XhStatisticLabel, XhStatisticRoot, XhStatisticValue } from '@xihan-ui/vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XDataTable, XDateRangePicker, XSelect } from '~/components'
@@ -265,9 +265,8 @@ onMounted(() => {
         :placeholder="t('workflow.statistics.definition_all')"
       />
       <XhButton variant="ghost" size="sm" :loading="loading" @click="load">
-        <XhButtonIndicator>
-          <Icon icon="lucide:refresh-cw" width="14" />
-        </XhButtonIndicator>
+        <XhButtonIndicator />
+        <XhButtonPrefix><Icon icon="lucide:refresh-cw" /></XhButtonPrefix>
         <XhButtonLabel>{{ t('workflow.statistics.refresh') }}</XhButtonLabel>
       </XhButton>
     </div>

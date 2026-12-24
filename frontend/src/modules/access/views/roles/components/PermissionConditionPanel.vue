@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { ConditionBatchTrial } from '../condition-trial'
 import type { ConditionAttribute, ConditionOperator, GrantConditionTarget, PermissionConditionItem } from '../permission-condition'
-import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XEditModal, XFieldLabel, XInput, XNumberInput, XSegmented, XSelect } from '~/components'
@@ -305,15 +305,12 @@ function remove(item: PermissionConditionItem) {
 
     <div v-if="can.create || can.trial" class="condition-panel__toolbar">
       <XhButton v-if="can.create" variant="subtle" tone="brand" size="sm" @click="openCreate()">
-        <XhButtonIndicator>
-          <Icon icon="lucide:plus" width="14" />
-        </XhButtonIndicator>
+        <XhButtonPrefix><Icon icon="lucide:plus" /></XhButtonPrefix>
         <XhButtonLabel>{{ t('access.conditions.action_add_group') }}</XhButtonLabel>
       </XhButton>
       <XhButton v-if="can.trial" variant="subtle" size="sm" :loading="batchLoading" @click="runBatchTrial">
-        <XhButtonIndicator>
-          <Icon icon="lucide:users-round" width="14" />
-        </XhButtonIndicator>
+        <XhButtonIndicator />
+        <XhButtonPrefix><Icon icon="lucide:users-round" /></XhButtonPrefix>
         <XhButtonLabel>{{ t('access.conditions.action_batch_trial') }}</XhButtonLabel>
       </XhButton>
     </div>

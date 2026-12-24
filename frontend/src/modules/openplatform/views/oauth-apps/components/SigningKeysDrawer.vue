@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { SigningKeyRow } from '../signing-keys'
 import type { XDataTableColumn } from '~/components'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle } from '@xihan-ui/vue'
 import { computed, h, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, renderRowActionMenu, renderTag, XDataTable } from '~/components'
@@ -173,15 +173,13 @@ watch(open, (value) => {
         </p>
         <div class="signing-keys__bar">
           <XhButton v-if="canRotate" variant="solid" tone="brand" size="sm" :loading="working" :disabled="!!pending" @click="confirmRotate">
-            <XhButtonIndicator>
-              <Icon icon="lucide:refresh-ccw-dot" width="14" />
-            </XhButtonIndicator>
+            <XhButtonIndicator />
+            <XhButtonPrefix><Icon icon="lucide:refresh-ccw-dot" /></XhButtonPrefix>
             <XhButtonLabel>{{ t('openplatform.signing_keys.rotate') }}</XhButtonLabel>
           </XhButton>
           <XhButton variant="ghost" size="sm" :loading="loading" @click="load">
-            <XhButtonIndicator>
-              <Icon icon="lucide:refresh-cw" width="14" />
-            </XhButtonIndicator>
+            <XhButtonIndicator />
+            <XhButtonPrefix><Icon icon="lucide:refresh-cw" /></XhButtonPrefix>
             <XhButtonLabel>{{ t('openplatform.signing_keys.refresh') }}</XhButtonLabel>
           </XhButton>
           <span v-if="canRotate && pending" class="signing-keys__hint">

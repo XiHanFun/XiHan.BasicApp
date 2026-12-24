@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { OpinionRow } from './approval-opinions'
 import type { AppDropdownOption } from '~/types'
-import { XhButton, XhButtonIndicator, XhButtonLabel } from '@xihan-ui/vue'
+import { XhButton, XhButtonLabel, XhButtonPrefix } from '@xihan-ui/vue'
 import { computed, h, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XDropdown } from '~/components'
@@ -109,9 +109,7 @@ function onOpenChange(details: { open: boolean }) {
 <template>
   <XDropdown :options="options" @select="onSelect" @open-change="onOpenChange">
     <XhButton variant="ghost" size="sm" data-testid="approval-opinion-picker">
-      <XhButtonIndicator>
-        <Icon icon="lucide:message-square-quote" width="14" />
-      </XhButtonIndicator>
+      <XhButtonPrefix><Icon icon="lucide:message-square-quote" /></XhButtonPrefix>
       <XhButtonLabel>{{ t('workflow.opinions.picker') }}</XhButtonLabel>
     </XhButton>
   </XDropdown>

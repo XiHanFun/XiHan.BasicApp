@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import type { AccessPolicyAction, AccessPolicyConditionInput, AccessPolicyTrialResult } from '../access-policy'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XCombobox, XDatePicker, XInput, XSelect } from '~/components'
@@ -229,9 +229,8 @@ watch(open, (value) => {
         </XhFormRoot>
         <div class="policy-trial__actions">
           <XhButton variant="subtle" tone="brand" :loading="running" type="submit" :form="formId">
-            <XhButtonIndicator>
-              <Icon icon="lucide:play" width="14" />
-            </XhButtonIndicator>
+            <XhButtonIndicator />
+            <XhButtonPrefix><Icon icon="lucide:play" /></XhButtonPrefix>
             <XhButtonLabel>{{ t('access.conditions.action_run') }}</XhButtonLabel>
           </XhButton>
         </div>

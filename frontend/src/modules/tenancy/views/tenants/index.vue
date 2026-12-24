@@ -7,7 +7,7 @@
 import type { EditionOption, TenantDatabaseStatus, TenantExpiryReminder, TenantExpiryReminderItem, TenantIsolationMode, TenantMember, TenantMemberType, TenantQuota, TenantRow, TenantStatus, UsageCell } from './use-tenants'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance, XDataTableColumn } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhEmptyStateAction, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldDescription, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSpinner, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhEmptyStateAction, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldDescription, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSpinner, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, h, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, XCombobox, XDataTable, XDatePicker, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, XTooltip } from '~/components'
@@ -916,9 +916,7 @@ function expiryReminderOutcome(item: TenantExpiryReminderItem): string {
                           data-testid="transfer-owner"
                           @click="startOwnerTransfer()"
                         >
-                          <XhButtonIndicator>
-                            <Icon icon="lucide:arrow-right-left" width="14" />
-                          </XhButtonIndicator>
+                          <XhButtonPrefix><Icon icon="lucide:arrow-right-left" /></XhButtonPrefix>
                           <XhButtonLabel>{{ t('tenancy.tenants.owner.transfer') }}</XhButtonLabel>
                         </XhButton>
                       </div>
@@ -1081,9 +1079,8 @@ function expiryReminderOutcome(item: TenantExpiryReminderItem): string {
               {{ audit.items.value.length > 0 ? t('tenancy.tenants.quota.audit_hint', { count: audit.items.value.length }) : t('tenancy.tenants.quota.audit_scope') }}
             </span>
             <XhButton variant="subtle" size="sm" :loading="audit.loading.value" @click="audit.load()">
-              <XhButtonIndicator>
-                <Icon icon="lucide:refresh-cw" width="14" />
-              </XhButtonIndicator>
+              <XhButtonIndicator />
+              <XhButtonPrefix><Icon icon="lucide:refresh-cw" /></XhButtonPrefix>
               <XhButtonLabel>{{ t('common.actions.refresh') }}</XhButtonLabel>
             </XhButton>
           </div>

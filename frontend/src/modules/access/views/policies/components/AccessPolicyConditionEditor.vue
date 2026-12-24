@@ -6,10 +6,10 @@
 <script setup lang="ts">
 import type { ConditionAttribute, ConditionOperator } from '../../roles/permission-condition'
 import type { ConditionGroupModel, ConditionRowModel } from '../access-policy'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonLabel, XhButtonPrefix, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Icon, XInput, XSelect } from '~/components'
+import { Icon, XIconButton, XInput, XSelect } from '~/components'
 import ConditionValueInput from '../../roles/components/ConditionValueInput.vue'
 import { attributeLabel, operatorLabel, valueHint } from '../../roles/condition-labels'
 import { carryConditionValue, conditionValueProblem } from '../../roles/condition-value'
@@ -210,28 +210,20 @@ function removeRow(group: ConditionGroupModel, index: number) {
                 </XhFieldErrorText>
               </XhFieldRoot>
               <div class="policy-row__fixed">
-                <XhButton variant="ghost" size="sm" tone="danger" :aria-label="t('access.policies.editor.remove_condition')" @click="removeRow(group, rowIndex)">
-                  <XhButtonIndicator>
-                    <Icon icon="lucide:x" width="16" />
-                  </XhButtonIndicator>
-                </XhButton>
+                <XIconButton icon="lucide:x" tone="danger" :label="t('access.policies.editor.remove_condition')" @click="removeRow(group, rowIndex)" />
               </div>
             </div>
           </div>
         </div>
         <XhButton variant="dashed" size="sm" @click="addRow(group)">
-          <XhButtonIndicator>
-            <Icon icon="lucide:plus" width="16" />
-          </XhButtonIndicator>
+          <XhButtonPrefix><Icon icon="lucide:plus" /></XhButtonPrefix>
           <XhButtonLabel>{{ t('access.policies.editor.add_condition') }}</XhButtonLabel>
         </XhButton>
       </section>
     </template>
 
     <XhButton variant="dashed" size="sm" @click="addGroup">
-      <XhButtonIndicator>
-        <Icon icon="lucide:list-plus" width="16" />
-      </XhButtonIndicator>
+      <XhButtonPrefix><Icon icon="lucide:list-plus" /></XhButtonPrefix>
       <XhButtonLabel>{{ t('access.policies.editor.add_group') }}</XhButtonLabel>
     </XhButton>
     <XhFieldRoot v-if="error" invalid>
