@@ -365,6 +365,27 @@ OAuth 2.0 / OIDC 服务端（`/api/oauth2/*`）与 Webhook 见[开放平台](./b
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
+## v6.7.0（2026-12-24）
+
+::: tip 升级须知
+- 直接调 `jobs.types` 的：列表项由登记键改为 `{ key, title }`，原来的登记键取 `key`
+- 二次开发的后端：移除 `EditionService.MaxPermissions` 与 `ConstraintEnforcer.CheckPermissionsAsync`，核对权限互斥改用 `ScreenPermissionsAsync`
+- 二次开发的前端：放在 `XhButtonIndicator` 里的图标移到 `XhButtonPrefix` 或 `XhButtonSuffix`，否则平时看不见，`pnpm lint` 也会报错
+:::
+
+- **新增** 参数配置的值与缺省值按数据类型换成数字、是否与 JSON 的输入控件，填错在字段下方当场提示
+- **新增** 访问策略与权限条件的条件值按属性换成数字、布尔、时刻与日期控件，区间分起始、结束两格
+- **新增** 二次开发的公共件：填 JSON 的 `XJsonInput`、按文本存数字的 `XNumberTextInput`（见[常用组件](./frontend/components)）
+- **调整** 前端组件库升到 XiHan.UI 6.3.2
+- **优化** 新建作业与作业筛选的任务类型显示名称，自己登记的类型也可以配名称（见[任务调度](./backend/scheduling)）
+- **优化** 作业参数与请求体、短信模板映射、字典项元数据、流程变量、缓存值改用 JSON 编辑器，写坏了离开字段就提示
+- **优化** 列表页的数字筛选改用数字框
+- **优化** 内容多的穿梭框、标签页与抽屉，增删条目时不再卡顿
+- **修复** 套餐白名单、角色与用户授权、子账号不再限制权限条数，全选可以一次保存
+- **修复** 权限超过 1000 条时，授权列表不再缺少后面的，套餐列表的权限数与租户数不再算少
+- **修复** 停在页面上自动换新令牌后，菜单与按钮不再消失，权限变化当场生效
+- **修复** 部分按钮的图标平时看不见，或加载时与加载环叠在一起
+
 ## v6.6.0（2026-12-24）
 
 ::: tip 升级须知
@@ -13550,7 +13571,7 @@ POST /api/tenants/{id}:initialize-database
 
 | 字段 | 说明 |
 | --- | --- |
-| 白名单 | 租户能生效的权限码（作用侧 Tenant / Both），至多 500 个，不是租户能生效的即 `TENANCY_VALIDATION_002`；与有效权限求交（套餐门控，见[权限管理](./permission#套餐门控)） |
+| 白名单 | 租户能生效的权限码（作用侧 Tenant / Both），条数不限，不是租户能生效的即 `TENANCY_VALIDATION_002`；与有效权限求交（套餐门控，见[权限管理](./permission#套餐门控)） |
 | 席位上限 / 存储上限（MB） | 为空不限；租户自己的上限优先于套餐的 |
 | 价格 / 计费周期 / 是否免费 | 展示与订阅用，免费套餐不能标价（`TENANCY_VALIDATION_004`） |
 | 缺省套餐 | 新租户不指定时绑定它；必须启用（`TENANCY_CONFLICT_017`），要停用先把别的启用套餐设为缺省 |
@@ -14162,10 +14183,29 @@ context.Services.AddMessageHandler<CrmMembershipChangedHandler>(Topics.Organizat
 | 包名（`AppPackage`） | 程序集名去掉前缀 | `Inventory` |
 | 清单 ID | `xihan.basicapp.` + 包名小写 | `xihan.basicapp.inventory` |
 | 能力 ID | `basicapp.` + 包名小写，版本从 1 起 | `basicapp.inventory@1` |
-| 权限码 | `<包名小写>.<资源>.<动作>` | `inventory.warehouses.read` |
+| 操作 ID | `<资源>.<动词>` | `warehouses.list` |
+| 权限码 | `<包名小写>.<资源>.<动作>`，资源段等于操作 ID 的资源段 | `inventory.warehouses.read` |
 | 错误码 | `<包名大写>_<KIND>_<NNN>` | `INVENTORY_VALIDATION_001` |
 | 消息目录 | `basicapp.` + 包名小写 | `basicapp.inventory` |
 | 配置开关 | `BasicApp:Modules:<包名>:Enabled` | `BasicApp:Modules:Inventory:Enabled` |
+
+### 扩展包的资源名
+
+操作 ID、路由与资源标签都不带包名，整个部署共用一套资源名。会与别的扩展包装在一起，或资源名与内置包重名时，资源段写成 `<包名小写>-<资源>`，操作 ID、权限码与文案键用同一个资源段。例如 `Invoice` 包的开票动态：
+
+| 项 | 写法 |
+| --- | --- |
+| 操作 ID | `invoice-activities.list` |
+| 权限码 | `invoice.invoice-activities.read` |
+| 资源标签 | `openapi.tags.invoice_activities.name` |
+| 操作标题 | `invoice_activities.list.title` |
+| 权限显示名 | `permissions.invoice.invoice_activities.read.name` |
+
+- 权限码的包段已经写了包名，资源段的前缀也不能省。写成 `invoice.activities.read`，资源段就与操作 ID 对不上：架构测试不通过，权限目录按 `openapi.tags.activities.name` 找标题，找不到就显示资源段本身。
+- 几个包登记了同一个标签键时先登记的生效，其余包的分组标题会显示成它的文案。
+- 架构测试只查本仓库里的包，在别处编译的扩展包要自己核对这条规则。
+- 部署里只有自己这一个业务包，资源名又不与内置包重名时可以不带前缀，本例的 `warehouses` 就是这样。
+- 插件一律带短名前缀，安装时核对，见[安装前核对](./plugins#安装前核对)。
 
 ## 选层
 
@@ -14484,7 +14524,7 @@ public sealed partial class InventoryJsonContext : JsonSerializerContext;
 }
 ```
 
-每个操作资源的标签 `openapi.tags.<资源>.name` 只能由一个包登记（`EveryOperationResource_HasItsTagRegisteredByExactlyOnePackage`），资源名别与已有包撞上。
+每个操作资源的标签 `openapi.tags.<资源>.name` 只能由一个包登记（`EveryOperationResource_HasItsTagRegisteredByExactlyOnePackage`），资源名别与已有包撞上，写法见[扩展包的资源名](#扩展包的资源名)。
 
 ## Feature
 
@@ -14721,7 +14761,7 @@ public sealed class InventoryTests : IDisposable
 | --- | --- | --- |
 | `TierDependencyTests` | 每个 `src` 工程都是声明了 `AppPackage` 且被宿主引用的包；依赖只指向秩更小的包；只有宿主是 Web 工程 | 宿主没引用新工程；可选模块引用了另一个可选模块 |
 | `PackageStructureTests` | 目录白名单；10 个区域文件键集一致并与消息常量对应；错误码前缀、KIND、唯一与起编；清单 ID、包名、版本、入口与权限声明；资源标签只由一个包登记 | 少翻译了一个区域；建了白名单外的目录（如 `Services/`）；清单的 `Contributes.Permissions` 与权限目录不一致 |
-| `OperationContractTests` | `Expose` 显式写出；操作在 `Operations.<资源>` 命名空间；权限码三段式或在匿名白名单；权限码只属于本包且不重复 | 操作文件放错目录；权限码前缀写成别的包 |
+| `OperationContractTests` | `Expose` 显式写出；操作在 `Operations.<资源>` 命名空间；权限码三段式或在匿名白名单，资源段等于操作 ID 的资源段；权限码只属于本包且不重复 | 操作文件放错目录；权限码前缀写成别的包；权限码的资源段少了前缀，与操作 ID 对不上 |
 | `OperationExposureTests` | 超出 HTTP 的操作都在表里且只读 | 新操作想暴露给 MCP 却没登记 |
 | `StabilityTests` | Tier 0 到 Tier 2 的清单 `Stable`、Tier 3 `Preview`；操作不比包更稳定 | 可选模块的操作忘了写 `Stability = Stability.Preview` |
 | `EntityMappingTests` | 实体显式写表名、列名，索引名合规 | 漏了 `[SugarColumn(ColumnName = …)]`；索引名没以 `ix_` / `ux_` 加表名开头 |
@@ -14844,7 +14884,7 @@ Content-Type: application/json
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
 | `roles.create` / `update` / `delete` / `get` / `list` | `access.roles.create` / `update` / `delete` / `read` | 角色码 2–64 位，小写字母开头、只含小写字母数字与 `-`，创建后不可改；`dataScope` 不写即平台角色全部、租户角色只看自己；`requireTwoFactor` 要求成员开启双因素 |
-| `roles.grant` | `access.roles.grant` | 授予权限码（1–200 个），可带生效 / 到期与原因 |
+| `roles.grant` | `access.roles.grant` | 授予权限码（至少 1 个，全部权限可以一次给完），可带生效 / 到期与原因 |
 | `roles.deny` | `access.roles.grant` | 拒绝：撤掉同码授予并写 Deny |
 | `roles.revoke` | `access.roles.grant` | 解除授予或拒绝 |
 | `roles.assign` / `unassign` / `update-member` | `access.roles.assign` | 指派成员（用户须与角色同一侧：注册在这一侧，或本租户的[外部成员](./multi-tenancy#外部成员)与[运维支持成员](./multi-tenancy#运维支持成员)），指派可带有效期，`update-member` 改有效期；再指派时没到期的不变，到期的按这次的有效期续上 |
@@ -15002,6 +15042,7 @@ foreach (var permission in CrmPermissions.All)
 ```
 
 - 资源段要等于操作 ID 的资源段（操作 `orders.export` → `crm.orders.export`），架构测试守着文法与对应关系；每个码在 10 个区域文件里补 `permissions.<码>.name` / `.description`。
+- 会与别的扩展包装在一起时资源段带包名前缀，操作 ID 与权限码一起带（操作 `crm-orders.export` → `crm.crm-orders.export`），见[扩展包的资源名](./package#扩展包的资源名)。
 - 操作上写 `[Operation("orders.export", Expose = Expose.Http, Permission = CrmPermissions.OrdersExport)]`；只要求登录的自助操作写 `Policy = "authenticated"`。
 - 新码不会自动授给任何角色（`admin` 的 `*` 除外），也不会进已有套餐；要在角色页授予、在套餐页放行。
 - 加一个包的完整步骤见[新增能力包](./package)。
@@ -15026,6 +15067,10 @@ foreach (var permission in CrmPermissions.All)
 
 ::: details 新权限码租户用不上
 新码不会自动进已有套餐，要在套餐页给相应套餐放行；平台主体不受套餐限制，所以平台上能用、租户里用不上多半是这个原因。
+:::
+
+::: details 权限分组的标题是英文资源段，或显示成别的包的文案
+标题按权限码的资源段取 `openapi.tags.<资源>.name`。显示成英文资源段，多半是权限码的资源段与操作 ID 的不一致，或没登记这个键；显示成别的包的文案，是两个包的资源段重名。两种情况都按[扩展包的资源名](./package#扩展包的资源名)改权限码与文案键。改过的权限码是新码，要重新授给角色，并在套餐白名单里放行。
 :::
 
 ## 延伸阅读
@@ -17815,6 +17860,8 @@ async function onSubmit() {
 | --- | --- | --- |
 | `XInput` | `string` | 单行；`type` 取 `email` / `tel` / `url` / `search` 换软键盘，`password` 出显隐钮与大写锁定提示，`textarea` 换成多行；`clearable`、字数、前后缀插槽、回车提交都收在里面 |
 | `XNumberInput` | `number \| null` | 数字 |
+| `XNumberTextInput` | `string`，没填为空串 | 后端按文本存的数字：收发原文，`1.50`、超出双精度的长整数都不改写；打错的原样留着，由校验指出来 |
+| `XJsonInput` | `string`，没填为空串 | JSON：带高亮与语法标红，高度随内容在 `autosize` 的行数之间走（缺省 4 到 12 行） |
 | `XSelect` / `XCombobox` | 选项的 `value`，`multiple` 时是数组 | 下拉；可搜索的用 `XCombobox`，选项可带 `description` |
 | `XCascader` / `XTreeSelect` | 选中节点的 `value` | 级联与树形选择 |
 | `XDatePicker` / `XDateRangePicker` | 毫秒时间戳 / 两个时间戳 | 收发浏览器本地时区的时间戳，见[国际化与时区](./i18n#时区) |
@@ -17825,6 +17872,15 @@ async function onSubmit() {
 这些封装把落在标签上的属性转交给里面真正可聚焦的控件，所以放在 `XhFieldControl` 里时字段的 `id` 与 `aria-*` 落在正确的位置，标签点得到、读屏念得出。封装必须是 `XhFieldControl` 的直接子节点。
 
 IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作 `delimiter`，`ipAllowListEntries` 去空去重，`ipAllowListProblem` 指出第几条写错了（IP 或 CIDR 网段，与后端同一规则），结果交给 `useFieldErrors`。
+
+值有固定格式的字段（JSON、数字、布尔、日期、时刻）用对应的控件，不用普通文本框；格式交给 `useFieldErrors`，在 `XhFieldRoot` 上写 `@focusout="fieldErrors.reveal('字段')"`，离开字段就报，不等提交。校验函数在 `~/utils`：
+
+| 函数 | 查什么 |
+| --- | --- |
+| `jsonTextProblem(t, text, shape?)` | 是不是合法 JSON；`shape` 写 `object` / `array` 时再查最外层 |
+| `numberTextProblem(t, text)` | 是不是后端认得的十进制数 |
+
+两者都把空白当没填、不报问题，必填另查。
 
 ## 授权与选择
 
@@ -17842,7 +17898,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 | 组件 | 用途 |
 | --- | --- |
 | `Icon`、`IconPicker` | 图标与图标选择器，见[字体图标](./icon) |
-| `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑；写 `inline` 即可嵌在表单里当一个字段用，外观同输入框，Tab 去下一个控件 |
+| `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑；写 `inline` 即可嵌在表单里当一个字段用，外观同输入框，Tab 去下一个控件，再写 `autosize` 高度随内容走 |
 | `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文）；HTML 正文给字段传 `plain-text="htmlPlainText"`，摘要与字数按纯文字算 |
 | `XRichTextEditor` | 富文本编辑器（Tiptap，异步加载）：`v-model` 收发 HTML，清空后是空串；工具栏用组件库的工具条、色板与浮层，编辑区与 `NotificationContent` 的 HTML 正文共用一套排版（通知公告的 HTML 正文） |
 | `NotificationContent` | 通知正文渲染（异步加载）：HTML 正文先净化再显示 |
@@ -17853,7 +17909,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 | `XTooltip`、`XDropdown` | 提示与下拉菜单 |
 | `XIconButton` | 只有图标的按钮：`icon`、`label`（提示文案兼读屏名，必填）、`variant`（缺省 `ghost`） |
 
-JSON 只读查看用 `XJsonBlock`；表单里填 JSON 用 `XCodeEditor` 的 `language="json"` 加 `inline`，语法错误边输边标红（样板见参数配置页的 `ConfigValueInput`）。
+JSON 只读查看用 `XJsonBlock`；表单里填 JSON 用 `XJsonInput`；要占满一块区域的用 `XCodeEditor` 的 `language="json"` 加 `inline`（样板见缓存管理页）。值的类型由用户选的字段，按类型换控件，样板见参数配置页的 `ConfigValueInput`。
 
 ### 命令式服务
 

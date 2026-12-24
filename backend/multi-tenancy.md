@@ -176,7 +176,7 @@ POST /api/tenants/{id}:initialize-database
 
 | 字段 | 说明 |
 | --- | --- |
-| 白名单 | 租户能生效的权限码（作用侧 Tenant / Both），至多 500 个，不是租户能生效的即 `TENANCY_VALIDATION_002`；与有效权限求交（套餐门控，见[权限管理](./permission#套餐门控)） |
+| 白名单 | 租户能生效的权限码（作用侧 Tenant / Both），条数不限，不是租户能生效的即 `TENANCY_VALIDATION_002`；与有效权限求交（套餐门控，见[权限管理](./permission#套餐门控)） |
 | 席位上限 / 存储上限（MB） | 为空不限；租户自己的上限优先于套餐的 |
 | 价格 / 计费周期 / 是否免费 | 展示与订阅用，免费套餐不能标价（`TENANCY_VALIDATION_004`） |
 | 缺省套餐 | 新租户不指定时绑定它；必须启用（`TENANCY_CONFLICT_017`），要停用先把别的启用套餐设为缺省 |
