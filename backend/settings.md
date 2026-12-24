@@ -45,7 +45,7 @@ Settings 包（Tier 2）提供参数配置、字典与业务编号，并通过 `
 | 规则 | 说明 |
 | --- | --- |
 | 键 | 3–128 位，创建后不可改；本侧唯一 |
-| 数据类型 | `Text`、`Number`、`Boolean`、`Json`、`Array`，按类型校验值与缺省值 |
+| 数据类型 | `Text`、`Number`、`Boolean`、`Json`、`Array`，按类型校验值与缺省值；参数配置页的输入控件随类型换，不符的内容在字段下方当场报出，规则与后端一致 |
 | 加密 | 值经 `ISecretProtector` 加密存放，不回显（`value` 为空、`hasValue` 标出）；更新时留空即保留原值；开关加密会就地加密或解密现值 |
 | 租户覆盖 | 租户新建与平台参数同键的参数即覆盖它；平台参数 `allowTenantOverride = false` 时拒绝（`SETTINGS_DENIED_002`） |
 | 生效值 | `IConfigValueReader`：只看启用的参数 → 当前租户的同键参数优先、其次平台的 → 值为空回落缺省值 → 加密值解密后返回 |

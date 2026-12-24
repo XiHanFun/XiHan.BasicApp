@@ -109,7 +109,7 @@ component: settings/configs/index  →  src/modules/settings/views/configs/index
 | `meta.permissions` 不在有效权限里 | 进 `/403` |
 | 独立公共页（`meta.standalone`，如控制中心、OAuth 同意页）与错误页 | 不挂主布局、不进标签栏 |
 
-刷新令牌后权限清空、下一次导航重取，角色指派的变化随之生效；切换租户、切换激活角色、开始或结束模仿后整页重建（`relaunchApp`），守卫按新会话重取权限、重装菜单路由。
+刷新令牌后当场重取权限、换上新的菜单与按钮，取到之前沿用原来的；动态路由在下一次导航时由守卫重装，角色指派的变化随之生效；切换租户、切换激活角色、开始或结束模仿后整页重建（`relaunchApp`），守卫按新会话重取权限、重装菜单路由。
 
 未读的强制阅读公告不在守卫里处理：主布局挂载时拉取，以不可关闭的弹窗逐条拦截，读完才能继续操作。
 
@@ -166,7 +166,7 @@ component: settings/configs/index  →  src/modules/settings/views/configs/index
 `auth.permissions` 调用失败。看网络面板里这个请求的响应；它恢复后下一次导航会重试。
 
 **给账号加了角色，菜单没变？**
-权限与菜单在整页加载时取一次，令牌刷新后下一次导航重取；想立刻看到就刷新页面。
+权限与菜单在整页加载时取一次，令牌刷新后重取；想立刻看到就刷新页面。
 
 **部署到子路径后刷新 404？**
 `history` 模式需要 Web 服务器把未知路径回退到 `index.html`；不想配回退就用缺省的 `hash` 模式。`VITE_BASE` 要与子路径一致。

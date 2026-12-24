@@ -140,7 +140,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 | 组件 | 用途 |
 | --- | --- |
 | `Icon`、`IconPicker` | 图标与图标选择器，见[字体图标](./icon) |
-| `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑 |
+| `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑；写 `inline` 即可嵌在表单里当一个字段用，外观同输入框，Tab 去下一个控件 |
 | `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文）；HTML 正文给字段传 `plain-text="htmlPlainText"`，摘要与字数按纯文字算 |
 | `XRichTextEditor` | 富文本编辑器（Tiptap，异步加载）：`v-model` 收发 HTML，清空后是空串；工具栏用组件库的工具条、色板与浮层，编辑区与 `NotificationContent` 的 HTML 正文共用一套排版（通知公告的 HTML 正文） |
 | `NotificationContent` | 通知正文渲染（异步加载）：HTML 正文先净化再显示 |
@@ -151,7 +151,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 | `XTooltip`、`XDropdown` | 提示与下拉菜单 |
 | `XIconButton` | 只有图标的按钮：`icon`、`label`（提示文案兼读屏名，必填）、`variant`（缺省 `ghost`） |
 
-公共组件里没有 JSON 编辑器：JSON 只读查看用 `XJsonBlock`，代码与模板用 `XCodeEditor`。
+JSON 只读查看用 `XJsonBlock`；表单里填 JSON 用 `XCodeEditor` 的 `language="json"` 加 `inline`，语法错误边输边标红（样板见参数配置页的 `ConfigValueInput`）。
 
 ### 命令式服务
 

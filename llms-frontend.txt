@@ -146,7 +146,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 | 组件 | 用途 |
 | --- | --- |
 | `Icon`、`IconPicker` | 图标与图标选择器，见[字体图标](./icon) |
-| `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑 |
+| `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑；写 `inline` 即可嵌在表单里当一个字段用，外观同输入框，Tab 去下一个控件 |
 | `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文）；HTML 正文给字段传 `plain-text="htmlPlainText"`，摘要与字数按纯文字算 |
 | `XRichTextEditor` | 富文本编辑器（Tiptap，异步加载）：`v-model` 收发 HTML，清空后是空串；工具栏用组件库的工具条、色板与浮层，编辑区与 `NotificationContent` 的 HTML 正文共用一套排版（通知公告的 HTML 正文） |
 | `NotificationContent` | 通知正文渲染（异步加载）：HTML 正文先净化再显示 |
@@ -157,7 +157,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 | `XTooltip`、`XDropdown` | 提示与下拉菜单 |
 | `XIconButton` | 只有图标的按钮：`icon`、`label`（提示文案兼读屏名，必填）、`variant`（缺省 `ghost`） |
 
-公共组件里没有 JSON 编辑器：JSON 只读查看用 `XJsonBlock`，代码与模板用 `XCodeEditor`。
+JSON 只读查看用 `XJsonBlock`；表单里填 JSON 用 `XCodeEditor` 的 `language="json"` 加 `inline`，语法错误边输边标红（样板见参数配置页的 `ConfigValueInput`）。
 
 ### 命令式服务
 
@@ -1788,7 +1788,7 @@ frontend/
 
 结果存在 `~/stores` 的 auth store。权限变了什么时候在界面上生效：
 
-- **刷新令牌后**：权限清空，下一次导航重取，角色指派、授权的变化随之生效；
+- **刷新令牌后**：当场重取，取到之前沿用原来的权限，菜单与按钮不会空；下一次导航再由守卫重取并重装动态路由。角色指派、授权的变化随之生效；
 - **切换租户、切换激活角色、开始或结束模仿后**：整页重建（`relaunchApp`），壳层状态属于上一个上下文，全部重来；
 - **整页刷新**：守卫重新取一次。
 
@@ -2437,7 +2437,7 @@ component: settings/configs/index  →  src/modules/settings/views/configs/index
 | `meta.permissions` 不在有效权限里 | 进 `/403` |
 | 独立公共页（`meta.standalone`，如控制中心、OAuth 同意页）与错误页 | 不挂主布局、不进标签栏 |
 
-刷新令牌后权限清空、下一次导航重取，角色指派的变化随之生效；切换租户、切换激活角色、开始或结束模仿后整页重建（`relaunchApp`），守卫按新会话重取权限、重装菜单路由。
+刷新令牌后当场重取权限、换上新的菜单与按钮，取到之前沿用原来的；动态路由在下一次导航时由守卫重装，角色指派的变化随之生效；切换租户、切换激活角色、开始或结束模仿后整页重建（`relaunchApp`），守卫按新会话重取权限、重装菜单路由。
 
 未读的强制阅读公告不在守卫里处理：主布局挂载时拉取，以不可关闭的弹窗逐条拦截，读完才能继续操作。
 
@@ -2494,7 +2494,7 @@ component: settings/configs/index  →  src/modules/settings/views/configs/index
 `auth.permissions` 调用失败。看网络面板里这个请求的响应；它恢复后下一次导航会重试。
 
 **给账号加了角色，菜单没变？**
-权限与菜单在整页加载时取一次，令牌刷新后下一次导航重取；想立刻看到就刷新页面。
+权限与菜单在整页加载时取一次，令牌刷新后重取；想立刻看到就刷新页面。
 
 **部署到子路径后刷新 404？**
 `history` 模式需要 Web 服务器把未知路径回退到 `index.html`；不想配回退就用缺省的 `hash` 模式。`VITE_BASE` 要与子路径一致。
