@@ -1418,7 +1418,7 @@ export default {
       phone_placeholder: 'Introduce el teléfono',
       phone_invalid: 'Introduce un teléfono válido',
       code_login_subtitle: 'Introduce tu teléfono para recibir un código',
-      slogan_title: 'Núcleo de administración de nivel empresarial',
+      slogan_title: 'Un núcleo de administración atractivo y versátil',
       slogan_desc: 'Ecosistema completo · Ingeniería · Inteligencia · Internacionalización',
       login_method: 'Método de inicio de sesión',
       entry: {

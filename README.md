@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="./assets/banner.png" alt="XiHan.BasicApp, a beautifully crafted general-purpose admin kernel built on XiHan.Framework and XiHan.UI" />
+<img src="./assets/banner.png" alt="XiHan.BasicApp, a beautiful general-purpose admin kernel on .NET + Vue, ready out of the box" />
 
-<h3>An admin kernel with multi-tenancy, fine-grained permissions and auditing out of the box</h3>
+<h3>A beautiful general-purpose admin kernel, ready out of the box, the top pick for the AI era</h3>
 
 <p>
   <a href="https://github.com/XiHanFun/XiHan.BasicApp/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/XiHanFun/XiHan.BasicApp/ci.yml?branch=dev&style=flat-square&label=CI" /></a>
@@ -27,7 +27,7 @@
 
 </div>
 
-XiHan.BasicApp is a general-purpose admin kernel with separate frontend and backend, shipping identity, permissions, tenancy and auditing as a starting point for admin systems. It is the base application of the XiHanFun open-source ecosystem.
+XiHan.BasicApp is built on .NET + Vue. Multi-tenancy, RBAC + ABAC down to field level, approval workflows, form/report/print designers, codegen, chat and calls, AI assistants, plugins and OAuth2/OIDC come built in. It runs on PostgreSQL/MySQL/SQL Server and serves one API over HTTP, gRPC and MCP. It is the base application of the XiHanFun open-source ecosystem.
 
 ## Preview
 
@@ -107,8 +107,8 @@ Local development needs the .NET 10 SDK, Node.js 24+, pnpm 11+ and PostgreSQL 14
 
 | Project | Description |
 | --- | --- |
-| [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) | A fast, lightweight, efficient, thoughtful .NET framework: microkernel, capability graph, pipeline execution |
-| [XiHan.UI](https://github.com/XiHanFun/XiHan.UI) | A fast, lightweight, efficient and thoughtfully built framework-agnostic headless UI component library |
+| [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) | A microkernel .NET framework |
+| [XiHan.UI](https://github.com/XiHanFun/XiHan.UI) | A framework-agnostic headless UI library |
 
 ## Documentation
 

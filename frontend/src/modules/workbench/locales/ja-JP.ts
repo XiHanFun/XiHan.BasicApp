@@ -53,7 +53,7 @@ export default {
       },
       welcome_greeting: '{name} へようこそ',
       welcome_official: '公式',
-      welcome_desc: 'XiHan.Framework と XiHan.UI をベースにした、デザイン性の高い汎用管理システムのコアです。曦寒懿（XiHanFun）オープンソースエコシステムの基盤アプリで、基盤・コンポーネント・アプリケーションまで揃った完全なエコシステムを備えています。',
+      welcome_desc: '.NET + Vue をベースにした、デザイン性の高い汎用管理システム開発フレームワーク。すぐに使い始められます。曦寒懿（XiHanFun）オープンソースエコシステムの基盤アプリで、XiHan.Framework と XiHan.UI の上に構築されています。',
       welcome_version: '現在のバージョン {version}',
       welcome_docs: 'ドキュメント',
       welcome_changelog: '更新履歴',

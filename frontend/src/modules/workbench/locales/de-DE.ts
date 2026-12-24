@@ -53,7 +53,7 @@ export default {
       },
       welcome_greeting: 'Willkommen bei {name}',
       welcome_official: 'Offiziell',
-      welcome_desc: 'Ein optisch herausragender, universeller Admin-Kern auf Basis von XiHan.Framework und XiHan.UI. Die Basisanwendung des Open-Source-Ökosystems XiHanFun, das Fundament, Komponenten und Anwendungen vollständig abdeckt.',
+      welcome_desc: 'Ein optisch herausragender, universeller Admin-Kern auf Basis von .NET + Vue, sofort einsatzbereit. Die Basisanwendung des Open-Source-Ökosystems XiHanFun, aufgebaut auf XiHan.Framework und XiHan.UI.',
       welcome_version: 'Aktuelle Version {version}',
       welcome_docs: 'Dokumentation',
       welcome_changelog: 'Änderungsprotokoll',

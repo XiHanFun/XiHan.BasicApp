@@ -53,7 +53,7 @@ export default {
       },
       welcome_greeting: 'Добро пожаловать в {name}',
       welcome_official: 'Официально',
-      welcome_desc: 'Аккуратное универсальное ядро панели администрирования на XiHan.Framework и XiHan.UI. Базовое приложение экосистемы с открытым кодом XiHanFun, охватывающей фреймворк, компоненты и приложения.',
+      welcome_desc: 'Красивое универсальное ядро панели администрирования на .NET + Vue, готовое к работе сразу. Базовое приложение экосистемы с открытым кодом XiHanFun, построенное на XiHan.Framework и XiHan.UI.',
       welcome_version: 'Текущая версия {version}',
       welcome_docs: 'Документация',
       welcome_changelog: 'Журнал изменений',

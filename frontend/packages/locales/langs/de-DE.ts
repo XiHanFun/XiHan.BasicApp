@@ -1418,7 +1418,7 @@ export default {
       phone_placeholder: 'Telefonnummer eingeben',
       phone_invalid: 'Bitte geben Sie eine gültige 11-stellige Telefonnummer ein',
       code_login_subtitle: 'Geben Sie Ihre Telefonnummer ein, um einen Bestätigungscode zu erhalten',
-      slogan_title: 'Enterprise-Kern für Verwaltungsplattformen',
+      slogan_title: 'Ein schöner, universeller Admin-Kern',
       slogan_desc: 'Vollständiges Ökosystem · Engineering · Intelligent · International',
       login_method: 'Anmeldemethode',
       entry: {

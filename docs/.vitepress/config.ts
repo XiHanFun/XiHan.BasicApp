@@ -7,7 +7,7 @@ const require = createRequire(import.meta.url);
 const { version } = require("../../frontend/package.json");
 
 const title: string = "曦寒基础应用文档";
-const description: string = "基于曦寒开发框架的能力包式中后台应用";
+const description: string = "基于 .NET + Vue 的超高颜值通用中后台开发框架，开箱即用";
 const keywords: string =
   "曦寒,曦寒懿,基础应用,中后台,多租户,权限,能力包,操作契约,官方文档,开源,XiHanFun,XiHan.BasicApp";
 

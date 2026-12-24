@@ -53,7 +53,7 @@ export default {
       },
       welcome_greeting: '欢迎使用 {name}',
       welcome_official: '官方',
-      welcome_desc: '基于 XiHan.Framework 和 XiHan.UI 的超高颜值通用中后台内核。曦寒懿（XiHanFun）开源生态的基础应用，拥有底座、组件、应用的完整生态。',
+      welcome_desc: '基于 .NET + Vue 的超高颜值通用中后台开发框架，开箱即用。曦寒懿（XiHanFun）开源生态的基础应用，底座是 XiHan.Framework 和 XiHan.UI。',
       welcome_version: '当前版本 {version}',
       welcome_docs: '文档',
       welcome_changelog: '更新日志',

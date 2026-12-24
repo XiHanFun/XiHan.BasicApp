@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="./assets/banner_cn.png" alt="XiHan.BasicApp，基于 XiHan.Framework 和 XiHan.UI 的超高颜值通用中后台内核" />
+<img src="./assets/banner_cn.png" alt="XiHan.BasicApp，基于 .NET + Vue 的超高颜值通用中后台开发框架，开箱即用" />
 
-<h3>多租户、细粒度权限与审计开箱即用的中后台内核</h3>
+<h3>超高颜值通用中后台开发框架，开箱即用，AI 时代的不二之选</h3>
 
 <p>
   <a href="https://github.com/XiHanFun/XiHan.BasicApp/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/XiHanFun/XiHan.BasicApp/ci.yml?branch=dev&style=flat-square&label=CI" /></a>
@@ -27,7 +27,7 @@
 
 </div>
 
-XiHan.BasicApp 是前后端分离的通用中后台内核，内置身份、权限、租户与审计能力，可作为中后台项目的起点，属曦寒懿（XiHanFun）开源生态的基础应用。
+XiHan.BasicApp 基于 .NET + Vue，内置多租户（共享库/独立库）、RBAC + ABAC 权限（按钮、数据范围、字段级）、工作流审批、表单/报表/打印设计器、代码生成、聊天与音视频通话、AI 助手、插件、OAuth2/OIDC，支持 PostgreSQL/MySQL/SQL Server，一套接口同时提供 HTTP、gRPC、MCP。属曦寒懿（XiHanFun）开源生态的基础应用。
 
 ## 预览
 
@@ -107,8 +107,8 @@ docker compose up -d --build
 
 | 项目 | 说明 |
 | --- | --- |
-| [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) | 快速、轻量、高效、用心的 .NET 开发框架：微内核、能力图谱、管道执行 |
-| [XiHan.UI](https://github.com/XiHanFun/XiHan.UI) | 快速、轻量、高效、用心的框架无关 Headless UI 组件库 |
+| [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) | 基于 .NET 的微内核开发框架 |
+| [XiHan.UI](https://github.com/XiHanFun/XiHan.UI) | 框架无关的 Headless UI 组件库 |
 
 ## 文档
 

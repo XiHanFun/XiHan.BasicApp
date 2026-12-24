@@ -1418,7 +1418,7 @@ export default {
       phone_placeholder: '휴대폰 번호를 입력하세요',
       phone_invalid: '올바른 11자리 휴대폰 번호를 입력하세요',
       code_login_subtitle: '휴대폰 번호를 입력하고 인증 코드를 받아 로그인해요',
-      slogan_title: '엔터프라이즈급 통합 관리 플랫폼 코어',
+      slogan_title: '뛰어난 디자인의 범용 관리 시스템 프레임워크',
       slogan_desc: '생태계 · 엔지니어링 · 지능화 · 국제화',
       login_method: '로그인 방식',
       entry: {

@@ -1418,7 +1418,7 @@ export default {
       phone_placeholder: '電話番号を入力してください',
       phone_invalid: '正しい11桁の電話番号を入力してください',
       code_login_subtitle: '電話番号を入力し、認証コードを受け取ってログインします',
-      slogan_title: 'エンタープライズ向け汎用管理基盤',
+      slogan_title: '美しい汎用管理システム開発フレームワーク',
       slogan_desc: 'エコシステム・エンジニアリング・インテリジェント・国際化',
       login_method: 'ログイン方法',
       entry: {
