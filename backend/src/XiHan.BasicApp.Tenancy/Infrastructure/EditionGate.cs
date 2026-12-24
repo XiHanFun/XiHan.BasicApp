@@ -104,7 +104,7 @@ public sealed class EditionGate : IEditionGate
 
             // 套餐在就按它的白名单收窄
             var whitelist = await services.GetRequiredService<IRepository<SysEditionGrant, Guid>>()
-                .ListAsync(EntityQuery.All<SysEditionGrant>().Where(new Specification<SysEditionGrant>(p => p.EditionId == editionId)), ct).ConfigureAwait(false);
+                .ListAllAsync(new Specification<SysEditionGrant>(p => p.EditionId == editionId), ct).ConfigureAwait(false);
             return string.Join(' ', whitelist.Select(static p => p.PermissionCode).Order(StringComparer.Ordinal));
         }, cancellationToken).ConfigureAwait(false);
     }

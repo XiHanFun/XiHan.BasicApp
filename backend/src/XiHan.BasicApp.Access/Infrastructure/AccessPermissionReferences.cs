@@ -201,8 +201,8 @@ public sealed partial class AccessPermissionReferences(
     /// <param name="codes">权限码</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>授予记录，各侧的角色与用户都有</returns>
-    private ValueTask<IReadOnlyList<PermissionGrantRecord>> GrantsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
-        => records.ListAsync(EntityQuery.All<PermissionGrantRecord>().Where(new Specification<PermissionGrantRecord>(r => codes.Contains(r.Permission))), cancellationToken);
+    private Task<IReadOnlyList<PermissionGrantRecord>> GrantsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+        => records.ListAllAsync(new Specification<PermissionGrantRecord>(r => codes.Contains(r.Permission)), cancellationToken);
 
     /// <summary>
     /// 这些权限码上的授予规则
@@ -210,8 +210,8 @@ public sealed partial class AccessPermissionReferences(
     /// <param name="codes">权限码</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>授予规则，各侧的都有</returns>
-    private ValueTask<IReadOnlyList<SysPermissionRule>> RulesOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
-        => permissionRules.ListAsync(EntityQuery.All<SysPermissionRule>().Where(new Specification<SysPermissionRule>(r => codes.Contains(r.Permission))), cancellationToken);
+    private Task<IReadOnlyList<SysPermissionRule>> RulesOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+        => permissionRules.ListAllAsync(new Specification<SysPermissionRule>(r => codes.Contains(r.Permission)), cancellationToken);
 
     /// <summary>
     /// 挂在这些权限码上的权限条件
@@ -219,8 +219,8 @@ public sealed partial class AccessPermissionReferences(
     /// <param name="codes">权限码</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>条件子句，各侧的都有</returns>
-    private ValueTask<IReadOnlyList<SysPermissionCondition>> ConditionsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
-        => conditions.ListAsync(EntityQuery.All<SysPermissionCondition>().Where(new Specification<SysPermissionCondition>(c => codes.Contains(c.Permission))), cancellationToken);
+    private Task<IReadOnlyList<SysPermissionCondition>> ConditionsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+        => conditions.ListAllAsync(new Specification<SysPermissionCondition>(c => codes.Contains(c.Permission)), cancellationToken);
 
     /// <summary>
     /// 委托了这些权限码的记录
@@ -231,8 +231,8 @@ public sealed partial class AccessPermissionReferences(
     /// <param name="codes">权限码</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>委托记录，已撤销与已到期的也在内</returns>
-    private ValueTask<IReadOnlyList<SysPermissionDelegation>> DelegationsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
-        => delegations.ListAsync(EntityQuery.All<SysPermissionDelegation>().Where(new Specification<SysPermissionDelegation>(d => d.Permission != null && codes.Contains(d.Permission))), cancellationToken);
+    private Task<IReadOnlyList<SysPermissionDelegation>> DelegationsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+        => delegations.ListAllAsync(new Specification<SysPermissionDelegation>(d => d.Permission != null && codes.Contains(d.Permission)), cancellationToken);
 
     /// <summary>
     /// 以这些权限码门控的运营节点

@@ -5,6 +5,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Access.Domain.Entities;
+using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -232,4 +233,62 @@ public sealed class RolesTests : IDisposable
         var (forbidden, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", """{"userName":"frank","displayName":"Frank"}""", erinToken));
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
     }
+
+    [Fact]
+    public async Task OneCall_GrantsDeniesAndRevokesEveryPermission_HoweverManyThereAre()
+    {
+        var bulk = new BulkPermissions();
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddSingleton<IRuntimePermissionSource>(bulk));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var admin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var (_, catalogBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/permissions?side=platform", token: admin));
+        var everything = catalogBody.GetProperty("items").EnumerateArray().Select(static p => p.GetProperty("code").GetString()!).ToList();
+        var (_, roleBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/roles", """{"code":"operator","name":"Operator"}""", admin));
+        var roleId = roleBody.GetProperty("id").GetString()!;
+        var (_, userBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users", """{"userName":"dana","displayName":"Dana"}""", admin));
+        var userId = userBody.GetProperty("id").GetString()!;
+
+        async Task RunAsync(string path, object body)
+        {
+            var (response, result) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, path, JsonSerializer.Serialize(body), admin));
+            Assert.True(response.StatusCode == HttpStatusCode.OK, result.GetRawText());
+            Assert.Empty(result.GetProperty("failed").EnumerateArray());
+            Assert.Equal(everything.Count, result.GetProperty("succeeded").GetArrayLength());
+        }
+
+        async Task<(List<string> Granted, int Denied)> RoleAsync()
+        {
+            var (_, detail) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/roles/{roleId}", token: admin));
+            return (detail.GetProperty("permissions").EnumerateArray().Select(static p => p.GetString()!).ToList(), detail.GetProperty("rules").GetArrayLength());
+        }
+
+        async Task<List<string>> UserAsync(string action)
+        {
+            var (_, listed) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/user-grants?userId={userId}", token: admin));
+            return listed.GetProperty("grants").EnumerateArray().Where(g => g.GetProperty("action").GetString() == action).Select(static g => g.GetProperty("permission").GetString()!).ToList();
+        }
+
+        // 角色：全部授予、改成全部拒绝、再全部撤销，每一步读回来都是完整的
+        await RunAsync($"/api/roles/{roleId}:grant", new { permissions = everything });
+        Assert.Equal(everything, (await RoleAsync()).Granted);
+        await RunAsync($"/api/roles/{roleId}:deny", new { permissions = everything });
+        var denied = await RoleAsync();
+        Assert.Empty(denied.Granted);
+        Assert.Equal(everything.Count, denied.Denied);
+        await RunAsync($"/api/roles/{roleId}:revoke", new { permissions = everything });
+        var revoked = await RoleAsync();
+        Assert.Empty(revoked.Granted);
+        Assert.Equal(0, revoked.Denied);
+
+        // 用户的直接授权同样
+        await RunAsync("/api/user-grants:grant", new { userId, permissions = everything });
+        Assert.Equal(everything, await UserAsync("Grant"));
+        await RunAsync("/api/user-grants:deny", new { userId, permissions = everything });
+        Assert.Empty(await UserAsync("Grant"));
+        Assert.Equal(everything, await UserAsync("Deny"));
+        await RunAsync("/api/user-grants:revoke", new { userId, permissions = everything });
+        Assert.Empty(await UserAsync("Deny"));
+    }
+
 }

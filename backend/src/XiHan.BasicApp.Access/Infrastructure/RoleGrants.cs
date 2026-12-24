@@ -24,16 +24,10 @@ public sealed class RoleGrants(PermissionGrantRecordStore store)
     /// <param name="role">角色</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>权限码，去重并按码排列</returns>
-    public async Task<Result<IReadOnlyList<string>>> ListAsync(SysRole role, CancellationToken cancellationToken)
+    public Task<Result<IReadOnlyList<string>>> ListAsync(SysRole role, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(role);
-        var listed = await store.ListAsync(new PermissionGrantQuery { Subject = RoleService.SubjectOf(role), Take = PermissionGrantQuery.MaxTake }, cancellationToken).ConfigureAwait(false);
-        if (!listed.TryGetValue(out var page))
-        {
-            return listed.Error!;
-        }
-
-        return page.Items.Select(static g => g.Permission).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        return store.ListPermissionsAsync(RoleService.SubjectOf(role), GrantTenantFilter.Any, cancellationToken);
     }
 
     /// <summary>

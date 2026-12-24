@@ -37,14 +37,14 @@ public sealed record GrantableSubAccountPermissionsResponse(IReadOnlyList<Permis
 /// <param name="UserName">登录名：3 到 64 个字符，小写字母开头，只含小写字母、数字、<c>.</c>、<c>_</c>、<c>-</c></param>
 /// <param name="DisplayName">姓名：1 到 64 个字符</param>
 /// <param name="Password">初始密码</param>
-/// <param name="Permissions">勾给它的权限码，最多 500 个，可以一个都不勾</param>
+/// <param name="Permissions">勾给它的权限码，可以一个都不勾</param>
 /// <param name="LoginIpAllowList">登录 IP 白名单（每条一个 IP 或 CIDR，最多 50 条），不填即不限</param>
 /// <param name="Remark">备注，可空</param>
 public sealed record CreateSubAccountRequest(
     [Required, StringLength(64, MinimumLength = 3), RegularExpression("^[a-z][a-z0-9._-]*$")] string UserName,
     [Required, StringLength(64, MinimumLength = 1)] string DisplayName,
     [Required, StringLength(128, MinimumLength = 1)] string Password,
-    [Required, MaxLength(500)] IReadOnlyList<string> Permissions,
+    [Required] IReadOnlyList<string> Permissions,
     [MaxLength(ApiIpAllowList.MaxEntries)] IReadOnlyList<string>? LoginIpAllowList = null,
     [StringLength(500)] string? Remark = null) : IValidatableObject
 {
@@ -60,13 +60,13 @@ public sealed record CreateSubAccountRequest(
 /// </remarks>
 /// <param name="Id">子账号的用户 ID</param>
 /// <param name="DisplayName">姓名：1 到 64 个字符</param>
-/// <param name="Permissions">勾给它的权限码，最多 500 个；没列出的收回，角色带来的与管理员禁止的不受影响</param>
+/// <param name="Permissions">勾给它的权限码；没列出的收回，角色带来的与管理员禁止的不受影响</param>
 /// <param name="LoginIpAllowList">登录 IP 白名单（每条一个 IP 或 CIDR，最多 50 条），不填即不限</param>
 /// <param name="Remark">备注，可空</param>
 public sealed record UpdateSubAccountRequest(
     Guid Id,
     [Required, StringLength(64, MinimumLength = 1)] string DisplayName,
-    [Required, MaxLength(500)] IReadOnlyList<string> Permissions,
+    [Required] IReadOnlyList<string> Permissions,
     [MaxLength(ApiIpAllowList.MaxEntries)] IReadOnlyList<string>? LoginIpAllowList = null,
     [StringLength(500)] string? Remark = null) : IValidatableObject
 {

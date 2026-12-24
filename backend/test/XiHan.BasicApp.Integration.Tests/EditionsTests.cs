@@ -298,4 +298,52 @@ public sealed class EditionsTests : IDisposable
 
         Assert.Contains("access.roles.grant", await EffectiveAsync());
     }
+
+    [Fact]
+    public async Task Whitelists_HoldEveryRegisteredPermission_HoweverManyThereAre()
+    {
+        var bulk = new BulkPermissions();
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Services.AddSingleton<IRuntimePermissionSource>(bulk));
+        await using var running = server;
+        var enterpriseId = await EditionIdAsync(server, platform, "enterprise");
+        var (_, catalogBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/permissions?side=tenant", token: platform));
+        var everything = Codes(catalogBody, "items");
+
+        async Task<List<string?>> SetAsync(IEnumerable<string?> permissions)
+        {
+            var (set, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, $"/api/editions/{enterpriseId}:set-permissions", JsonSerializer.Serialize(new { permissions }), platform));
+            Assert.True(set.StatusCode == HttpStatusCode.OK, body.GetRawText());
+            return Codes(body, "permissions");
+        }
+
+        async Task<List<string?>> EffectiveAsync()
+        {
+            var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/auth:permissions", token: tenant));
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return Codes(body, "permissions");
+        }
+
+        // 全选一次存下，绑定它的租户随即全部用得上；原样再存一次不会撞上已有的行
+        Assert.Equal(everything, await SetAsync(everything));
+        Assert.Equal(WithoutSubAccounts(everything), await EffectiveAsync());
+        Assert.Equal(everything, await SetAsync(everything));
+
+        // 新建时也能一次给全
+        var (created, createdBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/editions", JsonSerializer.Serialize(new { code = "everything", name = "Everything", permissions = everything }), platform));
+        Assert.True(created.StatusCode == HttpStatusCode.Created, createdBody.GetRawText());
+        Assert.Equal(everything, Codes(createdBody, "permissions"));
+
+        // 列表上每个套餐的条数与它自己的白名单一致
+        var (_, listBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/editions", token: platform));
+        foreach (var edition in listBody.GetProperty("items").EnumerateArray())
+        {
+            var (_, detailBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/editions/{edition.GetProperty("id").GetString()}", token: platform));
+            Assert.Equal(detailBody.GetProperty("permissions").GetArrayLength(), edition.GetProperty("permissionCount").GetInt32());
+        }
+
+        // 缩到一个：其余的全部删掉，租户随即只剩这一个
+        Assert.Equal(["identity.users.read"], await SetAsync(["identity.users.read"]));
+        Assert.Equal(["identity.users.read"], await EffectiveAsync());
+    }
+
 }

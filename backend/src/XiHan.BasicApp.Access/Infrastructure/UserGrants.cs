@@ -39,17 +39,11 @@ public sealed class UserGrants(PermissionGrantRecordStore store)
     /// <param name="owner">所属侧</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>权限码，去重并按码排列</returns>
-    public async Task<Result<IReadOnlyList<string>>> ListAsync(Guid userId, string owner, CancellationToken cancellationToken)
+    public Task<Result<IReadOnlyList<string>>> ListAsync(Guid userId, string owner, CancellationToken cancellationToken)
     {
         // 只要这一侧的授予：平台一侧是平台授予（租户为空）
         var tenant = TenantOf(owner) is { } id ? GrantTenantFilter.Of(id) : GrantTenantFilter.Platform;
-        var listed = await store.ListAsync(new PermissionGrantQuery { Subject = SubjectOf(userId), Tenant = tenant, Take = PermissionGrantQuery.MaxTake }, cancellationToken).ConfigureAwait(false);
-        if (!listed.TryGetValue(out var page))
-        {
-            return listed.Error!;
-        }
-
-        return page.Items.Select(static g => g.Permission).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        return store.ListPermissionsAsync(SubjectOf(userId), tenant, cancellationToken);
     }
 
     /// <summary>

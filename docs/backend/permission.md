@@ -81,7 +81,7 @@ Content-Type: application/json
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
 | `roles.create` / `update` / `delete` / `get` / `list` | `access.roles.create` / `update` / `delete` / `read` | 角色码 2–64 位，小写字母开头、只含小写字母数字与 `-`，创建后不可改；`dataScope` 不写即平台角色全部、租户角色只看自己；`requireTwoFactor` 要求成员开启双因素 |
-| `roles.grant` | `access.roles.grant` | 授予权限码（1–200 个），可带生效 / 到期与原因 |
+| `roles.grant` | `access.roles.grant` | 授予权限码（至少 1 个，全部权限可以一次给完），可带生效 / 到期与原因 |
 | `roles.deny` | `access.roles.grant` | 拒绝：撤掉同码授予并写 Deny |
 | `roles.revoke` | `access.roles.grant` | 解除授予或拒绝 |
 | `roles.assign` / `unassign` / `update-member` | `access.roles.assign` | 指派成员（用户须与角色同一侧：注册在这一侧，或本租户的[外部成员](./multi-tenancy#外部成员)与[运维支持成员](./multi-tenancy#运维支持成员)），指派可带有效期，`update-member` 改有效期；再指派时没到期的不变，到期的按这次的有效期续上 |
