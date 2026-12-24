@@ -28,10 +28,29 @@
 | 包名（`AppPackage`） | 程序集名去掉前缀 | `Inventory` |
 | 清单 ID | `xihan.basicapp.` + 包名小写 | `xihan.basicapp.inventory` |
 | 能力 ID | `basicapp.` + 包名小写，版本从 1 起 | `basicapp.inventory@1` |
-| 权限码 | `<包名小写>.<资源>.<动作>` | `inventory.warehouses.read` |
+| 操作 ID | `<资源>.<动词>` | `warehouses.list` |
+| 权限码 | `<包名小写>.<资源>.<动作>`，资源段等于操作 ID 的资源段 | `inventory.warehouses.read` |
 | 错误码 | `<包名大写>_<KIND>_<NNN>` | `INVENTORY_VALIDATION_001` |
 | 消息目录 | `basicapp.` + 包名小写 | `basicapp.inventory` |
 | 配置开关 | `BasicApp:Modules:<包名>:Enabled` | `BasicApp:Modules:Inventory:Enabled` |
+
+### 扩展包的资源名
+
+操作 ID、路由与资源标签都不带包名，整个部署共用一套资源名。会与别的扩展包装在一起，或资源名与内置包重名时，资源段写成 `<包名小写>-<资源>`，操作 ID、权限码与文案键用同一个资源段。例如 `Invoice` 包的开票动态：
+
+| 项 | 写法 |
+| --- | --- |
+| 操作 ID | `invoice-activities.list` |
+| 权限码 | `invoice.invoice-activities.read` |
+| 资源标签 | `openapi.tags.invoice_activities.name` |
+| 操作标题 | `invoice_activities.list.title` |
+| 权限显示名 | `permissions.invoice.invoice_activities.read.name` |
+
+- 权限码的包段已经写了包名，资源段的前缀也不能省。写成 `invoice.activities.read`，资源段就与操作 ID 对不上：架构测试不通过，权限目录按 `openapi.tags.activities.name` 找标题，找不到就显示资源段本身。
+- 几个包登记了同一个标签键时先登记的生效，其余包的分组标题会显示成它的文案。
+- 架构测试只查本仓库里的包，在别处编译的扩展包要自己核对这条规则。
+- 部署里只有自己这一个业务包，资源名又不与内置包重名时可以不带前缀，本例的 `warehouses` 就是这样。
+- 插件一律带短名前缀，安装时核对，见[安装前核对](./plugins#安装前核对)。
 
 ## 选层
 
@@ -350,7 +369,7 @@ public sealed partial class InventoryJsonContext : JsonSerializerContext;
 }
 ```
 
-每个操作资源的标签 `openapi.tags.<资源>.name` 只能由一个包登记（`EveryOperationResource_HasItsTagRegisteredByExactlyOnePackage`），资源名别与已有包撞上。
+每个操作资源的标签 `openapi.tags.<资源>.name` 只能由一个包登记（`EveryOperationResource_HasItsTagRegisteredByExactlyOnePackage`），资源名别与已有包撞上，写法见[扩展包的资源名](#扩展包的资源名)。
 
 ## Feature
 
@@ -587,7 +606,7 @@ public sealed class InventoryTests : IDisposable
 | --- | --- | --- |
 | `TierDependencyTests` | 每个 `src` 工程都是声明了 `AppPackage` 且被宿主引用的包；依赖只指向秩更小的包；只有宿主是 Web 工程 | 宿主没引用新工程；可选模块引用了另一个可选模块 |
 | `PackageStructureTests` | 目录白名单；10 个区域文件键集一致并与消息常量对应；错误码前缀、KIND、唯一与起编；清单 ID、包名、版本、入口与权限声明；资源标签只由一个包登记 | 少翻译了一个区域；建了白名单外的目录（如 `Services/`）；清单的 `Contributes.Permissions` 与权限目录不一致 |
-| `OperationContractTests` | `Expose` 显式写出；操作在 `Operations.<资源>` 命名空间；权限码三段式或在匿名白名单；权限码只属于本包且不重复 | 操作文件放错目录；权限码前缀写成别的包 |
+| `OperationContractTests` | `Expose` 显式写出；操作在 `Operations.<资源>` 命名空间；权限码三段式或在匿名白名单，资源段等于操作 ID 的资源段；权限码只属于本包且不重复 | 操作文件放错目录；权限码前缀写成别的包；权限码的资源段少了前缀，与操作 ID 对不上 |
 | `OperationExposureTests` | 超出 HTTP 的操作都在表里且只读 | 新操作想暴露给 MCP 却没登记 |
 | `StabilityTests` | Tier 0 到 Tier 2 的清单 `Stable`、Tier 3 `Preview`；操作不比包更稳定 | 可选模块的操作忘了写 `Stability = Stability.Preview` |
 | `EntityMappingTests` | 实体显式写表名、列名，索引名合规 | 漏了 `[SugarColumn(ColumnName = …)]`；索引名没以 `ix_` / `ux_` 加表名开头 |

@@ -239,6 +239,7 @@ foreach (var permission in CrmPermissions.All)
 ```
 
 - 资源段要等于操作 ID 的资源段（操作 `orders.export` → `crm.orders.export`），架构测试守着文法与对应关系；每个码在 10 个区域文件里补 `permissions.<码>.name` / `.description`。
+- 会与别的扩展包装在一起时资源段带包名前缀，操作 ID 与权限码一起带（操作 `crm-orders.export` → `crm.crm-orders.export`），见[扩展包的资源名](./package#扩展包的资源名)。
 - 操作上写 `[Operation("orders.export", Expose = Expose.Http, Permission = CrmPermissions.OrdersExport)]`；只要求登录的自助操作写 `Policy = "authenticated"`。
 - 新码不会自动授给任何角色（`admin` 的 `*` 除外），也不会进已有套餐；要在角色页授予、在套餐页放行。
 - 加一个包的完整步骤见[新增能力包](./package)。
@@ -263,6 +264,10 @@ foreach (var permission in CrmPermissions.All)
 
 ::: details 新权限码租户用不上
 新码不会自动进已有套餐，要在套餐页给相应套餐放行；平台主体不受套餐限制，所以平台上能用、租户里用不上多半是这个原因。
+:::
+
+::: details 权限分组的标题是英文资源段，或显示成别的包的文案
+标题按权限码的资源段取 `openapi.tags.<资源>.name`。显示成英文资源段，多半是权限码的资源段与操作 ID 的不一致，或没登记这个键；显示成别的包的文案，是两个包的资源段重名。两种情况都按[扩展包的资源名](./package#扩展包的资源名)改权限码与文案键。改过的权限码是新码，要重新授给角色，并在套餐白名单里放行。
 :::
 
 ## 延伸阅读
