@@ -2889,8 +2889,9 @@ return new OrderPage([.. rows.Select(OrderResponse.From)], total.Value, request.
 - `wholeList: true`：列表操作一次返回整份、不分页也不收筛选（权限目录、菜单、套餐），只给「全部」一档；菜单整棵树按先序展开成行。
 - `searchOnly: true`：列表总带着页面自己的条件（如当前模式、日期区间），去掉筛选就不是这张列表了，不给「全部」一档。
 - `columnPaths`：在浏览器里算出来的字段，响应里没有这个键。给响应里的取值路径（点号接下一层、数组用下标，`|` 分隔几条备选），如作业的 `kind: 'triggers.0.kind'`、委托对象的 `target: 'roleName|permission'`；给 `null` 即导出中心不导这一列（作业的运行状态、约束规则的项数）。本地 CSV 不受影响，照常取行里的值。
+- 时间列：`dataType` 是 `date` 或 `datetime` 的列按显示时区（偏好设置的应用时区）写，与页面、本地 CSV 同样的格式。值是时刻的列即使写了 `render`，也要声明成时间类型，否则导出的是 UTC 原文。
 
-`files/tests/views/export-center/page-columns.spec.ts` 挂载每个声明了导出的页面，核对导出的列都能在列表操作的响应里取到值、业务类型都登记在导出中心页的 `KNOWN_BUSINESS_TYPES` 里（导出中心按它把业务类型显示成页面或页签的标题）。
+`files/tests/views/export-center/page-columns.spec.ts` 挂载每个声明了导出的页面，核对导出的列都能在列表操作的响应里取到值、时刻的列声明成时间类型、业务类型都登记在导出中心页的 `KNOWN_BUSINESS_TYPES` 里（导出中心按它把业务类型显示成页面或页签的标题）。
 
 有导入字段且资源实现了 `create` 或 `importCenter` 时出导入按钮，声明了 `importPermission` 的还要有该权限（导入用新建权限）。导入字段缺省是标了 `importable` 的字段；模板与列表列对不上时（列表一列合并显示了几个字段，或导入要的字段列表里没有）在页面上写 `importFields` 显式给出，选项直接写 `options`。导入时可下载按导入字段生成的 CSV 模板：
 

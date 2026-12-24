@@ -191,6 +191,16 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 
 - 消息与回调按路由与守卫处理，内置命令 `/start`、`/help`、`/myid`、`/bind`；处理器登记有误（命令重复、正则写错）启动即失败。
 - 出站发送带重试（`BasicApp:Notification:Telegram:Retry`），最终失败可私发管理员告警；回复文案在 `BasicApp:Notification:Telegram:Texts`。
+- 图片与文件可以给地址、Telegram 的 `file_id`，也可以直接上传内容（`TelegramNotifier` 的 `SendPhotoAsync`、`SendDocumentAsync` 收 `TelegramFile`）。Bot API 的上限是图片 10 MB、文件 50 MB、说明 1024 个字符。
+
+### 群内中英互译 {#群内互译}
+
+机器人的「群内互译」打开后（缺省关），群里的消息含汉字就译成英文，其余译成中文，引用原消息回复译文。用的是缺省 [AI 提供商](./ai#提供商)，所以**群聊内容会发给那家模型厂商**，开之前先征得群里的人同意。
+
+- 不译：命令、私聊、机器人发的消息、编辑过的消息，超过 2000 字的，以及只有单号、网址、金额或用户名的。
+- 别的消息处理器先处理，已经接手的不再翻译；翻译了的消息不再触发兜底回复。
+- 没译成（没有缺省提供商、模型不可用、等了 30 秒还没好）只记日志，群里不提示。AI 模块关掉时不翻译。
+- Telegram 的机器人缺省只收命令与对它的回复，要在 BotFather 里关掉隐私模式（`/setprivacy`）再把机器人重新拉进群，才收得到普通消息。
 
 操作 `telegram-bots.list / get / create / update / delete`，权限 `notification.telegram-bots.*`。
 
@@ -232,6 +242,7 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 - **新增模板**：给自己的业务加模板时，在种子里按编码写平台模板（只首写），代码里按编码发；文案与变量说明写在模板的说明里。
 - **Telegram 群绑定的主体**：实现 `ITelegramBindingOwner` 并 `AddTelegramBindingOwner<T>()`，绑定页即出现这一类主体（Identity 的外部参与方就是这样接入的）。
 - **Telegram 命令与消息处理器**：处理器接口（`ITelegramCommandHandler`、`ITelegramCallbackHandler`、`ITelegramMessageHandler` 等）在 Notification 包里，依赖 Notification 的包在 Feature 里以作用域服务登记（`TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, MyCommand>())`）。命令与别名重复、正则写错启动即失败。
+- **套用消息模板**：自己的包要按同一套规则渲染模板时用 `TemplateRenderer.TryRender`（限时、限循环与嵌套深度），不另写渲染。
 - **接收方订阅领域事件再发通知**：处理器按消息 ID 幂等；只能「至少一次」的通知要在同一事务里先写回执表，再投递站内信。
 
 ## 常见问题

@@ -4,6 +4,15 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
+## 未发布
+
+::: tip 升级须知
+- Telegram 机器人表 `sys_telegram_bot` 多一列 `enable_translation`，启动时自动补上；关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./backend/cli#schema-upgrade)
+:::
+
+- **新增** Telegram 群内中英互译：每个机器人单独开，缺省关；开启后群聊内容会发给缺省 AI 提供商的模型厂商（见[群内互译](./backend/messaging#群内互译)）
+- **新增** 二次开发：Telegram 可以直接上传图片与文件内容，别的包可以用 `ITextTranslator` 翻译文字、用 `TemplateRenderer` 渲染消息模板
+
 ## v6.7.0（2026-12-24）
 
 ::: tip 升级须知

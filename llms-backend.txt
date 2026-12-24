@@ -530,6 +530,7 @@ AI 模块的配置分三层，各管一件事：
 | 换向量库 | 知识库建在框架的 VectorData 抽象上：在 `Program.cs` 调 `BasicAppHost.Create(args, configure: …)` 的 `configure` 回调里登记别的 `VectorStore` 连接器（不配 Qdrant），宿主同样会装知识库 |
 | 自定义护栏 | 实现框架的 `IAIGuardrail` 并经 `AddAIGuardrail<T>()` 登记，与内置的关键词护栏一起执行，见框架文档的[护栏](https://framework.docs.xihanfun.com/ai/chat#护栏) |
 | 非 OpenAI 兼容的模型 | 本模块只用 OpenAI 兼容协议。多数厂商与自建推理服务都提供兼容端点；确实没有的，在它前面放一层兼容网关 |
+| 在别的包里翻译文字 | 注入 Contracts 的 `IEnumerable<ITextTranslator>`，用缺省提供商翻译；AI 关掉时没有实现，调用方自己决定不译还是报错。Telegram 的[群内互译](./messaging#群内互译)就是这样接的 |
 | 自己的助手实现 | 聊天只认 Contracts 的 `IChatAssistants`，见[在线聊天 › 扩展与二次开发](./chat#扩展与二次开发) |
 
 ## 常见问题
@@ -4772,7 +4773,7 @@ files.abort-upload        放弃，丢弃已上传的分片
 
 | 操作 | 说明 |
 | --- | --- |
-| `export-tasks.submit` | 提交导出：要导出的列表操作 ID（如 `users.list`）、请求快照、列（取值路径、表头与取值映射）、范围（`CurrentPage` / `SearchResult` / `All`）、格式（`Csv` / `Xlsx`） |
+| `export-tasks.submit` | 提交导出：要导出的列表操作 ID（如 `users.list`）、请求快照、列（取值路径、表头、取值映射与取值形状）、范围（`CurrentPage` / `SearchResult` / `All`）、格式（`Csv` / `Xlsx`）、导出时区（IANA 名，如 `Asia/Shanghai`） |
 | `export-tasks.list` / `get` | 我的导出，缺省按提交时间倒序 |
 | `export-tasks.cancel` | 只能取消排队中的，执行中的不能取消（`FILES_CONFLICT_007`）；取消记为失败并写明已取消 |
 | `export-tasks.delete` | 批量；结果文件一并删除，执行中的逐项拒绝 |
@@ -4780,6 +4781,8 @@ files.abort-upload        放弃，丢弃已上传的分片
 都只要求登录，每人只看得到自己的任务。任务进进程内队列，后台至多并发 2 个，以发起人的凭据每页 500 行逐页调用对应的列表操作，权限、租户、数据范围与字段安全照常判定，一次至多导出一百万行；凭据过期或会话吊销即失败。结果存成 7 天的临时文件。进度经 `TaskProgress` 推给发起人（每写一千行或到 99%、完成或失败，见[任务进度](./realtime#任务进度)），文案与失败原因按提交时的区域翻译；执行时抛异常，任务的失败原因只有异常类型，完整异常看应用日志。
 
 列按取值路径从列表响应的一行里取值：属性名，深一层用点号接，数组用下标（`last.startedAt`、`triggers.0.kind`），`|` 分隔几条备选、取第一条有文字的；走不到即空。一次返回整份的列表（权限目录、菜单、套餐）没有 `total`，按取到的行数算；树形列表（项带 `children`）按先序展开成行。
+
+列的取值形状有 `Text`（缺省，照响应里的原文写）、`Date` 与 `DateTime`：后两种换到导出时区，写成 `2026-12-25` 与 `2026-12-25 03:01:37`，CSV 与 XLSX 一样。没带导出时区、只有日历日或读不成时刻的值照原文写；时区名认不出即 `FILES_VALIDATION_028`。时区只在进程内的作业里、不落库。
 
 前端声明了导出的列表页都接了导出中心，只有部门树（`departments.tree` 不是列表操作）仍是浏览器里的本地 CSV（见[列表页引擎](../frontend/schema-page)）。
 
@@ -5935,6 +5938,16 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 
 - 消息与回调按路由与守卫处理，内置命令 `/start`、`/help`、`/myid`、`/bind`；处理器登记有误（命令重复、正则写错）启动即失败。
 - 出站发送带重试（`BasicApp:Notification:Telegram:Retry`），最终失败可私发管理员告警；回复文案在 `BasicApp:Notification:Telegram:Texts`。
+- 图片与文件可以给地址、Telegram 的 `file_id`，也可以直接上传内容（`TelegramNotifier` 的 `SendPhotoAsync`、`SendDocumentAsync` 收 `TelegramFile`）。Bot API 的上限是图片 10 MB、文件 50 MB、说明 1024 个字符。
+
+### 群内中英互译 {#群内互译}
+
+机器人的「群内互译」打开后（缺省关），群里的消息含汉字就译成英文，其余译成中文，引用原消息回复译文。用的是缺省 [AI 提供商](./ai#提供商)，所以**群聊内容会发给那家模型厂商**，开之前先征得群里的人同意。
+
+- 不译：命令、私聊、机器人发的消息、编辑过的消息，超过 2000 字的，以及只有单号、网址、金额或用户名的。
+- 别的消息处理器先处理，已经接手的不再翻译；翻译了的消息不再触发兜底回复。
+- 没译成（没有缺省提供商、模型不可用、等了 30 秒还没好）只记日志，群里不提示。AI 模块关掉时不翻译。
+- Telegram 的机器人缺省只收命令与对它的回复，要在 BotFather 里关掉隐私模式（`/setprivacy`）再把机器人重新拉进群，才收得到普通消息。
 
 操作 `telegram-bots.list / get / create / update / delete`，权限 `notification.telegram-bots.*`。
 
@@ -5976,6 +5989,7 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 - **新增模板**：给自己的业务加模板时，在种子里按编码写平台模板（只首写），代码里按编码发；文案与变量说明写在模板的说明里。
 - **Telegram 群绑定的主体**：实现 `ITelegramBindingOwner` 并 `AddTelegramBindingOwner<T>()`，绑定页即出现这一类主体（Identity 的外部参与方就是这样接入的）。
 - **Telegram 命令与消息处理器**：处理器接口（`ITelegramCommandHandler`、`ITelegramCallbackHandler`、`ITelegramMessageHandler` 等）在 Notification 包里，依赖 Notification 的包在 Feature 里以作用域服务登记（`TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, MyCommand>())`）。命令与别名重复、正则写错启动即失败。
+- **套用消息模板**：自己的包要按同一套规则渲染模板时用 `TemplateRenderer.TryRender`（限时、限循环与嵌套深度），不另写渲染。
 - **接收方订阅领域事件再发通知**：处理器按消息 ID 幂等；只能「至少一次」的通知要在同一事务里先写回执表，再投递站内信。
 
 ## 常见问题
@@ -8727,7 +8741,7 @@ Reporting 关掉时登记照样无害，没有消费方。
 ## 导出
 
 - **屏幕上这一份**：报表中心的「下载 Excel」把查看器此刻的结果（当时的参数、联动与卡片筛选都算在里面）在浏览器里写成工作簿，不再取数。看板上只有图表与指标时没有可导出的表格。
-- **全部数据**：明细表、分组报表与交叉表的主体数据集可以交给[导出中心](./file#导出中心)：任务的业务类型是 `report-dataset-rows.list`，后台以发起人的身份逐页取（每页最多 500 行），不受一次取数的行数上限限制，字段安全同样逐页套用；列取数据集的全部字段，取值是数据集交回的原值（如枚举名），报表里的计算字段不在其中。
+- **全部数据**：明细表、分组报表与交叉表的主体数据集可以交给[导出中心](./file#导出中心)：任务的业务类型是 `report-dataset-rows.list`，后台以发起人的身份逐页取（每页最多 500 行），不受一次取数的行数上限限制，字段安全同样逐页套用；列取数据集的全部字段，日期与日期时间按发起人的显示时区写，其余是数据集交回的原值（如枚举名），报表里的计算字段不在其中。
 
 ## 分类字典
 
