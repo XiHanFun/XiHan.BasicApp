@@ -56,6 +56,7 @@ const ROW: TelegramBotRow = {
   allowedGroupChatIds: '-1001234567890',
   allowedCommands: 'start,help',
   enableFallbackReply: true,
+  enableTranslation: true,
   broadcastChatIds: '-1001234567890,-1009876543210',
   isEnabled: true,
   order: 0,
@@ -65,11 +66,16 @@ const ROW: TelegramBotRow = {
 }
 
 describe('平台托管的 Telegram 机器人：列表筛选', () => {
-  it('是否启用与是否兜底回复都按 true / false 精确匹配', () => {
+  it('是否启用、是否兜底回复与是否群内互译都按 true / false 精确匹配', () => {
     const request = toPageRequest({
       page: 1,
       pageSize: 20,
-      filters: { keyword: 'ops', isEnabled: 'true', enableFallbackReply: 'false' },
+      filters: {
+        keyword: 'ops',
+        isEnabled: 'true',
+        enableFallbackReply: 'false',
+        enableTranslation: 'true',
+      },
       conditionFilters: [],
       sorts: [
         { field: 'name', order: 'asc' },
@@ -78,6 +84,7 @@ describe('平台托管的 Telegram 机器人：列表筛选', () => {
     expect(request.filters).toEqual([
       { field: 'isEnabled', operator: 'eq', value: 'true' },
       { field: 'enableFallbackReply', operator: 'eq', value: 'false' },
+      { field: 'enableTranslation', operator: 'eq', value: 'true' },
     ])
     expect(request.keyword).toBe('ops')
     expect(request.sorts).toEqual([
@@ -134,6 +141,7 @@ describe('平台托管的 Telegram 机器人：表单', () => {
       allowedGroupChatIds: null,
       allowedCommands: '/start',
       enableFallbackReply: false,
+      enableTranslation: false,
       broadcastChatIds: null,
       isEnabled: true,
       order: 100,
@@ -145,10 +153,12 @@ describe('平台托管的 Telegram 机器人：表单', () => {
       token: '',
       broadcastChatIds: '-1001234567890,-1009876543210',
       enableFallbackReply: true,
+      enableTranslation: true,
       remark: '',
     })
     expect(toUpdateBody({ ...filled, id: 'g1' })).toMatchObject({
       id: 'g1',
+      enableTranslation: true,
       token: null,
       allowedCommands: 'start,help',
       remark: null,

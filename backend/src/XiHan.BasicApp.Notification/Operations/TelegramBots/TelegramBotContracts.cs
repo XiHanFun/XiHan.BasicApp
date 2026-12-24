@@ -17,13 +17,14 @@ namespace XiHan.BasicApp.Notification.Operations.TelegramBots;
 /// <param name="AllowedGroupChatIds">群组白名单（逗号分隔）</param>
 /// <param name="AllowedCommands">命令白名单（逗号分隔）</param>
 /// <param name="EnableFallbackReply">是否兜底回复</param>
+/// <param name="EnableTranslation">是否在群里中英互译</param>
 /// <param name="BroadcastChatIds">广播群（逗号分隔）</param>
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
 /// <param name="CreatedAt">创建时间</param>
 /// <param name="ModifiedAt">修改时间</param>
-public sealed record TelegramBotResponse(Guid Id, string Name, bool HasToken, string? AdminUsers, string? AllowedGroupChatIds, string? AllowedCommands, bool EnableFallbackReply, string? BroadcastChatIds, bool IsEnabled, int Order, string? Remark, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)
+public sealed record TelegramBotResponse(Guid Id, string Name, bool HasToken, string? AdminUsers, string? AllowedGroupChatIds, string? AllowedCommands, bool EnableFallbackReply, bool EnableTranslation, string? BroadcastChatIds, bool IsEnabled, int Order, string? Remark, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)
 {
     /// <summary>
     /// 从实体投影
@@ -33,7 +34,7 @@ public sealed record TelegramBotResponse(Guid Id, string Name, bool HasToken, st
     public static TelegramBotResponse From(SysTelegramBot b)
     {
         ArgumentNullException.ThrowIfNull(b);
-        return new(b.Id, b.Name, !string.IsNullOrEmpty(b.Token), b.AdminUsers, b.AllowedGroupChatIds, b.AllowedCommands, b.EnableFallbackReply, b.BroadcastChatIds, b.IsEnabled, b.Order, b.Remark, b.CreatedAt, b.ModifiedAt);
+        return new(b.Id, b.Name, !string.IsNullOrEmpty(b.Token), b.AdminUsers, b.AllowedGroupChatIds, b.AllowedCommands, b.EnableFallbackReply, b.EnableTranslation, b.BroadcastChatIds, b.IsEnabled, b.Order, b.Remark, b.CreatedAt, b.ModifiedAt);
     }
 }
 
@@ -46,6 +47,7 @@ public sealed record TelegramBotResponse(Guid Id, string Name, bool HasToken, st
 /// <param name="AllowedGroupChatIds">群组白名单（逗号分隔）</param>
 /// <param name="AllowedCommands">命令白名单（逗号分隔）</param>
 /// <param name="EnableFallbackReply">是否兜底回复</param>
+/// <param name="EnableTranslation">是否在群里中英互译</param>
 /// <param name="BroadcastChatIds">广播群（逗号分隔）</param>
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
@@ -57,6 +59,7 @@ public sealed record CreateTelegramBotRequest(
     [StringLength(500)] string? AllowedGroupChatIds = null,
     [StringLength(500)] string? AllowedCommands = null,
     bool EnableFallbackReply = false,
+    bool EnableTranslation = false,
     [StringLength(500)] string? BroadcastChatIds = null,
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
@@ -66,7 +69,7 @@ public sealed record CreateTelegramBotRequest(
     /// 转成内容
     /// </summary>
     /// <returns>内容</returns>
-    public TelegramBotDraft ToDraft() => new(Name, Token, AdminUsers, AllowedGroupChatIds, AllowedCommands, EnableFallbackReply, BroadcastChatIds, IsEnabled, Order, Remark);
+    public TelegramBotDraft ToDraft() => new(Name, Token, AdminUsers, AllowedGroupChatIds, AllowedCommands, EnableFallbackReply, EnableTranslation, BroadcastChatIds, IsEnabled, Order, Remark);
 }
 
 /// <summary>
@@ -82,6 +85,7 @@ public sealed record CreateTelegramBotRequest(
 /// <param name="AllowedGroupChatIds">群组白名单（逗号分隔）</param>
 /// <param name="AllowedCommands">命令白名单（逗号分隔）</param>
 /// <param name="EnableFallbackReply">是否兜底回复</param>
+/// <param name="EnableTranslation">是否在群里中英互译</param>
 /// <param name="BroadcastChatIds">广播群（逗号分隔）</param>
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
@@ -94,6 +98,7 @@ public sealed record UpdateTelegramBotRequest(
     [StringLength(500)] string? AllowedGroupChatIds = null,
     [StringLength(500)] string? AllowedCommands = null,
     bool EnableFallbackReply = false,
+    bool EnableTranslation = false,
     [StringLength(500)] string? BroadcastChatIds = null,
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
@@ -103,5 +108,5 @@ public sealed record UpdateTelegramBotRequest(
     /// 转成内容
     /// </summary>
     /// <returns>内容</returns>
-    public TelegramBotDraft ToDraft() => new(Name, Token, AdminUsers, AllowedGroupChatIds, AllowedCommands, EnableFallbackReply, BroadcastChatIds, IsEnabled, Order, Remark);
+    public TelegramBotDraft ToDraft() => new(Name, Token, AdminUsers, AllowedGroupChatIds, AllowedCommands, EnableFallbackReply, EnableTranslation, BroadcastChatIds, IsEnabled, Order, Remark);
 }

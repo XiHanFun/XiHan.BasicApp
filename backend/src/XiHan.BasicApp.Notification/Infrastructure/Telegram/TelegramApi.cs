@@ -3,7 +3,9 @@
 
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using XiHan.BasicApp.Contracts;
@@ -108,10 +110,18 @@ public sealed record TelegramApiResult(bool Ok, JsonElement Result, int? ErrorCo
 }
 
 /// <summary>
+/// 要上传的图片或文件
+/// </summary>
+/// <param name="Name">文件名（带扩展名）</param>
+/// <param name="ContentType">内容类型，如 <c>image/png</c></param>
+/// <param name="Content">内容</param>
+public sealed record TelegramFile(string Name, string ContentType, ReadOnlyMemory<byte> Content);
+
+/// <summary>
 /// Bot API 的底层调用
 /// </summary>
 /// <remarks>
-/// <c>POST {根地址}/bot{令牌}/{方法}</c>，载荷是 JSON；读 <c>ok</c> / <c>result</c> / <c>error_code</c> / <c>description</c> / <c>parameters.retry_after</c>
+/// <c>POST {根地址}/bot{令牌}/{方法}</c>，载荷是 JSON，带文件时是 multipart 表单；读 <c>ok</c> / <c>result</c> / <c>error_code</c> / <c>description</c> / <c>parameters.retry_after</c>
 /// 不重试、不审计（由 <see cref="TelegramNotifier"/> 负责）；异常说明里抹掉令牌
 /// </remarks>
 /// <param name="http">HTTP 客户端</param>
@@ -126,7 +136,20 @@ public sealed class TelegramApi(ITelegramHttp http)
     /// <param name="payload">载荷</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>结果</returns>
-    public async Task<TelegramApiResult> CallAsync(TelegramNetwork network, string token, string method, JsonObject payload, CancellationToken cancellationToken)
+    public Task<TelegramApiResult> CallAsync(TelegramNetwork network, string token, string method, JsonObject payload, CancellationToken cancellationToken)
+        => CallAsync(network, token, method, payload, null, cancellationToken);
+
+    /// <summary>
+    /// 调一个方法，连同要上传的文件
+    /// </summary>
+    /// <param name="network">网络设置</param>
+    /// <param name="token">机器人令牌</param>
+    /// <param name="method">方法名</param>
+    /// <param name="payload">载荷，不含文件那一项</param>
+    /// <param name="upload">文件与它在方法里的参数名（如 <c>photo</c>），不上传为空</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>结果</returns>
+    public async Task<TelegramApiResult> CallAsync(TelegramNetwork network, string token, string method, JsonObject payload, (string Field, TelegramFile File)? upload, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(network);
         ArgumentException.ThrowIfNullOrEmpty(token);
@@ -135,7 +158,11 @@ public sealed class TelegramApi(ITelegramHttp http)
         var uri = new Uri($"{network.EffectiveBaseUrl}/bot{token}/{method}");
         try
         {
-            using var response = await http.ClientFor(network).PostAsJsonAsync(uri, payload, NotificationJsonContext.Default.JsonObject, cancellationToken).ConfigureAwait(false);
+            // 请求正文发完就释放，重试时要重新组一份，所以在这里组
+            using HttpContent content = upload is { } attached
+                ? Form(payload, attached.Field, attached.File)
+                : JsonContent.Create(payload, NotificationJsonContext.Default.JsonObject);
+            using var response = await http.ClientFor(network).PostAsync(uri, content, cancellationToken).ConfigureAwait(false);
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             JsonDocument json;
             try
@@ -170,6 +197,49 @@ public sealed class TelegramApi(ITelegramHttp http)
         {
             return new TelegramApiResult(false, default, null, exception.GetType().Name + ": " + Scrub(exception.Message, token), null);
         }
+    }
+
+    /// <summary>
+    /// 把载荷与文件组成 multipart 表单
+    /// </summary>
+    /// <remarks>
+    /// 文字原样写，数字、真假与对象写成 JSON，都是 Bot API 对表单的要求
+    /// </remarks>
+    /// <param name="payload">载荷</param>
+    /// <param name="field">文件的参数名</param>
+    /// <param name="file">文件</param>
+    /// <returns>请求正文</returns>
+    private static MultipartContent Form(JsonObject payload, string field, TelegramFile file)
+    {
+        // 文件名可能是中文，头按 UTF-8 写，Bot API 不认编码过的文件名
+        var form = new MultipartContent("form-data") { HeaderEncodingSelector = static (_, _) => Encoding.UTF8 };
+        foreach (var (name, value) in payload)
+        {
+            if (value is not null)
+            {
+                form.Add(Part(new StringContent(value.GetValueKind() == JsonValueKind.String ? value.GetValue<string>() : value.ToJsonString()), name, null));
+            }
+        }
+
+        var content = new ReadOnlyMemoryContent(file.Content);
+        content.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
+        form.Add(Part(content, field, file.Name));
+        return form;
+    }
+
+    /// <summary>
+    /// 给表单的一项写上参数名与文件名
+    /// </summary>
+    /// <param name="content">这一项的内容</param>
+    /// <param name="field">参数名</param>
+    /// <param name="fileName">文件名，不是文件为空</param>
+    /// <returns>写好头的同一份内容</returns>
+    private static HttpContent Part(HttpContent content, string field, string? fileName)
+    {
+        // 引号、反斜杠与换行会截断这个头，换成下划线
+        var suffix = fileName is null ? string.Empty : $"; filename=\"{string.Join('_', fileName.Split('"', '\\', '\r', '\n'))}\"";
+        content.Headers.TryAddWithoutValidation("Content-Disposition", $"form-data; name=\"{field}\"{suffix}");
+        return content;
     }
 
     /// <summary>

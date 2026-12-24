@@ -329,7 +329,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         var admins = TelegramBotService.Split(row.AdminUsers).Select(static s => long.TryParse(s, out var v) ? v : 0).Where(static v => v > 0).Distinct().ToList();
         var groups = TelegramBotService.Split(row.AllowedGroupChatIds).Select(static s => long.TryParse(s, out var v) ? v : 0).Where(static v => v != 0).Distinct().ToList();
         var commands = TelegramBotService.Split(row.AllowedCommands).Select(TelegramCommands.Normalize).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-        return new TelegramBot(row.Id, name, token.Trim(), admins, groups, commands, row.EnableFallbackReply);
+        return new TelegramBot(row.Id, name, token.Trim(), admins, groups, commands, row.EnableFallbackReply) { EnableTranslation = row.EnableTranslation };
     }
 
     /// <summary>

@@ -68,6 +68,15 @@ public sealed class SysTelegramBot : AppAuditedEntity
     public bool EnableFallbackReply { get; set; }
 
     /// <summary>
+    /// 是否在群里中英互译
+    /// </summary>
+    /// <remarks>
+    /// 群里的消息会发给缺省 AI 提供商的模型厂商
+    /// </remarks>
+    [SugarColumn(ColumnName = "enable_translation", IsNullable = false, ColumnDescription = "是否在群里中英互译")]
+    public bool EnableTranslation { get; set; }
+
+    /// <summary>
     /// 广播群的 chat ID（逗号分隔）
     /// </summary>
     /// <remarks>

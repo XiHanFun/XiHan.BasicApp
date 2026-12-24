@@ -13,13 +13,16 @@ import { blankToNull } from '~/utils'
 
 export type TelegramBotRow = ResponseOf<'telegram-bots.list'>['items'][number]
 
-/** 列表的后端筛选：关键字匹配名称；是否启用、是否兜底回复按 true / false 精确匹配（缺省按排序再按名称） */
+/** 列表的后端筛选：关键字匹配名称；是否启用、是否兜底回复、是否群内互译按 true / false 精确匹配（缺省按排序再按名称） */
 export const TELEGRAM_BOT_QUERY: PageQueryMapping = {
-  filters: { isEnabled: 'eq', enableFallbackReply: 'eq' },
+  filters: { isEnabled: 'eq', enableFallbackReply: 'eq', enableTranslation: 'eq' },
 }
 
 /** 令牌文法（与后端一致）：BotFather 给出的「数字:字符串」 */
 export const TELEGRAM_TOKEN_PATTERN = /^\d{3,}:[\w-]{20,}$/
+
+/** 群内互译最长翻译多少字（与后端一致） */
+export const MAX_TRANSLATED_LENGTH = 2000
 
 const LONG_MIN = -(2n ** 63n)
 const LONG_MAX = 2n ** 63n - 1n
@@ -56,12 +59,14 @@ export interface TelegramBotForm {
   allowedCommands: string
   broadcastChatIds: string
   enableFallbackReply: boolean
+  /** 在群里中英互译，消息会发给模型厂商 */
+  enableTranslation: boolean
   isEnabled: boolean
   order: null | number
   remark: string
 }
 
-/** 新建时的初值：启用，不开兜底回复 */
+/** 新建时的初值：启用，不开兜底回复与群内互译 */
 export function emptyTelegramBotForm(): TelegramBotForm {
   return {
     id: null,
@@ -72,6 +77,7 @@ export function emptyTelegramBotForm(): TelegramBotForm {
     allowedCommands: '',
     broadcastChatIds: '',
     enableFallbackReply: false,
+    enableTranslation: false,
     isEnabled: true,
     order: 100,
     remark: '',
@@ -89,6 +95,7 @@ export function toTelegramBotForm(row: TelegramBotRow): TelegramBotForm {
     allowedCommands: row.allowedCommands ?? '',
     broadcastChatIds: row.broadcastChatIds ?? '',
     enableFallbackReply: row.enableFallbackReply,
+    enableTranslation: row.enableTranslation,
     isEnabled: row.isEnabled,
     order: row.order,
     remark: row.remark ?? '',
@@ -125,6 +132,7 @@ function draft(form: TelegramBotForm) {
     allowedGroupChatIds: blankToNull(form.allowedGroupChatIds),
     allowedCommands: blankToNull(form.allowedCommands),
     enableFallbackReply: form.enableFallbackReply,
+    enableTranslation: form.enableTranslation,
     broadcastChatIds: blankToNull(form.broadcastChatIds),
     isEnabled: form.isEnabled,
     order: form.order ?? 0,

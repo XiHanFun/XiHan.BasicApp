@@ -68427,6 +68427,10 @@
                     "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
                     "type": "boolean"
                   },
+                  "enableTranslation": {
+                    "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+                    "type": "boolean"
+                  },
                   "broadcastChatIds": {
                     "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
                     "type": [
@@ -68511,6 +68515,10 @@
                       "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
                       "type": "boolean"
                     },
+                    "enableTranslation": {
+                      "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+                      "type": "boolean"
+                    },
                     "broadcastChatIds": {
                       "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
                       "type": [
@@ -68553,6 +68561,7 @@
                     "name",
                     "hasToken",
                     "enableFallbackReply",
+                    "enableTranslation",
                     "isEnabled",
                     "order",
                     "createdAt"
@@ -68644,6 +68653,10 @@
                       "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
                       "type": "boolean"
                     },
+                    "enableTranslation": {
+                      "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+                      "type": "boolean"
+                    },
                     "broadcastChatIds": {
                       "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
                       "type": [
@@ -68686,6 +68699,7 @@
                     "name",
                     "hasToken",
                     "enableFallbackReply",
+                    "enableTranslation",
                     "isEnabled",
                     "order",
                     "createdAt"
@@ -68784,6 +68798,10 @@
                     "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
                     "type": "boolean"
                   },
+                  "enableTranslation": {
+                    "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+                    "type": "boolean"
+                  },
                   "broadcastChatIds": {
                     "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
                     "type": [
@@ -68868,6 +68886,10 @@
                       "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
                       "type": "boolean"
                     },
+                    "enableTranslation": {
+                      "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+                      "type": "boolean"
+                    },
                     "broadcastChatIds": {
                       "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
                       "type": [
@@ -68910,6 +68932,7 @@
                     "name",
                     "hasToken",
                     "enableFallbackReply",
+                    "enableTranslation",
                     "isEnabled",
                     "order",
                     "createdAt"
@@ -95257,6 +95280,10 @@
             "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
             "type": "boolean"
           },
+          "enableTranslation": {
+            "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+            "type": "boolean"
+          },
           "broadcastChatIds": {
             "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
             "type": [
@@ -95299,6 +95326,7 @@
           "name",
           "hasToken",
           "enableFallbackReply",
+          "enableTranslation",
           "isEnabled",
           "order",
           "createdAt"

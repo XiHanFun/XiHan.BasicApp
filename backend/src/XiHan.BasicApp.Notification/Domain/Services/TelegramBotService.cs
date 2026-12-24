@@ -28,11 +28,12 @@ namespace XiHan.BasicApp.Notification.Domain.Services;
 /// <param name="AllowedGroupChatIds">群组白名单（逗号分隔）</param>
 /// <param name="AllowedCommands">命令白名单（逗号分隔）</param>
 /// <param name="EnableFallbackReply">是否兜底回复</param>
+/// <param name="EnableTranslation">是否在群里中英互译</param>
 /// <param name="BroadcastChatIds">广播群（逗号分隔）</param>
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
-public sealed record TelegramBotDraft(string Name, string? Token, string? AdminUsers, string? AllowedGroupChatIds, string? AllowedCommands, bool EnableFallbackReply, string? BroadcastChatIds, bool IsEnabled, int Order, string? Remark);
+public sealed record TelegramBotDraft(string Name, string? Token, string? AdminUsers, string? AllowedGroupChatIds, string? AllowedCommands, bool EnableFallbackReply, bool EnableTranslation, string? BroadcastChatIds, bool IsEnabled, int Order, string? Remark);
 
 /// <summary>
 /// Telegram 机器人的规则（平台托管）
@@ -289,6 +290,7 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
         bot.AllowedCommands = commands.Value;
         bot.BroadcastChatIds = broadcast.Value;
         bot.EnableFallbackReply = draft.EnableFallbackReply;
+        bot.EnableTranslation = draft.EnableTranslation;
         bot.IsEnabled = draft.IsEnabled;
         bot.Order = draft.Order;
         bot.Remark = Texts.Trimmed(draft.Remark);

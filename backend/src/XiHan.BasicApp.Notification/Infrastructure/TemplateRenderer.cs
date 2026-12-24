@@ -16,7 +16,7 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// 变量写成双花括号包住的变量名
 /// 不给模板加载器（不能引入别的文件），循环与递归设上限，语法树限深（<see cref="TemplateLimits"/>），一次渲染最多 5 秒；HTML 模板里的参数值先做 HTML 编码，参数里的尖括号不会变成标签
 /// </remarks>
-internal static class TemplateRenderer
+public static class TemplateRenderer
 {
     private const int LoopLimit = 1000;
     private const int RecursiveLimit = 20;

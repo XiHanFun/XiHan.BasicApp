@@ -90,6 +90,11 @@ public sealed record TelegramUpdate
     public long UserId { get; init; }
 
     /// <summary>
+    /// 发送人是不是机器人（频道贴文为否）
+    /// </summary>
+    public bool IsFromBot { get; init; }
+
+    /// <summary>
     /// 发送人的语言（缺省 <c>zh-CN</c>）
     /// </summary>
     public string LanguageCode { get; init; } = "zh-CN";
@@ -241,6 +246,7 @@ public sealed record TelegramUpdate
             ChatType = chat is { } ct ? String(ct, "type") : null,
             ChatTitle = chat is { } title ? String(title, "title") : null,
             UserId = from is { } f ? Int64(f, "id") : 0,
+            IsFromBot = from is { } sender && sender.TryGetProperty("is_bot", out var isBot) && isBot.ValueKind == JsonValueKind.True,
             LanguageCode = from is { } lf ? String(lf, "language_code") ?? "zh-CN" : "zh-CN",
             MessageId = Int64(message, "message_id"),
             Text = String(message, "text") ?? String(message, "caption"),

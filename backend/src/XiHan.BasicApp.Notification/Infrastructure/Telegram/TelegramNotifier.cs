@@ -46,7 +46,7 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     {
         ArgumentNullException.ThrowIfNull(text);
         var payload = new JsonObject { ["chat_id"] = chatId, ["text"] = text };
-        return SendAsync(bot, chatId, "sendMessage", "text", text, parseMode, payload, replyToMessageId, replyMarkup, alert: true, cancellationToken);
+        return SendAsync(bot, chatId, "sendMessage", "text", text, parseMode, payload, null, replyToMessageId, replyMarkup, alert: true, cancellationToken);
     }
 
     /// <summary>
@@ -61,13 +61,28 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     /// <returns>结果</returns>
     public Task<TelegramApiResult> SendPhotoAsync(TelegramBot bot, long chatId, string photo, string? caption = null, long? replyToMessageId = null, CancellationToken cancellationToken = default)
     {
-        var payload = new JsonObject { ["chat_id"] = chatId, ["photo"] = photo };
-        if (caption is not null)
-        {
-            payload["caption"] = caption;
-        }
+        var payload = Captioned(chatId, caption);
+        payload["photo"] = photo;
+        return SendAsync(bot, chatId, "sendPhoto", "photo", caption, null, payload, null, replyToMessageId, null, alert: true, cancellationToken);
+    }
 
-        return SendAsync(bot, chatId, "sendPhoto", "photo", caption, null, payload, replyToMessageId, null, alert: true, cancellationToken);
+    /// <summary>
+    /// 上传并发一张图片
+    /// </summary>
+    /// <remarks>
+    /// Bot API 的上限：图片 10 MB，说明 1024 个字符
+    /// </remarks>
+    /// <param name="bot">机器人</param>
+    /// <param name="chatId">会话</param>
+    /// <param name="photo">图片</param>
+    /// <param name="caption">说明（审计里没有说明时记文件名）</param>
+    /// <param name="replyToMessageId">要引用的消息</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>结果</returns>
+    public Task<TelegramApiResult> SendPhotoAsync(TelegramBot bot, long chatId, TelegramFile photo, string? caption = null, long? replyToMessageId = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(photo);
+        return SendAsync(bot, chatId, "sendPhoto", "photo", caption ?? photo.Name, null, Captioned(chatId, caption), ("photo", photo), replyToMessageId, null, alert: true, cancellationToken);
     }
 
     /// <summary>
@@ -82,13 +97,28 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     /// <returns>结果</returns>
     public Task<TelegramApiResult> SendDocumentAsync(TelegramBot bot, long chatId, string document, string? caption = null, long? replyToMessageId = null, CancellationToken cancellationToken = default)
     {
-        var payload = new JsonObject { ["chat_id"] = chatId, ["document"] = document };
-        if (caption is not null)
-        {
-            payload["caption"] = caption;
-        }
+        var payload = Captioned(chatId, caption);
+        payload["document"] = document;
+        return SendAsync(bot, chatId, "sendDocument", "document", caption ?? document, null, payload, null, replyToMessageId, null, alert: true, cancellationToken);
+    }
 
-        return SendAsync(bot, chatId, "sendDocument", "document", caption ?? document, null, payload, replyToMessageId, null, alert: true, cancellationToken);
+    /// <summary>
+    /// 上传并发一个文件
+    /// </summary>
+    /// <remarks>
+    /// Bot API 的上限：文件 50 MB，说明 1024 个字符
+    /// </remarks>
+    /// <param name="bot">机器人</param>
+    /// <param name="chatId">会话</param>
+    /// <param name="document">文件</param>
+    /// <param name="caption">说明（审计里没有说明时记文件名）</param>
+    /// <param name="replyToMessageId">要引用的消息</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>结果</returns>
+    public Task<TelegramApiResult> SendDocumentAsync(TelegramBot bot, long chatId, TelegramFile document, string? caption = null, long? replyToMessageId = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return SendAsync(bot, chatId, "sendDocument", "document", caption ?? document.Name, null, Captioned(chatId, caption), ("document", document), replyToMessageId, null, alert: true, cancellationToken);
     }
 
     /// <summary>
@@ -105,7 +135,7 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     public Task<TelegramApiResult> EditMessageTextAsync(TelegramBot bot, long chatId, long messageId, string text, string? parseMode = null, JsonObject? replyMarkup = null, CancellationToken cancellationToken = default)
     {
         var payload = new JsonObject { ["chat_id"] = chatId, ["message_id"] = messageId, ["text"] = text };
-        return SendAsync(bot, chatId, "editMessageText", "text", text, parseMode, payload, null, replyMarkup, alert: true, cancellationToken);
+        return SendAsync(bot, chatId, "editMessageText", "text", text, parseMode, payload, null, null, replyMarkup, alert: true, cancellationToken);
     }
 
     /// <summary>
@@ -120,7 +150,7 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     public Task<TelegramApiResult> EditMessageReplyMarkupAsync(TelegramBot bot, long chatId, long messageId, JsonObject? replyMarkup, CancellationToken cancellationToken = default)
     {
         var payload = new JsonObject { ["chat_id"] = chatId, ["message_id"] = messageId };
-        return SendAsync(bot, chatId, "editMessageReplyMarkup", "reply_markup", null, null, payload, null, replyMarkup, alert: true, cancellationToken);
+        return SendAsync(bot, chatId, "editMessageReplyMarkup", "reply_markup", null, null, payload, null, null, replyMarkup, alert: true, cancellationToken);
     }
 
     /// <summary>
@@ -189,6 +219,23 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     };
 
     /// <summary>
+    /// 图片与文件消息共用的载荷：会话与说明
+    /// </summary>
+    /// <param name="chatId">会话</param>
+    /// <param name="caption">说明，没有即不写</param>
+    /// <returns>载荷</returns>
+    private static JsonObject Captioned(long chatId, string? caption)
+    {
+        var payload = new JsonObject { ["chat_id"] = chatId };
+        if (caption is not null)
+        {
+            payload["caption"] = caption;
+        }
+
+        return payload;
+    }
+
+    /// <summary>
     /// 发出一条消息：失败退避重试，最后记审计、告警管理员
     /// </summary>
     /// <param name="bot">机器人</param>
@@ -198,12 +245,13 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     /// <param name="content">审计里记的内容</param>
     /// <param name="parseMode">解析模式，认不出按纯文本</param>
     /// <param name="payload">载荷，方法里补上解析模式、引用与按钮</param>
+    /// <param name="upload">要上传的文件与它的参数名，不上传为空</param>
     /// <param name="replyToMessageId">要引用的消息，不引用为空</param>
     /// <param name="replyMarkup">按钮，没有为空</param>
     /// <param name="alert">最终失败时是否告警管理员，发告警本身传假</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>最后一次调用的结果</returns>
-    private async Task<TelegramApiResult> SendAsync(TelegramBot bot, long chatId, string method, string messageType, string? content, string? parseMode, JsonObject payload, long? replyToMessageId, JsonObject? replyMarkup, bool alert, CancellationToken cancellationToken)
+    private async Task<TelegramApiResult> SendAsync(TelegramBot bot, long chatId, string method, string messageType, string? content, string? parseMode, JsonObject payload, (string Field, TelegramFile File)? upload, long? replyToMessageId, JsonObject? replyMarkup, bool alert, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(bot);
         // 补上可选的部分：解析模式、引用（原消息已不在也照发）、按钮
@@ -230,7 +278,7 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
         while (true)
         {
             attempt++;
-            result = await api.CallAsync(runtime.Settings.Network, bot.Token, method, payload, cancellationToken).ConfigureAwait(false);
+            result = await api.CallAsync(runtime.Settings.Network, bot.Token, method, payload, upload, cancellationToken).ConfigureAwait(false);
             // 成功、重试也没用的失败（参数不对、机器人被移出等）或次数用完，都到此为止
             if (result.Ok || !result.Transient || attempt > retry.MaxRetries)
             {
@@ -281,7 +329,7 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
         {
             var payload = new JsonObject { ["chat_id"] = admin, ["text"] = text };
             // 告警失败不再告警，免得越发越多
-            await SendAsync(bot, admin, "sendMessage", "text", text, null, payload, null, null, alert: false, cancellationToken).ConfigureAwait(false);
+            await SendAsync(bot, admin, "sendMessage", "text", text, null, payload, null, null, null, alert: false, cancellationToken).ConfigureAwait(false);
         }
     }
 

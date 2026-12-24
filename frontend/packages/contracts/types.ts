@@ -20109,6 +20109,8 @@ export interface components {
             allowedCommands?: string | null;
             /** @description 是否兜底回复 */
             enableFallbackReply: boolean;
+            /** @description 是否在群里中英互译 */
+            enableTranslation: boolean;
             /** @description 广播群（逗号分隔） */
             broadcastChatIds?: string | null;
             /** @description 是否启用 */
@@ -56765,6 +56767,8 @@ export interface operations {
                     allowedCommands?: string | null;
                     /** @description 是否兜底回复 */
                     enableFallbackReply?: boolean;
+                    /** @description 是否在群里中英互译 */
+                    enableTranslation?: boolean;
                     /** @description 广播群（逗号分隔） */
                     broadcastChatIds?: string | null;
                     /** @description 是否启用 */
@@ -56804,6 +56808,8 @@ export interface operations {
                         allowedCommands?: string | null;
                         /** @description 是否兜底回复 */
                         enableFallbackReply: boolean;
+                        /** @description 是否在群里中英互译 */
+                        enableTranslation: boolean;
                         /** @description 广播群（逗号分隔） */
                         broadcastChatIds?: string | null;
                         /** @description 是否启用 */
@@ -56910,6 +56916,8 @@ export interface operations {
                         allowedCommands?: string | null;
                         /** @description 是否兜底回复 */
                         enableFallbackReply: boolean;
+                        /** @description 是否在群里中英互译 */
+                        enableTranslation: boolean;
                         /** @description 广播群（逗号分隔） */
                         broadcastChatIds?: string | null;
                         /** @description 是否启用 */
@@ -56976,6 +56984,8 @@ export interface operations {
                     allowedCommands?: string | null;
                     /** @description 是否兜底回复 */
                     enableFallbackReply?: boolean;
+                    /** @description 是否在群里中英互译 */
+                    enableTranslation?: boolean;
                     /** @description 广播群（逗号分隔） */
                     broadcastChatIds?: string | null;
                     /** @description 是否启用 */
@@ -57015,6 +57025,8 @@ export interface operations {
                         allowedCommands?: string | null;
                         /** @description 是否兜底回复 */
                         enableFallbackReply: boolean;
+                        /** @description 是否在群里中英互译 */
+                        enableTranslation: boolean;
                         /** @description 广播群（逗号分隔） */
                         broadcastChatIds?: string | null;
                         /** @description 是否启用 */
