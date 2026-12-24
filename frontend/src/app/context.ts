@@ -869,7 +869,13 @@ export function registerApplicationContext(router: Router): void {
           ? 'Xlsx'
           : 'Csv',
         querySnapshot: input.querySnapshot ?? null,
-        columns: input.columns.map(column => ({ key: column.key, title: column.title, valueMap: column.valueMap ?? null })),
+        columns: input.columns.map(column => ({
+          key: column.key,
+          title: column.title,
+          valueMap: column.valueMap ?? null,
+          type: column.type,
+        })),
+        timeZone: input.timeZone,
       }),
     },
     getApiCredentialsApi: async () => (await myApiCredentialOps.list({})).items.map(toShellCredential),

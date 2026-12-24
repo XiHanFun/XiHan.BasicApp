@@ -90,6 +90,7 @@
   "files.export.target_invalid": "{businessType} 不是可以匯出的列表操作。",
   "files.export.columns_required": "匯出至少要選一欄。",
   "files.export.query_invalid": "查詢快照須為 JSON 物件。",
+  "files.export.time_zone_invalid": "無法辨識時區 {timeZone}。",
   "files.export.not_pending": "匯出任務處於 {status} 狀態，只有排隊中的能取消，執行中的不能刪除。",
   "files.export.credential_missing": "這次呼叫沒有登入憑證，匯出無法在背景以你的身分執行。",
   "files.export.cancelled": "已取消",

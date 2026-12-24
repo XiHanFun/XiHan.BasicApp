@@ -213,7 +213,7 @@ public static partial class ImportCells
     /// </summary>
     /// <param name="text">时间文本</param>
     /// <returns>以 <c>Z</c> 或 <c>+08:00</c> 一类的时差结尾为 <see langword="true"/></returns>
-    private static bool HasOffset(string text) => text.EndsWith('Z') || text.EndsWith('z') || OffsetSuffix().IsMatch(text);
+    internal static bool HasOffset(string text) => text.EndsWith('Z') || text.EndsWith('z') || OffsetSuffix().IsMatch(text);
 
     /// <summary>
     /// 末尾的时差，冒号可省

@@ -309,6 +309,11 @@ public static class FilesMessages
     public const string ExportQueryInvalid = "files.export.query_invalid";
 
     /// <summary>
+    /// 不认得导出时区（{timeZone}）
+    /// </summary>
+    public const string ExportTimeZoneInvalid = "files.export.time_zone_invalid";
+
+    /// <summary>
     /// 导出任务不在排队中
     /// </summary>
     public const string ExportNotPending = "files.export.not_pending";

@@ -26630,6 +26630,14 @@
                       "null"
                     ],
                     "maxLength": 20000
+                  },
+                  "timeZone": {
+                    "description": "\u5BFC\u51FA\u65F6\u533A\uFF08IANA \u540D\uFF0C\u5982 Asia/Shanghai\uFF09\uFF1A\u65E5\u671F\u4E0E\u65E5\u671F\u65F6\u95F4\u7684\u5217\u6309\u5B83\u5199\uFF1B\u4E0D\u586B\u7167\u5217\u8868\u54CD\u5E94\u91CC\u7684\u539F\u6587\u5199",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
                   }
                 },
                 "required": [
@@ -86315,6 +86323,10 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "type": {
+            "description": "\u53D6\u503C\u5F62\u72B6\uFF1A\u65E5\u671F\u4E0E\u65E5\u671F\u65F6\u95F4\u7684\u5217\u6309\u5BFC\u51FA\u65F6\u533A\u5199",
+            "$ref": "#/components/schemas/ExportValueType"
           }
         },
         "required": [
@@ -86456,6 +86468,15 @@
           "Processing",
           "Success",
           "Failed"
+        ]
+      },
+      "ExportValueType": {
+        "description": "\u5BFC\u51FA\u5217\u7684\u53D6\u503C\u5F62\u72B6",
+        "type": "string",
+        "enum": [
+          "Text",
+          "Date",
+          "DateTime"
         ]
       },
       "ExternalCategoryResponse": {

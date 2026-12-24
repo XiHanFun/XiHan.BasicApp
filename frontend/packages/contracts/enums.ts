@@ -178,6 +178,9 @@ export type ExportScope = (typeof ExportScope)[number]
 export const ExportTaskStatus = ['Pending', 'Processing', 'Success', 'Failed'] as const
 export type ExportTaskStatus = (typeof ExportTaskStatus)[number]
 
+export const ExportValueType = ['Text', 'Date', 'DateTime'] as const
+export type ExportValueType = (typeof ExportValueType)[number]
+
 export const ExternalPartyStatus = ['Active', 'Disabled'] as const
 export type ExternalPartyStatus = (typeof ExternalPartyStatus)[number]
 
@@ -513,6 +516,7 @@ export const enums = {
   ExportFormat,
   ExportScope,
   ExportTaskStatus,
+  ExportValueType,
   ExternalPartyStatus,
   FieldMaskStrategy,
   FieldRuleStatus,

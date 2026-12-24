@@ -1,6 +1,8 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Globalization;
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -21,7 +23,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 导出某个列表操作的查询结果（后台以发起人的身份逐页调用，CSV 带 BOM、XLSX 是 OOXML 包），结果存成临时文件经签名地址下载；
-/// 发起人没有列表操作的权限即任务失败；任务与导入历史都只看得到自己的；删除任务连同结果文件
+/// 时间列按发起人的时区写；发起人没有列表操作的权限即任务失败；任务与导入历史都只看得到自己的；删除任务连同结果文件
 /// </remarks>
 public sealed class ExportImportTests : IDisposable
 {
@@ -103,6 +105,67 @@ public sealed class ExportImportTests : IDisposable
         Assert.Contains("fx-formula,\"'=HYPERLINK(\"\"http://evil.test\"\",\"\"x\"\")\",+8613800000000\r\n", csv, StringComparison.Ordinal);
         Assert.Contains("fx-at,'@SUM(A1),13800000001\r\n", csv, StringComparison.Ordinal);
         Assert.Contains("fx-plain,张三,13800000002\r\n", csv, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task TimeColumns_AreWrittenInTheRequestersTimeZone()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Configuration.AddInMemoryCollection([new("BasicApp:Files:LocalRootPath", _root)]));
+        await using var running = server;
+        await SendAsync(server, HttpMethod.Post, "/api/users", JsonSerializer.Serialize(new { userName = "tz-ann", displayName = "tz-ann", password = "Pass@123456" }), platform);
+        var query = new { page = new { index = 1, size = 20 }, filters = Array.Empty<object>(), sorts = Array.Empty<object>(), keyword = "tz-ann" };
+        var raw = (await SendAsync(server, HttpMethod.Post, "/api/users:list", JsonSerializer.Serialize(query), platform)).Body.GetProperty("items")[0].GetProperty("createdAt").GetString()!;
+        var local = DateTimeOffset.Parse(raw, CultureInfo.InvariantCulture).ToOffset(TimeSpan.FromHours(8));
+        object[] typed = [new { key = "createdAt", title = "Created", type = "DateTime" }, new { key = "createdAt", title = "Day", type = "Date" }, new { key = "createdAt", title = "Raw" }];
+        async Task<byte[]> ExportAsync(object request)
+        {
+            var (status, submitted) = await SendAsync(server, HttpMethod.Post, "/api/export-tasks:submit", JsonSerializer.Serialize(request), platform);
+            Assert.True(status == HttpStatusCode.OK, submitted.ToString());
+            var done = await FinishedAsync(server, platform, submitted.GetProperty("id").GetString()!);
+            Assert.True(done.GetProperty("status").GetString() == "Success", done.ToString());
+            return await DownloadAsync(server, platform, done.GetProperty("fileId").GetString()!);
+        }
+
+        // CSV 与 Excel 写同样的文字；没声明成时间的列照原文
+        var snapshot = JsonSerializer.Serialize(query);
+        var (time, day) = (local.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), local.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        var csv = await ExportAsync(new { businessType = "users.list", format = "Csv", querySnapshot = snapshot, columns = typed, timeZone = "Asia/Shanghai" });
+        Assert.Equal($"Created,Day,Raw\r\n{time},{day},{raw}\r\n", Encoding.UTF8.GetString(csv, 3, csv.Length - 3));
+        var xlsx = await ExportAsync(new { businessType = "users.list", format = "Xlsx", querySnapshot = snapshot, columns = typed, timeZone = "Asia/Shanghai" });
+        await using var archive = new ZipArchive(new MemoryStream(xlsx));
+        using var sheet = new StreamReader(archive.GetEntry("xl/worksheets/sheet1.xml")!.Open());
+        var cells = await sheet.ReadToEndAsync(TestContext.Current.CancellationToken);
+        Assert.Contains($">{time}<", cells, StringComparison.Ordinal);
+        Assert.Contains($">{day}<", cells, StringComparison.Ordinal);
+
+        // 没带时区的提交照样导完，时间写原文
+        var plain = await ExportAsync(new { businessType = "users.list", format = "Csv", querySnapshot = snapshot, columns = typed });
+        Assert.Equal($"Created,Day,Raw\r\n{raw},{raw},{raw}\r\n", Encoding.UTF8.GetString(plain, 3, plain.Length - 3));
+
+        // 不认得的时区在提交时拒绝
+        var (rejected, body) = await SendAsync(server, HttpMethod.Post, "/api/export-tasks:submit", JsonSerializer.Serialize(new { businessType = "users.list", columns = typed, timeZone = "Mars/Olympus" }), platform);
+        Assert.Equal((HttpStatusCode.BadRequest, FilesErrors.ExportTimeZoneInvalid), (rejected, body.GetProperty("code").GetString()));
+    }
+
+    [Theory]
+    [InlineData("DateTime", "2026-12-24T19:01:37.339339+00:00", "Asia/Shanghai", "2026-12-25 03:01:37")]
+    [InlineData("DateTime", "2026-12-24T19:01:37Z", "UTC", "2026-12-24 19:01:37")]
+    [InlineData("Date", "2026-12-24T19:01:37Z", "Asia/Shanghai", "2026-12-25")]
+    // 夏令时按那一刻的时差
+    [InlineData("DateTime", "2026-07-01T12:00:00Z", "America/New_York", "2026-07-01 08:00:00")]
+    [InlineData("DateTime", "2026-12-01T12:00:00Z", "America/New_York", "2026-12-01 07:00:00")]
+    // 只有日历日的不换算，免得挪到前一天；读不成时刻的（如被脱敏的）照原文
+    [InlineData("Date", "2026-12-24", "America/New_York", "2026-12-24")]
+    [InlineData("DateTime", "***", "Asia/Shanghai", "***")]
+    [InlineData("DateTime", null, "Asia/Shanghai", "")]
+    // 没写取值形状的列快照、没有时区的作业都照原文
+    [InlineData(null, "2026-12-24T19:01:37Z", "Asia/Shanghai", "2026-12-24T19:01:37Z")]
+    [InlineData("DateTime", "2026-12-24T19:01:37Z", null, "2026-12-24T19:01:37Z")]
+    public void ExportColumn_WritesInstantsByItsTypeAndTheZone(string? type, string? value, string? zone, string expected)
+    {
+        var columns = ExportColumn.Parse(type is null ? """[{"key":"at","title":"At"}]""" : $$"""[{"key":"at","title":"At","type":"{{type}}"}]""");
+        var row = JsonSerializer.SerializeToElement(new { at = value });
+        Assert.Equal(expected, Assert.Single(columns).TextOf(row, zone is null ? null : TimeZoneInfo.FindSystemTimeZoneById(zone)));
     }
 
     [Fact]

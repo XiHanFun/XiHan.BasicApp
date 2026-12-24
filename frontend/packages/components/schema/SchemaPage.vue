@@ -8,6 +8,7 @@ import type { MenuNode } from '@xihan-ui/headless'
 import type { ActionSchema, ListFieldSchema, PageSchema, SchemaActionPayload, SchemaColumn } from './types'
 import type { PresetSnapshot } from './usePresetManager'
 import type { TableDensity } from './useTableSettings'
+import type { ExportValueType } from '~/types'
 import type { ApiId } from '~/types/contracts'
 import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonSuffix, XhCardContent, XhCardRoot, XhMenuRoot, XhSkeletonItem, XhSkeletonRoot } from '@xihan-ui/vue'
 import { computed, onMounted, ref, useSlots, watch } from 'vue'
@@ -17,7 +18,7 @@ import { islandStart } from '~/composables/useDynamicIsland'
 import { usePermission } from '~/hooks'
 import { Icon } from '~/iconify'
 import { useAppContext, useAppStore } from '~/stores'
-import { deepClone } from '~/utils'
+import { deepClone, exportValueType, getDisplayTimeZone } from '~/utils'
 import { BATCH_LIMIT } from '../batch/batch-action'
 import { VNodeRender } from '../common/VNodeRender'
 import XIconButton from '../common/XIconButton.vue'
@@ -678,11 +679,15 @@ const exportMenuOptions = computed<MenuNode[]>(() => [
   },
 ])
 
-/** 导出列定义：响应里的取值路径/标题 + 枚举/字典 valueMap（原始值 → label，供服务端渲染）；浏览器里算出来、没有路径的字段不导 */
+/** 导出列定义：响应里的取值路径/标题/取值形状 + 枚举/字典 valueMap（原始值 → label，供服务端渲染）；浏览器里算出来、没有路径的字段不导 */
 function buildExportColumns() {
   const paths = props.schema.resource.export?.columnPaths ?? {}
   return effectiveExportFields.value.filter(field => paths[field.key] !== null).map((field) => {
-    const column: { key: string, title: string, valueMap?: Record<string, string> } = { key: paths[field.key] ?? field.key, title: field.title }
+    const column: { key: string, title: string, valueMap?: Record<string, string>, type: ExportValueType } = {
+      key: paths[field.key] ?? field.key,
+      title: field.title,
+      type: exportValueType(field.dataType),
+    }
     if (field.options?.length) {
       column.valueMap = Object.fromEntries(field.options.map(option => [
         String(option.value),
@@ -719,6 +724,8 @@ async function submitExport(scope: number, format: number) {
       format,
       querySnapshot: JSON.stringify(query),
       columns: buildExportColumns(),
+      // 与页面显示时间用同一个时区
+      timeZone: getDisplayTimeZone(),
     })
     task.success(t('island.export.submitted'), {
       detail: t('island.export.submitted_detail'),

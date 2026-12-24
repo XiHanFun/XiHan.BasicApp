@@ -90,6 +90,7 @@
   "files.export.target_invalid": "{businessType} ist keine exportierbare Listenoperation.",
   "files.export.columns_required": "Wählen Sie mindestens eine Spalte für den Export.",
   "files.export.query_invalid": "Der Abfrage-Snapshot muss ein JSON-Objekt sein.",
+  "files.export.time_zone_invalid": "Unbekannte Zeitzone {timeZone}.",
   "files.export.not_pending": "Die Exportaufgabe ist {status}; nur wartende Aufgaben lassen sich abbrechen, laufende nicht löschen.",
   "files.export.credential_missing": "Dieser Aufruf trägt keine Anmeldeinformation, daher kann der Export nicht im Hintergrund unter Ihrer Identität laufen.",
   "files.export.cancelled": "Abgebrochen",

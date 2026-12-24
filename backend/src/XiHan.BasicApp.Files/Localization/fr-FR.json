@@ -90,6 +90,7 @@
   "files.export.target_invalid": "{businessType} n’est pas une opération de liste exportable.",
   "files.export.columns_required": "Choisissez au moins une colonne à exporter.",
   "files.export.query_invalid": "L’instantané de requête doit être un objet JSON.",
+  "files.export.time_zone_invalid": "Fuseau horaire inconnu : {timeZone}.",
   "files.export.not_pending": "La tâche d’export est {status} ; seules les tâches en attente peuvent être annulées et celles en cours ne peuvent pas être supprimées.",
   "files.export.credential_missing": "Cet appel ne porte aucun identifiant de connexion ; l’export ne peut pas s’exécuter en arrière-plan sous votre identité.",
   "files.export.cancelled": "Annulé",

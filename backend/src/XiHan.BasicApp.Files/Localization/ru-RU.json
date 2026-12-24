@@ -90,6 +90,7 @@
   "files.export.target_invalid": "{businessType} — не операция списка, которую можно экспортировать.",
   "files.export.columns_required": "Выберите хотя бы один столбец для экспорта.",
   "files.export.query_invalid": "Снимок запроса должен быть объектом JSON.",
+  "files.export.time_zone_invalid": "Неизвестный часовой пояс {timeZone}.",
   "files.export.not_pending": "Задача экспорта в состоянии {status}; отменить можно только задачу в очереди, а выполняющуюся нельзя удалить.",
   "files.export.credential_missing": "В этом вызове нет учётных данных входа, поэтому экспорт нельзя выполнить в фоне от вашего имени.",
   "files.export.cancelled": "Отменено",

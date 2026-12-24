@@ -167,7 +167,7 @@ const fields = computed<ListFieldSchema[]>(() => [
   {
     key: 'expectedExpiresAt',
     title: t('access.permission_requests.fields.expected_validity'),
-    dataType: 'string',
+    dataType: 'datetime',
     minWidth: 300,
     order: 5,
     render: row => expectedValidity(t, asRow(row)),
