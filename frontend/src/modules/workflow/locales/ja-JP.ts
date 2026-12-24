@@ -79,7 +79,6 @@ export default {
       simulate_starter_placeholder: '空欄ならあなた自身',
       simulate_starter_help: '誰が起票したものとして承認者を探すか（起票者の上長や部門長などのルールで使います）',
       simulate_variables_help: '開始変数（JSON オブジェクト）。起票時と同じく既定値を補い、必須を確認します',
-      simulate_variables_invalid: '変数は JSON オブジェクトにしてください',
       simulate_outcome_help: 'この承認ノードで仮定する結果',
       simulate_no_user_tasks: 'このワークフローには承認ノードがありません',
       btn_simulate: 'シミュレーション',

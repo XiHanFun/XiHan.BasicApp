@@ -143,7 +143,7 @@ async function executePreview(): Promise<void> {
                       <XSegmented v-model:value="preview.mode.value" :options="modeOptions" />
                     </XhFieldControl>
                   </XhFieldRoot>
-                  <XhFieldRoot :invalid="fieldErrors.invalid('startValue')">
+                  <XhFieldRoot :invalid="fieldErrors.invalid('startValue')" @focusout="fieldErrors.reveal('startValue')">
                     <XhFieldLabel>{{ t('settings.numbering_rules.preview_start_value') }}</XhFieldLabel>
                     <XhFieldControl>
                       <XInput v-model:value="preview.startValue.value" name="startValue" :max-length="18" inputmode="numeric" autocomplete="off" />

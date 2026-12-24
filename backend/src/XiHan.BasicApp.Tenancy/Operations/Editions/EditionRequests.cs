@@ -3,7 +3,6 @@
 
 using System.ComponentModel.DataAnnotations;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
-using XiHan.BasicApp.Tenancy.Domain.Services;
 
 namespace XiHan.BasicApp.Tenancy.Operations.Editions;
 
@@ -26,7 +25,7 @@ public sealed record GetEditionRequest(Guid Id);
 /// <param name="Description">说明，可空</param>
 /// <param name="IsDefault">是否设为新租户的缺省套餐（其余套餐的缺省标记随之清掉）</param>
 /// <param name="Order">排序号</param>
-/// <param name="Permissions">白名单：租户能生效的权限码（作用侧 Tenant / Both），至多 500 个；缺省为空（什么都不放行）</param>
+/// <param name="Permissions">白名单：租户能生效的权限码（作用侧 Tenant / Both），条数不限；缺省为空（什么都不放行）</param>
 /// <param name="UserLimit">席位上限；为空不限</param>
 /// <param name="StorageLimitMb">存储空间上限（MB）；为空不限</param>
 /// <param name="Price">价格（两位小数）；为空不标价</param>
@@ -39,7 +38,7 @@ public sealed record CreateEditionRequest(
     [StringLength(512)] string? Description = null,
     bool IsDefault = false,
     [Range(0, 100_000)] int Order = 0,
-    [MaxLength(EditionService.MaxPermissions)] IReadOnlyList<string>? Permissions = null,
+    IReadOnlyList<string>? Permissions = null,
     [Range(0, 10_000_000)] int? UserLimit = null,
     [Range(0, 1_000_000_000)] long? StorageLimitMb = null,
     [Range(typeof(decimal), "0", "99999999")] decimal? Price = null,
@@ -84,8 +83,8 @@ public sealed record UpdateEditionRequest(
 /// 标识由路由值 <c>{id}</c> 绑定
 /// </remarks>
 /// <param name="Id">套餐主键</param>
-/// <param name="Permissions">白名单：租户能生效的权限码，0 到 500 个；空即什么都不放行</param>
-public sealed record SetEditionPermissionsRequest(Guid Id, [Required, MaxLength(EditionService.MaxPermissions)] IReadOnlyList<string> Permissions);
+/// <param name="Permissions">白名单：租户能生效的权限码，条数不限；空即什么都不放行</param>
+public sealed record SetEditionPermissionsRequest(Guid Id, [Required] IReadOnlyList<string> Permissions);
 
 /// <summary>
 /// <c>editions.delete</c> 的请求：集合入参

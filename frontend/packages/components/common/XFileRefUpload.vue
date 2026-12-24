@@ -6,7 +6,7 @@
 <script lang="ts" setup>
 import type { FileUploadFileRejectDetails } from '@xihan-ui/headless'
 import type { FileUploadRequest } from '@xihan-ui/vue'
-import { useFieldControl, XhAlertAction, XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhButtonIndicator, XhButtonLabel, XhFileUploadHiddenInput, XhFileUploadRoot, XhFileUploadTrigger, XhProgress } from '@xihan-ui/vue'
+import { useFieldControl, XhAlertAction, XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhAlertTitle, XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhFileUploadHiddenInput, XhFileUploadRoot, XhFileUploadTrigger, XhProgress } from '@xihan-ui/vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolveAvatarUrl, toast, useAvatarUrl } from '~/composables'
@@ -283,7 +283,7 @@ function clear() {
           <XhFileUploadTrigger as-child>
             <XhButton v-bind="fieldControl" size="sm" variant="outline" :loading="uploading" :disabled="disabled">
               <XhButtonIndicator />
-              <Icon icon="lucide:upload" />
+              <XhButtonPrefix><Icon icon="lucide:upload" /></XhButtonPrefix>
               <XhButtonLabel>{{ reference ? t('component.file_ref_upload.change') : t('component.file_ref_upload.select') }}</XhButtonLabel>
             </XhButton>
           </XhFileUploadTrigger>

@@ -6,11 +6,13 @@
 <script setup lang="ts">
 import type { ConditionAttribute, ConditionOperator } from '../../roles/permission-condition'
 import type { ConditionGroupModel, ConditionRowModel } from '../access-policy'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhFieldErrorText, XhFieldRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
-import { computed } from 'vue'
+import { XhButton, XhButtonLabel, XhButtonPrefix, XhFieldControl, XhFieldErrorText, XhFieldRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Icon, XInput, XSelect } from '~/components'
+import { Icon, XIconButton, XInput, XSelect } from '~/components'
+import ConditionValueInput from '../../roles/components/ConditionValueInput.vue'
 import { attributeLabel, operatorLabel, valueHint } from '../../roles/condition-labels'
+import { carryConditionValue, conditionValueProblem } from '../../roles/condition-value'
 import { CONDITION_OPERATORS, requiresValue } from '../../roles/permission-condition'
 import { conditionRowGap, emptyRow, newKey, phaseLabel, phaseOf } from '../access-policy'
 
@@ -25,7 +27,7 @@ const props = withDefaults(defineProps<{
   platform: boolean
   /** 是否显示时机（约束规则的条件不分时机） */
   showPhase?: boolean
-  /** 提交前校验报出的问题：显示在编辑器底部，没填完的各条同时标红 */
+  /** 提交前校验报出的问题：显示在编辑器底部，没填好的各条同时标红 */
   error?: string
 }>(), { showPhase: true, error: undefined })
 
@@ -34,6 +36,8 @@ const groups = defineModel<ConditionGroupModel[]>('groups', { required: true })
 const { t } = useI18n()
 
 const attributeOptions = computed(() => props.catalog.map(item => ({ value: item.name, label: `${attributeLabel(t, item.name)} · ${item.name}` })))
+/** 离开过条件值的各条（列表键）：写得不对的当场报出来，不等提交 */
+const leftRows = ref(new Set<number>())
 const phase = computed(() => phaseOf(groups.value, props.catalog, props.platform))
 
 /** 这条条件所选属性的目录项；没选或目录里没有为 null */
@@ -49,14 +53,22 @@ function operatorOptionsFor(row: ConditionRowModel) {
   }))
 }
 
-/** 报出问题后标出这条没填完的地方，跟着输入重算 */
+/** 报出问题后标出这条没填好的地方，跟着输入重算 */
 function gapOf(row: ConditionRowModel) {
   return props.error
     ? conditionRowGap(row, props.catalog)
     : null
 }
 
-/** 条件值输入框的占位提示：按属性类型与运算符给，没选属性时提示先选 */
+/** 条件值写得不对的文案：提交后或离开过这一格才报，没填的不在这里报 */
+function valueErrorOf(row: ConditionRowModel) {
+  const attribute = attributeOf(row)
+  if (!attribute || !(props.error || leftRows.value.has(row.key)))
+    return undefined
+  return conditionValueProblem(t, attribute.kind, row.operator, row.value) || undefined
+}
+
+/** 条件值的写法提示：按属性类型与运算符给，没选属性时提示先选 */
 function hintFor(row: ConditionRowModel) {
   const attribute = attributeOf(row)
   return attribute
@@ -64,8 +76,12 @@ function hintFor(row: ConditionRowModel) {
     : t('access.policies.editor.pick_attribute_first')
 }
 
-/** 换属性：一族属性的名称清掉重填，运算符不再适用就换成可用的第一个 */
+/** 换属性：一族属性的名称清掉重填，运算符不再适用就换成可用的第一个，条件值按新的种类留用或清空 */
 function onAttributeChange(row: ConditionRowModel, value: unknown) {
+  const from = {
+    kind: attributeOf(row)?.kind,
+    operator: row.operator,
+  }
   row.attribute = typeof value === 'string'
     ? value
     : ''
@@ -73,6 +89,14 @@ function onAttributeChange(row: ConditionRowModel, value: unknown) {
   const operators = attributeOf(row)?.operators ?? []
   if (operators.length > 0 && !operators.includes(row.operator))
     row.operator = operators[0]!
+  row.value = carryConditionValue(row.value, from, { kind: attributeOf(row)?.kind, operator: row.operator })
+}
+
+/** 换运算符：单个值、区间与一串值之间换时，条件值取用得上的几项 */
+function onOperatorChange(row: ConditionRowModel, operator: ConditionOperator) {
+  const kind = attributeOf(row)?.kind
+  row.value = carryConditionValue(row.value, { kind, operator: row.operator }, { kind, operator })
+  row.operator = operator
 }
 
 /** 加一组，先给一条空白条件 */
@@ -157,41 +181,49 @@ function removeRow(group: ConditionGroupModel, index: number) {
                 :value="row.operator"
                 :options="operatorOptionsFor(row)"
                 :aria-label="t('access.policies.editor.operator')"
-                @update:value="value => (row.operator = value as ConditionOperator)"
+                @update:value="value => onOperatorChange(row, value as ConditionOperator)"
               />
-              <XhSwitch
-                :checked="row.isNegated"
-                :aria-label="t('access.policies.editor.negate')"
-                @update:checked="(value: boolean) => (row.isNegated = value)"
-              />
-              <XInput
-                v-model:value="row.value"
-                :disabled="!requiresValue(row.operator)"
-                :invalid="gapOf(row) === 'value'"
-                :placeholder="hintFor(row)"
-                :aria-label="t('access.policies.editor.value')"
-              />
-              <XhButton variant="ghost" size="sm" tone="danger" :aria-label="t('access.policies.editor.remove_condition')" @click="removeRow(group, rowIndex)">
-                <XhButtonIndicator>
-                  <Icon icon="lucide:x" width="16" />
-                </XhButtonIndicator>
-              </XhButton>
+              <div class="policy-row__fixed">
+                <XhSwitch
+                  :checked="row.isNegated"
+                  :aria-label="t('access.policies.editor.negate')"
+                  @update:checked="(value: boolean) => (row.isNegated = value)"
+                />
+              </div>
+              <XInput v-if="!requiresValue(row.operator)" disabled :placeholder="hintFor(row)" :aria-label="t('access.policies.editor.value')" />
+              <XhFieldRoot v-else class="policy-row__value" :invalid="gapOf(row) === 'value' || !!valueErrorOf(row)">
+                <XhFieldControl>
+                  <ConditionValueInput
+                    v-model:value="row.value"
+                    :kind="attributeOf(row)?.kind"
+                    :operator="row.operator"
+                    :placeholder="hintFor(row)"
+                    :aria-label="t('access.policies.editor.value')"
+                    @leave="leftRows.add(row.key)"
+                  />
+                </XhFieldControl>
+                <p v-if="row.operator === 'Between' && !valueErrorOf(row)" class="policy-row__hint">
+                  {{ hintFor(row) }}
+                </p>
+                <XhFieldErrorText v-else>
+                  {{ valueErrorOf(row) }}
+                </XhFieldErrorText>
+              </XhFieldRoot>
+              <div class="policy-row__fixed">
+                <XIconButton icon="lucide:x" tone="danger" :label="t('access.policies.editor.remove_condition')" @click="removeRow(group, rowIndex)" />
+              </div>
             </div>
           </div>
         </div>
         <XhButton variant="dashed" size="sm" @click="addRow(group)">
-          <XhButtonIndicator>
-            <Icon icon="lucide:plus" width="16" />
-          </XhButtonIndicator>
+          <XhButtonPrefix><Icon icon="lucide:plus" /></XhButtonPrefix>
           <XhButtonLabel>{{ t('access.policies.editor.add_condition') }}</XhButtonLabel>
         </XhButton>
       </section>
     </template>
 
     <XhButton variant="dashed" size="sm" @click="addGroup">
-      <XhButtonIndicator>
-        <Icon icon="lucide:list-plus" width="16" />
-      </XhButtonIndicator>
+      <XhButtonPrefix><Icon icon="lucide:list-plus" /></XhButtonPrefix>
       <XhButtonLabel>{{ t('access.policies.editor.add_group') }}</XhButtonLabel>
     </XhButton>
     <XhFieldRoot v-if="error" invalid>
@@ -271,7 +303,7 @@ function removeRow(group: ConditionGroupModel, index: number) {
   display: grid;
   grid-template-columns: minmax(14em, 2fr) minmax(8em, 1fr) auto minmax(12em, 2fr) auto;
   gap: var(--xh-space-2);
-  align-items: center;
+  align-items: start;
 }
 
 .policy-group__col {
@@ -283,11 +315,28 @@ function removeRow(group: ConditionGroupModel, index: number) {
   display: contents;
 }
 
+/* 条件值下面会多出错误或说明，各列一律顶对齐；开关与删除钮在一个控件的高度里居中 */
+.policy-row__fixed {
+  display: flex;
+  align-items: center;
+  block-size: var(--xh-control-h-sm);
+}
+
 .policy-row__attribute {
   display: flex;
   flex-direction: column;
   gap: var(--xh-space-1);
   min-inline-size: 0;
+}
+
+.policy-row__value {
+  min-inline-size: 0;
+}
+
+.policy-row__hint {
+  margin: 0;
+  color: var(--xh-fg-muted);
+  font-size: var(--xh-text-caption-size);
 }
 
 .policy-group__grid :is([data-scope='select'], [data-scope='text-field'])[data-part='root'] {

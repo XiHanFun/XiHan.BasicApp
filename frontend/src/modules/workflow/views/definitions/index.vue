@@ -13,11 +13,11 @@ import { XhButton, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, 
 import { computed, onMounted, ref, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
-import { actionConfirmText, deleteConfirmText, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XJsonBlock, XNumberInput } from '~/components'
-import { toast } from '~/composables'
+import { actionConfirmText, deleteConfirmText, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XJsonBlock, XJsonInput, XNumberInput } from '~/components'
+import { toast, useFieldErrors } from '~/composables'
 import { toPageRequest, toSchemaPageResult, workflowDefinitions, workflowInstances } from '~/contracts'
 import { ApiError, throwOnFailed } from '~/request'
-import { downloadBlob, formatDate } from '~/utils'
+import { downloadBlob, formatDate, jsonTextProblem } from '~/utils'
 import { IMPORT_ACCEPT, importSummary } from './definition-transfer'
 import DefinitionCopyModal from './DefinitionCopyModal.vue'
 import DefinitionSimulateDrawer from './DefinitionSimulateDrawer.vue'
@@ -491,6 +491,13 @@ const startForm = ref({
   correlationId: '',
   variables: '{}',
 })
+/** 变量要是 JSON 对象，报在字段下方；后端返回的错误用 toast */
+const startFieldErrors = useFieldErrors({
+  validate: () => ({
+    variables: jsonTextProblem(t, startForm.value.variables, 'object'),
+  }),
+  root: startFormId,
+})
 
 /** 绑定了表单的流程只能填表发起：转到发起中心打开那张表；别的照旧手填变量 */
 async function openStart(row: WorkflowDefinitionRow) {
@@ -514,11 +521,14 @@ async function openStart(row: WorkflowDefinitionRow) {
     correlationId: '',
     variables: '{}',
   }
+  startFieldErrors.clear()
   startVisible.value = true
 }
 
 /** 按手填的编码、版本与变量发起实例，失败时弹窗留着 */
 async function handleStart() {
+  if (!startFieldErrors.check())
+    return
   startLoading.value = true
   try {
     // 留空的项传 null：版本空着时由后端取已发布的定义
@@ -883,12 +893,12 @@ function onAction(payload: SchemaActionPayload) {
           </XhFieldRoot>
         </XhFormFieldGroup>
         <XhFormFieldGroup name="variables" class="xh-span-2">
-          <XhFieldRoot>
+          <XhFieldRoot :invalid="startFieldErrors.invalid('variables')" @focusout="startFieldErrors.reveal('variables')">
             <XhFieldLabel>{{ t('workflow.definitions.variables') }}</XhFieldLabel>
             <XhFieldControl>
-              <XInput v-model:value="startForm.variables" type="textarea" :autosize="{ minRows: 4, maxRows: 10 }" class="font-mono" />
+              <XJsonInput v-model:value="startForm.variables" />
             </XhFieldControl>
-            <XhFieldErrorText />
+            <XhFieldErrorText>{{ startFieldErrors.error('variables') }}</XhFieldErrorText>
           </XhFieldRoot>
         </XhFormFieldGroup>
       </XhFormRoot>

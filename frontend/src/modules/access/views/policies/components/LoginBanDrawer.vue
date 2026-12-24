@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import type { ResponseOf } from '~/contracts'
-import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/components'
@@ -129,9 +129,8 @@ watch(open, (value) => {
             <header class="policy-bans__head">
               <span class="policy-bans__title">{{ t('access.policies.bans.current_title') }}</span>
               <XhButton variant="ghost" size="sm" :loading="loading" @click="load">
-                <XhButtonIndicator>
-                  <Icon icon="lucide:refresh-cw" width="14" />
-                </XhButtonIndicator>
+                <XhButtonIndicator />
+                <XhButtonPrefix><Icon icon="lucide:refresh-cw" /></XhButtonPrefix>
                 <XhButtonLabel>{{ t('access.policies.bans.refresh') }}</XhButtonLabel>
               </XhButton>
             </header>

@@ -2,10 +2,10 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
 using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -75,8 +75,8 @@ public sealed class EditionPermissionReferences(IRepository<SysEditionGrant, Gui
     /// <param name="codes">权限码</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>白名单行；没给权限码就不查库，直接是空列表</returns>
-    private ValueTask<IReadOnlyList<SysEditionGrant>> ListAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    private Task<IReadOnlyList<SysEditionGrant>> ListAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => codes.Count == 0
-            ? ValueTask.FromResult<IReadOnlyList<SysEditionGrant>>([])
-            : grants.ListAsync(EntityQuery.All<SysEditionGrant>().Where(new Specification<SysEditionGrant>(g => codes.Contains(g.PermissionCode))), cancellationToken);
+            ? Task.FromResult<IReadOnlyList<SysEditionGrant>>([])
+            : grants.ListAllAsync(new Specification<SysEditionGrant>(g => codes.Contains(g.PermissionCode)), cancellationToken);
 }

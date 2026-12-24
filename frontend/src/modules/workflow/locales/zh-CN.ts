@@ -79,7 +79,6 @@ export default {
       simulate_starter_placeholder: '不填即你自己',
       simulate_starter_help: '按谁发起来找审批人（发起人的上级、部门负责人等规则用得到）',
       simulate_variables_help: '起始变量（JSON 对象），与发起时一样补缺省值、核对必填',
-      simulate_variables_invalid: '变量要是一个 JSON 对象',
       simulate_outcome_help: '假定这个审批节点办理的结论',
       simulate_no_user_tasks: '这个流程没有审批节点',
       btn_simulate: '推演',

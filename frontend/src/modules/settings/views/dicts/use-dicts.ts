@@ -10,7 +10,7 @@ import type { TreeSelectOption } from '~/types'
 import { computed, reactive, ref } from 'vue'
 import { dictItems as dictItemsApi, dicts as dictsApi, exportCenter, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
-import { blankToNull } from '~/utils'
+import { blankToNull, jsonTextProblem } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -69,12 +69,12 @@ export function dictProblems(t: Translate, form: DictForm, mode: EditorMode): Fi
 }
 
 /**
- * 字典项表单的全部问题（提交前校验必填），字段名 → 文案
+ * 字典项表单的全部问题（必填、元数据是不是合法 JSON），字段名 → 文案
  * @param t 翻译
  * @param form 表单
  * @param mode 弹窗模式：项编码只在新建时要填
  */
-export function dictItemProblems(t: Translate, form: DictItemForm, mode: EditorMode): FieldProblems<DictField> {
+export function dictItemProblems(t: Translate, form: DictItemForm, mode: EditorMode): FieldProblems<'metadata' | DictField> {
   return {
     code: mode === 'create' && !form.code.trim() && t('common.messages.field_required', {
       field: t('settings.dicts.item_fields.code'),
@@ -82,6 +82,7 @@ export function dictItemProblems(t: Translate, form: DictItemForm, mode: EditorM
     name: !form.name.trim() && t('common.messages.field_required', {
       field: t('settings.dicts.item_fields.name'),
     }),
+    metadata: jsonTextProblem(t, form.metadata),
   }
 }
 

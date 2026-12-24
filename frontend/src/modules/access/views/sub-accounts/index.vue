@@ -391,7 +391,7 @@ async function onSubmitReset() {
             cascade
           />
         </XhFieldRoot>
-        <XhFieldRoot class="xh-span-2" :invalid="editErrors.invalid('loginIpAllowList')">
+        <XhFieldRoot class="xh-span-2" :invalid="editErrors.invalid('loginIpAllowList')" @focusout="editErrors.reveal('loginIpAllowList')">
           <XFieldLabel :help="t('access.sub_accounts.login_ip_help', { max: IP_ALLOW_LIST_MAX })">
             {{ t('access.sub_accounts.fields.login_ip_allow_list') }}
           </XFieldLabel>

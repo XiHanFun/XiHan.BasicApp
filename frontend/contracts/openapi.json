@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "XiHan.BasicApp",
-    "version": "6.6.0"
+    "version": "6.7.0"
   },
   "tags": [
     {
@@ -23902,15 +23902,14 @@
                     "maximum": 100000
                   },
                   "permissions": {
-                    "description": "\u767D\u540D\u5355\uFF1A\u79DF\u6237\u80FD\u751F\u6548\u7684\u6743\u9650\u7801\uFF08\u4F5C\u7528\u4FA7 Tenant / Both\uFF09\uFF0C\u81F3\u591A 500 \u4E2A\uFF1B\u7F3A\u7701\u4E3A\u7A7A\uFF08\u4EC0\u4E48\u90FD\u4E0D\u653E\u884C\uFF09",
+                    "description": "\u767D\u540D\u5355\uFF1A\u79DF\u6237\u80FD\u751F\u6548\u7684\u6743\u9650\u7801\uFF08\u4F5C\u7528\u4FA7 Tenant / Both\uFF09\uFF0C\u6761\u6570\u4E0D\u9650\uFF1B\u7F3A\u7701\u4E3A\u7A7A\uFF08\u4EC0\u4E48\u90FD\u4E0D\u653E\u884C\uFF09",
                     "type": [
                       "array",
                       "null"
                     ],
                     "items": {
                       "type": "string"
-                    },
-                    "maxItems": 500
+                    }
                   },
                   "userLimit": {
                     "description": "\u5E2D\u4F4D\u4E0A\u9650\uFF1B\u4E3A\u7A7A\u4E0D\u9650",
@@ -24271,12 +24270,11 @@
                     "format": "uuid"
                   },
                   "permissions": {
-                    "description": "\u767D\u540D\u5355\uFF1A\u79DF\u6237\u80FD\u751F\u6548\u7684\u6743\u9650\u7801\uFF0C0 \u5230 500 \u4E2A\uFF1B\u7A7A\u5373\u4EC0\u4E48\u90FD\u4E0D\u653E\u884C",
+                    "description": "\u767D\u540D\u5355\uFF1A\u79DF\u6237\u80FD\u751F\u6548\u7684\u6743\u9650\u7801\uFF0C\u6761\u6570\u4E0D\u9650\uFF1B\u7A7A\u5373\u4EC0\u4E48\u90FD\u4E0D\u653E\u884C",
                     "type": "array",
                     "items": {
                       "type": "string"
-                    },
-                    "maxItems": 500
+                    }
                   }
                 },
                 "required": [
@@ -35311,10 +35309,10 @@
                   "type": "object",
                   "properties": {
                     "items": {
-                      "description": "\u4F5C\u4E1A\u7C7B\u578B\u7684\u767B\u8BB0\u952E\uFF0C\u6309\u5E8F\u6570\u6392\u5E8F",
+                      "description": "\u4F5C\u4E1A\u7C7B\u578B\uFF0C\u6309\u767B\u8BB0\u952E\u7684\u5E8F\u6570\u6392\u5E8F",
                       "type": "array",
                       "items": {
-                        "type": "string"
+                        "$ref": "#/components/schemas/JobTypeResponse"
                       }
                     }
                   },
@@ -61317,13 +61315,12 @@
                     "format": "uuid"
                   },
                   "permissions": {
-                    "description": "\u6743\u9650\u7801\uFF0C1 \u5230 200 \u4E2A",
+                    "description": "\u6743\u9650\u7801\uFF0C\u81F3\u5C11 1 \u4E2A",
                     "type": "array",
                     "items": {
                       "type": "string"
                     },
-                    "minItems": 1,
-                    "maxItems": 200
+                    "minItems": 1
                   },
                   "effectiveAt": {
                     "description": "\u751F\u6548\u65F6\u95F4\uFF1B\u4E3A\u7A7A\u5373\u7ACB\u5373\u751F\u6548",
@@ -61442,13 +61439,12 @@
                     "format": "uuid"
                   },
                   "permissions": {
-                    "description": "\u6743\u9650\u7801\uFF0C1 \u5230 200 \u4E2A",
+                    "description": "\u6743\u9650\u7801\uFF0C\u81F3\u5C11 1 \u4E2A",
                     "type": "array",
                     "items": {
                       "type": "string"
                     },
-                    "minItems": 1,
-                    "maxItems": 200
+                    "minItems": 1
                   },
                   "effectiveAt": {
                     "description": "\u751F\u6548\u65F6\u95F4\uFF1B\u4E3A\u7A7A\u5373\u7ACB\u5373\u751F\u6548",
@@ -61715,13 +61711,12 @@
                     "format": "uuid"
                   },
                   "permissions": {
-                    "description": "\u6743\u9650\u7801\uFF0C1 \u5230 200 \u4E2A",
+                    "description": "\u6743\u9650\u7801\uFF0C\u81F3\u5C11 1 \u4E2A",
                     "type": "array",
                     "items": {
                       "type": "string"
                     },
-                    "minItems": 1,
-                    "maxItems": 200
+                    "minItems": 1
                   },
                   "effectiveAt": {
                     "description": "\u751F\u6548\u65F6\u95F4\uFF1B\u4E3A\u7A7A\u5373\u7ACB\u5373\u751F\u6548",
@@ -66393,12 +66388,11 @@
                     "maxLength": 128
                   },
                   "permissions": {
-                    "description": "\u52FE\u7ED9\u5B83\u7684\u6743\u9650\u7801\uFF0C\u6700\u591A 500 \u4E2A\uFF0C\u53EF\u4EE5\u4E00\u4E2A\u90FD\u4E0D\u52FE",
+                    "description": "\u52FE\u7ED9\u5B83\u7684\u6743\u9650\u7801\uFF0C\u53EF\u4EE5\u4E00\u4E2A\u90FD\u4E0D\u52FE",
                     "type": "array",
                     "items": {
                       "type": "string"
-                    },
-                    "maxItems": 500
+                    }
                   },
                   "loginIpAllowList": {
                     "description": "\u767B\u5F55 IP \u767D\u540D\u5355\uFF08\u6BCF\u6761\u4E00\u4E2A IP \u6216 CIDR\uFF0C\u6700\u591A 50 \u6761\uFF09\uFF0C\u4E0D\u586B\u5373\u4E0D\u9650",
@@ -66639,12 +66633,11 @@
                     "maxLength": 64
                   },
                   "permissions": {
-                    "description": "\u52FE\u7ED9\u5B83\u7684\u6743\u9650\u7801\uFF0C\u6700\u591A 500 \u4E2A\uFF1B\u6CA1\u5217\u51FA\u7684\u6536\u56DE\uFF0C\u89D2\u8272\u5E26\u6765\u7684\u4E0E\u7BA1\u7406\u5458\u7981\u6B62\u7684\u4E0D\u53D7\u5F71\u54CD",
+                    "description": "\u52FE\u7ED9\u5B83\u7684\u6743\u9650\u7801\uFF1B\u6CA1\u5217\u51FA\u7684\u6536\u56DE\uFF0C\u89D2\u8272\u5E26\u6765\u7684\u4E0E\u7BA1\u7406\u5458\u7981\u6B62\u7684\u4E0D\u53D7\u5F71\u54CD",
                     "type": "array",
                     "items": {
                       "type": "string"
-                    },
-                    "maxItems": 500
+                    }
                   },
                   "loginIpAllowList": {
                     "description": "\u767B\u5F55 IP \u767D\u540D\u5355\uFF08\u6BCF\u6761\u4E00\u4E2A IP \u6216 CIDR\uFF0C\u6700\u591A 50 \u6761\uFF09\uFF0C\u4E0D\u586B\u5373\u4E0D\u9650",
@@ -72266,13 +72259,12 @@
                     "format": "uuid"
                   },
                   "permissions": {
-                    "description": "\u6743\u9650\u7801\uFF0C1 \u5230 200 \u4E2A",
+                    "description": "\u6743\u9650\u7801\uFF0C\u81F3\u5C11 1 \u4E2A",
                     "type": "array",
                     "items": {
                       "type": "string"
                     },
-                    "minItems": 1,
-                    "maxItems": 200
+                    "minItems": 1
                   },
                   "effectiveAt": {
                     "description": "\u751F\u6548\u65F6\u95F4\uFF1B\u4E3A\u7A7A\u5373\u7ACB\u5373\u751F\u6548",
@@ -72379,13 +72371,12 @@
                     "format": "uuid"
                   },
                   "permissions": {
-                    "description": "\u6743\u9650\u7801\uFF0C1 \u5230 200 \u4E2A",
+                    "description": "\u6743\u9650\u7801\uFF0C\u81F3\u5C11 1 \u4E2A",
                     "type": "array",
                     "items": {
                       "type": "string"
                     },
-                    "minItems": 1,
-                    "maxItems": 200
+                    "minItems": 1
                   },
                   "effectiveAt": {
                     "description": "\u751F\u6548\u65F6\u95F4\uFF1B\u4E3A\u7A7A\u5373\u7ACB\u5373\u751F\u6548",
@@ -72492,13 +72483,12 @@
                     "format": "uuid"
                   },
                   "permissions": {
-                    "description": "\u6743\u9650\u7801\uFF0C1 \u5230 200 \u4E2A",
+                    "description": "\u6743\u9650\u7801\uFF0C\u81F3\u5C11 1 \u4E2A",
                     "type": "array",
                     "items": {
                       "type": "string"
                     },
-                    "minItems": 1,
-                    "maxItems": 200
+                    "minItems": 1
                   },
                   "effectiveAt": {
                     "description": "\u751F\u6548\u65F6\u95F4\uFF1B\u4E3A\u7A7A\u5373\u7ACB\u5373\u751F\u6548",
@@ -88566,6 +88556,26 @@
           "kind",
           "state",
           "fireCount"
+        ]
+      },
+      "JobTypeResponse": {
+        "description": "\u4E00\u4E2A\u5DF2\u767B\u8BB0\u7684\u4F5C\u4E1A\u7C7B\u578B",
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "\u767B\u8BB0\u952E\uFF0C\u65B0\u5EFA\u4F5C\u4E1A\u4E0E\u6309\u7C7B\u578B\u7B5B\u9009\u65F6\u4F20\u5B83",
+            "type": "string"
+          },
+          "title": {
+            "description": "\u6309\u8C03\u7528\u65B9\u533A\u57DF\u7ED9\u51FA\u7684\u540D\u79F0\uFF1B\u7C7B\u578B\u6CA1\u914D\u540D\u79F0\u3001\u4E5F\u8BA4\u4E0D\u51FA\u662F\u54EA\u4E2A\u4EE3\u7801\u4F5C\u4E1A\u65F6\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "key"
         ]
       },
       "KnowledgeCitationResponse": {

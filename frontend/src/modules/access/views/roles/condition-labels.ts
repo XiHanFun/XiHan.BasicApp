@@ -61,21 +61,18 @@ export function attributeLabel(t: Translate, name: string): string {
   }
 }
 
-/** 条件值的书写提示 */
-export function valueHint(t: Translate, kind: ConditionValueKind, operator: ConditionOperator): string {
+/** 条件值的书写提示；不用提示的为空 */
+export function valueHint(t: Translate, kind: ConditionValueKind, operator: ConditionOperator): string | undefined {
   switch (valueHintKey(kind, operator)) {
     case 'hint_no_value': return t('access.conditions.hint_no_value')
     case 'hint_time_range': return t('access.conditions.hint_time_range')
     case 'hint_range': return t('access.conditions.hint_range')
     case 'hint_ip_list': return t('access.conditions.hint_ip_list')
     case 'hint_list': return t('access.conditions.hint_list')
-    case 'hint_boolean': return t('access.conditions.hint_boolean')
-    case 'hint_time': return t('access.conditions.hint_time')
-    case 'hint_date': return t('access.conditions.hint_date')
     case 'hint_datetime': return t('access.conditions.hint_datetime')
     case 'hint_ip': return t('access.conditions.hint_ip')
-    case 'hint_number': return t('access.conditions.hint_number')
-    default: return t('access.conditions.hint_text')
+    case 'hint_text': return t('access.conditions.hint_text')
+    default: return undefined
   }
 }
 

@@ -58,6 +58,12 @@ export default {
       invalid_entry: 'Eintrag {index} ({value}) ist keine gültige IP-Adresse und kein gültiger CIDR-Bereich',
       too_many: 'Höchstens {max} Einträge',
     },
+    input_problems: {
+      number: 'Bitte eine Zahl eingeben, z. B. 100 oder 0.5',
+      json: 'Kein gültiges JSON; bitte Anführungszeichen, Kommas und Klammern prüfen',
+      json_object: 'Die äußerste Ebene muss ein JSON-Objekt sein (geschweifte Klammern)',
+      json_array: 'Die äußerste Ebene muss ein JSON-Array sein (eckige Klammern)',
+    },
     gender: {
       female: 'Weiblich',
       male: 'Männlich',

@@ -126,5 +126,6 @@
   "permissions.maintenance.versions.upgrade.name": "Retry tenant database upgrades",
   "permissions.maintenance.versions.upgrade.description": "Upgrade a dedicated tenant database again after it failed; the tenant becomes available once it succeeds.",
   "permissions.maintenance.versions.release_lock.name": "Release upgrade locks",
-  "permissions.maintenance.versions.release_lock.description": "Release a schema upgrade lock left by a node that is gone."
+  "permissions.maintenance.versions.release_lock.description": "Release a schema upgrade lock left by a node that is gone.",
+  "job_types.http_call.title": "HTTP call"
 }

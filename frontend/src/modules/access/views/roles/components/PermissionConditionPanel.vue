@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { ConditionBatchTrial } from '../condition-trial'
 import type { ConditionAttribute, ConditionOperator, GrantConditionTarget, PermissionConditionItem } from '../permission-condition'
-import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XEditModal, XFieldLabel, XInput, XNumberInput, XSegmented, XSelect } from '~/components'
@@ -15,7 +15,9 @@ import { permissionConditions as conditionsApi } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { attributeLabel, operatorLabel, valueHint } from '../condition-labels'
 import { verdictLabel, verdictTone } from '../condition-trial'
+import { carryConditionValue } from '../condition-value'
 import { composeAttributeName, CONDITION_OPERATORS, conditionProblems, groupConditions, nextGroupNumber, requiresValue, resolveAttribute } from '../permission-condition'
+import ConditionValueInput from './ConditionValueInput.vue'
 
 /**
  * 一条授权上的条件：组内且、组间或，可增改、启停、删除。角色授权与用户直授共用；能做什么由调用方按权限码给出，后端照样校验
@@ -66,7 +68,7 @@ const formOperatorOptions = computed(() => (selectedAttribute.value?.operators ?
 })))
 const formValueHint = computed(() => selectedAttribute.value
   ? valueHint(t, selectedAttribute.value.kind, form.value.operator)
-  : '')
+  : undefined)
 /** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
 const fieldErrors = useFieldErrors({
   validate: () => conditionProblems(t, form.value, props.catalog),
@@ -103,11 +105,25 @@ watch(() => props.target.key, () => {
   batchResult.value = null
 })
 
-/** 换属性后，运算符不再适用的改成可用的第一项 */
-watch(selectedAttribute, (attribute) => {
+/** 换属性：运算符不再适用的改成可用的第一项，条件值按新的种类留用或清空 */
+function onAttributeChange(name: string) {
+  const from = {
+    kind: selectedAttribute.value?.kind,
+    operator: form.value.operator,
+  }
+  form.value.attribute = name
+  const attribute = selectedAttribute.value
   if (attribute && !attribute.operators.includes(form.value.operator))
     form.value.operator = attribute.operators[0] ?? 'Equals'
-})
+  form.value.value = carryConditionValue(form.value.value, from, { kind: attribute?.kind, operator: form.value.operator })
+}
+
+/** 换运算符：单个值、区间与一串值之间换时，条件值取用得上的几项 */
+function onOperatorChange(operator: ConditionOperator) {
+  const kind = selectedAttribute.value?.kind
+  form.value.value = carryConditionValue(form.value.value, { kind, operator: form.value.operator }, { kind, operator })
+  form.value.operator = operator
+}
 
 /** 条件属性的显示名：没登记的显示原名，一族属性带上填写的名称 */
 function nameOf(item: PermissionConditionItem): string {
@@ -289,15 +305,12 @@ function remove(item: PermissionConditionItem) {
 
     <div v-if="can.create || can.trial" class="condition-panel__toolbar">
       <XhButton v-if="can.create" variant="subtle" tone="brand" size="sm" @click="openCreate()">
-        <XhButtonIndicator>
-          <Icon icon="lucide:plus" width="14" />
-        </XhButtonIndicator>
+        <XhButtonPrefix><Icon icon="lucide:plus" /></XhButtonPrefix>
         <XhButtonLabel>{{ t('access.conditions.action_add_group') }}</XhButtonLabel>
       </XhButton>
       <XhButton v-if="can.trial" variant="subtle" size="sm" :loading="batchLoading" @click="runBatchTrial">
-        <XhButtonIndicator>
-          <Icon icon="lucide:users-round" width="14" />
-        </XhButtonIndicator>
+        <XhButtonIndicator />
+        <XhButtonPrefix><Icon icon="lucide:users-round" /></XhButtonPrefix>
         <XhButtonLabel>{{ t('access.conditions.action_batch_trial') }}</XhButtonLabel>
       </XhButton>
     </div>
@@ -419,7 +432,13 @@ function remove(item: PermissionConditionItem) {
             {{ t('access.conditions.label_attribute') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XSelect v-model:value="form.attribute" name="attribute" :options="attributeOptions" :placeholder="t('access.conditions.ph_attribute')" />
+            <XSelect
+              :value="form.attribute"
+              name="attribute"
+              :options="attributeOptions"
+              :placeholder="t('access.conditions.ph_attribute')"
+              @update:value="name => onAttributeChange(name as string)"
+            />
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('attribute') }}</XhFieldErrorText>
         </XhFieldRoot>
@@ -433,7 +452,7 @@ function remove(item: PermissionConditionItem) {
         <XhFieldRoot required>
           <XhFieldLabel>{{ t('access.conditions.label_operator') }}</XhFieldLabel>
           <XhFieldControl>
-            <XSelect v-model:value="form.operator" name="operator" :options="formOperatorOptions" />
+            <XSelect :value="form.operator" name="operator" :options="formOperatorOptions" @update:value="operator => onOperatorChange(operator as ConditionOperator)" />
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot>
@@ -447,7 +466,13 @@ function remove(item: PermissionConditionItem) {
             {{ t('access.conditions.label_value') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XInput v-model:value="form.value" name="value" clearable />
+            <ConditionValueInput
+              v-model:value="form.value"
+              name="value"
+              :kind="selectedAttribute?.kind"
+              :operator="form.operator"
+              @leave="fieldErrors.reveal('value')"
+            />
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('value') }}</XhFieldErrorText>
         </XhFieldRoot>

@@ -110,7 +110,7 @@ async function save() {
               {{ t('component.profile.login_ips.field_desc', { max: IP_ALLOW_LIST_MAX }) }}
             </div>
           </div>
-          <XhFieldRoot :invalid="errors.invalid('ipAllowList')">
+          <XhFieldRoot :invalid="errors.invalid('ipAllowList')" @focusout="errors.reveal('ipAllowList')">
             <XhFieldControl>
               <XInput
                 v-model:value="text"

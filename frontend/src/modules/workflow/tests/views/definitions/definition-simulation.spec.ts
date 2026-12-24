@@ -72,8 +72,9 @@ describe('推演条件', () => {
     const form = simulationForm([])
     expect(simulationProblems(t, form).variables).toBe(false)
     expect(simulationProblems(t, { ...form, variables: '{"amount":1}' }).variables).toBe(false)
-    for (const bad of ['[1]', '1', '{'])
-      expect(simulationProblems(t, { ...form, variables: bad }).variables).toBe('workflow.definitions.simulate_variables_invalid')
+    for (const bad of ['[1]', '1'])
+      expect(simulationProblems(t, { ...form, variables: bad }).variables).toBe('common.input_problems.json_object')
+    expect(simulationProblems(t, { ...form, variables: '{' }).variables).toBe('common.input_problems.json')
   })
 
   it('请求带上每个节点的结论，空变量不传', () => {

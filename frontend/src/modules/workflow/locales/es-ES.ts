@@ -79,7 +79,6 @@ export default {
       simulate_starter_placeholder: 'Usted si está vacío',
       simulate_starter_help: 'Quién inicia el flujo; lo usan reglas como el jefe o el responsable del departamento del iniciador',
       simulate_variables_help: 'Variables iniciales (un objeto JSON); valores por defecto y obligatorios como al iniciar',
-      simulate_variables_invalid: 'Las variables deben ser un objeto JSON',
       simulate_outcome_help: 'Decisión supuesta para este nodo de aprobación',
       simulate_no_user_tasks: 'Este flujo no tiene nodos de aprobación',
       btn_simulate: 'Simular',

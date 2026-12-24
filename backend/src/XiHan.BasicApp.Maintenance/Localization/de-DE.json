@@ -126,5 +126,6 @@
   "permissions.maintenance.versions.upgrade.name": "Mandantendatenbank-Upgrades wiederholen",
   "permissions.maintenance.versions.upgrade.description": "Aktualisiert eine eigene Mandantendatenbank nach einem Fehlschlag erneut; nach Erfolg ist der Mandant wieder verfügbar.",
   "permissions.maintenance.versions.release_lock.name": "Upgrade-Sperren freigeben",
-  "permissions.maintenance.versions.release_lock.description": "Gibt eine Schema-Upgrade-Sperre frei, die ein nicht mehr vorhandener Knoten hinterlassen hat."
+  "permissions.maintenance.versions.release_lock.description": "Gibt eine Schema-Upgrade-Sperre frei, die ein nicht mehr vorhandener Knoten hinterlassen hat.",
+  "job_types.http_call.title": "HTTP-Aufruf"
 }

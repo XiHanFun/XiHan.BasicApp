@@ -5,17 +5,18 @@
 
 <script setup lang="ts">
 import type { AccessPolicyAction, AccessPolicyConditionInput, AccessPolicyTrialResult } from '../access-policy'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XCombobox, XDatePicker, XInput, XSelect } from '~/components'
-import { toast } from '~/composables'
+import { toast, useFieldErrors } from '~/composables'
 import { sideUserFilters } from '~/constants'
 import { policies as policiesApi, users as usersApi } from '~/contracts'
 import { useAuthStore } from '~/stores'
 import { formatDate } from '~/utils'
 import { attributeLabel, operatorLabel } from '../../roles/condition-labels'
 import { outcomeLabel, outcomeTone } from '../../roles/condition-trial'
+import { conditionValueProblem } from '../../roles/condition-value'
 import { phaseLabel } from '../access-policy'
 
 /**
@@ -65,6 +66,13 @@ const userLoading = ref(false)
 const running = ref(false)
 const result = ref<AccessPolicyTrialResult | null>(null)
 let userSeq = 0
+/** 填了来源地址的，得是一个 IP；后端返回的错误用 toast */
+const fieldErrors = useFieldErrors({
+  validate: () => ({
+    ip: conditionValueProblem(t, 'IpAddress', 'Equals', form.value.ip),
+  }),
+  root: formId,
+})
 
 /** 空白的试运行情形 */
 function emptyForm(): TrialFormModel {
@@ -105,6 +113,8 @@ async function searchUsers(keyword = '') {
 
 /** 按填的情形试运行一次；没填的算取不到，时刻没填即现在 */
 async function run() {
+  if (!fieldErrors.check())
+    return
   running.value = true
   try {
     // 权限码填在一个框里，空白与中英文逗号都能分隔
@@ -141,6 +151,7 @@ async function run() {
 watch(open, (value) => {
   if (value) {
     form.value = emptyForm()
+    fieldErrors.clear()
     result.value = null
     if (userOptions.value.length === 0)
       void searchUsers()
@@ -163,11 +174,12 @@ watch(open, (value) => {
           {{ t('access.policies.trial.draft_tip') }}
         </p>
         <XhFormRoot :id="formId" class="xh-edit-form-grid" data-testid="policy-trial-form" @submit="run">
-          <XhFieldRoot>
+          <XhFieldRoot :invalid="fieldErrors.invalid('ip')" @focusout="fieldErrors.reveal('ip')">
             <XhFieldLabel>{{ t('access.conditions.label_ip') }}</XhFieldLabel>
             <XhFieldControl>
               <XInput v-model:value="form.ip" name="ip" clearable :placeholder="t('access.conditions.ph_ip')" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('ip') }}</XhFieldErrorText>
           </XhFieldRoot>
           <XhFieldRoot>
             <XhFieldLabel>{{ t('access.conditions.label_time') }}</XhFieldLabel>
@@ -217,9 +229,8 @@ watch(open, (value) => {
         </XhFormRoot>
         <div class="policy-trial__actions">
           <XhButton variant="subtle" tone="brand" :loading="running" type="submit" :form="formId">
-            <XhButtonIndicator>
-              <Icon icon="lucide:play" width="14" />
-            </XhButtonIndicator>
+            <XhButtonIndicator />
+            <XhButtonPrefix><Icon icon="lucide:play" /></XhButtonPrefix>
             <XhButtonLabel>{{ t('access.conditions.action_run') }}</XhButtonLabel>
           </XhButton>
         </div>

@@ -32,7 +32,7 @@ public sealed class MaintenanceJobRegistrationTests : IDisposable
         var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
         await using var running = server;
         var (_, types) = await SendAsync(server, HttpMethod.Get, "/api/jobs:types", null, platform);
-        var jobType = types.GetProperty("items")[0].GetString()!;
+        var jobType = types.GetProperty("items")[0].GetProperty("key").GetString()!;
 
         var (created, job) = await SendAsync(server, HttpMethod.Post, "/api/jobs", new { name = "reports.daily", jobType, expression = "0 30 2 * * ?", timeZone = "Asia/Shanghai", data = """{"days":7}""", description = "日报" }, platform);
         Assert.Equal(HttpStatusCode.Created, created);

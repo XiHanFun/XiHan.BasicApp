@@ -19,13 +19,13 @@ public sealed record UserGrantsRequest([Required] Guid UserId);
 /// 用户与一批权限码；授予与拒绝可带有效期与原因（撤销忽略它们）
 /// </remarks>
 /// <param name="UserId">用户 ID；注册地须是当前这一侧</param>
-/// <param name="Permissions">权限码，1 到 200 个</param>
+/// <param name="Permissions">权限码，至少 1 个</param>
 /// <param name="EffectiveAt">生效时间；为空即立即生效</param>
 /// <param name="ExpiresAt">到期时间（不含）；为空即长期有效</param>
 /// <param name="Reason">原因</param>
 public sealed record UserPermissionsRequest(
     [Required] Guid UserId,
-    [Required, MinLength(1), MaxLength(200)] IReadOnlyList<string> Permissions,
+    [Required, MinLength(1)] IReadOnlyList<string> Permissions,
     DateTimeOffset? EffectiveAt = null,
     DateTimeOffset? ExpiresAt = null,
     [StringLength(512)] string? Reason = null);

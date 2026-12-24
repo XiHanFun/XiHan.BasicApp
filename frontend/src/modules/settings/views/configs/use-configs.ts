@@ -9,6 +9,7 @@ import type { PageQueryMapping, ResponseOf } from '~/contracts'
 import { computed, reactive, ref } from 'vue'
 import { configs as configsApi, exportCenter, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
+import { jsonTextProblem, numberTextProblem } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -42,10 +43,23 @@ export interface ConfigForm {
 export type ConfigEditorMode = 'create' | 'edit' | 'override'
 
 /** 提交前要校验的字段 */
-export type ConfigField = 'key' | 'name'
+export type ConfigField = 'defaultValue' | 'key' | 'name' | 'value'
+
+/** 值或缺省值与数据类型不符时的文案，规则与后端保存时一致；空白即没有值，不校验 */
+export function configValueProblem(t: Translate, type: ConfigDataType, text: string): false | string {
+  if (text.trim() === '')
+    return false
+  switch (type) {
+    case 'Number': return numberTextProblem(t, text)
+    case 'Boolean': return text !== 'true' && text !== 'false' && t('settings.configs.problems.boolean')
+    case 'Json': return jsonTextProblem(t, text, 'object')
+    case 'Array': return jsonTextProblem(t, text, 'array')
+    default: return false
+  }
+}
 
 /**
- * 表单的全部问题（提交前校验必填），字段名 → 文案
+ * 表单的全部问题（必填、值与缺省值是否符合数据类型），字段名 → 文案
  * @param t 翻译
  * @param form 表单
  * @param mode 弹窗模式：键只在新建与覆盖时要填
@@ -58,6 +72,8 @@ export function configProblems(t: Translate, form: ConfigForm, mode: ConfigEdito
     key: mode !== 'edit' && !form.key.trim() && t('common.messages.field_required', {
       field: t('settings.configs.fields.key'),
     }),
+    value: configValueProblem(t, form.dataType, form.value),
+    defaultValue: configValueProblem(t, form.dataType, form.defaultValue),
   }
 }
 

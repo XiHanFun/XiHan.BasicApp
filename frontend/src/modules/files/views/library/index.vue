@@ -15,6 +15,7 @@ import {
   XhButton,
   XhButtonIndicator,
   XhButtonLabel,
+  XhButtonPrefix,
   XhCodeViewCode,
   XhCodeViewPre,
   XhCodeViewRoot,
@@ -1272,15 +1273,12 @@ async function copyPreviewText() {
             <span class="file-muted">{{ t('files.library.storage_list.total', { count: storageRows.length }) }}</span>
             <div class="file-storages__actions">
               <XhButton v-if="canCopyStorage" variant="subtle" size="sm" tone="brand" :disabled="storagesLoading" @click="openCopy">
-                <XhButtonIndicator>
-                  <Icon icon="lucide:copy-plus" width="14" />
-                </XhButtonIndicator>
+                <XhButtonPrefix><Icon icon="lucide:copy-plus" /></XhButtonPrefix>
                 <XhButtonLabel>{{ t('files.library.storage_list.copy') }}</XhButtonLabel>
               </XhButton>
               <XhButton variant="subtle" size="sm" :loading="storagesLoading" @click="loadStorages">
-                <XhButtonIndicator>
-                  <Icon icon="lucide:refresh-cw" width="14" />
-                </XhButtonIndicator>
+                <XhButtonIndicator />
+                <XhButtonPrefix><Icon icon="lucide:refresh-cw" /></XhButtonPrefix>
                 <XhButtonLabel>{{ t('common.actions.refresh') }}</XhButtonLabel>
               </XhButton>
             </div>
@@ -1345,9 +1343,7 @@ async function copyPreviewText() {
             </div>
             <div v-else-if="previewKind === 'text'" class="file-preview__code">
               <XhButton class="file-preview__copy" variant="subtle" size="sm" @click="copyPreviewText">
-                <XhButtonIndicator>
-                  <Icon icon="lucide:copy" width="14" />
-                </XhButtonIndicator>
+                <XhButtonPrefix><Icon icon="lucide:copy" /></XhButtonPrefix>
                 <XhButtonLabel>{{ t('files.library.preview.copy_code') }}</XhButtonLabel>
               </XhButton>
               <div class="file-preview__code-scroll">

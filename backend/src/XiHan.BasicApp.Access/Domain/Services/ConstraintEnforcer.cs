@@ -185,25 +185,6 @@ public sealed class ConstraintEnforcer(
     }
 
     /// <summary>
-    /// 角色或用户要多直接持有一些权限码：权限互斥
-    /// </summary>
-    /// <param name="owner">所属侧</param>
-    /// <param name="heldAfter">变更之后直接持有的权限码（含新增的）</param>
-    /// <param name="adding">这次新增的权限码</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>违反的规则；没有违规为空列表</returns>
-    public async Task<IReadOnlyList<ConstraintViolation>> CheckPermissionsAsync(string owner, IReadOnlyCollection<string> heldAfter, IReadOnlyCollection<string> adding, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(heldAfter);
-        ArgumentNullException.ThrowIfNull(adding);
-        var exclusive = (await EffectiveAsync(owner, clock.GetUtcNow(), cancellationToken).ConfigureAwait(false)).Where(static r => r.Type == ConstraintType.MutualExclusion).ToList();
-        // 没有互斥规则或没有新增，就不会带进新的违规；否则按组判定
-        return exclusive.Count == 0 || adding.Count == 0
-            ? []
-            : [.. GroupViolations(exclusive, heldAfter.ToHashSet(StringComparer.Ordinal), adding.ToHashSet(StringComparer.Ordinal))];
-    }
-
-    /// <summary>
     /// 让一批要直接授予的权限码逐个过权限互斥
     /// </summary>
     /// <remarks>
@@ -222,25 +203,30 @@ public sealed class ConstraintEnforcer(
         ArgumentNullException.ThrowIfNull(held);
         ArgumentNullException.ThrowIfNull(candidates);
         ArgumentNullException.ThrowIfNull(context);
+        // 规则整批只取一次：一批可以是全部权限，逐个去取就是上千次读缓存
+        var exclusive = (await EffectiveAsync(owner, clock.GetUtcNow(), context.CancellationToken).ConfigureAwait(false)).Where(static r => r.Type == ConstraintType.MutualExclusion).ToList();
+        // 没有互斥规则：全部放行
+        if (exclusive.Count == 0)
+        {
+            return [];
+        }
+
         var current = held.ToHashSet(StringComparer.Ordinal);
         var blocked = new List<(string Permission, Error Reason)>();
         foreach (var code in candidates)
         {
             // 已经直接持有的不算新增，不用判
-            if (current.Contains(code))
+            if (!current.Add(code))
             {
                 continue;
             }
 
-            // 逐个判定：前面放行的算进已持有，同一批里互斥的码由先来的占住名额
-            var violations = await CheckPermissionsAsync(owner, [.. current, code], [code], context.CancellationToken).ConfigureAwait(false);
-            if (Settle(context, violations, roleId, userId, approvedBy) is { } reason)
+            // 逐个判定：前面放行的算进已持有，同一批里互斥的码由先来的占住名额，拦下的退出来
+            if (Settle(context, [.. GroupViolations(exclusive, current, [code])], roleId, userId, approvedBy) is { } reason)
             {
                 blocked.Add((code, reason));
-                continue;
+                current.Remove(code);
             }
-
-            current.Add(code);
         }
 
         return blocked;

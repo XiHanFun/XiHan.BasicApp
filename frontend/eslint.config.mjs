@@ -64,6 +64,29 @@ export default antfu(
     },
   },
   {
+    // 按钮的加载指示位只在加载中才显示，放进去的图标平时看不见：图标放 XhButtonPrefix / XhButtonSuffix，指示位留空由组件库画加载环
+    name: 'xihan/button-indicator-empty',
+    files: ['packages/**/*.vue', 'src/**/*.vue'],
+    rules: {
+      // 选项整组覆盖预设，前三项是预设原有的
+      'vue/no-restricted-syntax': [
+        'error',
+        'DebuggerStatement',
+        'LabeledStatement',
+        'WithStatement',
+        {
+          selector: 'VElement[rawName=\'XhButtonIndicator\'] > VElement',
+          message: 'XhButtonIndicator 只在加载中显示，静态图标放 XhButtonPrefix 或 XhButtonSuffix，指示位留空。',
+        },
+        {
+          // 前后缀之外的图标在加载中不淡出，会和加载环叠在一起
+          selector: ':matches(VElement[rawName=\'XhButtonIndicator\'] ~ VElement[rawName=\'Icon\'], VElement[rawName=\'XhButtonIndicator\'] ~ VElement[rawName=\'span\'] > VElement[rawName=\'Icon\'])',
+          message: '有加载环的按钮，图标放 XhButtonPrefix 或 XhButtonSuffix，加载时才会随文字一起淡出。',
+        },
+      ],
+    },
+  },
+  {
     // 组件的文件名就是组件名（defineOptions 的 name），文件树、开发工具与报错栈里是同一个名字
     // 页面不在此列：index.vue 的路径由后端页面登记决定，_core 下小写开头的是路由视图
     name: 'xihan/components-file-name',

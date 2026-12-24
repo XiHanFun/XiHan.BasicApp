@@ -79,7 +79,6 @@ export default {
       simulate_starter_placeholder: '不填即你自己',
       simulate_starter_help: '按誰發起來找審批人（發起人的上級、部門負責人等規則用得到）',
       simulate_variables_help: '起始變數（JSON 物件），與發起時一樣補預設值、核對必填',
-      simulate_variables_invalid: '變數要是一個 JSON 物件',
       simulate_outcome_help: '假定這個審批節點辦理的結論',
       simulate_no_user_tasks: '這個流程沒有審批節點',
       btn_simulate: '推演',

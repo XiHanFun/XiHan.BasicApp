@@ -111,6 +111,8 @@ async function onSubmit() {
 | --- | --- | --- |
 | `XInput` | `string` | 单行；`type` 取 `email` / `tel` / `url` / `search` 换软键盘，`password` 出显隐钮与大写锁定提示，`textarea` 换成多行；`clearable`、字数、前后缀插槽、回车提交都收在里面 |
 | `XNumberInput` | `number \| null` | 数字 |
+| `XNumberTextInput` | `string`，没填为空串 | 后端按文本存的数字：收发原文，`1.50`、超出双精度的长整数都不改写；打错的原样留着，由校验指出来 |
+| `XJsonInput` | `string`，没填为空串 | JSON：带高亮与语法标红，高度随内容在 `autosize` 的行数之间走（缺省 4 到 12 行） |
 | `XSelect` / `XCombobox` | 选项的 `value`，`multiple` 时是数组 | 下拉；可搜索的用 `XCombobox`，选项可带 `description` |
 | `XCascader` / `XTreeSelect` | 选中节点的 `value` | 级联与树形选择 |
 | `XDatePicker` / `XDateRangePicker` | 毫秒时间戳 / 两个时间戳 | 收发浏览器本地时区的时间戳，见[国际化与时区](./i18n#时区) |
@@ -121,6 +123,15 @@ async function onSubmit() {
 这些封装把落在标签上的属性转交给里面真正可聚焦的控件，所以放在 `XhFieldControl` 里时字段的 `id` 与 `aria-*` 落在正确的位置，标签点得到、读屏念得出。封装必须是 `XhFieldControl` 的直接子节点。
 
 IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作 `delimiter`，`ipAllowListEntries` 去空去重，`ipAllowListProblem` 指出第几条写错了（IP 或 CIDR 网段，与后端同一规则），结果交给 `useFieldErrors`。
+
+值有固定格式的字段（JSON、数字、布尔、日期、时刻）用对应的控件，不用普通文本框；格式交给 `useFieldErrors`，在 `XhFieldRoot` 上写 `@focusout="fieldErrors.reveal('字段')"`，离开字段就报，不等提交。校验函数在 `~/utils`：
+
+| 函数 | 查什么 |
+| --- | --- |
+| `jsonTextProblem(t, text, shape?)` | 是不是合法 JSON；`shape` 写 `object` / `array` 时再查最外层 |
+| `numberTextProblem(t, text)` | 是不是后端认得的十进制数 |
+
+两者都把空白当没填、不报问题，必填另查。
 
 ## 授权与选择
 
@@ -138,7 +149,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 | 组件 | 用途 |
 | --- | --- |
 | `Icon`、`IconPicker` | 图标与图标选择器，见[字体图标](./icon) |
-| `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑 |
+| `XCodeEditor` | 代码编辑器（monaco，异步加载）：只读预览与模板编辑；写 `inline` 即可嵌在表单里当一个字段用，外观同输入框，Tab 去下一个控件，再写 `autosize` 高度随内容走 |
 | `XMdEditor` / `XContentEditorField` | Markdown 编辑器（md-editor-v3，异步加载）与带摘要、字数的正文编辑字段（通知公告正文）；HTML 正文给字段传 `plain-text="htmlPlainText"`，摘要与字数按纯文字算 |
 | `XRichTextEditor` | 富文本编辑器（Tiptap，异步加载）：`v-model` 收发 HTML，清空后是空串；工具栏用组件库的工具条、色板与浮层，编辑区与 `NotificationContent` 的 HTML 正文共用一套排版（通知公告的 HTML 正文） |
 | `NotificationContent` | 通知正文渲染（异步加载）：HTML 正文先净化再显示 |
@@ -149,7 +160,7 @@ IP 白名单用 `XTagsInput` 配 `~/utils` 的一组函数：`IP_DELIMITERS` 作
 | `XTooltip`、`XDropdown` | 提示与下拉菜单 |
 | `XIconButton` | 只有图标的按钮：`icon`、`label`（提示文案兼读屏名，必填）、`variant`（缺省 `ghost`） |
 
-公共组件里没有 JSON 编辑器：JSON 只读查看用 `XJsonBlock`，代码与模板用 `XCodeEditor`。
+JSON 只读查看用 `XJsonBlock`；表单里填 JSON 用 `XJsonInput`；要占满一块区域的用 `XCodeEditor` 的 `language="json"` 加 `inline`（样板见缓存管理页）。值的类型由用户选的字段，按类型换控件，样板见参数配置页的 `ConfigValueInput`。
 
 ### 命令式服务
 

@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { OrganizationDirectory } from '../../../components/workflow-directory'
 import type { AssigneeRule } from './assignee-rules'
-import { XhButton, XhButtonIndicator, XhButtonLabel } from '@xihan-ui/vue'
+import { XhButton, XhButtonLabel, XhButtonPrefix } from '@xihan-ui/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XCombobox, XInput, XNumberInput, XSelect } from '~/components'
@@ -213,9 +213,7 @@ onMounted(async () => {
 
     <!-- 新增是这一组的次要动作：品牌色文字钮贴左排，不再铺成一整条灰底，抢不过规则本身 -->
     <XhButton class="xh-link-button self-start" variant="ghost" tone="brand" size="sm" @click="addRule">
-      <XhButtonIndicator>
-        <Icon icon="lucide:plus" />
-      </XhButtonIndicator>
+      <XhButtonPrefix><Icon icon="lucide:plus" /></XhButtonPrefix>
       <XhButtonLabel>{{ t('workflow.designer.rule.add') }}</XhButtonLabel>
     </XhButton>
   </div>

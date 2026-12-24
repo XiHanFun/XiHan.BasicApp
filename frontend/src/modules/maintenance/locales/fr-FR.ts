@@ -23,7 +23,6 @@ export default {
       name_invalid: 'Uniquement des minuscules, chiffres, points, tirets et traits de soulignement, en commençant par une lettre ou un chiffre, 128 caractères au plus',
       data: 'Paramètres',
       data_hint: 'Un objet JSON que la tâche lit par clé à l’exécution ; vide s’il n’y en a pas',
-      data_invalid: 'Les paramètres de la tâche doivent être un objet JSON',
       // HTTP 调用作业的参数
       http: {
         url: 'URL de la requête',

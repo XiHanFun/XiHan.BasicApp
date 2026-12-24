@@ -6,6 +6,7 @@
 import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { csvCell } from '~/utils'
+import { conditionValueProblem } from './condition-value'
 
 export type ConditionTrialResult = ResponseOf<'permission-conditions.trial'>
 export type ConditionTrialPath = ConditionTrialResult['paths'][number]
@@ -20,9 +21,10 @@ export type ConditionBatchTrial = ResponseOf<'permission-conditions.batch-trial'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
-/** 条件试算要先选用户与权限码 */
-export function conditionTrialProblems(t: Translate, form: { userId: null | string, permission: null | string }): FieldProblems<'permission' | 'userId'> {
+/** 条件试算要先选用户与权限码；填了来源地址的，得是一个 IP */
+export function conditionTrialProblems(t: Translate, form: { userId: null | string, permission: null | string, ip: string }): FieldProblems<'ip' | 'permission' | 'userId'> {
   return {
+    ip: conditionValueProblem(t, 'IpAddress', 'Equals', form.ip),
     userId: !form.userId && t('common.messages.field_required', {
       field: t('access.conditions.label_user'),
     }),

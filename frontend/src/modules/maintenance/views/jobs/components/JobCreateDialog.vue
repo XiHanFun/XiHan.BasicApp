@@ -4,11 +4,11 @@
 -->
 
 <script setup lang="ts">
-import type { JobCreateForm, JobResponse, RetryForm } from '../job'
+import type { JobCreateForm, JobResponse, JobTypeOption, RetryForm } from '../job'
 import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { XCombobox, XEditModal, XFieldLabel, XInput, XSelect } from '~/components'
+import { XCombobox, XEditModal, XFieldLabel, XInput, XJsonInput } from '~/components'
 import { toast, useFieldErrors, useTimezoneOptions } from '~/composables'
 import { errorText } from '~/utils'
 import { blankHttpCall, blankRetry, createJob, HTTP_CALL_JOB_TYPE, jobCreateProblems, loadJobTypeOptions } from '../job'
@@ -20,7 +20,7 @@ import JobScheduleEditor from './JobScheduleEditor.vue'
  * 新建作业：按已登记的作业类型运行时登记
  *
  * 填作业名、类型、计划（Cron 构建器或间隔秒数）与时区、参数（JSON 对象；HTTP 调用改填地址、方法、请求头与请求体）、重试与执行时限、是否允许并发与说明
- * 必填、作业名文法、参数是不是 JSON 对象、HTTP 调用的地址与请求头和重试间隔在提交前校验，落在字段下方；
+ * 必填、作业名文法、参数是不是 JSON 对象、HTTP 调用的地址、请求头与请求体和重试间隔在提交前校验，落在字段下方，JSON 离开字段时就报；
  * 保存走 jobs.create，后端拒绝的（作业名重复、类型没登记、计划写错等）弹提示
  */
 defineOptions({ name: 'JobCreateDialog' })
@@ -58,7 +58,7 @@ function blank(): Omit<JobCreateForm, keyof RetryForm> {
 const form = reactive(blank())
 const retry = ref<RetryForm>(blankRetry())
 const saving = ref(false)
-const typeOptions = ref<{ label: string, value: string }[]>([])
+const typeOptions = ref<JobTypeOption[]>([])
 const concurrentLabelId = useId()
 const fieldErrors = useFieldErrors({
   validate: () => jobCreateProblems(t, {
@@ -140,7 +140,13 @@ async function submit() {
       <XhFieldRoot :invalid="fieldErrors.invalid('jobType')" required>
         <XhFieldLabel>{{ t('maintenance.jobs.job_type') }}</XhFieldLabel>
         <XhFieldControl>
-          <XSelect v-model:value="form.jobType" name="jobType" filterable :options="typeOptions" :placeholder="t('maintenance.jobs.job_type_placeholder')" />
+          <XCombobox
+            :value="form.jobType || null"
+            name="jobType"
+            :options="typeOptions"
+            :placeholder="t('maintenance.jobs.job_type_placeholder')"
+            @update:value="value => form.jobType = typeof value === 'string' ? value : ''"
+          />
         </XhFieldControl>
         <XhFieldErrorText>{{ fieldErrors.error('jobType') }}</XhFieldErrorText>
       </XhFieldRoot>
@@ -175,14 +181,16 @@ async function submit() {
         v-model="form.http"
         :url-error="fieldErrors.error('httpUrl')"
         :headers-error="fieldErrors.error('httpHeaders')"
+        :body-error="fieldErrors.error('httpBody')"
+        @body-leave="fieldErrors.reveal('httpBody')"
       />
 
-      <XhFieldRoot v-else class="xh-span-2" :invalid="fieldErrors.invalid('data')">
+      <XhFieldRoot v-else class="xh-span-2" :invalid="fieldErrors.invalid('data')" @focusout="fieldErrors.reveal('data')">
         <XFieldLabel :help="t('maintenance.jobs.data_hint')">
           {{ t('maintenance.jobs.data') }}
         </XFieldLabel>
         <XhFieldControl>
-          <XInput v-model:value="form.data" name="data" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }" :placeholder="DATA_EXAMPLE" />
+          <XJsonInput v-model:value="form.data" name="data" :placeholder="DATA_EXAMPLE" />
         </XhFieldControl>
         <XhFieldErrorText>{{ fieldErrors.error('data') }}</XhFieldErrorText>
       </XhFieldRoot>

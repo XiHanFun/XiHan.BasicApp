@@ -10,7 +10,7 @@ import type { SelectOption } from '~/types'
 import { XhButton, XhCardContent, XhCardRoot, XhDescriptionsItem, XhDescriptionsLabel, XhDescriptionsRoot, XhDescriptionsValue, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XNumberInput, XSelect, XTreeSelect, yesNoText } from '~/components'
+import { deleteConfirmText, Icon, renderTag, SchemaPage, statusConfirmText, XEditModal, XInput, XJsonInput, XNumberInput, XSelect, XTreeSelect, yesNoText } from '~/components'
 import { runWithToast, toast, useFieldErrors } from '~/composables'
 import { useAuthStore } from '~/stores'
 import { formatDate, orDash } from '~/utils'
@@ -916,11 +916,12 @@ function parentLabel(row: DictItemRow): string {
                 <XInput v-model:value="itemEditor.form.description" name="description" type="textarea" :rows="2" clearable />
               </XhFieldControl>
             </XhFieldRoot>
-            <XhFieldRoot class="xh-span-2">
+            <XhFieldRoot class="xh-span-2" :invalid="itemFieldErrors.invalid('metadata')" @focusout="itemFieldErrors.reveal('metadata')">
               <XhFieldLabel>{{ t('settings.dicts.item_fields.metadata') }}</XhFieldLabel>
               <XhFieldControl>
-                <XInput v-model:value="itemEditor.form.metadata" name="metadata" type="textarea" :rows="3" clearable autocomplete="off" />
+                <XJsonInput v-model:value="itemEditor.form.metadata" name="metadata" />
               </XhFieldControl>
+              <XhFieldErrorText>{{ itemFieldErrors.error('metadata') }}</XhFieldErrorText>
             </XhFieldRoot>
           </XhFormRoot>
         </XEditModal>

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -17,6 +18,7 @@ namespace XiHan.BasicApp.Tenancy.Domain.Services;
 /// <remarks>
 /// 按编码 / 缺省查找、白名单的校验与整体替换、缺省标记互斥、哪些租户在用
 /// 白名单只能放租户能生效的权限（作用侧 Tenant / Both）：目录取 <see cref="RegisteredPermissions"/>（Tenancy 不引用 Access），含已加载插件的权限码
+/// 权限随插件增长，白名单不设条数上限，读取一律逐页读完，漏一行就是少给一个权限
 /// </remarks>
 /// <param name="editions">套餐仓储</param>
 /// <param name="permissions">白名单仓储</param>
@@ -30,11 +32,6 @@ public sealed class EditionService(
     RegisteredPermissions registered,
     IIdGenerator<Guid> ids)
 {
-    /// <summary>
-    /// 套餐白名单最多的权限数
-    /// </summary>
-    public const int MaxPermissions = 500;
-
     private IReadOnlyList<PermissionDescriptor>? _tenantEffective;
 
     /// <summary>
@@ -100,7 +97,7 @@ public sealed class EditionService(
     /// <returns>权限码；白名单为空即空列表</returns>
     public async Task<IReadOnlyList<string>> PermissionsOfAsync(Guid editionId, CancellationToken cancellationToken)
     {
-        var rows = await permissions.ListAsync(EntityQuery.All<SysEditionGrant>().Where(new Specification<SysEditionGrant>(p => p.EditionId == editionId)), cancellationToken).ConfigureAwait(false);
+        var rows = await permissions.ListAllAsync(new Specification<SysEditionGrant>(p => p.EditionId == editionId), cancellationToken).ConfigureAwait(false);
         return rows.Select(static p => p.PermissionCode).Order(StringComparer.Ordinal).ToList();
     }
 
@@ -139,7 +136,7 @@ public sealed class EditionService(
     public async Task<Result> ReplacePermissionsAsync(Guid editionId, IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(codes);
-        var current = await permissions.ListAsync(EntityQuery.All<SysEditionGrant>().Where(new Specification<SysEditionGrant>(p => p.EditionId == editionId)), cancellationToken).ConfigureAwait(false);
+        var current = await permissions.ListAllAsync(new Specification<SysEditionGrant>(p => p.EditionId == editionId), cancellationToken).ConfigureAwait(false);
         var wanted = codes.ToHashSet(StringComparer.Ordinal);
         // 新白名单里没有的先删
         var removing = current.Where(p => !wanted.Contains(p.PermissionCode)).ToList();
@@ -210,7 +207,7 @@ public sealed class EditionService(
     /// <returns>租户 ID；没有租户在用即空列表</returns>
     public async Task<IReadOnlyList<string>> TenantsUsingAsync(Guid editionId, CancellationToken cancellationToken)
     {
-        var rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.EditionId == editionId)), cancellationToken).ConfigureAwait(false);
+        var rows = await tenants.ListAllAsync(new Specification<SysTenant>(t => t.EditionId == editionId), cancellationToken).ConfigureAwait(false);
         return rows.Select(static t => t.TenantId).ToList();
     }
 
@@ -221,8 +218,8 @@ public sealed class EditionService(
     /// <returns>按套餐主键索引的两份计数；一条都没有的套餐不在里面</returns>
     public async Task<(IReadOnlyDictionary<Guid, int> Permissions, IReadOnlyDictionary<Guid, int> Tenants)> CountsAsync(CancellationToken cancellationToken)
     {
-        var allPermissions = await permissions.ListAsync(EntityQuery.All<SysEditionGrant>(), cancellationToken).ConfigureAwait(false);
-        var bound = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.EditionId.HasValue)), cancellationToken).ConfigureAwait(false);
+        var allPermissions = await permissions.ListAllAsync(new Specification<SysEditionGrant>(static _ => true), cancellationToken).ConfigureAwait(false);
+        var bound = await tenants.ListAllAsync(new Specification<SysTenant>(t => t.EditionId.HasValue), cancellationToken).ConfigureAwait(false);
         return (
             allPermissions.GroupBy(static p => p.EditionId).ToDictionary(static g => g.Key, static g => g.Count()),
             bound.GroupBy(static t => t.EditionId!.Value).ToDictionary(static g => g.Key, static g => g.Count()));

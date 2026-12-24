@@ -7,6 +7,7 @@ import type { SchemaQueryParams, SchemaResource } from '~/components'
 import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
 import { codegenTables, toPageRequest, toSchemaPageResult } from '~/contracts'
+import { jsonTextProblem } from '~/utils'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -159,6 +160,17 @@ export function tableEditProblems(t: Translate, form: TableEditForm): FieldProbl
     masterForeignKey: isMasterDetail && !form.masterForeignKey && t('codegeneration.code_gen.table_edit.validate_master_foreign_key'),
     enabledActions: actionsConflict(form.enabledActions) && t('codegeneration.code_gen.table_edit.validate_import_requires_create'),
   }
+}
+
+/** 一列的常量选项的问题：选项来源是常量时要填，且是合法 JSON；基类的列不可编辑，不查 */
+export function constValuesProblem(t: Translate, row: Pick<ColumnRow, 'constValues' | 'dictSelectorType' | 'isBase'>): false | string {
+  if (row.isBase || row.dictSelectorType !== 'ConstSelector')
+    return false
+  return row.constValues?.trim()
+    ? jsonTextProblem(t, row.constValues)
+    : t('common.messages.field_required', {
+        field: t('codegeneration.code_gen.column.col_dict_value'),
+      })
 }
 
 /** SchemaPage 的资源：分页与删除，关键字匹配表名、类名与表注释 */

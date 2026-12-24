@@ -9,7 +9,7 @@ import type { ActionSchema, ListFieldSchema, PageSchema, SchemaActionPayload, Sc
 import type { PresetSnapshot } from './usePresetManager'
 import type { TableDensity } from './useTableSettings'
 import type { ApiId } from '~/types/contracts'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhCardContent, XhCardRoot, XhMenuRoot, XhSkeletonItem, XhSkeletonRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonSuffix, XhCardContent, XhCardRoot, XhMenuRoot, XhSkeletonItem, XhSkeletonRoot } from '@xihan-ui/vue'
 import { computed, onMounted, ref, useSlots, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { dialog, toast, useIsMobile, usePageGuide } from '~/composables'
@@ -1110,7 +1110,7 @@ const skeletonColumns = computed(() => {
                     <XhButton size="sm" variant="outline" :loading="batchStatusUpdating || batchRemoving">
                       <XhButtonIndicator />
                       <XhButtonLabel>{{ t('component.schema_page.batch_menu') }}</XhButtonLabel>
-                      <Icon icon="lucide:chevron-down" />
+                      <XhButtonSuffix><Icon icon="lucide:chevron-down" /></XhButtonSuffix>
                     </XhButton>
                   </template>
                   <template v-if="batchMenuPrefix" #item-prefix="node">

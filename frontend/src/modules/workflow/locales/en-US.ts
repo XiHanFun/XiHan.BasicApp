@@ -79,7 +79,6 @@ export default {
       simulate_starter_placeholder: 'Yourself if empty',
       simulate_starter_help: 'Who starts the workflow; rules such as the starter\'s manager or department head use it',
       simulate_variables_help: 'Starting variables (a JSON object); defaults and required checks apply as when starting',
-      simulate_variables_invalid: 'Variables must be a JSON object',
       simulate_outcome_help: 'The decision assumed for this approval node',
       simulate_no_user_tasks: 'This workflow has no approval nodes',
       btn_simulate: 'Simulate',

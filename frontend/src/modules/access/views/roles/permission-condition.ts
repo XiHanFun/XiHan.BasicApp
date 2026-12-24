@@ -6,6 +6,7 @@
 import type { PermissionNameOf } from '../permissions/permission-names'
 import type { FieldProblems } from '~/composables'
 import type { ResponseOf } from '~/contracts'
+import { conditionValueProblem, conditionValueShape } from './condition-value'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -138,7 +139,7 @@ export function composeAttributeName(attribute: ConditionAttributeLike, familySu
 
 /** 空值判断的运算符不看条件值 */
 export function requiresValue(operator: ConditionOperator) {
-  return operator !== 'IsNull' && operator !== 'IsNotNull'
+  return conditionValueShape(operator) !== 'none'
 }
 
 /** 一条授权条件表单里提交前校验的部分 */
@@ -149,38 +150,34 @@ export interface ConditionDraft {
   value: string
 }
 
-/** 授权条件表单的全部问题，字段名 → 文案：属性要选，一族属性要填名称，判空以外的运算符要填条件值 */
-export function conditionProblems(t: Translate, form: ConditionDraft, catalog: readonly Pick<ConditionAttribute, 'isFamily' | 'name'>[]): FieldProblems<'attribute' | 'familySuffix' | 'value'> {
+/** 授权条件表单的全部问题，字段名 → 文案：属性要选，一族属性要填名称，判空以外的运算符要填条件值且写法对得上值种类 */
+export function conditionProblems(t: Translate, form: ConditionDraft, catalog: readonly Pick<ConditionAttribute, 'isFamily' | 'kind' | 'name'>[]): FieldProblems<'attribute' | 'familySuffix' | 'value'> {
   const attribute = catalog.find(item => item.name === form.attribute)
   return {
     attribute: !attribute && t('access.conditions.msg_pick_attribute'),
     familySuffix: !!attribute?.isFamily && !form.familySuffix.trim() && t('access.conditions.msg_family_name'),
-    value: requiresValue(form.operator) && !form.value.trim() && t('access.conditions.msg_value_required'),
+    value: requiresValue(form.operator) && !form.value.trim()
+      ? t('access.conditions.msg_value_required')
+      : !!attribute && conditionValueProblem(t, attribute.kind, form.operator, form.value),
   }
 }
 
-/** 条件值的书写提示（语言包键的末段） */
+/** 条件值的书写提示（语言包键的末段）；控件本身就说清了怎么填的（数字、布尔、时刻、日期）没有提示，为 null */
 export function valueHintKey(kind: ConditionValueKind, operator: ConditionOperator) {
   // 运算符决定写一个值、一段区间还是一串，先看运算符；剩下的单值再按值的种类提示
-  if (!requiresValue(operator))
-    return 'hint_no_value'
-  if (operator === 'Between') {
-    return kind === 'TimeOfDay'
+  switch (conditionValueShape(operator)) {
+    case 'none': return 'hint_no_value'
+    case 'range': return kind === 'TimeOfDay'
       ? 'hint_time_range'
       : 'hint_range'
-  }
-  if (operator === 'In' || operator === 'NotIn') {
-    return kind === 'IpAddress'
+    case 'list': return kind === 'IpAddress'
       ? 'hint_ip_list'
       : 'hint_list'
   }
   switch (kind) {
-    case 'Boolean': return 'hint_boolean'
-    case 'TimeOfDay': return 'hint_time'
-    case 'Date': return 'hint_date'
     case 'DateTime': return 'hint_datetime'
     case 'IpAddress': return 'hint_ip'
-    case 'Number': return 'hint_number'
-    default: return 'hint_text'
+    case 'String': return 'hint_text'
+    default: return null
   }
 }

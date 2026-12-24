@@ -25,6 +25,7 @@ import {
   kindLabel,
   kindOptions,
   listJobRuns,
+  loadJobTypeFilterOptions,
   loadJobTypeOptions,
   previewSchedule,
   rescheduleJob,
@@ -416,15 +417,31 @@ describe('任务调度：登记来源与作业类型筛选', () => {
     ])
   })
 
-  it('作业类型的候选取自 GET jobs:types，登记键即显示文本', async () => {
+  it('新建作业的类型候选取自 GET jobs:types：第一行登记键，第二行名称，没配名称的只有一行', async () => {
     const calls = stub({
-      items: ['auditing.retention', 'files.expire-uploads'],
+      items: [
+        { key: 'auditing.retention', title: '日志保留清理' },
+        { key: 'plugin.sync', title: null },
+      ],
     })
     expect(await loadJobTypeOptions()).toEqual([
-      { label: 'auditing.retention', value: 'auditing.retention' },
-      { label: 'files.expire-uploads', value: 'files.expire-uploads' },
+      { label: 'auditing.retention', value: 'auditing.retention', description: '日志保留清理' },
+      { label: 'plugin.sync', value: 'plugin.sync' },
     ])
     expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/jobs:types', body: undefined })
+  })
+
+  it('筛选框里的作业类型写名称、按登记键筛，没配名称的写登记键', async () => {
+    stub({
+      items: [
+        { key: 'auditing.retention', title: '日志保留清理' },
+        { key: 'plugin.sync', title: null },
+      ],
+    })
+    expect(await loadJobTypeFilterOptions()).toEqual([
+      { label: '日志保留清理', value: 'auditing.retention' },
+      { label: 'plugin.sync', value: 'plugin.sync' },
+    ])
   })
 
   it('作业类型多选合成 jobType in（逗号分隔），单选一个也走 in；多选的原始值不再按 eq 重复下发', () => {
@@ -722,9 +739,9 @@ describe('任务调度：新建与删除运行时作业', () => {
       'null',
       '7',
       '"text"',
-      '{ days: 7 }',
     ])
-      expect(problemsOf(jobCreateProblems(t, { ...valid, data }))).toEqual({ data: 'maintenance.jobs.data_invalid' })
+      expect(problemsOf(jobCreateProblems(t, { ...valid, data }))).toEqual({ data: 'common.input_problems.json_object' })
+    expect(problemsOf(jobCreateProblems(t, { ...valid, data: '{ days: 7 }' }))).toEqual({ data: 'common.input_problems.json' })
   })
 
   it('hTTP 调用的参数：密钥请求头进 secretHeaders，空行与留空的项不写，GET 与 HEAD 不带请求体', () => {
@@ -758,6 +775,29 @@ describe('任务调度：新建与删除运行时作业', () => {
       url: 'https://example.com/hook',
       method: 'GET',
     })
+  })
+
+  it('hTTP 请求体按 JSON 发的要是合法 JSON：没写 Content-Type 即 JSON，写了的看类型，不带请求体的方法不查', () => {
+    /** 给定内容类型与请求体时报的问题 */
+    const bodyProblem = (contentType: null | string, body: string, method: 'GET' | 'POST' = 'POST') => problemsOf(httpCallProblems(t, {
+      ...blankHttpCall(),
+      url: 'https://example.com/hook',
+      method,
+      headers: contentType === null
+        ? []
+        : [
+            { name: 'content-type', value: contentType, secret: false },
+          ],
+      body,
+    }))
+    const broken = { httpBody: 'common.input_problems.json' }
+    expect(bodyProblem(null, '{"a":1}')).toEqual({})
+    expect(bodyProblem(null, '')).toEqual({})
+    expect(bodyProblem(null, 'a=1')).toEqual(broken)
+    expect(bodyProblem('application/json; charset=utf-8', 'a=1')).toEqual(broken)
+    expect(bodyProblem('application/cloudevents+json', 'a=1')).toEqual(broken)
+    expect(bodyProblem('application/x-www-form-urlencoded', 'a=1')).toEqual({})
+    expect(bodyProblem(null, 'a=1', 'GET')).toEqual({})
   })
 
   it('hTTP 调用提交前校验地址与请求头，新建时代替参数 JSON 的校验并拼成参数', () => {

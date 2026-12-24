@@ -10,6 +10,7 @@
 import type { Tone } from '@xihan-ui/core'
 import type { Translate } from '../approvals/approval-labels'
 import type { RequestOf, ResponseOf } from '~/contracts'
+import { jsonTextProblem } from '~/utils'
 import { handleOutcomes, outcomeLabel } from '../approvals/approval-labels'
 
 export type SimulationResult = ResponseOf<'workflow-definitions.simulate'>
@@ -88,19 +89,6 @@ export function simulationForm(nodes: readonly SimulationNode[]): SimulationForm
   }
 }
 
-/** 变量文本是空的或一个 JSON 对象 */
-function isObjectText(text: string): boolean {
-  if (text.trim() === '')
-    return true
-  try {
-    const value: unknown = JSON.parse(text)
-    return typeof value === 'object' && value !== null && !Array.isArray(value)
-  }
-  catch {
-    return false
-  }
-}
-
 /**
  * 前端能查出的问题：变量要是 JSON 对象
  * @param t 文案函数
@@ -108,7 +96,7 @@ function isObjectText(text: string): boolean {
  */
 export function simulationProblems(t: Translate, form: SimulationForm): Record<string, string | false> {
   return {
-    variables: !isObjectText(form.variables) && t('workflow.definitions.simulate_variables_invalid'),
+    variables: jsonTextProblem(t, form.variables, 'object'),
   }
 }
 

@@ -126,5 +126,6 @@
   "permissions.maintenance.versions.upgrade.name": "Relancer la mise à niveau des bases de locataire",
   "permissions.maintenance.versions.upgrade.description": "Remet à niveau une base dédiée de locataire après un échec ; le locataire redevient disponible en cas de succès.",
   "permissions.maintenance.versions.release_lock.name": "Libérer les verrous de mise à niveau",
-  "permissions.maintenance.versions.release_lock.description": "Libère un verrou de mise à niveau du schéma laissé par un nœud qui a disparu."
+  "permissions.maintenance.versions.release_lock.description": "Libère un verrou de mise à niveau du schéma laissé par un nœud qui a disparu.",
+  "job_types.http_call.title": "Appel HTTP"
 }

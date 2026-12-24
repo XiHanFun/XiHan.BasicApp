@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import type { ConditionInventory, ConditionInventoryItem } from '../../roles/condition-trial'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhSpinner, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhSpinner, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/components'
@@ -125,15 +125,12 @@ watch(open, (value) => {
             </template>
           </p>
           <XhButton variant="subtle" size="sm" :loading="loading" @click="load">
-            <XhButtonIndicator>
-              <Icon icon="lucide:refresh-cw" width="14" />
-            </XhButtonIndicator>
+            <XhButtonIndicator />
+            <XhButtonPrefix><Icon icon="lucide:refresh-cw" /></XhButtonPrefix>
             <XhButtonLabel>{{ t('access.conditions.action_refresh') }}</XhButtonLabel>
           </XhButton>
           <XhButton variant="subtle" size="sm" :disabled="!inventory?.items.length" @click="exportCsv">
-            <XhButtonIndicator>
-              <Icon icon="lucide:download" width="14" />
-            </XhButtonIndicator>
+            <XhButtonPrefix><Icon icon="lucide:download" /></XhButtonPrefix>
             <XhButtonLabel>{{ t('access.conditions.action_export') }}</XhButtonLabel>
           </XhButton>
         </div>

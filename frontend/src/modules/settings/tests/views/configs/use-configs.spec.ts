@@ -1,6 +1,6 @@
-import type { ConfigEditorMode, ConfigForm } from '@/modules/settings/views/configs/use-configs'
+import type { ConfigDataType, ConfigEditorMode, ConfigForm } from '@/modules/settings/views/configs/use-configs'
 import { describe, expect, it } from 'vitest'
-import { configProblems, configsResource, useConfigEditor } from '@/modules/settings/views/configs/use-configs'
+import { configProblems, configsResource, configValueProblem, useConfigEditor } from '@/modules/settings/views/configs/use-configs'
 import { configureRequest } from '~/request'
 
 function t(key: string, values?: Record<string, unknown>) {
@@ -209,5 +209,89 @@ describe('configProblems', () => {
     })
     expect(problemsOf({ ...editor.form, key: '', name: 'Limit' }, 'edit')).toEqual({})
     expect(problemsOf({ ...editor.form, key: 'demo.limit', name: 'Limit' }, 'create')).toEqual({})
+  })
+
+  it('值与缺省值各按数据类型查，两个都不符就两个都报', () => {
+    const editor = useConfigEditor(() => true)
+    editor.startCreate()
+    const form: ConfigForm = {
+      ...editor.form,
+      key: 'demo.limit',
+      name: 'Limit',
+      dataType: 'Number',
+      value: 'many',
+      defaultValue: 'few',
+    }
+    expect(problemsOf(form, 'create')).toEqual({
+      value: 'common.input_problems.number',
+      defaultValue: 'common.input_problems.number',
+    })
+    expect(problemsOf({ ...form, value: '10', defaultValue: '' }, 'edit')).toEqual({})
+  })
+})
+
+describe('configValueProblem', () => {
+  // 与后端保存时的规则（ConfigValues.Matches）逐条对应
+  it.each<[ConfigDataType, string[], [string, string][]]>([
+    [
+      'Text',
+      ['任意内容', '{', '1,2'],
+      [],
+    ],
+    [
+      'Number',
+      [
+        '0',
+        '-12.50',
+        '+5',
+        '.5',
+        '5.',
+        '1e3',
+        ' 30 ',
+        '79228162514264337593543950335',
+      ],
+      [
+        ['abc', 'common.input_problems.number'],
+        ['1,000', 'common.input_problems.number'],
+        ['0x1F', 'common.input_problems.number'],
+        ['Infinity', 'common.input_problems.number'],
+        ['-', 'common.input_problems.number'],
+        ['1e40', 'common.input_problems.number'],
+      ],
+    ],
+    [
+      'Boolean',
+      ['true', 'false'],
+      [
+        ['True', 'settings.configs.problems.boolean'],
+        ['1', 'settings.configs.problems.boolean'],
+        [' true', 'settings.configs.problems.boolean'],
+      ],
+    ],
+    [
+      'Json',
+      ['{}', '{ "a": [1, null] }'],
+      [
+        ['{ a: 1 }', 'common.input_problems.json'],
+        ['{ "a": 1, }', 'common.input_problems.json'],
+        ['[]', 'common.input_problems.json_object'],
+        ['null', 'common.input_problems.json_object'],
+        ['"text"', 'common.input_problems.json_object'],
+      ],
+    ],
+    [
+      'Array',
+      ['[]', '["a", 1]'],
+      [
+        ['["a"', 'common.input_problems.json'],
+        ['{}', 'common.input_problems.json_array'],
+        ['1', 'common.input_problems.json_array'],
+      ],
+    ],
+  ])('%s：空白不校验，符合的放行，不符的指出问题', (type, accepted, rejected) => {
+    for (const text of ['', '  ', ...accepted])
+      expect(configValueProblem(t, type, text), text).toBe(false)
+    for (const [text, problem] of rejected)
+      expect(configValueProblem(t, type, text), text).toBe(problem)
   })
 })

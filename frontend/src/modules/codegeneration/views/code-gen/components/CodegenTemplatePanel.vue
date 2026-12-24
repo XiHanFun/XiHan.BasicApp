@@ -7,7 +7,7 @@
 import type { TemplateEngine, TemplateRow, WriteMode } from './use-templates'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { deleteConfirmText, Icon, renderTag, SchemaPage, XCodeEditor, XContentEditorField, XEditModal, XInput, XNumberInput, XSelect } from '~/components'
@@ -549,7 +549,7 @@ async function onSubmit() {
               <template #footer-extra="{ value }">
                 <XhButton variant="subtle" size="sm" :loading="validating" @click="validateSyntax(value)">
                   <XhButtonIndicator />
-                  <span><Icon icon="lucide:check-check" /></span>
+                  <XhButtonPrefix><Icon icon="lucide:check-check" /></XhButtonPrefix>
                   <XhButtonLabel>{{ t('codegeneration.code_gen.template.validate_syntax') }}</XhButtonLabel>
                 </XhButton>
               </template>

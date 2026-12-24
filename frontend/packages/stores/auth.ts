@@ -8,7 +8,7 @@ import type { EmailLoginParams, ImpersonationCandidate, ImpersonationCandidateQu
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { START_LOCATION } from 'vue-router'
-import { clearLockState } from '~/composables/session-lock'
+import { clearLockState, isLockedState } from '~/composables/session-lock'
 import { destroyAllSignalRConnections } from '~/composables/useSignalR'
 import { LOGIN_PATH } from '~/constants'
 import { auth as authApi } from '~/contracts'
@@ -276,13 +276,16 @@ function followStorage(handler: (event: StorageEvent) => void): void {
 
 /**
  * 会话与权限：`auth.login` 写入会话，`auth.refresh` 轮换（单飞，并发的未认证重放共用一次刷新），`auth.logout` 吊销并清掉；
- * `auth.permissions` 在路由守卫首次进入时装载（刷新令牌后清空、下次导航重取，角色变化随之生效）
+ * `auth.permissions` 在路由守卫首次进入时装载；刷新令牌后当场重取、取到之前沿用手里这份，下次导航再由守卫连路由一起重装，角色变化随之生效
  * 登录与刷新匿名调用（不带旧令牌，否则过期令牌先在 Authenticate 阶段被拒）。授权以后端为准，这里只保存后端返回的结果，`can` 精确匹配、不认通配
  */
 export const useAuthStore = defineStore('auth', () => {
   const session = ref<Session | null>(readSession())
   const permissions = ref<Permissions | null>(null)
+  /** 换过令牌、菜单路由还没按新权限重装：下次导航由路由守卫重新装载 */
+  const permissionsStale = ref(false)
   let refreshing: Promise<string | null> | null = null
+  let renewing = false
 
   const isAuthenticated = computed(() => session.value !== null)
   const accessToken = computed(() => session.value?.accessToken ?? null)
@@ -602,8 +605,14 @@ export const useAuthStore = defineStore('auth', () => {
         return held.accessToken
       try {
         const result = await authApi.refresh({ refreshToken: held.refreshToken }, { anonymous: true })
+        const loaded = permissions.value !== null
+        // 换回来的不是原来的用户或租户：手里的权限不属于它，先清掉
+        if (!sameContext(held, result))
+          permissions.value = null
         store(result)
-        permissions.value = null
+        // 不等它取完，原请求先重放；还没装载过的由路由守卫装载，这里不取
+        if (loaded)
+          void renewPermissions()
         return result.accessToken
       }
       catch {
@@ -638,7 +647,35 @@ export const useAuthStore = defineStore('auth', () => {
       return null
     const result = await authApi.permissions({})
     permissions.value = result
+    permissionsStale.value = false
     return result
+  }
+
+  /**
+   * 刷新令牌后重取权限：取到之前沿用手里这份，停在当前页面的人菜单与按钮不会空
+   * 这里只换数据、不装路由，所以标记过期，下次导航由路由守卫重新装载；取不到也留着手里这份，同样等那一次
+   */
+  async function renewPermissions(): Promise<void> {
+    permissionsStale.value = true
+    // 重取自己也撞上 401 又换了令牌：它会带新令牌重放，不再另取，免得接口一直被拒时循环换令牌
+    if (renewing)
+      return
+    renewing = true
+    const context = session.value
+    try {
+      const result = await authApi.permissions({})
+      // 等结果时退出了，或换了用户、租户：这份属于上一上下文，丢掉
+      if (context && session.value && sameContext(context, session.value))
+        permissions.value = result
+    }
+    catch (error) {
+      // 会话没了或被锁定：请求层已经带人回登录页、拉起锁屏，不算重取出错
+      if (session.value && !isLockedState())
+        console.error('[auth] 刷新令牌后重取权限失败，沿用当前权限，下次导航再取', error)
+    }
+    finally {
+      renewing = false
+    }
   }
 
   /**
@@ -848,6 +885,7 @@ export const useAuthStore = defineStore('auth', () => {
   return {
     session,
     permissions,
+    permissionsStale,
     menus,
     isAuthenticated,
     accessToken,

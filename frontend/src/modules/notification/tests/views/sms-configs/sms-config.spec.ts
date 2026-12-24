@@ -123,7 +123,9 @@ describe('短信配置的表单', () => {
     expect(problemsOf(form({ signName: '' }), false)).toEqual({ signName: 'notification.sms_configs.message.input_sign_name' })
     expect(problemsOf(form({ provider: 'Tencent' }), false)).toEqual({ sdkAppId: 'notification.sms_configs.message.input_sdk_app_id' })
     expect(problemsOf(form({ provider: 'Tencent', sdkAppId: '1400000000' }), false)).toEqual({})
-    expect(problemsOf(form({ templateMap: '[1]' }), false)).toEqual({ templateMap: 'notification.sms_configs.message.template_map_invalid' })
+    expect(problemsOf(form({ templateMap: '{a:1}' }), false)).toEqual({ templateMap: 'common.input_problems.json' })
+    expect(problemsOf(form({ templateMap: '[1]' }), false)).toEqual({ templateMap: 'common.input_problems.json_object' })
+    expect(problemsOf(form({ templateMap: '{"a":1}' }), false)).toEqual({ templateMap: 'notification.sms_configs.message.template_map_invalid' })
     expect(Object.keys(problemsOf(form({
       name: '',
       signName: '',

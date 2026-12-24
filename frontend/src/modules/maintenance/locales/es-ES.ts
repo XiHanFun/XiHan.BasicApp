@@ -23,7 +23,6 @@ export default {
       name_invalid: 'Usa solo minúsculas, dígitos, puntos, guiones y guiones bajos, empezando por una letra o un dígito, hasta 128 caracteres',
       data: 'Parámetros',
       data_hint: 'Un objeto JSON que la tarea lee por clave al ejecutarse; vacío si no hay',
-      data_invalid: 'Los parámetros de la tarea deben ser un objeto JSON',
       // HTTP 调用作业的参数
       http: {
         url: 'URL de la solicitud',

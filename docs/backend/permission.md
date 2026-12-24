@@ -81,7 +81,7 @@ Content-Type: application/json
 | 操作 | 权限码 | 说明 |
 | --- | --- | --- |
 | `roles.create` / `update` / `delete` / `get` / `list` | `access.roles.create` / `update` / `delete` / `read` | 角色码 2–64 位，小写字母开头、只含小写字母数字与 `-`，创建后不可改；`dataScope` 不写即平台角色全部、租户角色只看自己；`requireTwoFactor` 要求成员开启双因素 |
-| `roles.grant` | `access.roles.grant` | 授予权限码（1–200 个），可带生效 / 到期与原因 |
+| `roles.grant` | `access.roles.grant` | 授予权限码（至少 1 个，全部权限可以一次给完），可带生效 / 到期与原因 |
 | `roles.deny` | `access.roles.grant` | 拒绝：撤掉同码授予并写 Deny |
 | `roles.revoke` | `access.roles.grant` | 解除授予或拒绝 |
 | `roles.assign` / `unassign` / `update-member` | `access.roles.assign` | 指派成员（用户须与角色同一侧：注册在这一侧，或本租户的[外部成员](./multi-tenancy#外部成员)与[运维支持成员](./multi-tenancy#运维支持成员)），指派可带有效期，`update-member` 改有效期；再指派时没到期的不变，到期的按这次的有效期续上 |
@@ -239,6 +239,7 @@ foreach (var permission in CrmPermissions.All)
 ```
 
 - 资源段要等于操作 ID 的资源段（操作 `orders.export` → `crm.orders.export`），架构测试守着文法与对应关系；每个码在 10 个区域文件里补 `permissions.<码>.name` / `.description`。
+- 会与别的扩展包装在一起时资源段带包名前缀，操作 ID 与权限码一起带（操作 `crm-orders.export` → `crm.crm-orders.export`），见[扩展包的资源名](./package#扩展包的资源名)。
 - 操作上写 `[Operation("orders.export", Expose = Expose.Http, Permission = CrmPermissions.OrdersExport)]`；只要求登录的自助操作写 `Policy = "authenticated"`。
 - 新码不会自动授给任何角色（`admin` 的 `*` 除外），也不会进已有套餐；要在角色页授予、在套餐页放行。种子要给演示角色授码的，参照 `DemoAccessSeeder` 只授目录里已登记的。
 - 加一个包的完整步骤见[新增能力包](./package)。
@@ -263,6 +264,10 @@ foreach (var permission in CrmPermissions.All)
 
 ::: details 新权限码租户用不上
 新码不会自动进已有套餐，要在套餐页给相应套餐放行；平台主体不受套餐限制，所以平台上能用、租户里用不上多半是这个原因。
+:::
+
+::: details 权限分组的标题是英文资源段，或显示成别的包的文案
+标题按权限码的资源段取 `openapi.tags.<资源>.name`。显示成英文资源段，多半是权限码的资源段与操作 ID 的不一致，或没登记这个键；显示成别的包的文案，是两个包的资源段重名。两种情况都按[扩展包的资源名](./package#扩展包的资源名)改权限码与文案键。改过的权限码是新码，要重新授给角色，并在套餐白名单里放行。
 :::
 
 ## 延伸阅读

@@ -126,5 +126,6 @@
   "permissions.maintenance.versions.upgrade.name": "업그레이드 재시도",
   "permissions.maintenance.versions.upgrade.description": "실패한 테넌트 전용 DB를 다시 업그레이드합니다. 성공하면 테넌트를 다시 쓸 수 있습니다.",
   "permissions.maintenance.versions.release_lock.name": "업그레이드 잠금 해제",
-  "permissions.maintenance.versions.release_lock.description": "사라진 노드가 남긴 스키마 업그레이드 잠금을 수동으로 해제합니다."
+  "permissions.maintenance.versions.release_lock.description": "사라진 노드가 남긴 스키마 업그레이드 잠금을 수동으로 해제합니다.",
+  "job_types.http_call.title": "HTTP 호출"
 }

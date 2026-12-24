@@ -58,6 +58,12 @@ export default {
       invalid_entry: '{index} 件目の {value} は有効な IP または CIDR ではありません',
       too_many: '最大 {max} 件です',
     },
+    input_problems: {
+      number: '数値を入力してください（例: 100、0.5）',
+      json: '有効な JSON ではありません。引用符、カンマ、括弧を確認してください',
+      json_object: '最も外側は JSON オブジェクト（波括弧）にしてください',
+      json_array: '最も外側は JSON 配列（角括弧）にしてください',
+    },
     gender: {
       female: '女性',
       male: '男性',

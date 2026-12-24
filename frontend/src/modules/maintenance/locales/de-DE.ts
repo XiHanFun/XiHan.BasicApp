@@ -23,7 +23,6 @@ export default {
       name_invalid: 'Nur Kleinbuchstaben, Ziffern, Punkte, Bindestriche und Unterstriche, beginnend mit einem Buchstaben oder einer Ziffer, höchstens 128 Zeichen',
       data: 'Parameter',
       data_hint: 'Ein JSON-Objekt, das der Job zur Laufzeit per Schlüssel liest; leer lassen für keine',
-      data_invalid: 'Die Jobparameter müssen ein JSON-Objekt sein',
       // HTTP 调用作业的参数
       http: {
         url: 'Anfrage-URL',

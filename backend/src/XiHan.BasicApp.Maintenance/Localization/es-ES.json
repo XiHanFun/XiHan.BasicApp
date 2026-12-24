@@ -126,5 +126,6 @@
   "permissions.maintenance.versions.upgrade.name": "Reintentar actualizaciones de bases de inquilino",
   "permissions.maintenance.versions.upgrade.description": "Vuelve a actualizar una base dedicada de inquilino tras un fallo; el inquilino vuelve a estar disponible si tiene éxito.",
   "permissions.maintenance.versions.release_lock.name": "Liberar bloqueos de actualización",
-  "permissions.maintenance.versions.release_lock.description": "Libera un bloqueo de actualización del esquema que dejó un nodo que ya no existe."
+  "permissions.maintenance.versions.release_lock.description": "Libera un bloqueo de actualización del esquema que dejó un nodo que ya no existe.",
+  "job_types.http_call.title": "Llamada HTTP"
 }

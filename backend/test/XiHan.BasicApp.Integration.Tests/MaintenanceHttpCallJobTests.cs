@@ -121,7 +121,8 @@ public sealed class MaintenanceHttpCallJobTests : IDisposable
         var (configured, configuredBody) = await SendAsync(server, HttpMethod.Post, "/api/email-configs", new { code = "primary", name = "Primary", smtpHost = "smtp.example.com", smtpPort = 465, fromEmail = "noreply@example.com", userName = "noreply", password = "s3cret-pass" }, platform);
         Assert.True(configured == HttpStatusCode.Created, configuredBody.ToString());
         var (_, types) = await SendAsync(server, HttpMethod.Get, "/api/jobs:types", null, platform);
-        Assert.Contains(HttpCallJob.TypeKey, types.GetProperty("items").EnumerateArray().Select(static t => t.GetString()));
+        // 以指定键登记的类型用它自己的名称
+        Assert.Equal("HTTP call", types.GetProperty("items").EnumerateArray().Single(static t => t.GetProperty("key").GetString() == HttpCallJob.TypeKey).GetProperty("title").GetString());
 
         // 参数不合规逐项拒绝
         foreach (var bad in new object[]

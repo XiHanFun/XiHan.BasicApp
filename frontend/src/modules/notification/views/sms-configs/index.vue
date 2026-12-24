@@ -11,7 +11,7 @@ import type { SelectOption } from '~/types'
 import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
+import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XJsonInput, XNumberInput, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { SmsProvider as PROVIDERS, smsConfigs as smsConfigsApi } from '~/contracts'
 import { errorText } from '~/utils'
@@ -394,12 +394,12 @@ async function removeRow(row: SmsConfigRow) {
             <XInput v-model:value="form.region" name="region" clearable :max-length="64" :placeholder="tencent ? t('notification.sms_configs.form.region_placeholder_tencent') : t('notification.sms_configs.form.region_placeholder_aliyun')" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="fieldErrors.invalid('templateMap')" class="xh-span-2">
+        <XhFieldRoot :invalid="fieldErrors.invalid('templateMap')" class="xh-span-2" @focusout="fieldErrors.reveal('templateMap')">
           <XFieldLabel :help="t('notification.sms_configs.form.template_map_hint')">
             {{ t('notification.sms_configs.form.template_map') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XInput v-model:value="form.templateMap" name="templateMap" type="textarea" :rows="4" :max-length="20000" :placeholder="TEMPLATE_MAP_EXAMPLE" />
+            <XJsonInput v-model:value="form.templateMap" name="templateMap" :placeholder="TEMPLATE_MAP_EXAMPLE" />
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('templateMap') }}</XhFieldErrorText>
         </XhFieldRoot>

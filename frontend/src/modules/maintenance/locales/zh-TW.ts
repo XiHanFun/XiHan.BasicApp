@@ -23,7 +23,6 @@ export default {
       name_invalid: '只能用小寫字母、數字、點、連字號與底線，以小寫字母或數字開頭，最多 128 個字元',
       data: '任務參數',
       data_hint: 'JSON 物件，作業執行時依鍵取用；不填即沒有參數',
-      data_invalid: '任務參數須是 JSON 物件',
       // HTTP 调用作业的参数
       http: {
         url: '請求位址',

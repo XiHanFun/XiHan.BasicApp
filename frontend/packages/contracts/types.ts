@@ -17101,6 +17101,13 @@ export interface components {
             /** @description 触发器出错的原因；没出错为 null */
             error?: string | null;
         };
+        /** @description 一个已登记的作业类型 */
+        JobTypeResponse: {
+            /** @description 登记键，新建作业与按类型筛选时传它 */
+            key: string;
+            /** @description 按调用方区域给出的名称；类型没配名称、也认不出是哪个代码作业时为空 */
+            title?: string | null;
+        };
         /** @description 命中的片段 */
         KnowledgeCitationResponse: {
             /** @description 知识文档 ID */
@@ -33684,7 +33691,7 @@ export interface operations {
                      * @description 排序号
                      */
                     order?: number;
-                    /** @description 白名单：租户能生效的权限码（作用侧 Tenant / Both），至多 500 个；缺省为空（什么都不放行） */
+                    /** @description 白名单：租户能生效的权限码（作用侧 Tenant / Both），条数不限；缺省为空（什么都不放行） */
                     permissions?: string[] | null;
                     /**
                      * Format: int32
@@ -33913,7 +33920,7 @@ export interface operations {
                      * @description 套餐主键
                      */
                     id: string;
-                    /** @description 白名单：租户能生效的权限码，0 到 500 个；空即什么都不放行 */
+                    /** @description 白名单：租户能生效的权限码，条数不限；空即什么都不放行 */
                     permissions: string[];
                 };
             };
@@ -39745,8 +39752,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description 作业类型的登记键，按序数排序 */
-                        items: string[];
+                        /** @description 作业类型，按登记键的序数排序 */
+                        items: components["schemas"]["JobTypeResponse"][];
                     };
                 };
             };
@@ -53134,7 +53141,7 @@ export interface operations {
                      * @description 角色 ID
                      */
                     id: string;
-                    /** @description 权限码，1 到 200 个 */
+                    /** @description 权限码，至少 1 个 */
                     permissions: string[];
                     /**
                      * Format: date-time
@@ -53196,7 +53203,7 @@ export interface operations {
                      * @description 角色 ID
                      */
                     id: string;
-                    /** @description 权限码，1 到 200 个 */
+                    /** @description 权限码，至少 1 个 */
                     permissions: string[];
                     /**
                      * Format: date-time
@@ -53342,7 +53349,7 @@ export interface operations {
                      * @description 角色 ID
                      */
                     id: string;
-                    /** @description 权限码，1 到 200 个 */
+                    /** @description 权限码，至少 1 个 */
                     permissions: string[];
                     /**
                      * Format: date-time
@@ -55743,7 +55750,7 @@ export interface operations {
                     displayName: string;
                     /** @description 初始密码 */
                     password: string;
-                    /** @description 勾给它的权限码，最多 500 个，可以一个都不勾 */
+                    /** @description 勾给它的权限码，可以一个都不勾 */
                     permissions: string[];
                     /** @description 登录 IP 白名单（每条一个 IP 或 CIDR，最多 50 条），不填即不限 */
                     loginIpAllowList?: string[] | null;
@@ -55863,7 +55870,7 @@ export interface operations {
                     id: string;
                     /** @description 姓名：1 到 64 个字符 */
                     displayName: string;
-                    /** @description 勾给它的权限码，最多 500 个；没列出的收回，角色带来的与管理员禁止的不受影响 */
+                    /** @description 勾给它的权限码；没列出的收回，角色带来的与管理员禁止的不受影响 */
                     permissions: string[];
                     /** @description 登录 IP 白名单（每条一个 IP 或 CIDR，最多 50 条），不填即不限 */
                     loginIpAllowList?: string[] | null;
@@ -58739,7 +58746,7 @@ export interface operations {
                      * @description 用户 ID；注册地须是当前这一侧
                      */
                     userId: string;
-                    /** @description 权限码，1 到 200 个 */
+                    /** @description 权限码，至少 1 个 */
                     permissions: string[];
                     /**
                      * Format: date-time
@@ -58798,7 +58805,7 @@ export interface operations {
                      * @description 用户 ID；注册地须是当前这一侧
                      */
                     userId: string;
-                    /** @description 权限码，1 到 200 个 */
+                    /** @description 权限码，至少 1 个 */
                     permissions: string[];
                     /**
                      * Format: date-time
@@ -58857,7 +58864,7 @@ export interface operations {
                      * @description 用户 ID；注册地须是当前这一侧
                      */
                     userId: string;
-                    /** @description 权限码，1 到 200 个 */
+                    /** @description 权限码，至少 1 个 */
                     permissions: string[];
                     /**
                      * Format: date-time

@@ -7,7 +7,7 @@
 import type { FileUploadFileRejectDetails } from '@xihan-ui/headless'
 import type { FileUploadRequest } from '@xihan-ui/vue'
 import type { AttachmentUpload } from './attachment-upload'
-import { useFieldControl, XhButton, XhButtonIndicator, XhButtonLabel, XhFileUploadHiddenInput, XhFileUploadRoot, XhFileUploadTrigger } from '@xihan-ui/vue'
+import { useFieldControl, XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhFileUploadHiddenInput, XhFileUploadRoot, XhFileUploadTrigger } from '@xihan-ui/vue'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from '~/composables'
@@ -94,7 +94,7 @@ async function onUpload(request: FileUploadRequest): Promise<void> {
           :disabled="disabled || uploads.full.value"
         >
           <XhButtonIndicator />
-          <Icon icon="lucide:paperclip" />
+          <XhButtonPrefix><Icon icon="lucide:paperclip" /></XhButtonPrefix>
           <XhButtonLabel>{{ t('component.attachment_upload.attach') }}</XhButtonLabel>
         </XhButton>
       </XhFileUploadTrigger>

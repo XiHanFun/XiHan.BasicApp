@@ -62,7 +62,8 @@ export const useAccessStore = defineStore(SetupStoreId.Access, () => {
   const accessCodes = computed<string[]>(() => auth.permissions?.permissions ?? [])
   /** 没有单独的按钮码：按钮门控直接用操作的权限码 */
   const accessButtons = computed<string[]>(() => [])
-  const isRoutesLoaded = computed(() => auth.permissions !== null)
+  /** 菜单路由是否已按当前权限装好：还没装载，或刷新令牌后还没重装，都为假，下次导航由路由守卫装载 */
+  const isRoutesLoaded = computed(() => auth.permissions !== null && !auth.permissionsStale)
   const loginExpired = ref(false)
   /** 外部账号取后端按类别下发的首页，其余取第一个可访问的菜单页 */
   const homePath = computed(() => auth.permissions?.homePath ?? firstRoute(auth.menus) ?? HOME_PATH)

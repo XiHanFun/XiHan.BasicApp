@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import type { ConditionTrialResult, ConditionTrialSet, ConditionVerdict } from '../../roles/condition-trial'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDrawerBody, XhDrawerCloseTrigger, XhDrawerContent, XhDrawerHeader, XhDrawerRoot, XhDrawerTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XCombobox, XDatePicker, XFieldLabel, XInput, XSelect } from '~/components'
@@ -216,11 +216,12 @@ watch(open, (value) => {
             </XhFieldControl>
             <XhFieldErrorText>{{ fieldErrors.error('permission') }}</XhFieldErrorText>
           </XhFieldRoot>
-          <XhFieldRoot>
+          <XhFieldRoot :invalid="fieldErrors.invalid('ip')" @focusout="fieldErrors.reveal('ip')">
             <XhFieldLabel>{{ t('access.conditions.label_ip') }}</XhFieldLabel>
             <XhFieldControl>
               <XInput v-model:value="form.ip" name="ip" clearable :placeholder="t('access.conditions.ph_ip')" />
             </XhFieldControl>
+            <XhFieldErrorText>{{ fieldErrors.error('ip') }}</XhFieldErrorText>
           </XhFieldRoot>
           <XhFieldRoot>
             <XhFieldLabel>{{ t('access.conditions.label_time') }}</XhFieldLabel>
@@ -257,9 +258,8 @@ watch(open, (value) => {
         </XhFormRoot>
         <div class="trial__actions">
           <XhButton variant="subtle" tone="brand" :loading="running" type="submit" :form="formId">
-            <XhButtonIndicator>
-              <Icon icon="lucide:play" width="14" />
-            </XhButtonIndicator>
+            <XhButtonIndicator />
+            <XhButtonPrefix><Icon icon="lucide:play" /></XhButtonPrefix>
             <XhButtonLabel>{{ t('access.conditions.action_run') }}</XhButtonLabel>
           </XhButton>
         </div>
