@@ -7,7 +7,7 @@
 import type { PrintSampleFormField, PrintSampleFormSchema } from '~/printing'
 import type { PrintDocument } from '~/printing/designer'
 import { createReusableTemplate } from '@vueuse/core'
-import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFieldsetLegend, XhFieldsetRoot, XhFlex, XhFormRoot, XhSpinner, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhAlertContent, XhAlertDescription, XhAlertIndicator, XhAlertRoot, XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogFooter, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhFieldControl, XhFieldLabel, XhFieldRoot, XhFieldsetLegend, XhFieldsetRoot, XhFlex, XhFormRoot, XhSpinner, XhTabsContent, XhTabsIndicator, XhTabsList, XhTabsRoot, XhTabsTrigger, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon } from '~/iconify'
@@ -297,7 +297,7 @@ function clearSession(): void {
                   @click="resetDefaultSample"
                 >
                   <XhButtonIndicator />
-                  <span><Icon icon="tabler:restore" /></span>
+                  <XhButtonPrefix><Icon icon="tabler:restore" /></XhButtonPrefix>
                   <XhButtonLabel>{{ t('printing.print_templates.sample_reset_default') }}</XhButtonLabel>
                 </XhButton>
               </div>
@@ -412,7 +412,7 @@ function clearSession(): void {
               @click="submitPreview"
             >
               <XhButtonIndicator />
-              <span><Icon icon="tabler:eye" /></span>
+              <XhButtonPrefix><Icon icon="tabler:eye" /></XhButtonPrefix>
               <XhButtonLabel>{{ t('printing.print_templates.sample_open_preview') }}</XhButtonLabel>
             </XhButton>
           </XhFlex>

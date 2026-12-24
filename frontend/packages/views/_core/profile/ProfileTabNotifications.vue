@@ -5,7 +5,7 @@
 
 <script lang="ts" setup>
 import type { NotificationPreference } from '~/types'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhSpinner, XhSwitch } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhSpinner, XhSwitch } from '@xihan-ui/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from '~/composables'
@@ -188,7 +188,7 @@ onMounted(loadPreference)
           </XhButton>
           <XhButton variant="subtle" tone="brand" :loading="saving" @click="savePreference">
             <XhButtonIndicator />
-            <Icon icon="lucide:save" width="16" />
+            <XhButtonPrefix><Icon icon="lucide:save" /></XhButtonPrefix>
             <XhButtonLabel>{{ t('component.profile.notifications.btn_save_preference') }}</XhButtonLabel>
           </XhButton>
         </div>

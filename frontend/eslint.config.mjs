@@ -78,6 +78,11 @@ export default antfu(
           selector: 'VElement[rawName=\'XhButtonIndicator\'] > VElement',
           message: 'XhButtonIndicator 只在加载中显示，静态图标放 XhButtonPrefix 或 XhButtonSuffix，指示位留空。',
         },
+        {
+          // 前后缀之外的图标在加载中不淡出，会和加载环叠在一起
+          selector: ':matches(VElement[rawName=\'XhButtonIndicator\'] ~ VElement[rawName=\'Icon\'], VElement[rawName=\'XhButtonIndicator\'] ~ VElement[rawName=\'span\'] > VElement[rawName=\'Icon\'])',
+          message: '有加载环的按钮，图标放 XhButtonPrefix 或 XhButtonSuffix，加载时才会随文字一起淡出。',
+        },
       ],
     },
   },

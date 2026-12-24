@@ -6,7 +6,7 @@
 <script lang="ts" setup>
 import type { ImageCropSource } from '~/components'
 import type { UserProfile } from '~/types'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhPinInputInput, XhPinInputRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhPinInputInput, XhPinInputRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { loadImageCropSource, releaseImageCropSource, XDatePicker, XEditModal, XImageCropDialog, XInput, XSelect, XUserAvatar } from '~/components'
@@ -777,7 +777,7 @@ function cancelChange() {
         </XhButton>
         <XhButton variant="subtle" tone="brand" :loading="profileSaving" @click="saveProfile">
           <XhButtonIndicator />
-          <span><Icon icon="lucide:save" /></span>
+          <XhButtonPrefix><Icon icon="lucide:save" /></XhButtonPrefix>
           <XhButtonLabel>{{ t('component.profile.info.btn_save_changes') }}</XhButtonLabel>
         </XhButton>
       </div>

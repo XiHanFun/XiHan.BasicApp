@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { ResponseOf } from '~/contracts'
 import { isComposingEvent } from '@xihan-ui/core'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhInputGroupRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhInputGroupRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Icon, XEditModal, XInput, XSelect } from '~/components'
@@ -218,7 +218,7 @@ async function handleImport() {
             />
             <XhButton variant="subtle" size="sm" :loading="tableLoading" tone="brand" @click="loadTables">
               <XhButtonIndicator />
-              <span><Icon icon="lucide:search" /></span>
+              <XhButtonPrefix><Icon icon="lucide:search" /></XhButtonPrefix>
               <XhButtonLabel>{{ t('common.actions.search') }}</XhButtonLabel>
             </XhButton>
           </XhInputGroupRoot>

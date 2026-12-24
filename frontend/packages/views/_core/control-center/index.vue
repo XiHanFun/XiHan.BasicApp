@@ -5,7 +5,7 @@
 
 <script lang="ts" setup>
 import type { AppTenantSwitcherItem } from '~/types'
-import { XhButton, XhButtonIndicator, XhButtonLabel, XhEmptyStateAction, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhSpinner, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
+import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhEmptyStateAction, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhSpinner, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { XUserAvatar } from '~/components'
@@ -155,7 +155,7 @@ onMounted(loadTenants)
             </div>
             <XhButton size="sm" variant="ghost" :loading="loading" @click="loadTenants">
               <XhButtonIndicator />
-              <Icon icon="lucide:refresh-cw" />
+              <XhButtonPrefix><Icon icon="lucide:refresh-cw" /></XhButtonPrefix>
               <XhButtonLabel>{{ t('page.control_center.refresh') }}</XhButtonLabel>
             </XhButton>
           </div>
