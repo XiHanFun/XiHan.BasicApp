@@ -356,10 +356,10 @@ const COLUMN_ALIGN = { left: 'start', center: 'center', right: 'end' } as const
  * width 只是 flex 基准，容器不够时各列按比例压缩；minWidth 由库写到表头格与表体格上，
  * 布局压缩与拖动改宽都不越过它。没写 minWidth 的列以自己的声明宽为下限，不写就会跌到皮肤的全局兜底值
  * 前缀列（展开/勾选/序号）与操作列不吃余量：上下限都写成声明宽，即一列定宽
+ *
+ * 前缀列一律钉在行首、操作列钉在行尾：列多横向滚动时照样能勾选、看得到是第几行
  */
 const tableColumns = computed<TableColumnDef[]>(() => {
-  // 有业务列左固定时，前面的勾选/序号/展开列也钉在行首侧，业务列的偏移才接得上
-  const pinPrefix = props.columns.some(column => column.fixed === 'left')
   // 表格对齐作用到每一列：前缀列（展开 / 勾选 / 序号）与业务列同一个对齐方向
   const alignment = props.align === 'left'
     ? {}
@@ -370,10 +370,8 @@ const tableColumns = computed<TableColumnDef[]>(() => {
       width: c.width,
       minWidth: c.width,
       maxWidth: c.width,
+      sticky: 'start',
       ...alignment,
-      ...(pinPrefix
-        ? { sticky: 'start' }
-        : {}),
     })),
     ...props.columns.map<TableColumnDef>((column) => {
       const width = declaredWidthOf(column)
