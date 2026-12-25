@@ -25,6 +25,22 @@ export const SUPPORTED_LOCALES = [
   'pt-BR',
   'ru-RU',
 ] as const
+/**
+ * 每种语言用它自己的名字，不随界面语言翻译：看不懂当前界面的人也认得出自己的语言
+ * 次序即下拉里的次序
+ */
+export const LOCALE_NAMES = {
+  'zh-CN': '简体中文',
+  'zh-TW': '正體中文',
+  'en-US': 'English',
+  'ja-JP': '日本語',
+  'ko-KR': '한국어',
+  'de-DE': 'Deutsch',
+  'es-ES': 'Español',
+  'fr-FR': 'Français',
+  'pt-BR': 'Português (Brasil)',
+  'ru-RU': 'Русский',
+} as const satisfies Record<(typeof SUPPORTED_LOCALES)[number], string>
 /** 浏览器语言全部不受支持时的退回语言：外语用户读英文比读中文容易 */
 export const FALLBACK_LOCALE = 'en-US'
 export const DEFAULT_THEME = THEME_LIGHT

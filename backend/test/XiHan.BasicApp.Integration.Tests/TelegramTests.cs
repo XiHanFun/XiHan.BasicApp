@@ -84,6 +84,23 @@ public sealed class TelegramTests : IDisposable
         }
     }
 
+    // 等一条机器人消息发送结束：成功或不再重试
+    private static async Task<SysBotMessage> SettledAsync(BasicAppTestServer server, string content)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            var rows = await SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<IRepository<SysBotMessage, Guid>>().ListAsync(EntityQuery.All<SysBotMessage>(), ctx.CancellationToken));
+            if (rows.SingleOrDefault(r => r.Content == content && r.Status is (MessageSendStatus.Success or MessageSendStatus.Failed)) is { } row)
+            {
+                return row;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException($"'{content}' was not settled.");
+    }
+
     [Fact]
     public async Task Bots_AnswerThroughTheWebhook_WithFourXGuardsAndRouting()
     {
@@ -122,9 +139,9 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal(("https://bot.example.com/webhooks/telegram/ops", Secret), (webhook["url"]!.GetValue<string>(), webhook["secret_token"]!.GetValue<string>()));
         Assert.Equal(TelegramUpdate.AllowedUpdates, webhook["allowed_updates"]!.AsArray().Select(static n => n!.GetValue<string>()).ToList());
         var menu = _api.Calls[2].Payload["commands"]!.AsArray().Select(static c => c!["command"]!.GetValue<string>()).ToList();
-        Assert.Equal(["ask", "start", "help", "myid", "bind"], menu);
+        Assert.Equal(["ask", "start", "help", "myid", "bind", "language"], menu);
         Assert.Equal("问 / /ask", _api.Calls[2].Payload["commands"]![0]!["description"]!.GetValue<string>());
-        Assert.Equal(["ask", "start", "h", "id", "bind"], _api.Calls[3].Payload["commands"]!.AsArray().Select(static c => c!["command"]!.GetValue<string>()).ToList());
+        Assert.Equal(["ask", "start", "h", "id", "bind", "lang"], _api.Calls[3].Payload["commands"]!.AsArray().Select(static c => c!["command"]!.GetValue<string>()).ToList());
         Assert.Equal("all_group_chats", _api.Calls[3].Payload["scope"]!["type"]!.GetValue<string>());
 
         // Webhook：没带或带错密钥 401；JSON 坏、机器人不存在（名称区分大小写）一律 200 且不处理
@@ -160,7 +177,7 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal(callsBeforeReplay, _api.Calls.Count);
 
         // /help：非管理员不列只给管理员的；/myid；发给别的机器人的命令不处理
-        Assert.Equal([$"可用命令：{Environment.NewLine}/ask - 问{Environment.NewLine}/start - 开始使用机器人{Environment.NewLine}/help - 查看帮助{Environment.NewLine}/myid - 查看我的 Telegram Id{Environment.NewLine}/bind - 用绑定码绑定本群"], Texts(await DeliverAsync(server, Message(2, 2002, 2002, "/h"))));
+        Assert.Equal([$"可用命令：{Environment.NewLine}/ask - 问{Environment.NewLine}/start - 开始使用机器人{Environment.NewLine}/help - 查看帮助{Environment.NewLine}/myid - 查看我的 Telegram Id{Environment.NewLine}/bind - 用绑定码绑定本群{Environment.NewLine}/language - 查看或更换语言"], Texts(await DeliverAsync(server, Message(2, 2002, 2002, "/h"))));
         Assert.Contains("/secret - 管理员", Texts(await DeliverAsync(server, Message(3, 1001, 1001, "/help")))[0], StringComparison.Ordinal);
         Assert.Equal(["ChatId：-100500\nUserId：2002"], Texts(await DeliverAsync(server, Message(4, -100500, 2002, "/id", "supergroup"))));
         Assert.Empty(await DeliverAsync(server, Message(5, 2002, 2002, "/myid@other_bot")));
@@ -174,12 +191,10 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal(["该命令仅管理员可用。"], Texts(await DeliverAsync(server, Message(9, 2002, 2002, "/secret"))));
         Assert.Equal(["secret ok"], Texts(await DeliverAsync(server, Message(10, 1001, 1001, "/secret"))));
 
-        // 回调：只给管理员的以消息提示且应答不带文字；管理员的带处理器定制的应答；没登记的 action 也应答
+        // 回调：只给管理员的弹给点的人看、不发消息；管理员的带处理器定制的应答；没登记的 action 也应答
         static string Callback(long updateId, long userId, string data) => JsonSerializer.Serialize(new { update_id = updateId, callback_query = new { id = $"cb{updateId}", from = new { id = userId }, message = new { message_id = 20, chat = new { id = userId, type = "private" } }, data } });
-        var denied = await DeliverAsync(server, Callback(11, 2002, "approve:42"));
-        Assert.Equal(["该操作仅管理员可用。"], Texts(denied));
-        Assert.Equal("cb11", _api.Calls.Last().Payload["callback_query_id"]!.GetValue<string>());
-        Assert.False(_api.Calls.Last().Payload.ContainsKey("text"));
+        var denied = Assert.Single(await DeliverAsync(server, Callback(11, 2002, "approve:42")));
+        Assert.Equal(("cb11", "该操作仅管理员可用。", true), (denied["callback_query_id"]!.GetValue<string>(), denied["text"]!.GetValue<string>(), denied["show_alert"]!.GetValue<bool>()));
         await DeliverAsync(server, Callback(12, 1001, "APPROVE:42"));
         Assert.Equal(("answerCallbackQuery", "approved APPROVE:42"), (_api.Calls.Last().Method, _api.Calls.Last().Payload["text"]!.GetValue<string>()));
         Assert.Single(await DeliverAsync(server, Callback(13, 2002, "nope:1")));
@@ -217,15 +232,19 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal((false, 400), (refused.Success, refused.ErrorCode));
         Assert.Equal(4, _api.Calls.Count(static c => c.Method == "sendMessage" && c.Payload["chat_id"]!.GetValue<long>() is 5005 or 6006));
 
-        // 广播：平台按机器人渠道发布的通知经同一出站发到广播群
-        var notification = (await SendAsync(server, HttpMethod.Post, "/api/notifications", new { title = "Release", content = "v6", deliveryChannels = _withBot }, platform)).Body.GetProperty("id").GetString()!;
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{notification}:publish", "{}", platform)).Status);
-        for (var attempt = 0; attempt < 100 && !_api.Calls.Any(static c => c.Method == "sendMessage" && c.Payload["chat_id"]!.GetValue<long>() == -100777); attempt++)
+        // 广播：平台按机器人渠道发布的通知经同一出站发到广播群，Markdown 走富消息；被移出群这类错误再试也没用，一次就记失败
+        _api.Fail("sendRichMessage", 403, 1);
+        foreach (var title in new[] { "Kicked", "Release" })
         {
-            await Task.Delay(100);
+            var notification = (await SendAsync(server, HttpMethod.Post, "/api/notifications", new { title, content = "<p>v6 <a href=\"https://example.com\">notes</a></p>", contentFormat = "Html", deliveryChannels = _withBot }, platform)).Body.GetProperty("id").GetString()!;
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{notification}:publish", "{}", platform)).Status);
+            var settled = await SettledAsync(server, $"**{title}**\n\nv6 [notes](https://example.com)");
+            Assert.Equal((title == "Kicked" ? MessageSendStatus.Failed : MessageSendStatus.Success, 1), (settled.Status, settled.Attempts));
         }
 
-        Assert.Equal("Release\n\nv6", _api.Calls.Single(static c => c.Method == "sendMessage" && c.Payload["chat_id"]!.GetValue<long>() == -100777).Payload["text"]!.GetValue<string>());
+        var rich = _api.Calls.Where(static c => c.Method == "sendRichMessage").Select(static c => c.Payload).ToList();
+        Assert.Equal(["**Kicked**  \n  \nv6 [notes](https://example.com)", "**Release**  \n  \nv6 [notes](https://example.com)"], rich.Select(static p => p["rich_message"]!["markdown"]!.GetValue<string>()));
+        Assert.All(rich, static p => Assert.Equal((-100777L, false, false), (p["chat_id"]!.GetValue<long>(), p.ContainsKey("text"), p.ContainsKey("parse_mode"))));
 
         // 关掉总开关：删 Webhook，之后收到的 Update 不处理
         // 根地址是令牌的去向：只有改系统参数的权限，指不到没放行的主机
@@ -392,7 +411,7 @@ public sealed class TelegramTests : IDisposable
             return method switch
             {
                 "getMe" => Respond("""{"ok":true,"result":{"id":999,"is_bot":true,"username":"ops_bot"}}"""),
-                "sendMessage" or "editMessageText" => Respond($$$"""{"ok":true,"result":{"message_id":{{{Interlocked.Increment(ref _messageId)}}}}}"""),
+                "sendMessage" or "sendRichMessage" or "editMessageText" => Respond($$$"""{"ok":true,"result":{"message_id":{{{Interlocked.Increment(ref _messageId)}}}}}"""),
                 _ => Respond("""{"ok":true,"result":true}"""),
             };
         }

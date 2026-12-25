@@ -247,6 +247,7 @@ public sealed class DemoNotificationSeedTests : IDisposable
         var own = templates.Where(static t => !t.GetProperty("isPlatform").GetBoolean()).ToList();
         Assert.Contains(own, static t => Text(t, "code") == "notification-email");
         Assert.Contains(own, static t => Text(t, "code") == "demo-weekly-report");
+        Assert.Equal("zh-CN", Text(own.Single(static t => Text(t, "code") == "demo-release-bot"), "language"));
         Assert.Contains(own, static t => !t.GetProperty("isEnabled").GetBoolean());
         Assert.Contains(await ListAsync(server, "/api/message-templates:list", superadmin), static t => !t.GetProperty("isEnabled").GetBoolean());
 

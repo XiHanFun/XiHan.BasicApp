@@ -119,19 +119,20 @@ if (queued.IsFailure)
 
 `SysMessageTemplate`（平台库实体，按 `OwnerTenantId` 分侧）：编码、渠道、主题、正文、是否 HTML、变量说明。模板引擎是 Scriban，变量写作 <code v-pre>{{name}}</code>。
 
-| 渠道 | 主题 | HTML |
+| 渠道 | 主题 | 正文 |
 | --- | --- | --- |
-| `Email` | 有 | 可选 |
-| `InApp` 站内通知 | 有（作通知标题） | — |
-| `Sms` | — | — |
-| `Bot` | — | — |
+| `Email` | 有 | 纯文本或 HTML |
+| `InApp` 站内通知 | 有（作通知标题） | 纯文本 |
+| `Sms` | — | 纯文本 |
+| `Bot` 机器人 | — | [Markdown](#机器人的正文) |
 
 - **租户优先、平台回退**：发送时先找当前一侧启用的同编码模板，再找平台的；都没有即这个渠道不可用。
 - 租户的模板列表同时列出平台模板（`isPlatform`），平台模板对租户只读（改删给 `NOTIFICATION_DENIED_002`），租户新建同编码即覆盖。
+- 机器人渠道的模板还分语言，见[多语言](#机器人的语言)。
 - 模板按侧 × 渠道 × 编码缓存 10 分钟，增删改即失效（见[缓存与异步](./caching#缓存时长与失效)）。
 - **安全限制**：模板不能加载别的文件，循环与递归有上限，语法树限深（保存与渲染前都判），一次渲染最多 5 秒；HTML 模板里的参数值先做 HTML 编码，参数里的尖括号不会变成标签。
 
-平台种子 `notification.templates` 写 9 个模板，只首写、之后归运营：
+平台种子 `notification.templates` 写 11 个模板，只首写、之后归运营：
 
 | 编码 | 渠道 | 用途 |
 | --- | --- | --- |
@@ -141,6 +142,7 @@ if (queued.IsFailure)
 | `auth-welcome` | 邮件 | 注册欢迎 |
 | `notification-email` / `notification-sms` | 邮件 / 短信 | 通知公告选了邮件、短信渠道时 |
 | `notification-bot` | 机器人 | 通知公告选了机器人渠道时（变量 `title / content / link / brand`） |
+| `auth-login-ban` | 机器人（中文、英文各一份） | [登录封禁告警](./access-policy#登录封禁告警)（变量 `ip / window / failures / minutes / brand`） |
 
 操作 `message-templates.list / get / create / update / delete`，权限 `notification.message-templates.*`。
 
@@ -159,6 +161,54 @@ if (queued.IsFailure)
 ## 群机器人
 
 `SysBotConfig`：钉钉、飞书、企业微信群机器人的 Webhook（含签名密钥），两侧都能配，可以配多个、每个服务商设一个缺省。通知选了机器人渠道时按模板 `notification-bot` 渲染，给本侧每个服务商的缺省机器人各写一条；平台一侧另给每个启用的 Telegram 机器人的广播群各写一条。
+
+### 机器人的正文 {#机器人的正文}
+
+机器人渠道的模板一律写 Markdown，钉钉、飞书、企业微信与 Telegram 共用一份，发送时各用平台自己的 Markdown 消息：
+
+| 平台 | 消息类型 | 留意 |
+| --- | --- | --- |
+| 钉钉 | `markdown` | 会话列表里的标题取正文第一行；官方只列了标题、引用、加粗、斜体、链接与图片 |
+| 飞书 | 卡片里的 Markdown 组件 | 安全关键词显示在卡片标题里 |
+| 企业微信 | `markdown` | 最长 4096 字节；不认斜体、列表与代码块 |
+| Telegram | 富消息 `sendRichMessage` | 标准 Markdown 都认，点一下等宽文字就复制 |
+
+- 四个平台都认的是标题、加粗、链接与引用，模板先用这几种。单个换行就是换行，不用空一行。
+- 空串与没给一样算没有值，可以用 <code v-pre>{{ if link }}…{{ end }}</code> 决定显示哪一段。
+- 变量值里的尖括号只当文字显示，不会变成标签；星号、下划线这类 Markdown 记号会生效。
+- 通知公告的正文先转成 Markdown 再放进模板：富文本留下分段、列表与链接，图片只留替代文字。
+
+### 多语言 {#机器人的语言}
+
+机器人渠道的模板分语言：同一个编码可以每种语言各建一份（应用的十种语言），新建时选，建好不改；其他渠道不分语言。每个群按自己的语言收：
+
+1. Telegram 会话用 `/language` 选过的语言（存在 `sys_telegram_chat`）；
+2. 没选过，用机器人的「缺省语言」（两类机器人都能设，不设是简体中文）；
+3. 没有这种语言的模板，用简体中文那份，再没有取排序最前的。
+
+租户只要有一份启用的同编码模板就只用租户的，不与平台的混着用，所以覆盖平台模板时要把用到的语言都建上。
+
+换语言只用 `/language`，全群一起换，之后发到这个群的消息都用新语言，已经发出的不变。
+
+机器人自己的提示（`/help`、绑定、没有权限等）也用会话的语言，10 种语言都有。
+
+### 按钮 {#机器人的按钮}
+
+业务包发机器人消息时可以带按钮，有两种：
+
+| 按钮 | 点了以后 | 谁能点 |
+| --- | --- | --- |
+| `BotButton.Link(文字, 网址)` | 打开网页 | 所有人 |
+| `BotButton.Run(文字, 动作编码, 参数, 样子)` | 执行登记的动作，在群里回一句结果和处理人 | 只有这个机器人的管理员 |
+
+- 按钮文字写消息键就按群的语言翻译，写别的原样显示；样子有缺省、主要、绿色、红色四种。
+- 只有 Telegram 有按钮。钉钉、飞书与企业微信把链接接在正文后面，动作不显示。
+- 动作按钮每条消息只受理一次：第一个点的人占住它，做成之后按钮去掉，后面再点的人看到是谁处理的。动作失败就整次回滚，原因只弹给点的人看，可以再点。
+- 发送记录过了保留天数被清理后，旧消息上的按钮点了提示已失效。
+- 主机名里没有点的网址（`localhost`、内网短名）Telegram 会拒收整条消息，这种链接不做成按钮。
+- 通知公告的链接是完整网址时，Telegram 的消息下面带「查看详情」。
+
+内置的动作有[解除登录封禁](./access-policy#登录封禁告警)。加自己的见[扩展与二次开发](#扩展与二次开发)。
 
 Webhook 地址本身带凭据：经 `ISecretProtector` 加密存放，响应只给主机（如 `https://oapi.dingtalk.com/***`），修改时交回这个值即保留原地址；差异日志打码，请求日志不记。解不开（数据保护密钥变了，或是没加密的数据）时不当明文用：响应只给 `***`，发送失败并在记录里写明原因，交回遮过的值报 503 `NOTIFICATION_UNAVAILABLE_004`，重新填完整地址即恢复。
 
@@ -187,8 +237,10 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 
 ### 交互与出站
 
-- 消息与回调按路由与守卫处理，内置命令 `/start`、`/help`、`/myid`、`/bind`；处理器登记有误（命令重复、正则写错）启动即失败。
-- 出站发送带重试（`BasicApp:Notification:Telegram:Retry`），最终失败可私发管理员告警；回复文案在 `BasicApp:Notification:Telegram:Texts`。
+- 消息与回调按路由与守卫处理，内置命令 `/start`、`/help`、`/myid`、`/bind`、`/language`；处理器登记有误（命令重复、正则写错）启动即失败。
+- `/language`（别名 `/lang`）看当前会话的语言，点按钮或带语言代码更换（如 `/language en-US`），`/language auto` 恢复缺省。私聊谁都能改，群里只有机器人管理员能改。它是常驻命令，不受群组白名单限制。
+- 发文字时解析模式给 `markdown`（富消息）或 `html`，不给即纯文本。
+- 出站发送带重试（`BasicApp:Notification:Telegram:Retry`），最终失败可私发管理员告警；被移出群、内容不对这类再试也没用的错误，发件箱一次就记失败。
 - 图片与文件可以给地址、Telegram 的 `file_id`，也可以直接上传内容（`TelegramNotifier` 的 `SendPhotoAsync`、`SendDocumentAsync` 收 `TelegramFile`）。Bot API 的上限是图片 10 MB、文件 50 MB、说明 1024 个字符。
 
 ### 群内中英互译 {#群内互译}
@@ -210,7 +262,7 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 - **流程**：管理员在「集成中心 › 推送服务 › Telegram 群绑定」页选机器人与主体，生成一次性绑定码（有效 1–10080 分钟，缺省 60；明文只显示这一次，库里只存 SHA-256）→ 把机器人拉进群，在群里发 `/bind 绑定码`（页上给出的命令带 `@机器人用户名`：群开着隐私模式时机器人只稳定收到点名给它的命令）→ 绑定转为待确认，记下群名与发起人，码随即作废 → 管理员在页上确认后生效；随时可以解绑，没用掉的码也可以作废。
 - `/bind` 只在群与超级群里认，是常驻命令（不受群组白名单限制）；码不对、用过或过期，群里已有待确认或已生效的绑定，都回一句提示。机器人的命令白名单里去掉 `bind` 即关掉这个机器人的群绑定。同一个机器人里一个群只能绑一个主体。
 - 生效的群视同在群组白名单里。处理器从 `TelegramContext.Binding` 拿到所属侧、主体类型、主体键与显示名；处理器仍跑在平台调用里，按所属侧读写业务数据由处理器自己负责。
-- 机器人模板按「绑定的所属侧 → 平台」找：`TelegramContext.RenderAsync(编码, 参数)` 取机器人渠道的模板，所属侧有启用的同编码模板即用它，没有取平台的；没绑定的群与私聊只看平台的。
+- 机器人模板按「绑定的所属侧 → 平台」找：`TelegramContext.RenderAsync(编码, 参数)` 取机器人渠道的模板、按会话的语言挑一份，所属侧有启用的同编码模板即用它，没有取平台的；没绑定的群与私聊只看平台的。渲染出来是 Markdown，用 `ReplyAsync(正文, "markdown")` 发出。
 
 操作 `telegram-chat-bindings.list / create / confirm / delete`，生成绑定码时的选项 `telegram-chat-bindings.options` 与主体候选 `telegram-chat-bindings.owners`；权限 `notification.telegram-chat-bindings.read / create / confirm / delete`（两侧都有）。
 
@@ -237,6 +289,8 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 ## 扩展与二次开发
 
 - **发消息**：经 Contracts 的 `IMessageSender`（邮件、短信）与 `IInboxDelivery`（站内信），不要直接引用 Notification 的实体。
+- **往群里发机器人消息**：注入 Contracts 的 `IBotMessenger`，用 `EnqueueAsync(context, new BotMessage(模板编码, 参数, 按钮))` 排队，发到当前一侧的缺省机器人与（平台一侧）Telegram 广播群，各用各的语言。平台没装通知包时没有这个服务，按可选依赖取。
+- **动作按钮**：实现 `IBotAction`（编码习惯写「包.资源.动词」），在 Feature 里 `services.AddBotAction<T>()`。动作跑在平台一侧的一次独立调用里，返回的一句话发回群里，用 `BotActionRequest.Language` 写；编码重复启动即失败。样例看 Access 包的 `LoginBanAlert` 与 `LiftLoginBanAction`。
 - **新增模板**：给自己的业务加模板时，在种子里按编码写平台模板（只首写），代码里按编码发；文案与变量说明写在模板的说明里。
 - **Telegram 群绑定的主体**：实现 `ITelegramBindingOwner` 并 `AddTelegramBindingOwner<T>()`，绑定页即出现这一类主体（Identity 的外部参与方就是这样接入的）。
 - **Telegram 命令与消息处理器**：处理器接口（`ITelegramCommandHandler`、`ITelegramCallbackHandler`、`ITelegramMessageHandler` 等）在 Notification 包里，依赖 Notification 的包在 Feature 里以作用域服务登记（`TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, MyCommand>())`）。命令与别名重复、正则写错启动即失败。

@@ -833,6 +833,19 @@ public static class AccessMessages
     public const string LoginBanNotFound = "access.login_ban.not_found";
 
     /// <summary>
+    /// 群告警上解除封禁的按钮
+    /// </summary>
+    public const string LoginBanLiftButton = "access.login_ban.lift_button";
+
+    /// <summary>
+    /// 在群里解除封禁的结果
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>ip</c>
+    /// </remarks>
+    public const string LoginBanLifted = "access.login_ban.lifted";
+
+    /// <summary>
     /// 来源地址因登录失败次数过多被暂时封禁
     /// </summary>
     /// <remarks>

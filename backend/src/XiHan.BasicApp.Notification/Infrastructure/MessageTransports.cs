@@ -12,7 +12,8 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// <param name="MessageId">服务商的消息 ID</param>
 /// <param name="Error">失败原因，写进发送记录，租户看得到</param>
 /// <param name="Exception">抛出的异常，只进日志</param>
-public sealed record TransportResult(bool Succeeded, string? MessageId, string? Error, Exception? Exception = null)
+/// <param name="Retryable">失败后还值不值得再试；为假即不论剩几次都直接记失败</param>
+public sealed record TransportResult(bool Succeeded, string? MessageId, string? Error, Exception? Exception = null, bool Retryable = true)
 {
     /// <summary>
     /// 发出
@@ -27,6 +28,13 @@ public sealed record TransportResult(bool Succeeded, string? MessageId, string? 
     /// <param name="error">原因</param>
     /// <returns>结果</returns>
     public static TransportResult Failed(string error) => new(false, null, error);
+
+    /// <summary>
+    /// 被拒绝，原样再发也不会成功
+    /// </summary>
+    /// <param name="error">原因</param>
+    /// <returns>结果</returns>
+    public static TransportResult Rejected(string error) => new(false, null, error, Retryable: false);
 
     /// <summary>
     /// 抛了异常

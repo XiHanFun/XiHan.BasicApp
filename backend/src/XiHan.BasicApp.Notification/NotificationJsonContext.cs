@@ -4,6 +4,7 @@
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using XiHan.BasicApp.Contracts.Batch;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Notification.Domain.Services;
@@ -33,6 +34,7 @@ namespace XiHan.BasicApp.Notification;
 [JsonSerializable(typeof(BatchResult))]
 [JsonSerializable(typeof(List<Guid>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(List<BotButton>))]
 [JsonSerializable(typeof(NotificationResponse))]
 [JsonSerializable(typeof(PageResult<NotificationResponse>))]
 [JsonSerializable(typeof(CreateNotificationRequest))]
@@ -63,7 +65,7 @@ namespace XiHan.BasicApp.Notification;
 [JsonSerializable(typeof(MessagingIdRequest))]
 [JsonSerializable(typeof(MessagingIdsRequest))]
 [JsonSerializable(typeof(MessageTemplateResponse))]
-[JsonSerializable(typeof(ResolvedTemplate))]
+[JsonSerializable(typeof(List<ResolvedTemplate>))]
 [JsonSerializable(typeof(PageResult<MessageTemplateResponse>))]
 [JsonSerializable(typeof(CreateMessageTemplateRequest))]
 [JsonSerializable(typeof(UpdateMessageTemplateRequest))]

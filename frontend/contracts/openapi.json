@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "XiHan.BasicApp",
-    "version": "6.7.0"
+    "version": "6.8.0"
   },
   "tags": [
     {
@@ -8058,6 +8058,14 @@
                       "null"
                     ],
                     "maxLength": 500
+                  },
+                  "language": {
+                    "description": "\u7F3A\u7701\u8BED\u8A00\uFF08\u4E0D\u586B\u6309 zh-CN\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:en-US|zh-CN|zh-TW|ja-JP|ko-KR|de-DE|es-ES|fr-FR|pt-BR|ru-RU)$"
                   }
                 },
                 "required": [
@@ -8132,6 +8140,10 @@
                         "null"
                       ]
                     },
+                    "language": {
+                      "description": "\u7F3A\u7701\u8BED\u8A00",
+                      "type": "string"
+                    },
                     "createdAt": {
                       "description": "\u521B\u5EFA\u65F6\u95F4",
                       "type": "string",
@@ -8156,6 +8168,7 @@
                     "isDefault",
                     "isEnabled",
                     "order",
+                    "language",
                     "createdAt"
                   ]
                 }
@@ -8259,6 +8272,10 @@
                         "null"
                       ]
                     },
+                    "language": {
+                      "description": "\u7F3A\u7701\u8BED\u8A00",
+                      "type": "string"
+                    },
                     "createdAt": {
                       "description": "\u521B\u5EFA\u65F6\u95F4",
                       "type": "string",
@@ -8283,6 +8300,7 @@
                     "isDefault",
                     "isEnabled",
                     "order",
+                    "language",
                     "createdAt"
                   ]
                 }
@@ -8387,6 +8405,14 @@
                       "null"
                     ],
                     "maxLength": 500
+                  },
+                  "language": {
+                    "description": "\u7F3A\u7701\u8BED\u8A00\uFF08\u4E0D\u586B\u6309 zh-CN\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:en-US|zh-CN|zh-TW|ja-JP|ko-KR|de-DE|es-ES|fr-FR|pt-BR|ru-RU)$"
                   }
                 },
                 "required": [
@@ -8461,6 +8487,10 @@
                         "null"
                       ]
                     },
+                    "language": {
+                      "description": "\u7F3A\u7701\u8BED\u8A00",
+                      "type": "string"
+                    },
                     "createdAt": {
                       "description": "\u521B\u5EFA\u65F6\u95F4",
                       "type": "string",
@@ -8485,6 +8515,7 @@
                     "isDefault",
                     "isEnabled",
                     "order",
+                    "language",
                     "createdAt"
                   ]
                 }
@@ -8611,6 +8642,10 @@
                         "null"
                       ]
                     },
+                    "language": {
+                      "description": "\u7F3A\u7701\u8BED\u8A00",
+                      "type": "string"
+                    },
                     "createdAt": {
                       "description": "\u521B\u5EFA\u65F6\u95F4",
                       "type": "string",
@@ -8635,6 +8670,7 @@
                     "isDefault",
                     "isEnabled",
                     "order",
+                    "language",
                     "createdAt"
                   ]
                 }
@@ -38709,6 +38745,14 @@
                       "null"
                     ],
                     "maxLength": 500
+                  },
+                  "language": {
+                    "description": "\u8BED\u8A00\uFF08\u53EA\u5BF9\u673A\u5668\u4EBA\u6E20\u9053\u6709\u7528\uFF0C\u4E0D\u586B\u6309 zh-CN\uFF0C\u5EFA\u597D\u4E0D\u6539\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:en-US|zh-CN|zh-TW|ja-JP|ko-KR|de-DE|es-ES|fr-FR|pt-BR|ru-RU)$"
                   }
                 },
                 "required": [
@@ -38747,6 +38791,13 @@
                     "channel": {
                       "description": "\u6E20\u9053",
                       "$ref": "#/components/schemas/TemplateChannel"
+                    },
+                    "language": {
+                      "description": "\u8BED\u8A00\uFF08\u53EA\u6709\u673A\u5668\u4EBA\u6E20\u9053\u5206\u8BED\u8A00\uFF0C\u5176\u4ED6\u6E20\u9053\u4E3A\u7A7A\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "name": {
                       "description": "\u540D\u79F0",
@@ -38881,6 +38932,13 @@
                     "channel": {
                       "description": "\u6E20\u9053",
                       "$ref": "#/components/schemas/TemplateChannel"
+                    },
+                    "language": {
+                      "description": "\u8BED\u8A00\uFF08\u53EA\u6709\u673A\u5668\u4EBA\u6E20\u9053\u5206\u8BED\u8A00\uFF0C\u5176\u4ED6\u6E20\u9053\u4E3A\u7A7A\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "name": {
                       "description": "\u540D\u79F0",
@@ -39089,6 +39147,13 @@
                     "channel": {
                       "description": "\u6E20\u9053",
                       "$ref": "#/components/schemas/TemplateChannel"
+                    },
+                    "language": {
+                      "description": "\u8BED\u8A00\uFF08\u53EA\u6709\u673A\u5668\u4EBA\u6E20\u9053\u5206\u8BED\u8A00\uFF0C\u5176\u4ED6\u6E20\u9053\u4E3A\u7A7A\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     },
                     "name": {
                       "description": "\u540D\u79F0",
@@ -68462,6 +68527,14 @@
                       "null"
                     ],
                     "maxLength": 500
+                  },
+                  "language": {
+                    "description": "\u7F3A\u7701\u8BED\u8A00\uFF08\u4E0D\u586B\u6309 zh-CN\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:en-US|zh-CN|zh-TW|ja-JP|ko-KR|de-DE|es-ES|fr-FR|pt-BR|ru-RU)$"
                   }
                 },
                 "required": [
@@ -68547,6 +68620,10 @@
                         "null"
                       ]
                     },
+                    "language": {
+                      "description": "\u7F3A\u7701\u8BED\u8A00",
+                      "type": "string"
+                    },
                     "createdAt": {
                       "description": "\u521B\u5EFA\u65F6\u95F4",
                       "type": "string",
@@ -68569,6 +68646,7 @@
                     "enableTranslation",
                     "isEnabled",
                     "order",
+                    "language",
                     "createdAt"
                   ]
                 }
@@ -68685,6 +68763,10 @@
                         "null"
                       ]
                     },
+                    "language": {
+                      "description": "\u7F3A\u7701\u8BED\u8A00",
+                      "type": "string"
+                    },
                     "createdAt": {
                       "description": "\u521B\u5EFA\u65F6\u95F4",
                       "type": "string",
@@ -68707,6 +68789,7 @@
                     "enableTranslation",
                     "isEnabled",
                     "order",
+                    "language",
                     "createdAt"
                   ]
                 }
@@ -68833,6 +68916,14 @@
                       "null"
                     ],
                     "maxLength": 500
+                  },
+                  "language": {
+                    "description": "\u7F3A\u7701\u8BED\u8A00\uFF08\u4E0D\u586B\u6309 zh-CN\uFF09",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:en-US|zh-CN|zh-TW|ja-JP|ko-KR|de-DE|es-ES|fr-FR|pt-BR|ru-RU)$"
                   }
                 },
                 "required": [
@@ -68918,6 +69009,10 @@
                         "null"
                       ]
                     },
+                    "language": {
+                      "description": "\u7F3A\u7701\u8BED\u8A00",
+                      "type": "string"
+                    },
                     "createdAt": {
                       "description": "\u521B\u5EFA\u65F6\u95F4",
                       "type": "string",
@@ -68940,6 +69035,7 @@
                     "enableTranslation",
                     "isEnabled",
                     "order",
+                    "language",
                     "createdAt"
                   ]
                 }
@@ -81612,6 +81708,10 @@
               "null"
             ]
           },
+          "language": {
+            "description": "\u7F3A\u7701\u8BED\u8A00",
+            "type": "string"
+          },
           "createdAt": {
             "description": "\u521B\u5EFA\u65F6\u95F4",
             "type": "string",
@@ -81636,6 +81736,7 @@
           "isDefault",
           "isEnabled",
           "order",
+          "language",
           "createdAt"
         ]
       },
@@ -89478,6 +89579,13 @@
             "description": "\u6E20\u9053",
             "$ref": "#/components/schemas/TemplateChannel"
           },
+          "language": {
+            "description": "\u8BED\u8A00\uFF08\u53EA\u6709\u673A\u5668\u4EBA\u6E20\u9053\u5206\u8BED\u8A00\uFF0C\u5176\u4ED6\u6E20\u9053\u4E3A\u7A7A\uFF09",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "name": {
             "description": "\u540D\u79F0",
             "type": "string"
@@ -95312,6 +95420,10 @@
               "null"
             ]
           },
+          "language": {
+            "description": "\u7F3A\u7701\u8BED\u8A00",
+            "type": "string"
+          },
           "createdAt": {
             "description": "\u521B\u5EFA\u65F6\u95F4",
             "type": "string",
@@ -95334,6 +95446,7 @@
           "enableTranslation",
           "isEnabled",
           "order",
+          "language",
           "createdAt"
         ]
       },

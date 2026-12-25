@@ -26,6 +26,14 @@ public sealed record TelegramBot(Guid Id, string Name, string Token, IReadOnlyLi
     public bool EnableTranslation { get; init; }
 
     /// <summary>
+    /// 缺省语言
+    /// </summary>
+    /// <remarks>
+    /// 会话没用 <c>/language</c> 设过语言时用它，命令菜单与管理员告警也用它
+    /// </remarks>
+    public string Language { get; init; } = BotLanguages.Default;
+
+    /// <summary>
     /// <c>getMe</c> 拿到的机器人用户 ID（启动前为 0）
     /// </summary>
     public long BotUserId { get; init; }
@@ -59,7 +67,7 @@ public sealed record TelegramBot(Guid Id, string Name, string Token, IReadOnlyLi
     /// 配置是否与另一份一致
     /// </summary>
     /// <remarks>
-    /// 比较名称、令牌、ID、管理员、群组、命令、兜底、互译，变了即重启这个机器人
+    /// 比较名称、令牌、ID、管理员、群组、命令、兜底、互译与语言，变了即重启这个机器人
     /// </remarks>
     /// <param name="other">另一份</param>
     /// <returns>是否一致</returns>
@@ -71,6 +79,7 @@ public sealed record TelegramBot(Guid Id, string Name, string Token, IReadOnlyLi
             && string.Equals(Token, other.Token, StringComparison.Ordinal)
             && EnableFallbackReply == other.EnableFallbackReply
             && EnableTranslation == other.EnableTranslation
+            && string.Equals(Language, other.Language, StringComparison.Ordinal)
             // 三份名单只比内容，顺序不同也算一致
             && AdminUsers.Order().SequenceEqual(other.AdminUsers.Order())
             && AllowedGroupChatIds.Order().SequenceEqual(other.AllowedGroupChatIds.Order())

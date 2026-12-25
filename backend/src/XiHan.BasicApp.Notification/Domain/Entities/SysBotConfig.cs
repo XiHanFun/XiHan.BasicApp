@@ -70,6 +70,15 @@ public sealed class SysBotConfig : AppAuditedEntity, IOwnedByTenant
     public string? Keyword { get; set; }
 
     /// <summary>
+    /// 缺省语言
+    /// </summary>
+    /// <remarks>
+    /// 取值见 <see cref="BotLanguages"/>，为空按 <see cref="BotLanguages.Default"/>；发到这个机器人的消息按它挑模板
+    /// </remarks>
+    [SugarColumn(ColumnName = "language", Length = BotLanguages.MaxLength, IsNullable = true, ColumnDescription = "缺省语言")]
+    public string? Language { get; set; }
+
+    /// <summary>
     /// 是否本侧这个服务商的缺省机器人
     /// </summary>
     [SugarColumn(ColumnName = "is_default", IsNullable = false, ColumnDescription = "是否本侧这个服务商的缺省机器人")]

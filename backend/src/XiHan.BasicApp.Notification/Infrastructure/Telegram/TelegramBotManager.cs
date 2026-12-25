@@ -12,6 +12,7 @@ using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Kernel.Pipeline;
+using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -329,7 +330,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         var admins = TelegramBotService.Split(row.AdminUsers).Select(static s => long.TryParse(s, out var v) ? v : 0).Where(static v => v > 0).Distinct().ToList();
         var groups = TelegramBotService.Split(row.AllowedGroupChatIds).Select(static s => long.TryParse(s, out var v) ? v : 0).Where(static v => v != 0).Distinct().ToList();
         var commands = TelegramBotService.Split(row.AllowedCommands).Select(TelegramCommands.Normalize).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-        return new TelegramBot(row.Id, name, token.Trim(), admins, groups, commands, row.EnableFallbackReply) { EnableTranslation = row.EnableTranslation };
+        return new TelegramBot(row.Id, name, token.Trim(), admins, groups, commands, row.EnableFallbackReply) { EnableTranslation = row.EnableTranslation, Language = row.Language ?? BotLanguages.Default };
     }
 
     /// <summary>
@@ -464,7 +465,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         // 两份菜单：缺省的用主命令，群里的用第一个别名；一条命令都没有就删掉原来的菜单
         foreach (var (scopeType, preferAlias) in new[] { ("default", false), ("all_group_chats", true) })
         {
-            var menu = catalog.Menu(bot, preferAlias);
+            var menu = catalog.Menu(bot, preferAlias, services.GetRequiredService<IMessageLocalizer>());
             var scopeNode = new JsonObject { ["type"] = scopeType };
             var result = menu.Count == 0
                 ? await notifier.CallAsync(bot, "deleteMyCommands", new JsonObject { ["scope"] = scopeNode }, cancellationToken).ConfigureAwait(false)

@@ -198,6 +198,8 @@
   "access.policy.rate_limit_unexpected": "Nur die Drosselungsaktion hat ein Kontingent.",
   "access.login_ban.settings_invalid": "Die Einstellungen der automatischen Anmeldesperre sind ungültig; prüfen Sie {key} in den Systemeinstellungen.",
   "access.login_ban.not_found": "Die Adresse {ip} ist nicht gesperrt.",
+  "access.login_ban.lift_button": "Sperre aufheben",
+  "access.login_ban.lifted": "Die Sperre für {ip} wurde aufgehoben.",
   "access.login_ban.banned": "Zu viele fehlgeschlagene Anmeldungen; diese IP ist vorübergehend gesperrt. Versuchen Sie es in {retryAfter} Sekunden erneut.",
   "login_bans.list.title": "Anmeldesperren auflisten",
   "login_bans.list.description": "Die geltenden Einstellungen der automatischen Anmeldesperre und die derzeit gesperrten Adressen (nur Plattform).",

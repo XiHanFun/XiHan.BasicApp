@@ -13931,6 +13931,8 @@ export interface components {
             order: number;
             /** @description 备注 */
             remark?: string | null;
+            /** @description 缺省语言 */
+            language: string;
             /**
              * Format: date-time
              * @description 创建时间
@@ -17493,6 +17495,8 @@ export interface components {
             code: string;
             /** @description 渠道 */
             channel: components["schemas"]["TemplateChannel"];
+            /** @description 语言（只有机器人渠道分语言，其他渠道为空） */
+            language?: string | null;
             /** @description 名称 */
             name: string;
             /** @description 主题 */
@@ -20122,6 +20126,8 @@ export interface components {
             order: number;
             /** @description 备注 */
             remark?: string | null;
+            /** @description 缺省语言 */
+            language: string;
             /**
              * Format: date-time
              * @description 创建时间
@@ -25465,6 +25471,8 @@ export interface operations {
                     order?: number;
                     /** @description 备注 */
                     remark?: string | null;
+                    /** @description 缺省语言（不填按 zh-CN） */
+                    language?: string | null;
                 };
             };
         };
@@ -25504,6 +25512,8 @@ export interface operations {
                         order: number;
                         /** @description 备注 */
                         remark?: string | null;
+                        /** @description 缺省语言 */
+                        language: string;
                         /**
                          * Format: date-time
                          * @description 创建时间
@@ -25610,6 +25620,8 @@ export interface operations {
                         order: number;
                         /** @description 备注 */
                         remark?: string | null;
+                        /** @description 缺省语言 */
+                        language: string;
                         /**
                          * Format: date-time
                          * @description 创建时间
@@ -25672,6 +25684,8 @@ export interface operations {
                     order?: number;
                     /** @description 备注 */
                     remark?: string | null;
+                    /** @description 缺省语言（不填按 zh-CN） */
+                    language?: string | null;
                 };
             };
         };
@@ -25711,6 +25725,8 @@ export interface operations {
                         order: number;
                         /** @description 备注 */
                         remark?: string | null;
+                        /** @description 缺省语言 */
+                        language: string;
                         /**
                          * Format: date-time
                          * @description 创建时间
@@ -25793,6 +25809,8 @@ export interface operations {
                         order: number;
                         /** @description 备注 */
                         remark?: string | null;
+                        /** @description 缺省语言 */
+                        language: string;
                         /**
                          * Format: date-time
                          * @description 创建时间
@@ -41391,6 +41409,8 @@ export interface operations {
                     order?: number;
                     /** @description 备注 */
                     remark?: string | null;
+                    /** @description 语言（只对机器人渠道有用，不填按 zh-CN，建好不改） */
+                    language?: string | null;
                 };
             };
         };
@@ -41413,6 +41433,8 @@ export interface operations {
                         code: string;
                         /** @description 渠道 */
                         channel: components["schemas"]["TemplateChannel"];
+                        /** @description 语言（只有机器人渠道分语言，其他渠道为空） */
+                        language?: string | null;
                         /** @description 名称 */
                         name: string;
                         /** @description 主题 */
@@ -41521,6 +41543,8 @@ export interface operations {
                         code: string;
                         /** @description 渠道 */
                         channel: components["schemas"]["TemplateChannel"];
+                        /** @description 语言（只有机器人渠道分语言，其他渠道为空） */
+                        language?: string | null;
                         /** @description 名称 */
                         name: string;
                         /** @description 主题 */
@@ -41624,6 +41648,8 @@ export interface operations {
                         code: string;
                         /** @description 渠道 */
                         channel: components["schemas"]["TemplateChannel"];
+                        /** @description 语言（只有机器人渠道分语言，其他渠道为空） */
+                        language?: string | null;
                         /** @description 名称 */
                         name: string;
                         /** @description 主题 */
@@ -56782,6 +56808,8 @@ export interface operations {
                     order?: number;
                     /** @description 备注 */
                     remark?: string | null;
+                    /** @description 缺省语言（不填按 zh-CN） */
+                    language?: string | null;
                 };
             };
         };
@@ -56823,6 +56851,8 @@ export interface operations {
                         order: number;
                         /** @description 备注 */
                         remark?: string | null;
+                        /** @description 缺省语言 */
+                        language: string;
                         /**
                          * Format: date-time
                          * @description 创建时间
@@ -56931,6 +56961,8 @@ export interface operations {
                         order: number;
                         /** @description 备注 */
                         remark?: string | null;
+                        /** @description 缺省语言 */
+                        language: string;
                         /**
                          * Format: date-time
                          * @description 创建时间
@@ -56999,6 +57031,8 @@ export interface operations {
                     order?: number;
                     /** @description 备注 */
                     remark?: string | null;
+                    /** @description 缺省语言（不填按 zh-CN） */
+                    language?: string | null;
                 };
             };
         };
@@ -57040,6 +57074,8 @@ export interface operations {
                         order: number;
                         /** @description 备注 */
                         remark?: string | null;
+                        /** @description 缺省语言 */
+                        language: string;
                         /**
                          * Format: date-time
                          * @description 创建时间

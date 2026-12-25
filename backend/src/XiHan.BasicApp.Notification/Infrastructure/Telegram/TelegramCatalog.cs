@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using XiHan.Framework.Localization.Abstractions.Messages;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 
@@ -19,9 +20,17 @@ public static class TelegramCommands
     /// 不受群组白名单限制的常驻命令
     /// </summary>
     /// <remarks>
-    /// <c>/bind</c> 在内：要绑定的群还不在白名单里
+    /// <c>/bind</c> 在内：要绑定的群还不在白名单里；<c>/language</c> 在内：只收广播的群也要能设语言
     /// </remarks>
-    public static IReadOnlySet<string> AlwaysAvailable { get; } = new HashSet<string>(["/start", "/myid", "/id", "/help", "/h", "/bind"], StringComparer.Ordinal);
+    public static IReadOnlySet<string> AlwaysAvailable { get; } = new HashSet<string>(["/start", "/myid", "/id", "/help", "/h", "/bind", "/language", "/lang"], StringComparer.Ordinal);
+
+    /// <summary>
+    /// 不受群组白名单限制的按钮
+    /// </summary>
+    /// <remarks>
+    /// 广播群不必在白名单里，消息下面的按钮照样要点得动；这几个处理器各自核对消息是不是发到这个会话的、点的人能不能点
+    /// </remarks>
+    public static IReadOnlySet<string> AlwaysAvailableActions { get; } = new HashSet<string>([LanguageCommandHandler.CallbackAction, BotMessageActionHandler.CallbackAction], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// 规整一个命令 token
@@ -70,6 +79,32 @@ public static class TelegramCommands
     /// <param name="text">消息文本</param>
     /// <returns>是否</returns>
     public static bool IsAlwaysAvailable(string? text) => Normalize(FirstToken(text)) is { } command && AlwaysAvailable.Contains(command);
+
+    /// <summary>
+    /// 一条 Update 能不能越过群组白名单
+    /// </summary>
+    /// <param name="update">Update</param>
+    /// <returns>常驻命令与常驻按钮为真</returns>
+    public static bool IsAlwaysAvailable(TelegramUpdate update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        return update.Kind == TelegramUpdateKind.CallbackQuery ? AlwaysAvailableActions.Contains(ActionOf(update.CallbackData)) : update.IsCommand && IsAlwaysAvailable(update.Text);
+    }
+
+    /// <summary>
+    /// 回调数据里的 action
+    /// </summary>
+    /// <remarks>
+    /// 回调数据写成「action:参数」，取冒号前面的
+    /// </remarks>
+    /// <param name="data">回调数据</param>
+    /// <returns>action；没有数据为空串</returns>
+    public static string ActionOf(string? data)
+    {
+        var value = data ?? string.Empty;
+        var separator = value.IndexOf(':', StringComparison.Ordinal);
+        return (separator >= 0 ? value[..separator] : value).Trim();
+    }
 
     /// <summary>
     /// 第一个 token（按空格切）
@@ -273,13 +308,16 @@ public sealed class TelegramCatalog
     /// </remarks>
     /// <param name="bot">机器人</param>
     /// <param name="isAdmin">是否管理员</param>
+    /// <param name="localizer">翻译命令说明</param>
+    /// <param name="language">语言</param>
     /// <returns>各行</returns>
-    public IReadOnlyList<string> HelpLines(TelegramBot bot, bool isAdmin)
+    public IReadOnlyList<string> HelpLines(TelegramBot bot, bool isAdmin, IMessageLocalizer localizer, string language)
     {
         ArgumentNullException.ThrowIfNull(bot);
+        ArgumentNullException.ThrowIfNull(localizer);
         return _routes
             .Where(r => r.IsAllowed(bot.AllowedCommands) && (isAdmin || !r.Command.AdminOnly))
-            .Select(static r => string.IsNullOrWhiteSpace(r.Command.Description) ? r.Command.Name : $"{r.Command.Name} - {r.Command.Description}")
+            .Select(r => string.IsNullOrWhiteSpace(r.Command.Description) ? r.Command.Name : $"{r.Command.Name} - {localizer.TextOf(r.Command.Description, language)}")
             .ToList();
     }
 
@@ -288,19 +326,22 @@ public sealed class TelegramCatalog
     /// </summary>
     /// <remarks>
     /// 不含只给管理员的、按白名单过滤；命令名去掉斜杠，说明为空用命令名、不足 3 个字补成「说明 / 命令」
+    /// 菜单是整个机器人一份，说明用机器人的缺省语言
     /// </remarks>
     /// <param name="bot">机器人</param>
     /// <param name="preferAlias">群组菜单用第一个别名</param>
+    /// <param name="localizer">翻译命令说明</param>
     /// <returns>菜单</returns>
-    public JsonArray Menu(TelegramBot bot, bool preferAlias)
+    public JsonArray Menu(TelegramBot bot, bool preferAlias, IMessageLocalizer localizer)
     {
         ArgumentNullException.ThrowIfNull(bot);
+        ArgumentNullException.ThrowIfNull(localizer);
         var menu = new JsonArray();
         foreach (var route in _routes.Where(r => !r.Command.AdminOnly && r.IsAllowed(bot.AllowedCommands)))
         {
             var command = preferAlias && route.Aliases.Count > 0 ? route.Aliases[0] : route.Command.Name;
             var name = command.TrimStart('/');
-            var description = string.IsNullOrWhiteSpace(route.Command.Description) ? name : route.Command.Description.Trim();
+            var description = string.IsNullOrWhiteSpace(route.Command.Description) ? name : localizer.TextOf(route.Command.Description, bot.Language).Trim();
             if (description.Length < 3)
             {
                 description = string.Create(CultureInfo.InvariantCulture, $"{description} / {command}");
@@ -319,18 +360,17 @@ public sealed class TelegramCatalog
 /// <remarks>
 /// 没有用户名用机器人名称，忽略深链参数
 /// </remarks>
-/// <param name="options">选项</param>
-public sealed class StartCommandHandler(TelegramOptions options) : ITelegramCommandHandler
+public sealed class StartCommandHandler : ITelegramCommandHandler
 {
     /// <inheritdoc />
-    public TelegramCommand Command { get; } = new("/start", options.Texts.StartDescription);
+    public TelegramCommand Command { get; } = new("/start", NotificationMessages.TelegramStartDescription);
 
     /// <inheritdoc />
     public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(context);
         var name = string.IsNullOrWhiteSpace(context.Bot.Username) ? context.Bot.Name : context.Bot.Username;
-        await context.ReplyAsync(options.Texts.StartReply.Replace("{botUsername}", name, StringComparison.Ordinal)).ConfigureAwait(false);
+        await context.ReplyAsync(context.Text(NotificationMessages.TelegramStart, ("bot", name))).ConfigureAwait(false);
     }
 }
 
@@ -340,23 +380,22 @@ public sealed class StartCommandHandler(TelegramOptions options) : ITelegramComm
 /// <remarks>
 /// 「可用命令：」加每行一条；列表为空即不发
 /// </remarks>
-/// <param name="options">选项</param>
-public sealed class HelpCommandHandler(TelegramOptions options) : ITelegramCommandHandler
+public sealed class HelpCommandHandler : ITelegramCommandHandler
 {
     /// <inheritdoc />
-    public TelegramCommand Command { get; } = new("/help", options.Texts.HelpDescription, ["/h"]);
+    public TelegramCommand Command { get; } = new("/help", NotificationMessages.TelegramHelpDescription, ["/h"]);
 
     /// <inheritdoc />
     public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var lines = context.Catalog.HelpLines(context.Bot, context.IsAdmin);
+        var lines = context.Catalog.HelpLines(context.Bot, context.IsAdmin, context.Localizer, context.Language);
         if (lines.Count == 0)
         {
             return;
         }
 
-        await context.ReplyAsync(string.Join(Environment.NewLine, lines.Prepend(options.Texts.HelpTitle))).ConfigureAwait(false);
+        await context.ReplyAsync(string.Join(Environment.NewLine, lines.Prepend(context.Text(NotificationMessages.TelegramHelpTitle)))).ConfigureAwait(false);
     }
 }
 
@@ -366,19 +405,19 @@ public sealed class HelpCommandHandler(TelegramOptions options) : ITelegramComma
 /// <remarks>
 /// 不带千分位
 /// </remarks>
-/// <param name="options">选项</param>
-public sealed class MyIdCommandHandler(TelegramOptions options) : ITelegramCommandHandler
+public sealed class MyIdCommandHandler : ITelegramCommandHandler
 {
     /// <inheritdoc />
-    public TelegramCommand Command { get; } = new("/myid", options.Texts.MyIdDescription, ["/id"]);
+    public TelegramCommand Command { get; } = new("/myid", NotificationMessages.TelegramMyIdDescription, ["/id"]);
 
     /// <inheritdoc />
     public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var text = options.Texts.MyIdReply
-            .Replace("{chatId}", context.Update.ChatId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal)
-            .Replace("{userId}", context.Update.UserId.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        await context.ReplyAsync(text).ConfigureAwait(false);
+        // 先转成文字再填进去，免得按区域格式化出千分位
+        await context.ReplyAsync(context.Text(
+            NotificationMessages.TelegramMyId,
+            ("chatId", context.Update.ChatId.ToString(CultureInfo.InvariantCulture)),
+            ("userId", context.Update.UserId.ToString(CultureInfo.InvariantCulture)))).ConfigureAwait(false);
     }
 }

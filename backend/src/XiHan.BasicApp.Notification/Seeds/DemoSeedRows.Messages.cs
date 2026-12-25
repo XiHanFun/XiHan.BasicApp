@@ -74,8 +74,8 @@ internal static partial class DemoSeedRows
     /// <returns>没有可用的模板或渲染失败即没有</returns>
     public static async Task<Result<Maybe<DemoRendered>>> RenderAsync(InvocationContext context, string owner, TemplateChannel channel, string code, IReadOnlyList<KeyValuePair<string, string?>> parameters)
     {
-        // 先取这一侧启用的模板，没有取平台的；都没有就当没有可发的内容
-        var template = await context.Services.GetRequiredService<MessageTemplateService>().ResolveAsync(owner, channel, code, context.CancellationToken).ConfigureAwait(false);
+        // 先取这一侧启用的模板，没有取平台的，机器人的取缺省语言那份；都没有就当没有可发的内容
+        var template = await context.Services.GetRequiredService<MessageTemplateService>().ResolveAsync(owner, channel, code, language: null, context.CancellationToken).ConfigureAwait(false);
         if (template is null)
         {
             return Maybe.None<DemoRendered>();

@@ -6,6 +6,7 @@ using Microsoft.Extensions.Logging;
 using XiHan.Framework.Caching.Abstractions.Stores;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Kernel.Pipeline;
+using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
@@ -24,10 +25,12 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// <param name="runtime">当前设置</param>
 /// <param name="notifier">出站</param>
 /// <param name="bindings">群绑定</param>
+/// <param name="languages">会话语言</param>
+/// <param name="localizer">出错提示的翻译</param>
 /// <param name="store">共享缓存的存储（去重）</param>
 /// <param name="options">选项</param>
 /// <param name="logger">日志</param>
-public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App app, TelegramRuntime runtime, TelegramNotifier notifier, TelegramChatBindingCache bindings, ICacheStore store, TelegramOptions options, ILogger<TelegramDispatcher> logger)
+public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App app, TelegramRuntime runtime, TelegramNotifier notifier, TelegramChatBindingCache bindings, TelegramChatLanguages languages, IMessageLocalizer localizer, ICacheStore store, TelegramOptions options, ILogger<TelegramDispatcher> logger)
 {
     private static readonly byte[] _marker = "1"u8.ToArray();
 
@@ -43,13 +46,16 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         ArgumentNullException.ThrowIfNull(bot);
         ArgumentNullException.ThrowIfNull(update);
 
-        // 1. 群组与频道白名单（fail-closed，已生效的绑定与常驻命令例外；私聊不管）
+        // 1. 群组与频道白名单（fail-closed，已生效的绑定、常驻命令与常驻按钮例外；私聊不管）
         var binding = update.IsGroupOrChannel && update.ChatId != 0 ? await bindings.ActiveOfAsync(bot.Id, update.ChatId, cancellationToken).ConfigureAwait(false) : null;
-        if (update.IsGroupOrChannel && binding is null && !bot.IsGroupAllowed(update.ChatId) && !(update.IsCommand && TelegramCommands.IsAlwaysAvailable(update.Text)))
+        if (update.IsGroupOrChannel && binding is null && !bot.IsGroupAllowed(update.ChatId) && !TelegramCommands.IsAlwaysAvailable(update))
         {
             LogGroupRejected(logger, bot.Name, update.ChatId);
             return;
         }
+
+        // 会话设过语言用设过的，没有用机器人的缺省语言
+        var language = update.ChatId == 0 ? bot.Language : await languages.OfAsync(bot.Id, update.ChatId, cancellationToken).ConfigureAwait(false) ?? bot.Language;
 
         // 2. 去重
         var key = new CacheKey($"notification:telegram:dedup:{bot.Name.ToLowerInvariant()}:{update.UpdateId}");
@@ -67,7 +73,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             {
                 try
                 {
-                    await RunAsync(bot, update, binding, invocation).ConfigureAwait(false);
+                    await RunAsync(bot, update, binding, language, invocation).ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
@@ -91,13 +97,14 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             throw;
         }
 
-        // 出错时回一条提示：先引用原消息发，没发出去再不引用试一次；文案配成空即不发
-        if (failed && update.HasMessage && update.ChatId != 0 && !string.IsNullOrEmpty(options.Texts.InternalErrorReply))
+        // 出错时回一条提示：先引用原消息发，没发出去再不引用试一次
+        if (failed && update.HasMessage && update.ChatId != 0)
         {
-            var quoted = await notifier.SendTextAsync(bot, update.ChatId, options.Texts.InternalErrorReply, update.MessageId == 0 ? null : update.MessageId, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var text = localizer.Localize(NotificationMessages.TelegramInternalError, language, null);
+            var quoted = await notifier.SendTextAsync(bot, update.ChatId, text, update.MessageId == 0 ? null : update.MessageId, cancellationToken: cancellationToken).ConfigureAwait(false);
             if (!quoted.Ok)
             {
-                await notifier.SendTextAsync(bot, update.ChatId, options.Texts.InternalErrorReply, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await notifier.SendTextAsync(bot, update.ChatId, text, cancellationToken: cancellationToken).ConfigureAwait(false);
             }
         }
     }
@@ -111,8 +118,9 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
     /// <param name="bot">机器人</param>
     /// <param name="update">Update</param>
     /// <param name="binding">这个群已生效的绑定，私聊与没绑定的群为空</param>
+    /// <param name="language">本会话的语言</param>
     /// <param name="invocation">平台调用的上下文</param>
-    private async Task RunAsync(TelegramBot bot, TelegramUpdate update, TelegramChatBinding? binding, InvocationContext invocation)
+    private async Task RunAsync(TelegramBot bot, TelegramUpdate update, TelegramChatBinding? binding, string language, InvocationContext invocation)
     {
         var services = invocation.Services;
         var catalog = new TelegramCatalog(
@@ -123,7 +131,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             services.GetServices<ITelegramReplyHandler>(),
             services.GetServices<ITelegramMessageHandler>(),
             services.GetServices<ITelegramStateHandler>());
-        var context = new TelegramContext(bot, update, invocation, notifier, services.GetRequiredService<TelegramConversationStore>(), catalog, binding);
+        var context = new TelegramContext(bot, update, invocation, notifier, services.GetRequiredService<TelegramConversationStore>(), catalog, binding) { Language = language };
 
         // 3. 内联查询（排在最前；异常吞掉）
         if (update.Kind == TelegramUpdateKind.InlineQuery)
@@ -197,13 +205,13 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             // 命令不在机器人的白名单里，或只给管理员而发的人不是，都回一句提示后结束
             if (!found.Route.IsAllowed(bot.AllowedCommands))
             {
-                await context.ReplyAsync(options.Texts.CommandDisabledReply).ConfigureAwait(false);
+                await context.ReplyAsync(context.Text(NotificationMessages.TelegramCommandDisabled)).ConfigureAwait(false);
                 return;
             }
 
             if (found.Route.Command.AdminOnly && !context.IsAdmin)
             {
-                await context.ReplyAsync(options.Texts.CommandAdminOnlyReply).ConfigureAwait(false);
+                await context.ReplyAsync(context.Text(NotificationMessages.TelegramCommandAdminOnly)).ConfigureAwait(false);
                 return;
             }
 
@@ -225,7 +233,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         // 11. 兜底
         if (fallback && update.ChatId != 0)
         {
-            await context.ReplyAsync(options.Texts.FallbackReply).ConfigureAwait(false);
+            await context.ReplyAsync(context.Text(NotificationMessages.TelegramFallback)).ConfigureAwait(false);
         }
     }
 
@@ -283,9 +291,8 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
     {
         var update = context.Update;
         var data = update.CallbackData ?? string.Empty;
-        // 回调数据写成「action:参数」，按冒号前面的 action 找处理器
-        var separator = data.IndexOf(':', StringComparison.Ordinal);
-        var action = (separator >= 0 ? data[..separator] : data).Trim();
+        // 按回调数据里的 action 找处理器
+        var action = TelegramCommands.ActionOf(data);
         var handler = action.Length == 0 ? null : context.Catalog.Callback(action);
         try
         {
@@ -296,8 +303,8 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
 
             if (handler.AdminOnly && !context.IsAdmin)
             {
-                // 以消息回提示，回调应答不带文字
-                await context.ReplyAsync(options.Texts.CallbackAdminOnlyReply).ConfigureAwait(false);
+                // 只弹给点的人看，不在群里发消息
+                context.SetCallbackAnswer(context.Text(NotificationMessages.TelegramCallbackAdminOnly), showAlert: true);
                 return;
             }
 

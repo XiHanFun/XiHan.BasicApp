@@ -15,7 +15,7 @@ import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, X
 import { toast, useFieldErrors } from '~/composables'
 import { botConfigs as botConfigsApi, BotProvider as PROVIDERS } from '~/contracts'
 import { errorText } from '~/utils'
-import { botProviderLabel, enabledLabel, enabledOptions } from '../../labels'
+import { BOT_LANGUAGE_OPTIONS, botLanguageLabel, botProviderLabel, enabledLabel, enabledOptions } from '../../labels'
 import { BOT_WEBHOOK_HOSTS, botConfigProblems, botConfigResource, emptyBotConfigForm, supportsSigning, toBotConfigForm, toCreateBody, toUpdateBody } from './bot-config'
 
 defineOptions({ name: 'NotificationBotConfigsView' })
@@ -78,11 +78,19 @@ const fields = computed<ListFieldSchema[]>(() => [
     render: row => renderTag(botProviderLabel(t, asRow(row).provider), 'info'),
   },
   {
+    key: 'language',
+    title: t('notification.bot_configs.columns.language'),
+    dataType: 'string',
+    width: 110,
+    order: 4,
+    render: row => botLanguageLabel(asRow(row).language),
+  },
+  {
     key: 'isDefault',
     title: t('notification.bot_configs.columns.is_default'),
     dataType: 'enum',
     width: 90,
-    order: 4,
+    order: 5,
     render: row => (asRow(row).isDefault
       ? renderTag(t('notification.bot_configs.tag.default'), 'warning')
       : '-'),
@@ -95,7 +103,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     options: statusOptions.value,
     searchPlaceholder: t('notification.bot_configs.columns.status_placeholder'),
     width: 90,
-    order: 5,
+    order: 6,
     render: row => renderTag(enabledLabel(t, asRow(row).isEnabled), asRow(row).isEnabled
       ? 'success'
       : 'danger'),
@@ -106,7 +114,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'number',
     sortable: true,
     width: 80,
-    order: 6,
+    order: 7,
   },
   {
     key: 'createdAt',
@@ -114,7 +122,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'datetime',
     sortable: true,
     minWidth: 170,
-    order: 7,
+    order: 8,
   },
 ])
 
@@ -362,10 +370,12 @@ async function removeRow(row: BotConfigRow) {
             <XSelect :value="form.provider" name="provider" :options="providerOptions" :disabled="providerLocked" @update:value="changeProvider" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot>
-          <XhFieldLabel>{{ t('notification.bot_configs.form.sort') }}</XhFieldLabel>
+        <XhFieldRoot required>
+          <XFieldLabel :help="t('notification.bot_configs.form.language_hint')">
+            {{ t('notification.bot_configs.form.language') }}
+          </XFieldLabel>
           <XhFieldControl>
-            <XNumberInput v-model:value="form.order" name="order" :min="0" :max="100000" />
+            <XSelect v-model:value="form.language" name="language" :options="BOT_LANGUAGE_OPTIONS" />
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot :invalid="fieldErrors.invalid('webhookUrl')" class="xh-span-2" required>
@@ -391,7 +401,13 @@ async function removeRow(row: BotConfigRow) {
             </XhFieldControl>
           </XhFieldRoot>
         </template>
-        <XhFieldRoot v-if="!form.id" class="xh-span-2">
+        <XhFieldRoot>
+          <XhFieldLabel>{{ t('notification.bot_configs.form.sort') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XNumberInput v-model:value="form.order" name="order" :min="0" :max="100000" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot v-if="!form.id">
           <XFieldLabel :help="t('notification.bot_configs.form.first_default_hint')">
             {{ t('notification.bot_configs.form.is_enabled') }}
           </XFieldLabel>

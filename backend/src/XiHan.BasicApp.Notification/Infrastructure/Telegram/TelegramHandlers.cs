@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
@@ -9,6 +10,7 @@ using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.Framework.Caching.Abstractions.Stores;
 using XiHan.Framework.Caching.Abstractions.Caches;
+using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
@@ -268,7 +270,7 @@ public sealed class TelegramConversationStore(ISharedCache cache)
 /// 处理一条 Update 时交给处理器的上下文
 /// </summary>
 /// <remarks>
-/// 机器人、Update、是否管理员、平台调用、群绑定、回复与会话状态的便捷方法、按绑定取模板、回调应答的定制
+/// 机器人、Update、是否管理员、平台调用、群绑定、会话语言、回复与会话状态的便捷方法、按绑定与语言取模板、回调应答的定制
 /// </remarks>
 public sealed class TelegramContext
 {
@@ -292,6 +294,8 @@ public sealed class TelegramContext
         Invocation = invocation;
         Catalog = catalog;
         Binding = binding;
+        Language = bot.Language;
+        Localizer = invocation.Services.GetRequiredService<IMessageLocalizer>();
         _notifier = notifier;
         _states = states;
     }
@@ -325,6 +329,24 @@ public sealed class TelegramContext
     public TelegramCatalog Catalog { get; }
 
     /// <summary>
+    /// 本会话的语言
+    /// </summary>
+    /// <remarks>
+    /// 会话用 <c>/language</c> 设过的，没有即机器人的缺省语言；不跟随发送人的客户端语言
+    /// </remarks>
+    public string Language { get; internal set; }
+
+    /// <summary>
+    /// 消息目录的翻译
+    /// </summary>
+    public IMessageLocalizer Localizer { get; }
+
+    /// <summary>
+    /// 发送人显示给别人看的样子：名字加用户 ID
+    /// </summary>
+    public string Operator => string.IsNullOrEmpty(Update.UserName) ? Update.UserId.ToString(CultureInfo.InvariantCulture) : string.Create(CultureInfo.InvariantCulture, $"{Update.UserName} ({Update.UserId})");
+
+    /// <summary>
     /// 发送人是否管理员
     /// </summary>
     public bool IsAdmin => Bot.IsAdmin(Update.UserId);
@@ -355,6 +377,14 @@ public sealed class TelegramContext
     public bool CallbackAnswered { get; private set; }
 
     /// <summary>
+    /// 按本会话的语言取一句文案
+    /// </summary>
+    /// <param name="key">消息键</param>
+    /// <param name="arguments">占位符的名字与值</param>
+    /// <returns>文案</returns>
+    public string Text(string key, params ReadOnlySpan<(string Name, object? Value)> arguments) => Localizer.Localize(key, Language, MessageArguments.Of(arguments));
+
+    /// <summary>
     /// 回复当前消息（引用它）
     /// </summary>
     /// <remarks>
@@ -382,10 +412,11 @@ public sealed class TelegramContext
             : await _notifier.SendTextAsync(Bot, Update.ChatId, text, null, parseMode, replyMarkup, CancellationToken).ConfigureAwait(false);
 
     /// <summary>
-    /// 按绑定渲染一个机器人模板
+    /// 按绑定与会话语言渲染一个机器人模板
     /// </summary>
     /// <remarks>
-    /// 找最近一级启用的同编码模板：群绑定所属侧的，没有取平台的；没绑定的群与私聊只看平台的。模板走消息模板的机器人渠道与读穿缓存
+    /// 找最近一级启用的同编码模板：群绑定所属侧的，没有取平台的；没绑定的群与私聊只看平台的。同一级里挑会话语言的那份，没有取缺省语言的
+    /// 渲染出来的是 Markdown，回复时把解析模式给 <c>markdown</c>
     /// </remarks>
     /// <param name="templateCode">模板编码</param>
     /// <param name="parameters">参数</param>
@@ -395,15 +426,13 @@ public sealed class TelegramContext
         ArgumentException.ThrowIfNullOrWhiteSpace(templateCode);
         ArgumentNullException.ThrowIfNull(parameters);
         var templates = Invocation.Services.GetRequiredService<MessageTemplateService>();
-        var template = await templates.ResolveAsync(Binding?.OwnerTenantId ?? TenantIds.Platform, TemplateChannel.Bot, templateCode, CancellationToken).ConfigureAwait(false);
+        var template = await templates.ResolveAsync(Binding?.OwnerTenantId ?? TenantIds.Platform, TemplateChannel.Bot, templateCode, Language, CancellationToken).ConfigureAwait(false);
         if (template is null)
         {
             return Error.Unavailable(NotificationErrors.TemplateMissing, NotificationMessages.TemplateMissing, MessageArguments.Of(("code", templateCode)));
         }
 
-        return TemplateRenderer.TryRender(template.Content, [.. parameters], html: false, out var text, out var error)
-            ? text
-            : Error.Validation(NotificationErrors.TemplateInvalid, NotificationMessages.TemplateInvalid, MessageArguments.Of(("detail", error ?? string.Empty)));
+        return BotMarkdown.Render(template.Content, parameters);
     }
 
     /// <summary>

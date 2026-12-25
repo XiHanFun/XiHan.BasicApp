@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Web;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,7 +43,7 @@ public sealed class BotTests : IDisposable
     private static readonly string[] _withBot = ["InApp", "Bot"];
 
     private readonly TestDatabase _database = new();
-    private readonly ConcurrentQueue<(BotEndpoint Endpoint, string Text)> _sent = new();
+    private readonly ConcurrentQueue<(BotEndpoint Endpoint, string Text, JsonObject? Keyboard)> _sent = new();
 
     public void Dispose() => _database.Dispose();
 
@@ -129,7 +130,7 @@ public sealed class BotTests : IDisposable
         await CreatedAsync(server, "/api/telegram-bots", new { name = "idle", token = TelegramToken, broadcastChatIds = "-100999", isEnabled = false }, platform);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Post, "/api/telegram-bots:list", "{}", tenant)).Status);
 
-        // 发布：本侧每个服务商的缺省机器人与（平台一侧）每个启用的 Telegram 机器人的每个广播群各收到一条纯文本（标题、正文与链接）
+        // 发布：本侧每个服务商的缺省机器人与（平台一侧）每个启用的 Telegram 机器人的每个广播群各收到同一份 Markdown（标题加粗，正文与链接）
         var notification = await CreatedAsync(server, "/api/notifications", new { title = "Release", content = "v6 is out", link = "/notification/inbox", deliveryChannels = _withBot }, platform);
         Assert.Equal(["InApp", "Bot"], notification.GetProperty("deliveryChannels").EnumerateArray().Select(static c => c.GetString()).ToList());
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{notification.GetProperty("id").GetString()}:publish", "{}", platform)).Status);
@@ -142,7 +143,7 @@ public sealed class BotTests : IDisposable
         Assert.Equal([BotChannel.DingTalk, BotChannel.WeCom, BotChannel.Telegram, BotChannel.Telegram], sent.Select(static s => s.Endpoint.Channel).ToList());
         Assert.Equal(("https://oapi.dingtalk.com/robot/send?access_token=two", null), (sent[0].Endpoint.WebhookUrl, sent[0].Endpoint.Secret));
         Assert.Equal([("-100123", TelegramToken), ("-100456", TelegramToken)], sent.Skip(2).Select(static s => (s.Endpoint.ChatId!, s.Endpoint.Secret!)).ToList());
-        Assert.All(sent, static s => Assert.Equal("Release\n\nv6 is out\n\n/notification/inbox", s.Text));
+        Assert.All(sent, static s => Assert.Equal("**Release**\n\nv6 is out\n\n[/notification/inbox](/notification/inbox)", s.Text));
 
         // 正文按机器人渠道的模板 notification-bot 渲染：没有正文与链接就只有标题；平台改了模板即按新的发
         var botTemplate = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"filters":[{"field":"channel","operator":"eq","value":"Bot"}]}""", platform)).Body.GetProperty("items")[0];
@@ -158,10 +159,33 @@ public sealed class BotTests : IDisposable
             await Task.Delay(100);
         }
 
-        Assert.Equal(4, _sent.Count(static s => s.Text == "Ping"));
+        Assert.Equal(4, _sent.Count(static s => s.Text == "**Ping**"));
         Assert.Equal(4, _sent.Count(static s => s.Text == "Notice: Pong"));
 
-        // 模板停用了，机器人渠道即不可用（与邮件、短信同，不悄悄改发纯文本）
+        // 每个机器人按自己的语言收：钉钉改成英文；完整网址的链接在 Telegram 是按钮，别家接在正文后面
+        await CreatedAsync(server, "/api/message-templates", new { code = "notification-bot", channel = "Bot", language = "en-US", name = "Notice (en)", content = "News: {{title}}" }, platform);
+        var (englishStatus, english) = await SendAsync(server, HttpMethod.Put, $"/api/bot-configs/{ding2.GetProperty("id").GetString()}", new { name = "Ding 2", provider = "DingTalk", webhookUrl = "https://oapi.dingtalk.com/***", language = "en-US" }, platform);
+        Assert.Equal((HttpStatusCode.OK, "en-US"), (englishStatus, english.GetProperty("language").GetString()));
+        var linked = await CreatedAsync(server, "/api/notifications", new { title = "Linked", link = "https://app.example.com/n/1", deliveryChannels = _withBot }, platform);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{linked.GetProperty("id").GetString()}:publish", "{}", platform)).Status);
+        for (var attempt = 0; attempt < 100 && _sent.Count < 16; attempt++)
+        {
+            await Task.Delay(100);
+        }
+
+        var byChannel = _sent.Skip(12).ToLookup(static s => s.Endpoint.Channel);
+        Assert.Equal("News: Linked\n\n[View details](https://app.example.com/n/1)", Assert.Single(byChannel[BotChannel.DingTalk]).Text);
+        Assert.Equal("Notice: Linked\n\n[查看详情](https://app.example.com/n/1)", Assert.Single(byChannel[BotChannel.WeCom]).Text);
+        Assert.Equal(2, byChannel[BotChannel.Telegram].Count());
+        Assert.All(byChannel[BotChannel.Telegram], static s =>
+        {
+            var button = Assert.Single(Assert.Single(s.Keyboard!["inline_keyboard"]!.AsArray())!.AsArray())!;
+            Assert.Equal(("Notice: Linked", "查看详情", "https://app.example.com/n/1"), (s.Text, button["text"]!.GetValue<string>(), button["url"]!.GetValue<string>()));
+        });
+
+        // 模板停用了，机器人渠道即不可用（与邮件、短信同，不悄悄改发别的）
+        var englishId = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"filters":[{"field":"channel","operator":"eq","value":"Bot"}]}""", platform)).Body.GetProperty("items").EnumerateArray().Single(static t => t.GetProperty("code").GetString() == "notification-bot" && t.GetProperty("language").GetString() == "en-US").GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Delete, $"/api/message-templates?ids={englishId}", null, platform)).Status);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{botTemplateId}", new { name = "Notice", content = "{{title}}", isEnabled = false }, platform)).Status);
         var muted = await CreatedAsync(server, "/api/notifications", new { title = "Muted", deliveryChannels = _withBot }, platform);
         Assert.Equal("NOTIFICATION_UNAVAILABLE_003", (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{muted.GetProperty("id").GetString()}:publish", "{}", platform)).Body.GetProperty("code").GetString());
@@ -252,7 +276,7 @@ public sealed class BotTests : IDisposable
 
         // 发送不用库里的值，发送记录写明原因
         await PublishAsync(server, "Blocked", platform);
-        var error = await WaitBotErrorAsync(server, static row => row.Content == "Blocked");
+        var error = await WaitBotErrorAsync(server, static row => row.Content == "**Blocked**");
         Assert.Contains("ding", error, StringComparison.Ordinal);
         Assert.DoesNotContain(WebhookToken, error, StringComparison.Ordinal);
         Assert.Empty(_sent);
@@ -309,29 +333,32 @@ public sealed class BotTests : IDisposable
     {
         var clock = new ManualClock(DateTimeOffset.FromUnixTimeMilliseconds(1_700_000_000_123));
 
-        // 钉钉：地址后加毫秒时间戳与「密钥对 时间戳\n密钥 的 HMAC-SHA256」签名，关键词放在第一行
+        // 钉钉：地址后加毫秒时间戳与「密钥对 时间戳\n密钥 的 HMAC-SHA256」签名，关键词放在第一行；标题取正文第一行、去掉记号，换行前后各两个空格
         var dingHandler = new RecordingHandler("""{"errcode":0,"errmsg":"ok"}""");
-        var ding = await new DingTalkBotTransport(new Factory(dingHandler), clock).SendAsync(new BotEndpoint(BotChannel.DingTalk, "https://oapi.dingtalk.com/robot/send?access_token=t", "SEC1", "XiHan"), "hello", CancellationToken.None);
+        var ding = await new DingTalkBotTransport(new Factory(dingHandler), clock).SendAsync(new BotEndpoint(BotChannel.DingTalk, "https://oapi.dingtalk.com/robot/send?access_token=t", "SEC1", "XiHan"), "**hello**\n\nworld", null, CancellationToken.None);
         Assert.True(ding.Succeeded);
         var (dingUri, dingBody) = Assert.Single(dingHandler.Requests);
         var query = HttpUtility.ParseQueryString(dingUri.Query);
         var expectedSign = Convert.ToBase64String(System.Security.Cryptography.HMACSHA256.HashData("SEC1"u8.ToArray(), System.Text.Encoding.UTF8.GetBytes("1700000000123\nSEC1")));
         Assert.Equal(("t", "1700000000123", expectedSign), (query["access_token"], query["timestamp"], query["sign"]));
-        Assert.Equal("""{"msgtype":"text","text":{"content":"XiHan\nhello"}}""", dingBody);
+        using var dingJson = JsonDocument.Parse(dingBody);
+        var dingMarkdown = dingJson.RootElement.GetProperty("markdown");
+        Assert.Equal(("markdown", "hello", "XiHan  \n  **hello**  \n    \n  world"), (dingJson.RootElement.GetProperty("msgtype").GetString(), dingMarkdown.GetProperty("title").GetString(), dingMarkdown.GetProperty("text").GetString()));
 
-        // 飞书：签名在载荷里（秒级时间戳；以 时间戳\n密钥 为密钥对空串做 HMAC-SHA256）；返回 code 非 0 即失败
+        // 飞书：签名在载荷里（秒级时间戳；以 时间戳\n密钥 为密钥对空串做 HMAC-SHA256）；关键词在卡片标题，正文是 Markdown 组件；返回 code 非 0 即失败
         var larkHandler = new RecordingHandler("""{"code":19021,"msg":"sign match fail"}""");
-        var lark = await new LarkBotTransport(new Factory(larkHandler), clock).SendAsync(new BotEndpoint(BotChannel.Lark, "https://open.feishu.cn/open-apis/bot/v2/hook/h", "SEC2", null), "hello", CancellationToken.None);
+        var lark = await new LarkBotTransport(new Factory(larkHandler), clock).SendAsync(new BotEndpoint(BotChannel.Lark, "https://open.feishu.cn/open-apis/bot/v2/hook/h", "SEC2", "XiHan"), "**hello**\nworld", null, CancellationToken.None);
         Assert.Equal((false, "19021: sign match fail"), (lark.Succeeded, lark.Error));
         using var larkBody = JsonDocument.Parse(Assert.Single(larkHandler.Requests).Body);
         var larkSign = Convert.ToBase64String(System.Security.Cryptography.HMACSHA256.HashData(System.Text.Encoding.UTF8.GetBytes("1700000000\nSEC2"), Array.Empty<byte>()));
-        Assert.Equal(("text", "hello", "1700000000", larkSign), (larkBody.RootElement.GetProperty("msg_type").GetString(), larkBody.RootElement.GetProperty("content").GetProperty("text").GetString(), larkBody.RootElement.GetProperty("timestamp").GetString(), larkBody.RootElement.GetProperty("sign").GetString()));
+        Assert.Equal(("interactive", "1700000000", larkSign), (larkBody.RootElement.GetProperty("msg_type").GetString(), larkBody.RootElement.GetProperty("timestamp").GetString(), larkBody.RootElement.GetProperty("sign").GetString()));
+        Assert.Equal("""{"schema":"2.0","body":{"elements":[{"tag":"markdown","content":"**hello**  \nworld"}]},"header":{"title":{"tag":"plain_text","content":"XiHan"}}}""", larkBody.RootElement.GetProperty("card").GetRawText());
 
         // 企业微信：地址原样、没有签名；errcode 非 0 即失败
         var wecomHandler = new RecordingHandler("""{"errcode":93000,"errmsg":"invalid webhook url"}""");
-        var wecom = await new WeComBotTransport(new Factory(wecomHandler)).SendAsync(new BotEndpoint(BotChannel.WeCom, "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=k", null, null), "hello", CancellationToken.None);
+        var wecom = await new WeComBotTransport(new Factory(wecomHandler)).SendAsync(new BotEndpoint(BotChannel.WeCom, "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=k", null, null), "hello", null, CancellationToken.None);
         Assert.Equal((false, "93000: invalid webhook url"), (wecom.Succeeded, wecom.Error));
-        Assert.Equal(("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=k", """{"msgtype":"text","text":{"content":"hello"}}"""), (Assert.Single(wecomHandler.Requests).Uri.ToString(), wecomHandler.Requests[0].Body));
+        Assert.Equal(("https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=k", """{"msgtype":"markdown","markdown":{"content":"hello"}}"""), (Assert.Single(wecomHandler.Requests).Uri.ToString(), wecomHandler.Requests[0].Body));
     }
 
     private Task<(BasicAppTestServer Server, string Platform, string Tenant)> StartWithFakeTransportsAsync() => SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
@@ -361,11 +388,11 @@ public sealed class BotTests : IDisposable
         Assert.True(status == HttpStatusCode.OK, body.ToString());
     }
 
-    private async Task<BotEndpoint> WaitSentAsync(string text)
+    private async Task<BotEndpoint> WaitSentAsync(string title)
     {
         for (var attempt = 0; attempt < 100; attempt++)
         {
-            if (_sent.FirstOrDefault(s => s.Text == text) is { Endpoint: { } endpoint })
+            if (_sent.FirstOrDefault(s => s.Text == $"**{title}**") is { Endpoint: { } endpoint })
             {
                 return endpoint;
             }
@@ -373,7 +400,7 @@ public sealed class BotTests : IDisposable
             await Task.Delay(100);
         }
 
-        throw new TimeoutException($"Nothing was sent for '{text}'.");
+        throw new TimeoutException($"Nothing was sent for '{title}'.");
     }
 
     private static async Task<string> WaitBotErrorAsync(BasicAppTestServer server, Func<SysBotMessage, bool> match)
@@ -392,13 +419,13 @@ public sealed class BotTests : IDisposable
         throw new TimeoutException("The bot message was not attempted.");
     }
 
-    private sealed class FakeBotTransport(BotChannel channel, ConcurrentQueue<(BotEndpoint Endpoint, string Text)> sent) : IBotTransport
+    private sealed class FakeBotTransport(BotChannel channel, ConcurrentQueue<(BotEndpoint Endpoint, string Text, JsonObject? Keyboard)> sent) : IBotTransport
     {
         public BotChannel Channel => channel;
 
-        public Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, CancellationToken cancellationToken)
+        public Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, JsonObject? keyboard, CancellationToken cancellationToken)
         {
-            sent.Enqueue((endpoint, text));
+            sent.Enqueue((endpoint, text, keyboard));
             return Task.FromResult(TransportResult.Sent(null));
         }
     }

@@ -10,11 +10,11 @@ import type { SelectOption } from '~/types'
 import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput } from '~/components'
+import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { telegramBots as telegramBotsApi } from '~/contracts'
 import { errorText } from '~/utils'
-import { enabledLabel, enabledOptions } from '../../labels'
+import { BOT_LANGUAGE_OPTIONS, botLanguageLabel, enabledLabel, enabledOptions } from '../../labels'
 import { emptyTelegramBotForm, MAX_TRANSLATED_LENGTH, telegramBotProblems, telegramBotResource, toCreateBody, toTelegramBotForm, toUpdateBody } from './telegram-bot'
 
 defineOptions({ name: 'NotificationTelegramBotsView' })
@@ -76,6 +76,14 @@ const fields = computed<ListFieldSchema[]>(() => [
       : renderTag(t('notification.telegram_bots.tag.token_missing'), 'warning')),
   },
   {
+    key: 'language',
+    title: t('notification.telegram_bots.columns.language'),
+    dataType: 'string',
+    width: 110,
+    order: 3,
+    render: row => botLanguageLabel(asRow(row).language),
+  },
+  {
     key: 'enableFallbackReply',
     title: t('notification.telegram_bots.columns.fallback_reply'),
     dataType: 'enum',
@@ -83,7 +91,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     options: switchOptions.value,
     searchPlaceholder: t('notification.telegram_bots.columns.fallback_reply_placeholder'),
     width: 110,
-    order: 3,
+    order: 4,
     render: row => (asRow(row).enableFallbackReply
       ? renderTag(t('notification.telegram_bots.fallback.on'), 'info')
       : '-'),
@@ -96,7 +104,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     options: switchOptions.value,
     searchPlaceholder: t('notification.telegram_bots.columns.translation_placeholder'),
     width: 110,
-    order: 4,
+    order: 5,
     render: row => (asRow(row).enableTranslation
       ? renderTag(t('notification.telegram_bots.fallback.on'), 'info')
       : '-'),
@@ -109,7 +117,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     options: statusOptions.value,
     searchPlaceholder: t('notification.telegram_bots.columns.status_placeholder'),
     width: 90,
-    order: 5,
+    order: 6,
     render: row => renderTag(enabledLabel(t, asRow(row).isEnabled), asRow(row).isEnabled
       ? 'success'
       : 'danger'),
@@ -120,7 +128,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'number',
     sortable: true,
     width: 80,
-    order: 6,
+    order: 7,
   },
   {
     key: 'createdAt',
@@ -128,7 +136,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'datetime',
     sortable: true,
     minWidth: 170,
-    order: 7,
+    order: 8,
   },
 ])
 
@@ -352,6 +360,20 @@ async function removeRow(row: TelegramBotRow) {
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('broadcastChatIds') }}</XhFieldErrorText>
         </XhFieldRoot>
+        <XhFieldRoot required>
+          <XFieldLabel :help="t('notification.telegram_bots.form.language_hint')">
+            {{ t('notification.telegram_bots.form.language') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XSelect v-model:value="form.language" name="language" :options="BOT_LANGUAGE_OPTIONS" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot>
+          <XhFieldLabel>{{ t('notification.telegram_bots.form.sort') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XNumberInput v-model:value="form.order" name="order" :min="0" :max="100000" />
+          </XhFieldControl>
+        </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.telegram_bots.form.enable_fallback_reply') }}</XhFieldLabel>
           <XhFieldControl>
@@ -364,12 +386,6 @@ async function removeRow(row: TelegramBotRow) {
           </XFieldLabel>
           <XhFieldControl>
             <XhSwitch v-model:checked="form.enableTranslation" name="enableTranslation" />
-          </XhFieldControl>
-        </XhFieldRoot>
-        <XhFieldRoot>
-          <XhFieldLabel>{{ t('notification.telegram_bots.form.sort') }}</XhFieldLabel>
-          <XhFieldControl>
-            <XNumberInput v-model:value="form.order" name="order" :min="0" :max="100000" />
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot v-if="!form.id">

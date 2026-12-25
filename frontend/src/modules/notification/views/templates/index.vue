@@ -33,8 +33,8 @@ import { toast, useFieldErrors } from '~/composables'
 import { TemplateChannel as CHANNELS, messageTemplates as templatesApi } from '~/contracts'
 import { useAuthStore } from '~/stores'
 import { errorText } from '~/utils'
-import { enabledLabel, enabledOptions, templateChannelLabel } from '../../labels'
-import { canOverrideTemplate, emptyTemplateForm, hasSubject, isEmailChannel, isOwnTemplate, templateProblems, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from './template'
+import { BOT_LANGUAGE_OPTIONS, botLanguageLabel, enabledLabel, enabledOptions, templateChannelLabel } from '../../labels'
+import { canOverrideTemplate, emptyTemplateForm, hasLanguage, hasSubject, isEmailChannel, isOwnTemplate, templateProblems, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from './template'
 
 defineOptions({ name: 'NotificationTemplatesView' })
 
@@ -103,25 +103,33 @@ const fields = computed<ListFieldSchema[]>(() => [
     render: row => templateChannelLabel(t, asRow(row).channel),
   },
   {
+    key: 'language',
+    title: t('notification.templates.col_language'),
+    dataType: 'string',
+    width: 110,
+    order: 12,
+    render: row => botLanguageLabel(asRow(row).language),
+  },
+  {
     key: 'name',
     title: t('notification.templates.col_name'),
     dataType: 'string',
     minWidth: 140,
-    order: 12,
+    order: 13,
   },
   {
     key: 'subject',
     title: t('notification.templates.col_subject'),
     dataType: 'string',
     minWidth: 200,
-    order: 13,
+    order: 14,
   },
   {
     key: 'isPlatform',
     title: t('notification.templates.col_owner'),
     dataType: 'enum',
     width: 90,
-    order: 14,
+    order: 15,
     render: row => renderTag(ownerLabel(asRow(row)), asRow(row).isPlatform
       ? 'info'
       : 'neutral'),
@@ -131,7 +139,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('notification.templates.col_is_html'),
     dataType: 'enum',
     width: 80,
-    order: 15,
+    order: 16,
     render: row => yesNoText(asRow(row).isHtml),
   },
   {
@@ -139,7 +147,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('notification.templates.col_description'),
     dataType: 'string',
     minWidth: 220,
-    order: 16,
+    order: 17,
   },
   {
     key: 'isEnabled',
@@ -149,7 +157,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     options: statusOptions.value,
     searchPlaceholder: t('notification.templates.search_status_placeholder'),
     width: 90,
-    order: 17,
+    order: 18,
     render: row => renderTag(enabledLabel(t, asRow(row).isEnabled), asRow(row).isEnabled
       ? 'success'
       : 'danger'),
@@ -160,7 +168,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'number',
     sortable: true,
     width: 80,
-    order: 18,
+    order: 19,
   },
 ])
 
@@ -279,7 +287,7 @@ async function openDetail(row: TemplateRow) {
 const modalVisible = ref(false)
 const submitting = ref(false)
 const form = reactive<TemplateForm>(emptyTemplateForm())
-/** 覆盖平台模板：照平台那份新建，编码与渠道不改 */
+/** 覆盖平台模板：照平台那份新建，编码、渠道与语言不改 */
 const overriding = ref(false)
 const modalTitle = computed(() => {
   if (form.id)
@@ -292,11 +300,17 @@ const modalTitle = computed(() => {
 const emailChannel = computed(() => isEmailChannel(form.channel))
 /** 邮件与站内通知才有主题一栏 */
 const subjectChannel = computed(() => hasSubject(form.channel))
+/** 机器人渠道才分语言 */
+const languageChannel = computed(() => hasLanguage(form.channel))
 /** 站内通知的主题即通知标题 */
 const subjectLabel = computed(() => form.channel === 'InApp'
   ? t('notification.templates.form_notice_title')
   : t('notification.templates.form_subject'))
-/** 编码与渠道是否锁住：编辑与覆盖都不许改，改了就不是同一份模板 */
+/** 正文的写法说明：机器人渠道写 Markdown，其余只讲变量 */
+const contentHint = computed(() => form.channel === 'Bot'
+  ? t('notification.templates.form_content_hint_bot')
+  : t('notification.templates.form_content_hint'))
+/** 编码、渠道与语言是否锁住：编辑与覆盖都不许改，改了就不是同一份模板 */
 const codeLocked = computed(() => Boolean(form.id) || overriding.value)
 /** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
 const fieldErrors = useFieldErrors({
@@ -339,7 +353,7 @@ async function openEdit(row: TemplateRow) {
   }
 }
 
-/** 换渠道；主题与 HTML 开关随渠道显示或收起 */
+/** 换渠道；语言、主题与 HTML 开关随渠道显示或收起 */
 function changeChannel(value: unknown) {
   form.channel = value as TemplateChannel
 }
@@ -418,12 +432,20 @@ async function removeRow(row: TemplateRow) {
             <XSelect :value="form.channel" name="channel" :disabled="codeLocked" :options="channelOptions" @update:value="changeChannel" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="fieldErrors.invalid('name')" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" :class="{ 'xh-span-2': languageChannel }" required>
           <XhFieldLabel>{{ t('notification.templates.form_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" clearable :max-length="128" :placeholder="t('notification.templates.form_name_placeholder')" />
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('name') }}</XhFieldErrorText>
+        </XhFieldRoot>
+        <XhFieldRoot v-if="languageChannel" required>
+          <XFieldLabel :help="t('notification.templates.form_language_hint')">
+            {{ t('notification.templates.form_language') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XSelect v-model:value="form.language" name="language" :disabled="codeLocked" :options="BOT_LANGUAGE_OPTIONS" />
+          </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.templates.form_order') }}</XhFieldLabel>
@@ -438,7 +460,7 @@ async function removeRow(row: TemplateRow) {
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot :invalid="fieldErrors.invalid('content')" class="xh-span-2" required>
-          <XFieldLabel :help="t('notification.templates.form_content_hint')">
+          <XFieldLabel :help="contentHint">
             {{ t('notification.templates.form_content') }}
           </XFieldLabel>
           <XhFieldControl>
@@ -489,6 +511,10 @@ async function removeRow(row: TemplateRow) {
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.templates.detail_channel') }}</XhDescriptionsLabel>
               <XhDescriptionsValue>{{ templateChannelLabel(t, currentDetail.channel) }}</XhDescriptionsValue>
+            </XhDescriptionsItem>
+            <XhDescriptionsItem v-if="hasLanguage(currentDetail.channel)">
+              <XhDescriptionsLabel>{{ t('notification.templates.col_language') }}</XhDescriptionsLabel>
+              <XhDescriptionsValue>{{ botLanguageLabel(currentDetail.language) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.templates.detail_name') }}</XhDescriptionsLabel>

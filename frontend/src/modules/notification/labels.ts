@@ -9,8 +9,24 @@
  */
 import type { Tone } from '@xihan-ui/core'
 import type { BotProvider, DeliveryChannel, MessageSendStatus, NotificationContentFormat, NotificationPriority, NotificationTargetType, NotificationTenantDeliveryStatus, NotificationType, SmsProvider, TemplateChannel, TenantAudience } from '~/contracts'
+import type { SelectOption } from '~/types'
+import { LOCALE_NAMES } from '~/constants'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** 机器人的模板与缺省语言不填时用的语言（与后端 `BotLanguages.Default` 一致） */
+export const DEFAULT_BOT_LANGUAGE = 'zh-CN'
+
+/** 机器人能用的语言，用各自的本名 */
+export const BOT_LANGUAGE_OPTIONS: SelectOption[] = Object.entries(LOCALE_NAMES).map(([value, label]) => ({
+  value,
+  label,
+}))
+
+/** 机器人语言的本名；不分语言的模板没有，显示短横线 */
+export function botLanguageLabel(language: null | string | undefined): string {
+  return BOT_LANGUAGE_OPTIONS.find(option => option.value === language)?.label ?? language ?? '-'
+}
 
 /** 通知类型的文案 */
 export function notificationTypeLabel(t: Translate, type: NotificationType): string {

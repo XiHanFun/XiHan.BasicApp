@@ -22,9 +22,10 @@ namespace XiHan.BasicApp.Notification.Operations.BotConfigs;
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
+/// <param name="Language">缺省语言</param>
 /// <param name="CreatedAt">创建时间</param>
 /// <param name="ModifiedAt">修改时间</param>
-public sealed record BotConfigResponse(Guid Id, string Code, string Name, BotProvider Provider, string WebhookUrl, bool HasSecret, string? Keyword, bool IsDefault, bool IsEnabled, int Order, string? Remark, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)
+public sealed record BotConfigResponse(Guid Id, string Code, string Name, BotProvider Provider, string WebhookUrl, bool HasSecret, string? Keyword, bool IsDefault, bool IsEnabled, int Order, string? Remark, string Language, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)
 {
     /// <summary>
     /// 从实体投影
@@ -36,7 +37,7 @@ public sealed record BotConfigResponse(Guid Id, string Code, string Name, BotPro
     {
         ArgumentNullException.ThrowIfNull(c);
         ArgumentNullException.ThrowIfNull(service);
-        return new(c.Id, c.Code, c.Name, c.Provider, service.MaskedWebhookOf(c), c.Secret is not null, c.Keyword, c.IsDefault, c.IsEnabled, c.Order, c.Remark, c.CreatedAt, c.ModifiedAt);
+        return new(c.Id, c.Code, c.Name, c.Provider, service.MaskedWebhookOf(c), c.Secret is not null, c.Keyword, c.IsDefault, c.IsEnabled, c.Order, c.Remark, c.Language ?? BotLanguages.Default, c.CreatedAt, c.ModifiedAt);
     }
 }
 
@@ -52,6 +53,7 @@ public sealed record BotConfigResponse(Guid Id, string Code, string Name, BotPro
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
+/// <param name="Language">缺省语言（不填按 <c>zh-CN</c>）</param>
 public sealed record CreateBotConfigRequest(
     [Required, StringLength(64, MinimumLength = 1), RegularExpression(MessagingCodes.Pattern)] string Code,
     [Required, StringLength(128, MinimumLength = 1)] string Name,
@@ -61,13 +63,14 @@ public sealed record CreateBotConfigRequest(
     [StringLength(100)] string? Keyword = null,
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
-    [StringLength(500)] string? Remark = null)
+    [StringLength(500)] string? Remark = null,
+    [RegularExpression(BotLanguages.Pattern)] string? Language = null)
 {
     /// <summary>
     /// 转成内容
     /// </summary>
     /// <returns>内容</returns>
-    public BotConfigDraft ToDraft() => new(Name, Provider, WebhookUrl, Secret, Keyword, IsEnabled, Order, Remark);
+    public BotConfigDraft ToDraft() => new(Name, Provider, WebhookUrl, Secret, Keyword, IsEnabled, Order, Remark, Language);
 }
 
 /// <summary>
@@ -85,6 +88,7 @@ public sealed record CreateBotConfigRequest(
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
+/// <param name="Language">缺省语言（不填按 <c>zh-CN</c>）</param>
 public sealed record UpdateBotConfigRequest(
     Guid Id,
     [Required, StringLength(128, MinimumLength = 1)] string Name,
@@ -94,11 +98,12 @@ public sealed record UpdateBotConfigRequest(
     [StringLength(100)] string? Keyword = null,
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
-    [StringLength(500)] string? Remark = null)
+    [StringLength(500)] string? Remark = null,
+    [RegularExpression(BotLanguages.Pattern)] string? Language = null)
 {
     /// <summary>
     /// 转成内容
     /// </summary>
     /// <returns>内容</returns>
-    public BotConfigDraft ToDraft() => new(Name, Provider, WebhookUrl, Secret, Keyword, IsEnabled, Order, Remark);
+    public BotConfigDraft ToDraft() => new(Name, Provider, WebhookUrl, Secret, Keyword, IsEnabled, Order, Remark, Language);
 }

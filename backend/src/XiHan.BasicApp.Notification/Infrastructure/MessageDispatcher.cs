@@ -9,6 +9,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
+using XiHan.BasicApp.Notification.Infrastructure.Telegram;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -20,7 +21,7 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// </summary>
 /// <remarks>
 /// 通知包的后台循环。每轮取到点的排队记录，先用条件更新把它改成发送中（多实例只有一个能领到），
-/// 再按所属侧的缺省配置（没有取平台的）发出；成功记发出时间，失败按「第 n 次等 n 倍重试间隔」退避，用完次数即失败
+/// 再按所属侧的缺省配置（没有取平台的）发出；成功记发出时间，失败按「第 n 次等 n 倍重试间隔」退避，用完次数、或通道说再试也没用即失败
 /// 启动时把发送中超过 <see cref="NotificationOptions.StuckAfter"/> 的记录改回排队中（上个进程发到一半）
 /// </remarks>
 /// <param name="scopes">作用域工厂</param>
@@ -243,13 +244,13 @@ public sealed partial class MessageDispatcher(
             return;
         }
 
-        // 找出发到哪里：endpoint 为空即发不了，unreadable 是地址解不开的原因
-        var (record, endpoint, unreadable) = await StoreScope.ReadAsync(scopes, async (services, ct) =>
+        // 找出发到哪里：endpoint 为空即发不了，unreadable 是地址解不开的原因；keyboard 是 Telegram 消息下面的按钮
+        var (record, endpoint, unreadable, keyboard) = await StoreScope.ReadAsync(scopes, async (services, ct) =>
         {
             var row = await services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysBotMessage)).Queryable<SysBotMessage>().InSingleAsync(id).ConfigureAwait(false);
             if (row?.ConfigId is not { } configId)
             {
-                return (row, (BotEndpoint?)null, (string?)null);
+                return (row, (BotEndpoint?)null, (string?)null, (JsonObject?)null);
             }
 
             // Telegram 机器人由平台托管，停用、已删、没有会话或令牌解不开都没有目标
@@ -257,7 +258,7 @@ public sealed partial class MessageDispatcher(
             {
                 var telegram = services.GetRequiredService<TelegramBotService>();
                 var bot = await telegram.FindAsync(configId, ct).ConfigureAwait(false);
-                return (row, bot.TryGetValue(out var b) && b.IsEnabled && row.ChatId is { } chat ? telegram.EndpointOf(b, chat) : null, (string?)null);
+                return (row, bot.TryGetValue(out var b) && b.IsEnabled && row.ChatId is { } chat ? telegram.EndpointOf(b, chat) : null, null, TelegramKeyboard.Of(row));
             }
 
             // 钉钉、飞书、企业微信用本侧自己的机器人，停用或已删就没有目标
@@ -265,11 +266,11 @@ public sealed partial class MessageDispatcher(
             var found = await configs.FindAsync(row.OwnerTenantId, configId, ct).ConfigureAwait(false);
             if (!found.TryGetValue(out var config) || !config.IsEnabled)
             {
-                return (row, (BotEndpoint?)null, (string?)null);
+                return (row, null, null, null);
             }
 
             var opened = configs.EndpointOf(config);
-            return opened.TryGetValue(out var target) ? (row, target, (string?)null) : (row, (BotEndpoint?)null, opened.Error!.Message);
+            return opened.TryGetValue(out var target) ? (row, target, null, null) : (row, null, opened.Error!.Message, null);
         }, cancellationToken).ConfigureAwait(false);
         if (record is null)
         {
@@ -284,7 +285,7 @@ public sealed partial class MessageDispatcher(
                 ? TransportResult.Failed("The bot configuration was disabled or deleted.")
                 : transport is null
                     ? TransportResult.Failed($"No transport for bot channel '{record.Channel}'.")
-                    : await transport.SendAsync(endpoint, record.Content, cancellationToken).ConfigureAwait(false);
+                    : await transport.SendAsync(endpoint, record.Content, keyboard, cancellationToken).ConfigureAwait(false);
         await FinishAsync<SysBotMessage>(record, record.ConfigId, result, provider: null, cancellationToken).ConfigureAwait(false);
     }
 
@@ -332,8 +333,8 @@ public sealed partial class MessageDispatcher(
     {
         var now = clock.GetUtcNow();
         var attempts = record.Attempts + 1;
-        // 状态流转：发送中 → 成功；失败且还有次数 → 回到排队中等下次；次数用完 → 失败
-        var status = result.Succeeded ? MessageSendStatus.Success : attempts >= record.MaxAttempts ? MessageSendStatus.Failed : MessageSendStatus.Pending;
+        // 状态流转：发送中 → 成功；失败且还有次数 → 回到排队中等下次；次数用完或再试也没用 → 失败
+        var status = result.Succeeded ? MessageSendStatus.Success : !result.Retryable || attempts >= record.MaxAttempts ? MessageSendStatus.Failed : MessageSendStatus.Pending;
         // 第 n 次失败等 n 倍重试间隔再试
         DateTimeOffset? next = status == MessageSendStatus.Pending ? now + (options.RetryDelay * attempts) : null;
         DateTimeOffset? sentAt = result.Succeeded ? now : null;

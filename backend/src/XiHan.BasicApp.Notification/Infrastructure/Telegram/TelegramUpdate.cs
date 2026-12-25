@@ -90,6 +90,11 @@ public sealed record TelegramUpdate
     public long UserId { get; init; }
 
     /// <summary>
+    /// 发送人的名字（频道贴文为空）
+    /// </summary>
+    public string? UserName { get; init; }
+
+    /// <summary>
     /// 发送人是不是机器人（频道贴文为否）
     /// </summary>
     public bool IsFromBot { get; init; }
@@ -198,6 +203,7 @@ public sealed record TelegramUpdate
                 CallbackQueryId = String(callback, "id"),
                 CallbackData = String(callback, "data"),
                 UserId = from is { } f ? Int64(f, "id") : 0,
+                UserName = from is { } named ? NameOf(named) : null,
                 LanguageCode = from is { } lf ? String(lf, "language_code") ?? "zh-CN" : "zh-CN",
                 ChatId = chat is { } c ? Int64(c, "id") : 0,
                 ChatType = chat is { } ct ? String(ct, "type") : null,
@@ -246,6 +252,7 @@ public sealed record TelegramUpdate
             ChatType = chat is { } ct ? String(ct, "type") : null,
             ChatTitle = chat is { } title ? String(title, "title") : null,
             UserId = from is { } f ? Int64(f, "id") : 0,
+            UserName = from is { } person ? NameOf(person) : null,
             IsFromBot = from is { } sender && sender.TryGetProperty("is_bot", out var isBot) && isBot.ValueKind == JsonValueKind.True,
             LanguageCode = from is { } lf ? String(lf, "language_code") ?? "zh-CN" : "zh-CN",
             MessageId = Int64(message, "message_id"),
@@ -267,6 +274,17 @@ public sealed record TelegramUpdate
     /// <returns>没有图片为空</returns>
     private static JsonElement? LargestPhoto(JsonElement message)
         => message.TryGetProperty("photo", out var sizes) && sizes.ValueKind == JsonValueKind.Array && sizes.GetArrayLength() > 0 && sizes[sizes.GetArrayLength() - 1] is { ValueKind: JsonValueKind.Object } largest ? largest : null;
+
+    /// <summary>
+    /// 一个用户的名字
+    /// </summary>
+    /// <param name="user">用户的 JSON</param>
+    /// <returns>名与姓连在一起；都没有取用户名，再没有为空</returns>
+    private static string? NameOf(JsonElement user)
+    {
+        var name = $"{String(user, "first_name")} {String(user, "last_name")}".Trim();
+        return name.Length > 0 ? name : String(user, "username");
+    }
 
     /// <summary>
     /// 取一个对象成员

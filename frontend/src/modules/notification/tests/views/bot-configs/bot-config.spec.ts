@@ -61,6 +61,7 @@ const ROW: BotConfigRow = {
   webhookUrl: 'https://open.feishu.cn/open-apis/bot/v2/hook/xyz',
   hasSecret: true,
   keyword: '通知',
+  language: 'en-US',
   isDefault: false,
   isEnabled: true,
   order: 0,
@@ -137,6 +138,7 @@ describe('机器人配置的表单', () => {
       webhookUrl: DINGTALK,
       secret: 'SEC',
       keyword: '告警',
+      language: 'zh-CN',
       isEnabled: true,
       order: 100,
       remark: null,
@@ -152,6 +154,7 @@ describe('机器人配置的表单', () => {
       provider: 'Lark',
       secret: '',
       keyword: '通知',
+      language: 'en-US',
       remark: '',
     })
     const body = toUpdateBody({ ...filled, id: 'b1' })
@@ -160,6 +163,7 @@ describe('机器人配置的表单', () => {
       provider: 'Lark',
       secret: null,
       keyword: '通知',
+      language: 'en-US',
       remark: null,
     })
     expect(body).not.toHaveProperty('code')

@@ -37,7 +37,7 @@ public sealed class ReadCachesTests : IDisposable
 
     private static async Task<string?> TemplateContentAsync(BasicAppTestServer server, string? tenantId, string code)
         => await SettingsTestHost.InvokeAsync(server, tenantId, async ctx =>
-            (await ctx.Services.GetRequiredService<MessageTemplateService>().ResolveAsync(tenantId ?? TenantIds.Platform, TemplateChannel.Email, code, ctx.CancellationToken))?.Content);
+            (await ctx.Services.GetRequiredService<MessageTemplateService>().ResolveAsync(tenantId ?? TenantIds.Platform, TemplateChannel.Email, code, null, ctx.CancellationToken))?.Content);
 
     private static async Task<List<string>> OptionsAsync(BasicAppTestServer server, string token, string code)
     {

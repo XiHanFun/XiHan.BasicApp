@@ -89,7 +89,7 @@ public sealed class MessageSender(
         var configured = kind == MessageKind.Email
             ? await configs.ResolveEmailAsync(owner, context.CancellationToken).ConfigureAwait(false) is not null
             : await configs.ResolveSmsAsync(owner, context.CancellationToken).ConfigureAwait(false) is not null;
-        return configured && await templates.ResolveAsync(owner, channel, templateCode, context.CancellationToken).ConfigureAwait(false) is not null;
+        return configured && await templates.ResolveAsync(owner, channel, templateCode, null, context.CancellationToken).ConfigureAwait(false) is not null;
     }
 
     /// <inheritdoc />
@@ -100,7 +100,7 @@ public sealed class MessageSender(
         var owner = SideRows.SideOf(context);
         var channel = message.Kind == MessageKind.Email ? TemplateChannel.Email : TemplateChannel.Sms;
         // 先核对发得出去：模板与渠道配置缺一样就直接失败，不留一条发不出去的记录
-        var template = await templates.ResolveAsync(owner, channel, message.TemplateCode, context.CancellationToken).ConfigureAwait(false);
+        var template = await templates.ResolveAsync(owner, channel, message.TemplateCode, null, context.CancellationToken).ConfigureAwait(false);
         if (template is null)
         {
             return Error.Unavailable(NotificationErrors.TemplateMissing, NotificationMessages.TemplateMissing, MessageArguments.Of(("code", message.TemplateCode)));

@@ -825,7 +825,6 @@ BasicApp 自己的访问、异常、登录与变更日志，按月分表。写�
 | `Telegram:DedupLifetime` | `00:30:00` | 消息去重标记的保留时长 |
 | `Telegram:PollingTimeoutSeconds` | `50` | 长轮询每次等待的秒数（不配 Webhook 时用长轮询） |
 | `Telegram:PollingLeaseTimeToLive` | `00:00:30` | 长轮询领导租约的存活时长（至少 3 秒）：多实例只有持有租约的那个轮询，每三分之一个时长续约，持有者挂了别的实例最迟一个时长后接手 |
-| `Telegram:Texts:*` | 见 `appsettings.json` | 回复文案；写成空串即不发该条回复，`{botUsername}`、`{chatId}`、`{userId}` 会被替换 |
 | `Telegram:Retry:MaxRetries` | `3` | 出站调用 Bot API 失败后最多再试的次数 |
 | `Telegram:Retry:BaseDelayMs` / `MaxDelayMs` | `500` / `10000` | 退避：第 n 次等 min(`MaxDelayMs`, `BaseDelayMs` × 2^(n-1)) |
 | `Telegram:Retry:MaxRetryAfterSeconds` | `60` | 429 的 `retry_after` 最多等多少秒，超过即按失败处理 |

@@ -84,7 +84,7 @@ public sealed class MessageTransportTests
         using var handler = new Stub(new HttpResponseMessage(HttpStatusCode.InternalServerError) { Content = new StringContent("internal-secret-page") });
         var transport = new WeComBotTransport(new Factory(handler));
 
-        var result = await transport.SendAsync(new BotEndpoint(BotChannel.WeCom, "https://internal.test/hook", null, null), "text", TestContext.Current.CancellationToken);
+        var result = await transport.SendAsync(new BotEndpoint(BotChannel.WeCom, "https://internal.test/hook", null, null), "text", null, TestContext.Current.CancellationToken);
 
         Assert.Equal((false, "HTTP 500"), (result.Succeeded, result.Error));
     }
@@ -95,7 +95,7 @@ public sealed class MessageTransportTests
         using var handler = new Stub(new HttpRequestException("Connection refused (10.0.0.8:8080)"));
         var transport = new WeComBotTransport(new Factory(handler));
 
-        var result = await transport.SendAsync(new BotEndpoint(BotChannel.WeCom, "https://internal.test/hook", null, null), "text", TestContext.Current.CancellationToken);
+        var result = await transport.SendAsync(new BotEndpoint(BotChannel.WeCom, "https://internal.test/hook", null, null), "text", null, TestContext.Current.CancellationToken);
 
         Assert.Equal(typeof(HttpRequestException).FullName, result.Error);
         Assert.Contains("10.0.0.8", result.Exception!.Message, StringComparison.Ordinal);

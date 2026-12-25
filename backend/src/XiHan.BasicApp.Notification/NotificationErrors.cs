@@ -402,4 +402,17 @@ public static class NotificationErrors
     /// 没有租户目录（没装 Tenancy），不能投给租户
     /// </summary>
     public const string TenantDirectoryMissing = "NOTIFICATION_UNAVAILABLE_006";
+
+    /// <summary>
+    /// 机器人消息上的动作已被处理过
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>name</c>（处理人）
+    /// </remarks>
+    public const string BotMessageHandled = "NOTIFICATION_CONFLICT_014";
+
+    /// <summary>
+    /// 机器人消息上的动作不再登记（所在的包已停用）
+    /// </summary>
+    public const string BotActionMissing = "NOTIFICATION_UNAVAILABLE_007";
 }
