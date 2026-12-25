@@ -302,6 +302,7 @@ const nav: DefaultTheme.NavItem[] = [
       {
         text: "官方生态",
         items: [
+          { text: "社区官网", link: "https://www.xihanfun.com" },
           { text: "开发框架", link: "https://framework.docs.xihanfun.com" },
           { text: "视图组件", link: "https://ui.docs.xihanfun.com" },
           { text: "基础应用", link: "/" },
@@ -363,6 +364,8 @@ export default defineXiHanConfig({
     ],
   },
   themeConfig: {
+    // 左上角显示的项目名；浏览器标签与搜索结果用上面的 title
+    siteTitle: "XiHan.BasicApp",
     nav,
     sidebar,
   },
