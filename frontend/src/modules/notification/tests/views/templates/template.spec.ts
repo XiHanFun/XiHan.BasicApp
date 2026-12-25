@@ -123,6 +123,7 @@ describe('消息模板的表单', () => {
     }))).toEqual({
       code: 'auth-email-login-code',
       channel: 'Email',
+      language: null,
       name: '登录验证码',
       content: '  <p>{{ code }}</p>\n',
       subject: '您的验证码',
@@ -162,6 +163,21 @@ describe('消息模板的表单', () => {
     })
     expect(body).not.toHaveProperty('code')
     expect(body).not.toHaveProperty('channel')
+    expect(body).not.toHaveProperty('language')
+  })
+
+  it('只有机器人渠道带语言，新建缺省简体中文；覆盖平台模板时语言照旧', () => {
+    expect(toCreateBody(form({ channel: 'Bot' })).language).toBe('zh-CN')
+    expect(toCreateBody(form({ channel: 'Bot', language: 'ja-JP' })).language).toBe('ja-JP')
+    // 先选了机器人再换成别的渠道：选过的语言不带
+    expect(toCreateBody(form({ channel: 'Sms', language: 'ja-JP' })).language).toBeNull()
+    const platformRow: TemplateRow = {
+      ...ROW,
+      isPlatform: true,
+      channel: 'Bot',
+      language: 'en-US',
+    }
+    expect(toCreateBody(toOverrideForm(platformRow))).toMatchObject({ channel: 'Bot', language: 'en-US' })
   })
 
   it('站内通知带主题（通知标题）、不按 HTML；机器人与短信一样不带主题；四种渠道各有文案', () => {

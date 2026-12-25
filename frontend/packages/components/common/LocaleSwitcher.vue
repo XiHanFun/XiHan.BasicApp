@@ -23,6 +23,7 @@ import {
 } from '@xihan-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { LOCALE_NAMES } from '~/constants'
 import { useLocale } from '~/hooks'
 import { additionalLanguages } from '~/locales'
 import { useAppStore } from '~/stores'
@@ -66,30 +67,16 @@ const appStore = useAppStore()
 const { setLocale } = useLocale()
 const { t } = useI18n()
 
-// 内置语言；二开的附加语言（src/languages/<区域>/）登记后排在后面，组件库没有它的语言包时组件文案用英文
-// 每种语言用它自己的名字，不随界面语言翻译：看不懂当前界面的人也认得出自己的语言
-const LOCALES = [
-  { value: 'zh-CN', label: '简体中文' },
-  { value: 'zh-TW', label: '正體中文' },
-  { value: 'en-US', label: 'English' },
-  { value: 'ja-JP', label: '日本語' },
-  { value: 'ko-KR', label: '한국어' },
-  { value: 'de-DE', label: 'Deutsch' },
-  { value: 'es-ES', label: 'Español' },
-  { value: 'fr-FR', label: 'Français' },
-  { value: 'pt-BR', label: 'Português (Brasil)' },
-  { value: 'ru-RU', label: 'Русский' },
-] as const
-
 /** 当前选中：apply 取应用语言，否则取受控值（兜底应用语言） */
 const current = computed(() => (props.apply
   ? appStore.locale
   : (props.value ?? appStore.locale)))
 
+// 内置语言；二开的附加语言（src/languages/<区域>/）登记后排在后面，组件库没有它的语言包时组件文案用英文
 const options: MenuNode[] = [
-  ...LOCALES.map(l => ({
-    value: l.value,
-    label: l.label,
+  ...Object.entries(LOCALE_NAMES).map(([value, label]) => ({
+    value,
+    label,
   })),
   ...additionalLanguages().map(l => ({
     value: l.code,

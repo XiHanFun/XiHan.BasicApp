@@ -198,6 +198,8 @@
   "access.policy.rate_limit_unexpected": "只有限流动作才带额度。",
   "access.login_ban.settings_invalid": "登录失败自动封禁的参数写错了，请在参数配置里检查 {key}。",
   "access.login_ban.not_found": "地址 {ip} 没有被封禁。",
+  "access.login_ban.lift_button": "解除封禁",
+  "access.login_ban.lifted": "已解除对 {ip} 的封禁。",
   "access.login_ban.banned": "登录失败次数过多，当前 IP 已被暂时封禁，请 {retryAfter} 秒后再试。",
   "login_bans.list.title": "查询登录封禁",
   "login_bans.list.description": "登录失败自动封禁此刻生效的参数与当前封禁的地址（只在平台）。",

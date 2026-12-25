@@ -10,7 +10,7 @@ import type { PageQueryMapping, RequestOf, ResponseOf, TemplateChannel } from '~
 import { exportCenter, messageTemplates as templatesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { blankToNull } from '~/utils'
-import { MESSAGING_CODE_PATTERN } from '../../labels'
+import { DEFAULT_BOT_LANGUAGE, MESSAGING_CODE_PATTERN } from '../../labels'
 
 export type TemplateRow = ResponseOf<'message-templates.list'>['items'][number]
 
@@ -25,6 +25,11 @@ export function isEmailChannel(channel: TemplateChannel): boolean {
   return channel === 'Email'
 }
 
+/** 只有机器人渠道分语言：同一个编码可以每种语言各一份，发到哪个群就用那个群的语言 */
+export function hasLanguage(channel: TemplateChannel): boolean {
+  return channel === 'Bot'
+}
+
 /** 主题是邮件主题与站内通知的标题：短信与机器人不带主题 */
 export function hasSubject(channel: TemplateChannel): boolean {
   return channel === 'Email' || channel === 'InApp'
@@ -35,16 +40,18 @@ export function isOwnTemplate(row: Pick<TemplateRow, 'isPlatform'>, platformCall
   return row.isPlatform === platformCaller
 }
 
-/** 租户可以覆盖平台的模板：建一份同编码、同渠道的，发送时先用租户的 */
+/** 租户可以覆盖平台的模板：建一份同编码、同渠道（机器人还有同语言）的，发送时先用租户的 */
 export function canOverrideTemplate(row: Pick<TemplateRow, 'isPlatform'>, platformCaller: boolean): boolean {
   return !platformCaller && row.isPlatform
 }
 
-/** 编辑弹窗的表单（编码与渠道建好不改） */
+/** 编辑弹窗的表单（编码、渠道与语言建好不改） */
 export interface TemplateForm {
   id: null | string
   code: string
   channel: TemplateChannel
+  /** 只对机器人渠道有用，别的渠道提交时不带 */
+  language: string
   name: string
   subject: string
   content: string
@@ -61,6 +68,7 @@ export function emptyTemplateForm(): TemplateForm {
     id: null,
     code: '',
     channel: 'Email',
+    language: DEFAULT_BOT_LANGUAGE,
     name: '',
     subject: '',
     content: '',
@@ -78,6 +86,7 @@ export function toTemplateForm(row: TemplateRow): TemplateForm {
     id: row.id,
     code: row.code,
     channel: row.channel,
+    language: row.language ?? DEFAULT_BOT_LANGUAGE,
     name: row.name,
     subject: row.subject ?? '',
     content: row.content,
@@ -89,7 +98,7 @@ export function toTemplateForm(row: TemplateRow): TemplateForm {
   }
 }
 
-/** 覆盖平台模板的表单：照平台那份预填，存成本侧的新模板（编码与渠道不改） */
+/** 覆盖平台模板的表单：照平台那份预填，存成本侧的新模板（编码、渠道与语言不改） */
 export function toOverrideForm(row: TemplateRow): TemplateForm {
   return {
     ...toTemplateForm(row),
@@ -133,16 +142,19 @@ function draft(form: TemplateForm) {
   }
 }
 
-/** 新建：编码与渠道只在这时定 */
+/** 新建：编码、渠道与语言只在这时定 */
 export function toCreateBody(form: TemplateForm): RequestOf<'message-templates.create'> {
   return {
     code: form.code.trim(),
     channel: form.channel,
+    language: hasLanguage(form.channel)
+      ? form.language
+      : null,
     ...draft(form),
   }
 }
 
-/** 编辑：编码与渠道建好不改，不带 */
+/** 编辑：编码、渠道与语言建好不改，不带 */
 export function toUpdateBody(form: TemplateForm & { id: string }): RequestOf<'message-templates.update'> {
   return {
     id: form.id,

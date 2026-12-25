@@ -198,6 +198,8 @@
   "access.policy.rate_limit_unexpected": "Seule l'action de limitation accepte un quota.",
   "access.login_ban.settings_invalid": "Les paramètres du blocage automatique des connexions sont invalides ; vérifiez {key} dans les paramètres système.",
   "access.login_ban.not_found": "L’adresse {ip} n’est pas bloquée.",
+  "access.login_ban.lift_button": "Lever le blocage",
+  "access.login_ban.lifted": "Le blocage de {ip} a été levé.",
   "access.login_ban.banned": "Trop d’échecs de connexion ; cette IP est temporairement bloquée. Réessayez dans {retryAfter} secondes.",
   "login_bans.list.title": "Lister les blocages de connexion",
   "login_bans.list.description": "Les paramètres en vigueur du blocage automatique des connexions et les adresses bloquées actuellement (plateforme uniquement).",

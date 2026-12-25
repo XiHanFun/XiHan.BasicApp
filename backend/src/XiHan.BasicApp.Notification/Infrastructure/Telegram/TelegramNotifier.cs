@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
@@ -27,9 +28,10 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// <param name="runtime">当前设置（网络）</param>
 /// <param name="scopes">作用域工厂（写审计）</param>
 /// <param name="options">选项</param>
+/// <param name="localizer">告警标题的翻译</param>
 /// <param name="clock">时钟</param>
 /// <param name="logger">日志</param>
-public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime runtime, IServiceScopeFactory scopes, TelegramOptions options, TimeProvider clock, ILogger<TelegramNotifier> logger)
+public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime runtime, IServiceScopeFactory scopes, TelegramOptions options, IMessageLocalizer localizer, TimeProvider clock, ILogger<TelegramNotifier> logger)
 {
     private const string Markdown = "Markdown";
     private const string RichMessage = "rich_message";
@@ -327,6 +329,12 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
             await Task.Delay(delay, clock, cancellationToken).ConfigureAwait(false);
         }
 
+        // 消息已经是要改成的样子（几个人同时点了同一个按钮）：不算失败，不用告警
+        if (result is { Ok: false, ErrorCode: 400, Description: { } reason } && reason.Contains("message is not modified", StringComparison.OrdinalIgnoreCase))
+        {
+            result = result with { Ok = true };
+        }
+
         watch.Stop();
         // 成功与最终失败都只记一条审计，中间的重试不单独记
         await AuditAsync(bot, chatId, method, messageType, content, mode ?? "None", result, watch.ElapsedMilliseconds, cancellationToken).ConfigureAwait(false);
@@ -352,7 +360,7 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     /// <param name="cancellationToken">取消令牌</param>
     private async Task AlertAdminsAsync(TelegramBot bot, long chatId, string method, TelegramApiResult failure, CancellationToken cancellationToken)
     {
-        var text = string.Create(CultureInfo.InvariantCulture, $"{options.Texts.SendFailureAdminNotifyTitle}\nBot: {bot.Name}\nChatId: {chatId}\nApi: {method}\nError: {failure.Description}");
+        var text = string.Create(CultureInfo.InvariantCulture, $"{localizer.Localize(NotificationMessages.TelegramSendFailed, bot.Language, null)}\nBot: {bot.Name}\nChatId: {chatId}\nApi: {method}\nError: {failure.Description}");
         // 没发出去的就是给这个管理员的，告警也到不了他，跳过
         foreach (var admin in bot.AdminUsers.Where(a => a != chatId))
         {

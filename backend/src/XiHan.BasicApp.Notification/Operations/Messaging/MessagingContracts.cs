@@ -27,6 +27,7 @@ public static class MessagingCodes
 /// <param name="IsPlatform">是否为平台的模板（租户只读，可覆盖）</param>
 /// <param name="Code">编码</param>
 /// <param name="Channel">渠道</param>
+/// <param name="Language">语言（只有机器人渠道分语言，其他渠道为空）</param>
 /// <param name="Name">名称</param>
 /// <param name="Subject">主题</param>
 /// <param name="Content">正文</param>
@@ -37,7 +38,7 @@ public static class MessagingCodes
 /// <param name="Remark">备注</param>
 /// <param name="CreatedAt">创建时间</param>
 /// <param name="ModifiedAt">修改时间</param>
-public sealed record MessageTemplateResponse(Guid Id, bool IsPlatform, string Code, TemplateChannel Channel, string Name, string? Subject, string Content, bool IsHtml, string? Description, bool IsEnabled, int Order, string? Remark, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)
+public sealed record MessageTemplateResponse(Guid Id, bool IsPlatform, string Code, TemplateChannel Channel, string? Language, string Name, string? Subject, string Content, bool IsHtml, string? Description, bool IsEnabled, int Order, string? Remark, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)
 {
     /// <summary>
     /// 从实体投影
@@ -47,7 +48,7 @@ public sealed record MessageTemplateResponse(Guid Id, bool IsPlatform, string Co
     public static MessageTemplateResponse From(SysMessageTemplate t)
     {
         ArgumentNullException.ThrowIfNull(t);
-        return new(t.Id, TenantIds.IsPlatform(t.OwnerTenantId), t.Code, t.Channel, t.Name, t.Subject, t.Content, t.IsHtml, t.Description, t.IsEnabled, t.Order, t.Remark, t.CreatedAt, t.ModifiedAt);
+        return new(t.Id, TenantIds.IsPlatform(t.OwnerTenantId), t.Code, t.Channel, Texts.Trimmed(t.Language), t.Name, t.Subject, t.Content, t.IsHtml, t.Description, t.IsEnabled, t.Order, t.Remark, t.CreatedAt, t.ModifiedAt);
     }
 }
 
@@ -64,6 +65,7 @@ public sealed record MessageTemplateResponse(Guid Id, bool IsPlatform, string Co
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
+/// <param name="Language">语言（只对机器人渠道有用，不填按 <c>zh-CN</c>，建好不改）</param>
 public sealed record CreateMessageTemplateRequest(
     [Required, StringLength(64, MinimumLength = 1), RegularExpression(MessagingCodes.Pattern)] string Code,
     TemplateChannel Channel,
@@ -74,7 +76,8 @@ public sealed record CreateMessageTemplateRequest(
     [StringLength(512)] string? Description = null,
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
-    [StringLength(500)] string? Remark = null)
+    [StringLength(500)] string? Remark = null,
+    [RegularExpression(BotLanguages.Pattern)] string? Language = null)
 {
     /// <summary>
     /// 转成内容

@@ -1,0 +1,140 @@
+// Copyright (c) 2021-Present XiHanFun and contributors.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
+
+using Microsoft.Extensions.Logging;
+
+namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
+
+/// <summary>
+/// 内置 <c>/language</c>（别名 <c>/lang</c>）：看与改本会话的语言
+/// </summary>
+/// <remarks>
+/// 不带参数回当前语言并给出各语言的按钮；带语言代码即改成它，<c>auto</c>、<c>default</c>、<c>clear</c> 清除设置、回到机器人的缺省语言
+/// 群里只有机器人管理员能改，私聊随意；改完用新语言回复。按钮的回调也由它处理
+/// </remarks>
+/// <param name="languages">会话语言</param>
+/// <param name="logger">日志</param>
+public sealed partial class LanguageCommandHandler(TelegramChatLanguages languages, ILogger<LanguageCommandHandler> logger) : ITelegramCommandHandler, ITelegramCallbackHandler
+{
+    /// <summary>
+    /// 换语言按钮的 action
+    /// </summary>
+    public const string CallbackAction = "lang";
+
+    /// <summary>
+    /// 表示清除设置的写法
+    /// </summary>
+    private static readonly string[] _clear = ["auto", "default", "clear"];
+
+    /// <inheritdoc />
+    public TelegramCommand Command { get; } = new("/language", NotificationMessages.TelegramLanguageDescription, ["/lang"]);
+
+    /// <inheritdoc />
+    public string Action => CallbackAction;
+
+    /// <inheritdoc />
+    public bool AdminOnly => false;
+
+    /// <inheritdoc />
+    public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(arguments);
+        // 不带参数：只看不改，任何人都行
+        if (arguments.Count == 0)
+        {
+            await context.ReplyAsync(CurrentText(context), replyMarkup: TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
+            return;
+        }
+
+        if (!CanChange(context))
+        {
+            await context.ReplyAsync(context.Text(NotificationMessages.TelegramCommandAdminOnly)).ConfigureAwait(false);
+            return;
+        }
+
+        var clear = _clear.Contains(arguments[0], StringComparer.OrdinalIgnoreCase);
+        var language = clear ? null : BotLanguages.Parse(arguments[0]);
+        // 认不出的语言：回一条写法说明，附上按钮让人直接点
+        if (!clear && language is null)
+        {
+            await context.ReplyAsync(context.Text(NotificationMessages.TelegramLanguageUnknown, ("language", arguments[0])), replyMarkup: TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
+            return;
+        }
+
+        await context.ReplyAsync(await ChangeAsync(context, language).ConfigureAwait(false)
+            ? context.Text(NotificationMessages.TelegramLanguageChanged, ("language", BotLanguages.NameOf(context.Language)))
+            : context.Text(NotificationMessages.TelegramInternalError)).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    public async Task HandleAsync(TelegramContext context, string data)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(data);
+        if (!CanChange(context))
+        {
+            context.SetCallbackAnswer(context.Text(NotificationMessages.TelegramCallbackAdminOnly), showAlert: true);
+            return;
+        }
+
+        // 回调数据是「lang:语言」，认不出的当没点
+        if (BotLanguages.Parse(data[(data.IndexOf(':', StringComparison.Ordinal) + 1)..]) is not { } language)
+        {
+            return;
+        }
+
+        if (!await ChangeAsync(context, language).ConfigureAwait(false))
+        {
+            context.SetCallbackAnswer(context.Text(NotificationMessages.TelegramInternalError), showAlert: true);
+            return;
+        }
+
+        // 按钮所在的那条就地换成新语言，当前语言的按钮随之去掉
+        await context.Notifier.EditMessageTextAsync(context.Bot, context.Update.ChatId, context.Update.MessageId, CurrentText(context), null, TelegramKeyboard.Languages(CallbackAction, language), context.CancellationToken).ConfigureAwait(false);
+        context.SetCallbackAnswer(context.Text(NotificationMessages.TelegramLanguageChanged, ("language", BotLanguages.NameOf(language))));
+    }
+
+    /// <summary>
+    /// 这个人能不能改本会话的语言
+    /// </summary>
+    /// <param name="context">上下文</param>
+    /// <returns>私聊都能改，群与频道只有机器人管理员能改</returns>
+    private static bool CanChange(TelegramContext context) => !context.Update.IsGroupOrChannel || context.IsAdmin;
+
+    /// <summary>
+    /// 当前语言与改法的说明
+    /// </summary>
+    /// <param name="context">上下文</param>
+    /// <returns>文字</returns>
+    private static string CurrentText(TelegramContext context) => context.Text(NotificationMessages.TelegramLanguageCurrent, ("language", BotLanguages.NameOf(context.Language)));
+
+    /// <summary>
+    /// 存下会话的语言，并让这次处理余下的文字用新语言
+    /// </summary>
+    /// <param name="context">上下文，语言会换成新的</param>
+    /// <param name="language">新语言；<see langword="null"/> 即回到机器人的缺省语言</param>
+    /// <returns>是否存下了；没写进库只记日志</returns>
+    private async Task<bool> ChangeAsync(TelegramContext context, string? language)
+    {
+        var saved = await languages.SetAsync(context.Bot.Id, context.Update.ChatId, language, context.CancellationToken).ConfigureAwait(false);
+        if (saved.IsFailure)
+        {
+            LogChangeFailed(logger, context.Bot.Name, context.Update.ChatId, saved.Error!.Code);
+            return false;
+        }
+
+        context.Language = language ?? context.Bot.Language;
+        return true;
+    }
+
+    /// <summary>
+    /// 记下会话语言没写进库
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="bot">机器人名称</param>
+    /// <param name="chatId">会话</param>
+    /// <param name="code">错误码</param>
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Telegram bot {Bot} failed to save the language of chat {ChatId}: {Code}.")]
+    private static partial void LogChangeFailed(ILogger logger, string bot, long chatId, string code);
+}

@@ -21,15 +21,17 @@ namespace XiHan.BasicApp.Access.Infrastructure;
 /// 登录时机的访问策略与登录失败的自动封禁
 /// 签发前：按要进入的一侧与账号此刻的角色，求平台层（只记认证后的那些，认证前的本次调用已在中间件里求过）与租户层，拦下即不签发（<c>ACCESS_DENIED_005</c>），命中的时机记为登录时
 /// 认证失败：按调用来源地址计数（参数 <see cref="LoginAutoBanSettings.ConfigKey"/>，缺省关；本次调用命中了平台层的放行策略不计）
+/// 封禁成立时经 <see cref="LoginBanAlert"/> 在群里告警
 /// 判定或计数本身出错时放行并记警告，与访问策略中间件一致
 /// </remarks>
 /// <param name="policies">策略缓存</param>
 /// <param name="evaluator">策略求值</param>
 /// <param name="bans">封禁存储</param>
+/// <param name="alert">封禁的群告警</param>
 /// <param name="options">授权包配置</param>
 /// <param name="clock">时间源</param>
 /// <param name="logger">日志</param>
-public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEvaluator evaluator, LoginBans bans, AccessOptions options, TimeProvider clock, ILogger<LoginDefense> logger) : ILoginGuard
+public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEvaluator evaluator, LoginBans bans, LoginBanAlert alert, AccessOptions options, TimeProvider clock, ILogger<LoginDefense> logger) : ILoginGuard
 {
     /// <inheritdoc />
     public async ValueTask<Result> CheckAsync(LoginAttempt attempt, InvocationContext context)
@@ -77,10 +79,10 @@ public sealed partial class LoginDefense(AccessPolicies policies, AccessPolicyEv
                 return;
             }
 
-            // 达到上限由封禁存储就地封禁
-            if (current.IsEnabled)
+            // 达到上限由封禁存储就地封禁，这一次封上的才告警
+            if (current.IsEnabled && await bans.RecordFailureAsync(origin.RemoteAddress, current, context.CancellationToken).ConfigureAwait(false) is { } until)
             {
-                await bans.RecordFailureAsync(origin.RemoteAddress, current, context.CancellationToken).ConfigureAwait(false);
+                await alert.SendAsync(new LoginBanEntry(origin.RemoteAddress, until), current, context.CancellationToken).ConfigureAwait(false);
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)

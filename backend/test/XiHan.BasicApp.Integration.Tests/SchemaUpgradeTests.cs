@@ -254,6 +254,33 @@ public sealed class SchemaUpgradeTests
         }
     }
 
+    [Theory]
+    [InlineData("PostgreSql", "postgresql")]
+    [InlineData("MySql", "mysql")]
+    [InlineData("SqlServer", "sqlserver")]
+    public async Task MessageTemplateLanguageScript_BackfillsTheLanguage_AndCanRunAgain(string databaseType, string provider)
+    {
+        await using var database = ExternalDatabase.Create(databaseType);
+        // 加语言之前的样子：同一侧、同一渠道内编码唯一
+        const string OldIndex = "ux_sys_message_template_owner_tenant_id_channel_code";
+        database.Execute(
+            "CREATE TABLE sys_message_template (id int PRIMARY KEY, owner_tenant_id varchar(64) NOT NULL, channel int NOT NULL, code varchar(64) NOT NULL)",
+            $"CREATE UNIQUE INDEX {OldIndex} ON sys_message_template (owner_tenant_id, channel, code)",
+            "INSERT INTO sys_message_template (id, owner_tenant_id, channel, code) VALUES (1, 'platform', 1, 'welcome')",
+            "INSERT INTO sys_message_template (id, owner_tenant_id, channel, code) VALUES (2, 'platform', 8, 'notice')");
+
+        // 前一个脚本成功、后一个失败时整个版本会重跑，所以要能连跑两遍
+        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "6.8.0", provider, "0001-message-template-language.sql"), TestContext.Current.CancellationToken);
+        database.Execute(script, script);
+
+        using var client = new SqlSugarClient(new ConnectionConfig { DbType = DatabaseProviders.Parse(provider), ConnectionString = database.ConnectionString, IsAutoCloseConnection = true });
+        Assert.Equal(["", "zh-CN"], (await client.Ado.SqlQueryAsync<string>("SELECT language FROM sys_message_template ORDER BY id")).Select(static l => l ?? "null"));
+        Assert.False(client.DbMaintenance.GetColumnInfosByTableName("sys_message_template", false).Single(static c => c.DbColumnName == "language").IsNullable);
+        Assert.False(client.DbMaintenance.IsAnyIndex(OldIndex));
+        // 旧索引没了，同一个编码能再加一种语言
+        database.Execute("INSERT INTO sys_message_template (id, owner_tenant_id, channel, code, language) VALUES (3, 'platform', 8, 'notice', 'en-US')");
+    }
+
     [Fact]
     public void Scripts_AreDiscoveredByVersionAndDatabaseType_AndBadDirectoriesFail()
     {

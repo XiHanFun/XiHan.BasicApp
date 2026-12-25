@@ -74,7 +74,7 @@ public sealed class CreateMessageTemplate(MessageTemplateService service) : IOpe
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var created = await service.CreateAsync(SideRows.SideOf(context), request.Code, request.Channel, request.ToDraft(), context.CancellationToken).ConfigureAwait(false);
+        var created = await service.CreateAsync(SideRows.SideOf(context), request.Code, request.Channel, request.Language, request.ToDraft(), context.CancellationToken).ConfigureAwait(false);
         return created.TryGetValue(out var template) ? MessageTemplateResponse.From(template) : created.Error!;
     }
 }

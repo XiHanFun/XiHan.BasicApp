@@ -58,6 +58,7 @@ const ROW: TelegramBotRow = {
   enableFallbackReply: true,
   enableTranslation: true,
   broadcastChatIds: '-1001234567890,-1009876543210',
+  language: 'en-US',
   isEnabled: true,
   order: 0,
   remark: null,
@@ -143,6 +144,7 @@ describe('平台托管的 Telegram 机器人：表单', () => {
       enableFallbackReply: false,
       enableTranslation: false,
       broadcastChatIds: null,
+      language: 'zh-CN',
       isEnabled: true,
       order: 100,
       remark: null,
@@ -152,6 +154,7 @@ describe('平台托管的 Telegram 机器人：表单', () => {
       id: 'g1',
       token: '',
       broadcastChatIds: '-1001234567890,-1009876543210',
+      language: 'en-US',
       enableFallbackReply: true,
       enableTranslation: true,
       remark: '',
@@ -161,6 +164,7 @@ describe('平台托管的 Telegram 机器人：表单', () => {
       enableTranslation: true,
       token: null,
       allowedCommands: 'start,help',
+      language: 'en-US',
       remark: null,
     })
   })

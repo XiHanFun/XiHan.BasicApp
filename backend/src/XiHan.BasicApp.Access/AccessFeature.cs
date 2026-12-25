@@ -15,6 +15,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Caching;
 using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.MultiTenancy;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Contracts.Workflow;
@@ -115,6 +116,9 @@ public sealed class AccessFeature : IFeature
         context.Services.AddScoped<ISessionRoleActivator, SessionRoleActivator>();
         // 登录时机的访问策略与登录失败自动封禁：Identity 在登录链路上调用
         context.Services.AddScoped<ILoginGuard, LoginDefense>();
+        // 封禁成立时发到平台的机器人群，群里能直接解除
+        context.Services.AddSingleton<LoginBanAlert>();
+        context.Services.AddBotAction<LiftLoginBanAction>();
         // 模仿的权限上限：Identity 在发起模仿时调用
         context.Services.AddSingleton<IImpersonationGuard, ImpersonationPrivilegeGuard>();
         context.Services.AddGeneratedRepositories();

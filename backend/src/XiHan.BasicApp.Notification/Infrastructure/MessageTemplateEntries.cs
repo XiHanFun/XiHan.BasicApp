@@ -20,13 +20,14 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// <param name="Subject">主题</param>
 /// <param name="Content">正文</param>
 /// <param name="IsHtml">正文是否 HTML</param>
-public sealed record ResolvedTemplate(string Code, string? Subject, string Content, bool IsHtml);
+/// <param name="Language">语言；不分语言的渠道为空串</param>
+public sealed record ResolvedTemplate(string Code, string? Subject, string Content, bool IsHtml, string Language = "");
 
 /// <summary>
 /// 消息模板的读穿缓存（单例）
 /// </summary>
 /// <remarks>
-/// 按（侧、渠道、编码）各存这一侧启用的那条，发送时先看本侧的、再看平台的：平台模板改了只失效平台那一份
+/// 按（侧、渠道、编码）各存这一侧启用的各语言版本，发送时先看本侧的、再看平台的：平台模板改了只失效平台那一份
 /// 放在共享缓存里 10 分钟，模板写入即失效
 /// </remarks>
 /// <param name="cache">共享缓存</param>
@@ -36,22 +37,25 @@ public sealed class MessageTemplateEntries(ISharedCache cache, IServiceScopeFact
     private static readonly TimeSpan _timeToLive = TimeSpan.FromMinutes(10);
 
     /// <summary>
-    /// 一侧启用的模板
+    /// 一侧启用的模板，各语言一份
     /// </summary>
+    /// <remarks>
+    /// 不分语言的渠道最多一份
+    /// </remarks>
     /// <param name="owner">侧</param>
     /// <param name="channel">渠道</param>
     /// <param name="code">模板编码</param>
     /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>这一侧没有启用的这个模板即 <c>null</c></returns>
-    public async Task<ResolvedTemplate?> OfAsync(string owner, TemplateChannel channel, string code, CancellationToken cancellationToken)
+    /// <returns>按排序排好的各语言版本；这一侧没有启用的这个模板为空</returns>
+    public async Task<IReadOnlyList<ResolvedTemplate>> OfAsync(string owner, TemplateChannel channel, string code, CancellationToken cancellationToken)
     {
         var raw = await cache.GetOrCreateAsync(KeyOf(owner, channel, code), ct => LoadAsync(owner, channel, code, ct), CacheEntryOptions.Expires(_timeToLive), cancellationToken).ConfigureAwait(false);
-        // 空串表示查过、这一侧没有，同样进缓存，不必每次发送都查库
-        return raw.Length == 0 ? null : JsonSerializer.Deserialize(raw, NotificationJsonContext.Default.ResolvedTemplate);
+        // 这一侧没有的存成空列表，同样进缓存，不必每次发送都查库
+        return JsonSerializer.Deserialize(raw, NotificationJsonContext.Default.ListResolvedTemplate) ?? [];
     }
 
     /// <summary>
-    /// 一侧一个模板失效
+    /// 一侧一个模板失效，连同它的各语言版本
     /// </summary>
     /// <remarks>
     /// 调用里推到工作单元结束之后再删除（<see cref="CacheInvalidation"/>），提交前的旧数据不会被回填进缓存
@@ -70,7 +74,7 @@ public sealed class MessageTemplateEntries(ISharedCache cache, IServiceScopeFact
     /// <param name="channel">渠道</param>
     /// <param name="code">模板编码</param>
     /// <returns>缓存键</returns>
-    private static CacheKey KeyOf(string owner, TemplateChannel channel, string code) => new($"notification:templates:{owner}:{channel}:{code}");
+    private static CacheKey KeyOf(string owner, TemplateChannel channel, string code) => new($"notification:template-set:{owner}:{channel}:{code}");
 
     /// <summary>
     /// 缓存未命中时从库里取一侧启用的模板
@@ -82,15 +86,16 @@ public sealed class MessageTemplateEntries(ISharedCache cache, IServiceScopeFact
     /// <param name="channel">渠道</param>
     /// <param name="code">模板编码</param>
     /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>模板的 JSON；没有启用的这个模板为空串</returns>
+    /// <returns>各语言版本的 JSON</returns>
     private async ValueTask<string> LoadAsync(string owner, TemplateChannel channel, string code, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var rows = await services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>()
-                .ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(t => t.OwnerTenantId == owner && t.Channel == channel && t.Code == code && t.IsEnabled)).Page(0, 1), ct)
+                .ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(t => t.OwnerTenantId == owner && t.Channel == channel && t.Code == code && t.IsEnabled)), ct)
                 .ConfigureAwait(false);
-            return rows.Count == 0
-                ? string.Empty
-                : JsonSerializer.Serialize(new ResolvedTemplate(rows[0].Code, rows[0].Subject, rows[0].Content, rows[0].IsHtml), NotificationJsonContext.Default.ResolvedTemplate);
+            var versions = rows.OrderBy(static t => t.Order).ThenBy(static t => t.Language, StringComparer.Ordinal)
+                .Select(static t => new ResolvedTemplate(t.Code, t.Subject, t.Content, t.IsHtml, t.Language))
+                .ToList();
+            return JsonSerializer.Serialize(versions, NotificationJsonContext.Default.ListResolvedTemplate);
         }, cancellationToken).ConfigureAwait(false);
 }

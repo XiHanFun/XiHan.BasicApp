@@ -22,9 +22,10 @@ namespace XiHan.BasicApp.Notification.Operations.TelegramBots;
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
+/// <param name="Language">缺省语言</param>
 /// <param name="CreatedAt">创建时间</param>
 /// <param name="ModifiedAt">修改时间</param>
-public sealed record TelegramBotResponse(Guid Id, string Name, bool HasToken, string? AdminUsers, string? AllowedGroupChatIds, string? AllowedCommands, bool EnableFallbackReply, bool EnableTranslation, string? BroadcastChatIds, bool IsEnabled, int Order, string? Remark, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)
+public sealed record TelegramBotResponse(Guid Id, string Name, bool HasToken, string? AdminUsers, string? AllowedGroupChatIds, string? AllowedCommands, bool EnableFallbackReply, bool EnableTranslation, string? BroadcastChatIds, bool IsEnabled, int Order, string? Remark, string Language, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)
 {
     /// <summary>
     /// 从实体投影
@@ -34,7 +35,7 @@ public sealed record TelegramBotResponse(Guid Id, string Name, bool HasToken, st
     public static TelegramBotResponse From(SysTelegramBot b)
     {
         ArgumentNullException.ThrowIfNull(b);
-        return new(b.Id, b.Name, !string.IsNullOrEmpty(b.Token), b.AdminUsers, b.AllowedGroupChatIds, b.AllowedCommands, b.EnableFallbackReply, b.EnableTranslation, b.BroadcastChatIds, b.IsEnabled, b.Order, b.Remark, b.CreatedAt, b.ModifiedAt);
+        return new(b.Id, b.Name, !string.IsNullOrEmpty(b.Token), b.AdminUsers, b.AllowedGroupChatIds, b.AllowedCommands, b.EnableFallbackReply, b.EnableTranslation, b.BroadcastChatIds, b.IsEnabled, b.Order, b.Remark, b.Language ?? BotLanguages.Default, b.CreatedAt, b.ModifiedAt);
     }
 }
 
@@ -52,6 +53,7 @@ public sealed record TelegramBotResponse(Guid Id, string Name, bool HasToken, st
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
+/// <param name="Language">缺省语言（不填按 <c>zh-CN</c>）</param>
 public sealed record CreateTelegramBotRequest(
     [Required, StringLength(64, MinimumLength = 1)] string Name,
     [Required, StringLength(256, MinimumLength = 1)] string Token,
@@ -63,13 +65,14 @@ public sealed record CreateTelegramBotRequest(
     [StringLength(500)] string? BroadcastChatIds = null,
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
-    [StringLength(500)] string? Remark = null)
+    [StringLength(500)] string? Remark = null,
+    [RegularExpression(BotLanguages.Pattern)] string? Language = null)
 {
     /// <summary>
     /// 转成内容
     /// </summary>
     /// <returns>内容</returns>
-    public TelegramBotDraft ToDraft() => new(Name, Token, AdminUsers, AllowedGroupChatIds, AllowedCommands, EnableFallbackReply, EnableTranslation, BroadcastChatIds, IsEnabled, Order, Remark);
+    public TelegramBotDraft ToDraft() => new(Name, Token, AdminUsers, AllowedGroupChatIds, AllowedCommands, EnableFallbackReply, EnableTranslation, BroadcastChatIds, IsEnabled, Order, Remark, Language);
 }
 
 /// <summary>
@@ -90,6 +93,7 @@ public sealed record CreateTelegramBotRequest(
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
+/// <param name="Language">缺省语言（不填按 <c>zh-CN</c>）</param>
 public sealed record UpdateTelegramBotRequest(
     Guid Id,
     [Required, StringLength(64, MinimumLength = 1)] string Name,
@@ -102,11 +106,12 @@ public sealed record UpdateTelegramBotRequest(
     [StringLength(500)] string? BroadcastChatIds = null,
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
-    [StringLength(500)] string? Remark = null)
+    [StringLength(500)] string? Remark = null,
+    [RegularExpression(BotLanguages.Pattern)] string? Language = null)
 {
     /// <summary>
     /// 转成内容
     /// </summary>
     /// <returns>内容</returns>
-    public TelegramBotDraft ToDraft() => new(Name, Token, AdminUsers, AllowedGroupChatIds, AllowedCommands, EnableFallbackReply, EnableTranslation, BroadcastChatIds, IsEnabled, Order, Remark);
+    public TelegramBotDraft ToDraft() => new(Name, Token, AdminUsers, AllowedGroupChatIds, AllowedCommands, EnableFallbackReply, EnableTranslation, BroadcastChatIds, IsEnabled, Order, Remark, Language);
 }

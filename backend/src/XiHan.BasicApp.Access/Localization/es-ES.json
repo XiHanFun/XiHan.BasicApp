@@ -198,6 +198,8 @@
   "access.policy.rate_limit_unexpected": "Solo la acción de límite de tasa admite una cuota.",
   "access.login_ban.settings_invalid": "Los parámetros del bloqueo automático de inicios de sesión no son válidos; revise {key} en los parámetros del sistema.",
   "access.login_ban.not_found": "La dirección {ip} no está bloqueada.",
+  "access.login_ban.lift_button": "Quitar el bloqueo",
+  "access.login_ban.lifted": "Se ha quitado el bloqueo de {ip}.",
   "access.login_ban.banned": "Demasiados inicios de sesión fallidos; esta IP está bloqueada temporalmente. Inténtelo de nuevo en {retryAfter} segundos.",
   "login_bans.list.title": "Listar bloqueos de inicio de sesión",
   "login_bans.list.description": "Los parámetros vigentes del bloqueo automático de inicios de sesión y las direcciones bloqueadas ahora (solo plataforma).",

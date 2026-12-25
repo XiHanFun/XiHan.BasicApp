@@ -10,6 +10,7 @@ import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { telegramBots as telegramBotsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { blankToNull } from '~/utils'
+import { DEFAULT_BOT_LANGUAGE } from '../../labels'
 
 export type TelegramBotRow = ResponseOf<'telegram-bots.list'>['items'][number]
 
@@ -58,6 +59,8 @@ export interface TelegramBotForm {
   allowedGroupChatIds: string
   allowedCommands: string
   broadcastChatIds: string
+  /** 会话没用 /language 选过语言时用的语言 */
+  language: string
   enableFallbackReply: boolean
   /** 在群里中英互译，消息会发给模型厂商 */
   enableTranslation: boolean
@@ -76,6 +79,7 @@ export function emptyTelegramBotForm(): TelegramBotForm {
     allowedGroupChatIds: '',
     allowedCommands: '',
     broadcastChatIds: '',
+    language: DEFAULT_BOT_LANGUAGE,
     enableFallbackReply: false,
     enableTranslation: false,
     isEnabled: true,
@@ -94,6 +98,7 @@ export function toTelegramBotForm(row: TelegramBotRow): TelegramBotForm {
     allowedGroupChatIds: row.allowedGroupChatIds ?? '',
     allowedCommands: row.allowedCommands ?? '',
     broadcastChatIds: row.broadcastChatIds ?? '',
+    language: row.language,
     enableFallbackReply: row.enableFallbackReply,
     enableTranslation: row.enableTranslation,
     isEnabled: row.isEnabled,
@@ -134,6 +139,7 @@ function draft(form: TelegramBotForm) {
     enableFallbackReply: form.enableFallbackReply,
     enableTranslation: form.enableTranslation,
     broadcastChatIds: blankToNull(form.broadcastChatIds),
+    language: form.language,
     isEnabled: form.isEnabled,
     order: form.order ?? 0,
     remark: blankToNull(form.remark),

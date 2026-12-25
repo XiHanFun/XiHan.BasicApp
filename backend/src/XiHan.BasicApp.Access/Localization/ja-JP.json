@@ -198,6 +198,8 @@
   "access.policy.rate_limit_unexpected": "上限を指定できるのはレート制限の動作だけです。",
   "access.login_ban.settings_invalid": "ログイン失敗の自動ブロックの設定が正しくありません。システム設定で {key} を確認してください。",
   "access.login_ban.not_found": "アドレス {ip} はブロックされていません。",
+  "access.login_ban.lift_button": "ブロックを解除",
+  "access.login_ban.lifted": "{ip} のブロックを解除しました。",
   "access.login_ban.banned": "サインインの失敗が多すぎるため、この IP は一時的にブロックされています。{retryAfter} 秒後に再試行してください。",
   "login_bans.list.title": "ログインブロックを一覧表示",
   "login_bans.list.description": "現在有効なログイン失敗の自動ブロックの設定と、ブロック中のアドレスを返します（プラットフォームのみ）。",

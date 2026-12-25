@@ -41,9 +41,10 @@ public interface IBotTransport
     /// </summary>
     /// <param name="endpoint">机器人</param>
     /// <param name="text">正文（Markdown）</param>
+    /// <param name="keyboard">消息下面的按钮（Bot API 的 <c>reply_markup</c>，只有 Telegram 用）</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>结果</returns>
-    Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, CancellationToken cancellationToken);
+    Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, JsonObject? keyboard, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -59,7 +60,7 @@ public abstract class WebhookBotTransport(IHttpClientFactory http) : IBotTranspo
     public abstract BotChannel Channel { get; }
 
     /// <inheritdoc />
-    public async Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, CancellationToken cancellationToken)
+    public async Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, JsonObject? keyboard, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         var (uri, payload) = Build(endpoint, text);
@@ -220,7 +221,7 @@ public sealed class TelegramBotTransport(Telegram.TelegramNotifier notifier) : I
     public BotChannel Channel => BotChannel.Telegram;
 
     /// <inheritdoc />
-    public async Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, CancellationToken cancellationToken)
+    public async Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, JsonObject? keyboard, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
         // 没有令牌，或会话 ID 不是整数，没法发
@@ -231,7 +232,7 @@ public sealed class TelegramBotTransport(Telegram.TelegramNotifier notifier) : I
 
         // 拼一个只用来发送的机器人：管理员、群组与命令名单只管收消息，留空即可
         var bot = new Telegram.TelegramBot(endpoint.BotId ?? Guid.Empty, endpoint.BotName ?? "broadcast", endpoint.Secret, [], [], [], false);
-        var result = await notifier.SendTextAsync(bot, chatId, text, parseMode: "markdown", cancellationToken: cancellationToken).ConfigureAwait(false);
+        var result = await notifier.SendTextAsync(bot, chatId, text, parseMode: "markdown", replyMarkup: keyboard, cancellationToken: cancellationToken).ConfigureAwait(false);
         if (result.Ok)
         {
             return TransportResult.Sent(result.MessageId?.ToString(CultureInfo.InvariantCulture));

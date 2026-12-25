@@ -198,6 +198,8 @@
   "access.policy.rate_limit_unexpected": "한도는 속도 제한 동작에만 지정할 수 있습니다.",
   "access.login_ban.settings_invalid": "로그인 실패 자동 차단 설정이 잘못되었습니다. 시스템 설정에서 {key}을(를) 확인하세요.",
   "access.login_ban.not_found": "주소 {ip}은(는) 차단되어 있지 않습니다.",
+  "access.login_ban.lift_button": "차단 해제",
+  "access.login_ban.lifted": "{ip}의 차단을 해제했습니다.",
   "access.login_ban.banned": "로그인 실패가 너무 많아 이 IP가 일시적으로 차단되었습니다. {retryAfter}초 후에 다시 시도하세요.",
   "login_bans.list.title": "로그인 차단 조회",
   "login_bans.list.description": "현재 적용 중인 로그인 실패 자동 차단 설정과 차단된 주소를 보여 줍니다(플랫폼 전용).",

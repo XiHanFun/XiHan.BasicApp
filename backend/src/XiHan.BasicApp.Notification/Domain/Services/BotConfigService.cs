@@ -25,7 +25,8 @@ namespace XiHan.BasicApp.Notification.Domain.Services;
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
-public sealed record BotConfigDraft(string Name, BotProvider Provider, string WebhookUrl, string? Secret, string? Keyword, bool IsEnabled, int Order, string? Remark);
+/// <param name="Language">缺省语言</param>
+public sealed record BotConfigDraft(string Name, BotProvider Provider, string WebhookUrl, string? Secret, string? Keyword, bool IsEnabled, int Order, string? Remark, string? Language);
 
 /// <summary>
 /// 机器人配置的规则
@@ -373,5 +374,6 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
         config.IsEnabled = draft.IsEnabled;
         config.Order = draft.Order;
         config.Remark = Texts.Trimmed(draft.Remark);
+        config.Language = Texts.Trimmed(draft.Language);
     }
 }

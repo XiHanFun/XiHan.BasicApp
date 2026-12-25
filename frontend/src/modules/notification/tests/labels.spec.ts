@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createI18n } from 'vue-i18n'
-import { enabledOptions, MESSAGING_CODE_PATTERN, sendStatusLabel, sendStatusTone, smsProviderLabel, templateChannelLabel } from '@/modules/notification/labels'
+import { BOT_LANGUAGE_OPTIONS, botLanguageLabel, enabledOptions, MESSAGING_CODE_PATTERN, sendStatusLabel, sendStatusTone, smsProviderLabel, templateChannelLabel } from '@/modules/notification/labels'
 import { LOCALES } from '~/locales'
 
 /** 假翻译：键原样返回 */
@@ -42,6 +42,17 @@ describe('发送记录、模板与配置共用的文案', () => {
     expect(MESSAGING_CODE_PATTERN.test('smtp main')).toBe(false)
     expect(MESSAGING_CODE_PATTERN.test('a'.repeat(64))).toBe(true)
     expect(MESSAGING_CODE_PATTERN.test('a'.repeat(65))).toBe(false)
+  })
+})
+
+describe('机器人的语言', () => {
+  it('能选的就是应用的十种语言，用各自的本名；不分语言的显示短横线', () => {
+    expect(BOT_LANGUAGE_OPTIONS.map(option => option.value).sort()).toEqual([...LOCALES].sort())
+    expect([
+      botLanguageLabel('en-US'),
+      botLanguageLabel('ja-JP'),
+      botLanguageLabel(null),
+    ]).toEqual(['English', '日本語', '-'])
   })
 })
 

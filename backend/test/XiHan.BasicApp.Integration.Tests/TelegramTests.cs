@@ -139,9 +139,9 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal(("https://bot.example.com/webhooks/telegram/ops", Secret), (webhook["url"]!.GetValue<string>(), webhook["secret_token"]!.GetValue<string>()));
         Assert.Equal(TelegramUpdate.AllowedUpdates, webhook["allowed_updates"]!.AsArray().Select(static n => n!.GetValue<string>()).ToList());
         var menu = _api.Calls[2].Payload["commands"]!.AsArray().Select(static c => c!["command"]!.GetValue<string>()).ToList();
-        Assert.Equal(["ask", "start", "help", "myid", "bind"], menu);
+        Assert.Equal(["ask", "start", "help", "myid", "bind", "language"], menu);
         Assert.Equal("问 / /ask", _api.Calls[2].Payload["commands"]![0]!["description"]!.GetValue<string>());
-        Assert.Equal(["ask", "start", "h", "id", "bind"], _api.Calls[3].Payload["commands"]!.AsArray().Select(static c => c!["command"]!.GetValue<string>()).ToList());
+        Assert.Equal(["ask", "start", "h", "id", "bind", "lang"], _api.Calls[3].Payload["commands"]!.AsArray().Select(static c => c!["command"]!.GetValue<string>()).ToList());
         Assert.Equal("all_group_chats", _api.Calls[3].Payload["scope"]!["type"]!.GetValue<string>());
 
         // Webhook：没带或带错密钥 401；JSON 坏、机器人不存在（名称区分大小写）一律 200 且不处理
@@ -177,7 +177,7 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal(callsBeforeReplay, _api.Calls.Count);
 
         // /help：非管理员不列只给管理员的；/myid；发给别的机器人的命令不处理
-        Assert.Equal([$"可用命令：{Environment.NewLine}/ask - 问{Environment.NewLine}/start - 开始使用机器人{Environment.NewLine}/help - 查看帮助{Environment.NewLine}/myid - 查看我的 Telegram Id{Environment.NewLine}/bind - 用绑定码绑定本群"], Texts(await DeliverAsync(server, Message(2, 2002, 2002, "/h"))));
+        Assert.Equal([$"可用命令：{Environment.NewLine}/ask - 问{Environment.NewLine}/start - 开始使用机器人{Environment.NewLine}/help - 查看帮助{Environment.NewLine}/myid - 查看我的 Telegram Id{Environment.NewLine}/bind - 用绑定码绑定本群{Environment.NewLine}/language - 查看或更换语言"], Texts(await DeliverAsync(server, Message(2, 2002, 2002, "/h"))));
         Assert.Contains("/secret - 管理员", Texts(await DeliverAsync(server, Message(3, 1001, 1001, "/help")))[0], StringComparison.Ordinal);
         Assert.Equal(["ChatId：-100500\nUserId：2002"], Texts(await DeliverAsync(server, Message(4, -100500, 2002, "/id", "supergroup"))));
         Assert.Empty(await DeliverAsync(server, Message(5, 2002, 2002, "/myid@other_bot")));
@@ -191,12 +191,10 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal(["该命令仅管理员可用。"], Texts(await DeliverAsync(server, Message(9, 2002, 2002, "/secret"))));
         Assert.Equal(["secret ok"], Texts(await DeliverAsync(server, Message(10, 1001, 1001, "/secret"))));
 
-        // 回调：只给管理员的以消息提示且应答不带文字；管理员的带处理器定制的应答；没登记的 action 也应答
+        // 回调：只给管理员的弹给点的人看、不发消息；管理员的带处理器定制的应答；没登记的 action 也应答
         static string Callback(long updateId, long userId, string data) => JsonSerializer.Serialize(new { update_id = updateId, callback_query = new { id = $"cb{updateId}", from = new { id = userId }, message = new { message_id = 20, chat = new { id = userId, type = "private" } }, data } });
-        var denied = await DeliverAsync(server, Callback(11, 2002, "approve:42"));
-        Assert.Equal(["该操作仅管理员可用。"], Texts(denied));
-        Assert.Equal("cb11", _api.Calls.Last().Payload["callback_query_id"]!.GetValue<string>());
-        Assert.False(_api.Calls.Last().Payload.ContainsKey("text"));
+        var denied = Assert.Single(await DeliverAsync(server, Callback(11, 2002, "approve:42")));
+        Assert.Equal(("cb11", "该操作仅管理员可用。", true), (denied["callback_query_id"]!.GetValue<string>(), denied["text"]!.GetValue<string>(), denied["show_alert"]!.GetValue<bool>()));
         await DeliverAsync(server, Callback(12, 1001, "APPROVE:42"));
         Assert.Equal(("answerCallbackQuery", "approved APPROVE:42"), (_api.Calls.Last().Method, _api.Calls.Last().Payload["text"]!.GetValue<string>()));
         Assert.Single(await DeliverAsync(server, Callback(13, 2002, "nope:1")));

@@ -179,11 +179,11 @@ public sealed record NotificationPushPayload(string Type, string Title, string? 
 /// <param name="pushes">实时推送（没装 Realtime 即没有）</param>
 /// <param name="sender">邮件与短信的发送（扇出）</param>
 /// <param name="directory">用户目录（接收人的邮箱与手机号）</param>
-/// <param name="bots">机器人渠道的广播</param>
+/// <param name="bots">群机器人的消息</param>
 /// <param name="preferences">用户的通知偏好（没装 Identity 即不过滤）</param>
 /// <param name="tenants">租户目录（没装 Tenancy 即不能群发）</param>
 /// <param name="broadcasts">提交后入队投递作业</param>
-public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, TimeProvider clock, IEnumerable<IRecipientSource> sources, IEnumerable<IRealtimePush> pushes, IMessageSender sender, IEnumerable<IUserDirectory> directory, BotBroadcaster bots, IEnumerable<INotificationPreferences> preferences, IEnumerable<ITenantDirectory> tenants, BroadcastSignal broadcasts)
+public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, TimeProvider clock, IEnumerable<IRecipientSource> sources, IEnumerable<IRealtimePush> pushes, IMessageSender sender, IEnumerable<IUserDirectory> directory, IBotMessenger bots, IEnumerable<INotificationPreferences> preferences, IEnumerable<ITenantDirectory> tenants, BroadcastSignal broadcasts)
 {
     /// <summary>
     /// 通知邮件的模板编码
@@ -391,7 +391,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
             }
         }
 
-        if (channels.HasFlag(MessageChannels.Bot) && !await bots.CanBroadcastAsync(context, BotTemplate).ConfigureAwait(false))
+        if (channels.HasFlag(MessageChannels.Bot) && !await bots.CanSendAsync(context, BotTemplate).ConfigureAwait(false))
         {
             return Error.Unavailable(NotificationErrors.ChannelUnavailable, NotificationMessages.ChannelUnavailable, MessageArguments.Of(("kind", "Bot")));
         }
@@ -886,6 +886,19 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     }
 
     /// <summary>
+    /// 机器人消息的按钮
+    /// </summary>
+    /// <param name="notification">通知</param>
+    /// <returns>链接是完整的网址时给「查看详情」，站内的相对路径在群里打不开，不给</returns>
+    public static IReadOnlyList<BotButton> BotButtonsOf(SysNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        return Uri.TryCreate(Texts.Trimmed(notification.Link), UriKind.Absolute, out var link) && (link.Scheme == Uri.UriSchemeHttp || link.Scheme == Uri.UriSchemeHttps)
+            ? [BotButton.Link(NotificationMessages.BotButtonDetails, link)]
+            : [];
+    }
+
+    /// <summary>
     /// 邮件、短信与机器人的扇出
     /// </summary>
     /// <remarks>
@@ -901,7 +914,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         // 机器人发到群里，与接收人无关；没开邮件与短信就到此为止
         if (channels.HasFlag(MessageChannels.Bot))
         {
-            var broadcast = await bots.EnqueueAsync(context, BotTemplate, BotParametersOf(notification), "notification", notification.Id.ToString("D")).ConfigureAwait(false);
+            var broadcast = await bots.EnqueueAsync(context, new BotMessage(BotTemplate, BotParametersOf(notification), BotButtonsOf(notification), "notification", notification.Id.ToString("D"))).ConfigureAwait(false);
             if (broadcast.IsFailure)
             {
                 return broadcast.Error!;

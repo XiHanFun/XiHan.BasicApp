@@ -13,12 +13,13 @@ namespace XiHan.BasicApp.Notification.Domain.Entities;
 /// <remarks>
 /// 落平台库、按 <c>OwnerTenantId</c> 分侧：平台由种子写全局模板、之后由运营维护；租户读得到平台的、只改自己的，建同编码的即覆盖，删掉自己的即回落到平台的，不必每个租户复制一份
 /// 发送方按渠道与编码引用而不是按主键：Identity、通知与短信配置的模板映射都只认编码，覆盖与回落都不用改调用方，所以编码与渠道建好不改
-/// 同一侧、同一渠道内编码唯一，用部分唯一索引，删除后同编码可重建
-/// 发送时按侧、渠道与编码读穿共享缓存，先看本侧启用的、再看平台启用的，平台模板改了只失效平台那一份；失效推到工作单元结束之后，提交前的旧值不会被回填进缓存
+/// 机器人渠道的模板按语言各写一份：群里换语言时按原来的编码取另一种语言的那份重新渲染；其他渠道不分语言，语言列存空串
+/// 同一侧、同一渠道内编码加语言唯一，用部分唯一索引，删除后同编码可重建
+/// 发送时按侧、渠道与编码读穿共享缓存（一次取回这一侧各语言的版本），先看本侧启用的、再看平台启用的，平台模板改了只失效平台那一份；失效推到工作单元结束之后，提交前的旧值不会被回填进缓存
 /// 按 Scriban 渲染，保存前做语法检查：坏模板在保存时就被拒，不等到发送时才失败
 /// </remarks>
 [SugarTable(TableName = "sys_message_template", TableDescription = "消息模板（平台库实体，随所属侧）")]
-[EntityIndex(nameof(OwnerTenantId), nameof(Channel), nameof(Code), IsUnique = true, Name = "ux_sys_message_template_owner_tenant_id_channel_code")]
+[EntityIndex(nameof(OwnerTenantId), nameof(Channel), nameof(Code), nameof(Language), IsUnique = true, Name = "ux_sys_message_template_owner_tenant_id_channel_code_language")]
 public sealed class SysMessageTemplate : AppAuditedEntity, IOwnedByTenant
 {
     /// <inheritdoc />
@@ -26,9 +27,9 @@ public sealed class SysMessageTemplate : AppAuditedEntity, IOwnedByTenant
     public string OwnerTenantId { get; set; } = string.Empty;
 
     /// <summary>
-    /// 编码（同一侧、同一渠道内唯一，如 <c>auth-email-login-code</c>）
+    /// 编码（同一侧、同一渠道内加上语言唯一，如 <c>auth-email-login-code</c>）
     /// </summary>
-    [SugarColumn(ColumnName = "code", Length = 64, IsNullable = false, ColumnDescription = "编码（同一侧、同一渠道内唯一，如 auth-email-login-code）")]
+    [SugarColumn(ColumnName = "code", Length = 64, IsNullable = false, ColumnDescription = "编码（同一侧、同一渠道内加上语言唯一，如 auth-email-login-code）")]
     public string Code { get; set; } = string.Empty;
 
     /// <summary>
@@ -36,6 +37,15 @@ public sealed class SysMessageTemplate : AppAuditedEntity, IOwnedByTenant
     /// </summary>
     [SugarColumn(ColumnName = "channel", IsNullable = false, ColumnDescription = "渠道")]
     public TemplateChannel Channel { get; set; } = TemplateChannel.Email;
+
+    /// <summary>
+    /// 语言（机器人），其他渠道为空串
+    /// </summary>
+    /// <remarks>
+    /// 取值见 <see cref="BotLanguages"/>，建好不改
+    /// </remarks>
+    [SugarColumn(ColumnName = "language", Length = BotLanguages.MaxLength, IsNullable = false, ColumnDescription = "语言（机器人），其他渠道为空串")]
+    public string Language { get; set; } = string.Empty;
 
     /// <summary>
     /// 名称
@@ -120,7 +130,7 @@ public enum TemplateChannel
     /// 机器人（纯文本，不用主题）
     /// </summary>
     /// <remarks>
-    /// 钉钉、飞书、企业微信与 Telegram 共用，正文写 Markdown；通知发到机器人时按 <c>notification-bot</c> 渲染
+    /// 钉钉、飞书、企业微信与 Telegram 共用，正文写 Markdown，按语言各写一份；通知发到机器人时按 <c>notification-bot</c> 渲染
     /// </remarks>
     Bot = 8,
 }

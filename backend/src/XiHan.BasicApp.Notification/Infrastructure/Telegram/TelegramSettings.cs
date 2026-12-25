@@ -235,105 +235,6 @@ public sealed record TelegramSettings
 }
 
 /// <summary>
-/// Telegram 机器人的回复文案
-/// </summary>
-/// <remarks>
-/// 配置节 <c>BasicApp:Notification:Telegram:Texts</c>，缺省是中文文案；为空即不发
-/// </remarks>
-public sealed record TelegramTexts
-{
-    /// <summary>
-    /// <c>/start</c> 的回复（<c>{botUsername}</c> 换成机器人用户名）
-    /// </summary>
-    public string StartReply { get; init; } = "你好，欢迎使用 {botUsername}！发送 /help 查看可用命令。";
-
-    /// <summary>
-    /// <c>/help</c> 的标题
-    /// </summary>
-    public string HelpTitle { get; init; } = "可用命令：";
-
-    /// <summary>
-    /// <c>/myid</c> 的回复
-    /// </summary>
-    public string MyIdReply { get; init; } = "ChatId：{chatId}\nUserId：{userId}";
-
-    /// <summary>
-    /// 命令不在白名单里
-    /// </summary>
-    public string CommandDisabledReply { get; init; } = "该命令未开启。";
-
-    /// <summary>
-    /// 命令只给管理员
-    /// </summary>
-    public string CommandAdminOnlyReply { get; init; } = "该命令仅管理员可用。";
-
-    /// <summary>
-    /// 回调只给管理员
-    /// </summary>
-    public string CallbackAdminOnlyReply { get; init; } = "该操作仅管理员可用。";
-
-    /// <summary>
-    /// 兜底回复
-    /// </summary>
-    public string FallbackReply { get; init; } = "暂不支持处理该消息，发送 /help 查看可用命令。";
-
-    /// <summary>
-    /// 处理出错时的回复
-    /// </summary>
-    public string InternalErrorReply { get; init; } = "处理消息时出错，请稍后再试。";
-
-    /// <summary>
-    /// 发送最终失败时私发给管理员的告警标题
-    /// </summary>
-    public string SendFailureAdminNotifyTitle { get; init; } = "消息发送失败告警";
-
-    /// <summary>
-    /// <c>/start</c> 在命令菜单里的说明
-    /// </summary>
-    public string StartDescription { get; init; } = "开始使用机器人";
-
-    /// <summary>
-    /// <c>/help</c> 在命令菜单里的说明
-    /// </summary>
-    public string HelpDescription { get; init; } = "查看帮助";
-
-    /// <summary>
-    /// <c>/myid</c> 在命令菜单里的说明
-    /// </summary>
-    public string MyIdDescription { get; init; } = "查看我的 Telegram Id";
-
-    /// <summary>
-    /// <c>/bind</c> 在命令菜单里的说明
-    /// </summary>
-    public string BindDescription { get; init; } = "用绑定码绑定本群";
-
-    /// <summary>
-    /// <c>/bind</c> 没带绑定码
-    /// </summary>
-    public string BindUsageReply { get; init; } = "请发送 /bind 绑定码（绑定码在管理后台的「Telegram 群绑定」页生成）。";
-
-    /// <summary>
-    /// <c>/bind</c> 不是在群里发的
-    /// </summary>
-    public string BindGroupOnlyReply { get; init; } = "请在要绑定的群里发送 /bind。";
-
-    /// <summary>
-    /// <c>/bind</c> 已记下、等管理员确认
-    /// </summary>
-    public string BindRequestedReply { get; init; } = "已收到绑定请求，管理员在后台确认后生效。";
-
-    /// <summary>
-    /// 绑定码不对、用过或过期
-    /// </summary>
-    public string BindCodeInvalidReply { get; init; } = "绑定码无效或已过期，请在管理后台重新生成。";
-
-    /// <summary>
-    /// 本群已有待确认或已生效的绑定
-    /// </summary>
-    public string BindChatTakenReply { get; init; } = "本群已经绑定（或正在等待确认），先在管理后台解绑再重新绑定。";
-}
-
-/// <summary>
 /// Telegram 出站的重试
 /// </summary>
 /// <remarks>
@@ -384,11 +285,6 @@ public sealed record TelegramOptions
     public const string Section = "BasicApp:Notification:Telegram";
 
     /// <summary>
-    /// 回复文案
-    /// </summary>
-    public TelegramTexts Texts { get; init; } = new();
-
-    /// <summary>
     /// 重试
     /// </summary>
     public TelegramRetryOptions Retry { get; init; } = new();
@@ -426,35 +322,11 @@ public sealed record TelegramOptions
         ArgumentNullException.ThrowIfNull(configuration);
         var section = configuration.GetSection(Section);
         var defaults = new TelegramOptions();
-        var texts = section.GetSection(nameof(Texts));
         var retry = section.GetSection(nameof(Retry));
-        // 取一句文案：没配用缺省的，配成空串即不发
-        string Text(string name, string fallback) => texts[name] ?? fallback;
         // 取一个整数：没配、不是整数或小于下限都用缺省的
         int Number(IConfigurationSection s, string name, int fallback, int min) => int.TryParse(s[name], out var n) && n >= min ? n : fallback;
         return new TelegramOptions
         {
-            Texts = new TelegramTexts
-            {
-                StartReply = Text(nameof(TelegramTexts.StartReply), defaults.Texts.StartReply),
-                HelpTitle = Text(nameof(TelegramTexts.HelpTitle), defaults.Texts.HelpTitle),
-                MyIdReply = Text(nameof(TelegramTexts.MyIdReply), defaults.Texts.MyIdReply),
-                CommandDisabledReply = Text(nameof(TelegramTexts.CommandDisabledReply), defaults.Texts.CommandDisabledReply),
-                CommandAdminOnlyReply = Text(nameof(TelegramTexts.CommandAdminOnlyReply), defaults.Texts.CommandAdminOnlyReply),
-                CallbackAdminOnlyReply = Text(nameof(TelegramTexts.CallbackAdminOnlyReply), defaults.Texts.CallbackAdminOnlyReply),
-                FallbackReply = Text(nameof(TelegramTexts.FallbackReply), defaults.Texts.FallbackReply),
-                InternalErrorReply = Text(nameof(TelegramTexts.InternalErrorReply), defaults.Texts.InternalErrorReply),
-                SendFailureAdminNotifyTitle = Text(nameof(TelegramTexts.SendFailureAdminNotifyTitle), defaults.Texts.SendFailureAdminNotifyTitle),
-                StartDescription = Text(nameof(TelegramTexts.StartDescription), defaults.Texts.StartDescription),
-                HelpDescription = Text(nameof(TelegramTexts.HelpDescription), defaults.Texts.HelpDescription),
-                MyIdDescription = Text(nameof(TelegramTexts.MyIdDescription), defaults.Texts.MyIdDescription),
-                BindDescription = Text(nameof(TelegramTexts.BindDescription), defaults.Texts.BindDescription),
-                BindUsageReply = Text(nameof(TelegramTexts.BindUsageReply), defaults.Texts.BindUsageReply),
-                BindGroupOnlyReply = Text(nameof(TelegramTexts.BindGroupOnlyReply), defaults.Texts.BindGroupOnlyReply),
-                BindRequestedReply = Text(nameof(TelegramTexts.BindRequestedReply), defaults.Texts.BindRequestedReply),
-                BindCodeInvalidReply = Text(nameof(TelegramTexts.BindCodeInvalidReply), defaults.Texts.BindCodeInvalidReply),
-                BindChatTakenReply = Text(nameof(TelegramTexts.BindChatTakenReply), defaults.Texts.BindChatTakenReply),
-            },
             Retry = new TelegramRetryOptions
             {
                 MaxRetries = Number(retry, nameof(TelegramRetryOptions.MaxRetries), defaults.Retry.MaxRetries, 0),

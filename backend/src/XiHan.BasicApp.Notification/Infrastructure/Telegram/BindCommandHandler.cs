@@ -16,12 +16,11 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// 只在群与超级群里认；群里任何人都能发，生效要管理员在后台确认。是常驻命令（不受群组白名单限制），命令白名单里去掉它即关掉这个机器人的群绑定
 /// 记下请求在独立的工作单元里先提交、再回复：库事务不拖过对 Telegram 的网络调用（出站审计另开连接写，同一个库会被这个事务挡住）
 /// </remarks>
-/// <param name="options">选项</param>
 /// <param name="logger">日志</param>
-public sealed partial class BindCommandHandler(TelegramOptions options, ILogger<BindCommandHandler> logger) : ITelegramCommandHandler
+public sealed partial class BindCommandHandler(ILogger<BindCommandHandler> logger) : ITelegramCommandHandler
 {
     /// <inheritdoc />
-    public TelegramCommand Command { get; } = new("/bind", options.Texts.BindDescription);
+    public TelegramCommand Command { get; } = new("/bind", NotificationMessages.TelegramBindDescription);
 
     /// <inheritdoc />
     public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
@@ -31,14 +30,14 @@ public sealed partial class BindCommandHandler(TelegramOptions options, ILogger<
         // 绑定的是群：不在群里发的只回一句提示
         if (context.Update.ChatType is not ("group" or "supergroup"))
         {
-            await context.ReplyAsync(options.Texts.BindGroupOnlyReply).ConfigureAwait(false);
+            await context.ReplyAsync(context.Text(NotificationMessages.TelegramBindGroupOnly)).ConfigureAwait(false);
             return;
         }
 
         // 没带绑定码，回一条用法说明
         if (arguments.Count == 0)
         {
-            await context.ReplyAsync(options.Texts.BindUsageReply).ConfigureAwait(false);
+            await context.ReplyAsync(context.Text(NotificationMessages.TelegramBindUsage)).ConfigureAwait(false);
             return;
         }
 
@@ -59,17 +58,17 @@ public sealed partial class BindCommandHandler(TelegramOptions options, ILogger<
         if (written.IsFailure)
         {
             LogBindFailed(logger, context.Bot.Name, context.Update.ChatId, written.Error!.Code);
-            await context.ReplyAsync(options.Texts.InternalErrorReply).ConfigureAwait(false);
+            await context.ReplyAsync(context.Text(NotificationMessages.TelegramInternalError)).ConfigureAwait(false);
             return;
         }
 
         // 按核对结果回复：已记下等管理员确认、这个群已被占用，其余是码不对、用过或过期
-        await context.ReplyAsync(outcome switch
+        await context.ReplyAsync(context.Text(outcome switch
         {
-            TelegramBindRequestOutcome.Requested => options.Texts.BindRequestedReply,
-            TelegramBindRequestOutcome.ChatTaken => options.Texts.BindChatTakenReply,
-            _ => options.Texts.BindCodeInvalidReply,
-        }).ConfigureAwait(false);
+            TelegramBindRequestOutcome.Requested => NotificationMessages.TelegramBindRequested,
+            TelegramBindRequestOutcome.ChatTaken => NotificationMessages.TelegramBindChatTaken,
+            _ => NotificationMessages.TelegramBindCodeInvalid,
+        })).ConfigureAwait(false);
     }
 
     /// <summary>

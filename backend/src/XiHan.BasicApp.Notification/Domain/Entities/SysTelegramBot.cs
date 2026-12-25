@@ -62,6 +62,15 @@ public sealed class SysTelegramBot : AppAuditedEntity
     public string? AllowedCommands { get; set; }
 
     /// <summary>
+    /// 缺省语言
+    /// </summary>
+    /// <remarks>
+    /// 取值见 <see cref="BotLanguages"/>，为空按 <see cref="BotLanguages.Default"/>；命令菜单与没有另设语言的会话都用它
+    /// </remarks>
+    [SugarColumn(ColumnName = "language", Length = BotLanguages.MaxLength, IsNullable = true, ColumnDescription = "缺省语言")]
+    public string? Language { get; set; }
+
+    /// <summary>
     /// 是否对认不出的消息兜底回复
     /// </summary>
     [SugarColumn(ColumnName = "enable_fallback_reply", IsNullable = false, ColumnDescription = "是否对认不出的消息兜底回复")]

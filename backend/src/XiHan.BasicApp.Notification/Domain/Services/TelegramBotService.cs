@@ -33,7 +33,8 @@ namespace XiHan.BasicApp.Notification.Domain.Services;
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
-public sealed record TelegramBotDraft(string Name, string? Token, string? AdminUsers, string? AllowedGroupChatIds, string? AllowedCommands, bool EnableFallbackReply, bool EnableTranslation, string? BroadcastChatIds, bool IsEnabled, int Order, string? Remark);
+/// <param name="Language">缺省语言</param>
+public sealed record TelegramBotDraft(string Name, string? Token, string? AdminUsers, string? AllowedGroupChatIds, string? AllowedCommands, bool EnableFallbackReply, bool EnableTranslation, string? BroadcastChatIds, bool IsEnabled, int Order, string? Remark, string? Language);
 
 /// <summary>
 /// Telegram 机器人的规则（平台托管）
@@ -294,6 +295,7 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
         bot.IsEnabled = draft.IsEnabled;
         bot.Order = draft.Order;
         bot.Remark = Texts.Trimmed(draft.Remark);
+        bot.Language = Texts.Trimmed(draft.Language);
         return Result.Success();
     }
 }

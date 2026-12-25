@@ -198,6 +198,8 @@
   "access.policy.rate_limit_unexpected": "Квота задаётся только для действия «ограничение частоты».",
   "access.login_ban.settings_invalid": "Параметры автоблокировки входа заданы неверно; проверьте {key} в системных параметрах.",
   "access.login_ban.not_found": "Адрес {ip} не заблокирован.",
+  "access.login_ban.lift_button": "Снять блокировку",
+  "access.login_ban.lifted": "Блокировка {ip} снята.",
   "access.login_ban.banned": "Слишком много неудачных попыток входа; этот IP временно заблокирован. Повторите через {retryAfter} с.",
   "login_bans.list.title": "Список блокировок входа",
   "login_bans.list.description": "Действующие параметры автоблокировки входа и заблокированные сейчас адреса (только платформа).",

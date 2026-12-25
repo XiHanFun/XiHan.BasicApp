@@ -10,7 +10,7 @@ import type { BotProvider, PageQueryMapping, RequestOf, ResponseOf } from '~/con
 import { botConfigs as botConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { blankToNull } from '~/utils'
-import { MESSAGING_CODE_PATTERN } from '../../labels'
+import { DEFAULT_BOT_LANGUAGE, MESSAGING_CODE_PATTERN } from '../../labels'
 
 export type BotConfigRow = ResponseOf<'bot-configs.list'>['items'][number]
 
@@ -57,6 +57,8 @@ export interface BotConfigForm {
   /** 新的签名密钥；编辑时留空即保留原值 */
   secret: string
   keyword: string
+  /** 发到这个群用哪种语言的模板 */
+  language: string
   isEnabled: boolean
   order: null | number
   remark: string
@@ -72,6 +74,7 @@ export function emptyBotConfigForm(): BotConfigForm {
     webhookUrl: '',
     secret: '',
     keyword: '',
+    language: DEFAULT_BOT_LANGUAGE,
     isEnabled: true,
     order: 100,
     remark: '',
@@ -88,6 +91,7 @@ export function toBotConfigForm(row: BotConfigRow): BotConfigForm {
     webhookUrl: row.webhookUrl,
     secret: '',
     keyword: row.keyword ?? '',
+    language: row.language,
     isEnabled: row.isEnabled,
     order: row.order,
     remark: row.remark ?? '',
@@ -125,6 +129,7 @@ function draft(form: BotConfigForm) {
     keyword: signing
       ? blankToNull(form.keyword)
       : null,
+    language: form.language,
     isEnabled: form.isEnabled,
     order: form.order ?? 0,
     remark: blankToNull(form.remark),

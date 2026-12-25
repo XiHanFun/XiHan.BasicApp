@@ -17,7 +17,7 @@ namespace XiHan.BasicApp.Notification.Domain.Services;
 /// 模板内容（新建与修改共用）
 /// </summary>
 /// <remarks>
-/// 编码与渠道只在新建时给
+/// 编码、渠道与语言只在新建时给
 /// </remarks>
 /// <param name="Name">名称</param>
 /// <param name="Subject">主题</param>
@@ -33,7 +33,7 @@ public sealed record TemplateDraft(string Name, string? Subject, string Content,
 /// 消息模板的规则
 /// </summary>
 /// <remarks>
-/// 编码在同一侧、同一渠道内唯一，编码与渠道建好不改；主题与正文保存前做语法检查，主题只留给邮件与站内通知、HTML 只对邮件；
+/// 编码在同一侧、同一渠道内加上语言唯一，三样建好不改；只有机器人渠道分语言；主题与正文保存前做语法检查，主题只留给邮件与站内通知、HTML 只对邮件；
 /// 租户读得到平台的模板、只改自己的，建同编码的即覆盖；取模板时当前一侧启用的优先，没有取平台启用的
 /// </remarks>
 /// <param name="templates">模板仓储</param>
@@ -84,28 +84,61 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
     /// 发送时取模板：当前一侧启用的同编码模板，没有取平台启用的
     /// </summary>
     /// <remarks>
-    /// 两侧各从缓存读（<see cref="MessageTemplateEntries"/>）
+    /// 按语言挑哪一份见 <see cref="Pick"/>
+    /// </remarks>
+    /// <param name="owner">侧</param>
+    /// <param name="channel">渠道</param>
+    /// <param name="code">编码</param>
+    /// <param name="language">要的语言；不分语言的渠道给 <see langword="null"/></param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>模板；都没有为 <see langword="null"/></returns>
+    public async Task<ResolvedTemplate?> ResolveAsync(string owner, TemplateChannel channel, string code, string? language, CancellationToken cancellationToken)
+        => Pick(await VersionsAsync(owner, channel, code, cancellationToken).ConfigureAwait(false), language);
+
+    /// <summary>
+    /// 发送时能用的各语言版本
+    /// </summary>
+    /// <remarks>
+    /// 当前一侧有启用的就只用这一侧的，一份都没有才用平台的，两侧不混着用；各从缓存读（<see cref="MessageTemplateEntries"/>）
     /// </remarks>
     /// <param name="owner">侧</param>
     /// <param name="channel">渠道</param>
     /// <param name="code">编码</param>
     /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>模板；都没有为 <see langword="null"/></returns>
-    public async Task<ResolvedTemplate?> ResolveAsync(string owner, TemplateChannel channel, string code, CancellationToken cancellationToken)
-        => (TenantIds.IsPlatform(owner) ? null : await entries.OfAsync(owner, channel, code, cancellationToken).ConfigureAwait(false))
-            ?? await entries.OfAsync(TenantIds.Platform, channel, code, cancellationToken).ConfigureAwait(false);
+    /// <returns>各语言版本；都没有为空</returns>
+    public async Task<IReadOnlyList<ResolvedTemplate>> VersionsAsync(string owner, TemplateChannel channel, string code, CancellationToken cancellationToken)
+    {
+        var own = TenantIds.IsPlatform(owner) ? [] : await entries.OfAsync(owner, channel, code, cancellationToken).ConfigureAwait(false);
+        return own.Count > 0 ? own : await entries.OfAsync(TenantIds.Platform, channel, code, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>
-    /// 这一侧、这个渠道是否已有这个编码的模板（不论启用与否）
+    /// 按语言挑一份：要的语言，没有取缺省语言的，再没有取排最前的
+    /// </summary>
+    /// <param name="versions">各语言版本</param>
+    /// <param name="language">要的语言；不分语言给 <see langword="null"/></param>
+    /// <returns>挑中的那份；一份都没有为 <see langword="null"/></returns>
+    public static ResolvedTemplate? Pick(IReadOnlyList<ResolvedTemplate> versions, string? language)
+    {
+        ArgumentNullException.ThrowIfNull(versions);
+        return versions.FirstOrDefault(v => string.Equals(v.Language, language, StringComparison.OrdinalIgnoreCase))
+            ?? versions.FirstOrDefault(static v => string.Equals(v.Language, BotLanguages.Default, StringComparison.OrdinalIgnoreCase))
+            ?? (versions.Count > 0 ? versions[0] : null);
+    }
+
+    /// <summary>
+    /// 这一侧、这个渠道是否已有这个编码与语言的模板（不论启用与否）
     /// </summary>
     /// <param name="owner">侧</param>
     /// <param name="channel">渠道</param>
     /// <param name="code">编码</param>
+    /// <param name="language">语言；不分语言的渠道不看它</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>是否已有</returns>
-    public async Task<bool> ExistsAsync(string owner, TemplateChannel channel, string code, CancellationToken cancellationToken)
+    public async Task<bool> ExistsAsync(string owner, TemplateChannel channel, string code, string? language, CancellationToken cancellationToken)
     {
-        var taken = await templates.ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(t => t.OwnerTenantId == owner && t.Channel == channel && t.Code == code)).Page(0, 1), cancellationToken).ConfigureAwait(false);
+        var stored = LanguageOf(channel, language);
+        var taken = await templates.ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(t => t.OwnerTenantId == owner && t.Channel == channel && t.Code == code && t.Language == stored)).Page(0, 1), cancellationToken).ConfigureAwait(false);
         return taken.Count > 0;
     }
 
@@ -115,10 +148,11 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
     /// <param name="owner">侧</param>
     /// <param name="code">编码</param>
     /// <param name="channel">渠道</param>
+    /// <param name="language">语言；机器人渠道不给按缺省语言，不分语言的渠道不看它</param>
     /// <param name="draft">内容</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>新模板</returns>
-    public async Task<Result<SysMessageTemplate>> CreateAsync(string owner, string code, TemplateChannel channel, TemplateDraft draft, CancellationToken cancellationToken)
+    public async Task<Result<SysMessageTemplate>> CreateAsync(string owner, string code, TemplateChannel channel, string? language, TemplateDraft draft, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(draft);
         var valid = Validate(draft);
@@ -127,13 +161,16 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
             return valid.Error!;
         }
 
-        // 编码在同一侧、同一渠道内唯一，停用的也算占用
-        if (await ExistsAsync(owner, channel, code, cancellationToken).ConfigureAwait(false))
+        // 编码在同一侧、同一渠道内加上语言唯一，停用的也算占用
+        var stored = LanguageOf(channel, language);
+        if (await ExistsAsync(owner, channel, code, stored, cancellationToken).ConfigureAwait(false))
         {
-            return Error.Conflict(NotificationErrors.TemplateCodeTaken, NotificationMessages.TemplateCodeTaken, MessageArguments.Of(("code", code)));
+            return stored.Length == 0
+                ? Error.Conflict(NotificationErrors.TemplateCodeTaken, NotificationMessages.TemplateCodeTaken, MessageArguments.Of(("code", code)))
+                : Error.Conflict(NotificationErrors.TemplateCodeTaken, NotificationMessages.TemplateLanguageTaken, MessageArguments.Of(("code", code), ("language", BotLanguages.NameOf(stored))));
         }
 
-        var template = new SysMessageTemplate { Id = ids.NewId(), OwnerTenantId = owner, Code = code, Channel = channel };
+        var template = new SysMessageTemplate { Id = ids.NewId(), OwnerTenantId = owner, Code = code, Channel = channel, Language = stored };
         Apply(template, draft);
         var added = await templates.AddAsync(template, cancellationToken).ConfigureAwait(false);
         if (added.IsFailure)
@@ -147,7 +184,7 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
     }
 
     /// <summary>
-    /// 修改（编码与渠道不改）
+    /// 修改（编码、渠道与语言不改）
     /// </summary>
     /// <param name="template">模板</param>
     /// <param name="draft">内容</param>
@@ -231,6 +268,15 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
 
         return Result.Success();
     }
+
+    /// <summary>
+    /// 这个渠道的模板存什么语言
+    /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <param name="language">给的语言</param>
+    /// <returns>机器人渠道是给的语言，没给即缺省语言；其他渠道不分语言，为空串</returns>
+    private static string LanguageOf(TemplateChannel channel, string? language)
+        => channel != TemplateChannel.Bot ? string.Empty : string.IsNullOrWhiteSpace(language) ? BotLanguages.Default : language;
 
     /// <summary>
     /// 把草稿写到模板上
