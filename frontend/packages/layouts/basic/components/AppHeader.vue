@@ -16,7 +16,7 @@ import { useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
 import { useAppContext, useAppStore, useAuthStore, useLayoutBridgeStore, useNotificationStore, useUserStore } from '~/stores'
 import { NotificationStatus } from '~/types/enums'
-import { MENU_TRAILING_ICONS, useEffectiveLayoutMode, useHeaderSqueeze, useLayoutMenuDomain, useWidgetPlacement } from '../composables'
+import { MENU_TRAILING_ICONS, useContextSwitch, useEffectiveLayoutMode, useHeaderSqueeze, useLayoutMenuDomain, useWidgetPlacement } from '../composables'
 import AppIconButton from './AppIconButton.vue'
 import DemoReadOnlyBadge from './header/DemoReadOnlyBadge.vue'
 import HeaderNav from './header/HeaderNav.vue'
@@ -255,12 +255,15 @@ const shortcutKbdStyle = {
   '--xh-kbd-font-size': 'var(--xh-text-caption-size)',
 }
 
+// 只有一处可去时，顶栏不出上下文切换
+const { canSwitchContext } = useContextSwitch()
+
 /**
- * 当前上下文的显示名：平台侧是平台管理，租户侧是租户名；应用没注册控制中心（没有租户切换概念）时不展示
+ * 当前上下文的显示名：平台侧是平台管理，租户侧是租户名；没有别处可去（见 useContextSwitch）时不展示
  * 平台侧用短文案：控制中心切换页标题的全称在长文本语言下放不进顶栏钮的最大宽
  */
 const contextLabel = computed(() => {
-  if (!appContext.shellRoutes.controlCenter || !userStore.userInfo) {
+  if (!canSwitchContext.value || !userStore.userInfo) {
     return null
   }
   return userStore.userInfo.isPlatform

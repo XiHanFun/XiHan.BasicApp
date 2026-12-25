@@ -47,8 +47,13 @@ test('超管开通企业版租户并初始化管理员', async ({ page }) => {
 })
 
 test('租户管理员以租户 ID 登录，进入本租户', async ({ page }) => {
+  const mine = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/api/tenants:mine'))
   await login(page, admin)
-  await expect(page.getByRole('banner').getByRole('button', { name: `当前：${tenant.name}，点击切换` })).toBeVisible()
+  // 能进入的只有这一个租户：查询结果回来后，顶栏也不出切换按钮
+  expect((await mine).ok()).toBe(true)
+  await expect(page.getByRole('banner').getByRole('button', { name: /点击切换$/ })).toBeHidden()
+  await page.goto('/#/profile?tab=tenants')
+  await expect(page.getByText(`${tenant.name} 当前`)).toBeVisible()
 })
 
 test('租户管理员建角色与成员，并给成员直授申请权限', async ({ page }) => {

@@ -162,7 +162,7 @@ const { isMobile } = useIsMobile()
       @refresh="emit('notificationRefresh')"
     />
 
-    <!-- 当前上下文：平台或租户名，点击进控制中心切换
+    <!-- 当前上下文：平台或租户名，点击进控制中心切换；只有一处可去时 AppHeader 不传名字，整颗不出
          它换的是身份与数据范围，不是只改前端的开关：用品牌色虚线描边钮（不铺底）与左边那排工具区分开，并隔一道分割线；
          打开的是控制中心面板、不是下拉菜单，所以不带下拉箭头 -->
     <template v-if="props.contextLabel">
