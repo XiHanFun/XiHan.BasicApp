@@ -315,6 +315,7 @@ export default {
       form_content: '本文テンプレート',
       form_content_placeholder: 'テンプレート本文を入力してください',
       form_content_hint: 'Scriban 構文: 変数は {\'{{\'} code {\'}}\'} と書きます。{\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'} も使えます',
+      form_content_hint_bot: '本文は Markdown で書き、DingTalk、Lark、WeCom、Telegram で共用します: **太字**、[文字](URL)、`等幅`。改行は Enter キー。変数は {\'{{\'} code {\'}}\'} と書きます。{\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'} も使えます',
       form_is_html: '本文は HTML',
       form_is_enabled: '有効にする',
       form_description: '説明（使える変数のメモ）',

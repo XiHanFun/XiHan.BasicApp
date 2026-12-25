@@ -84,6 +84,23 @@ public sealed class TelegramTests : IDisposable
         }
     }
 
+    // 等一条机器人消息发送结束：成功或不再重试
+    private static async Task<SysBotMessage> SettledAsync(BasicAppTestServer server, string content)
+    {
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            var rows = await SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<IRepository<SysBotMessage, Guid>>().ListAsync(EntityQuery.All<SysBotMessage>(), ctx.CancellationToken));
+            if (rows.SingleOrDefault(r => r.Content == content && r.Status is (MessageSendStatus.Success or MessageSendStatus.Failed)) is { } row)
+            {
+                return row;
+            }
+
+            await Task.Delay(100);
+        }
+
+        throw new TimeoutException($"'{content}' was not settled.");
+    }
+
     [Fact]
     public async Task Bots_AnswerThroughTheWebhook_WithFourXGuardsAndRouting()
     {
@@ -217,15 +234,19 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal((false, 400), (refused.Success, refused.ErrorCode));
         Assert.Equal(4, _api.Calls.Count(static c => c.Method == "sendMessage" && c.Payload["chat_id"]!.GetValue<long>() is 5005 or 6006));
 
-        // 广播：平台按机器人渠道发布的通知经同一出站发到广播群
-        var notification = (await SendAsync(server, HttpMethod.Post, "/api/notifications", new { title = "Release", content = "v6", deliveryChannels = _withBot }, platform)).Body.GetProperty("id").GetString()!;
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{notification}:publish", "{}", platform)).Status);
-        for (var attempt = 0; attempt < 100 && !_api.Calls.Any(static c => c.Method == "sendMessage" && c.Payload["chat_id"]!.GetValue<long>() == -100777); attempt++)
+        // 广播：平台按机器人渠道发布的通知经同一出站发到广播群，Markdown 走富消息；被移出群这类错误再试也没用，一次就记失败
+        _api.Fail("sendRichMessage", 403, 1);
+        foreach (var title in new[] { "Kicked", "Release" })
         {
-            await Task.Delay(100);
+            var notification = (await SendAsync(server, HttpMethod.Post, "/api/notifications", new { title, content = "<p>v6 <a href=\"https://example.com\">notes</a></p>", contentFormat = "Html", deliveryChannels = _withBot }, platform)).Body.GetProperty("id").GetString()!;
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{notification}:publish", "{}", platform)).Status);
+            var settled = await SettledAsync(server, $"**{title}**\n\nv6 [notes](https://example.com)");
+            Assert.Equal((title == "Kicked" ? MessageSendStatus.Failed : MessageSendStatus.Success, 1), (settled.Status, settled.Attempts));
         }
 
-        Assert.Equal("Release\n\nv6", _api.Calls.Single(static c => c.Method == "sendMessage" && c.Payload["chat_id"]!.GetValue<long>() == -100777).Payload["text"]!.GetValue<string>());
+        var rich = _api.Calls.Where(static c => c.Method == "sendRichMessage").Select(static c => c.Payload).ToList();
+        Assert.Equal(["**Kicked**  \n  \nv6 [notes](https://example.com)", "**Release**  \n  \nv6 [notes](https://example.com)"], rich.Select(static p => p["rich_message"]!["markdown"]!.GetValue<string>()));
+        Assert.All(rich, static p => Assert.Equal((-100777L, false, false), (p["chat_id"]!.GetValue<long>(), p.ContainsKey("text"), p.ContainsKey("parse_mode"))));
 
         // 关掉总开关：删 Webhook，之后收到的 Update 不处理
         // 根地址是令牌的去向：只有改系统参数的权限，指不到没放行的主机
@@ -392,7 +413,7 @@ public sealed class TelegramTests : IDisposable
             return method switch
             {
                 "getMe" => Respond("""{"ok":true,"result":{"id":999,"is_bot":true,"username":"ops_bot"}}"""),
-                "sendMessage" or "editMessageText" => Respond($$$"""{"ok":true,"result":{"message_id":{{{Interlocked.Increment(ref _messageId)}}}}}"""),
+                "sendMessage" or "sendRichMessage" or "editMessageText" => Respond($$$"""{"ok":true,"result":{"message_id":{{{Interlocked.Increment(ref _messageId)}}}}}"""),
                 _ => Respond("""{"ok":true,"result":true}"""),
             };
         }

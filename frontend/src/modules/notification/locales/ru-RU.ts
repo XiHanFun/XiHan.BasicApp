@@ -315,6 +315,7 @@ export default {
       form_content: 'Шаблон текста',
       form_content_placeholder: 'Введите текст шаблона',
       form_content_hint: 'Синтаксис Scriban: переменные пишутся как {\'{{\'} code {\'}}\'}; также поддерживаются {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'}',
+      form_content_hint_bot: 'Текст пишется в Markdown, один для DingTalk, Lark, WeCom и Telegram: **жирный**, [текст](URL), `моноширинный`; новая строка — Enter. Переменные пишутся как {\'{{\'} code {\'}}\'}; также поддерживаются {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'}',
       form_is_html: 'Текст в HTML',
       form_is_enabled: 'Включено',
       form_description: 'Описание (заметки о переменных)',

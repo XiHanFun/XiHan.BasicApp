@@ -119,12 +119,12 @@ if (queued.IsFailure)
 
 `SysMessageTemplate`（平台库实体，按 `OwnerTenantId` 分侧）：编码、渠道、主题、正文、是否 HTML、变量说明。模板引擎是 Scriban，变量写作 <code v-pre>{{name}}</code>。
 
-| 渠道 | 主题 | HTML |
+| 渠道 | 主题 | 正文 |
 | --- | --- | --- |
-| `Email` | 有 | 可选 |
-| `InApp` 站内通知 | 有（作通知标题） | — |
-| `Sms` | — | — |
-| `Bot` | — | — |
+| `Email` | 有 | 纯文本或 HTML |
+| `InApp` 站内通知 | 有（作通知标题） | 纯文本 |
+| `Sms` | — | 纯文本 |
+| `Bot` 机器人 | — | [Markdown](#机器人的正文) |
 
 - **租户优先、平台回退**：发送时先找当前一侧启用的同编码模板，再找平台的；都没有即这个渠道不可用。
 - 租户的模板列表同时列出平台模板（`isPlatform`），平台模板对租户只读（改删给 `NOTIFICATION_DENIED_002`），租户新建同编码即覆盖。
@@ -160,6 +160,22 @@ if (queued.IsFailure)
 
 `SysBotConfig`：钉钉、飞书、企业微信群机器人的 Webhook（含签名密钥），两侧都能配，可以配多个、每个服务商设一个缺省。通知选了机器人渠道时按模板 `notification-bot` 渲染，给本侧每个服务商的缺省机器人各写一条；平台一侧另给每个启用的 Telegram 机器人的广播群各写一条。
 
+### 机器人的正文 {#机器人的正文}
+
+机器人渠道的模板一律写 Markdown，钉钉、飞书、企业微信与 Telegram 共用一份，发送时各用平台自己的 Markdown 消息：
+
+| 平台 | 消息类型 | 留意 |
+| --- | --- | --- |
+| 钉钉 | `markdown` | 会话列表里的标题取正文第一行；官方只列了标题、引用、加粗、斜体、链接与图片 |
+| 飞书 | 卡片里的 Markdown 组件 | 安全关键词显示在卡片标题里 |
+| 企业微信 | `markdown` | 最长 4096 字节；不认斜体、列表与代码块 |
+| Telegram | 富消息 `sendRichMessage` | 标准 Markdown 都认，点一下等宽文字就复制 |
+
+- 四个平台都认的是标题、加粗、链接与引用，模板先用这几种。单个换行就是换行，不用空一行。
+- 空串与没给一样算没有值，可以用 <code v-pre>{{ if link }}…{{ end }}</code> 决定显示哪一段。
+- 变量值里的尖括号只当文字显示，不会变成标签；星号、下划线这类 Markdown 记号会生效。
+- 通知公告的正文先转成 Markdown 再放进模板：富文本留下分段、列表与链接，图片只留替代文字。
+
 Webhook 地址本身带凭据：经 `ISecretProtector` 加密存放，响应只给主机（如 `https://oapi.dingtalk.com/***`），修改时交回这个值即保留原地址；差异日志打码，请求日志不记。解不开（数据保护密钥变了，或是没加密的数据）时不当明文用：响应只给 `***`，发送失败并在记录里写明原因，交回遮过的值报 503 `NOTIFICATION_UNAVAILABLE_004`，重新填完整地址即恢复。
 
 操作 `bot-configs.list / get / create / update / set-default / delete`，权限 `notification.bot-configs.*`。
@@ -188,7 +204,8 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 ### 交互与出站
 
 - 消息与回调按路由与守卫处理，内置命令 `/start`、`/help`、`/myid`、`/bind`；处理器登记有误（命令重复、正则写错）启动即失败。
-- 出站发送带重试（`BasicApp:Notification:Telegram:Retry`），最终失败可私发管理员告警；回复文案在 `BasicApp:Notification:Telegram:Texts`。
+- 发文字时解析模式给 `markdown`（富消息）或 `html`，不给即纯文本。
+- 出站发送带重试（`BasicApp:Notification:Telegram:Retry`），最终失败可私发管理员告警；被移出群、内容不对这类再试也没用的错误，发件箱一次就记失败。回复文案在 `BasicApp:Notification:Telegram:Texts`。
 - 图片与文件可以给地址、Telegram 的 `file_id`，也可以直接上传内容（`TelegramNotifier` 的 `SendPhotoAsync`、`SendDocumentAsync` 收 `TelegramFile`）。Bot API 的上限是图片 10 MB、文件 50 MB、说明 1024 个字符。
 
 ### 群内中英互译 {#群内互译}
@@ -210,7 +227,7 @@ Webhook 模式下 Telegram 是入站 Webhook 的一种接收方（见[开放平�
 - **流程**：管理员在「集成中心 › 推送服务 › Telegram 群绑定」页选机器人与主体，生成一次性绑定码（有效 1–10080 分钟，缺省 60；明文只显示这一次，库里只存 SHA-256）→ 把机器人拉进群，在群里发 `/bind 绑定码`（页上给出的命令带 `@机器人用户名`：群开着隐私模式时机器人只稳定收到点名给它的命令）→ 绑定转为待确认，记下群名与发起人，码随即作废 → 管理员在页上确认后生效；随时可以解绑，没用掉的码也可以作废。
 - `/bind` 只在群与超级群里认，是常驻命令（不受群组白名单限制）；码不对、用过或过期，群里已有待确认或已生效的绑定，都回一句提示。机器人的命令白名单里去掉 `bind` 即关掉这个机器人的群绑定。同一个机器人里一个群只能绑一个主体。
 - 生效的群视同在群组白名单里。处理器从 `TelegramContext.Binding` 拿到所属侧、主体类型、主体键与显示名；处理器仍跑在平台调用里，按所属侧读写业务数据由处理器自己负责。
-- 机器人模板按「绑定的所属侧 → 平台」找：`TelegramContext.RenderAsync(编码, 参数)` 取机器人渠道的模板，所属侧有启用的同编码模板即用它，没有取平台的；没绑定的群与私聊只看平台的。
+- 机器人模板按「绑定的所属侧 → 平台」找：`TelegramContext.RenderAsync(编码, 参数)` 取机器人渠道的模板，所属侧有启用的同编码模板即用它，没有取平台的；没绑定的群与私聊只看平台的。渲染出来是 Markdown，用 `ReplyAsync(正文, "markdown")` 发出。
 
 操作 `telegram-chat-bindings.list / create / confirm / delete`，生成绑定码时的选项 `telegram-chat-bindings.options` 与主体候选 `telegram-chat-bindings.owners`；权限 `notification.telegram-chat-bindings.read / create / confirm / delete`（两侧都有）。
 

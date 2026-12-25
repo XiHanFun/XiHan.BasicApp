@@ -111,7 +111,7 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
       <div style='margin:0;font-size:14px;line-height:1.7;color:#4b5563;white-space:pre-wrap;word-break:break-word;'>{{content}}</div>
 """), true, "变量：title=通知标题, content=通知内容, link=链接, brand=品牌名", 50, IsEnabled: true, Remark: null);
         yield return (NotificationService.SmsTemplate, TemplateChannel.Sms, "系统通知短信", null, "【{{brand}}】您有新的通知：{{title}}，详情请登录查看。", false, "变量：title=通知标题, brand=品牌名；云厂商发送须在短信配置的模板映射里登记 notification-sms 对应的服务商模板", 55, IsEnabled: true, Remark: null);
-        yield return (NotificationService.BotTemplate, TemplateChannel.Bot, "系统通知机器人消息", null, "{{title}}{{ if content }}\n\n{{content}}{{ end }}{{ if link }}\n\n{{link}}{{ end }}", false, "变量：title=通知标题, content=通知内容（没有为空）, link=链接（没有为空）, brand=品牌名", 60, IsEnabled: true, Remark: null);
+        yield return (NotificationService.BotTemplate, TemplateChannel.Bot, "系统通知机器人消息", null, "**{{title}}**{{ if content }}\n\n{{content}}{{ end }}{{ if link }}\n\n[{{link}}]({{link}}){{ end }}", false, "正文写 Markdown。变量：title=通知标题, content=通知内容（没有为空）, link=链接（没有为空）, brand=品牌名", 60, IsEnabled: true, Remark: null);
     }
 
     /// <summary>

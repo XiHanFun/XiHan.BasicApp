@@ -315,6 +315,7 @@ export default {
       form_content: 'Plantilla de contenido',
       form_content_placeholder: 'Introduzca el contenido de la plantilla',
       form_content_hint: 'Sintaxis de Scriban: escriba las variables como {\'{{\'} code {\'}}\'}; también admite {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'}',
+      form_content_hint_bot: 'Escriba el cuerpo en Markdown, común para DingTalk, Lark, WeCom y Telegram: **negrita**, [texto](URL), `monoespaciado`; pulse Intro para saltar de línea. Escriba las variables como {\'{{\'} code {\'}}\'}; también admite {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'}',
       form_is_html: 'El contenido es HTML',
       form_is_enabled: 'Habilitado',
       form_description: 'Descripción (notas sobre variables)',

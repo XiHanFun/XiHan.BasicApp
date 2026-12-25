@@ -27,7 +27,7 @@ public sealed record BotEndpoint(BotChannel Channel, string WebhookUrl, string? 
 /// 机器人的发送通道
 /// </summary>
 /// <remarks>
-/// 每个通道一个实现；测试换成假的。都发纯文本，安全关键词放在第一行
+/// 每个通道一个实现；测试换成假的。正文都是 Markdown，按各平台自己的 Markdown 消息发出
 /// </remarks>
 public interface IBotTransport
 {
@@ -37,10 +37,10 @@ public interface IBotTransport
     BotChannel Channel { get; }
 
     /// <summary>
-    /// 发一条纯文本消息
+    /// 发一条消息
     /// </summary>
     /// <param name="endpoint">机器人</param>
-    /// <param name="text">正文</param>
+    /// <param name="text">正文（Markdown）</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>结果</returns>
     Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, CancellationToken cancellationToken);
@@ -62,8 +62,7 @@ public abstract class WebhookBotTransport(IHttpClientFactory http) : IBotTranspo
     public async Task<TransportResult> SendAsync(BotEndpoint endpoint, string text, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        var content = string.IsNullOrWhiteSpace(endpoint.Keyword) ? text : endpoint.Keyword + "\n" + text;
-        var (uri, payload) = Build(endpoint, content);
+        var (uri, payload) = Build(endpoint, text);
         try
         {
             using var client = http.CreateClient(GetType().Name);
@@ -90,9 +89,9 @@ public abstract class WebhookBotTransport(IHttpClientFactory http) : IBotTranspo
     /// 拼出请求地址与载荷
     /// </summary>
     /// <param name="endpoint">机器人</param>
-    /// <param name="content">带关键词的正文</param>
+    /// <param name="text">正文，还没带安全关键词</param>
     /// <returns>地址与载荷</returns>
-    protected abstract (Uri Uri, JsonObject Payload) Build(BotEndpoint endpoint, string content);
+    protected abstract (Uri Uri, JsonObject Payload) Build(BotEndpoint endpoint, string text);
 
     /// <summary>
     /// 读返回体：成功为 <see langword="null"/>，否则是错误说明
@@ -107,11 +106,16 @@ public abstract class WebhookBotTransport(IHttpClientFactory http) : IBotTranspo
     }
 
     /// <summary>
-    /// 纯文本载荷（钉钉与企业微信同形）
+    /// 把安全关键词放在第一行
     /// </summary>
-    /// <param name="content">正文</param>
-    /// <returns>载荷</returns>
-    protected static JsonObject TextPayload(string content) => new() { ["msgtype"] = "text", ["text"] = new JsonObject { ["content"] = content } };
+    /// <param name="endpoint">机器人</param>
+    /// <param name="text">正文</param>
+    /// <returns>带关键词的正文，没配关键词原样返回</returns>
+    protected static string WithKeyword(BotEndpoint endpoint, string text)
+    {
+        ArgumentNullException.ThrowIfNull(endpoint);
+        return string.IsNullOrWhiteSpace(endpoint.Keyword) ? text : endpoint.Keyword + "\n" + text;
+    }
 }
 
 /// <summary>
@@ -119,6 +123,7 @@ public abstract class WebhookBotTransport(IHttpClientFactory http) : IBotTranspo
 /// </summary>
 /// <remarks>
 /// 有签名密钥时在地址后加 <c>timestamp</c>（毫秒）与 <c>sign</c>（以密钥对「时间戳\n密钥」做 HMAC-SHA256，Base64 后百分号编码）
+/// 发 <c>markdown</c> 消息：换行前后都要有两个空格，会话列表里显示的标题取正文第一行
 /// </remarks>
 /// <param name="http">HTTP 客户端工厂</param>
 /// <param name="clock">时钟</param>
@@ -128,9 +133,10 @@ public sealed class DingTalkBotTransport(IHttpClientFactory http, TimeProvider c
     public override BotChannel Channel => BotChannel.DingTalk;
 
     /// <inheritdoc />
-    protected override (Uri Uri, JsonObject Payload) Build(BotEndpoint endpoint, string content)
+    protected override (Uri Uri, JsonObject Payload) Build(BotEndpoint endpoint, string text)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
+        ArgumentNullException.ThrowIfNull(text);
         var url = endpoint.WebhookUrl;
         // 配了签名密钥才签名，时间戳与签名拼在地址后面
         if (!string.IsNullOrEmpty(endpoint.Secret))
@@ -140,7 +146,14 @@ public sealed class DingTalkBotTransport(IHttpClientFactory http, TimeProvider c
             url += (url.Contains('?', StringComparison.Ordinal) ? "&" : "?") + $"timestamp={timestamp}&sign={Uri.EscapeDataString(sign)}";
         }
 
-        return (new Uri(url), TextPayload(content));
+        // 标题不认 Markdown，去掉两头的记号；整行都是记号的（如分隔线）原样用，标题不能为空
+        var firstLine = text.Split('\n', 2)[0].Trim();
+        var title = firstLine.Trim('#', '>', '*', '_', '~', '`', ' ');
+        return (new Uri(url), new JsonObject
+        {
+            ["msgtype"] = "markdown",
+            ["markdown"] = new JsonObject { ["title"] = title.Length == 0 ? firstLine : title, ["text"] = WithKeyword(endpoint, text).ReplaceLineEndings("  \n  ") },
+        });
     }
 }
 
@@ -149,6 +162,7 @@ public sealed class DingTalkBotTransport(IHttpClientFactory http, TimeProvider c
 /// </summary>
 /// <remarks>
 /// 有签名密钥时载荷里带 <c>timestamp</c>（秒）与 <c>sign</c>（以「时间戳\n密钥」为密钥对空串做 HMAC-SHA256，Base64）；返回 <c>code</c> 为 0 即成功
+/// 发只有一个 Markdown 组件的卡片；安全关键词只认标题这类文字，配了就放在卡片标题里
 /// </remarks>
 /// <param name="http">HTTP 客户端工厂</param>
 /// <param name="clock">时钟</param>
@@ -158,10 +172,20 @@ public sealed class LarkBotTransport(IHttpClientFactory http, TimeProvider clock
     public override BotChannel Channel => BotChannel.Lark;
 
     /// <inheritdoc />
-    protected override (Uri Uri, JsonObject Payload) Build(BotEndpoint endpoint, string content)
+    protected override (Uri Uri, JsonObject Payload) Build(BotEndpoint endpoint, string text)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        var payload = new JsonObject { ["msg_type"] = "text", ["content"] = new JsonObject { ["text"] = content } };
+        var card = new JsonObject
+        {
+            ["schema"] = "2.0",
+            ["body"] = new JsonObject { ["elements"] = new JsonArray(new JsonObject { ["tag"] = "markdown", ["content"] = BotMarkdown.HardBreaks(text) }) },
+        };
+        if (!string.IsNullOrWhiteSpace(endpoint.Keyword))
+        {
+            card["header"] = new JsonObject { ["title"] = new JsonObject { ["tag"] = "plain_text", ["content"] = endpoint.Keyword } };
+        }
+
+        var payload = new JsonObject { ["msg_type"] = "interactive", ["card"] = card };
         // 配了签名密钥才签名，时间戳与签名放在载荷里
         if (!string.IsNullOrEmpty(endpoint.Secret))
         {
@@ -207,10 +231,15 @@ public sealed class TelegramBotTransport(Telegram.TelegramNotifier notifier) : I
 
         // 拼一个只用来发送的机器人：管理员、群组与命令名单只管收消息，留空即可
         var bot = new Telegram.TelegramBot(endpoint.BotId ?? Guid.Empty, endpoint.BotName ?? "broadcast", endpoint.Secret, [], [], [], false);
-        var result = await notifier.SendTextAsync(bot, chatId, text, cancellationToken: cancellationToken).ConfigureAwait(false);
-        return result.Ok
-            ? TransportResult.Sent(result.MessageId?.ToString(CultureInfo.InvariantCulture))
-            : TransportResult.Failed($"{result.ErrorCode?.ToString(CultureInfo.InvariantCulture) ?? "network"}: {result.Description}");
+        var result = await notifier.SendTextAsync(bot, chatId, text, parseMode: "markdown", cancellationToken: cancellationToken).ConfigureAwait(false);
+        if (result.Ok)
+        {
+            return TransportResult.Sent(result.MessageId?.ToString(CultureInfo.InvariantCulture));
+        }
+
+        // 限流、服务端与网络错误稍后再试；其余是内容、令牌或群的问题，再发几次都一样
+        var error = $"{result.ErrorCode?.ToString(CultureInfo.InvariantCulture) ?? "network"}: {result.Description}";
+        return result.Transient ? TransportResult.Failed(error) : TransportResult.Rejected(error);
     }
 }
 
@@ -224,9 +253,9 @@ public sealed class WeComBotTransport(IHttpClientFactory http) : WebhookBotTrans
     public override BotChannel Channel => BotChannel.WeCom;
 
     /// <inheritdoc />
-    protected override (Uri Uri, JsonObject Payload) Build(BotEndpoint endpoint, string content)
+    protected override (Uri Uri, JsonObject Payload) Build(BotEndpoint endpoint, string text)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
-        return (new Uri(endpoint.WebhookUrl), TextPayload(content));
+        return (new Uri(endpoint.WebhookUrl), new JsonObject { ["msgtype"] = "markdown", ["markdown"] = new JsonObject { ["content"] = WithKeyword(endpoint, text) } });
     }
 }

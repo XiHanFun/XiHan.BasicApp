@@ -46,7 +46,7 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
     }
 
     /// <summary>
-    /// 按模板渲染一条纯文本消息，排队到本侧每个服务商的缺省机器人
+    /// 按模板渲染一条消息，排队到本侧每个服务商的缺省机器人
     /// </summary>
     /// <remarks>
     /// 没给品牌名即补上这一侧站点设置的系统名（与邮件、短信同）
@@ -62,7 +62,7 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(parameters);
         var owner = SideRows.SideOf(context);
-        // 先渲染正文：取模板、补上品牌名，渲染成纯文本（参数不做 HTML 编码）
+        // 先渲染正文：取模板、补上品牌名，渲染成 Markdown
         var template = await templates.ResolveAsync(owner, TemplateChannel.Bot, templateCode, context.CancellationToken).ConfigureAwait(false);
         if (template is null)
         {
@@ -75,12 +75,12 @@ public sealed class BotBroadcaster(MessageTemplateService templates, BotConfigSe
             return completed.Error!;
         }
 
-        if (!TemplateRenderer.TryRender(template.Content, values, html: false, out var rendered, out var error))
+        var rendered = BotMarkdown.Render(template.Content, values);
+        if (!rendered.TryGetValue(out var text))
         {
-            return Error.Validation(NotificationErrors.TemplateInvalid, NotificationMessages.TemplateInvalid, MessageArguments.Of(("detail", error ?? string.Empty)));
+            return rendered.Error!;
         }
 
-        var text = rendered.Trim();
         var sender = Guid.TryParse(context.GetSecurity().Principal.Id, out var caller) ? caller : (Guid?)null;
         // 再定发给谁：本侧每个服务商的缺省机器人，平台一侧另加 Telegram 的每个广播群
         var targets = (await bots.DefaultsAsync(owner, context.CancellationToken).ConfigureAwait(false))

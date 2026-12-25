@@ -31,22 +31,28 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// <param name="logger">日志</param>
 public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime runtime, IServiceScopeFactory scopes, TelegramOptions options, TimeProvider clock, ILogger<TelegramNotifier> logger)
 {
+    private const string Markdown = "Markdown";
+    private const string RichMessage = "rich_message";
+
     /// <summary>
     /// 发一条文本消息
     /// </summary>
+    /// <remarks>
+    /// 解析模式给 <c>markdown</c> 即发富消息：标准 Markdown 原样交给 Telegram，标题、列表、表格与正文里的按钮都认，不用转义
+    /// </remarks>
     /// <param name="bot">机器人</param>
     /// <param name="chatId">会话</param>
     /// <param name="text">正文</param>
     /// <param name="replyToMessageId">要引用的消息</param>
-    /// <param name="parseMode">解析模式（<c>none</c> / <c>markdown</c> / <c>markdownv2</c> / <c>html</c>，认不出按纯文本）</param>
+    /// <param name="parseMode">解析模式（<c>none</c> / <c>markdown</c> / <c>html</c>，认不出按纯文本）</param>
     /// <param name="replyMarkup">按钮（Bot API 的 <c>reply_markup</c>）</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>结果</returns>
     public Task<TelegramApiResult> SendTextAsync(TelegramBot bot, long chatId, string text, long? replyToMessageId = null, string? parseMode = null, JsonObject? replyMarkup = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var payload = new JsonObject { ["chat_id"] = chatId, ["text"] = text };
-        return SendAsync(bot, chatId, "sendMessage", "text", text, parseMode, payload, null, replyToMessageId, replyMarkup, alert: true, cancellationToken);
+        var payload = Worded(chatId, text, parseMode);
+        return SendAsync(bot, chatId, payload.ContainsKey(RichMessage) ? "sendRichMessage" : "sendMessage", "text", text, parseMode, payload, null, replyToMessageId, replyMarkup, alert: true, cancellationToken);
     }
 
     /// <summary>
@@ -134,7 +140,9 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     /// <returns>结果</returns>
     public Task<TelegramApiResult> EditMessageTextAsync(TelegramBot bot, long chatId, long messageId, string text, string? parseMode = null, JsonObject? replyMarkup = null, CancellationToken cancellationToken = default)
     {
-        var payload = new JsonObject { ["chat_id"] = chatId, ["message_id"] = messageId, ["text"] = text };
+        ArgumentNullException.ThrowIfNull(text);
+        var payload = Worded(chatId, text, parseMode);
+        payload["message_id"] = messageId;
         return SendAsync(bot, chatId, "editMessageText", "text", text, parseMode, payload, null, null, replyMarkup, alert: true, cancellationToken);
     }
 
@@ -206,17 +214,38 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     }
 
     /// <summary>
-    /// 解析模式的规整：认得的返回 Bot API 的写法，其余为 <see langword="null"/>（纯文本）
+    /// 解析模式的规整：认得的返回统一的写法，其余为 <see langword="null"/>（纯文本）
     /// </summary>
     /// <param name="parseMode">原值</param>
-    /// <returns>Bot API 的解析模式</returns>
+    /// <returns>解析模式</returns>
     public static string? ParseModeOf(string? parseMode) => parseMode?.Trim().ToLowerInvariant() switch
     {
-        "markdown" => "Markdown",
-        "markdownv2" => "MarkdownV2",
+        "markdown" => Markdown,
         "html" => "HTML",
         _ => null,
     };
+
+    /// <summary>
+    /// 文本消息的载荷：会话与正文
+    /// </summary>
+    /// <param name="chatId">会话</param>
+    /// <param name="text">正文</param>
+    /// <param name="parseMode">解析模式，Markdown 放进富消息，其余放进普通正文</param>
+    /// <returns>载荷</returns>
+    private static JsonObject Worded(long chatId, string text, string? parseMode)
+    {
+        var payload = new JsonObject { ["chat_id"] = chatId };
+        if (ParseModeOf(parseMode) == Markdown)
+        {
+            payload[RichMessage] = new JsonObject { ["markdown"] = BotMarkdown.HardBreaks(text) };
+        }
+        else
+        {
+            payload["text"] = text;
+        }
+
+        return payload;
+    }
 
     /// <summary>
     /// 图片与文件消息共用的载荷：会话与说明
@@ -254,9 +283,9 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     private async Task<TelegramApiResult> SendAsync(TelegramBot bot, long chatId, string method, string messageType, string? content, string? parseMode, JsonObject payload, (string Field, TelegramFile File)? upload, long? replyToMessageId, JsonObject? replyMarkup, bool alert, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(bot);
-        // 补上可选的部分：解析模式、引用（原消息已不在也照发）、按钮
+        // 补上可选的部分：解析模式（富消息不用）、引用（原消息已不在也照发）、按钮
         var mode = ParseModeOf(parseMode);
-        if (mode is not null)
+        if (mode is not null && !payload.ContainsKey(RichMessage))
         {
             payload["parse_mode"] = mode;
         }

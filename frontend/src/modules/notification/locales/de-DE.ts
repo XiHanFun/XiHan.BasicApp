@@ -315,6 +315,7 @@ export default {
       form_content: 'Inhaltsvorlage',
       form_content_placeholder: 'Vorlageninhalt eingeben',
       form_content_hint: 'Scriban-Syntax: Variablen als {\'{{\'} code {\'}}\'} schreiben; {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'} werden ebenfalls unterstützt',
+      form_content_hint_bot: 'Text in Markdown schreiben, gemeinsam für DingTalk, Lark, WeCom und Telegram: **fett**, [Text](URL), `Festbreite`; neue Zeile mit Enter. Variablen als {\'{{\'} code {\'}}\'} schreiben; {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'} werden ebenfalls unterstützt',
       form_is_html: 'Inhalt ist HTML',
       form_is_enabled: 'Aktiviert',
       form_description: 'Beschreibung (Hinweise zu Variablen)',

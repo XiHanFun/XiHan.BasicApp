@@ -315,6 +315,7 @@ export default {
       form_content: 'Modèle de contenu',
       form_content_placeholder: 'Saisissez le contenu du modèle',
       form_content_hint: 'Syntaxe Scriban : écrivez les variables sous la forme {\'{{\'} code {\'}}\'} ; {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'} sont aussi pris en charge',
+      form_content_hint_bot: 'Rédigez le corps en Markdown, commun à DingTalk, Lark, WeCom et Telegram : **gras**, [texte](URL), `chasse fixe` ; Entrée pour aller à la ligne. Écrivez les variables sous la forme {\'{{\'} code {\'}}\'} ; {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'} sont aussi pris en charge',
       form_is_html: 'Le contenu est du HTML',
       form_is_enabled: 'Activé',
       form_description: 'Description (notes sur les variables)',

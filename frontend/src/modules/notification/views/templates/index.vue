@@ -296,6 +296,10 @@ const subjectChannel = computed(() => hasSubject(form.channel))
 const subjectLabel = computed(() => form.channel === 'InApp'
   ? t('notification.templates.form_notice_title')
   : t('notification.templates.form_subject'))
+/** 正文的写法说明：机器人渠道写 Markdown，其余只讲变量 */
+const contentHint = computed(() => form.channel === 'Bot'
+  ? t('notification.templates.form_content_hint_bot')
+  : t('notification.templates.form_content_hint'))
 /** 编码与渠道是否锁住：编辑与覆盖都不许改，改了就不是同一份模板 */
 const codeLocked = computed(() => Boolean(form.id) || overriding.value)
 /** 前端自己查出的问题显示在字段下方；后端返回的错误用 toast */
@@ -438,7 +442,7 @@ async function removeRow(row: TemplateRow) {
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot :invalid="fieldErrors.invalid('content')" class="xh-span-2" required>
-          <XFieldLabel :help="t('notification.templates.form_content_hint')">
+          <XFieldLabel :help="contentHint">
             {{ t('notification.templates.form_content') }}
           </XFieldLabel>
           <XhFieldControl>

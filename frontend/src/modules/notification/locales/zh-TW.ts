@@ -315,6 +315,7 @@ export default {
       form_content: '內容範本',
       form_content_placeholder: '請輸入範本內容',
       form_content_hint: 'Scriban 語法：變數寫作 {\'{{\'} code {\'}}\'}，也支援 {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'}',
+      form_content_hint_bot: '正文寫 Markdown，釘釘、飛書、企業微信與 Telegram 共用一份：**粗體**、[文字](網址)、`等寬`，換行直接按 Enter。變數寫作 {\'{{\'} code {\'}}\'}，也支援 {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'}',
       form_is_html: '內容為 HTML',
       form_is_enabled: '是否啟用',
       form_description: '描述（可用變數說明）',

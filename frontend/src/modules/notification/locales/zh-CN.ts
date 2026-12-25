@@ -327,6 +327,7 @@ export default {
       form_content: '内容模板',
       form_content_placeholder: '请输入模板内容',
       form_content_hint: 'Scriban 语法：变量写作 {\'{{\'} code {\'}}\'}，也支持 {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'}',
+      form_content_hint_bot: '正文写 Markdown，钉钉、飞书、企业微信与 Telegram 共用一份：**加粗**、[文字](网址)、`等宽`，换行直接回车。变量写作 {\'{{\'} code {\'}}\'}，也支持 {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'}',
       form_is_html: '内容为 HTML',
       form_is_enabled: '是否启用',
       form_description: '描述（可用变量说明）',

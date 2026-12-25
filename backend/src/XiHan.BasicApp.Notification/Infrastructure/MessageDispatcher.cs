@@ -20,7 +20,7 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// </summary>
 /// <remarks>
 /// 通知包的后台循环。每轮取到点的排队记录，先用条件更新把它改成发送中（多实例只有一个能领到），
-/// 再按所属侧的缺省配置（没有取平台的）发出；成功记发出时间，失败按「第 n 次等 n 倍重试间隔」退避，用完次数即失败
+/// 再按所属侧的缺省配置（没有取平台的）发出；成功记发出时间，失败按「第 n 次等 n 倍重试间隔」退避，用完次数、或通道说再试也没用即失败
 /// 启动时把发送中超过 <see cref="NotificationOptions.StuckAfter"/> 的记录改回排队中（上个进程发到一半）
 /// </remarks>
 /// <param name="scopes">作用域工厂</param>
@@ -332,8 +332,8 @@ public sealed partial class MessageDispatcher(
     {
         var now = clock.GetUtcNow();
         var attempts = record.Attempts + 1;
-        // 状态流转：发送中 → 成功；失败且还有次数 → 回到排队中等下次；次数用完 → 失败
-        var status = result.Succeeded ? MessageSendStatus.Success : attempts >= record.MaxAttempts ? MessageSendStatus.Failed : MessageSendStatus.Pending;
+        // 状态流转：发送中 → 成功；失败且还有次数 → 回到排队中等下次；次数用完或再试也没用 → 失败
+        var status = result.Succeeded ? MessageSendStatus.Success : !result.Retryable || attempts >= record.MaxAttempts ? MessageSendStatus.Failed : MessageSendStatus.Pending;
         // 第 n 次失败等 n 倍重试间隔再试
         DateTimeOffset? next = status == MessageSendStatus.Pending ? now + (options.RetryDelay * attempts) : null;
         DateTimeOffset? sentAt = result.Succeeded ? now : null;

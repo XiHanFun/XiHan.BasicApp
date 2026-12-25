@@ -6,12 +6,17 @@
 
 ::: tip 升级须知
 - Telegram 机器人表 `sys_telegram_bot` 多一列 `enable_translation`，启动时自动补上；关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./backend/cli#schema-upgrade)
+- 机器人渠道的消息模板改按 Markdown 显示，看一遍已有的：正文里的 `*`、`_`、`#` 会被当成格式。已有的模板不会自动改，想让标题加粗要自己加
+- 二次开发的后端：Telegram 发文字的解析模式去掉 `markdownv2`，`markdown` 改收标准 Markdown，不用再转义
 :::
 
+- **新增** 机器人消息支持加粗、链接、引用等格式，钉钉、飞书、企业微信与 Telegram 共用一份 Markdown 模板（见[机器人的正文](./backend/messaging#机器人的正文)）
 - **新增** Telegram 群内中英互译：每个机器人单独开，缺省关；开启后群聊内容会发给缺省 AI 提供商的模型厂商（见[群内互译](./backend/messaging#群内互译)）
 - **新增** 二次开发：Telegram 可以直接上传图片与文件内容，别的包可以用 `ITextTranslator` 翻译文字、用 `TemplateRenderer` 渲染消息模板
 - **优化** 列表页的多选列与序号列固定在最左侧，列多往右滑时不再滑出视线
 - **优化** 能进入的平台与租户只有一处时，顶栏不再显示切换按钮
+- **修复** 富文本写的通知公告发到机器人时，不再露出 HTML 标签
+- **修复** 机器人被移出群等发不出去的 Telegram 消息，不再反复重试、反复告警
 
 ## v6.7.0（2026-12-24）
 

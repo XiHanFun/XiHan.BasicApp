@@ -315,6 +315,7 @@ export default {
       form_content: 'Content Template',
       form_content_placeholder: 'Enter template content',
       form_content_hint: 'Scriban syntax: write variables as {\'{{\'} code {\'}}\'}; {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'} are supported too',
+      form_content_hint_bot: 'Write the body in Markdown, shared by DingTalk, Lark, WeCom and Telegram: **bold**, [text](URL), `monospace`; press Enter for a new line. Write variables as {\'{{\'} code {\'}}\'}; {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'} are supported too',
       form_is_html: 'Content is HTML',
       form_is_enabled: 'Enabled',
       form_description: 'Description (variable notes)',

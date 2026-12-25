@@ -386,6 +386,7 @@ public sealed class TelegramContext
     /// </summary>
     /// <remarks>
     /// 找最近一级启用的同编码模板：群绑定所属侧的，没有取平台的；没绑定的群与私聊只看平台的。模板走消息模板的机器人渠道与读穿缓存
+    /// 渲染出来的是 Markdown，回复时把解析模式给 <c>markdown</c>
     /// </remarks>
     /// <param name="templateCode">模板编码</param>
     /// <param name="parameters">参数</param>
@@ -401,9 +402,7 @@ public sealed class TelegramContext
             return Error.Unavailable(NotificationErrors.TemplateMissing, NotificationMessages.TemplateMissing, MessageArguments.Of(("code", templateCode)));
         }
 
-        return TemplateRenderer.TryRender(template.Content, [.. parameters], html: false, out var text, out var error)
-            ? text
-            : Error.Validation(NotificationErrors.TemplateInvalid, NotificationMessages.TemplateInvalid, MessageArguments.Of(("detail", error ?? string.Empty)));
+        return BotMarkdown.Render(template.Content, parameters);
     }
 
     /// <summary>

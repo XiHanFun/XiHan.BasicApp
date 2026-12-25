@@ -315,6 +315,7 @@ export default {
       form_content: '내용 템플릿',
       form_content_placeholder: '템플릿 내용을 입력하세요',
       form_content_hint: 'Scriban 문법: 변수는 {\'{{\'} code {\'}}\'} 형식으로 쓰며 {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'}도 지원합니다',
+      form_content_hint_bot: '본문은 Markdown으로 쓰며 DingTalk, Lark, WeCom, Telegram이 함께 사용합니다: **굵게**, [텍스트](URL), `고정폭`. 줄바꿈은 Enter 키를 누르세요. 변수는 {\'{{\'} code {\'}}\'} 형식으로 쓰며 {\'{{\'} if {\'}}\'} / {\'{{\'} for {\'}}\'}도 지원합니다',
       form_is_html: '내용이 HTML',
       form_is_enabled: '사용',
       form_description: '설명(사용 가능한 변수 메모)',

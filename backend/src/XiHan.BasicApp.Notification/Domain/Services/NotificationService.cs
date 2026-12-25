@@ -870,7 +870,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     /// 机器人消息的模板参数
     /// </summary>
     /// <remarks>
-    /// 标题、正文与链接；空白的正文与链接给空值，模板里按有无分段
+    /// 标题、正文与链接；空白的正文与链接给空值，模板里按有无分段；正文按通知的格式先转成 Markdown
     /// </remarks>
     /// <param name="notification">通知</param>
     /// <returns>参数</returns>
@@ -880,7 +880,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         return
         [
             new("title", notification.Title),
-            new("content", Texts.Trimmed(notification.Content)),
+            new("content", BotMarkdown.Of(notification.Content, notification.ContentFormat)),
             new("link", Texts.Trimmed(notification.Link)),
         ];
     }
