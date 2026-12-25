@@ -6,6 +6,8 @@ const require = createRequire(import.meta.url);
 // 导航末项显示的版本号取自前端的 package.json（与后端 Directory.Build.props 同号），发版时只改那一处
 const { version } = require("../../frontend/package.json");
 
+// 站点地址，与 package.json 的 homepage 一致；sitemap.xml 与 llms.txt 里的链接都以它开头
+const site: string = "https://basicapp.docs.xihanfun.com";
 const title: string = "曦寒基础应用文档";
 const description: string = "基于 .NET + Vue 的超高颜值通用中后台开发框架，开箱即用";
 const keywords: string =
@@ -338,12 +340,13 @@ export default defineXiHanConfig({
   description,
   keywords,
   repo: "XiHan.BasicApp",
+  // 构建时产出 sitemap.xml 供搜索引擎发现全部页面；public/robots.txt 指向它
+  sitemap: { hostname: site },
   llms: {
     title: "曦寒基础应用",
     summary:
       "后端基于 .NET 10 与 XiHan.Framework 的能力包与操作契约（一份契约同时服务 HTTP / gRPC / MCP），前端基于 Vue 与 XiHan.UI，契约层由后端 openapi.json 生成；内置多租户、RBAC + Deny + 继承委托 + 数据范围 + 字段安全 + ABAC 的权限体系。",
-    // 与 package.json 的 homepage 一致
-    site: "https://basicapp.docs.xihanfun.com",
+    site,
     sections: [
       { dir: ".", label: "开始" },
       { dir: "guide", label: "学习路线" },

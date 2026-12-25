@@ -21,6 +21,8 @@ interface ImportMetaEnv {
   readonly VITE_PORT?: string
   /** 缺省的系统名：站点设置里没有时用，index.html 的标题也取它 */
   readonly VITE_APP_TITLE: string
+  /** 页面描述：只用在 index.html 的 description，供搜索引擎作结果摘要，界面上不显示 */
+  readonly VITE_APP_META_DESCRIPTION: string
   /** 缺省的 Logo 与浏览器图标：站点设置里没有时用，index.html 的图标也取它 */
   readonly VITE_APP_LOGO: string
   /** 登录页缺省的标语：站点设置里没有时用；为空即用界面自带的各语言文案 */
