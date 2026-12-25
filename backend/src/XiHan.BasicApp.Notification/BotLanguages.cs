@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.Notification;
 /// </summary>
 /// <remarks>
 /// 与界面同一份 10 种区域。机器人渠道的模板按语言各写一份，机器人与会话各记一种，
-/// 群里的语言按钮显示的是这里的本地名称
+/// <c>/language</c> 的按钮显示的是这里的本地名称
 /// </remarks>
 public static class BotLanguages
 {

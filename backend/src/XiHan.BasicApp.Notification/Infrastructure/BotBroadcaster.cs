@@ -106,22 +106,20 @@ public sealed class BotBroadcaster(
                 Channel = target.Channel,
                 ChatId = target.ChatId,
                 ConfigId = target.ConfigId,
-                Language = template.Language,
                 MaxAttempts = options.MaxAttempts,
                 BusinessType = message.BusinessType,
                 BusinessId = message.BusinessId,
             };
-            // Telegram 把按钮与重新渲染要的东西存下来，别家没有按钮，把链接接在正文后面
+            // 按钮文字也按群的语言。Telegram 把按钮存下来，点的时候按 ID 找回；别家没有按钮，把链接接在正文后面
+            var buttons = (message.Buttons ?? []).Select(b => b with { Label = localizer.TextOf(b.Label, target.Language) }).ToList();
             if (target.Channel == BotChannel.Telegram)
             {
                 row.Content = text;
-                row.TemplateCode = message.TemplateCode;
-                row.Parameters = JsonSerializer.Serialize(values.ToDictionary(static v => v.Key, static v => v.Value ?? string.Empty, StringComparer.Ordinal), NotificationJsonContext.Default.DictionaryStringString);
-                row.Buttons = message.Buttons is { Count: > 0 } buttons ? JsonSerializer.Serialize([.. buttons], NotificationJsonContext.Default.ListBotButton) : null;
+                row.Buttons = buttons.Count > 0 ? JsonSerializer.Serialize(buttons, NotificationJsonContext.Default.ListBotButton) : null;
             }
             else
             {
-                row.Content = WithLinks(text, message.Buttons, template.Language);
+                row.Content = WithLinks(text, buttons);
             }
 
             var added = await messages.AddAsync(row, context.CancellationToken).ConfigureAwait(false);
@@ -169,14 +167,13 @@ public sealed class BotBroadcaster(
     /// 把链接按钮接在正文后面
     /// </summary>
     /// <param name="text">正文</param>
-    /// <param name="buttons">按钮</param>
-    /// <param name="language">正文的语言</param>
+    /// <param name="buttons">按钮，文字已翻译好</param>
     /// <returns>带链接的正文；动作按钮与正文里已有的网址不接</returns>
-    private string WithLinks(string text, IReadOnlyList<BotButton>? buttons, string language)
+    private static string WithLinks(string text, List<BotButton> buttons)
     {
-        var links = (buttons ?? [])
+        var links = buttons
             .Where(b => b.Url is { } url && !text.Contains(url, StringComparison.OrdinalIgnoreCase))
-            .Select(b => $"[{localizer.TextOf(b.Label, language)}]({b.Url})")
+            .Select(b => $"[{b.Label}]({b.Url})")
             .ToList();
         return links.Count == 0 ? text : $"{text}\n\n{string.Join("  ", links)}";
     }

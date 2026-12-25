@@ -179,8 +179,8 @@ public sealed class BotTests : IDisposable
         Assert.Equal(2, byChannel[BotChannel.Telegram].Count());
         Assert.All(byChannel[BotChannel.Telegram], static s =>
         {
-            var rows = s.Keyboard!["inline_keyboard"]!.AsArray();
-            Assert.Equal(("Notice: Linked", "查看详情", "https://app.example.com/n/1", "English"), (s.Text, rows[0]![0]!["text"]!.GetValue<string>(), rows[0]![0]!["url"]!.GetValue<string>(), rows[1]![0]!["text"]!.GetValue<string>()));
+            var button = Assert.Single(Assert.Single(s.Keyboard!["inline_keyboard"]!.AsArray())!.AsArray())!;
+            Assert.Equal(("Notice: Linked", "查看详情", "https://app.example.com/n/1"), (s.Text, button["text"]!.GetValue<string>(), button["url"]!.GetValue<string>()));
         });
 
         // 模板停用了，机器人渠道即不可用（与邮件、短信同，不悄悄改发别的）

@@ -30,7 +30,7 @@ public static class TelegramCommands
     /// <remarks>
     /// 广播群不必在白名单里，消息下面的按钮照样要点得动；这几个处理器各自核对消息是不是发到这个会话的、点的人能不能点
     /// </remarks>
-    public static IReadOnlySet<string> AlwaysAvailableActions { get; } = new HashSet<string>([LanguageCommandHandler.CallbackAction, BotMessageActionHandler.CallbackAction, BotMessageLanguageHandler.CallbackAction], StringComparer.OrdinalIgnoreCase);
+    public static IReadOnlySet<string> AlwaysAvailableActions { get; } = new HashSet<string>([LanguageCommandHandler.CallbackAction, BotMessageActionHandler.CallbackAction], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// 规整一个命令 token

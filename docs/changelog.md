@@ -14,7 +14,7 @@
 
 - **新增** 机器人消息支持加粗、链接、引用等格式，钉钉、飞书、企业微信与 Telegram 共用一份 Markdown 模板（见[机器人的正文](./backend/messaging#机器人的正文)）
 - **新增** Telegram 机器人的消息可以带按钮：打开网页，或由机器人管理员在群里直接处理（见[机器人的按钮](./backend/messaging#机器人的按钮)）
-- **新增** 机器人消息支持 10 种语言：模板按语言各建一份，每个群用 `/language` 选自己的语言，消息下面也能当场换（见[多语言](./backend/messaging#机器人的语言)）
+- **新增** 机器人消息支持 10 种语言：模板按语言各建一份，每个群用 `/language` 选自己的语言，按钮文字一起跟着换（见[多语言](./backend/messaging#机器人的语言)）
 - **新增** 登录地址被自动封禁时发机器人告警，在 Telegram 群里点一下就能解封（见[封禁告警](./backend/access-policy#登录封禁告警)）
 - **新增** Telegram 群内中英互译：每个机器人单独开，缺省关；开启后群聊内容会发给缺省 AI 提供商的模型厂商（见[群内互译](./backend/messaging#群内互译)）
 - **新增** 二次开发：用 `IBotMessenger` 往群里发带按钮的消息，用 `IBotAction` 登记按钮执行的动作；Telegram 可以直接上传图片与文件内容，别的包可以用 `ITextTranslator` 翻译文字、用 `TemplateRenderer` 渲染消息模板

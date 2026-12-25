@@ -11,7 +11,6 @@ using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Infrastructure.Telegram;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -32,7 +31,6 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// <param name="emailTransport">邮件通道</param>
 /// <param name="smsTransports">短信通道（每个服务商一个）</param>
 /// <param name="botTransports">机器人通道（每个服务商一个）</param>
-/// <param name="localizer">机器人消息按钮文字的翻译</param>
 /// <param name="logger">日志</param>
 public sealed partial class MessageDispatcher(
     IServiceScopeFactory scopes,
@@ -42,7 +40,6 @@ public sealed partial class MessageDispatcher(
     IEmailTransport emailTransport,
     IEnumerable<ISmsTransport> smsTransports,
     IEnumerable<IBotTransport> botTransports,
-    IMessageLocalizer localizer,
     ILogger<MessageDispatcher> logger)
 {
     private const int BatchSize = 20;
@@ -261,8 +258,7 @@ public sealed partial class MessageDispatcher(
             {
                 var telegram = services.GetRequiredService<TelegramBotService>();
                 var bot = await telegram.FindAsync(configId, ct).ConfigureAwait(false);
-                var versions = row.TemplateCode is { } code ? await services.GetRequiredService<MessageTemplateService>().VersionsAsync(row.OwnerTenantId, TemplateChannel.Bot, code, ct).ConfigureAwait(false) : [];
-                return (row, bot.TryGetValue(out var b) && b.IsEnabled && row.ChatId is { } chat ? telegram.EndpointOf(b, chat) : null, null, TelegramKeyboard.Of(row, versions, localizer));
+                return (row, bot.TryGetValue(out var b) && b.IsEnabled && row.ChatId is { } chat ? telegram.EndpointOf(b, chat) : null, null, TelegramKeyboard.Of(row));
             }
 
             // 钉钉、飞书、企业微信用本侧自己的机器人，停用或已删就没有目标

@@ -155,7 +155,6 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, LanguageCommandHandler>());
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCallbackHandler, LanguageCommandHandler>());
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCallbackHandler, BotMessageActionHandler>());
-        context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCallbackHandler, BotMessageLanguageHandler>());
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramMessageHandler, GroupTranslationHandler>());
         context.Services.AddSingleton<MessageDispatcher>();
         context.Services.AddSeeder<MessageTemplateSeeder>();

@@ -20,7 +20,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证机器人消息的按钮与多语言
 /// </summary>
 /// <remarks>
-/// 模板按语言各一份，发到群里用这个群的语言；链接与动作按钮、换语言按钮的样子；换语言全群一起换、原消息就地变；
+/// 模板按语言各一份，正文与按钮都用这个群的语言，写死文字的按钮原样显示；链接与动作按钮的样子；
 /// 动作只有机器人管理员点得动、只受理一次、失败可以再点，做完去掉按钮并回一句结果；<c>/language</c> 看与改会话的语言；
 /// 登录地址被自动封禁时发告警，群里点一下就解封
 /// </remarks>
@@ -40,7 +40,7 @@ public sealed class TelegramButtonTests : IDisposable
     public void Dispose() => _database.Dispose();
 
     [Fact]
-    public async Task Buttons_SwitchTheLanguageForEveryone_AndRunOnlyOnceForAdmins()
+    public async Task Buttons_FollowTheLanguageOfTheChat_AndRunOnlyOnceForAdmins()
     {
         var (server, platform, _) = await StartAsync(builder => builder.Services.AddBotAction<ApproveAction>());
         await using var running = server;
@@ -52,50 +52,45 @@ public sealed class TelegramButtonTests : IDisposable
         Assert.Equal("en-US", body.GetProperty("language").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(server, HttpMethod.Post, "/api/message-templates", english, platform)).Status);
 
-        // 按钮：链接与动作两个一行（localhost 的链接 Telegram 不收，不带），最后一行换语言，当前语言不列
+        // 群换成英文：正文取英文那份，消息键的按钮也翻成英文，写死文字的原样；链接与动作两个一行（localhost 的链接 Telegram 不收，不带）
+        Assert.Equal("Language changed to English.", await ReplyAsync(server, Group, Admin, "/language en-US"));
         await EnqueueAsync(server, "Deploy v7",
-            BotButton.Link("Open", new Uri("https://app.example.com/release/7")),
+            BotButton.Link(NotificationMessages.BotButtonDetails, new Uri("https://app.example.com/release/7")),
             BotButton.Link("Local", new Uri("http://localhost:9100/release/7")),
-            BotButton.Run("Approve", ApproveAction.ActionCode, "v7", BotButtonStyle.Success));
+            BotButton.Run("通过", ApproveAction.ActionCode, "v7", BotButtonStyle.Success));
         var sent = await WaitAsync("sendRichMessage");
-        Assert.Equal((Group, "**Deploy v7**"), (sent["chat_id"]!.GetValue<long>(), TextOf(sent)));
-        var keyboard = Keyboard(sent);
-        Assert.Equal(2, keyboard.Count);
-        Assert.Equal(["Open", "Approve"], keyboard[0].Select(static b => b["text"]!.GetValue<string>()));
-        Assert.Equal("https://app.example.com/release/7", keyboard[0][0]["url"]!.GetValue<string>());
-        Assert.Equal("success", keyboard[0][1]["style"]!.GetValue<string>());
-        var approve = keyboard[0][1]["callback_data"]!.GetValue<string>();
-        var toEnglish = Assert.Single(keyboard[1]);
-        Assert.Equal("English", toEnglish["text"]!.GetValue<string>());
-
-        // 换语言谁都能点：原消息就地换成英文，换语言的按钮变成中文，群自己的语言不变
-        var edited = Assert.Single(await ClickAsync(server, Member, toEnglish["callback_data"]!.GetValue<string>()), static c => c.Method == "editMessageText").Payload;
-        Assert.Equal((Group, 20, "Notice: **Deploy v7**"), (edited["chat_id"]!.GetValue<long>(), edited["message_id"]!.GetValue<int>(), TextOf(edited)));
-        Assert.Equal("简体中文", Assert.Single(Keyboard(edited)[1])["text"]!.GetValue<string>());
+        Assert.Equal((Group, "Notice: **Deploy v7**"), (sent["chat_id"]!.GetValue<long>(), TextOf(sent)));
+        var row = Assert.Single(Keyboard(sent));
+        Assert.Equal(["View details", "通过"], row.Select(static b => b["text"]!.GetValue<string>()));
+        Assert.Equal("https://app.example.com/release/7", row[0]["url"]!.GetValue<string>());
+        Assert.Equal("success", row[1]["style"]!.GetValue<string>());
+        var approve = row[1]["callback_data"]!.GetValue<string>();
 
         // 动作只有机器人管理员点得动；别的会话拿着这个数据也没用
-        Assert.Equal((true, "该操作仅管理员可用。"), Alert(await ClickAsync(server, Member, approve)));
+        Assert.Equal((true, "Only administrators can do this."), Alert(await ClickAsync(server, Member, approve)));
         Assert.Equal((true, "这个按钮已失效。"), Alert(await ClickAsync(server, Admin, approve, chatId: Admin)));
-        Assert.Equal((true, "这个按钮已失效。"), Alert(await ClickAsync(server, Admin, approve[..^1] + "9")));
+        Assert.Equal((true, "This button no longer works."), Alert(await ClickAsync(server, Admin, approve[..^1] + "9")));
 
         // 动作失败：原因弹给点的人看，占住的一起回滚，可以再点
         ApproveAction.Refusals = 1;
-        Assert.Equal((true, "绑定码无效或已过期，请在管理后台重新生成。"), Alert(await ClickAsync(server, Admin, approve)));
+        Assert.Equal((true, "The binding code is invalid or has expired. Generate a new one in the admin console."), Alert(await ClickAsync(server, Admin, approve)));
 
-        // 做成了：去掉动作按钮（链接与换语言留着），用消息此刻的语言回一句结果
+        // 做成了：去掉动作按钮（链接留着），用群的语言回一句结果
         var done = await ClickAsync(server, Admin, approve);
         Assert.Equal(["editMessageReplyMarkup", "sendMessage", "answerCallbackQuery"], done.Select(static c => c.Method));
-        Assert.Equal(["Open", "简体中文"], Keyboard(done[0].Payload).SelectMany(static r => r).Select(static b => b["text"]!.GetValue<string>()));
+        Assert.Equal(["View details"], Keyboard(done[0].Payload).SelectMany(static r => r).Select(static b => b["text"]!.GetValue<string>()));
         Assert.Equal("v7 approved (en-US)\nHandled by: Ann Lee (1001)", done[1].Payload["text"]!.GetValue<string>());
 
         // 再点：告诉他谁处理过了，动作不重复执行
-        Assert.Equal((true, "已由 Ann Lee (1001) 处理。"), Alert(await ClickAsync(server, Admin, approve)));
+        Assert.Equal((true, "Already handled by Ann Lee (1001)."), Alert(await ClickAsync(server, Admin, approve)));
         Assert.Equal(1, ApproveAction.Runs);
 
-        // 处理过之后换语言，动作按钮不会回来
-        var back = Assert.Single(await ClickAsync(server, Member, Keyboard(done[0].Payload)[1][0]["callback_data"]!.GetValue<string>()), static c => c.Method == "editMessageText").Payload;
-        Assert.Equal("**Deploy v7**", TextOf(back));
-        Assert.Equal(["Open", "English"], Keyboard(back).SelectMany(static r => r).Select(static b => b["text"]!.GetValue<string>()));
+        // 没有日文的模板：正文退回中文那份，按钮仍按群的语言
+        await SayAsync(server, Group, Admin, "/language ja-JP");
+        await EnqueueAsync(server, "Deploy v8", BotButton.Link(NotificationMessages.BotButtonDetails, new Uri("https://app.example.com/release/8")));
+        var fallback = await WaitAsync("sendRichMessage", skip: 1);
+        Assert.Equal("**Deploy v8**", TextOf(fallback));
+        Assert.Equal("詳細を見る", Assert.Single(Assert.Single(Keyboard(fallback)))["text"]!.GetValue<string>());
     }
 
     [Fact]

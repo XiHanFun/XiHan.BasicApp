@@ -38,7 +38,7 @@ public enum BotButtonStyle
 /// 机器人消息下面的一个按钮
 /// </summary>
 /// <remarks>
-/// 两种：<see cref="Link"/> 打开网页，<see cref="Run"/> 在群里点一下就执行一个动作。文字写消息键即按消息的语言翻译，写别的原样显示
+/// 两种：<see cref="Link"/> 打开网页，<see cref="Run"/> 在群里点一下就执行一个动作。文字写消息键即按群的语言翻译，写别的原样显示
 /// 只有 Telegram 有按钮；钉钉、飞书与企业微信把链接接在正文后面，动作不显示
 /// </remarks>
 /// <param name="Label">文字（消息键或原文）</param>
@@ -124,7 +124,7 @@ public interface IBotMessenger
 /// 一次点击
 /// </summary>
 /// <param name="Argument">按钮带的参数</param>
-/// <param name="Language">这条消息此刻的语言，结果用它写</param>
+/// <param name="Language">群现在的语言，结果用它写</param>
 /// <param name="Operator">点的人（群里显示的名字与 Telegram 用户 ID）</param>
 public sealed record BotActionRequest(string Argument, string Language, string Operator);
 
