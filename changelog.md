@@ -4,10 +4,10 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
-## 未发布
+## v6.8.0（2026-12-26）
 
 ::: tip 升级须知
-- 表结构有变化，启动时自动升级：新增表 `sys_telegram_chat`，消息模板、机器人与机器人消息的表多几列，并执行一份升级脚本。关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./backend/cli#schema-upgrade)
+- 表结构有变化，升级前先备份库。启动时自动升级：新增表 `sys_telegram_chat`，消息模板、机器人与机器人消息的表多几列，并执行一份升级脚本。关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./backend/cli#schema-upgrade)
 - 库是 MySQL 的：升级脚本要临时建一个存储过程，连接账号要有 `CREATE ROUTINE`、`ALTER ROUTINE` 与 `EXECUTE` 权限
 - 配置节 `BasicApp:Notification:Telegram:Texts` 移除，机器人的提示改为按会话的语言显示，在这里改过的文案不再生效
 - 机器人渠道的消息模板改按 Markdown 显示，看一遍已有的：正文里的 `*`、`_`、`#` 会被当成格式。已有的模板不会自动改，想让标题加粗要自己加
@@ -16,12 +16,13 @@
 
 - **新增** 机器人消息支持加粗、链接、引用等格式，钉钉、飞书、企业微信与 Telegram 共用一份 Markdown 模板（见[机器人的正文](./backend/messaging#机器人的正文)）
 - **新增** Telegram 机器人的消息可以带按钮：打开网页，或由机器人管理员在群里直接处理（见[机器人的按钮](./backend/messaging#机器人的按钮)）
-- **新增** 机器人消息支持 10 种语言：模板按语言各建一份，每个群用 `/language` 选自己的语言，消息下面也能当场换（见[多语言](./backend/messaging#机器人的语言)）
+- **新增** 机器人消息支持 10 种语言：模板按语言各建一份，机器人可设缺省语言，Telegram 群里用 `/language` 换（见[多语言](./backend/messaging#机器人的语言)）
 - **新增** 登录地址被自动封禁时发机器人告警，在 Telegram 群里点一下就能解封（见[封禁告警](./backend/access-policy#登录封禁告警)）
 - **新增** Telegram 群内中英互译：每个机器人单独开，缺省关；开启后群聊内容会发给缺省 AI 提供商的模型厂商（见[群内互译](./backend/messaging#群内互译)）
 - **新增** 二次开发：用 `IBotMessenger` 往群里发带按钮的消息，用 `IBotAction` 登记按钮执行的动作；Telegram 可以直接上传图片与文件内容，别的包可以用 `ITextTranslator` 翻译文字、用 `TemplateRenderer` 渲染消息模板
 - **优化** 列表页的多选列与序号列固定在最左侧，列多往右滑时不再滑出视线
 - **优化** 能进入的平台与租户只有一处时，顶栏不再显示切换按钮
+- **修复** 导出中心的文件里，时间按导出人的时区与页面上的格式写，不再是 UTC 原文
 - **修复** 富文本写的通知公告发到机器人时，不再露出 HTML 标签
 - **修复** 机器人被移出群等发不出去的 Telegram 消息，不再反复重试、反复告警
 
