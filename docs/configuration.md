@@ -965,6 +965,7 @@ Vite 按模式叠加读取，后者覆盖前者（见 [Vite 文档](https://cn.v
 | `VITE_API_BASE_URL` | 空（同源） | 构建期 API 源，如 `https://api.example.com`；文件直链与实时 Hub 也按它拼后端地址 |
 | `VITE_API_PREFIX` | `/api` | 只用于从 `VITE_API_BASE_URL` 去掉接口前缀、得到实时 Hub 的后端地址；与后端 `XiHan:Protocols:Http:RoutePrefix` 一致即可 |
 | `VITE_APP_TITLE` | `XiHan.BasicApp` | 缺省的系统名：页面刚打开时的标题，[站点设置](./backend/settings#站点设置与租户品牌)取不到或没有系统名时也用它；平时改名去站点设置页 |
+| `VITE_APP_META_DESCRIPTION` | 本项目的一句话介绍 | 页面描述（`index.html` 的 `description`），搜索引擎的结果摘要取它，界面上不显示；换成自己产品的介绍 |
 | `VITE_APP_LOGO` | `/favicon.png` | 缺省的 Logo 与浏览器图标：`public/` 下文件的站内路径，或完整地址；站点设置里没传时用它 |
 | `VITE_APP_SUBTITLE` | 空 | 登录页缺省的标语（左侧大标题），站点设置取不到或没填时用；留空即用界面自带的各语言文案，填了各语言都显示这一句 |
 | `VITE_APP_DESCRIPTION` | 空 | 登录页缺省的说明（标语下面那句），取用规则与标语相同 |
