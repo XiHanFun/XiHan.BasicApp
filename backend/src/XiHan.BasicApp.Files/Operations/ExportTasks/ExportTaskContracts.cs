@@ -5,6 +5,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Domain.Services;
+using XiHan.BasicApp.Files.Infrastructure;
 
 namespace XiHan.BasicApp.Files.Operations.ExportTasks;
 
@@ -14,10 +15,12 @@ namespace XiHan.BasicApp.Files.Operations.ExportTasks;
 /// <param name="Key">字段在列表响应一行里的路径：属性名，深一层用点号接，数组用下标（如 <c>last.startedAt</c>、<c>triggers.0.kind</c>）；<c>|</c> 分隔几条备选，取第一条有文字的</param>
 /// <param name="Title">表头</param>
 /// <param name="ValueMap">原值到显示文字的映射</param>
+/// <param name="Type">取值形状：日期与日期时间的列按导出时区写</param>
 public sealed record ExportColumnRequest(
     [Required, StringLength(128, MinimumLength = 1)] string Key,
     [Required, StringLength(256, MinimumLength = 1)] string Title,
-    IReadOnlyDictionary<string, string>? ValueMap = null);
+    IReadOnlyDictionary<string, string>? ValueMap = null,
+    ExportValueType Type = ExportValueType.Text);
 
 /// <summary>
 /// <c>export-tasks.submit</c> 的请求
@@ -28,13 +31,15 @@ public sealed record ExportColumnRequest(
 /// <param name="Scope">范围：当前页、搜索结果或全部</param>
 /// <param name="Format">格式</param>
 /// <param name="QuerySnapshot">查询快照（列表操作的分页请求 JSON）</param>
+/// <param name="TimeZone">导出时区（IANA 名，如 <c>Asia/Shanghai</c>）：日期与日期时间的列按它写；不填照列表响应里的原文写</param>
 public sealed record SubmitExportTaskRequest(
     [Required, StringLength(128, MinimumLength = 1)] string BusinessType,
     [Required, MinLength(1), MaxLength(200)] IReadOnlyList<ExportColumnRequest> Columns,
     [StringLength(256)] string? TaskName = null,
     ExportScope Scope = ExportScope.SearchResult,
     ExportFormat Format = ExportFormat.Csv,
-    [StringLength(20000)] string? QuerySnapshot = null)
+    [StringLength(20000)] string? QuerySnapshot = null,
+    [StringLength(64)] string? TimeZone = null)
 {
     /// <summary>
     /// 转成提交内容（列序列化成快照）
@@ -42,8 +47,8 @@ public sealed record SubmitExportTaskRequest(
     /// <returns>提交内容</returns>
     public ExportSubmission ToSubmission()
     {
-        var columns = Columns.Select(static c => new ExportColumnSnapshot(c.Key, c.Title, c.ValueMap)).ToList();
-        return new ExportSubmission(BusinessType, TaskName, Scope, Format, QuerySnapshot, JsonSerializer.Serialize(columns, FilesJsonContext.Default.ListExportColumnSnapshot));
+        var columns = Columns.Select(static c => new ExportColumnSnapshot(c.Key, c.Title, c.ValueMap, c.Type)).ToList();
+        return new ExportSubmission(BusinessType, TaskName, Scope, Format, QuerySnapshot, JsonSerializer.Serialize(columns, FilesJsonContext.Default.ListExportColumnSnapshot), TimeZone);
     }
 }
 
@@ -53,7 +58,8 @@ public sealed record SubmitExportTaskRequest(
 /// <param name="Key">字段名</param>
 /// <param name="Title">表头</param>
 /// <param name="ValueMap">映射</param>
-public sealed record ExportColumnSnapshot(string Key, string Title, IReadOnlyDictionary<string, string>? ValueMap);
+/// <param name="Type">取值形状</param>
+public sealed record ExportColumnSnapshot(string Key, string Title, IReadOnlyDictionary<string, string>? ValueMap, ExportValueType Type);
 
 /// <summary>
 /// 一个导出任务

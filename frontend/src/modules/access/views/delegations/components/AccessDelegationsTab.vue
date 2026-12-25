@@ -137,7 +137,7 @@ const fields = computed<ListFieldSchema[]>(() => [
   {
     key: 'expiresAt',
     title: t('access.delegations.fields.validity'),
-    dataType: 'string',
+    dataType: 'datetime',
     sortable: true,
     minWidth: 300,
     order: 5,

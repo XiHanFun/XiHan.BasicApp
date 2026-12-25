@@ -3,6 +3,7 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
+import type { ExportValueType } from '~/types'
 import dayjs from 'dayjs'
 import timezone from 'dayjs/plugin/timezone'
 import utc from 'dayjs/plugin/utc'
@@ -88,6 +89,18 @@ export function formatDate(
   format = 'YYYY-MM-DD HH:mm:ss',
 ): string {
   return formatDateTime(date, displayTimeZone.value, format)
+}
+
+/** 字段类型在导出中心的取值形状：日期与日期时间交给后端按导出时区写，写法与 formatDate 一致，其余照原值 */
+export function exportValueType(dataType: string): ExportValueType {
+  switch (dataType) {
+    case 'date':
+      return 'Date'
+    case 'datetime':
+      return 'DateTime'
+    default:
+      return 'Text'
+  }
 }
 
 /**

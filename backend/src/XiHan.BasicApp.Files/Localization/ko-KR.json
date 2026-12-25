@@ -90,6 +90,7 @@
   "files.export.target_invalid": "{businessType}은(는) 내보낼 수 있는 목록 작업이 아닙니다.",
   "files.export.columns_required": "내보낼 열을 하나 이상 고르세요.",
   "files.export.query_invalid": "조회 스냅숏은 JSON 객체여야 합니다.",
+  "files.export.time_zone_invalid": "시간대 {timeZone}을(를) 인식할 수 없습니다.",
   "files.export.not_pending": "내보내기 작업이 {status} 상태입니다. 대기 중인 것만 취소할 수 있고 실행 중인 것은 삭제할 수 없습니다.",
   "files.export.credential_missing": "이 호출에 로그인 자격 증명이 없어 내보내기를 백그라운드에서 내 신원으로 실행할 수 없습니다.",
   "files.export.cancelled": "취소됨",

@@ -1259,6 +1259,42 @@ describe('应用上下文：壳层接口接到契约操作', () => {
     ])
   })
 
+  it('导出中心：export-tasks.submit 收范围与格式的名称，列的取值形状与导出时区照交', async () => {
+    const calls: Call[] = []
+    record(calls, () => json(200, {}))
+    await useAppContext().apis.exportTaskApi.submit({
+      businessType: 'users.list',
+      scope: 1,
+      format: 1,
+      columns: [
+        { key: 'createdAt', title: '创建时间', type: 'DateTime' },
+      ],
+      timeZone: 'Asia/Tokyo',
+    })
+    expect(calls).toEqual([
+      {
+        method: 'POST',
+        url: '/api/export-tasks:submit',
+        body: {
+          businessType: 'users.list',
+          taskName: null,
+          scope: 'SearchResult',
+          format: 'Xlsx',
+          querySnapshot: null,
+          columns: [
+            {
+              key: 'createdAt',
+              title: '创建时间',
+              valueMap: null,
+              type: 'DateTime',
+            },
+          ],
+          timeZone: 'Asia/Tokyo',
+        },
+      },
+    ])
+  })
+
   it('个人资料：profile.get 投影成壳层的资料——显示名进 nickName、头像是文件主键、性别换成数字、上次改名换成 *Time，下次可改时间没到即不能改，没有的字段不给', async () => {
     const calls: Call[] = []
     const later = new Date(Date.now() + 10 * DAY).toISOString()

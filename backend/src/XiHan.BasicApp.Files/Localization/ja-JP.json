@@ -90,6 +90,7 @@
   "files.export.target_invalid": "{businessType} はエクスポートできる一覧操作ではありません。",
   "files.export.columns_required": "エクスポートする列を 1 つ以上選んでください。",
   "files.export.query_invalid": "検索スナップショットは JSON オブジェクトにしてください。",
+  "files.export.time_zone_invalid": "タイムゾーン {timeZone} を認識できません。",
   "files.export.not_pending": "エクスポートタスクは {status} 状態です。取り消せるのは待機中だけで、実行中は削除できません。",
   "files.export.credential_missing": "この呼び出しにはサインインの資格情報がないため、エクスポートをあなたとしてバックグラウンドで実行できません。",
   "files.export.cancelled": "取り消し済み",

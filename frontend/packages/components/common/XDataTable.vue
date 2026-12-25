@@ -137,6 +137,8 @@ const COLUMN_ALIGN = { left: 'start', center: 'center', right: 'end' } as const
 /**
  * width 只是 flex 基准，容器不够时各列按比例压缩；minWidth 交给组件库当这一列的下限，
  * 没写的列压到皮肤的 --xh-table-cell-min-w 为止
+ *
+ * 勾选列一律钉在行首，与列表页表格一致：列多横向滚动时照样能勾选
  */
 const tableColumns = computed<TableColumnDef[]>(() => [
   ...(props.selectable
@@ -144,9 +146,7 @@ const tableColumns = computed<TableColumnDef[]>(() => [
         {
           id: SELECT_COL,
           width: SELECT_COL_W,
-          ...(props.columns.some(c => c.fixed === 'left')
-            ? { sticky: 'start' as const }
-            : {}),
+          sticky: 'start' as const,
         },
       ]
     : []),

@@ -53,7 +53,7 @@ export default {
       },
       welcome_greeting: 'Bem-vindo ao {name}',
       welcome_official: 'Oficial',
-      welcome_desc: 'Um núcleo de administração de uso geral, caprichado, construído sobre XiHan.Framework e XiHan.UI. É o aplicativo base do ecossistema de código aberto XiHanFun, que cobre framework, componentes e aplicações.',
+      welcome_desc: 'Um núcleo de administração de uso geral, bonito e pronto para usar, em .NET + Vue. É o aplicativo base do ecossistema de código aberto XiHanFun, construído sobre XiHan.Framework e XiHan.UI.',
       welcome_version: 'Versão atual {version}',
       welcome_docs: 'Documentação',
       welcome_changelog: 'Novidades',

@@ -2,7 +2,7 @@
   "name": "xihan-basicapp-docs",
   "version": "6.7.0",
   "type": "module",
-  "description": "XiHan.BasicApp 6.0 document site. Capability-package admin application built on XiHan.Framework 5 and XiHan.UI.",
+  "description": "XiHan.BasicApp document site. A beautiful general-purpose admin kernel on .NET + Vue, ready out of the box.",
   "author": {
     "name": "XiHanFun"
   },

@@ -4,7 +4,7 @@
   "version": "6.7.0",
   "private": true,
   "packageManager": "pnpm@12.30.1",
-  "description": "XiHan BasicApp - An enterprise multi-tenant admin kernel built on XiHan.Framework and XiHan.UI",
+  "description": "XiHan.BasicApp frontend - A beautiful general-purpose admin kernel on .NET + Vue, ready out of the box",
   "keyword": [
     "XiHan",
     "BasicApp",

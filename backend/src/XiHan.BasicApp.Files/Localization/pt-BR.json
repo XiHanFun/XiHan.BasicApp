@@ -90,6 +90,7 @@
   "files.export.target_invalid": "{businessType} não é uma operação de lista exportável.",
   "files.export.columns_required": "Escolha pelo menos uma coluna para exportar.",
   "files.export.query_invalid": "O instantâneo da consulta deve ser um objeto JSON.",
+  "files.export.time_zone_invalid": "Fuso horário desconhecido: {timeZone}.",
   "files.export.not_pending": "A tarefa de exportação está {status}; só as na fila podem ser canceladas e as em execução não podem ser excluídas.",
   "files.export.credential_missing": "Esta chamada não traz credencial de login, então a exportação não pode rodar em segundo plano com a sua identidade.",
   "files.export.cancelled": "Cancelada",

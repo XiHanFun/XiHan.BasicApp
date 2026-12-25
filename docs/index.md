@@ -5,7 +5,7 @@ titleTemplate: XiHan.BasicApp 文档
 
 hero:
   name: 曦寒基础应用
-  text: 能力包式中后台应用
+  text: 超高颜值通用<br>中后台开发框架
   tagline: 后端基于 XiHan.Framework，前端基于 XiHan.UI；一份操作契约同时发布为 HTTP、gRPC 与 MCP，内置多租户与多层授权。
   image:
     src: /images/logo.png

@@ -1422,7 +1422,7 @@ export default {
       phone_placeholder: 'Enter phone number',
       phone_invalid: 'Please enter a valid 11-digit phone number',
       code_login_subtitle: 'Enter your phone number to receive a verification code',
-      slogan_title: 'Enterprise-Grade Admin Platform Core',
+      slogan_title: 'A Beautiful General-Purpose Admin Kernel',
       slogan_desc: 'Full-Ecosystem · Engineered · Intelligent · Internationalized',
       login_method: 'Sign-in method',
       entry: {

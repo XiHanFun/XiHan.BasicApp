@@ -249,6 +249,7 @@ AI 模块的配置分三层，各管一件事：
 | 换向量库 | 知识库建在框架的 VectorData 抽象上：在 `Program.cs` 调 `BasicAppHost.Create(args, configure: …)` 的 `configure` 回调里登记别的 `VectorStore` 连接器（不配 Qdrant），宿主同样会装知识库 |
 | 自定义护栏 | 实现框架的 `IAIGuardrail` 并经 `AddAIGuardrail<T>()` 登记，与内置的关键词护栏一起执行，见框架文档的[护栏](https://framework.docs.xihanfun.com/ai/chat#护栏) |
 | 非 OpenAI 兼容的模型 | 本模块只用 OpenAI 兼容协议。多数厂商与自建推理服务都提供兼容端点；确实没有的，在它前面放一层兼容网关 |
+| 在别的包里翻译文字 | 注入 Contracts 的 `IEnumerable<ITextTranslator>`，用缺省提供商翻译；AI 关掉时没有实现，调用方自己决定不译还是报错。Telegram 的[群内互译](./messaging#群内互译)就是这样接的 |
 | 自己的助手实现 | 聊天只认 Contracts 的 `IChatAssistants`，见[在线聊天 › 扩展与二次开发](./chat#扩展与二次开发) |
 
 ## 常见问题

@@ -26630,6 +26630,14 @@
                       "null"
                     ],
                     "maxLength": 20000
+                  },
+                  "timeZone": {
+                    "description": "\u5BFC\u51FA\u65F6\u533A\uFF08IANA \u540D\uFF0C\u5982 Asia/Shanghai\uFF09\uFF1A\u65E5\u671F\u4E0E\u65E5\u671F\u65F6\u95F4\u7684\u5217\u6309\u5B83\u5199\uFF1B\u4E0D\u586B\u7167\u5217\u8868\u54CD\u5E94\u91CC\u7684\u539F\u6587\u5199",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
                   }
                 },
                 "required": [
@@ -68424,6 +68432,10 @@
                     "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
                     "type": "boolean"
                   },
+                  "enableTranslation": {
+                    "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+                    "type": "boolean"
+                  },
                   "broadcastChatIds": {
                     "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
                     "type": [
@@ -68508,6 +68520,10 @@
                       "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
                       "type": "boolean"
                     },
+                    "enableTranslation": {
+                      "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+                      "type": "boolean"
+                    },
                     "broadcastChatIds": {
                       "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
                       "type": [
@@ -68550,6 +68566,7 @@
                     "name",
                     "hasToken",
                     "enableFallbackReply",
+                    "enableTranslation",
                     "isEnabled",
                     "order",
                     "createdAt"
@@ -68641,6 +68658,10 @@
                       "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
                       "type": "boolean"
                     },
+                    "enableTranslation": {
+                      "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+                      "type": "boolean"
+                    },
                     "broadcastChatIds": {
                       "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
                       "type": [
@@ -68683,6 +68704,7 @@
                     "name",
                     "hasToken",
                     "enableFallbackReply",
+                    "enableTranslation",
                     "isEnabled",
                     "order",
                     "createdAt"
@@ -68781,6 +68803,10 @@
                     "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
                     "type": "boolean"
                   },
+                  "enableTranslation": {
+                    "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+                    "type": "boolean"
+                  },
                   "broadcastChatIds": {
                     "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
                     "type": [
@@ -68865,6 +68891,10 @@
                       "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
                       "type": "boolean"
                     },
+                    "enableTranslation": {
+                      "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+                      "type": "boolean"
+                    },
                     "broadcastChatIds": {
                       "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
                       "type": [
@@ -68907,6 +68937,7 @@
                     "name",
                     "hasToken",
                     "enableFallbackReply",
+                    "enableTranslation",
                     "isEnabled",
                     "order",
                     "createdAt"
@@ -86320,6 +86351,10 @@
             "additionalProperties": {
               "type": "string"
             }
+          },
+          "type": {
+            "description": "\u53D6\u503C\u5F62\u72B6\uFF1A\u65E5\u671F\u4E0E\u65E5\u671F\u65F6\u95F4\u7684\u5217\u6309\u5BFC\u51FA\u65F6\u533A\u5199",
+            "$ref": "#/components/schemas/ExportValueType"
           }
         },
         "required": [
@@ -86461,6 +86496,15 @@
           "Processing",
           "Success",
           "Failed"
+        ]
+      },
+      "ExportValueType": {
+        "description": "\u5BFC\u51FA\u5217\u7684\u53D6\u503C\u5F62\u72B6",
+        "type": "string",
+        "enum": [
+          "Text",
+          "Date",
+          "DateTime"
         ]
       },
       "ExternalCategoryResponse": {
@@ -95241,6 +95285,10 @@
             "description": "\u662F\u5426\u515C\u5E95\u56DE\u590D",
             "type": "boolean"
           },
+          "enableTranslation": {
+            "description": "\u662F\u5426\u5728\u7FA4\u91CC\u4E2D\u82F1\u4E92\u8BD1",
+            "type": "boolean"
+          },
           "broadcastChatIds": {
             "description": "\u5E7F\u64AD\u7FA4\uFF08\u9017\u53F7\u5206\u9694\uFF09",
             "type": [
@@ -95283,6 +95331,7 @@
           "name",
           "hasToken",
           "enableFallbackReply",
+          "enableTranslation",
           "isEnabled",
           "order",
           "createdAt"

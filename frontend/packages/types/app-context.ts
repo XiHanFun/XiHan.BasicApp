@@ -89,6 +89,9 @@ export interface AppUserInboxDisplayItem extends AppUserInboxItem {
 /** 服务端导入的取值形状（与后端一致）：List 是一格多个编码，Date 换成导入时区那天零点 */
 export type ImportValueType = 'Boolean' | 'Date' | 'DateTime' | 'Json' | 'List' | 'Number' | 'Text'
 
+/** 导出中心的取值形状（与后端一致）：Date 与 DateTime 的列按导出时区写 */
+export type ExportValueType = 'Date' | 'DateTime' | 'Text'
+
 /** 服务端导入的一列（交给 import-tasks.submit） */
 export interface ImportCenterColumn {
   /** 批量导入操作一行里的字段名 */
@@ -285,7 +288,7 @@ export interface AppContextApis {
   }
   /** 导出中心（提交异步导出任务，后台 worker 执行；进度经灵动岛、产物在导出中心下载） */
   exportTaskApi: {
-    submit: (input: { businessType: string, taskName?: string, scope: number, format: number, querySnapshot?: null | string, columns: Array<{ key: string, title: string, valueMap?: Record<string, string> }> }) => Promise<unknown>
+    submit: (input: { businessType: string, taskName?: string, scope: number, format: number, querySnapshot?: null | string, columns: Array<{ key: string, title: string, valueMap?: Record<string, string>, type: ExportValueType }>, timeZone: string }) => Promise<unknown>
   }
   /** 个人 API 凭证（开发者设置；Secret 明文仅创建/滚动时返回一次） */
   getApiCredentialsApi: () => Promise<ApiCredentialItem[]>

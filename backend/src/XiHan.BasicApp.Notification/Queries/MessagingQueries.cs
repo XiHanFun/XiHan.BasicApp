@@ -190,6 +190,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
         {
             ("isEnabled", "eq") when bool.TryParse(v, out var enabled) => q.Where(b => b.IsEnabled == enabled),
             ("enableFallbackReply", "eq") when bool.TryParse(v, out var fallback) => q.Where(b => b.EnableFallbackReply == fallback),
+            ("enableTranslation", "eq") when bool.TryParse(v, out var translation) => q.Where(b => b.EnableTranslation == translation),
             _ => null,
         }, static (q, field, d) => field switch
         {

@@ -15,7 +15,7 @@ import { toast, useFieldErrors } from '~/composables'
 import { telegramBots as telegramBotsApi } from '~/contracts'
 import { errorText } from '~/utils'
 import { enabledLabel, enabledOptions } from '../../labels'
-import { emptyTelegramBotForm, telegramBotProblems, telegramBotResource, toCreateBody, toTelegramBotForm, toUpdateBody } from './telegram-bot'
+import { emptyTelegramBotForm, MAX_TRANSLATED_LENGTH, telegramBotProblems, telegramBotResource, toCreateBody, toTelegramBotForm, toUpdateBody } from './telegram-bot'
 
 defineOptions({ name: 'NotificationTelegramBotsView' })
 
@@ -34,8 +34,8 @@ function reload() {
 /** 行类型在 SchemaPage 边界放宽成 object，这里按本页的行类型取用 */
 const asRow = (row: object) => row as TelegramBotRow
 const statusOptions = computed<SelectOption[]>(() => enabledOptions(t))
-/** 兜底回复的搜索选项：后端按 `enableFallbackReply eq true / false` 精确匹配 */
-const fallbackOptions = computed<SelectOption[]>(() => [
+/** 兜底回复与群内互译的搜索选项：后端按 true / false 精确匹配 */
+const switchOptions = computed<SelectOption[]>(() => [
   {
     label: t('notification.telegram_bots.fallback.on'),
     value: 'true',
@@ -80,11 +80,24 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('notification.telegram_bots.columns.fallback_reply'),
     dataType: 'enum',
     searchable: true,
-    options: fallbackOptions.value,
+    options: switchOptions.value,
     searchPlaceholder: t('notification.telegram_bots.columns.fallback_reply_placeholder'),
     width: 110,
     order: 3,
     render: row => (asRow(row).enableFallbackReply
+      ? renderTag(t('notification.telegram_bots.fallback.on'), 'info')
+      : '-'),
+  },
+  {
+    key: 'enableTranslation',
+    title: t('notification.telegram_bots.columns.translation'),
+    dataType: 'enum',
+    searchable: true,
+    options: switchOptions.value,
+    searchPlaceholder: t('notification.telegram_bots.columns.translation_placeholder'),
+    width: 110,
+    order: 4,
+    render: row => (asRow(row).enableTranslation
       ? renderTag(t('notification.telegram_bots.fallback.on'), 'info')
       : '-'),
   },
@@ -96,7 +109,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     options: statusOptions.value,
     searchPlaceholder: t('notification.telegram_bots.columns.status_placeholder'),
     width: 90,
-    order: 4,
+    order: 5,
     render: row => renderTag(enabledLabel(t, asRow(row).isEnabled), asRow(row).isEnabled
       ? 'success'
       : 'danger'),
@@ -107,7 +120,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'number',
     sortable: true,
     width: 80,
-    order: 5,
+    order: 6,
   },
   {
     key: 'createdAt',
@@ -115,7 +128,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'datetime',
     sortable: true,
     minWidth: 170,
-    order: 6,
+    order: 7,
   },
 ])
 
@@ -343,6 +356,14 @@ async function removeRow(row: TelegramBotRow) {
           <XhFieldLabel>{{ t('notification.telegram_bots.form.enable_fallback_reply') }}</XhFieldLabel>
           <XhFieldControl>
             <XhSwitch v-model:checked="form.enableFallbackReply" name="enableFallbackReply" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot>
+          <XFieldLabel :help="t('notification.telegram_bots.form.enable_translation_hint', { max: MAX_TRANSLATED_LENGTH })">
+            {{ t('notification.telegram_bots.form.enable_translation') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XhSwitch v-model:checked="form.enableTranslation" name="enableTranslation" />
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot>

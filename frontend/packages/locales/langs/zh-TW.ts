@@ -1422,7 +1422,7 @@ export default {
       phone_placeholder: '請輸入手機號碼',
       phone_invalid: '請輸入正確的 11 位手機號碼',
       code_login_subtitle: '輸入手機號碼取得驗證碼進行登入',
-      slogan_title: '企業級通用中後台核心',
+      slogan_title: '超高顏值通用中後台開發框架',
       slogan_desc: '全生態、工程化、智慧化、國際化',
       login_method: '登入方式',
       entry: {

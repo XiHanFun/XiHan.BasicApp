@@ -96,6 +96,16 @@ describe('xDataTable 与列表页同一副样式', () => {
     expect(cells.every(cell => cell.attributes('data-align') === 'center')).toBe(true)
   })
 
+  it('开了勾选就把勾选列钉在行首，横向滚动时不滑走', () => {
+    const wrapper = mountTable({ selectable: true })
+
+    for (const part of ['column-header', 'cell']) {
+      const el = wrapper.find(`[data-scope="table"][data-part="${part}"][data-value="__select__"]`)
+      expect(el.attributes('data-frozen')).toBe('start')
+    }
+    expect(wrapper.find('[data-part="cell"][data-value="name"]').attributes()).not.toHaveProperty('data-frozen')
+  })
+
   it('调用方不接条数变更时不出条数选择器', () => {
     const withoutSizeChange = mountTable({
       pagination: { page: 1, pageSize: 10, itemCount: 25 },

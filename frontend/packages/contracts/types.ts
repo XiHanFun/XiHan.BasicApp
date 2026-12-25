@@ -16071,6 +16071,8 @@ export interface components {
             valueMap?: {
                 [key: string]: string;
             } | null;
+            /** @description 取值形状：日期与日期时间的列按导出时区写 */
+            type?: components["schemas"]["ExportValueType"];
         };
         /**
          * @description 导出格式
@@ -16149,6 +16151,11 @@ export interface components {
          * @enum {string}
          */
         ExportTaskStatus: "Pending" | "Processing" | "Success" | "Failed";
+        /**
+         * @description 导出列的取值形状
+         * @enum {string}
+         */
+        ExportValueType: "Text" | "Date" | "DateTime";
         /** @description 一个外部主体类别 */
         ExternalCategoryResponse: {
             /** @description 类别编码 */
@@ -20102,6 +20109,8 @@ export interface components {
             allowedCommands?: string | null;
             /** @description 是否兜底回复 */
             enableFallbackReply: boolean;
+            /** @description 是否在群里中英互译 */
+            enableTranslation: boolean;
             /** @description 广播群（逗号分隔） */
             broadcastChatIds?: string | null;
             /** @description 是否启用 */
@@ -35122,6 +35131,8 @@ export interface operations {
                     format?: components["schemas"]["ExportFormat"];
                     /** @description 查询快照（列表操作的分页请求 JSON） */
                     querySnapshot?: string | null;
+                    /** @description 导出时区（IANA 名，如 Asia/Shanghai）：日期与日期时间的列按它写；不填照列表响应里的原文写 */
+                    timeZone?: string | null;
                 };
             };
         };
@@ -56758,6 +56769,8 @@ export interface operations {
                     allowedCommands?: string | null;
                     /** @description 是否兜底回复 */
                     enableFallbackReply?: boolean;
+                    /** @description 是否在群里中英互译 */
+                    enableTranslation?: boolean;
                     /** @description 广播群（逗号分隔） */
                     broadcastChatIds?: string | null;
                     /** @description 是否启用 */
@@ -56797,6 +56810,8 @@ export interface operations {
                         allowedCommands?: string | null;
                         /** @description 是否兜底回复 */
                         enableFallbackReply: boolean;
+                        /** @description 是否在群里中英互译 */
+                        enableTranslation: boolean;
                         /** @description 广播群（逗号分隔） */
                         broadcastChatIds?: string | null;
                         /** @description 是否启用 */
@@ -56903,6 +56918,8 @@ export interface operations {
                         allowedCommands?: string | null;
                         /** @description 是否兜底回复 */
                         enableFallbackReply: boolean;
+                        /** @description 是否在群里中英互译 */
+                        enableTranslation: boolean;
                         /** @description 广播群（逗号分隔） */
                         broadcastChatIds?: string | null;
                         /** @description 是否启用 */
@@ -56969,6 +56986,8 @@ export interface operations {
                     allowedCommands?: string | null;
                     /** @description 是否兜底回复 */
                     enableFallbackReply?: boolean;
+                    /** @description 是否在群里中英互译 */
+                    enableTranslation?: boolean;
                     /** @description 广播群（逗号分隔） */
                     broadcastChatIds?: string | null;
                     /** @description 是否启用 */
@@ -57008,6 +57027,8 @@ export interface operations {
                         allowedCommands?: string | null;
                         /** @description 是否兜底回复 */
                         enableFallbackReply: boolean;
+                        /** @description 是否在群里中英互译 */
+                        enableTranslation: boolean;
                         /** @description 广播群（逗号分隔） */
                         broadcastChatIds?: string | null;
                         /** @description 是否启用 */

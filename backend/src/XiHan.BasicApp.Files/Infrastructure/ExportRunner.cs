@@ -20,13 +20,17 @@ namespace XiHan.BasicApp.Files.Infrastructure;
 /// <summary>
 /// 一个待执行的导出
 /// </summary>
+/// <remarks>
+/// 时区只在作业里：没执行完的任务重启后不续跑，不用落库
+/// </remarks>
 /// <param name="TaskId">任务 ID</param>
 /// <param name="Side">任务所在的侧</param>
 /// <param name="TaskName">任务名称</param>
 /// <param name="RequesterId">发起人</param>
 /// <param name="Locale">发起人提交时的区域；调用没带即为空</param>
 /// <param name="Credential">发起人的凭据</param>
-public sealed record ExportJob(Guid TaskId, string Side, string TaskName, Guid RequesterId, string? Locale, AuthenticationCredential Credential)
+/// <param name="Zone">导出时区；为空时时间列照原文写</param>
+public sealed record ExportJob(Guid TaskId, string Side, string TaskName, Guid RequesterId, string? Locale, AuthenticationCredential Credential, TimeZoneInfo? Zone = null)
     : FileTaskJob(TaskId, Side, TaskName, RequesterId, Locale, Credential);
 
 /// <summary>
@@ -200,7 +204,7 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
                             break;
                         }
 
-                        await sink.WriteRowAsync([.. columns.Select(c => c.TextOf(item))], cancellationToken).ConfigureAwait(false);
+                        await sink.WriteRowAsync([.. columns.Select(c => c.TextOf(item, job.Zone))], cancellationToken).ConfigureAwait(false);
                         processed++;
                     }
 

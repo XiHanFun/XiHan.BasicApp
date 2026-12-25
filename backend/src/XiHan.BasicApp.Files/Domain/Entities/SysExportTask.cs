@@ -79,9 +79,9 @@ public sealed class SysExportTask : TenantScopedAuditedEntity
     public string? QuerySnapshot { get; set; }
 
     /// <summary>
-    /// 列快照（JSON：<c>[{ key, title, valueMap? }]</c>）
+    /// 列快照（JSON：<c>[{ key, title, valueMap?, type? }]</c>）
     /// </summary>
-    [SugarColumn(ColumnName = "fields_snapshot", IsNullable = false, ColumnDescription = "列快照（JSON：[{ key, title, valueMap? }]）")]
+    [SugarColumn(ColumnName = "fields_snapshot", IsNullable = false, ColumnDescription = "列快照（JSON：[{ key, title, valueMap?, type? }]）")]
     [LongText]
     public string FieldsSnapshot { get; set; } = "[]";
 

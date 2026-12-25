@@ -21,6 +21,11 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 public sealed record TelegramBot(Guid Id, string Name, string Token, IReadOnlyList<long> AdminUsers, IReadOnlyList<long> AllowedGroupChatIds, IReadOnlyList<string> AllowedCommands, bool EnableFallbackReply)
 {
     /// <summary>
+    /// 是否在群里中英互译
+    /// </summary>
+    public bool EnableTranslation { get; init; }
+
+    /// <summary>
     /// <c>getMe</c> 拿到的机器人用户 ID（启动前为 0）
     /// </summary>
     public long BotUserId { get; init; }
@@ -54,7 +59,7 @@ public sealed record TelegramBot(Guid Id, string Name, string Token, IReadOnlyLi
     /// 配置是否与另一份一致
     /// </summary>
     /// <remarks>
-    /// 比较名称、令牌、ID、管理员、群组、命令、兜底，变了即重启这个机器人
+    /// 比较名称、令牌、ID、管理员、群组、命令、兜底、互译，变了即重启这个机器人
     /// </remarks>
     /// <param name="other">另一份</param>
     /// <returns>是否一致</returns>
@@ -65,6 +70,7 @@ public sealed record TelegramBot(Guid Id, string Name, string Token, IReadOnlyLi
             && string.Equals(Name, other.Name, StringComparison.Ordinal)
             && string.Equals(Token, other.Token, StringComparison.Ordinal)
             && EnableFallbackReply == other.EnableFallbackReply
+            && EnableTranslation == other.EnableTranslation
             // 三份名单只比内容，顺序不同也算一致
             && AdminUsers.Order().SequenceEqual(other.AdminUsers.Order())
             && AllowedGroupChatIds.Order().SequenceEqual(other.AllowedGroupChatIds.Order())

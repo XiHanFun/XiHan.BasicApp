@@ -151,6 +151,7 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, HelpCommandHandler>());
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, MyIdCommandHandler>());
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramCommandHandler, BindCommandHandler>());
+        context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramMessageHandler, GroupTranslationHandler>());
         context.Services.AddSingleton<MessageDispatcher>();
         context.Services.AddSeeder<MessageTemplateSeeder>();
         context.Services.AddSeeder<DemoNotificationSeeder>();

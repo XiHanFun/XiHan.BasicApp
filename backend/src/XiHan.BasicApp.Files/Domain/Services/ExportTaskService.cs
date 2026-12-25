@@ -24,7 +24,8 @@ namespace XiHan.BasicApp.Files.Domain.Services;
 /// <param name="Format">格式</param>
 /// <param name="QuerySnapshot">查询快照（分页请求 JSON）</param>
 /// <param name="FieldsSnapshot">列快照（JSON）</param>
-public sealed record ExportSubmission(string BusinessType, string? TaskName, ExportScope Scope, ExportFormat Format, string? QuerySnapshot, string FieldsSnapshot);
+/// <param name="TimeZone">导出时区（IANA 名）；为空时时间列照原文写</param>
+public sealed record ExportSubmission(string BusinessType, string? TaskName, ExportScope Scope, ExportFormat Format, string? QuerySnapshot, string FieldsSnapshot, string? TimeZone);
 
 /// <summary>
 /// 导出任务的提交、读取、取消与删除
@@ -56,7 +57,7 @@ public sealed class ExportTaskService(SideRows rows, FileService files, FileTask
     /// 提交一个导出任务
     /// </summary>
     /// <remarks>
-    /// 校验要导出的列表操作与列，写一条排队中的任务，把发起人这次调用的凭据带进作业入队
+    /// 校验要导出的列表操作、列与时区，写一条排队中的任务，把发起人这次调用的凭据带进作业入队
     /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="submission">提交内容</param>
@@ -84,6 +85,13 @@ public sealed class ExportTaskService(SideRows rows, FileService files, FileTask
             return Error.Validation(FilesErrors.ExportColumnsRequired, FilesMessages.ExportColumnsRequired);
         }
 
+        // 时区可以不带，时间列就照原文写；带了就要认得，不拿别的时区顶替
+        TimeZoneInfo? zone = null;
+        if (!string.IsNullOrWhiteSpace(submission.TimeZone) && !TimeZoneInfo.TryFindSystemTimeZoneById(submission.TimeZone.Trim(), out zone))
+        {
+            return Error.Validation(FilesErrors.ExportTimeZoneInvalid, FilesMessages.ExportTimeZoneInvalid, MessageArguments.Of(("timeZone", submission.TimeZone)));
+        }
+
         // 后台要以发起人的身份调列表操作，拿不到他的凭据就执行不了
         if (!context.FindCredential().TryGetValue(out var credential) || RequesterOf(context) is not { } requester)
         {
@@ -107,7 +115,7 @@ public sealed class ExportTaskService(SideRows rows, FileService files, FileTask
         };
         await rows.InsertAsync(task, context.CancellationToken).ConfigureAwait(false);
         // 入队早于本次事务提交，后台读不到任务时会稍等再读。凭据只放在内存的作业里，不写进任务表
-        queue.Enqueue(new ExportJob(task.Id, side, task.TaskName, requester, context.TryGetBaggage(BaggageKeys.Locale, out var locale) ? locale : null, credential));
+        queue.Enqueue(new ExportJob(task.Id, side, task.TaskName, requester, context.TryGetBaggage(BaggageKeys.Locale, out var locale) ? locale : null, credential, zone));
         return task;
     }
 

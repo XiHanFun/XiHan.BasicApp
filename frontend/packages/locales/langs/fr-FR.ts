@@ -1422,7 +1422,7 @@ export default {
       phone_placeholder: 'Saisissez le numéro de téléphone',
       phone_invalid: 'Saisissez un numéro valide',
       code_login_subtitle: 'Saisissez votre numéro pour recevoir un code',
-      slogan_title: 'Noyau d\'administration de niveau entreprise',
+      slogan_title: 'Un cœur d\'administration élégant et généraliste',
       slogan_desc: 'Écosystème complet · Industrialisé · Intelligent · Internationalisé',
       login_method: 'Méthode de connexion',
       entry: {

@@ -13,7 +13,7 @@ import type { ReportDatasetInfo } from './datasets'
 import type { ResponseOf } from '~/contracts'
 import { createDatasetRequest, findDataset, isDataView } from '@xihan-report/core'
 import { exportTasks } from '~/contracts'
-import { downloadBlob } from '~/utils'
+import { downloadBlob, exportValueType, getDisplayTimeZone } from '~/utils'
 
 /** 导出中心逐页调的列表操作 */
 export const REPORT_EXPORT_BUSINESS_TYPE = 'report-dataset-rows.list'
@@ -69,7 +69,7 @@ export interface ReportDatasetExport {
 }
 
 /**
- * 把一个数据集的全部明细交给导出中心写成工作簿；列取数据集的全部字段，字段安全在后端逐页套
+ * 把一个数据集的全部明细交给导出中心写成工作簿；列取数据集的全部字段，时间按显示时区写，字段安全在后端逐页套
  * @returns 导出任务
  */
 export function submitReportDatasetExport(input: ReportDatasetExport): Promise<ResponseOf<'export-tasks.submit'>> {
@@ -79,6 +79,12 @@ export function submitReportDatasetExport(input: ReportDatasetExport): Promise<R
     scope: 'All',
     format: 'Xlsx',
     querySnapshot: JSON.stringify({ datasetCode: input.dataset.code, parameters: input.parameters }),
-    columns: input.dataset.fields.map(field => ({ key: field.name, title: field.title, valueMap: null })),
+    columns: input.dataset.fields.map(field => ({
+      key: field.name,
+      title: field.title,
+      valueMap: null,
+      type: exportValueType(field.type),
+    })),
+    timeZone: getDisplayTimeZone(),
   })
 }

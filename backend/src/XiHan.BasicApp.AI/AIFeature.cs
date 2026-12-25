@@ -94,6 +94,8 @@ public sealed class AIFeature : IHostedFeature
         context.Services.AddScoped<AiAssistantQueries>();
         // 聊天的助手应答：聊天不引用 AI，经 Contracts 的接口拿到它，AI 关掉时没有实现
         context.Services.AddScoped<IChatAssistants, AiChatAssistants>();
+        // 文字翻译：同样经 Contracts 的接口给别的包用
+        context.Services.AddScoped<ITextTranslator, AiTextTranslator>();
         context.Services.AddScoped<KnowledgeDocumentService>();
         context.Services.AddScoped<KnowledgeDocumentQueries>();
         context.Services.AddScoped<AiProviderReferences>();

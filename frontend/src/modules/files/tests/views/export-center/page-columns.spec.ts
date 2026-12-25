@@ -13,6 +13,7 @@ import { registerAppContext } from '~/stores/app-context'
 
 interface SchemaNode {
   $ref?: string
+  format?: string
   type?: string | string[]
   items?: SchemaNode
   properties?: Record<string, SchemaNode>
@@ -52,18 +53,18 @@ function rowSchemaOf(operationId: string): SchemaNode | undefined {
   return undefined
 }
 
-/** 路径能不能在一行的模式里走通：深一层用点号、数组用下标，`|` 分隔的备选有一条走通即可 */
-function resolves(row: SchemaNode, key: string): boolean {
-  return key.split('|').some((path) => {
+/** 路径在一行的模式里走到的节点：深一层用点号、数组用下标，`|` 分隔的备选取走得通的 */
+function nodesAt(row: SchemaNode, key: string): SchemaNode[] {
+  return key.split('|').flatMap((path) => {
     let node: SchemaNode | undefined = row
     for (const segment of path.split('.')) {
       node = /^\d+$/.test(segment)
         ? deref(node?.items)
         : deref(node?.properties?.[segment])
       if (!node)
-        return false
+        return []
     }
-    return true
+    return [node]
   })
 }
 
@@ -105,25 +106,37 @@ beforeEach(() => {
 })
 
 describe('接了导出中心的列表页', () => {
-  it('导出的列都能在列表操作的响应里取到值，业务类型都认得', () => {
+  it('导出的列都能在列表操作的响应里取到值，时刻的列声明成时间类型，业务类型都认得', () => {
     const schemas = exportCenterSchemas()
     const missing: string[] = []
+    const untyped: string[] = []
     for (const schema of schemas) {
       const center = schema.resource.export!
       const row = rowSchemaOf(center.businessType)
       expect(row?.properties, center.businessType).toBeDefined()
-      for (const field of toExportFields(schema, () => true)) {
+      const exportable = toExportFields(schema, () => true)
+      for (const field of exportable) {
         const path = center.columnPaths?.[field.key]
         if (path === null)
           continue
-        if (!resolves(row!, path ?? field.key)) {
+        if (nodesAt(row!, path ?? field.key).length === 0) {
           missing.push(`${center.businessType}: ${field.key}${path
             ? ` → ${path}`
             : ''}`)
         }
       }
+      // 声明成别的类型，两种导出都会写出 UTC 原文；没有标 exportable 的页面导出的是可见列，一样要核对
+      const exported = exportable.length
+        ? exportable
+        : schema.fields.filter(field => field.visible !== false)
+      for (const field of exported) {
+        const instant = nodesAt(row!, center.columnPaths?.[field.key] ?? field.key).some(node => node.format === 'date-time')
+        if (instant && !['date', 'datetime'].includes(field.dataType))
+          untyped.push(`${center.businessType}: ${field.key}`)
+      }
     }
     expect(missing).toEqual([])
+    expect(untyped).toEqual([])
     // 字典项要先选中字典、短信要切到页签才渲染，其余都在页面打开时就有
     const mounted = new Set(schemas.map(schema => schema.resource.export!.businessType))
     expect(KNOWN_BUSINESS_TYPES.filter(type => !mounted.has(type))).toEqual(['sms.list', 'dict-items.list'])

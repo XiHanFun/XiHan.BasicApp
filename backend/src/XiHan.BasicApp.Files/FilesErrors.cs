@@ -147,6 +147,11 @@ public static class FilesErrors
     public const string ExportQueryInvalid = "FILES_VALIDATION_014";
 
     /// <summary>
+    /// 不认得导出时区
+    /// </summary>
+    public const string ExportTimeZoneInvalid = "FILES_VALIDATION_028";
+
+    /// <summary>
     /// 导出任务不在排队中（执行中的不能取消或删除）
     /// </summary>
     public const string ExportNotPending = "FILES_CONFLICT_007";

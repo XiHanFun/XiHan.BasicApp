@@ -1422,7 +1422,7 @@ export default {
       phone_placeholder: 'Digite o telefone',
       phone_invalid: 'Digite um telefone válido',
       code_login_subtitle: 'Digite seu telefone para receber um código',
-      slogan_title: 'Núcleo de administração de nível corporativo',
+      slogan_title: 'Um núcleo de administração bonito e versátil',
       slogan_desc: 'Ecossistema completo · Engenharia · Inteligência · Internacionalização',
       login_method: 'Método de login',
       entry: {

@@ -53,7 +53,7 @@ export default {
       },
       welcome_greeting: 'Welcome to {name}',
       welcome_official: 'Official',
-      welcome_desc: 'A beautifully crafted, general-purpose admin core built on XiHan.Framework and XiHan.UI. The foundation app of the XiHanFun open-source ecosystem, which covers the full stack of framework, components and applications.',
+      welcome_desc: 'A beautiful general-purpose admin kernel on .NET + Vue, ready out of the box. The base application of the XiHanFun open-source ecosystem, built on XiHan.Framework and XiHan.UI.',
       welcome_version: 'Current version {version}',
       welcome_docs: 'Docs',
       welcome_changelog: 'Changelog',

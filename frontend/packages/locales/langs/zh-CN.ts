@@ -1422,7 +1422,7 @@ export default {
       phone_placeholder: '请输入手机号',
       phone_invalid: '请输入正确的11位手机号',
       code_login_subtitle: '输入手机号获取验证码进行登录',
-      slogan_title: '企业级通用中后台内核',
+      slogan_title: '超高颜值通用中后台开发框架',
       slogan_desc: '全生态、工程化、智能化、国际化',
       login_method: '登录方式',
       entry: {

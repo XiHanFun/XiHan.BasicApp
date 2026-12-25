@@ -89,20 +89,20 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
 
     private static readonly IReadOnlyList<ExportColumnSnapshot> _userColumns =
     [
-        new("userName", "登录名", null),
-        new("realName", "姓名", null),
-        new("departmentName", "主部门", null),
-        new("positionName", "岗位", null),
-        new("status", "状态", _personStates),
+        new("userName", "登录名", null, ExportValueType.Text),
+        new("realName", "姓名", null, ExportValueType.Text),
+        new("departmentName", "主部门", null, ExportValueType.Text),
+        new("positionName", "岗位", null, ExportValueType.Text),
+        new("status", "状态", _personStates, ExportValueType.Text),
     ];
 
     private static readonly IReadOnlyList<ExportColumnSnapshot> _logColumns =
     [
-        new("occurredAt", "发生时间", null),
-        new("userName", "操作人", null),
-        new("operationId", "操作", null),
-        new("succeeded", "结果", new Dictionary<string, string>(StringComparer.Ordinal) { ["true"] = "成功", ["false"] = "失败" }),
-        new("durationMs", "耗时（毫秒）", null),
+        new("occurredAt", "发生时间", null, ExportValueType.DateTime),
+        new("userName", "操作人", null, ExportValueType.Text),
+        new("operationId", "操作", null, ExportValueType.Text),
+        new("succeeded", "结果", new Dictionary<string, string>(StringComparer.Ordinal) { ["true"] = "成功", ["false"] = "失败" }, ExportValueType.Text),
+        new("durationMs", "耗时（毫秒）", null, ExportValueType.Text),
     ];
 
     /// <inheritdoc />
@@ -120,28 +120,28 @@ public sealed class DemoExportCenterSeeder(ITenantScopeRunner runner, SeedOption
         [
             new(DemoRoster.AdminUserName, "users.list", "全员名册", ExportScope.All, ExportFormat.Xlsx, ExportTaskStatus.Success, 7, _userColumns, Rows: () => Roster(_ => true)),
             new(DemoRoster.AdminUserName, "operation-logs.list", "近 7 天操作日志", ExportScope.SearchResult, ExportFormat.Csv, ExportTaskStatus.Success, 26, _logColumns, Rows: OperationLogs, Query: Search(("occurredAt", "between", "last-7-days"))),
-            new(DemoRoster.AdminUserName, "roles.list", "角色与数据范围", ExportScope.All, ExportFormat.Xlsx, ExportTaskStatus.Success, 58, [new("code", "编码", null), new("name", "名称", null), new("dataScope", "数据范围", null)], Rows: Roles),
-            new(DemoRoster.AdminUserName, "positions.list", "岗位列表", ExportScope.CurrentPage, ExportFormat.Csv, ExportTaskStatus.Success, 101, [new("code", "编码", null), new("name", "名称", null), new("isActive", "状态", new Dictionary<string, string>(StringComparer.Ordinal) { ["true"] = "启用", ["false"] = "停用" })], Rows: Positions, Query: Page(1)),
+            new(DemoRoster.AdminUserName, "roles.list", "角色与数据范围", ExportScope.All, ExportFormat.Xlsx, ExportTaskStatus.Success, 58, [new("code", "编码", null, ExportValueType.Text), new("name", "名称", null, ExportValueType.Text), new("dataScope", "数据范围", null, ExportValueType.Text)], Rows: Roles),
+            new(DemoRoster.AdminUserName, "positions.list", "岗位列表", ExportScope.CurrentPage, ExportFormat.Csv, ExportTaskStatus.Success, 101, [new("code", "编码", null, ExportValueType.Text), new("name", "名称", null, ExportValueType.Text), new("isActive", "状态", new Dictionary<string, string>(StringComparer.Ordinal) { ["true"] = "启用", ["false"] = "停用" }, ExportValueType.Text)], Rows: Positions, Query: Page(1)),
             new(DemoRoster.AdminUserName, "login-logs.list", "11 月登录日志", ExportScope.SearchResult, ExportFormat.Xlsx, ExportTaskStatus.Success, 290, _logColumns, Total: 286, Query: Search(("occurredAt", "between", "2026-11"))),
             new(DemoRoster.AdminUserName, "users.list", "离职人员名单", ExportScope.SearchResult, ExportFormat.Csv, ExportTaskStatus.Success, 430, _userColumns, Total: 2, Query: Search(("status", "eq", "Disabled"))),
             new(DemoRoster.AdminUserName, "operation-logs.list", "全部操作日志", ExportScope.All, ExportFormat.Xlsx, ExportTaskStatus.Failed, 122, _logColumns, Total: 5820, Processed: 2400, Error: "interrupted"),
-            new(DemoRoster.AdminUserName, "notifications.list", "通知公告汇总", ExportScope.SearchResult, ExportFormat.Xlsx, ExportTaskStatus.Failed, 75, [new("title", "标题", null), new("notificationType", "类型", null), new("publishedAt", "发布时间", null)], Error: "已取消", Query: Search(("isPublished", "eq", "true"))),
-            new(DemoRoster.AdminUserName, "access-logs.list", "近 30 天访问日志", ExportScope.SearchResult, ExportFormat.Csv, ExportTaskStatus.Failed, 200, [new("occurredAt", "访问时间", null), new("path", "路径", null), new("statusCode", "状态码", null)], Error: "查询超时：时间范围内的访问日志太多，请缩小到 7 天以内再导出。", Query: Search(("occurredAt", "between", "last-30-days"))),
-            new(DemoRoster.AdminUserName, "files.list", "文件清单", ExportScope.All, ExportFormat.Csv, ExportTaskStatus.Processing, 0.2, [new("originalName", "文件名", null), new("kind", "类型", null), new("size", "大小", null)], Total: 120, Processed: 54),
-            new(DemoRoster.AdminUserName, "dict-items.list", "字典项备份", ExportScope.All, ExportFormat.Xlsx, ExportTaskStatus.Pending, 0.1, [new("dictCode", "字典", null), new("label", "标签", null), new("value", "值", null)]),
+            new(DemoRoster.AdminUserName, "notifications.list", "通知公告汇总", ExportScope.SearchResult, ExportFormat.Xlsx, ExportTaskStatus.Failed, 75, [new("title", "标题", null, ExportValueType.Text), new("notificationType", "类型", null, ExportValueType.Text), new("publishedAt", "发布时间", null, ExportValueType.DateTime)], Error: "已取消", Query: Search(("isPublished", "eq", "true"))),
+            new(DemoRoster.AdminUserName, "access-logs.list", "近 30 天访问日志", ExportScope.SearchResult, ExportFormat.Csv, ExportTaskStatus.Failed, 200, [new("occurredAt", "访问时间", null, ExportValueType.DateTime), new("path", "路径", null, ExportValueType.Text), new("statusCode", "状态码", null, ExportValueType.Text)], Error: "查询超时：时间范围内的访问日志太多，请缩小到 7 天以内再导出。", Query: Search(("occurredAt", "between", "last-30-days"))),
+            new(DemoRoster.AdminUserName, "files.list", "文件清单", ExportScope.All, ExportFormat.Csv, ExportTaskStatus.Processing, 0.2, [new("originalName", "文件名", null, ExportValueType.Text), new("kind", "类型", null, ExportValueType.Text), new("size", "大小", null, ExportValueType.Text)], Total: 120, Processed: 54),
+            new(DemoRoster.AdminUserName, "dict-items.list", "字典项备份", ExportScope.All, ExportFormat.Xlsx, ExportTaskStatus.Pending, 0.1, [new("dictCode", "字典", null, ExportValueType.Text), new("label", "标签", null, ExportValueType.Text), new("value", "值", null, ExportValueType.Text)]),
             new("hr", "users.list", "在职员工花名册", ExportScope.SearchResult, ExportFormat.Xlsx, ExportTaskStatus.Success, 20, _userColumns, Rows: () => Roster(p => p.State == DemoPersonState.Active), Query: Search(("status", "eq", "Active"))),
-            new("hr", "positions.list", "岗位编制表", ExportScope.All, ExportFormat.Csv, ExportTaskStatus.Success, 150, [new("code", "编码", null), new("name", "名称", null), new("isActive", "状态", null)], Rows: Positions),
-            new("denghui", "files.list", "财务部文件清单", ExportScope.SearchResult, ExportFormat.Xlsx, ExportTaskStatus.Success, 44, [new("originalName", "文件名", null), new("tags", "标签", null), new("createdAt", "上传时间", null)], Rows: FinanceFiles, Query: Search(("tags", "contains", "财务"))),
+            new("hr", "positions.list", "岗位编制表", ExportScope.All, ExportFormat.Csv, ExportTaskStatus.Success, 150, [new("code", "编码", null, ExportValueType.Text), new("name", "名称", null, ExportValueType.Text), new("isActive", "状态", null, ExportValueType.Text)], Rows: Positions),
+            new("denghui", "files.list", "财务部文件清单", ExportScope.SearchResult, ExportFormat.Xlsx, ExportTaskStatus.Success, 44, [new("originalName", "文件名", null, ExportValueType.Text), new("tags", "标签", null, ExportValueType.Text), new("createdAt", "上传时间", null, ExportValueType.DateTime)], Rows: FinanceFiles, Query: Search(("tags", "contains", "财务"))),
             new("songtao", "users.list", "销售部成员", ExportScope.SearchResult, ExportFormat.Xlsx, ExportTaskStatus.Failed, 36, _userColumns, Error: "权限不足：导出按发起人的身份执行，缺少 identity.users.read。", Query: Search(("departmentId", "eq", "sales"))),
         ],
         [TenantIds.Platform] =
         [
-            new(SeedOptions.SuperAdminUserName, "tenants.list", "租户清单", ExportScope.All, ExportFormat.Xlsx, ExportTaskStatus.Success, 10, [new("tenantId", "租户编码", null), new("name", "名称", null), new("edition", "套餐", null), new("status", "状态", null)], Rows: Tenants),
-            new(SeedOptions.SuperAdminUserName, "editions.list", "套餐清单", ExportScope.All, ExportFormat.Csv, ExportTaskStatus.Success, 72, [new("code", "编码", null), new("name", "名称", null)], Rows: () => [["free", "免费版"], ["basic", "基础版"], ["pro", "专业版"], ["enterprise", "企业版"]]),
+            new(SeedOptions.SuperAdminUserName, "tenants.list", "租户清单", ExportScope.All, ExportFormat.Xlsx, ExportTaskStatus.Success, 10, [new("tenantId", "租户编码", null, ExportValueType.Text), new("name", "名称", null, ExportValueType.Text), new("edition", "套餐", null, ExportValueType.Text), new("status", "状态", null, ExportValueType.Text)], Rows: Tenants),
+            new(SeedOptions.SuperAdminUserName, "editions.list", "套餐清单", ExportScope.All, ExportFormat.Csv, ExportTaskStatus.Success, 72, [new("code", "编码", null, ExportValueType.Text), new("name", "名称", null, ExportValueType.Text)], Rows: () => [["free", "免费版"], ["basic", "基础版"], ["pro", "专业版"], ["enterprise", "企业版"]]),
             new(SeedOptions.SuperAdminUserName, "login-logs.list", "平台登录日志（11 月）", ExportScope.SearchResult, ExportFormat.Xlsx, ExportTaskStatus.Success, 360, _logColumns, Total: 412, Query: Search(("occurredAt", "between", "2026-11"))),
-            new(SeedOptions.SuperAdminUserName, "exception-logs.list", "异常日志", ExportScope.SearchResult, ExportFormat.Csv, ExportTaskStatus.Failed, 140, [new("occurredAt", "发生时间", null), new("exceptionType", "异常类型", null), new("message", "消息", null)], Total: 960, Processed: 300, Error: "interrupted", Query: Search(("occurredAt", "between", "last-7-days"))),
-            new(SeedOptions.SuperAdminUserName, "jobs.list", "定时任务清单", ExportScope.All, ExportFormat.Xlsx, ExportTaskStatus.Pending, 0.15, [new("name", "作业", null), new("schedule", "计划", null)]),
-            new("platform.audit", "permission-change-logs.list", "第四季度权限变更", ExportScope.SearchResult, ExportFormat.Xlsx, ExportTaskStatus.Success, 30, [new("occurredAt", "变更时间", null), new("operator", "操作人", null), new("summary", "变更内容", null)], Rows: PermissionChanges, Query: Search(("occurredAt", "between", "2026-Q4"))),
+            new(SeedOptions.SuperAdminUserName, "exception-logs.list", "异常日志", ExportScope.SearchResult, ExportFormat.Csv, ExportTaskStatus.Failed, 140, [new("occurredAt", "发生时间", null, ExportValueType.DateTime), new("exceptionType", "异常类型", null, ExportValueType.Text), new("message", "消息", null, ExportValueType.Text)], Total: 960, Processed: 300, Error: "interrupted", Query: Search(("occurredAt", "between", "last-7-days"))),
+            new(SeedOptions.SuperAdminUserName, "jobs.list", "定时任务清单", ExportScope.All, ExportFormat.Xlsx, ExportTaskStatus.Pending, 0.15, [new("name", "作业", null, ExportValueType.Text), new("schedule", "计划", null, ExportValueType.Text)]),
+            new("platform.audit", "permission-change-logs.list", "第四季度权限变更", ExportScope.SearchResult, ExportFormat.Xlsx, ExportTaskStatus.Success, 30, [new("occurredAt", "变更时间", null, ExportValueType.DateTime), new("operator", "操作人", null, ExportValueType.Text), new("summary", "变更内容", null, ExportValueType.Text)], Rows: PermissionChanges, Query: Search(("occurredAt", "between", "2026-Q4"))),
             new("platform.audit", "operation-logs.list", "平台操作日志", ExportScope.All, ExportFormat.Csv, ExportTaskStatus.Failed, 220, _logColumns, Error: "已取消"),
         ],
     };
