@@ -768,7 +768,7 @@ describe('document.title', () => {
 })
 
 describe('标签栏写入', () => {
-  it('导航后按 fullPath 建标签，标题存国际化键，路由名、keepAlive 与图标一并写入', async () => {
+  it('导航后按 fullPath 建标签，标题存国际化键，keepAlive 与图标一并写入', async () => {
     signInWithLoadedRoutes()
     const router = createGuardedRouter()
     await router.push('/identity/user?keyword=abc')
@@ -778,13 +778,12 @@ describe('标签栏写入', () => {
     expect(tab).toMatchObject({
       path: '/identity/user?keyword=abc',
       title: 'error.forbidden',
-      name: 'IdentityUser',
       keepAlive: true,
       pinned: false,
       closable: true,
     })
     expect(tab?.meta?.icon).toBe('mdi:account')
-    expect(tabbarStore.cachedTabNames).toContain('IdentityUser')
+    expect(tabbarStore.cachedPageNames).toContain(tabbarStore.pageNameOf('/identity/user?keyword=abc'))
   })
 
   it('未开 keepAlive 的页面不进缓存名单', async () => {
@@ -793,7 +792,7 @@ describe('标签栏写入', () => {
     await router.push('/plain')
     const tabbarStore = useTabbarStore()
     expect(tabbarStore.tabs.find(item => item.key === '/plain')?.keepAlive).toBe(false)
-    expect(tabbarStore.cachedTabNames).not.toContain('Plain')
+    expect(tabbarStore.cachedPageNames).not.toContain(tabbarStore.pageNameOf('/plain'))
   })
 
   it('菜单设为固定标签的页面在菜单装好后就进标签栏：没访问过也在、排在最前，当前标签照常', async () => {
@@ -809,7 +808,6 @@ describe('标签栏写入', () => {
     expect(tabbarStore.tabKeys).toEqual(['/workbench/home', '/identity/users'])
     expect(tabbarStore.tabs[0]).toMatchObject({
       title: 'workbench.dashboard.title',
-      name: 'workbench.dashboard',
       affix: true,
       pinned: true,
       closable: false,
@@ -835,7 +833,7 @@ describe('标签栏写入', () => {
 
     const tabbarStore = useTabbarStore()
     expect(tabbarStore.tabKeys).toEqual(['/embed/wiki', '/identity/users'])
-    expect(tabbarStore.tabs[0]).toMatchObject({ title: 'Wiki', name: 'custom.wiki', affix: true })
+    expect(tabbarStore.tabs[0]).toMatchObject({ title: 'Wiki', affix: true })
     await router.push('/embed/wiki')
     expect(router.currentRoute.value).toMatchObject({
       name: 'custom.wiki',
@@ -860,7 +858,7 @@ describe('标签栏写入', () => {
     await router.push('/anonymous')
     const tabs = useTabbarStore().tabs
     expect(tabs.find(item => item.key === '/no-title')?.title).toBe('NoTitle')
-    expect(tabs.find(item => item.key === '/anonymous')).toMatchObject({ title: 'Untitled', name: undefined })
+    expect(tabs.find(item => item.key === '/anonymous')?.title).toBe('Untitled')
   })
 
   it('meta.standalone 的独立公共页不进标签栏', async () => {
@@ -885,15 +883,15 @@ describe('标签栏写入', () => {
     expect(keys).toContain('/identity/user?page=2')
   })
 
-  it('菜单装上的页面以页面码为路由名进标签，KeepAlive 按它命中', async () => {
+  it('菜单装上的页面进标签，菜单开了缓存就进缓存名单', async () => {
     signInPending(() => json(200, permissions([
       page('identity.users', '/identity/users', { keepAlive: true }),
     ])))
     const router = createGuardedRouter()
     await router.push('/identity/users')
     const tabbarStore = useTabbarStore()
-    expect(tabbarStore.tabs.find(item => item.key === '/identity/users')).toMatchObject({ name: 'identity.users', title: 'identity.users.title', keepAlive: true })
-    expect(tabbarStore.cachedTabNames).toContain('identity.users')
+    expect(tabbarStore.tabs.find(item => item.key === '/identity/users')).toMatchObject({ title: 'identity.users.title', keepAlive: true })
+    expect(tabbarStore.cachedPageNames).toContain(tabbarStore.pageNameOf('/identity/users'))
   })
 })
 

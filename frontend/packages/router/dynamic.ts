@@ -3,10 +3,8 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
-import type { Component } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 import type { MenuRoute } from '~/types'
-import { defineComponent, h } from 'vue'
 import {
   resolveFirstNavigableRouteListPath,
   routeListContainsVisiblePath,
@@ -34,43 +32,6 @@ function loadView(component?: string): (() => Promise<unknown>) | null {
   catch (error) {
     console.error('[router] 菜单的组件在前端模块里找不到，该页面回落到 404', component, error)
     return null
-  }
-}
-
-// 壳按路由名缓存：同一路由名永远返回同一个壳组件（稳定的组件标识是 KeepAlive 命中缓存的前提），
-// 不依赖 vue-router 是否缓存异步解析结果
-const routeNameWrappers = new Map<string, Component>()
-
-/**
- * 用「名字 = 路由名」的壳组件承载页面，让路由名成为唯一的缓存标识
- * KeepAlive 的 include 按组件名匹配，页面自带的 name 与路由名对不上会静默失效；多个菜单指向同一页面也各有壳，不串缓存
- */
-function withRouteName(
-  loader: () => Promise<unknown>,
-  routeName?: string,
-): () => Promise<unknown> {
-  // 没有路由名就没有缓存标识，原样返回
-  if (!routeName) {
-    return loader
-  }
-  return async () => {
-    const cached = routeNameWrappers.get(routeName)
-    if (cached) {
-      return cached
-    }
-    const mod = await loader()
-    // 加载到模块取默认导出，加载到的就是组件则直接用
-    const raw = (mod && typeof mod === 'object' && 'default' in mod
-      ? (mod as { default: Component }).default
-      : mod) as Component
-    const wrapper = defineComponent({
-      name: routeName,
-      setup() {
-        return () => h(raw)
-      },
-    })
-    routeNameWrappers.set(routeName, wrapper)
-    return wrapper
   }
 }
 
@@ -122,10 +83,7 @@ export function mapMenuToRoutes(menuRoutes: MenuRoute[]): RouteRecordRaw[] {
       }
 
       if (component) {
-        // 包一层「名字 = 路由名」的壳，使 KeepAlive 的 include（路由名列表）稳定匹配，页面组件自身名字不参与
-        route.component = withRouteName(component, item.name
-          ? String(item.name)
-          : undefined)
+        route.component = component as RouteRecordRaw['component']
       }
 
       // 没有组件也没有子页：落到 404 页

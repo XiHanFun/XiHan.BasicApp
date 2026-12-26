@@ -54,15 +54,12 @@ function toTab(route: Pick<RouteLocation, 'fullPath' | 'name' | 'meta'>): TabIte
   const affix = Boolean(route.meta?.affixTab)
   return {
     key: route.fullPath,
-    // 路由名 + keepAlive 标记：供 KeepAlive 的 include 构建（见 tabbarStore.cachedTabNames）
-    name: route.name
-      ? String(route.name)
-      : undefined,
     title: (route.meta?.title as string) || (route.name as string) || 'Untitled',
     path: route.fullPath,
     pinned: affix,
     affix,
     closable: !affix,
+    // 供 KeepAlive 的 include 构建（见 tabbarStore.cachedPageNames）
     keepAlive: Boolean(route.meta?.keepAlive),
     meta: {
       icon: route.meta?.icon as string | undefined,
@@ -96,6 +93,9 @@ function affixTabsOf(router: Router, routes: readonly MenuRoute[]): TabItem[] {
 function isNotFoundRoute(route: Pick<RouteLocation, 'name'> & { matched: readonly unknown[] }): boolean {
   return route.name === 'NotFound'
     || route.name === 'NotFoundCatchAll'
+    || route.matched.length === 0
+}
+
 /**
  * 提示页面没能打开，用户确认就刷新并直接进这一页
  * 常见于发了新版：已经打开的旧页面还在要旧文件，服务器上却没有了，只有刷新才能换到新文件；断网时同样打不开
@@ -115,9 +115,6 @@ async function promptReload(router: Router, to: RouteLocationNormalized): Promis
       window.location.reload()
     },
   })
-}
-
-    || route.matched.length === 0
 }
 
 /** 装上全局守卫：登录判定、首次装载动态路由、落点纠正、权限检查、登记标签，以及进度条与标题的收尾 */
@@ -340,6 +337,9 @@ export function setupRouterGuard(router: Router) {
   router.onError((_error, to) => {
     const appStore = useAppStore()
     loadingBar.error()
+    if (appStore.transitionLoading) {
+      appStore.setPageLoading(false)
+    }
     if (loadFailurePrompted) {
       return
     }
@@ -347,8 +347,5 @@ export function setupRouterGuard(router: Router) {
     void promptReload(router, to).finally(() => {
       loadFailurePrompted = false
     })
-    if (appStore.transitionLoading) {
-      appStore.setPageLoading(false)
-    }
   })
 }

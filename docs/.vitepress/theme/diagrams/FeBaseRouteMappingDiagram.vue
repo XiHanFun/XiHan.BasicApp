@@ -57,7 +57,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 
       <rect class="n-green" x="618" y="174" width="178" height="76" rx="8" />
       <text class="t bold c" x="707" y="196">页面组件</text>
-      <text class="t2 c" x="707" y="218">外包「名字 = 路由名」的壳</text>
+      <text class="t2 c" x="707" y="218">挂在壳层布局下</text>
       <text class="t3 c mono" x="707" y="238">addRoute('RootLayout')</text>
 
       <path class="l-brand" d="M680 112 V136 H113 V172" marker-end="url(#fbrm-ab)" />

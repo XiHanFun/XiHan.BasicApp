@@ -56,7 +56,7 @@ describe('$reset（退出登录）', () => {
     const store = storeWithDashboard()
     useAppStore().tabbarPersist = true
     store.ensureTab(tab('/ai/providers'))
-    store.ensureTab(tab('/files/library', { name: 'FilesLibrary', keepAlive: true }))
+    store.ensureTab(tab('/files/library', { keepAlive: true }))
     store.togglePin('/ai/providers')
     expect(readPersisted()).toHaveLength(3)
 
@@ -64,7 +64,7 @@ describe('$reset（退出登录）', () => {
 
     expect(store.tabs).toEqual([])
     expect(store.activeTab).toBe(HOME_PATH)
-    expect(store.cachedTabNames).toEqual([])
+    expect(store.cachedPageNames).toEqual([])
     expect(readPersisted()).toBeNull()
   })
 })
@@ -120,7 +120,7 @@ describe('ensureTab：新增与去重合并', () => {
     expect(store.activeTab).toBe('/a')
   })
 
-  it('重复 ensureTab 会补齐旧持久化标签缺失的 name / keepAlive（KeepAlive 缓存名靠它）', () => {
+  it('重复 ensureTab 会补齐会话缓存里缺的 keepAlive', () => {
     sessionStorage.setItem(TABS_LIST_KEY, JSON.stringify([
       {
         key: '/a',
@@ -132,19 +132,17 @@ describe('ensureTab：新增与去重合并', () => {
     setActivePinia(createPinia())
     const store = useTabbarStore()
 
-    store.ensureTab(tab('/a', { name: 'PageA', keepAlive: true }))
+    store.ensureTab(tab('/a', { keepAlive: true }))
 
-    expect(store.tabs[0]?.name).toBe('PageA')
     expect(store.tabs[0]?.keepAlive).toBe(true)
   })
 
-  it('重复 ensureTab 不带 name 时会把已有 name 抹成 undefined（整字段覆盖语义）', () => {
+  it('重复 ensureTab 不带 keepAlive 时按这一次的来，不留上一次的', () => {
     const store = useTabbarStore()
-    store.ensureTab(tab('/a', { name: 'PageA', keepAlive: true }))
+    store.ensureTab(tab('/a', { keepAlive: true }))
 
     store.ensureTab(tab('/a'))
 
-    expect(store.tabs[0]?.name).toBeUndefined()
     expect(store.tabs[0]?.keepAlive).toBeUndefined()
   })
 
@@ -238,31 +236,57 @@ describe('syncAffixTabs：菜单装好后放进固定标签', () => {
   })
 })
 
-describe('cachedTabNames 派生（KeepAlive include）', () => {
-  it('只收「开了缓存且有路由名」的标签，且包含非当前标签', () => {
+describe('cachedPageNames 派生（KeepAlive include）', () => {
+  it('收开了缓存的标签，包含非当前标签', () => {
     const store = useTabbarStore()
-    store.ensureTab(tab('/a', { name: 'PageA', keepAlive: true }))
-    store.ensureTab(tab('/b', { name: 'PageB', keepAlive: true }))
+    store.ensureTab(tab('/a', { keepAlive: true }))
+    store.ensureTab(tab('/b', { keepAlive: true }))
 
-    expect(store.cachedTabNames).toEqual(['PageA', 'PageB'])
+    expect(store.cachedPageNames).toEqual([
+      store.pageNameOf('/a'),
+      store.pageNameOf('/b'),
+    ])
     expect(store.activeTab).toBe('/b')
   })
 
-  it('keepAlive 为 false 或缺 name 的标签不进入缓存名单', () => {
+  it('没开缓存的标签不进名单', () => {
     const store = useTabbarStore()
-    store.ensureTab(tab('/a', { name: 'PageA', keepAlive: false }))
-    store.ensureTab(tab('/b', { keepAlive: true }))
+    store.ensureTab(tab('/a', { keepAlive: false }))
+    store.ensureTab(tab('/b'))
 
-    expect(store.cachedTabNames).toEqual([])
+    expect(store.cachedPageNames).toEqual([])
   })
 
-  it('关闭标签后其缓存名立即从名单移除', () => {
+  it('同一路由的两个标签各有一个名字，关掉其中一个只移除它的', () => {
     const store = useTabbarStore()
-    store.ensureTab(tab('/a', { name: 'PageA', keepAlive: true }))
+    store.ensureTab(tab('/a?id=1', { keepAlive: true }))
+    store.ensureTab(tab('/a?id=2', { keepAlive: true }))
 
-    store.removeTab('/a')
+    store.removeTab('/a?id=1')
 
-    expect(store.cachedTabNames).toEqual([])
+    expect(store.cachedPageNames).toEqual([
+      store.pageNameOf('/a?id=2'),
+    ])
+    expect(store.pageNameOf('/a?id=1')).not.toBe(store.pageNameOf('/a?id=2'))
+  })
+
+  it('重建标签后名字随之更换，换下来的不再留在名单里', () => {
+    const store = useTabbarStore()
+    store.ensureTab(tab('/a', { keepAlive: true }))
+    const before = store.pageNameOf('/a')
+
+    store.refreshTab('/a')
+
+    expect(store.cachedPageNames).toEqual([
+      store.pageNameOf('/a'),
+    ])
+    expect(store.cachedPageNames).not.toContain(before)
+  })
+
+  it('名字里没有逗号：KeepAlive 会把名单按逗号拆开', () => {
+    const store = useTabbarStore()
+
+    expect(store.pageNameOf('/a?ids=1,2')).not.toContain(',')
   })
 })
 

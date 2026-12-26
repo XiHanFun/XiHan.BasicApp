@@ -1,14 +1,13 @@
 /**
  * 壳层菜单模型 → 路由对象映射（dynamic.ts）
- * 职责边界：mapMenuToRoutes 的过滤、嵌套、重定向推导、meta 透传、组件解析与兜底视图、
- * 「名字 = 路由名」壳组件的缓存语义。组件路径按页面登记解析（views.ts），这里换成可控的登记表
+ * 职责边界：mapMenuToRoutes 的过滤、嵌套、重定向推导、meta 透传、组件解析与兜底视图。
+ * 组件路径按页面登记解析（views.ts），这里换成可控的登记表
  */
 import type { Component } from 'vue'
 import type { RouteRecordRaw } from 'vue-router'
 import type { MenuMeta, MenuRoute } from '~/types'
-import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h } from 'vue'
+import { defineComponent } from 'vue'
 
 type Loader = () => Promise<unknown>
 
@@ -213,16 +212,17 @@ describe('重定向推导', () => {
 })
 
 describe('组件解析与兜底视图', () => {
-  it('页面登记里有的组件路径包进路由名壳', async () => {
-    registry.views['identity/users/index'] = makeLoader(emptyComponent)
+  it('页面登记里有的组件路径直接挂上它的加载函数', () => {
+    const loader = makeLoader(emptyComponent)
+    registry.views['identity/users/index'] = loader
     const [route] = mapMenuToRoutes([
       menu({ path: '/identity/users', name: 'identity.users', component: 'identity/users/index' }),
     ])
-    const shell = await loaderOf(route)?.() as Component & { name?: string }
-    expect(shell.name).toBe('identity.users')
+    expect(loaderOf(route)).toBe(loader)
+    expect(loader).not.toHaveBeenCalled()
   })
 
-  it('内嵌菜单（meta.iframeSrc）挂壳层的 iframe 视图，同样按路由名包壳', async () => {
+  it('内嵌菜单（meta.iframeSrc）挂壳层的 iframe 视图', async () => {
     const [route] = mapMenuToRoutes([
       menu({
         path: '/embed/wiki',
@@ -230,9 +230,8 @@ describe('组件解析与兜底视图', () => {
         meta: { title: 'Wiki', iframeSrc: 'https://docs.xihanfun.com' },
       }),
     ])
-    const shell = await loaderOf(route)?.() as Component & { name?: string }
-    expect(shell.name).toBe('custom.wiki')
-    expect(mount(shell).findComponent({ name: 'EmbedPage' }).exists()).toBe(true)
+    const mod = await loaderOf(route)?.() as { default: Component & { name?: string } }
+    expect(mod.default.name).toBe('EmbedPage')
   })
 
   it('component 未配置的叶子节点回落到统一的 not-found 兜底视图', async () => {
@@ -264,72 +263,6 @@ describe('组件解析与兜底视图', () => {
       }),
     ])
     expect(loaderOf(route)).toBeUndefined()
-  })
-})
-
-describe('「名字 = 路由名」的壳组件', () => {
-  it('壳的 name 恒等于路由名而非页面组件自身的名字，渲染时把页面组件原样渲染出来', async () => {
-    const inner = defineComponent({
-      name: 'IdentityUsersPage',
-      render: () => h('div', '页面内容'),
-    })
-    registry.views['identity/users/index'] = makeLoader(inner)
-    const [route] = mapMenuToRoutes([
-      menu({ path: '/identity/users', name: 'identity.users.wrap', component: 'identity/users/index' }),
-    ])
-    const shell = await loaderOf(route)?.() as Component & { name?: string }
-    expect(shell.name).toBe('identity.users.wrap')
-    const wrapper = mount(shell)
-    expect(wrapper.text()).toBe('页面内容')
-    wrapper.unmount()
-  })
-
-  it('同一路由名重复解析、重建路由表都返回同一个壳，底层加载函数只执行一次（KeepAlive 命中的前提）', async () => {
-    const loader = makeLoader(emptyComponent)
-    registry.views['identity/cache/index'] = loader
-    const build = () => mapMenuToRoutes([
-      menu({ path: '/identity/cache', name: 'identity.cache', component: 'identity/cache/index' }),
-    ])
-    const resolve = loaderOf(build()[0])
-    const first = await resolve?.()
-    const second = await resolve?.()
-    const rebuilt = await loaderOf(build()[0])?.()
-    expect(second).toBe(first)
-    expect(rebuilt).toBe(first)
-    expect(loader).toHaveBeenCalledTimes(1)
-  })
-
-  it('两个菜单指向同一页面组件但路由名不同时，各自拿到互不相同的壳', async () => {
-    registry.views['identity/twin/index'] = makeLoader(emptyComponent)
-    const routes = mapMenuToRoutes([
-      menu({ path: '/twin-a', name: 'twin.a', component: 'identity/twin/index' }),
-      menu({ path: '/twin-b', name: 'twin.b', component: 'identity/twin/index' }),
-    ])
-    const shellA = await loaderOf(routes[0])?.() as Component & { name?: string }
-    const shellB = await loaderOf(routes[1])?.() as Component & { name?: string }
-    expect(shellA).not.toBe(shellB)
-    expect([shellA.name, shellB.name]).toEqual(['twin.a', 'twin.b'])
-  })
-
-  it('模块没有 default 导出时直接把模块本身当组件包进壳', async () => {
-    registry.views['identity/bare/index'] = () => Promise.resolve(defineComponent({
-      render: () => h('div', '裸模块'),
-    }))
-    const [route] = mapMenuToRoutes([
-      menu({ path: '/identity/bare', name: 'identity.bare', component: 'identity/bare/index' }),
-    ])
-    const wrapper = mount(await loaderOf(route)?.() as Component)
-    expect(wrapper.text()).toBe('裸模块')
-    wrapper.unmount()
-  })
-
-  it('路由名为空串时不包壳，component 就是解析到的加载函数本身', () => {
-    const loader = makeLoader(emptyComponent)
-    registry.views['identity/no-name/index'] = loader
-    const [route] = mapMenuToRoutes([
-      menu({ path: '/no-name', name: '', component: 'identity/no-name/index' }),
-    ])
-    expect(loaderOf(route)).toBe(loader)
   })
 })
 

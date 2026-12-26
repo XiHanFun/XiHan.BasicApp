@@ -7,6 +7,7 @@
 import PageLoader from '~/components/common/PageLoader.vue'
 import { useAppStore, useTabbarStore } from '~/stores'
 import { cancelPageLeave, playPageEnter, playPageLeave } from './page-motion'
+import { createPageShells } from './page-shell'
 
 interface LayoutContentRendererProps {
   transitionName: string
@@ -15,7 +16,7 @@ interface LayoutContentRendererProps {
 /**
  * 正文路由出口：渲染当前页面，按已打开的标签缓存、播切页动画，导航期间可罩上加载动画
  *
- * 普通正文与分屏的锚定侧都用它，同一时刻只挂一个；标签刷新换 key 即重建该页
+ * 普通正文与分屏的锚定侧都用它，同一时刻只挂一个；每个标签的页面各有一份缓存，关掉或刷新标签只作废它自己的
  */
 defineOptions({ name: 'LayoutContentRenderer' })
 
@@ -23,13 +24,14 @@ defineProps<LayoutContentRendererProps>()
 
 const tabbarStore = useTabbarStore()
 const appStore = useAppStore()
+const pageShell = createPageShells(name => tabbarStore.cachedPageNames.includes(name))
 </script>
 
 <template>
   <div class="layout-content-renderer">
     <!--
       v-if：守卫重定向瞬态 Component 为空时不渲染
-      KeepAlive include：按路由名缓存已打开的标签（组件名已在 router/dynamic.ts 对齐路由名）
+      KeepAlive include：按标签缓存已打开的页面，include 与缓存键都是标签此刻那份页面的名字（见 page-shell.ts）
       禁加 mode="out-in"：与 KeepAlive 组合有卡死缺陷（缓存页离场时 isLeaving 复位回调丢失
       → 此后所有页面永久空白）。Transition/KeepAlive 内部须严格单子节点，勿夹注释
 
@@ -54,11 +56,13 @@ const appStore = useAppStore()
           @after-leave="cancelPageLeave"
           @leave-cancelled="cancelPageLeave"
         >
-          <KeepAlive :include="tabbarStore.cachedTabNames">
+          <KeepAlive :include="tabbarStore.cachedPageNames">
             <component
-              :is="Component"
-              :key="`${currentRoute.fullPath}_${tabbarStore.getRefreshSeed(currentRoute.fullPath)}`"
-            />
+              :is="pageShell(tabbarStore.pageNameOf(currentRoute.fullPath))"
+              :key="tabbarStore.pageNameOf(currentRoute.fullPath)"
+            >
+              <component :is="Component" />
+            </component>
           </KeepAlive>
         </Transition>
       </template>
