@@ -109,10 +109,9 @@ location / {
 x-backend-env: &backend-env
   # …原有的
   BasicApp__Modules__AI__Enabled: "false"
-  BasicApp__Plugins__CacheDirectory: /app/data/plugins   # 要安装插件时加上
 ```
 
-改完执行 `docker compose up -d`，只重建变了的容器。插件的解包目录一定要指到 `/app/data` 下，容器里的运行账号对程序目录没有写权限。
+改完执行 `docker compose up -d`，只重建变了的容器。
 
 前端的标题、Logo 等在构建时写入，照 `frontend/.env.example` 建一份 `frontend/.env.production`，再 `docker compose up -d --build frontend`。
 

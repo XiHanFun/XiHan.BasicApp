@@ -196,4 +196,12 @@ public static class PluginsErrors
     /// 插件交回的单据数据不是 JSON 对象
     /// </summary>
     public const string ApprovalDataUnreadable = "PLUGINS_UNAVAILABLE_106";
+
+    /// <summary>
+    /// 包解不到本机的解包目录
+    /// </summary>
+    /// <remarks>
+    /// 目录建不出、没有写权限或磁盘满了；具体原因在日志里
+    /// </remarks>
+    public const string CacheUnwritable = "PLUGINS_UNAVAILABLE_107";
 }
