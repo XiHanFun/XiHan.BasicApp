@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- **新增** 命令 `schema release-lock`：升级到一半进程被杀、整站停在维护中时，不用再进数据库改表就能放开升级锁（见[表结构升级](./engineering/schema)）
 - **调整** 官方镜像缺省就能装插件，不用再设 `BasicApp__Plugins__CacheDirectory`
 - **优化** 插件的解包目录写不了时单独报 `PLUGINS_UNAVAILABLE_107` 并写明是哪个目录，不再和包文件丢了混在一起
 - **修复** 用 Docker 部署时，大于 16 MiB 的文件传不上去

@@ -1,6 +1,7 @@
 {
   "host.commands.seed_description": "Exécute les semeurs dans l'ordre (--only <nom,...> pour en choisir certains, --list pour les afficher sans exécuter).",
   "host.commands.seeder_unknown": "Semeur inconnu '{name}'. Exécutez 'seed --list' pour afficher les semeurs.",
-  "host.commands.schema_description": "Mise à niveau du schéma : schema upgrade exécute les scripts de mise à niveau plus récents que le registre des versions et ajoute les tables et colonnes manquantes d'après les entités (base de plateforme et bases dédiées des locataires) ; schema plan prévisualise seulement les changements sans les appliquer.",
-  "host.commands.schema_action_unknown": "Action schema inconnue '{action}' ; utilisez upgrade ou plan."
+  "host.commands.schema_description": "Mise à niveau du schéma : schema upgrade exécute les scripts de mise à niveau plus récents que le registre des versions et ajoute les tables et colonnes manquantes d'après les entités (base de plateforme et bases dédiées des locataires) ; schema plan prévisualise seulement les changements sans les appliquer ; schema release-lock [nœud] affiche ou libère le verrou de mise à niveau de la base de plateforme.",
+  "host.commands.schema_action_unknown": "Action schema inconnue '{action}' ; utilisez upgrade, plan ou release-lock.",
+  "host.commands.schema_lock_not_held": "Le verrou de mise à niveau de la base de plateforme n'est pas détenu par le nœud '{node}'. Exécutez 'schema release-lock' sans nom de nœud pour afficher le détenteur."
 }

@@ -18,4 +18,5 @@ namespace XiHan.BasicApp.Host;
 [JsonSerializable(typeof(SeedReport))]
 [JsonSerializable(typeof(SchemaUpgradeReport))]
 [JsonSerializable(typeof(SchemaPlanResult))]
+[JsonSerializable(typeof(SchemaLockState))]
 internal sealed partial class HostJsonContext : JsonSerializerContext;

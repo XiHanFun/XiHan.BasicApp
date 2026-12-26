@@ -78,14 +78,17 @@ dotnet XiHan.BasicApp.Host.dll schema upgrade   # 执行
 
 - **平台库失败**：应用启动中断，日志里有 `Startup aborted: schema upgrade failed` 和具体原因。改好脚本或数据后重新启动，会从失败的那个版本接着跑。
 - **某个租户的独立库失败**：应用照常启动，只有这个租户不可用。处理好原因后，在「版本管理」里点它的「重试升级」。
-- **启动卡住，日志反复出现 `Another node is upgrading the database schema; waiting.`**：上次升级到一半进程被杀，锁还占着，30 分钟后自动失效。等不及就用下面的办法放锁。
+- **启动卡住，日志反复出现 `Another node is upgrading the database schema; waiting.`**：上次升级到一半进程被杀，锁还占着，30 分钟后自动失效。等不及就用下面的命令放锁。
 - **提示库的版本比应用新**（`RUNTIME_VALIDATION_004`）：库已经被更新的版本升级过，换回那个版本，或还原升级前的备份。
 
-平台库的锁没放开时，所有页面都返回 503，只能到数据库里放。先确认没有别的实例还在升级，再执行（MySQL、SQL Server 把 `false` 写成 `0`、条件写成 `is_upgrading = 1`）：
+平台库的锁没放开时，所有页面都返回 503，要用命令放。先看锁在谁手里，确认那个实例真的停了，再带上它的名字放开：
 
-```sql
-UPDATE sys_version SET is_upgrading = false WHERE is_upgrading;
+```bash
+dotnet XiHan.BasicApp.Host.dll schema release-lock            # 只看，输出里的 node 是占着锁的实例
+dotnet XiHan.BasicApp.Host.dll schema release-lock <实例名>   # 放开
 ```
+
+名字对不上就不放，退出码 5：锁可能刚换了人，重新看一次。正在升级的实例不要放它的锁，两个实例一起改表会把结构改坏。
 
 租户独立库的锁不影响别人，在「版本管理」里点「释放升级锁」就行。
 

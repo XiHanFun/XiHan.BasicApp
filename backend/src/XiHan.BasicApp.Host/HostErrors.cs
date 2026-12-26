@@ -17,7 +17,15 @@ public static class HostErrors
     /// <c>schema</c> 命令的动作不认识
     /// </summary>
     /// <remarks>
-    /// 参数 <c>action</c>；目前只有 <c>upgrade</c>
+    /// 参数 <c>action</c>
     /// </remarks>
     public const string SchemaActionUnknown = "HOST_VALIDATION_002";
+
+    /// <summary>
+    /// 要释放的升级锁不在这个节点手里
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>node</c>
+    /// </remarks>
+    public const string SchemaLockNotHeld = "HOST_CONFLICT_001";
 }

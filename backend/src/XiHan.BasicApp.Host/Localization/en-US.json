@@ -1,6 +1,7 @@
 {
   "host.commands.seed_description": "Run the seeders in order (--only <name,...> to pick some, --list to show them without running).",
   "host.commands.seeder_unknown": "Unknown seeder '{name}'. Run 'seed --list' to show the seeders.",
-  "host.commands.schema_description": "Schema upgrade: schema upgrade runs the upgrade scripts newer than the version ledger and adds the missing tables and columns from the entities (platform and dedicated tenant databases); schema plan only previews the changes without applying them.",
-  "host.commands.schema_action_unknown": "Unknown schema action '{action}'; use upgrade or plan."
+  "host.commands.schema_description": "Schema upgrade: schema upgrade runs the upgrade scripts newer than the version ledger and adds the missing tables and columns from the entities (platform and dedicated tenant databases); schema plan only previews the changes without applying them; schema release-lock [node] shows or releases the upgrade lock of the platform database.",
+  "host.commands.schema_action_unknown": "Unknown schema action '{action}'; use upgrade, plan or release-lock.",
+  "host.commands.schema_lock_not_held": "The upgrade lock of the platform database is not held by node '{node}'. Run 'schema release-lock' without a node name to show the holder."
 }

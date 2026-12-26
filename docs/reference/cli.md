@@ -31,6 +31,7 @@ docker compose run --rm --no-deps backend seed --list
 | `help` | 列出命令 | 是 |
 | `schema plan` | 看看升级会改哪些表，不执行 | 是 |
 | `schema upgrade` | 升级表结构 | 是 |
+| `schema release-lock` | 查看或放开卡住的升级锁 | 是 |
 | `seed` | 写入种子数据 | 是 |
 | `contracts export` | 导出接口契约 | 否 |
 | `operations` | 列出全部操作 | 是 |
@@ -52,6 +53,7 @@ dotnet XiHan.BasicApp.Host.dll --Kestrel:Endpoints:Http:Url http://0.0.0.0:8080
 ```bash
 schema plan
 schema upgrade
+schema release-lock [实例名]
 ```
 
 先用 `schema plan` 看会执行什么，确认后再 `schema upgrade`。平台库和有独立库的租户都会处理，结果以 JSON 输出。
@@ -59,6 +61,8 @@ schema upgrade
 服务缺省在启动时自动升级，不用单独执行。关掉了自动升级，或想在发布前先升级时才用它，见[表结构升级](/engineering/schema)。
 
 某个租户的独立库失败时，其他库照常处理，命令最后以失败退出，标准错误里写明是哪个库。
+
+`schema release-lock` 用在升级到一半进程被杀、整站返回 503 时。不带实例名只看平台库的锁在谁手里；带上才放开，锁不在它手里就不放，退出码 5。做法见[失败了怎么办](/engineering/schema#失败了怎么办)。
 
 ## seed：种子数据
 

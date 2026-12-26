@@ -1,6 +1,7 @@
 {
   "host.commands.seed_description": "按顺序执行种子（--only <名,...> 只跑指定的，--list 只列出不执行）。",
   "host.commands.seeder_unknown": "没有名为 '{name}' 的种子。执行 'seed --list' 查看种子列表。",
-  "host.commands.schema_description": "结构升级：schema upgrade 执行比版本台账新的升级脚本、按实体建表补列（平台库与租户独立库）；schema plan 只预览要做的变更，不执行。",
-  "host.commands.schema_action_unknown": "schema 命令不认识的动作 '{action}'；可用的是 upgrade 与 plan。"
+  "host.commands.schema_description": "结构升级：schema upgrade 执行比版本台账新的升级脚本、按实体建表补列（平台库与租户独立库）；schema plan 只预览要做的变更，不执行；schema release-lock [节点] 查看或释放平台库的升级锁。",
+  "host.commands.schema_action_unknown": "schema 命令不认识的动作 '{action}'；可用的是 upgrade、plan 与 release-lock。",
+  "host.commands.schema_lock_not_held": "平台库的升级锁不在节点 '{node}' 手里。执行不带节点名的 'schema release-lock' 查看是谁占着。"
 }
