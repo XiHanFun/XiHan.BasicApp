@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="知识文档摄入时切块、嵌入后写进本侧的向量集合；提问时先在本侧集合检索，把命中的片段编号后交给模型，模型可以调用助手勾选的只读工具" :min-width="640">
+  <DiagramFrame caption="知识文档摄入时切块、嵌入后写进本侧的向量集合；提问时先在本侧集合检索，把命中的片段编号后交给模型，模型可以调用助手勾选的只读工具" :width="780" :min-width="640">
     <svg viewBox="0 0 780 436" role="img" aria-label="知识库检索增强生成的流程">
       <defs>
         <marker id="mar-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

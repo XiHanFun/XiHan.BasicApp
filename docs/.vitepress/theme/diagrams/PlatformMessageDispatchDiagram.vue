@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="发件箱派发：发送记录与收件箱随业务同一事务写入，提交后才推送与唤醒发送循环；记录先经条件更新领到才发，失败按次数退避重排，次数用尽记失败" :min-width="720">
+  <DiagramFrame caption="发件箱派发：发送记录与收件箱随业务同一事务写入，提交后才推送与唤醒发送循环；记录先经条件更新领到才发，失败按次数退避重排，次数用尽记失败" :width="900" :min-width="720">
     <svg viewBox="0 0 900 356" role="img" aria-label="邮件、短信与机器人消息的派发流程">
       <defs>
         <marker id="pmd-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

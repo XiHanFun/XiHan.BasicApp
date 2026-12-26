@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="在线备份的一致性：库是 T0 时刻的快照，文件包是 T1 到 T2 之间逐个读出的；先库后文件时，窗口内的上传只多出孤立对象，窗口内的删除会留下读不到的记录" :min-width="660">
+  <DiagramFrame caption="在线备份的一致性：库是 T0 时刻的快照，文件包是 T1 到 T2 之间逐个读出的；先库后文件时，窗口内的上传只多出孤立对象，窗口内的删除会留下读不到的记录" :width="820" :min-width="660">
     <svg viewBox="0 0 820 256" role="img" aria-label="数据库与文件备份的时间窗口">
       <defs>
         <marker id="dops-bwd-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

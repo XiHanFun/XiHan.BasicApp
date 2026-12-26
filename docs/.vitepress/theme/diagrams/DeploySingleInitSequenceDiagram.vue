@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="首次初始化的顺序：先建空库，再用命令模式执行 schema upgrade 与 seed（都不监听端口，成功即退出码 0），最后启动服务；启动时的自动升级看到台账已是最新就直接跳过" :min-width="608">
+  <DiagramFrame caption="首次初始化的顺序：先建空库，再用命令模式执行 schema upgrade 与 seed（都不监听端口，成功即退出码 0），最后启动服务；启动时的自动升级看到台账已是最新就直接跳过" :width="760" :min-width="608">
     <svg viewBox="0 0 760 500" role="img" aria-label="首次初始化时序">
       <defs>
         <marker id="dsis-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

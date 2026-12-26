@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="一次版本升级：读更新日志、备份、预览，再由一个节点持锁升级表结构；其他节点在这期间进入维护模式返回 503，升级完自动恢复；平台库升级失败即中断启动，只能还原备份回退" :min-width="700">
+  <DiagramFrame caption="一次版本升级：读更新日志、备份、预览，再由一个节点持锁升级表结构；其他节点在这期间进入维护模式返回 503，升级完自动恢复；平台库升级失败即中断启动，只能还原备份回退" :width="860" :min-width="700">
     <svg viewBox="0 0 860 300" role="img" aria-label="版本升级的步骤与节点状态">
       <defs>
         <marker id="dops-ufd-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

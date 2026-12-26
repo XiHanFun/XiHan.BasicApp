@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="Nginx 的路径分工：静态文件自己托管，五个后端路径同源反代到宿主 9710；gRPC、CloudEvents、MCP 与 .proto 不写进公网的 Nginx 配置，只给内网调用方" :min-width="640">
+  <DiagramFrame caption="Nginx 的路径分工：静态文件自己托管，五个后端路径同源反代到宿主 9710；gRPC、CloudEvents、MCP 与 .proto 不写进公网的 Nginx 配置，只给内网调用方" :width="800" :min-width="640">
     <svg viewBox="0 0 800 460" role="img" aria-label="Nginx 路径与后端">
       <defs>
         <marker id="dsnr-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

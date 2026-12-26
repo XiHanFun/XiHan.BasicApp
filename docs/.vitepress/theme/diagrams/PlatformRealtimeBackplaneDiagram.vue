@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="推送随提交发出：操作里只暂存，提交成功后按组发给 SignalR；配了 Redis 时经背板送到其他实例上的同组连接，各实例的连接快照也写进共享缓存供在线状态汇总" :min-width="700">
+  <DiagramFrame caption="推送随提交发出：操作里只暂存，提交成功后按组发给 SignalR；配了 Redis 时经背板送到其他实例上的同组连接，各实例的连接快照也写进共享缓存供在线状态汇总" :width="880" :min-width="700">
     <svg viewBox="0 0 880 400" role="img" aria-label="Hub 推送与 Redis 背板">
       <defs>
         <marker id="prb-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

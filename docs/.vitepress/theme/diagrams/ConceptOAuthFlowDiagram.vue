@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="授权码模式加 PKCE 的时序：授权码经浏览器传递，令牌只在客户端与授权服务器之间直接交换；code_verifier 不出客户端，截获授权码的人换不到令牌" :min-width="610">
+  <DiagramFrame caption="授权码模式加 PKCE 的时序：授权码经浏览器传递，令牌只在客户端与授权服务器之间直接交换；code_verifier 不出客户端，截获授权码的人换不到令牌" :width="760" :min-width="610">
     <svg viewBox="0 0 760 490" role="img" aria-label="OAuth 2.0 授权码加 PKCE 的时序">
       <defs>
         <marker id="coa-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

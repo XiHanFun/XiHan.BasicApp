@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="后端是契约真源：contracts export 把操作、Hub 与公开事件写成三份入库的 JSON，gen:contracts 再由前两份生成前端契约层；本地 pnpm check 与 CI 都重新生成并比对，有差异即失败" :min-width="660">
+  <DiagramFrame caption="后端是契约真源：contracts export 把操作、Hub 与公开事件写成三份入库的 JSON，gen:contracts 再由前两份生成前端契约层；本地 pnpm check 与 CI 都重新生成并比对，有差异即失败" :width="800" :min-width="660">
     <svg viewBox="0 0 800 448" role="img" aria-label="从后端导出契约到前端生成契约层，以及两道漂移门禁">
       <defs>
         <marker id="tcc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

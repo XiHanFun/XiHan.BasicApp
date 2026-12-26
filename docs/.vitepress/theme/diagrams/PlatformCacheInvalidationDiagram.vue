@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="读穿缓存与提交后失效：写入方在调用里只记下要删的键，工作单元结束后才删；并发请求随后未命中，经 StoreScope 读主库拿到的已是提交后的新值" :min-width="640">
+  <DiagramFrame caption="读穿缓存与提交后失效：写入方在调用里只记下要删的键，工作单元结束后才删；并发请求随后未命中，经 StoreScope 读主库拿到的已是提交后的新值" :width="800" :min-width="640">
     <svg viewBox="0 0 800 440" role="img" aria-label="读穿缓存与提交后失效的时序">
       <defs>
         <marker id="pci-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

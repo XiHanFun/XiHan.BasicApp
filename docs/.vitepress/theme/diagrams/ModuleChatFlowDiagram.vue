@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="消息先在事务里取序号落库，提交之后再推给成员；通话的状态走 HTTP 操作，信令经聊天 Hub 转发，媒体在浏览器之间直连，不通时经 TURN 中继" :min-width="640">
+  <DiagramFrame caption="消息先在事务里取序号落库，提交之后再推给成员；通话的状态走 HTTP 操作，信令经聊天 Hub 转发，媒体在浏览器之间直连，不通时经 TURN 中继" :width="780" :min-width="640">
     <svg viewBox="0 0 780 470" role="img" aria-label="聊天消息与通话信令的流向">
       <defs>
         <marker id="mcf-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

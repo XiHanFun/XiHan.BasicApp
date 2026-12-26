@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="上：两端能互相打通时媒体直连；下：打不通时媒体经 TURN 转发。两种情形信令都经后端的聊天 Hub，TURN 凭据由后端按共享密钥现签" :min-width="608">
+  <DiagramFrame caption="上：两端能互相打通时媒体直连；下：打不通时媒体经 TURN 转发。两种情形信令都经后端的聊天 Hub，TURN 凭据由后端按共享密钥现签" :width="760" :min-width="608">
     <svg viewBox="0 0 760 424" role="img" aria-label="WebRTC 直连与经 TURN 中继的对比">
       <defs>
         <marker id="dtp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

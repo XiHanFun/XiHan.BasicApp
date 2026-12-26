@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="部门树只存直接上级，祖先与后代的关系另存在闭包表里；人与部门、岗位的关系是一张归属表，一个人可以在几个部门各任一个岗位，其中恰有一个主部门" :min-width="680">
+  <DiagramFrame caption="部门树只存直接上级，祖先与后代的关系另存在闭包表里；人与部门、岗位的关系是一张归属表，一个人可以在几个部门各任一个岗位，其中恰有一个主部门" :width="760" :min-width="680">
     <svg viewBox="0 0 760 350" role="img" aria-label="部门树、闭包表与部门成员">
       <defs>
         <marker id="aos-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="签名开放接口一次调用的校验顺序：先查便宜的（请求头、时间窗、凭证），再读请求体算签名，全部通过才占用随机串防重放；之后按凭证计额度，最后才进 open.* 操作。任何一步失败都直接返回，不进后续阶段，但开放接口日志照记" :min-width="720">
+  <DiagramFrame caption="签名开放接口一次调用的校验顺序：先查便宜的（请求头、时间窗、凭证），再读请求体算签名，全部通过才占用随机串防重放；之后按凭证计额度，最后才进 open.* 操作。任何一步失败都直接返回，不进后续阶段，但开放接口日志照记" :width="900" :min-width="720">
     <svg viewBox="0 0 900 372" role="img" aria-label="签名开放接口的验签顺序">
       <defs>
         <marker id="pov-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

@@ -33,10 +33,13 @@
 
 /* ---------- SVG ---------- */
 
+/* 最宽放大到 16/13：图里 13px 的主要文字显示成 16px，与正文同大；正文更宽时图居中，不跟着放大 */
 .xd svg {
   display: block;
   width: 100%;
+  max-width: calc(var(--xd-width) * 1px * 16 / 13);
   height: auto;
+  margin-inline: auto;
   font-family: var(--vp-font-family-base);
   overflow: visible;
 }

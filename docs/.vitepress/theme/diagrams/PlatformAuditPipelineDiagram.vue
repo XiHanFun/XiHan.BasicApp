@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="日志怎么写：调用结束时按最终结果分发到各类日志，只进有界队列、不加入调用的事务；后台按「日志类型 × 租户」攒批落到月表。操作日志由框架自己落库。各类日志都带同一个 trace-id，链路追踪据此串起来" :min-width="720">
+  <DiagramFrame caption="日志怎么写：调用结束时按最终结果分发到各类日志，只进有界队列、不加入调用的事务；后台按「日志类型 × 租户」攒批落到月表。操作日志由框架自己落库。各类日志都带同一个 trace-id，链路追踪据此串起来" :width="900" :min-width="720">
     <svg viewBox="0 0 900 440" role="img" aria-label="审计日志的写入流程">
       <defs>
         <marker id="pap-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

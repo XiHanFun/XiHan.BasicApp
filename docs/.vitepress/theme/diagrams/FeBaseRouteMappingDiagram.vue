@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="路由从后端页面登记一路下发：菜单树经 toMenuRoutes 投影、mapMenuToRoutes 装成路由，组件路径在 resolveView 里精确找到视图文件，找不到即报错并回落 404" :min-width="660">
+  <DiagramFrame caption="路由从后端页面登记一路下发：菜单树经 toMenuRoutes 投影、mapMenuToRoutes 装成路由，组件路径在 resolveView 里精确找到视图文件，找不到即报错并回落 404" :width="820" :min-width="660">
     <svg viewBox="0 0 820 346" role="img" aria-label="页面登记到视图文件的映射">
       <defs>
         <marker id="fbrm-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
