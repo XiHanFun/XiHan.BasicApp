@@ -1,10 +1,12 @@
 /**
- * 标签总览的键盘操作：焦点在搜索框或卡片上都只响应一次，方向键一次挪一格、回车跳到眼前那一张
+ * 标签总览的键盘操作：焦点在搜索框或卡片上都只响应一次，方向键一次挪一格、回车跳到眼前那一张；
+ * 关闭卡片：页面拦下离开时标签留着
  */
 import type { TabItem } from '~/types'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import AppTabOverview from '~/layouts/basic/components/AppTabOverview.vue'
 import { i18n } from '~/locales'
@@ -44,7 +46,7 @@ async function openOverview() {
   const push = vi.spyOn(router, 'push')
   useLayoutBridgeStore().requestOpenTabOverview()
   await flushPromises()
-  return { push, router, wrapper }
+  return { push, router, tabbar, wrapper }
 }
 
 /** 在某个元素上按一个键 */
@@ -119,6 +121,57 @@ describe('标签总览的键盘操作', () => {
     expect(push).not.toHaveBeenCalled()
     // 没有拦下缺省行为，浏览器才会接着点下那个钮
     expect(event.defaultPrevented).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('标签总览里关掉一张卡片', () => {
+  /** 点第一张卡片（正在看的那一页）的关闭钮 */
+  async function closeCurrent(): Promise<void> {
+    cards()[0]!.querySelector<HTMLElement>('.tab-ov-card__close-btn')!.click()
+    await flushPromises()
+  }
+
+  it('正在看的页面放行：标签关掉，跳到接替它的那一页', async () => {
+    const { router, tabbar, wrapper } = await openOverview()
+    await closeCurrent()
+
+    expect(tabbar.tabKeys).toEqual(['/b', '/c', '/d'])
+    expect(router.currentRoute.value.fullPath).toBe('/b')
+    wrapper.unmount()
+  })
+
+  it('正在看的页面要留下：标签也留着', async () => {
+    const { router, tabbar, wrapper } = await openOverview()
+    router.beforeEach(() => false)
+    await closeCurrent()
+
+    expect(tabbar.tabKeys).toEqual(['/a', '/b', '/c', '/d'])
+    expect(router.currentRoute.value.fullPath).toBe('/a')
+    wrapper.unmount()
+  })
+
+  it('页面拦下离开时总览已经收起，不盖住它弹的确认框', async () => {
+    const { router, wrapper } = await openOverview()
+    let covered: boolean | undefined
+    router.beforeEach(async () => {
+      await nextTick()
+      covered = cards().length > 0
+      return false
+    })
+    await closeCurrent()
+
+    expect(covered).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('关别的标签不用离开页面：总览还开着，可以接着关', async () => {
+    const { tabbar, wrapper } = await openOverview()
+    cards()[1]!.querySelector<HTMLElement>('.tab-ov-card__close-btn')!.click()
+    await flushPromises()
+
+    expect(tabbar.tabKeys).toEqual(['/a', '/c', '/d'])
+    expect(cards()).toHaveLength(3)
     wrapper.unmount()
   })
 })

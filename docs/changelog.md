@@ -6,6 +6,7 @@
 
 ::: tip 升级须知
 - 表结构有变化，启动时自动升级：导出任务与导入任务的表各多一列 `heartbeat_at`。关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./reference/cli)
+- 二次开发的前端：`useTabbarStore` 移除 `closeLeft`、`closeRight` 与 `closeAll`，关标签改用 `useTabClose().closeTabs`
 :::
 
 - **新增** 命令 `schema release-lock`：升级到一半进程被杀、整站停在维护中时，不用再进数据库改表就能放开升级锁（见[表结构升级](./engineering/schema)）
@@ -20,6 +21,7 @@
 - **修复** 有独立库的租户，导入导出失败或被中断后不再一直停在执行中
 - **修复** 收件人都已停用等发不出去的系统提醒，不再在库里留下永远发不出去的通知
 - **修复** 自动建 MySQL 库时一律用 `utf8mb4`，连接串没写 `CharSet` 也存得下表情；已经建成 `utf8` 的库不会自动转换
+- **修复** 页面有没保存的内容时关标签，选了留下后标签不再消失（见[没保存就离开时提醒](./basics/page-state#没保存就离开时提醒)）
 - **修复** 同一个页面开了几个标签时，关掉或刷新其中一个再打开，不再看到旧内容
 - **修复** 在流程定义里发起、当场就出错时，直接提示出错原因，不再显示已发起
 - **修复** 二次开发：工作台的 `Chart` 小组件只给 `Slices` 时画成占比图，不再是空白（见[工作台](./mastery/workbench)）

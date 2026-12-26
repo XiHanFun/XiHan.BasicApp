@@ -21,6 +21,7 @@ import {
   flyToFavorites,
   getTabByPath,
   openTabInNewWindow,
+  useTabClose,
 } from '../composables'
 import TabbarContextMenu from './tabbar/TabbarContextMenu.vue'
 import TabbarTabItem from './tabbar/TabbarTabItem.vue'
@@ -42,6 +43,7 @@ const tabbarStore = useTabbarStore()
 const favoritesStore = useFavoritesStore()
 const splitViewStore = useSplitViewStore()
 const layoutBridgeStore = useLayoutBridgeStore()
+const { closeTabs } = useTabClose()
 /** 页面引导：当前页登记了引导才出入口 */
 const guideStore = useGuideStore()
 const { formatShortcut } = usePlatform()
@@ -139,35 +141,10 @@ function handleJump(path: string) {
   }
 }
 
-/** 点标签上的关闭钮；关的是当前页就跳到接替它的标签 */
+/** 点标签上的关闭钮；不冒泡到标签，免得又跳过去 */
 function handleClose(path: string, e: MouseEvent) {
   e.stopPropagation()
-  // 关闭分屏锚定标签 → 一并关闭分屏（右标签随后恢复可见，再被本次关闭逻辑处理）
-  if (splitViewStore.isSplitTab(path)) {
-    splitViewStore.close()
-  }
-  tabbarStore.removeTab(path)
-  if (route.fullPath === path) {
-    router.push(tabbarStore.activeTab)
-  }
-}
-
-/** 关掉其余标签；当前页可能也在其中，跳到留下的这一个 */
-function handleCloseOthers(path: string) {
-  tabbarStore.closeOthers(path)
-  if (route.fullPath !== path) {
-    router.push(path)
-  }
-}
-
-/** 执行一次批量关闭；正在看的页面的标签也在其中时，跳到接替它的标签 */
-function closeBatch(close: () => void) {
-  // 当前页可能本来就没有标签，那就不算被关掉
-  const wasOpen = Boolean(getTabByPath(tabbarStore.tabs, route.fullPath))
-  close()
-  if (wasOpen && !getTabByPath(tabbarStore.tabs, route.fullPath)) {
-    router.push(tabbarStore.activeTab)
-  }
+  void closeTabs('self', path)
 }
 
 /** 右键菜单与「更多」菜单各项的动作，都作用在 tabPath 那个标签上 */
@@ -184,25 +161,19 @@ function handleContextMenuSelect(key: string, tabPath: string) {
   }
   switch (key) {
     case 'close':
-      tabbarStore.removeTab(tabPath)
-      // 关的是当前页，跳到接替它的标签
-      if (route.fullPath === tabPath) {
-        router.push(tabbarStore.activeTab)
-      }
+      void closeTabs('self', tabPath)
       break
     case 'closeLeft':
-      closeBatch(() => tabbarStore.closeLeft(tabPath))
+      void closeTabs('left', tabPath)
       break
     case 'closeRight':
-      closeBatch(() => tabbarStore.closeRight(tabPath))
+      void closeTabs('right', tabPath)
       break
     case 'closeOthers':
-      handleCloseOthers(tabPath)
+      void closeTabs('others', tabPath)
       break
     case 'closeAll':
-      // 不可关闭的会留下，跳到留下的第一个，一个都没有就回首页
-      tabbarStore.closeAll()
-      router.push(tabbarStore.activeTab)
+      void closeTabs('all', tabPath)
       break
     case 'pin':
       tabbarStore.togglePin(tabPath)
@@ -291,16 +262,9 @@ function handleDropdownSelect(key: string) {
   contextMenuVisible.value = false
 }
 
-/** 中键关闭标签，不可关闭的不动 */
+/** 中键关闭标签 */
 function handleMiddleClose(path: string) {
-  const target = getTabByPath(visibleTabs.value, path)
-  if (!target || !target.closable) {
-    return
-  }
-  tabbarStore.removeTab(path)
-  if (route.fullPath === path) {
-    router.push(tabbarStore.activeTab)
-  }
+  void closeTabs('self', path)
 }
 
 // ---- 标签入场 / 离场动画（JS hooks + 内联 transition，绕开 scoped CSS 跨组件边界问题） ----

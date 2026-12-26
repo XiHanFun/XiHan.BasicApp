@@ -160,56 +160,8 @@ export const useTabbarStore = defineStore('tabbar', () => {
   }
 
   /**
-   * 激活标签被批量关掉时收敛到本次操作的目标标签，目标也不在则回落首页
-   * 与 removeTab / closeOthers / closeAll 的兜底同一口径，免得没有高亮项而内容区仍停在已关闭页
-   */
-  function ensureActiveTabAlive(fallbackKey: string) {
-    if (tabs.value.some(tab => tab.key === activeTab.value)) {
-      return
-    }
-    activeTab.value = tabs.value.some(tab => tab.key === fallbackKey)
-      ? fallbackKey
-      : HOME_PATH
-  }
-
-  /** 关掉左边的标签，钉住的留着 */
-  function closeLeft(key: string) {
-    const currentIndex = tabs.value.findIndex(tab => tab.key === key)
-    if (currentIndex < 0) {
-      return
-    }
-    tabs.value = tabs.value.filter((tab, index) => !tab.closable || index >= currentIndex)
-    ensureActiveTabAlive(key)
-    if (appStore.tabbarPersist) {
-      SessionStorage.set(TABS_LIST_KEY, tabs.value)
-    }
-  }
-
-  /** 关掉右边的标签，钉住的留着 */
-  function closeRight(key: string) {
-    const currentIndex = tabs.value.findIndex(tab => tab.key === key)
-    if (currentIndex < 0) {
-      return
-    }
-    tabs.value = tabs.value.filter((tab, index) => !tab.closable || index <= currentIndex)
-    ensureActiveTabAlive(key)
-    if (appStore.tabbarPersist) {
-      SessionStorage.set(TABS_LIST_KEY, tabs.value)
-    }
-  }
-
-  /** 关掉全部能关的，当前标签退到剩下的第一个，没有就是首页 */
-  function closeAll() {
-    tabs.value = tabs.value.filter(tab => !tab.closable)
-    activeTab.value = tabs.value[0]?.key ?? HOME_PATH
-    if (appStore.tabbarPersist) {
-      SessionStorage.set(TABS_LIST_KEY, tabs.value)
-    }
-  }
-
-  /**
    * 回到初始状态（退出登录）：一个标签都不留，也不留持久化的那份
-   * 不用 closeAll：它留着固定的标签，那些页面下一个登录的人未必有
+   * 固定的标签同样清掉：那些页面下一个登录的人未必有
    */
   function $reset() {
     tabs.value = []
@@ -249,9 +201,6 @@ export const useTabbarStore = defineStore('tabbar', () => {
     setActiveTab,
     removeTab,
     closeOthers,
-    closeLeft,
-    closeRight,
-    closeAll,
     moveTab,
     togglePin,
     refreshTab,

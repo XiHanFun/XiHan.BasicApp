@@ -13,6 +13,7 @@ import { ensurePinyin, getPinyinIndex, usePinyinReady } from '~/composables/useP
 import { usePageScrollLock } from '~/composables/useScrollLock'
 import { Icon } from '~/iconify'
 import { useLayoutBridgeStore, useSplitViewStore, useTabbarStore } from '~/stores'
+import { useTabClose } from '../composables'
 
 /**
  * 标签总览：铺满视口的玻璃遮罩，把已打开的标签摆成卡片网格，可搜索、跳转、关闭与拖拽排序
@@ -27,6 +28,7 @@ const { t, te } = useI18n()
 const tabbarStore = useTabbarStore()
 const splitViewStore = useSplitViewStore()
 const layoutBridgeStore = useLayoutBridgeStore()
+const { closeTabs } = useTabClose()
 const pinyinReady = usePinyinReady()
 
 const visible = ref(false)
@@ -155,20 +157,13 @@ function jumpTo(card: OverviewCard): void {
 }
 
 /** 关掉一张卡片对应的标签，固定等不可关闭的不动 */
-function closeTab(card: OverviewCard, e?: Event): void {
+async function closeTab(card: OverviewCard, e?: Event): Promise<void> {
   e?.stopPropagation()
-  if (!card.closable) {
-    return
+  // 关正在看的标签要离开那个页面，页面可能弹确认框，而总览的层级比对话框高、会盖住它：先收起总览
+  if (card.active) {
+    close()
   }
-  // 关的是分屏标签，先收起分屏
-  if (splitViewStore.isSplitTab(card.path)) {
-    splitViewStore.close()
-  }
-  tabbarStore.removeTab(card.path)
-  // 关的是当前页，跳到接替它的标签
-  if (route.fullPath === card.path) {
-    void router.push(tabbarStore.activeTab)
-  }
+  await closeTabs('self', card.path)
   // 少了一张卡片，别让选中位置越界
   activeIndex.value = Math.min(activeIndex.value, Math.max(0, filteredCards.value.length - 1))
 }

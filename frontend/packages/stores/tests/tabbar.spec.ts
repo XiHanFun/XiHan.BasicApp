@@ -1,6 +1,6 @@
 /**
  * 标签栏 Store（tabbar）单元测试
- * 职责边界：标签的增（去重合并）、菜单固定标签的放入与降级、删（固定页不可关）、批量关闭（其它/左侧/右侧/全部）、
+ * 职责边界：标签的增（去重合并）、菜单固定标签的放入与降级、删（固定页不可关）、只留一个、
  * 拖拽排序、固定切换、刷新种子，以及 tabbarPersist 开关对 SessionStorage 落地的门控
  */
 import type { TabItem } from '~/types'
@@ -412,119 +412,6 @@ describe('批量关闭', () => {
     expect(store.tabKeys).toEqual(['/dashboard'])
     expect(store.activeTab).toBe('/nope')
   })
-
-  it('closeLeft 只关左侧可关闭标签，目标及右侧保留', () => {
-    const store = storeWithDashboard()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-    store.ensureTab(tab('/c'))
-
-    store.closeLeft('/b')
-
-    expect(store.tabKeys).toEqual(['/dashboard', '/b', '/c'])
-  })
-
-  it('closeLeft 不改变当前激活标签（关左侧不切页）', () => {
-    const store = useTabbarStore()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-    store.setActiveTab('/b')
-
-    store.closeLeft('/b')
-
-    expect(store.activeTab).toBe('/b')
-  })
-
-  // 回归锚点（缺陷 34）：closeLeft/closeRight 曾只做 filter 不碰 activeTab，
-  // 关掉的正好是当前标签时留下悬空激活值——标签栏没有高亮项，内容区还停在已关闭的页
-  it('closeLeft 关掉了当前标签时 activeTab 收敛到目标标签', () => {
-    const store = storeWithDashboard()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-    store.setActiveTab('/a')
-
-    store.closeLeft('/b')
-
-    expect(store.tabKeys).toEqual(['/dashboard', '/b'])
-    expect(store.activeTab).toBe('/b')
-  })
-
-  // 回归锚点（缺陷 34）：与 removeTab / closeOthers / closeAll 的兜底口径对齐
-  it('closeRight 关掉了当前标签时 activeTab 收敛到目标标签', () => {
-    const store = storeWithDashboard()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-
-    store.closeRight('/a')
-
-    expect(store.tabKeys).toEqual(['/dashboard', '/a'])
-    expect(store.activeTab).toBe('/a')
-  })
-
-  it('closeLeft 传不存在的 key 时不做任何事', () => {
-    const store = useTabbarStore()
-    store.ensureTab(tab('/a'))
-
-    store.closeLeft('/nope')
-
-    expect(store.tabKeys).toEqual(['/a'])
-  })
-
-  it('closeRight 只关右侧可关闭标签，目标及左侧保留', () => {
-    const store = storeWithDashboard()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-    store.ensureTab(tab('/c'))
-
-    store.closeRight('/b')
-
-    expect(store.tabKeys).toEqual(['/dashboard', '/a', '/b'])
-  })
-
-  it('closeRight 不会误伤右侧的固定标签', () => {
-    const store = useTabbarStore()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/pinned'))
-    store.togglePin('/pinned')
-
-    store.closeRight('/a')
-
-    expect(store.tabKeys).toEqual(['/a', '/pinned'])
-  })
-
-  it('closeRight 传不存在的 key 时不做任何事', () => {
-    const store = useTabbarStore()
-    store.ensureTab(tab('/a'))
-
-    store.closeRight('/nope')
-
-    expect(store.tabKeys).toEqual(['/a'])
-  })
-
-  it('closeAll 只留不可关闭标签并激活第一个', () => {
-    const store = storeWithDashboard()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-
-    store.closeAll()
-
-    expect(store.tabKeys).toEqual(['/dashboard'])
-    expect(store.activeTab).toBe('/dashboard')
-  })
-
-  it('closeAll 在没有任何固定标签时 activeTab 回落到 HOME_PATH', () => {
-    sessionStorage.setItem(TABS_LIST_KEY, JSON.stringify([
-      tab('/a'),
-      tab('/b'),
-    ]))
-    setActivePinia(createPinia())
-    const store = useTabbarStore()
-
-    store.closeAll()
-
-    expect(store.tabs).toEqual([])
-    expect(store.activeTab).toBe(HOME_PATH)
-  })
 })
 
 describe('拖拽排序 moveTab（按 path 定位）', () => {
@@ -613,7 +500,7 @@ describe('tabbarPersist 门控 SessionStorage 落地', () => {
     store.ensureTab(tab('/a'))
     store.togglePin('/a')
     store.removeTab('/a')
-    store.closeAll()
+    store.closeOthers('/dashboard')
 
     expect(sessionStorage.getItem(TABS_LIST_KEY)).toBeNull()
   })

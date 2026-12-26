@@ -104,7 +104,13 @@ onMounted(() => window.addEventListener('beforeunload', preventUnload))
 onBeforeUnmount(() => window.removeEventListener('beforeunload', preventUnload))
 ```
 
-切到别的标签也算离开，会问一次。页面开了 `keepAlive`，切走并不会丢内容，就不用拦站内跳转。
+切到别的标签、关掉这个标签都算离开，会问一次；用户选了留下，标签也还在。
+
+页面开了 `keepAlive`，切走并不会丢内容，可以不拦站内跳转。但关掉它的标签，内容就没了，也不会问。
+
+::: tip 同一个页面开了两个标签
+在地址只差 `?id=` 的两个标签之间切换，触发的是 `onBeforeRouteUpdate`，不是 `onBeforeRouteLeave`。没开 `keepAlive` 的页面要把同样的判断再交给它一份。
+:::
 
 弹窗里的表单，把同样的判断放到关闭弹窗的那一步，照 `src/modules/forms/views/templates/components/FormTemplateEditor.vue` 写。
 
