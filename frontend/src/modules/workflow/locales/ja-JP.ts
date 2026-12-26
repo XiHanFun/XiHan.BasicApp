@@ -66,6 +66,7 @@ export default {
       msg_archived: '定義をアーカイブしました',
       msg_deleted: '下書きを削除しました',
       msg_started: 'ワークフローインスタンスを開始しました',
+      warn_start_faulted: 'インスタンスは開始されましたが、後続の処理でエラーが発生しました：{message}',
       err_load_detail: '詳細の読み込みに失敗しました',
       err_business_types: '承認業務の読み込みに失敗しました',
       err_save: '保存に失敗しました',

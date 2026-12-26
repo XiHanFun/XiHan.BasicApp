@@ -532,14 +532,20 @@ async function handleStart() {
   startLoading.value = true
   try {
     // 留空的项传 null：版本空着时由后端取已发布的定义
-    await workflowInstances.start({
+    const instance = await workflowInstances.start({
       name: startForm.value.name,
       version: startForm.value.version ?? null,
       displayName: startForm.value.displayName.trim() || null,
       correlationId: startForm.value.correlationId.trim() || null,
       variables: startForm.value.variables.trim() || null,
     })
-    toast.success(t('workflow.definitions.msg_started'))
+    // 实例已经建好，是往下走时出了故障：说出原因，弹窗照样收起，留着再点会多出一个实例
+    if (instance.faultMessage) {
+      toast.warning(t('workflow.definitions.warn_start_faulted', { message: instance.faultMessage }))
+    }
+    else {
+      toast.success(t('workflow.definitions.msg_started'))
+    }
     startVisible.value = false
   }
   catch (error) {

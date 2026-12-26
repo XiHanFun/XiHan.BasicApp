@@ -66,6 +66,7 @@ export default {
       msg_archived: '定义已归档',
       msg_deleted: '草稿已删除',
       msg_started: '流程实例已发起',
+      warn_start_faulted: '实例已发起，但后续处理出错：{message}',
       err_load_detail: '加载详情失败',
       err_business_types: '加载审批业务失败',
       err_save: '保存失败',

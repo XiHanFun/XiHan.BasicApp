@@ -66,6 +66,7 @@ export default {
       msg_archived: 'Definición archivada',
       msg_deleted: 'Borrador eliminado',
       msg_started: 'Instancia de flujo de trabajo iniciada',
+      warn_start_faulted: 'Instancia iniciada, pero un paso posterior falló: {message}',
       err_load_detail: 'No se pudo cargar el detalle',
       err_business_types: 'No se pudieron cargar los negocios de aprobación',
       err_save: 'Error al guardar',

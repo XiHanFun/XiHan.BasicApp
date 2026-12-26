@@ -66,6 +66,7 @@ export default {
       msg_archived: 'Définition archivée',
       msg_deleted: 'Brouillon supprimé',
       msg_started: 'Instance de workflow démarrée',
+      warn_start_faulted: 'Instance démarrée, mais une étape suivante a échoué : {message}',
       err_load_detail: 'Échec du chargement du détail',
       err_business_types: 'Échec du chargement des activités d\'approbation',
       err_save: 'Échec de l\'enregistrement',

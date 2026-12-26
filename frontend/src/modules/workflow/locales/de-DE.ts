@@ -66,6 +66,7 @@ export default {
       msg_archived: 'Definition archiviert',
       msg_deleted: 'Entwurf gelöscht',
       msg_started: 'Workflow-Instanz gestartet',
+      warn_start_faulted: 'Instanz gestartet, aber ein späterer Schritt ist fehlgeschlagen: {message}',
       err_load_detail: 'Laden der Details fehlgeschlagen',
       err_business_types: 'Genehmigungsvorgänge konnten nicht geladen werden',
       err_save: 'Speichern fehlgeschlagen',

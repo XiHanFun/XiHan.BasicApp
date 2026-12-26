@@ -1,5 +1,5 @@
 /**
- * 流程定义页（definitions/index.vue）的详情抽屉、打开设计器与设计器保存
+ * 流程定义页（definitions/index.vue）的详情抽屉、打开设计器、设计器保存与发起实例
  *
  * 锁定：连着打开两条详情、连着点两行的设计与编辑都只认最后一次；存进去的就是设计器里眼前这份才关掉设计器，请求途中又改过的留着接着改
  */
@@ -8,7 +8,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import DefinitionsPage from '@/modules/workflow/views/definitions/index.vue'
 import { toast } from '~/composables'
-import { workflowDefinitions } from '~/contracts'
+import { workflowDefinitions, workflowInstances } from '~/contracts'
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({
@@ -18,7 +18,9 @@ vi.mock('vue-router', () => ({
 vi.mock('vue-i18n', async importOriginal => ({
   ...await importOriginal<typeof import('vue-i18n')>(),
   useI18n: () => ({
-    t: (key: string) => key,
+    t: (key: string, params?: object) => params
+      ? `${key}${JSON.stringify(params)}`
+      : key,
     locale: { value: 'zh-CN' },
   }),
 }))
@@ -36,6 +38,9 @@ interface PageState {
   openDesigner: (detail: object) => void
   openMetadata: (row: object) => Promise<void>
   handleDesignerSave: (json: string) => Promise<void>
+  startForm: { name: string, version: number, displayName: string, correlationId: string, variables: string }
+  startVisible: boolean
+  handleStart: () => Promise<void>
 }
 
 function setup() {
@@ -172,6 +177,42 @@ describe('设计器保存', () => {
     expect(markSaved).toHaveBeenCalledWith('{"nodes":[]}')
     expect(success).toHaveBeenCalledTimes(1)
     expect(state.editVisible).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('发起实例', () => {
+  /** 打开发起弹窗并发起，后端返回 instance */
+  async function start(instance: object) {
+    const success = vi.spyOn(toast, 'success').mockClear()
+    const warning = vi.spyOn(toast, 'warning').mockClear()
+    vi.spyOn(workflowInstances, 'start').mockResolvedValue(instance as never)
+    const { wrapper, state } = setup()
+    state.startForm = {
+      name: 'leave',
+      version: 1,
+      displayName: '',
+      correlationId: '',
+      variables: '{}',
+    }
+    state.startVisible = true
+    await state.handleStart()
+    return { state, success, warning, wrapper }
+  }
+
+  it('正常发起：提示成功并收起弹窗', async () => {
+    const { state, success, warning, wrapper } = await start({ id: 'i-1', status: 'Running', faultMessage: null })
+    expect(success).toHaveBeenCalledWith('workflow.definitions.msg_started')
+    expect(warning).not.toHaveBeenCalled()
+    expect(state.startVisible).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('实例建好了却马上出错：说出原因、不报成功，也收起弹窗免得再发起一个', async () => {
+    const { state, success, warning, wrapper } = await start({ id: 'i-1', status: 'Faulted', faultMessage: '找不到审批人' })
+    expect(success).not.toHaveBeenCalled()
+    expect(warning).toHaveBeenCalledWith('workflow.definitions.warn_start_faulted{"message":"找不到审批人"}')
+    expect(state.startVisible).toBe(false)
     wrapper.unmount()
   })
 })

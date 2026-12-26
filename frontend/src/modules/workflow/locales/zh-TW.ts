@@ -66,6 +66,7 @@ export default {
       msg_archived: '定義已封存',
       msg_deleted: '草稿已刪除',
       msg_started: '流程實例已發起',
+      warn_start_faulted: '實例已發起，但後續處理出錯：{message}',
       err_load_detail: '載入詳情失敗',
       err_business_types: '載入審批業務失敗',
       err_save: '儲存失敗',

@@ -66,6 +66,7 @@ export default {
       msg_archived: 'Definição arquivada',
       msg_deleted: 'Rascunho excluído',
       msg_started: 'Instância de fluxo de trabalho iniciada',
+      warn_start_faulted: 'Instância iniciada, mas uma etapa posterior falhou: {message}',
       err_load_detail: 'Falha ao carregar os detalhes',
       err_business_types: 'Falha ao carregar os negócios de aprovação',
       err_save: 'Falha ao salvar',

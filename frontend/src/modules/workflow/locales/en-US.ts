@@ -66,6 +66,7 @@ export default {
       msg_archived: 'Definition archived',
       msg_deleted: 'Draft deleted',
       msg_started: 'Workflow instance started',
+      warn_start_faulted: 'Instance started, but a later step failed: {message}',
       err_load_detail: 'Failed to load detail',
       err_business_types: 'Failed to load approval businesses',
       err_save: 'Save failed',

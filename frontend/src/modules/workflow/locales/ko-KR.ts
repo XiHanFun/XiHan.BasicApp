@@ -66,6 +66,7 @@ export default {
       msg_archived: '정의를 보관했어요',
       msg_deleted: '초안을 삭제했어요',
       msg_started: '워크플로 인스턴스를 시작했어요',
+      warn_start_faulted: '인스턴스는 시작됐지만 이후 처리에서 오류가 났어요: {message}',
       err_load_detail: '상세 정보를 불러오지 못했어요',
       err_business_types: '결재 업무를 불러오지 못했어요',
       err_save: '저장하지 못했어요',
