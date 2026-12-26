@@ -1911,6 +1911,10 @@ export default {
     description: 'Uma nova versão foi detectada. Atualize a página para carregar a versão mais recente.',
     refresh: 'Atualizar agora',
   },
+  page_load_failed: {
+    title: 'Não foi possível abrir a página',
+    description: 'Uma nova versão pode ter acabado de ser publicada ou a rede caiu. Ao atualizar, esta página abrirá diretamente; o conteúdo não salvo em outras abas será perdido.',
+  },
   file_upload: {
     interrupted: 'O envio foi interrompido. As partes já enviadas são mantidas: envie o mesmo arquivo novamente para continuar de onde parou.',
     type_not_allowed: 'Não é permitido enviar arquivos {extension}.',

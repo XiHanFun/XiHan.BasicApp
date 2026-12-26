@@ -1911,6 +1911,10 @@ export default {
     description: '检测到网页有更新，请刷新页面以加载最新版本。',
     refresh: '立即刷新',
   },
+  page_load_failed: {
+    title: '页面打不开',
+    description: '可能刚发布了新版本，也可能是网络断开了。刷新后会直接打开这个页面，其他标签里没保存的内容不会保留。',
+  },
   file_upload: {
     interrupted: '上传中断了，已传的部分会保留：再次上传同一个文件即从中断处继续',
     type_not_allowed: '不允许上传 {extension} 文件',

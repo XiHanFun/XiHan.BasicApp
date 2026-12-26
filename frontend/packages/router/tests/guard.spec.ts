@@ -19,6 +19,7 @@ const stubs = vi.hoisted(() => ({
     finishAll: vi.fn(),
     error: vi.fn(),
   },
+  confirm: vi.fn(async (_options: { onOk?: () => void }) => false),
   isLockedState: vi.fn(() => false),
   hydratePreferencesFromBackend: vi.fn(async () => {}),
   markPreferenceIdentitySwitched: vi.fn(),
@@ -26,7 +27,12 @@ const stubs = vi.hoisted(() => ({
 
 vi.mock('~/composables', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/composables')>()
-  return { ...actual, loadingBar: stubs.loadingBar, isLockedState: stubs.isLockedState }
+  return {
+    ...actual,
+    dialog: { ...actual.dialog, confirm: stubs.confirm },
+    loadingBar: stubs.loadingBar,
+    isLockedState: stubs.isLockedState,
+  }
 })
 
 vi.mock('~/stores', async (importOriginal) => {
@@ -263,6 +269,7 @@ beforeEach(() => {
   stubs.loadingBar.finish.mockClear()
   stubs.loadingBar.finishAll.mockClear()
   stubs.loadingBar.error.mockClear()
+  stubs.confirm.mockReset().mockResolvedValue(false)
   stubs.isLockedState.mockReset()
   stubs.isLockedState.mockReturnValue(false)
   stubs.hydratePreferencesFromBackend.mockReset()
@@ -652,6 +659,60 @@ describe('顶部进度条', () => {
     expect(stubs.loadingBar.error).toHaveBeenCalledTimes(1)
     expect(stubs.loadingBar.finishAll).not.toHaveBeenCalled()
     expect(useAppStore().pageLoading).toBe(false)
+  })
+})
+
+describe('页面加载失败的提示', () => {
+  it('说明可能的原因并给刷新钮；用户不刷新就留在原页', async () => {
+    signInWithLoadedRoutes()
+    const router = createGuardedRouter()
+    await router.push('/plain')
+    await expect(router.push('/broken')).rejects.toThrow(/chunk load failed/)
+
+    expect(stubs.confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      title: '页面打不开',
+      content: expect.stringContaining('新版本'),
+      okText: '立即刷新',
+    }))
+    expect(router.currentRoute.value.path).toBe('/plain')
+  })
+
+  it('刷新后直接进要打开的那一页：先把它的地址写进地址栏再重载', async () => {
+    signInWithLoadedRoutes()
+    const calls: string[] = []
+    const pushState = vi.spyOn(window.history, 'pushState').mockImplementation((_state, _title, url) => {
+      calls.push(String(url))
+    })
+    vi.stubGlobal('location', {
+      reload: () => calls.push('reload'),
+    })
+    stubs.confirm.mockImplementation(async (options) => {
+      options.onOk?.()
+      return true
+    })
+    const router = createGuardedRouter()
+    await expect(router.push('/broken?id=1')).rejects.toThrow(/chunk load failed/)
+
+    expect(calls).toEqual([router.resolve('/broken?id=1').href, 'reload'])
+    pushState.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it('提示还开着时又点了别的打不开的页面：不叠第二个；关掉之后再失败照常提示', async () => {
+    signInWithLoadedRoutes()
+    let close!: (confirmed: boolean) => void
+    stubs.confirm.mockImplementation(() => new Promise((resolve) => {
+      close = resolve
+    }))
+    const router = createGuardedRouter()
+    await expect(router.push('/broken?id=1')).rejects.toThrow()
+    await expect(router.push('/broken?id=2')).rejects.toThrow()
+    expect(stubs.confirm).toHaveBeenCalledTimes(1)
+
+    close(false)
+    await Promise.resolve()
+    await expect(router.push('/broken?id=3')).rejects.toThrow()
+    expect(stubs.confirm).toHaveBeenCalledTimes(2)
   })
 })
 

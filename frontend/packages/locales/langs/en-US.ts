@@ -1911,6 +1911,10 @@ export default {
     description: 'A new version has been detected. Please refresh the page to load the latest version.',
     refresh: 'Refresh Now',
   },
+  page_load_failed: {
+    title: 'Page could not be opened',
+    description: 'A new version may have just been released, or the network is down. Refreshing opens this page directly; unsaved content in other tabs will be lost.',
+  },
   file_upload: {
     interrupted: 'The upload was interrupted. The parts already sent are kept: upload the same file again to continue from where it stopped.',
     type_not_allowed: '{extension} files cannot be uploaded.',

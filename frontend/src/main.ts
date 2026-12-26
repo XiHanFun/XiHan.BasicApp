@@ -106,7 +106,8 @@ async function bootstrap() {
   // 守卫先于路由安装登记，首次导航就经过它；等导航落定再挂载，首屏不闪别的页面
   setupRouterGuard(router)
   app.use(router)
-  await router.isReady()
+  // 首个页面的代码没加载下来时也照常挂载：守卫已经弹了提示，不挂载的话首屏加载层会一直盖在上面
+  await router.isReady().catch(error => console.error('[router] failed to load the first page', error))
   app.mount('#app')
 }
 

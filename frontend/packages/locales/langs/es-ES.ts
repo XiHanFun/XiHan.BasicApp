@@ -1911,6 +1911,10 @@ export default {
     description: 'Se ha detectado una nueva versión. Actualice la página para cargar la última versión.',
     refresh: 'Actualizar ahora',
   },
+  page_load_failed: {
+    title: 'No se pudo abrir la página',
+    description: 'Puede que se acabe de publicar una versión nueva o que se haya perdido la conexión. Al actualizar se abrirá esta página directamente; el contenido sin guardar de otras pestañas se perderá.',
+  },
   file_upload: {
     interrupted: 'La subida se interrumpió. Las partes ya enviadas se conservan: vuelva a subir el mismo archivo para continuar desde donde se detuvo.',
     type_not_allowed: 'No se permite subir archivos {extension}.',

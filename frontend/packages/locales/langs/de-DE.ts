@@ -1911,6 +1911,10 @@ export default {
     description: 'Es wurde eine neue Version erkannt. Bitte aktualisieren Sie die Seite, um die neueste Version zu laden.',
     refresh: 'Jetzt aktualisieren',
   },
+  page_load_failed: {
+    title: 'Seite konnte nicht geöffnet werden',
+    description: 'Möglicherweise wurde gerade eine neue Version veröffentlicht oder die Netzwerkverbindung ist unterbrochen. Nach dem Aktualisieren wird diese Seite direkt geöffnet; nicht gespeicherte Inhalte in anderen Tabs gehen verloren.',
+  },
   file_upload: {
     interrupted: 'Der Upload wurde unterbrochen. Bereits übertragene Teile bleiben erhalten: Laden Sie dieselbe Datei erneut hoch, um an der unterbrochenen Stelle fortzufahren.',
     type_not_allowed: '{extension}-Dateien dürfen nicht hochgeladen werden.',

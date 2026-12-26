@@ -1911,6 +1911,10 @@ export default {
     description: 'Une nouvelle version a été détectée. Actualisez la page pour charger la dernière version.',
     refresh: 'Actualiser maintenant',
   },
+  page_load_failed: {
+    title: 'Impossible d\'ouvrir la page',
+    description: 'Une nouvelle version vient peut-être d\'être publiée, ou le réseau est coupé. Après actualisation, cette page s\'ouvrira directement ; le contenu non enregistré des autres onglets sera perdu.',
+  },
   file_upload: {
     interrupted: 'Le téléversement a été interrompu. Les parties déjà envoyées sont conservées : téléversez à nouveau le même fichier pour reprendre là où il s’est arrêté.',
     type_not_allowed: 'Les fichiers {extension} ne peuvent pas être téléversés.',

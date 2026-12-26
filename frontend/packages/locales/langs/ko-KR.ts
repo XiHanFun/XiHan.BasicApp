@@ -1911,6 +1911,10 @@ export default {
     description: '웹 페이지 업데이트가 감지됐어요. 최신 버전을 불러오려면 페이지를 새로 고침해 주세요.',
     refresh: '지금 새로 고침',
   },
+  page_load_failed: {
+    title: '페이지를 열 수 없어요',
+    description: '새 버전이 방금 배포됐거나 네트워크가 끊겼을 수 있어요. 새로 고치면 이 페이지가 바로 열리지만, 다른 탭에서 저장하지 않은 내용은 사라져요.',
+  },
   file_upload: {
     interrupted: '업로드가 중단되었습니다. 이미 보낸 부분은 유지됩니다. 같은 파일을 다시 업로드하면 중단된 곳부터 이어서 올립니다.',
     type_not_allowed: '{extension} 파일은 업로드할 수 없습니다.',
