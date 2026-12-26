@@ -132,7 +132,12 @@ async function submit(): Promise<void> {
         <div class="text-sm font-medium">
           {{ launch.templateName }}
         </div>
-        <WorkflowFormView ref="formRef" :schema="launch.schema" :access="launch.access" />
+        <WorkflowFormView
+          ref="formRef"
+          :schema="launch.schema"
+          :access="launch.access"
+          :scope="{ kind: 'launch', name: launch.name, version: launch.version }"
+        />
       </section>
     </div>
   </XEditModal>

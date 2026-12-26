@@ -176,6 +176,18 @@ public static class WorkflowFormDocument
     }
 
     /// <summary>
+    /// 读待办所在节点的字段权限
+    /// </summary>
+    /// <param name="definition">实例所用的定义</param>
+    /// <param name="nodeId">待办所在的节点</param>
+    /// <returns>字段权限；定义里找不到这个节点时一律只读</returns>
+    public static Result<FormAccess> AccessAt(WorkflowDefinition definition, string nodeId)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return definition.FindNode(nodeId).TryGetValue(out var node) ? AccessOf(node) : FormAccess.ReadOnly;
+    }
+
+    /// <summary>
     /// 节点是否写了字段权限
     /// </summary>
     /// <param name="node">节点</param>
@@ -414,8 +426,8 @@ public sealed class WorkflowForms(IEnumerable<IFormRecords> forms, IRoleMemberDi
                 : submitted;
         }
 
-        // 按待办所在节点的字段权限收数据；定义里找不到这个节点时一律只读
-        var access = used.FindNode(task.Snapshot.NodeId).TryGetValue(out var node) ? WorkflowFormDocument.AccessOf(node) : FormAccess.ReadOnly;
+        // 按待办所在节点的字段权限收数据
+        var access = WorkflowFormDocument.AccessAt(used, task.Snapshot.NodeId);
         if (!access.TryGetValue(out var fields))
         {
             return access.Error!;

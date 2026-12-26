@@ -100,6 +100,7 @@
   "files.export.progress_rows": "{processed}/{total} 行",
   "files.export.progress_succeeded": "{name} 导出完成",
   "files.export.progress_succeeded_detail": "共 {count} 行，可在导出中心下载",
+  "files.export.progress_truncated_detail": "没有导全：只导出了前 {count} 行，共 {total} 行，请缩小筛选范围分几次导",
   "files.export.progress_failed": "{name} 导出失败",
   "files.import.not_found": "导入任务 {id} 不存在。",
   "files.import.target_invalid": "{businessType} 不是可以导入的批量导入操作。",

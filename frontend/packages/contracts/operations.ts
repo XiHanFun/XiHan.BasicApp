@@ -43,6 +43,7 @@ export const routes = {
   'approvals.list-cc': { method: 'POST', template: '/api/approvals:list-cc', path: [], query: [], success: 200 },
   'approvals.list-done': { method: 'POST', template: '/api/approvals:list-done', path: [], query: [], success: 200 },
   'approvals.list-started': { method: 'POST', template: '/api/approvals:list-started', path: [], query: [], success: 200 },
+  'approvals.presign-attachment': { method: 'GET', template: '/api/approvals/{id}:presign-attachment', path: ['id'], query: ['fileId', 'taskId'], success: 200 },
   'approvals.revoke': { method: 'POST', template: '/api/approvals/{id}:revoke', path: ['id'], query: [], success: 200 },
   'approvals.urge': { method: 'POST', template: '/api/approvals/{id}:urge', path: ['id'], query: [], success: 200 },
   'approvals.withdraw': { method: 'POST', template: '/api/approvals/{id}:withdraw', path: ['id'], query: [], success: 200 },
@@ -263,11 +264,13 @@ export const routes = {
   'files.upload-policy': { method: 'GET', template: '/api/files:upload-policy', path: [], query: [], success: 200 },
   'files.upload-session': { method: 'GET', template: '/api/files:upload-session', path: [], query: ['uploadId'], success: 200 },
   'files.verify-storage': { method: 'POST', template: '/api/files/{id}:verify-storage', path: ['id'], query: [], success: 200 },
+  'form-options.list': { method: 'GET', template: '/api/form-options', path: [], query: ['source', 'keyword', 'values'], success: 200 },
   'form-templates.create': { method: 'POST', template: '/api/form-templates', path: [], query: [], success: 201 },
   'form-templates.delete': { method: 'DELETE', template: '/api/form-templates', path: [], query: ['ids'], success: 200 },
   'form-templates.get': { method: 'GET', template: '/api/form-templates/{id}', path: ['id'], query: [], success: 200 },
   'form-templates.get-version': { method: 'GET', template: '/api/form-templates/{id}:get-version', path: ['id'], query: ['version'], success: 200 },
   'form-templates.list': { method: 'POST', template: '/api/form-templates:list', path: [], query: [], success: 200 },
+  'form-templates.list-option-sources': { method: 'GET', template: '/api/form-templates:list-option-sources', path: [], query: [], success: 200 },
   'form-templates.list-versions': { method: 'GET', template: '/api/form-templates/{id}:list-versions', path: ['id'], query: [], success: 200 },
   'form-templates.publish': { method: 'POST', template: '/api/form-templates/{id}:publish', path: ['id'], query: [], success: 200 },
   'form-templates.set-status': { method: 'POST', template: '/api/form-templates/{id}:set-status', path: ['id'], query: [], success: 200 },
@@ -314,6 +317,16 @@ export const routes = {
   'login-bans.list': { method: 'GET', template: '/api/login-bans', path: [], query: [], success: 200 },
   'login-logs.get': { method: 'GET', template: '/api/login-logs/{id}', path: ['id'], query: [], success: 200 },
   'login-logs.list': { method: 'POST', template: '/api/login-logs:list', path: [], query: [], success: 200 },
+  'mcp-servers.create': { method: 'POST', template: '/api/mcp-servers', path: [], query: [], success: 201 },
+  'mcp-servers.delete': { method: 'DELETE', template: '/api/mcp-servers', path: [], query: ['ids'], success: 200 },
+  'mcp-servers.get': { method: 'GET', template: '/api/mcp-servers/{id}', path: ['id'], query: [], success: 200 },
+  'mcp-servers.list': { method: 'POST', template: '/api/mcp-servers:list', path: [], query: [], success: 200 },
+  'mcp-servers.set-status': { method: 'POST', template: '/api/mcp-servers/{id}:set-status', path: ['id'], query: [], success: 200 },
+  'mcp-servers.sync': { method: 'POST', template: '/api/mcp-servers/{id}:sync', path: ['id'], query: [], success: 200 },
+  'mcp-servers.test': { method: 'POST', template: '/api/mcp-servers/{id}:test', path: ['id'], query: [], success: 200 },
+  'mcp-servers.update': { method: 'PUT', template: '/api/mcp-servers/{id}', path: ['id'], query: [], success: 200 },
+  'mcp-tools.list': { method: 'POST', template: '/api/mcp-tools:list', path: [], query: [], success: 200 },
+  'mcp-tools.set-approval': { method: 'POST', template: '/api/mcp-tools:set-approval', path: [], query: [], success: 200 },
   'memberships.create': { method: 'POST', template: '/api/memberships', path: [], query: [], success: 201 },
   'memberships.delete': { method: 'DELETE', template: '/api/memberships', path: [], query: ['ids'], success: 200 },
   'memberships.list': { method: 'POST', template: '/api/memberships:list', path: [], query: [], success: 200 },
@@ -747,6 +760,7 @@ export const approvals = {
   listCc: (request: RequestOf<'approvals.list-cc'>, options?: CallOptions) => invoke<RequestOf<'approvals.list-cc'>, ResponseOf<'approvals.list-cc'>>('approvals.list-cc', routes['approvals.list-cc'], request, options),
   listDone: (request: RequestOf<'approvals.list-done'>, options?: CallOptions) => invoke<RequestOf<'approvals.list-done'>, ResponseOf<'approvals.list-done'>>('approvals.list-done', routes['approvals.list-done'], request, options),
   listStarted: (request: RequestOf<'approvals.list-started'>, options?: CallOptions) => invoke<RequestOf<'approvals.list-started'>, ResponseOf<'approvals.list-started'>>('approvals.list-started', routes['approvals.list-started'], request, options),
+  presignAttachment: (request: RequestOf<'approvals.presign-attachment'>, options?: CallOptions) => invoke<RequestOf<'approvals.presign-attachment'>, ResponseOf<'approvals.presign-attachment'>>('approvals.presign-attachment', routes['approvals.presign-attachment'], request, options),
   revoke: (request: RequestOf<'approvals.revoke'>, options?: CallOptions) => invoke<RequestOf<'approvals.revoke'>, ResponseOf<'approvals.revoke'>>('approvals.revoke', routes['approvals.revoke'], request, options),
   urge: (request: RequestOf<'approvals.urge'>, options?: CallOptions) => invoke<RequestOf<'approvals.urge'>, ResponseOf<'approvals.urge'>>('approvals.urge', routes['approvals.urge'], request, options),
   withdraw: (request: RequestOf<'approvals.withdraw'>, options?: CallOptions) => invoke<RequestOf<'approvals.withdraw'>, ResponseOf<'approvals.withdraw'>>('approvals.withdraw', routes['approvals.withdraw'], request, options),
@@ -1089,6 +1103,11 @@ export const files = {
   verifyStorage: (request: RequestOf<'files.verify-storage'>, options?: CallOptions) => invoke<RequestOf<'files.verify-storage'>, ResponseOf<'files.verify-storage'>>('files.verify-storage', routes['files.verify-storage'], request, options),
 }
 
+/** 资源 `form-options` 的操作 */
+export const formOptions = {
+  list: (request: RequestOf<'form-options.list'>, options?: CallOptions) => invoke<RequestOf<'form-options.list'>, ResponseOf<'form-options.list'>>('form-options.list', routes['form-options.list'], request, options),
+}
+
 /** 资源 `form-templates` 的操作 */
 export const formTemplates = {
   create: (request: RequestOf<'form-templates.create'>, options?: CallOptions) => invoke<RequestOf<'form-templates.create'>, ResponseOf<'form-templates.create'>>('form-templates.create', routes['form-templates.create'], request, options),
@@ -1096,6 +1115,7 @@ export const formTemplates = {
   get: (request: RequestOf<'form-templates.get'>, options?: CallOptions) => invoke<RequestOf<'form-templates.get'>, ResponseOf<'form-templates.get'>>('form-templates.get', routes['form-templates.get'], request, options),
   getVersion: (request: RequestOf<'form-templates.get-version'>, options?: CallOptions) => invoke<RequestOf<'form-templates.get-version'>, ResponseOf<'form-templates.get-version'>>('form-templates.get-version', routes['form-templates.get-version'], request, options),
   list: (request: RequestOf<'form-templates.list'>, options?: CallOptions) => invoke<RequestOf<'form-templates.list'>, ResponseOf<'form-templates.list'>>('form-templates.list', routes['form-templates.list'], request, options),
+  listOptionSources: (request: RequestOf<'form-templates.list-option-sources'>, options?: CallOptions) => invoke<RequestOf<'form-templates.list-option-sources'>, ResponseOf<'form-templates.list-option-sources'>>('form-templates.list-option-sources', routes['form-templates.list-option-sources'], request, options),
   listVersions: (request: RequestOf<'form-templates.list-versions'>, options?: CallOptions) => invoke<RequestOf<'form-templates.list-versions'>, ResponseOf<'form-templates.list-versions'>>('form-templates.list-versions', routes['form-templates.list-versions'], request, options),
   publish: (request: RequestOf<'form-templates.publish'>, options?: CallOptions) => invoke<RequestOf<'form-templates.publish'>, ResponseOf<'form-templates.publish'>>('form-templates.publish', routes['form-templates.publish'], request, options),
   setStatus: (request: RequestOf<'form-templates.set-status'>, options?: CallOptions) => invoke<RequestOf<'form-templates.set-status'>, ResponseOf<'form-templates.set-status'>>('form-templates.set-status', routes['form-templates.set-status'], request, options),
@@ -1182,6 +1202,24 @@ export const loginBans = {
 export const loginLogs = {
   get: (request: RequestOf<'login-logs.get'>, options?: CallOptions) => invoke<RequestOf<'login-logs.get'>, ResponseOf<'login-logs.get'>>('login-logs.get', routes['login-logs.get'], request, options),
   list: (request: RequestOf<'login-logs.list'>, options?: CallOptions) => invoke<RequestOf<'login-logs.list'>, ResponseOf<'login-logs.list'>>('login-logs.list', routes['login-logs.list'], request, options),
+}
+
+/** 资源 `mcp-servers` 的操作 */
+export const mcpServers = {
+  create: (request: RequestOf<'mcp-servers.create'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.create'>, ResponseOf<'mcp-servers.create'>>('mcp-servers.create', routes['mcp-servers.create'], request, options),
+  delete: (request: RequestOf<'mcp-servers.delete'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.delete'>, ResponseOf<'mcp-servers.delete'>>('mcp-servers.delete', routes['mcp-servers.delete'], request, options),
+  get: (request: RequestOf<'mcp-servers.get'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.get'>, ResponseOf<'mcp-servers.get'>>('mcp-servers.get', routes['mcp-servers.get'], request, options),
+  list: (request: RequestOf<'mcp-servers.list'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.list'>, ResponseOf<'mcp-servers.list'>>('mcp-servers.list', routes['mcp-servers.list'], request, options),
+  setStatus: (request: RequestOf<'mcp-servers.set-status'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.set-status'>, ResponseOf<'mcp-servers.set-status'>>('mcp-servers.set-status', routes['mcp-servers.set-status'], request, options),
+  sync: (request: RequestOf<'mcp-servers.sync'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.sync'>, ResponseOf<'mcp-servers.sync'>>('mcp-servers.sync', routes['mcp-servers.sync'], request, options),
+  test: (request: RequestOf<'mcp-servers.test'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.test'>, ResponseOf<'mcp-servers.test'>>('mcp-servers.test', routes['mcp-servers.test'], request, options),
+  update: (request: RequestOf<'mcp-servers.update'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.update'>, ResponseOf<'mcp-servers.update'>>('mcp-servers.update', routes['mcp-servers.update'], request, options),
+}
+
+/** 资源 `mcp-tools` 的操作 */
+export const mcpTools = {
+  list: (request: RequestOf<'mcp-tools.list'>, options?: CallOptions) => invoke<RequestOf<'mcp-tools.list'>, ResponseOf<'mcp-tools.list'>>('mcp-tools.list', routes['mcp-tools.list'], request, options),
+  setApproval: (request: RequestOf<'mcp-tools.set-approval'>, options?: CallOptions) => invoke<RequestOf<'mcp-tools.set-approval'>, ResponseOf<'mcp-tools.set-approval'>>('mcp-tools.set-approval', routes['mcp-tools.set-approval'], request, options),
 }
 
 /** 资源 `memberships` 的操作 */

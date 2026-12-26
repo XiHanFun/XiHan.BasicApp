@@ -12,6 +12,7 @@ using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Contracts.Reporting;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workbench;
+using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Infrastructure;
 using XiHan.BasicApp.Notification.Infrastructure.Telegram;
@@ -20,6 +21,7 @@ using XiHan.BasicApp.Notification.Middleware;
 using XiHan.BasicApp.Notification.Queries;
 using XiHan.BasicApp.Notification.Seeds;
 using XiHan.BasicApp.Runtime;
+using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.Framework.Caching.Abstractions;
 using XiHan.Framework.Kernel;
@@ -99,6 +101,9 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         ArgumentNullException.ThrowIfNull(context);
         context.Services.AddMessageCatalog(NotificationMessages.Catalog);
         context.Services.AddGeneratedRepositories();
+        // 登录提醒这类系统通知、平台群发来的副本不算租户的业务数据；收件箱跟着通知走，看通知那张表就够
+        context.Services.CountTenantData<SysNotification>(static n => !n.IsSystem && n.SourceNotificationId == null);
+        context.Services.IgnoreTenantData<SysUserNotification>();
         context.Services.AddScoped<NotificationService>();
         context.Services.AddScoped<BroadcastSignal>();
         context.Services.AddScoped<InboxService>();

@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="一条活动的状态流转：同一个 id 复用同一条；终态各停一段时间后移出（duration 可改），常驻状态要显式收尾；任何时候 dismiss() 立即移出" :min-width="610">
+  <DiagramFrame caption="一条活动的状态流转：同一个 id 复用同一条；终态各停一段时间后移出（duration 可改），常驻状态要显式收尾；任何时候 dismiss() 立即移出" :width="760" :min-width="610">
     <svg viewBox="0 0 760 320" role="img" aria-label="灵动岛活动的状态流转">
       <defs>
         <marker id="fuis-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

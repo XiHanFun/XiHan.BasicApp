@@ -1511,6 +1511,7 @@ export default {
     signalr: {
       force_logout_title: 'Sesión caducada',
       force_logout_reason: 'Su cuenta ha iniciado sesión en otro dispositivo; la sesión actual se ha desconectado',
+      session_lost_reason: 'Su sesión ha caducado. Vuelva a iniciar sesión',
       force_logout_confirm: 'Aceptar',
       new_notification: 'Nueva notificación',
     },
@@ -1918,6 +1919,10 @@ export default {
     description: 'Se ha detectado una nueva versión. Actualice la página para cargar la última versión.',
     refresh: 'Actualizar ahora',
   },
+  page_load_failed: {
+    title: 'No se pudo abrir la página',
+    description: 'Puede que se acabe de publicar una versión nueva o que se haya perdido la conexión. Al actualizar se abrirá esta página directamente; el contenido sin guardar de otras pestañas se perderá.',
+  },
   file_upload: {
     interrupted: 'La subida se interrumpió. Las partes ya enviadas se conservan: vuelva a subir el mismo archivo para continuar desde donde se detuvo.',
     type_not_allowed: 'No se permite subir archivos {extension}.',
@@ -1947,6 +1952,18 @@ export default {
     data_empty: 'Los datos de impresión no pueden ser un array vacío.',
     copies_range: 'El número de copias debe ser un entero entre {min} y {max}.',
     timeout_positive: 'El tiempo de espera de la impresión directa debe ser mayor que 0.',
+    template_not_json: 'La plantilla de impresión {code} no es un JSON válido.',
+    template_not_object: 'La raíz de la plantilla de impresión {code} debe ser un objeto.',
+    template_unsupported: 'La plantilla de impresión {code} no tiene el formato actual. Vuelve a diseñarla en la página de plantillas de impresión antes de usarla.',
+    data_source_missing: 'Origen de datos de impresión no registrado: {code}. Puede que el módulo al que pertenece esté desactivado.',
+    sample_field_unregistered: 'El campo «{field}» de la plantilla no está registrado en el origen de datos {source}; el campo de entrada se ha generado a partir de su uso en la plantilla.',
+    sample_not_object: 'Los datos de ejemplo de impresión deben ser un objeto o un array de objetos.',
+    sample_not_cloneable: 'Los datos de ejemplo de impresión contienen valores que no se pueden copiar. Usa solo datos simples, como texto, números y fechas.',
+    sample_empty: 'Los datos de ejemplo de impresión necesitan al menos un registro.',
+    field_path_empty: 'La ruta del campo de ejemplo no puede estar vacía.',
+    field_path_invalid: 'Ruta del campo de ejemplo no válida: {path}',
+    field_path_unsafe: 'La ruta del campo de ejemplo contiene un segmento no seguro: {segment}',
+    storage_unavailable: 'El almacenamiento local del navegador no está disponible; no se pudo guardar la preferencia de impresora.',
   },
   welcome: {
     aria_label: 'Te damos la bienvenida a {name}',

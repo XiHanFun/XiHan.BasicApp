@@ -21,7 +21,7 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 1. 按任务读取对应技能：后端读 `.agents/skills/backend-development/SKILL.md`；前端读 `.agents/skills/frontend-development/SKILL.md`；跨端契约、配置与运维读 `.agents/skills/fullstack-contracts/SKILL.md`。提交信息、PR、Issue、测试审查、更新日志与版本发布另有对应技能。
 2. 同时涉及多个职责时加载对应多个技能，不要一次读取无关资料。
 3. 检查当前分支、`git status` 和最近提交；保留用户已有改动。在 worktree 中还要按「分支与 worktree」核对分支分组和基线。
-4. 阅读目标包的 `README.md`、`<包>Feature.cs`、相邻操作、`Queries/`、测试和配置，确认当前契约；设计依据在 `docs/`（取舍见 `docs/why.md`），与代码不一致时以代码为准。
+4. 阅读目标包的 `<包>Feature.cs`、相邻操作、`Queries/`、测试和配置（有 `README.md` 的包先读它），确认当前契约；设计依据在 `docs/`（取舍见 `docs/start/why.md`），与代码不一致时以代码为准。
 5. 新功能先定方案再写代码：在 `plans/` 写一份 `<功能>方案.md`，用户拍板后再动手，实现与方案有出入时同步改方案；落地后把现行说明写进 `docs/`，删掉这份方案。
 6. 跨前后端改动先固定操作 ID、请求 / 响应、权限码、页面登记（路由与组件路径）和错误码。
 7. 前端视觉或交互改动必须读取 `.agents/skills/frontend-development/references/frontend.md` 的「视觉」一节。
@@ -46,7 +46,7 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 │  ├─ packages/                         # 别名 ~：生成的契约层、请求、壳层、公共组件、文案
 │  ├─ src/modules/<包>/                 # 别名 @：各能力包的页面、文案与 setup.ts
 │  └─ scripts/                          # gen-contracts、单测运行器与各门禁
-├─ docs/                                # 文档站
+├─ docs/                                # 文档站，按学习阶段分目录；文章清单在 .vitepress/sidebar.ts
 ├─ plans/                               # 新功能的方案（落地后删）与性能基准脚本
 └─ .github/workflows/                   # ci.yml 构建测试与门禁、release.yml 发布镜像、deploy-docs.yml 部署文档
 ```
@@ -133,7 +133,7 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 
 ## 配置与运维
 
-- 配置分框架节 `XiHan:*` 与应用节 `BasicApp:*`；宿主 `appsettings.json` 写出了全部配置项与注释，开发专用值在 `appsettings.Development.json`。框架节的列表与字典没有内容时整项不写（空的 `[]` / `{}` 会让启动失败）。
+- 配置分框架节 `XiHan:*` 与应用节 `BasicApp:*`；宿主 `appsettings.json` 写出了全部配置项与注释，开发专用值在 `appsettings.Development.json`。框架节的列表与字典没有内容时整项不写（有的列表写成空的 `[]` 会让启动失败）。
 - 数据库绑定是启动硬要求；Redis、RabbitMQ、Qdrant 等按配置装，配了连不上即启动失败或健康项降级，不改变失败等级来掩盖不可用。
 - 诊断服务前从 launchSettings、appsettings、环境变量或启动日志读取实际地址（后端 HTTP 9710、gRPC 9711，前端 9100），不硬编码端口。
 - 不提交密码、Token、连接串或真实生产数据；示例配置使用明确占位符。
@@ -180,7 +180,7 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 - 演示分支：`demo` 长期存在，只用来部署公开的演示环境，在 `dev` 之上多带演示种子（`BasicApp:Seed:EnableDemoData`）、只读演示（`BasicApp:Demo:ReadOnly`）、演示站点文档与演示用的缺省配置。这些只提交到 `demo`；`dev`、`preview`、`main`、`release/*` 只带正式种子与配置，不加任何演示数据、演示开关或演示账号。日常改动照常进 `dev`，再在 `demo` 上 `git merge dev` 带过去（新加的页面在 `demo` 上补演示数据）；`demo` 不合回 `dev`，不打版本标签。
 - 基线默认是当前开发分支；热修复以对应 `hotfix/v<主版本>` 为基线，用户指定 `release/*` 时以其为准。工具从 `main` 或 `origin/main` 切出且还没有提交时，用 `git merge --ff-only <开发分支>` 对齐；不能快进就停下说明，不 reset。
 - 一个 worktree 只承载一项任务、一条分支。并行任务会改到同一操作或 DTO、权限码、页面登记种子或同一版本的 `Schema/<版本>` 脚本时，先说明冲突风险再动手。
-- 新 worktree 没有还原结果、`node_modules` 和被 gitignore 的本地配置（如 `frontend/.env.local`）：后端先执行 `dotnet restore backend/XiHan.BasicApp.slnx`（用 NuGet 包，不需要框架检出），前端在 `frontend/` 执行 `pnpm install --no-frozen-lockfile`。
+- 新 worktree 没有还原结果、`node_modules` 和被 gitignore 的本地配置（如 `frontend/.env.development.local`）：后端先执行 `dotnet restore backend/XiHan.BasicApp.slnx`（用 NuGet 包，不需要框架检出），前端在 `frontend/` 执行 `pnpm install --no-frozen-lockfile`。
 - worktree 分支的合并、推送、创建 PR 以及 worktree 和分支的删除，只在用户明确要求时执行。
 
 ## 注释与文档

@@ -15,7 +15,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 角色 Deny 只拿走本角色的授予、用户 Deny 压过一切、撤销连同规则解除；授予与指派的有效期在判定时按当前时间比较（到点即失效，不必重建缓存、不等令牌刷新）；
-/// 用户级数据范围覆盖完全取代角色的数据范围、只在租户侧；这些变更都进权限变更日志
+/// 用户级数据范围覆盖完全取代角色的数据范围、只在租户侧；租户侧没有启用的角色、权限靠直授的只看得到自己；这些变更都进权限变更日志
 /// </remarks>
 public sealed class AccessRulesTests : IDisposable
 {
@@ -133,17 +133,17 @@ public sealed class AccessRulesTests : IDisposable
             return body.GetProperty("items").EnumerateArray().Select(static u => u.GetProperty("userName").GetString()).Order(StringComparer.Ordinal).ToList();
         }
 
-        // 没有角色也没有覆盖：不受限；覆盖为只看自己即只剩自己；清除后恢复
-        Assert.Equal(["admin", "erin"], await VisibleAsync());
-        var (set, setBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/user-data-scopes:set", $$"""{"userId":"{{erinId}}","dataScope":"SelfOnly"}""", tenant));
-        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
-        Assert.Equal("SelfOnly", setBody.GetProperty("dataScope").GetString());
+        // 没有角色也没有覆盖：只看得到自己；覆盖为全部即不受限；清除后回到只看自己
         Assert.Equal(["erin"], await VisibleAsync());
+        var (set, setBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/user-data-scopes:set", $$"""{"userId":"{{erinId}}","dataScope":"All"}""", tenant));
+        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
+        Assert.Equal("All", setBody.GetProperty("dataScope").GetString());
+        Assert.Equal(["admin", "erin"], await VisibleAsync());
         var (_, readBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/user-data-scopes?userId={erinId}", token: tenant));
-        Assert.Equal("SelfOnly", readBody.GetProperty("dataScope").GetString());
+        Assert.Equal("All", readBody.GetProperty("dataScope").GetString());
         var (cleared, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/user-data-scopes:set", $$"""{"userId":"{{erinId}}"}""", tenant));
         Assert.Equal(HttpStatusCode.OK, cleared.StatusCode);
-        Assert.Equal(["admin", "erin"], await VisibleAsync());
+        Assert.Equal(["erin"], await VisibleAsync());
 
         // 自定义范围要列出部门；平台侧不设数据范围
         var (empty, emptyBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/user-data-scopes:set", $$"""{"userId":"{{erinId}}","dataScope":"Custom"}""", tenant));
@@ -155,5 +155,37 @@ public sealed class AccessRulesTests : IDisposable
 
         var changes = (await ChangesAsync(server, tenant)).Select(static c => c.GetProperty("changeType").GetString()).ToList();
         Assert.Equal(2, changes.Count(static c => c == "UserDataScope"));
+    }
+
+    [Fact]
+    public async Task DisablingTheOnlyRole_LeavesADirectlyGrantedUserWithTheirOwnData()
+    {
+        var (server, _, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        async Task<JsonElement> OkAsync(HttpMethod method, string path, string body)
+        {
+            var (response, json) = await server.SendAsync(BasicAppTestServer.Request(method, path, body, tenant));
+            Assert.True(response.IsSuccessStatusCode, json.ToString());
+            return json;
+        }
+
+        // finn 直接持有读用户，另有一个数据范围为全部的角色：看得到全部
+        var finn = (await OkAsync(HttpMethod.Post, "/api/users", """{"userName":"finn","displayName":"Finn","password":"Finn@123456"}""")).GetProperty("id").GetString()!;
+        await OkAsync(HttpMethod.Post, "/api/user-grants:grant", $$"""{"userId":"{{finn}}","permissions":["identity.users.read"]}""");
+        var role = (await OkAsync(HttpMethod.Post, "/api/roles", """{"code":"lead","name":"Lead","dataScope":"All"}""")).GetProperty("id").GetString()!;
+        await OkAsync(HttpMethod.Post, $"/api/roles/{role}:assign", $$"""{"userIds":["{{finn}}"]}""");
+        var token = (await AuthFlowTests.LoginAsync(server, "finn", "Finn@123456", "contoso")).GetProperty("accessToken").GetString()!;
+        async Task<List<string?>> VisibleAsync()
+        {
+            var (response, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/users:list", "{}", token));
+            Assert.True(response.StatusCode == HttpStatusCode.OK, body.ToString());
+            return body.GetProperty("items").EnumerateArray().Select(static u => u.GetProperty("userName").GetString()).Order(StringComparer.Ordinal).ToList();
+        }
+
+        Assert.Equal(["admin", "finn"], await VisibleAsync());
+
+        // 角色停用：直授的权限还在，数据范围收到只看自己，不因为没了角色反而放开
+        await OkAsync(HttpMethod.Put, $"/api/roles/{role}", """{"name":"Lead","status":"Disabled"}""");
+        Assert.Equal(["finn"], await VisibleAsync());
     }
 }

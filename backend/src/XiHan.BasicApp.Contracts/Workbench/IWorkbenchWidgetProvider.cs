@@ -132,7 +132,7 @@ public sealed record WorkbenchWidgetData(
 /// 同一组类目上的几条序列
 /// </summary>
 /// <remarks>
-/// 按时间分桶的序列，类目是每小时的起点（ISO 8601、UTC），由前端按查看者的时区合成日或星期与小时
+/// 按时间分桶的序列由提供方按查看者的时区归并好，前端照着画：逐日的类目是当地日期 <c>yyyy-MM-dd</c>；热力图的类目是一天里的 0–23 时，每条序列是一个星期几
 /// </remarks>
 /// <param name="Categories">类目</param>
 /// <param name="Lines">序列，每条的值与类目一一对应</param>

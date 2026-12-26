@@ -66,6 +66,7 @@ export default {
       msg_archived: 'Definição arquivada',
       msg_deleted: 'Rascunho excluído',
       msg_started: 'Instância de fluxo de trabalho iniciada',
+      warn_start_faulted: 'Instância iniciada, mas uma etapa posterior falhou: {message}',
       err_load_detail: 'Falha ao carregar os detalhes',
       err_business_types: 'Falha ao carregar os negócios de aprovação',
       err_save: 'Falha ao salvar',
@@ -508,6 +509,12 @@ export default {
     },
     form_view: {
       invalid: 'O modelo de formulário não pode ser exibido. Peça a um administrador para verificá-lo',
+      upload_failed: 'O anexo não foi enviado. Tente novamente',
+      open_failed: 'O anexo não pode ser aberto. Tente novamente',
+      options_failed: 'Não foi possível carregar as opções. Tente novamente',
+      uploads_pending: 'Há anexos ainda em envio ou que falharam. Aguarde, tente novamente ou remova-os antes de enviar',
+      file_rejected: 'Este campo não aceita arquivos como “{name}”',
+      files_full: '“{name}” não foi adicionado: este campo já tem o número máximo de arquivos',
     },
   },
 }

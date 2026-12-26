@@ -42,7 +42,7 @@ namespace XiHan.BasicApp.Plugins;
 /// 插件模块（Tier 3，可选）
 /// </summary>
 /// <remarks>
-/// 平台上传插件包（<c>.xhplugin</c>），核对之后连同批准的授予安装；插件在框架的进程外插件宿主里运行（见 <c>docs/backend/plugins.md</c>）
+/// 平台上传插件包（<c>.xhplugin</c>），核对之后连同批准的授予安装；插件在框架的进程外插件宿主里运行（见 <c>docs/mastery/plugins.md</c>）
 /// 启动时（结构升级之后、种子之前）按库把启用的插件加载到本节点，对齐完成之前节点不就绪；管理操作提交后本节点立即再对齐并广播，其他节点收到后各自对齐；另有定时对齐补上漏掉的广播（<see cref="PluginReconciler"/>）
 /// 宿主按 <c>BasicApp:Modules:Plugins:Enabled</c> 决定是否装配；关掉后权限目录与操作都不在
 /// </remarks>

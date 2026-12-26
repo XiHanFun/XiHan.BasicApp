@@ -85,6 +85,37 @@ export function assistantProblems(t: Translate, form: AssistantForm, isEdit: boo
   }
 }
 
+type AssistantTool = ResponseOf<'ai-assistants.tools'>['items'][number]
+
+/** 外部工具的说明是对方写的，可能很长：选项里只留第一行的开头 */
+const MAX_OPTION_DESCRIPTION = 60
+
+/** 工具在选择框里的显示：外部的写成「服务 · 工具」，都带上说明 */
+export function toolOptionLabel(tool: AssistantTool): string {
+  const name = tool.server
+    ? `${tool.server} · ${tool.remoteName ?? tool.name}`
+    : tool.name
+  const description = tool.description?.trim().split('\n')[0] ?? ''
+  if (!description)
+    return name
+  return `${name} - ${tool.server && description.length > MAX_OPTION_DESCRIPTION
+    ? `${description.slice(0, MAX_OPTION_DESCRIPTION)}…`
+    : description}`
+}
+
+/** 外部工具的名字都是「服务编码__工具名」，自带的没有两个连着的下划线 */
+function isExternalTool(name: string): boolean {
+  return name.includes('__')
+}
+
+/**
+ * 助手会不会既读内部数据又调外部工具：查到的内部数据可能被模型发给外部服务
+ * 知识库与自带工具都算内部数据
+ */
+export function mixesInternalAndExternal(form: Pick<AssistantForm, 'enableKnowledge' | 'tools'>): boolean {
+  return form.tools.some(isExternalTool) && (form.enableKnowledge || form.tools.some(name => !isExternalTool(name)))
+}
+
 /** SchemaPage 的资源：分页与删除，关键字匹配编码、名称与简介 */
 export function assistantsResource(): SchemaResource<AssistantRow> {
   return {
@@ -106,27 +137,37 @@ export function assistantsResource(): SchemaResource<AssistantRow> {
  * 助手的新建与编辑弹窗
  * 编码、状态只在新建时填，之后走行内启停；提供商与提示词填编码
  * 工具从后端目录勾选，没有向量库时给出提示
+ * @param t 翻译
  */
-export function useAssistantEditor() {
+export function useAssistantEditor(t: Translate) {
   const open = ref(false)
   const editing = ref<AssistantDetail | null>(null)
   const form = reactive<AssistantForm>(emptyAssistantForm())
   const submitting = ref(false)
   const isEdit = computed(() => editing.value !== null)
-  const catalog = ref<ResponseOf<'ai-assistants.tools'>['items']>([])
+  /** 工具目录；还没取回来为 null */
+  const catalog = ref<AssistantTool[] | null>(null)
   const knowledgeAvailable = ref(true)
+  const mixed = computed(() => mixesInternalAndExternal(form))
 
-  /** 目录里的工具，加上已勾选而目录里没有的（模块关掉了）：留着可见，保存时后端逐个拒绝 */
+  /**
+   * 目录里的工具，加上已勾选而目录里没有的（模块关掉了、外部服务停用或收回了放行）
+   * 没有的留着可见并标出来，回复时不会带上；目录还没取回来时先不标
+   */
   const toolOptions = computed<SelectOption[]>(() => {
-    const known = new Set(catalog.value.map(tool => tool.name))
+    const items = catalog.value ?? []
+    const known = new Set(items.map(tool => tool.name))
     return [
-      ...catalog.value.map(tool => ({
+      ...items.map(tool => ({
         value: tool.name,
-        label: tool.description
-          ? `${tool.name} - ${tool.description}`
-          : tool.name,
+        label: toolOptionLabel(tool),
       })),
-      ...form.tools.filter(name => !known.has(name)).map(name => ({ value: name, label: name })),
+      ...form.tools.filter(name => !known.has(name)).map(name => ({
+        value: name,
+        label: catalog.value
+          ? t('ai.assistants.tool_unavailable', { name })
+          : name,
+      })),
     ]
   })
 
@@ -138,7 +179,7 @@ export function useAssistantEditor() {
   /** 工具目录：每次打开弹窗都取，知识库能否使用也随之更新 */
   async function loadTools() {
     const result = await aiAssistants.tools({})
-    catalog.value = result.items
+    catalog.value = [...result.items]
     knowledgeAvailable.value = result.knowledgeAvailable
   }
 
@@ -220,6 +261,7 @@ export function useAssistantEditor() {
     form,
     submitting,
     toolOptions,
+    mixed,
     knowledgeAvailable,
     loadTools,
     startCreate,

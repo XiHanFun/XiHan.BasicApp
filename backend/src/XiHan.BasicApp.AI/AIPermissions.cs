@@ -9,8 +9,9 @@ namespace XiHan.BasicApp.AI;
 /// AI 模块的权限码
 /// </summary>
 /// <remarks>
-/// 按资源分码，资源段与操作一致：启停与设缺省归 <c>update</c>，测试连接归 <c>execute</c>
-/// 提供商、提示词与助手的配置只在平台一侧（平台配置、租户经助手用到）；知识文档两侧都有（租户维护自己的知识）
+/// 按资源分码，资源段与操作一致：启停与设缺省归 <c>update</c>，测试连接与拉取工具归 <c>execute</c>
+/// 提供商、提示词、助手与外部 MCP 服务的配置只在平台一侧（平台配置、租户经助手用到）；知识文档两侧都有（租户维护自己的知识）
+/// 使用外部工具两侧都有：外部服务只认配置的密钥、不认人，谁能用由这个码管
 /// </remarks>
 public static class AIPermissions
 {
@@ -105,6 +106,46 @@ public static class AIPermissions
     public const string KnowledgeDocumentsExecute = "ai.knowledge-documents.execute";
 
     /// <summary>
+    /// 查看外部 MCP 服务
+    /// </summary>
+    public const string McpServersRead = "ai.mcp-servers.read";
+
+    /// <summary>
+    /// 新建外部 MCP 服务
+    /// </summary>
+    public const string McpServersCreate = "ai.mcp-servers.create";
+
+    /// <summary>
+    /// 修改与启停外部 MCP 服务
+    /// </summary>
+    public const string McpServersUpdate = "ai.mcp-servers.update";
+
+    /// <summary>
+    /// 删除外部 MCP 服务
+    /// </summary>
+    public const string McpServersDelete = "ai.mcp-servers.delete";
+
+    /// <summary>
+    /// 测试外部 MCP 服务的连接、拉取它的工具
+    /// </summary>
+    public const string McpServersExecute = "ai.mcp-servers.execute";
+
+    /// <summary>
+    /// 查看外部工具
+    /// </summary>
+    public const string McpToolsRead = "ai.mcp-tools.read";
+
+    /// <summary>
+    /// 放行外部工具
+    /// </summary>
+    public const string McpToolsUpdate = "ai.mcp-tools.update";
+
+    /// <summary>
+    /// 在助手里使用外部工具
+    /// </summary>
+    public const string McpToolsExecute = "ai.mcp-tools.execute";
+
+    /// <summary>
     /// 全部权限描述
     /// </summary>
     public static IReadOnlyList<PermissionDescriptor> All { get; } =
@@ -122,6 +163,14 @@ public static class AIPermissions
         new(AiAssistantsCreate, "Create AI assistants", PermissionScope.Platform, audited: true, description: "Add assistants."),
         new(AiAssistantsUpdate, "Update AI assistants", PermissionScope.Platform, audited: true, description: "Edit, enable, disable and set the default assistant."),
         new(AiAssistantsDelete, "Delete AI assistants", PermissionScope.Platform, audited: true, description: "Delete assistants."),
+        new(McpServersRead, "Read external MCP servers", PermissionScope.Platform, description: "View the external MCP servers; secrets are never shown."),
+        new(McpServersCreate, "Create external MCP servers", PermissionScope.Platform, audited: true, description: "Add external MCP servers."),
+        new(McpServersUpdate, "Update external MCP servers", PermissionScope.Platform, audited: true, description: "Edit, enable and disable external MCP servers."),
+        new(McpServersDelete, "Delete external MCP servers", PermissionScope.Platform, audited: true, description: "Delete external MCP servers and their tools."),
+        new(McpServersExecute, "Connect to external MCP servers", PermissionScope.Platform, audited: true, description: "Test the connection to an external MCP server and fetch its tools."),
+        new(McpToolsRead, "Read external tools", PermissionScope.Platform, description: "View the tools of the external MCP servers."),
+        new(McpToolsUpdate, "Approve external tools", PermissionScope.Platform, audited: true, description: "Approve external tools for the assistants or withdraw them."),
+        new(McpToolsExecute, "Use external tools", PermissionScope.Both, description: "Let the assistants call approved external tools when answering this user."),
         new(KnowledgeDocumentsRead, "Read knowledge documents", PermissionScope.Both, description: "View this side's knowledge documents and their content."),
         new(KnowledgeDocumentsCreate, "Ingest knowledge documents", PermissionScope.Both, audited: true, description: "Add text documents to this side's knowledge base."),
         new(KnowledgeDocumentsUpdate, "Reindex knowledge documents", PermissionScope.Both, audited: true, description: "Rebuild the index of a knowledge document from its content."),

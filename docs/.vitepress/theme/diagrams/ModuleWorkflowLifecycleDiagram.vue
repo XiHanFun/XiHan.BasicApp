@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="定义按名字多版本，只有已发布的版本能发起；实例执行一波节点后停在等待点（书签），被办理、到期或信号唤醒后继续，直到完成、故障、取消或终止" :min-width="640">
+  <DiagramFrame caption="定义按名字多版本，只有已发布的版本能发起；实例执行一波节点后停在等待点（书签），被办理、到期或信号唤醒后继续，直到完成、故障、取消或终止" :width="780" :min-width="640">
     <svg viewBox="0 0 780 400" role="img" aria-label="流程定义与实例的生命周期">
       <defs>
         <marker id="mwl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

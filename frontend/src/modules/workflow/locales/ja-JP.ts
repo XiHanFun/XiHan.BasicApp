@@ -66,6 +66,7 @@ export default {
       msg_archived: '定義をアーカイブしました',
       msg_deleted: '下書きを削除しました',
       msg_started: 'ワークフローインスタンスを開始しました',
+      warn_start_faulted: 'インスタンスは開始されましたが、後続の処理でエラーが発生しました：{message}',
       err_load_detail: '詳細の読み込みに失敗しました',
       err_business_types: '承認業務の読み込みに失敗しました',
       err_save: '保存に失敗しました',
@@ -508,6 +509,12 @@ export default {
     },
     form_view: {
       invalid: 'フォームテンプレートを表示できません。管理者にテンプレートの確認を依頼してください',
+      upload_failed: '添付ファイルをアップロードできませんでした。もう一度お試しください',
+      open_failed: '添付ファイルを開けません。もう一度お試しください',
+      options_failed: '選択肢を読み込めません。もう一度お試しください',
+      uploads_pending: 'アップロード中または失敗した添付ファイルがあります。完了を待つか、再試行または削除してから送信してください',
+      file_rejected: 'この項目では「{name}」のようなファイルは受け付けていません',
+      files_full: '「{name}」は追加されませんでした。この項目のファイル数は上限に達しています',
     },
   },
 }

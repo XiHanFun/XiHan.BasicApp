@@ -126,6 +126,7 @@
   "tenancy.database.not_ready": "The dedicated database of tenant '{tenantId}' is not ready yet. Initialize the database first.",
   "tenancy.database.connection_required": "A dedicated database needs a connection string.",
   "tenancy.database.not_isolated": "Tenant '{tenantId}' uses the shared database; there is no dedicated database to initialize.",
+  "tenancy.database.shared_data_exists": "Tenant '{tenantId}' already has data in the shared database (table {table}) and cannot be moved to a dedicated database: that data would not come along.",
   "jobs.tenancy.tenants.expire.title": "Expire tenants",
   "jobs.tenancy.tenants.expire.description": "Mark active tenants past their expiry time as expired and disable them in the tenant directory. Sign-in is refused as soon as the expiry time passes, without waiting for this job.",
   "jobs.tenancy.tenants.remind.title": "Remind expiring tenants",

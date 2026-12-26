@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="数据库拓扑：平台库主库放平台库实体、共库租户的数据与框架记录，会写的工作单元与钉主库的读都走它；配了从库时，只读工作单元的读按权重分到从库。独立库租户的租户库实体落在各自的库里，连接串以密文存在平台库的租户目录，解密后作为 shard 连接" :min-width="640">
+  <DiagramFrame caption="数据库拓扑：平台库主库放平台库实体、共库租户的数据与框架记录，会写的工作单元与钉主库的读都走它；配了从库时，只读工作单元的读按权重分到从库。独立库租户的租户库实体落在各自的库里，连接串以密文存在平台库的租户目录，解密后作为 shard 连接" :width="800" :min-width="640">
     <svg viewBox="0 0 800 430" role="img" aria-label="平台库、从库与租户独立库的拓扑">
       <defs>
         <marker id="adt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

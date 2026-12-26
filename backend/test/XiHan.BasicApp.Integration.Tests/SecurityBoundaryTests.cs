@@ -83,6 +83,7 @@ public sealed class SecurityBoundaryTests : IDisposable
     [Theory]
     [InlineData("POST", "/api/ai-providers:list")]
     [InlineData("POST", "/api/ai-prompts:list")]
+    [InlineData("POST", "/api/mcp-servers:list")]
     [InlineData("POST", "/api/codegen-tables:list")]
     [InlineData("POST", "/api/oauth-apps:list")]
     [InlineData("POST", "/api/telegram-bots:list")]

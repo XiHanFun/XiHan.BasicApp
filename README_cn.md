@@ -19,7 +19,7 @@
   <a href="https://basicapp.docs.xihanfun.com"><b>文档</b></a> ·
   <a href="https://basicapp.xihanfun.com"><b>在线演示</b></a> ·
   <a href="#快速开始"><b>快速开始</b></a> ·
-  <a href="https://basicapp.docs.xihanfun.com/features"><b>功能清单</b></a> ·
+  <a href="https://basicapp.docs.xihanfun.com/start/features"><b>功能清单</b></a> ·
   <a href="https://basicapp.docs.xihanfun.com/changelog"><b>更新日志</b></a>
 </p>
 
@@ -59,7 +59,7 @@ XiHan.BasicApp 基于 .NET + Vue，内置多租户（共享库/独立库）、RB
   </tr>
 </table>
 
-更多截图见[功能预览](https://basicapp.docs.xihanfun.com/preview)。
+更多截图见[功能预览](https://basicapp.docs.xihanfun.com/start/features)。
 
 ## 特性
 
@@ -72,7 +72,7 @@ XiHan.BasicApp 基于 .NET + Vue，内置多租户（共享库/独立库）、RB
 | 可选模块 | 工作台、工作流与表单、打印与报表设计器、数据大屏、代码生成、在线聊天、AI 知识库、插件，均可整块卸载 |
 | 工程底座 | 业务接口即操作，一份契约同时服务 HTTP、gRPC 与 MCP，前端调用由契约生成；菜单、路由与权限码单一真源，结构性测试约束架构 |
 
-完整能力见[功能清单](https://basicapp.docs.xihanfun.com/features)。
+完整能力见[功能清单](https://basicapp.docs.xihanfun.com/start/features)。
 
 ## 架构
 
@@ -80,7 +80,7 @@ XiHan.BasicApp 基于 .NET + Vue，内置多租户（共享库/独立库）、RB
 
 <p align="center"><a href="./assets/architecture_cn.png"><img src="./assets/architecture_cn.png" alt="XiHan.BasicApp 架构" /></a></p>
 
-各能力包的职责与依赖规则见[系统概述](https://basicapp.docs.xihanfun.com/overview)。
+各能力包的职责与依赖规则见[系统概述](https://basicapp.docs.xihanfun.com/start/concepts)。
 
 ## 快速开始
 
@@ -91,9 +91,9 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
-后端镜像从 NuGet 还原 [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) 的包；启动时先执行表结构升级与种子，再启动后端。前端位于 `http://localhost:8080`，后端接口位于 `http://localhost:9710`。初始账号为 `superadmin`，密码是 `.env` 里的 `SUPERADMIN_PASSWORD`（缺省 `SuperAdmin@123`），首次登录后立即修改。部署前把 `.env` 里的密码与密钥都换成随机值，其余配置见[部署](https://basicapp.docs.xihanfun.com/deployment)。
+后端镜像从 NuGet 还原 [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) 的包；启动时先执行表结构升级与种子，再启动后端。前端位于 `http://localhost:8080`，后端接口位于 `http://localhost:9710`。初始账号为 `superadmin`，密码是 `.env` 里的 `SUPERADMIN_PASSWORD`（缺省 `SuperAdmin@123`），首次登录后立即修改。部署前把 `.env` 里的密码与密钥都换成随机值，其余配置见[部署](https://basicapp.docs.xihanfun.com/engineering/deploy)。
 
-本机开发需 .NET 10 SDK、Node.js 24+、pnpm 11+、PostgreSQL 14+；后端以 NuGet 包引用 XiHan.Framework，克隆下来即可构建，步骤见[快速开始](https://basicapp.docs.xihanfun.com/getting-started)与[后端](./backend/README.md)、[前端](./frontend/README.md)工程说明。
+本机开发需 .NET 10 SDK、Node.js 24+、pnpm 11+、PostgreSQL 14+；后端以 NuGet 包引用 XiHan.Framework，克隆下来即可构建，步骤见[快速开始](https://basicapp.docs.xihanfun.com/start/quick-start)与[后端](./backend/README.md)、[前端](./frontend/README.md)工程说明。
 
 ## 架构
 

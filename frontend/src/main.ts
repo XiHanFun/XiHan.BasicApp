@@ -11,7 +11,6 @@ import { $t, DEFAULT_LOCALE, isLocale, setLocale, setupI18n } from '~/locales'
 import { configureRequest } from '~/request'
 import { applyDocumentTitle, setupRouterGuard } from '~/router/guard'
 import { useAppStore, useAuthStore, useSiteStore } from '~/stores'
-import { resetSetupStorePlugin } from '~/stores/plugins'
 import App from './App.vue'
 import { registerApplicationContext } from './app/context'
 import { registerLanguages } from './app/languages'
@@ -26,9 +25,7 @@ async function bootstrap() {
   // 图标集离线预载：Icon 组件对挂载后才到的图标集不重渲，先于挂载装好
   await setupIconifyOffline()
   const app = createApp(App)
-  const pinia = createPinia()
-  pinia.use(resetSetupStorePlugin())
-  app.use(pinia)
+  app.use(createPinia())
   setupI18n(app)
 
   // 二开的附加语言（src/languages/<区域>/）：读界面语言偏好之前登记，切换器与浏览器语言协商都认它
@@ -106,7 +103,8 @@ async function bootstrap() {
   // 守卫先于路由安装登记，首次导航就经过它；等导航落定再挂载，首屏不闪别的页面
   setupRouterGuard(router)
   app.use(router)
-  await router.isReady()
+  // 首个页面的代码没加载下来时也照常挂载：守卫已经弹了提示，不挂载的话首屏加载层会一直盖在上面
+  await router.isReady().catch(error => console.error('[router] failed to load the first page', error))
   app.mount('#app')
 }
 

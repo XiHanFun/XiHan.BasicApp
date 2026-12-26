@@ -2,8 +2,11 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Files.Domain.Services;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -14,7 +17,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 定义的表单绑定在建草稿、改草稿与发布时核对，没写版本即补成最新的已发布版本；绑定了表单的流程只能从发起中心填表发起，
 /// 可发起范围之外的人看不见、发不起；办理时只收本节点可写的字段并写回单据与流程变量；审批表单按待办节点或参与关系给字段权限；
-/// 退回给发起人后按开始节点的权限重新提交；复制与导入按自己一侧重新核对绑定；各侧的模板与流程互不可见；表单模块关掉时设计器与发起中心为空、绑定被拒
+/// 文件字段的附件由能填这个字段的人上传、随单据提交留下，能看这个字段的人才打得开；退回给发起人后按开始节点的权限重新提交；复制与导入按自己一侧重新核对绑定；各侧的模板与流程互不可见；表单模块关掉时设计器与发起中心为空、绑定被拒
 /// </remarks>
 public sealed class WorkflowFormsTests : IDisposable
 {
@@ -34,6 +37,24 @@ public sealed class WorkflowFormsTests : IDisposable
           ],
           "properties": { "form": { "template": "leave" }, "starters": { "users": ["STARTER"] } }
         }
+        """;
+
+    /// <summary>
+    /// 带附件的报销单
+    /// </summary>
+    /// <remarks>
+    /// 事由必填，发票最多两个、只收 PDF 与图片，合同一个，明细子表里各带一个凭证
+    /// </remarks>
+    private const string ExpenseSchema = """
+        {"schemaVersion":1,"settings":{},"children":[
+          {"id":"n-reason","type":"field","kind":"text","key":"reason","basic":{"label":"Reason"},"validation":[{"kind":"required"}]},
+          {"id":"n-invoices","type":"field","kind":"file","key":"invoices","basic":{"label":"Invoices"},"data":{"maxFiles":2,"accept":".pdf, image/*"}},
+          {"id":"n-contract","type":"field","kind":"file","key":"contract","basic":{"label":"Contract"}},
+          {"id":"n-items","type":"container","kind":"subtable","key":"items","basic":{"title":"Items"},"regions":[{"children":[
+            {"id":"n-item","type":"field","kind":"text","key":"item","basic":{"label":"Item"}},
+            {"id":"n-proof","type":"field","kind":"file","key":"proof","basic":{"label":"Proof"}}
+          ]}]}
+        ]}
         """;
 
     private readonly TestDatabase _database = new();
@@ -58,9 +79,9 @@ public sealed class WorkflowFormsTests : IDisposable
         return (user.GetProperty("id").GetString()!, (await AuthFlowTests.LoginAsync(server, name, "Pass@123456")).GetProperty("accessToken").GetString()!);
     }
 
-    internal static async Task<JsonElement> TemplateAsync(BasicAppTestServer server, string token, string code = "leave")
+    internal static async Task<JsonElement> TemplateAsync(BasicAppTestServer server, string token, string code = "leave", string schema = FormValuesTests.LeaveSchema)
     {
-        var (created, template) = await SendAsync(server, HttpMethod.Post, "/api/form-templates", Json(new { templateCode = code, templateName = "Leave", draftSchema = FormValuesTests.LeaveSchema }), token);
+        var (created, template) = await SendAsync(server, HttpMethod.Post, "/api/form-templates", Json(new { templateCode = code, templateName = "Leave", draftSchema = schema }), token);
         Assert.True(created == HttpStatusCode.Created, template.ToString());
         var (published, body) = await SendAsync(server, HttpMethod.Post, $"/api/form-templates/{template.GetProperty("id").GetString()}:publish", Json(new { concurrencyStamp = template.GetProperty("concurrencyStamp").GetString() }), token);
         Assert.True(published == HttpStatusCode.OK, body.ToString());
@@ -88,6 +109,46 @@ public sealed class WorkflowFormsTests : IDisposable
     private static JsonObject NodeOf(JsonObject document, string id) => document["nodes"]!.AsArray().Select(static n => n!.AsObject()).Single(n => (string?)n["id"] == id);
 
     private static JsonObject Data(string text) => JsonNode.Parse(text)!.AsObject();
+
+    // 往流程表单的一个文件字段上传，target 是 name=…&version=… 或 taskId=…
+    private static async Task<(HttpStatusCode Status, JsonElement Body)> UploadAsync(BasicAppTestServer server, string token, string target, string field, string name = "invoice.pdf", string contentType = "application/pdf", string content = "%PDF-1.4")
+    {
+        var request = BasicAppTestServer.Request(HttpMethod.Post, $"/api/workflow-forms/attachments?{target}&field={field}", token: token);
+        var bytes = new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(content));
+        bytes.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        request.Content = new MultipartFormDataContent { { bytes, "file", name } };
+        var (response, body) = await server.SendAsync(request);
+        return (response.StatusCode, body);
+    }
+
+    // 上传成功的文件 ID
+    private static async Task<string> UploadedAsync(BasicAppTestServer server, string token, string target, string field, string name = "invoice.pdf")
+    {
+        var (status, body) = await UploadAsync(server, token, target, field, name);
+        Assert.True(status == HttpStatusCode.OK, body.ToString());
+        return body.GetProperty("fileId").GetString()!;
+    }
+
+    // 文件是不是还带着有效期、等着提交
+    private static Task<bool> IsPendingAsync(BasicAppTestServer server, string fileId)
+        => SettingsTestHost.InvokeAsync(server, null, async ctx =>
+        {
+            var file = (await ctx.Services.GetRequiredService<FileService>().FindAsync("platform", Guid.Parse(fileId), ctx.CancellationToken)).ValueOrThrow();
+            Assert.Equal(file.IsTemporary, file.ExpiresAt is not null);
+            return file.IsTemporary;
+        });
+
+    // 表单里的一个附件，只有 ID 有意义，其余照前端的样子带上
+    private static JsonObject Attached(string fileId, string name = "invoice.pdf") => new() { ["id"] = fileId, ["name"] = name, ["size"] = 8, ["type"] = "application/pdf" };
+
+    // 报销流程：发起人不能填合同，办理人只能填合同、看不到明细
+    private static string ExpenseDefinition(string assignee, params string[] starters) => Edit(Definition.Replace("ASSIGNEE", assignee, StringComparison.Ordinal), d =>
+    {
+        d["properties"]!["form"]!["template"] = "expense";
+        d["properties"]!["starters"]!["users"] = new JsonArray([.. starters.Select(static s => (JsonNode)s)]);
+        NodeOf(d, "start")["properties"]!["FormFields"] = new JsonObject { ["contract"] = "Hidden" };
+        NodeOf(d, "approve")["properties"]!["FormFields"] = new JsonObject { ["contract"] = "Write", ["items"] = "Hidden" };
+    });
 
     [Fact]
     public async Task Definitions_BindPublishedForms_AndCheckTheFieldAccess()
@@ -245,6 +306,157 @@ public sealed class WorkflowFormsTests : IDisposable
     }
 
     [Fact]
+    public async Task Attachments_AreUploadedByWhoeverFillsTheField_AndKeptWhenTheFormIsSubmitted()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var me = await MeAsync(server, platform);
+        var (alice, aliceToken) = await UserAsync(server, platform, "alice");
+        var (_, bobToken) = await UserAsync(server, platform, "bob");
+        await TemplateAsync(server, platform, "expense", ExpenseSchema);
+        await PublishAsync(server, platform, ExpenseDefinition(alice, me, alice));
+        var version = (await SendAsync(server, HttpMethod.Get, "/api/workflow-launches:get-form?name=tests-leave", null, platform)).Body.GetProperty("version").GetInt32();
+        var launch = $"name=tests-leave&version={version}";
+
+        // 能发起这个流程的人才能传，只收开始节点可写的文件字段，类型按字段的「允许的类型」
+        foreach (var (token, field, name, type, status, code) in new[]
+        {
+            (bobToken, "invoices", "invoice.pdf", "application/pdf", HttpStatusCode.Forbidden, "WORKFLOW_DENIED_121"),
+            (platform, "contract", "contract.pdf", "application/pdf", HttpStatusCode.Forbidden, "FORMS_DENIED_001"),
+            (platform, "reason", "invoice.pdf", "application/pdf", HttpStatusCode.BadRequest, "FORMS_VALIDATION_002"),
+            (platform, "items.item", "invoice.pdf", "application/pdf", HttpStatusCode.BadRequest, "FORMS_VALIDATION_002"),
+            (platform, "invoices", "invoice.txt", "text/plain", HttpStatusCode.BadRequest, "FORMS_VALIDATION_003"),
+        })
+        {
+            var (refused, refusedBody) = await UploadAsync(server, token, launch, field, name, type);
+            Assert.True(refused == status, refusedBody.ToString());
+            Assert.Equal(code, refusedBody.GetProperty("code").GetString());
+        }
+
+        var (nowhere, nowhereBody) = await UploadAsync(server, platform, "name=missing&version=1", "invoices");
+        Assert.Equal((HttpStatusCode.NotFound, "WORKFLOW_NOTFOUND_121"), (nowhere, nowhereBody.GetProperty("code").GetString()));
+
+        // 传完先带着有效期；普通上传的文件与别人传的都不能塞进自己的单据
+        var invoice = await UploadedAsync(server, platform, launch, "invoices");
+        var proof = await UploadedAsync(server, platform, launch, "items.proof", "proof.pdf");
+        var alices = await UploadedAsync(server, aliceToken, launch, "invoices");
+        Assert.True(await IsPendingAsync(server, invoice));
+        async Task<(HttpStatusCode Status, JsonElement Body)> StartAsync(JsonObject data)
+            => await SendAsync(server, HttpMethod.Post, "/api/workflow-launches:start", Json(new { name = "tests-leave", version, data = data.ToJsonString() }), platform);
+        foreach (var (invoices, code) in new (JsonArray, string)[]
+        {
+            ([Attached(alices)], "FORMS_VALIDATION_005"),
+            ([Attached(Guid.NewGuid().ToString())], "FORMS_VALIDATION_005"),
+            (["invoice.pdf"], "FORMS_VALIDATION_003"),
+            ([new JsonObject { ["name"] = "invoice.pdf" }], "FORMS_VALIDATION_003"),
+            ([Attached(invoice), Attached(invoice), Attached(invoice)], "FORMS_VALIDATION_003"),
+        })
+        {
+            var (rejected, rejectedBody) = await StartAsync(new JsonObject { ["reason"] = "Taxi", ["invoices"] = invoices });
+            Assert.True(rejected == HttpStatusCode.BadRequest, rejectedBody.ToString());
+            Assert.Equal(code, rejectedBody.GetProperty("code").GetString());
+        }
+
+        // 发起没成，附件仍等着提交
+        Assert.Equal("FORMS_VALIDATION_003", (await StartAsync(new JsonObject { ["invoices"] = new JsonArray(Attached(invoice)) })).Body.GetProperty("code").GetString());
+        Assert.True(await IsPendingAsync(server, invoice));
+
+        // 发起成功即留下；名称、大小与类型以文件记录为准，不信提交的
+        var (started, instance) = await StartAsync(new JsonObject
+        {
+            ["reason"] = "Taxi",
+            ["invoices"] = new JsonArray(new JsonObject { ["id"] = invoice, ["name"] = "forged.exe", ["url"] = "https://example.com/forged" }),
+            ["items"] = new JsonArray(new JsonObject { ["item"] = "Ride", ["proof"] = new JsonArray(Attached(proof, "proof.pdf")) }),
+        });
+        Assert.True(started == HttpStatusCode.OK, instance.ToString());
+        Assert.False(await IsPendingAsync(server, invoice));
+        Assert.False(await IsPendingAsync(server, proof));
+        var instanceId = instance.GetProperty("id").GetString();
+        async Task<JsonObject> FormAsync(string token)
+            => Data((await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instanceId}:get-form", null, token)).Body.GetProperty("form").GetProperty("data").GetString()!);
+        var stored = (await FormAsync(platform))["invoices"]!.AsArray();
+        Assert.True(JsonNode.DeepEquals(new JsonArray(Attached(invoice)), stored), stored.ToJsonString());
+
+        // 能看这个字段的人才换得到地址，隐藏的字段里的与单据里没有的是同一个找不到，不相干的人看不了单据
+        async Task<(HttpStatusCode Status, JsonElement Body)> OpenAsync(string token, string fileId)
+            => await SendAsync(server, HttpMethod.Get, $"/api/approvals/{instanceId}:presign-attachment?fileId={fileId}", null, token);
+        foreach (var (token, fileId) in new[] { (platform, invoice), (platform, proof), (aliceToken, invoice) })
+        {
+            var (opened, openedBody) = await OpenAsync(token, fileId);
+            Assert.True(opened == HttpStatusCode.OK, openedBody.ToString());
+            Assert.Equal("%PDF-1.4", await server.Client.GetStringAsync(openedBody.GetProperty("url").GetString()));
+        }
+
+        foreach (var (token, fileId, status, code) in new[]
+        {
+            (aliceToken, proof, HttpStatusCode.NotFound, "FORMS_NOTFOUND_004"),
+            (platform, alices, HttpStatusCode.NotFound, "FORMS_NOTFOUND_004"),
+            (bobToken, invoice, HttpStatusCode.Forbidden, "WORKFLOW_DENIED_101"),
+        })
+        {
+            var (refused, refusedBody) = await OpenAsync(token, fileId);
+            Assert.True(refused == status, refusedBody.ToString());
+            Assert.Equal(code, refusedBody.GetProperty("code").GetString());
+        }
+
+        // 办理时凭自己的待办传，只收本节点可写的字段
+        var taskId = Assert.Single((await SendAsync(server, HttpMethod.Post, "/api/tasks:list", """{"page":{"index":1,"size":50}}""", aliceToken)).Body.GetProperty("items").EnumerateArray()).GetProperty("id").GetString();
+        Assert.Equal("FORMS_DENIED_001", (await UploadAsync(server, aliceToken, $"taskId={taskId}", "invoices")).Body.GetProperty("code").GetString());
+        Assert.Equal("WORKFLOW_NOTFOUND_103", (await UploadAsync(server, platform, $"taskId={taskId}", "contract")).Body.GetProperty("code").GetString());
+        var contract = await UploadedAsync(server, aliceToken, $"taskId={taskId}", "contract", "contract.pdf");
+        async Task<(HttpStatusCode Status, JsonElement Body)> CompleteAsync(JsonObject data)
+            => await SendAsync(server, HttpMethod.Post, $"/api/tasks/{taskId}:complete", Json(new { outcome = "approved", variables = data.ToJsonString() }), aliceToken);
+
+        // 看不到的凭证挪进自己能填的字段、改动不可写的发票都不行
+        Assert.Equal("FORMS_VALIDATION_005", (await CompleteAsync(new JsonObject { ["contract"] = new JsonArray(Attached(proof)) })).Body.GetProperty("code").GetString());
+        Assert.Equal("FORMS_DENIED_001", (await CompleteAsync(new JsonObject { ["invoices"] = new JsonArray() })).Body.GetProperty("code").GetString());
+        var (completed, completedBody) = await CompleteAsync(new JsonObject { ["contract"] = new JsonArray(Attached(contract)), ["invoices"] = new JsonArray(Attached(invoice)) });
+        Assert.True(completed == HttpStatusCode.OK, completedBody.ToString());
+        Assert.False(await IsPendingAsync(server, contract));
+        Assert.Equal("contract.pdf", (string?)(await FormAsync(aliceToken))["contract"]![0]!["name"]);
+    }
+
+    [Fact]
+    public async Task Attachments_AreReplacedWhenResubmitted_WithoutDeletingTheOldOnes()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        var me = await MeAsync(server, platform);
+        var (alice, aliceToken) = await UserAsync(server, platform, "alice");
+        await TemplateAsync(server, platform, "expense", ExpenseSchema);
+        await PublishAsync(server, platform, ExpenseDefinition(alice, me));
+        var version = (await SendAsync(server, HttpMethod.Get, "/api/workflow-launches:get-form?name=tests-leave", null, platform)).Body.GetProperty("version").GetInt32();
+        var first = await UploadedAsync(server, platform, $"name=tests-leave&version={version}", "items.proof", "first.pdf");
+        var second = await UploadedAsync(server, platform, $"name=tests-leave&version={version}", "items.proof", "second.pdf");
+        static JsonObject Row(string item, params JsonNode[] proof) => new() { ["item"] = item, ["proof"] = new JsonArray(proof) };
+        var (started, instance) = await SendAsync(server, HttpMethod.Post, "/api/workflow-launches:start", Json(new
+        {
+            name = "tests-leave",
+            version,
+            data = new JsonObject { ["reason"] = "Taxi", ["items"] = new JsonArray(Row("One", Attached(first)), Row("Two", Attached(second))) }.ToJsonString(),
+        }), platform);
+        Assert.True(started == HttpStatusCode.OK, instance.ToString());
+        var taskId = Assert.Single((await SendAsync(server, HttpMethod.Post, "/api/tasks:list", """{"page":{"index":1,"size":50}}""", aliceToken)).Body.GetProperty("items").EnumerateArray()).GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tasks/{taskId}:return", Json(new { toStarter = true, comment = "one more" }), aliceToken)).Status);
+
+        // 删掉第一行、留下第二行原来的凭证，再加一行新传的
+        var resubmitId = Assert.Single((await SendAsync(server, HttpMethod.Post, "/api/tasks:list", """{"page":{"index":1,"size":50}}""", platform)).Body.GetProperty("items").EnumerateArray()).GetProperty("id").GetString();
+        var third = await UploadedAsync(server, platform, $"taskId={resubmitId}", "items.proof", "third.pdf");
+        var (resubmitted, resubmittedBody) = await SendAsync(server, HttpMethod.Post, $"/api/tasks/{resubmitId}:resubmit", Json(new
+        {
+            variables = new JsonObject { ["items"] = new JsonArray(Row("Two", Attached(second)), Row("Three", Attached(third))) }.ToJsonString(),
+        }), platform);
+        Assert.True(resubmitted == HttpStatusCode.OK, resubmittedBody.ToString());
+        var path = $"/api/approvals/{instance.GetProperty("id").GetString()}";
+        var rows = Data((await SendAsync(server, HttpMethod.Get, $"{path}:get-form", null, platform)).Body.GetProperty("form").GetProperty("data").GetString()!)["items"]!.AsArray();
+        Assert.Equal(["second.pdf", "third.pdf"], rows.Select(static r => (string?)r!["proof"]![0]!["name"]));
+
+        // 拿掉的附件从单据里打不开了，文件不删
+        Assert.Equal("FORMS_NOTFOUND_004", (await SendAsync(server, HttpMethod.Get, $"{path}:presign-attachment?fileId={first}", null, platform)).Body.GetProperty("code").GetString());
+        Assert.False(await IsPendingAsync(server, first));
+    }
+
+    [Fact]
     public async Task Rejecting_DoesNotRequireTheNodesFields_ButApprovingDoes()
     {
         var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString);
@@ -386,6 +598,7 @@ public sealed class WorkflowFormsTests : IDisposable
         var (form, formBody) = await SendAsync(server, HttpMethod.Get, "/api/workflow-launches:get-form?name=tests-leave", null, platform);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, form);
         Assert.Equal("WORKFLOW_UNAVAILABLE_121", formBody.GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.NotFound, (await UploadAsync(server, platform, "name=tests-leave&version=1", "invoices")).Status);
         var (bound, boundBody) = await DraftAsync(server, platform, Definition.Replace("ASSIGNEE", me, StringComparison.Ordinal).Replace("STARTER", me, StringComparison.Ordinal));
         Assert.Equal(HttpStatusCode.BadRequest, bound);
         Assert.Equal("WORKFLOW_VALIDATION_121", boundBody.GetProperty("code").GetString());

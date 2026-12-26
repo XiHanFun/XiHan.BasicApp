@@ -31,7 +31,7 @@ public sealed class DemoReadOnlyTests : IDisposable
     /// <summary>
     /// 写入类普通端点（宿主的审计过滤器标为写入的那些）
     /// </summary>
-    private static readonly string[] _writeEndpoints = ["chat-messages.upload", "files.upload", "import-tasks.upload", "profile.upload-avatar", "site.upload-asset"];
+    private static readonly string[] _writeEndpoints = ["chat-messages.upload", "files.upload", "import-tasks.upload", "profile.upload-avatar", "site.upload-asset", "workflow-forms.upload"];
 
     /// <summary>
     /// 不经这道拦截也写不了数据的非 GET 端点
@@ -113,7 +113,7 @@ public sealed class DemoReadOnlyTests : IDisposable
             .ToList();
         Assert.Equal(_writeEndpoints, plain);
 
-        foreach (var path in (string[])["/api/chat-messages/attachments", "/api/files/upload", "/api/import-tasks/upload", "/api/profile/avatar", "/api/site/assets/logo"])
+        foreach (var path in (string[])["/api/chat-messages/attachments", "/api/files/upload", "/api/import-tasks/upload", "/api/profile/avatar", "/api/site/assets/logo", "/api/workflow-forms/attachments"])
         {
             var request = BasicAppTestServer.Request(HttpMethod.Post, path, token: admin);
             var form = new MultipartFormDataContent();

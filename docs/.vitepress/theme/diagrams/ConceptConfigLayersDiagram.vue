@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="左：宿主按从下到上的顺序读取配置，同一个键以后读到的为准；右：服务绑定可另从目录读取，远程配置中心要在宿主里另行接入，运行期要改的业务参数存在数据库里" :min-width="610">
+  <DiagramFrame caption="左：宿主按从下到上的顺序读取配置，同一个键以后读到的为准；右：服务绑定可另从目录读取，远程配置中心要在宿主里另行接入，运行期要改的业务参数存在数据库里" :width="760" :min-width="610">
     <svg viewBox="0 0 760 330" role="img" aria-label="配置的来源分层与优先级">
       <defs>
         <marker id="ccl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

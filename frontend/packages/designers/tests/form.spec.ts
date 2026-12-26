@@ -2,11 +2,11 @@
  * 表单渲染器接线（form.ts）的单元测试
  *
  * 锁定：模板文档的解析与报错；字段权限按顶层数据键生效（布局容器不占层级，列表容器整体算一个字段），
- * 没列出的字段取缺省；可写的撤销强制；提交时只留可写的字段
+ * 没列出的字段取缺省；可写的撤销强制；提交时只留可写的字段；已有的附件补上地址，子表各行里的也补
  */
 import type { FormAccess, FormDocument } from '~/designers/form'
 import { describe, expect, it, vi } from 'vitest'
-import { applyFormAccess, fieldAccess, parseFormDocument, pickWritable } from '~/designers/form'
+import { applyFormAccess, fieldAccess, linkAttachments, parseFormDocument, pickWritable } from '~/designers/form'
 
 const LEAVE = JSON.stringify({
   schemaVersion: 1,
@@ -82,6 +82,106 @@ describe('解析模板文档', () => {
     expect(() => parseFormDocument('{"schemaVersion":2,"settings":{},"children":[]}')).toThrow(TypeError)
     expect(() => parseFormDocument('{"schemaVersion":1,"settings":{}}')).toThrow(TypeError)
     expect(() => parseFormDocument('{')).toThrow(SyntaxError)
+  })
+})
+
+describe('给附件补地址', () => {
+  const expense = parseFormDocument(JSON.stringify({
+    schemaVersion: 1,
+    settings: {},
+    children: [
+      {
+        id: 'n-note',
+        type: 'field',
+        kind: 'text',
+        key: 'note',
+        basic: {},
+      },
+      {
+        id: 'n-grid',
+        type: 'container',
+        kind: 'grid',
+        regions: [
+          {
+            children: [
+              {
+                id: 'n-invoices',
+                type: 'field',
+                kind: 'file',
+                key: 'invoices',
+                basic: {},
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'n-items',
+        type: 'container',
+        kind: 'subtable',
+        key: 'items',
+        regions: [
+          {
+            children: [
+              {
+                id: 'n-proof',
+                type: 'field',
+                kind: 'file',
+                key: 'proof',
+                basic: {},
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  }))
+  const hrefOf = (id: string) => `#${id}`
+
+  it('顶层与子表各行里的附件都补，别的字段、没填的与认不出的项不动', () => {
+    const values = {
+      note: [
+        { id: 'x' },
+      ],
+      invoices: [
+        { id: 'a', name: 'a.pdf' },
+        'broken',
+        { name: 'no-id.pdf' },
+      ],
+      items: [
+        {
+          proof: [
+            { id: 'b', name: 'b.pdf' },
+          ],
+        },
+        { other: 1 },
+        null,
+      ],
+    }
+    const before = structuredClone(values)
+
+    expect(linkAttachments(values, expense, hrefOf)).toEqual({
+      note: [
+        { id: 'x' },
+      ],
+      invoices: [
+        { id: 'a', name: 'a.pdf', url: '#a' },
+        'broken',
+        { name: 'no-id.pdf' },
+      ],
+      items: [
+        {
+          proof: [
+            { id: 'b', name: 'b.pdf', url: '#b' },
+          ],
+        },
+        { other: 1 },
+        null,
+      ],
+    })
+    // 传进来的数据不改
+    expect(values).toEqual(before)
+    expect(linkAttachments({}, expense, hrefOf)).toEqual({})
   })
 })
 

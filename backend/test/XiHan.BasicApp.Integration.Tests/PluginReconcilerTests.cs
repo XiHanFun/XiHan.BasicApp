@@ -319,6 +319,27 @@ public sealed class PluginReconcilerTests : IDisposable
     }
 
     [Fact]
+    public async Task UnwritableCacheDirectory_IsReportedApartFromAMissingPackage()
+    {
+        // 解包目录的位置上是一个文件：目录建不出来，包本身没有问题
+        Directory.CreateDirectory(_root);
+        await File.WriteAllTextAsync(CacheDirectory, "not a directory", TestContext.Current.CancellationToken);
+        var (server, platform, host) = await StartAsync();
+        await using var _ = server;
+        var id = await InstallAsync(server, platform, PluginsTests.Package(), Cache, Config);
+
+        await SwitchAsync(server, platform, id, enable: true);
+        Assert.Equal(PluginsErrors.CacheUnwritable, ErrorCodeOf(await StatusAsync(server, platform, id), "errorCode"));
+        Assert.Equal("Degraded", server.HealthStates()[PluginsHealthContributor.Name]);
+        Assert.Empty(host.Loads);
+
+        // 目录能写了，再启用一次即加载
+        File.Delete(CacheDirectory);
+        await SwitchAsync(server, platform, id, enable: true);
+        Assert.True((await StatusAsync(server, platform, id)).GetProperty("isLoaded").GetBoolean());
+    }
+
+    [Fact]
     public async Task Pages_JoinTheMenu_AreDeliveredOnlyWhileLoaded_AndGoAwayOnUninstall()
     {
         var (server, platform, _) = await StartAsync();

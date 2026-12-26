@@ -100,6 +100,7 @@
   "files.export.progress_rows": "{processed}/{total} Zeilen",
   "files.export.progress_succeeded": "{name} exportiert",
   "files.export.progress_succeeded_detail": "{count} Zeilen insgesamt. Download im Exportcenter.",
+  "files.export.progress_truncated_detail": "Unvollständig: Nur die ersten {count} von {total} Zeilen wurden exportiert. Grenzen Sie die Filter ein und exportieren Sie den Rest getrennt.",
   "files.export.progress_failed": "Export von {name} fehlgeschlagen",
   "files.import.not_found": "Importauftrag {id} existiert nicht.",
   "files.import.target_invalid": "{businessType} ist keine Sammelimport-Operation.",

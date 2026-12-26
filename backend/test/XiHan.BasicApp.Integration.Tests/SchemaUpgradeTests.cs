@@ -103,6 +103,29 @@ public sealed class SchemaUpgradeTests
     }
 
     [Fact]
+    public async Task MissingMySqlDatabase_IsCreatedWithUtf8mb4_WhateverTheConnectionStringSays()
+    {
+        // 连接串里没写 CharSet：建出来的库照样要存得下表情
+        await using var database = ExternalDatabase.Reserve("MySql");
+        Assert.DoesNotContain("utf8mb4", database.ConnectionString, StringComparison.OrdinalIgnoreCase);
+        IEnumerable<KeyValuePair<string, string?>> settings =
+        [
+            new("XiHan:Persistence:SqlSugar:InitTables", "false"),
+            new(SchemaOptions.ConfigurationSection + ":Directory", NoScripts()),
+            new(SchemaOptions.ConfigurationSection + ":CreateDatabase", "true"),
+        ];
+        await using var app = Create(database.ConnectionString, DatabaseProviders.MySql, settings, commands: true);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = await SchemaCommand.UpgradeBeforeStartAsync(app.Services, output, error, TestContext.Current.CancellationToken);
+        Assert.True(exitCode == CommandLineExitCodes.Success, error.ToString());
+
+        using var client = new SqlSugarClient(new ConnectionConfig { DbType = DbType.MySql, ConnectionString = database.ConnectionString, IsAutoCloseConnection = true });
+        Assert.Equal("utf8mb4", await client.Ado.GetStringAsync("SELECT default_character_set_name FROM information_schema.schemata WHERE schema_name = DATABASE()"));
+        Assert.Equal(["utf8mb4"], await client.Ado.SqlQueryAsync<string>("SELECT DISTINCT character_set_name FROM information_schema.columns WHERE table_schema = DATABASE() AND character_set_name IS NOT NULL"));
+    }
+
+    [Fact]
     public async Task Upgrader_BuildsTheSameTablesAsInitTables_AndSyncsOncePerAppVersion()
     {
         var server = PostgresDatabase.RequireServer();

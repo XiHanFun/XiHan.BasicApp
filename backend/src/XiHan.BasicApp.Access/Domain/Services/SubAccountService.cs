@@ -149,7 +149,7 @@ public sealed class SubAccountService(
             return allowList.Error!;
         }
 
-        // 没挂角色的账号缺省看得到全租户的人，收成仅本人；平台一侧没有用户级数据范围
+        // 子账号固定只看本人：写成用户级设置，之后挂上角色也不放宽；平台一侧没有用户级数据范围
         if (!TenantIds.IsPlatform(party.OwnerTenantId))
         {
             var scoped = await dataScopes.SetAsync(party.OwnerTenantId, user.Id, DataScope.SelfOnly, [], context.CancellationToken).ConfigureAwait(false);

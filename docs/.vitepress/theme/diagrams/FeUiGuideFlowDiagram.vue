@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="页面引导的流程：三处登记章节，自动播放等时机齐了再量目标，裁掉此刻看不见的步骤后把没看过的章节连成一串；重看入口跳过「没看过」的判断" :min-width="610">
+  <DiagramFrame caption="页面引导的流程：三处登记章节，自动播放等时机齐了再量目标，裁掉此刻看不见的步骤后把没看过的章节连成一串；重看入口跳过「没看过」的判断" :width="760" :min-width="610">
     <svg viewBox="0 0 760 414" role="img" aria-label="页面引导从登记到播放与记录的流程">
       <defs>
         <marker id="fugf-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

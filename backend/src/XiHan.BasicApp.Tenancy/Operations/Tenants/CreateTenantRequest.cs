@@ -11,7 +11,7 @@ namespace XiHan.BasicApp.Tenancy.Operations.Tenants;
 /// <remarks>
 /// 开通一个租户（写业务实体并登记进租户目录）；管理员另由 <c>tenants.initialize-admin</c> 初始化
 /// </remarks>
-/// <param name="TenantId">租户 ID：字母或数字开头，只含字母、数字、<c>.</c>、<c>_</c>、<c>-</c>，最长 64；创建后不可改</param>
+/// <param name="TenantId">租户 ID：小写字母或数字开头，只含小写字母、数字、<c>.</c>、<c>_</c>、<c>-</c>，最长 64；创建后不可改</param>
 /// <param name="Name">名称：1 到 128 个字符</param>
 /// <param name="Description">说明，可空</param>
 /// <param name="ExpiresAt">到期时间（UTC），可空</param>

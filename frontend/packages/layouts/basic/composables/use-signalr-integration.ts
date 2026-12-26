@@ -10,7 +10,7 @@ import type { NotificationContentFormat } from '~/types/enums'
 import { onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { applyRemotePageSetting } from '~/components/schema'
-import { applyServerTaskProgress, dialog, islandStatus, notification, playNotificationSound, showDesktopNotification, useSignalR } from '~/composables'
+import { applyServerTaskProgress, islandStatus, notification, playNotificationSound, showDesktopNotification, useSignalR } from '~/composables'
 import { FAVORITES_SETTING_KEY, PREFERENCE_SETTING_KEY, USER_SETTING_CLIENT_ID } from '~/constants'
 import { RealtimeMethods } from '~/contracts'
 import { applyRemotePreferenceSnapshot, useAccessStore, useAppStore, useAuthStore, useFavoritesStore } from '~/stores'
@@ -56,16 +56,11 @@ export function useSignalRIntegration() {
   const appStore = useAppStore()
   const signalR = useSignalR(REALTIME_HUB_PATH)
 
-  let isHandlingForceLogout = false
   let isListenersBound = false
   let reconnectTimer: ReturnType<typeof setInterval> | null = null
 
-  /** 会话被吊销或被别处登录挤下线：清掉登录状态，弹窗说明原因，确认后回登录页；标签页留着，本人重新登录接着做 */
-  function handleForceLogout(payload: { reason?: string, targetSessionIds?: string[] }) {
-    // 弹窗已经开着，不再叠一个
-    if (isHandlingForceLogout)
-      return
-
+  /** 会话被吊销或被别处登录挤下线：断开连接，由认证 store 清掉会话、说明原因，确认后回登录页；标签页留着，本人重新登录接着做 */
+  function handleForceLogout(payload: { reason?: string | null, targetSessionIds?: string[] }) {
     // 如果后端指定了目标会话列表，当前会话不在列表中则忽略
     if (payload?.targetSessionIds?.length) {
       const mySessionId = getSessionIdFromToken(accessStore.accessToken)
@@ -73,28 +68,8 @@ export function useSignalRIntegration() {
         return
     }
 
-    isHandlingForceLogout = true
-
-    // 立即清除登录状态，防止刷新浏览器后仍可操作
-    signalR.stop()
-    accessStore.$reset()
-
-    // 被强制登出没有第二条路：只有一颗确认钮，关掉也当确认处理
-    void dialog
-      .info({
-        title: t('page.signalr.force_logout_title'),
-        content: payload?.reason || t('page.signalr.force_logout_reason'),
-        okText: t('page.signalr.force_logout_confirm'),
-        onOk: async () => {
-          isHandlingForceLogout = false
-          // 提示开着的工夫本人已在别的标签页重新登录，会话接了过来：只收起提示，不再清
-          if (!accessStore.accessToken)
-            await authStore.expire()
-        },
-      })
-      .finally(() => {
-        isHandlingForceLogout = false
-      })
+    void signalR.stop()
+    authStore.forceOffline(payload?.reason)
   }
 
   // 载荷形态由后端 NotificationRealtimePayload 统一投影：枚举一律发名称，与 REST 接口一致

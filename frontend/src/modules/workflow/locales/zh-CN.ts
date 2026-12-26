@@ -66,6 +66,7 @@ export default {
       msg_archived: '定义已归档',
       msg_deleted: '草稿已删除',
       msg_started: '流程实例已发起',
+      warn_start_faulted: '实例已发起，但后续处理出错：{message}',
       err_load_detail: '加载详情失败',
       err_business_types: '加载审批业务失败',
       err_save: '保存失败',
@@ -508,6 +509,12 @@ export default {
     },
     form_view: {
       invalid: '表单模板无法渲染，请联系管理员检查模板',
+      upload_failed: '附件没有传上，请重试',
+      open_failed: '附件打不开，请重试',
+      options_failed: '选项没有取到，请重试',
+      uploads_pending: '还有附件没传完或没传上，请等它传完，或重试、去掉后再提交',
+      file_rejected: '这个字段不收「{name}」这种文件',
+      files_full: '「{name}」没有放进来：这个字段的文件已经满了',
     },
   },
 }

@@ -1511,6 +1511,7 @@ export default {
     signalr: {
       force_logout_title: '工作階段已失效',
       force_logout_reason: '您的帳號已在其他裝置登入，目前工作階段已離線',
+      session_lost_reason: '登入狀態已失效，請重新登入',
       force_logout_confirm: '確定',
       new_notification: '新訊息',
     },
@@ -1918,6 +1919,10 @@ export default {
     description: '偵測到網頁有更新，請重新整理頁面以載入最新版本。',
     refresh: '立即重新整理',
   },
+  page_load_failed: {
+    title: '頁面打不開',
+    description: '可能剛發佈了新版本，也可能是網路中斷了。重新整理後會直接開啟這個頁面，其他分頁裡沒儲存的內容不會保留。',
+  },
   file_upload: {
     interrupted: '上傳中斷了，已傳的部分會保留：再次上傳同一個檔案即從中斷處繼續',
     type_not_allowed: '不允許上傳 {extension} 檔案',
@@ -1947,6 +1952,18 @@ export default {
     data_empty: '列印資料不能為空陣列。',
     copies_range: '列印份數必須是 {min}～{max} 的整數。',
     timeout_positive: '直接列印的逾時時間必須大於 0。',
+    template_not_json: '列印範本 {code} 不是有效的 JSON。',
+    template_not_object: '列印範本 {code} 的根節點必須是物件。',
+    template_unsupported: '列印範本 {code} 不是目前的列印範本格式，請在列印範本頁重新設計後再使用。',
+    data_source_missing: '列印資料來源未註冊：{code}。它所屬的模組可能沒有啟用。',
+    sample_field_unregistered: '範本欄位「{field}」未在資料來源 {source} 中註冊，已依範本的引用產生輸入項。',
+    sample_not_object: '模擬列印資料必須是物件或物件陣列。',
+    sample_not_cloneable: '模擬列印資料包含無法複製的值，請只用文字、數字、日期這類一般資料。',
+    sample_empty: '模擬列印資料至少需要一筆記錄。',
+    field_path_empty: '模擬列印欄位路徑不能為空。',
+    field_path_invalid: '模擬列印欄位路徑無效：{path}',
+    field_path_unsafe: '模擬列印欄位路徑包含不安全片段：{segment}',
+    storage_unavailable: '瀏覽器本機儲存不可用，無法儲存印表機偏好。',
   },
   welcome: {
     aria_label: '歡迎使用 {name}',

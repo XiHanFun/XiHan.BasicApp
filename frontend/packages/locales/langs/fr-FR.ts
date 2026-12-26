@@ -1511,6 +1511,7 @@ export default {
     signalr: {
       force_logout_title: 'Session expirée',
       force_logout_reason: 'Votre compte s\'est connecté sur un autre appareil ; la session actuelle est déconnectée',
+      session_lost_reason: 'Votre session a expiré. Veuillez vous reconnecter',
       force_logout_confirm: 'OK',
       new_notification: 'Nouvelle notification',
     },
@@ -1918,6 +1919,10 @@ export default {
     description: 'Une nouvelle version a été détectée. Actualisez la page pour charger la dernière version.',
     refresh: 'Actualiser maintenant',
   },
+  page_load_failed: {
+    title: 'Impossible d\'ouvrir la page',
+    description: 'Une nouvelle version vient peut-être d\'être publiée, ou le réseau est coupé. Après actualisation, cette page s\'ouvrira directement ; le contenu non enregistré des autres onglets sera perdu.',
+  },
   file_upload: {
     interrupted: 'Le téléversement a été interrompu. Les parties déjà envoyées sont conservées : téléversez à nouveau le même fichier pour reprendre là où il s’est arrêté.',
     type_not_allowed: 'Les fichiers {extension} ne peuvent pas être téléversés.',
@@ -1947,6 +1952,18 @@ export default {
     data_empty: 'Les données à imprimer ne peuvent pas être un tableau vide.',
     copies_range: 'Le nombre d’exemplaires doit être un entier compris entre {min} et {max}.',
     timeout_positive: 'Le délai de l’impression directe doit être supérieur à 0.',
+    template_not_json: 'Le modèle d’impression {code} n’est pas un JSON valide.',
+    template_not_object: 'La racine du modèle d’impression {code} doit être un objet.',
+    template_unsupported: 'Le modèle d’impression {code} n’est pas au format actuel. Refaites-le sur la page des modèles d’impression avant de l’utiliser.',
+    data_source_missing: 'Source de données d’impression non enregistrée : {code}. Le module dont elle dépend est peut-être désactivé.',
+    sample_field_unregistered: 'Le champ « {field} » du modèle n’est pas enregistré dans la source de données {source} ; la zone de saisie a été générée d’après son utilisation dans le modèle.',
+    sample_not_object: 'Les données d’exemple d’impression doivent être un objet ou un tableau d’objets.',
+    sample_not_cloneable: 'Les données d’exemple d’impression contiennent des valeurs impossibles à copier. Utilisez uniquement des données simples : texte, nombres, dates.',
+    sample_empty: 'Les données d’exemple d’impression doivent contenir au moins un enregistrement.',
+    field_path_empty: 'Le chemin du champ d’exemple ne peut pas être vide.',
+    field_path_invalid: 'Chemin du champ d’exemple non valide : {path}',
+    field_path_unsafe: 'Le chemin du champ d’exemple contient un segment non sûr : {segment}',
+    storage_unavailable: 'Le stockage local du navigateur est indisponible, le choix d’imprimante n’a pas pu être enregistré.',
   },
   welcome: {
     aria_label: 'Bienvenue dans {name}',

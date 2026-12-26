@@ -10,6 +10,7 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Runtime.Queries;
@@ -160,6 +161,25 @@ public sealed class DirectoryContractsTests : IDisposable
             Assert.Equal(new HashSet<Guid> { people["manager"], people["lead"] }, inbox.ToHashSet());
             return true;
         });
+    }
+
+    [Fact]
+    public async Task InboxDelivery_ThatReachesNobody_LeavesNoNotificationBehind()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        await SampleTenant.CreateAsync(server, (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!);
+
+        // 收件人不在这一侧（账号停用、已移出租户时一样）：投递失败，调用方不当回事、照常提交自己的事务
+        var failure = await SettingsTestHost.InvokeAsync(server, SampleTenant.TenantId, async ctx =>
+            (await ctx.Services.GetRequiredService<IInboxDelivery>().DeliverAsync(ctx, new InboxMessage([Guid.NewGuid()], "Nobody home", null, null, "workflow", "instance-3"))).Error);
+        Assert.Equal(NotificationErrors.NoRecipients, failure?.Code);
+
+        // 提交之后库里没有留下一条谁也看不到、也没法再发的通知
+        var left = await SettingsTestHost.InvokeAsync(server, SampleTenant.TenantId, async ctx =>
+            await (await TenantScopedQuery.ForAsync<SysNotification>(ctx)).Where(n => n.BusinessId == "instance-3").CountAsync(ctx.CancellationToken));
+        Assert.Equal(0, left);
     }
 
     private static async Task<Dictionary<string, Guid>> UsersAsync(BasicAppTestServer server, string side, IReadOnlyList<string> names)

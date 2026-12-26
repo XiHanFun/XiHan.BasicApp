@@ -87,6 +87,8 @@ namespace XiHan.BasicApp.Workflow;
 [JsonSerializable(typeof(StartWorkflowLaunchRequest))]
 [JsonSerializable(typeof(GetApprovalFormRequest))]
 [JsonSerializable(typeof(WorkflowApprovalFormResponse))]
+[JsonSerializable(typeof(PresignApprovalAttachmentRequest))]
+[JsonSerializable(typeof(WorkflowFormAttachmentResponse))]
 [JsonSerializable(typeof(UrgeApprovalResponse))]
 [JsonSerializable(typeof(MyWorkflowDelegationsRequest))]
 [JsonSerializable(typeof(MyWorkflowDelegationsResponse))]

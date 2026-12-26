@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="发布者用私钥对包的内容清单签名，平台登记发布者的公钥；包上传后只读核对、批准授予、安装为停用，启用后各节点在加载前按此刻的配置再判一次信任，再起插件进程" :min-width="640">
+  <DiagramFrame caption="发布者用私钥对包的内容清单签名，平台登记发布者的公钥；包上传后只读核对、批准授予、安装为停用，启用后各节点在加载前按此刻的配置再判一次信任，再起插件进程" :width="780" :min-width="640">
     <svg viewBox="0 0 780 440" role="img" aria-label="插件的签名信任链与安装加载流程">
       <defs>
         <marker id="mpt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

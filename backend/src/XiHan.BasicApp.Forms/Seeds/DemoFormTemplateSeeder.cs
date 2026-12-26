@@ -119,7 +119,7 @@ public sealed class DemoFormTemplateSeeder(ITenantScopeRunner runner, SeedOption
             };
             await service.InsertAsync(side, template, context.CancellationToken).ConfigureAwait(false);
             // 建完接着发布第 1 版，后面的演示流程才绑定得上
-            var published = await service.PublishAsync(template, template.ConcurrencyStamp, ids.NewId(), context.CancellationToken).ConfigureAwait(false);
+            var published = await service.PublishAsync(template, template.ConcurrencyStamp, ids.NewId(), context).ConfigureAwait(false);
             if (published.IsFailure)
             {
                 return published.Error!;

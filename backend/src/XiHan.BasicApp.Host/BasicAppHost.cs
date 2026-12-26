@@ -303,7 +303,7 @@ public static class BasicAppHost
     /// 映射不能用操作表达的普通端点
     /// </summary>
     /// <remarks>
-    /// 包括根路径的应用信息、文件的上传与下载、头像与站点图片、实时 Hub、聊天附件的上传（聊天模块开着时）、代码生成产物包的下载（代码生成模块开着时）、插件的前端资源（插件模块开着时）；OAuth 重定向随各包补入，第三方回调走入站 Webhook 的接收方、不在这里
+    /// 包括根路径的应用信息、文件的上传与下载、头像与站点图片、实时 Hub、聊天附件的上传（聊天模块开着时）、流程表单附件的上传（流程与表单模块都开着时）、代码生成产物包的下载（代码生成模块开着时）、插件的前端资源（插件模块开着时）；OAuth 重定向随各包补入，第三方回调走入站 Webhook 的接收方、不在这里
     /// </remarks>
     /// <param name="endpoints">端点构建器</param>
     /// <returns>同一个端点构建器，便于接着登记</returns>
@@ -321,6 +321,11 @@ public static class BasicAppHost
         if (HostModules.FromConfiguration(endpoints.ServiceProvider.GetRequiredService<IConfiguration>()).Chat)
         {
             endpoints.MapChatEndpoints();
+        }
+
+        if (HostModules.FromConfiguration(endpoints.ServiceProvider.GetRequiredService<IConfiguration>()) is { Workflow: true, Forms: true })
+        {
+            endpoints.MapWorkflowFormEndpoints();
         }
 
         if (HostModules.FromConfiguration(endpoints.ServiceProvider.GetRequiredService<IConfiguration>()).CodeGeneration)

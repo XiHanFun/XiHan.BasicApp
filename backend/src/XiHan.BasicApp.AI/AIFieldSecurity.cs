@@ -7,6 +7,7 @@ using XiHan.BasicApp.AI.Operations.AiAssistants;
 using XiHan.BasicApp.AI.Operations.AiPrompts;
 using XiHan.BasicApp.AI.Operations.AiProviders;
 using XiHan.BasicApp.AI.Operations.KnowledgeDocuments;
+using XiHan.BasicApp.AI.Operations.McpServers;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Runtime.Queries;
 
@@ -16,7 +17,7 @@ namespace XiHan.BasicApp.AI;
 /// AI 模块的字段安全登记
 /// </summary>
 /// <remarks>
-/// 提供商、提示词、助手（新建、修改、启停）与知识文档（摄入，没有修改）登记字段安全，规则由 Access 的中间件与响应过滤器统一套用
+/// 提供商、提示词、助手、外部 MCP 服务（新建、修改、启停）与知识文档（摄入，没有修改）登记字段安全，规则由 Access 的中间件与响应过滤器统一套用
 /// </remarks>
 public static class AIFieldSecurity
 {
@@ -49,5 +50,11 @@ public static class AIFieldSecurity
                 .Title("embeddingProviderCode", "ai.knowledge_documents.form_provider")
                 .Reads(ListKnowledgeDocuments.Id, GetKnowledgeDocument.Id)
                 .Creates(IngestKnowledgeDocument.Id)
-                .Keyword("title", "source"));
+                .Keyword("title", "source")
+            .Entity<McpServerResponse>("ai.mcp-servers", "ai.mcp_servers.title", "ai.mcp_servers.fields.")
+                .Reads(ListMcpServers.Id, GetMcpServer.Id)
+                .Creates(CreateMcpServer.Id)
+                .Updates<UpdateMcpServerRequest>(UpdateMcpServer.Id, static (request, context) => FieldSecurityOriginal.FindAsync<SysAiMcpServer>(context, request.Id, static server => McpServerResponse.From(server, default)))
+                .Updates<SetMcpServerStatusRequest>(SetMcpServerStatus.Id, static (request, context) => FieldSecurityOriginal.FindAsync<SysAiMcpServer>(context, request.Id, static server => McpServerResponse.From(server, default)))
+                .Keyword("code", "name", "endpoint"));
 }

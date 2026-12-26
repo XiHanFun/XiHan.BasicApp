@@ -6,7 +6,7 @@
 import type { FormDocument } from '@xihan-form/core'
 import type { FormController } from '@xihan-form/runtime'
 import type { XhConfig } from '@xihan-ui/web-components'
-import { FORM_SCHEMA_VERSION, scopeKeys } from '@xihan-form/core'
+import { FORM_SCHEMA_VERSION, listBindings, scopeKeys } from '@xihan-form/core'
 import { defineFormRenderer } from '@xihan-form/runtime'
 import { formDeDE, formEnUS, formEsES, formFrFR, formJaJP, formKoKR, formPtBR, formRuRU, formZhCN, formZhTW } from '@xihan-form/runtime/locale'
 import { registerXhElementsLocale } from './elements-config'
@@ -20,7 +20,7 @@ import '@xihan-form/runtime/style.css'
  */
 
 export type { FormDocument, FormNode } from '@xihan-form/core'
-export type { FormController, FormRendererEventMap, XhFormRenderer } from '@xihan-form/runtime'
+export type { FileUploader, FormController, FormRendererEventMap, UploadRequest, XhFormRenderer } from '@xihan-form/runtime'
 
 /** 一个字段对当前办理人的权限：可写、只读或隐藏，与后端的 FormFieldAccess 同名 */
 export type FormFieldAccess = 'Write' | 'Read' | 'Hidden'
@@ -92,6 +92,51 @@ export function applyFormAccess(controller: Pick<FormController, 'setHidden' | '
       ? true
       : null)
   }
+}
+
+/** 沿数据键链把文件字段里的每条附件换掉；遇到子表单与子表就逐行往下走，形状对不上的原样留着 */
+function mapAttachments(value: unknown, keys: readonly string[], map: (record: { id: string }) => object): unknown {
+  if (!Array.isArray(value))
+    return value
+  const [key, ...rest] = keys
+  // 键走完了，这个数组就是附件列表；没走完就是各行，进到行里的下一个键
+  return value.map((item) => {
+    if (typeof item !== 'object' || item === null)
+      return item
+    if (key === undefined) {
+      return typeof item.id === 'string'
+        ? map(item)
+        : item
+    }
+    return key in item
+      ? {
+          ...item,
+          [key]: mapAttachments(item[key], rest, map),
+        }
+      : item
+  })
+}
+
+/**
+ * 给已有数据里的附件补上地址，渲染器才把文件名显示成链接
+ * 单据里只存文件 ID、名称、大小与类型，地址有时限，由调用方在打开时现取
+ * @param values 整份数据，不改动它
+ * @param document 模板文档，文件字段照它找
+ * @param hrefOf 由文件 ID 给出地址
+ * @returns 补过地址的数据
+ */
+export function linkAttachments(values: Readonly<Record<string, unknown>>, document: FormDocument, hrefOf: (fileId: string) => string): Record<string, unknown> {
+  const linked: Record<string, unknown> = { ...values }
+  for (const { node, path } of listBindings(document)) {
+    const [key, ...rest] = path
+    if (node.kind === 'file' && key !== undefined && key in linked) {
+      linked[key] = mapAttachments(linked[key], rest, record => ({
+        ...record,
+        url: hrefOf(record.id),
+      }))
+    }
+  }
+  return linked
 }
 
 /** 只留可写的顶层字段：提交时只交这些，后端也只收这些 */

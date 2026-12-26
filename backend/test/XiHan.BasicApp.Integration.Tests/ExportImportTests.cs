@@ -8,10 +8,13 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Files;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Infrastructure;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Runtime.Schema;
+using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Scheduling.Abstractions.Schedulers;
 using XiHan.Framework.Security.Abstractions.Authentication;
@@ -24,6 +27,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 导出某个列表操作的查询结果（后台以发起人的身份逐页调用，CSV 带 BOM、XLSX 是 OOXML 包），结果存成临时文件经签名地址下载；
 /// 时间列按发起人的时区写；发起人没有列表操作的权限即任务失败；任务与导入历史都只看得到自己的；删除任务连同结果文件
+/// 多个实例各跑各的：持有作业的实例替任务报活，只有没人报活的才记为中断；超过一次导出的上限时写明没有导全
 /// </remarks>
 public sealed class ExportImportTests : IDisposable
 {
@@ -288,11 +292,12 @@ public sealed class ExportImportTests : IDisposable
         var (server, _, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Configuration.AddInMemoryCollection([new("BasicApp:Files:LocalRootPath", _root)]));
         await using var running = server;
         var requester = Guid.NewGuid();
-        // 两侧各有没执行完的，另有已完成的与已删除的
-        SysExportTask Export(string side, ExportTaskStatus status, bool deleted = false) => new() { Id = Guid.NewGuid(), TenantId = side, BusinessType = "users.list", TaskName = "e", RequesterId = requester, Status = status, IsDeleted = deleted };
-        SysImportTask Import(string side, ImportTaskStatus status, bool deleted = false) => new() { Id = Guid.NewGuid(), TenantId = side, BusinessType = "users.import", PageCode = "p", TaskName = "i", SourceFileName = "a.csv", RequesterId = requester, Status = status, IsDeleted = deleted };
-        SysExportTask[] exports = [Export("platform", ExportTaskStatus.Pending), Export("acme", ExportTaskStatus.Processing), Export("platform", ExportTaskStatus.Success), Export("platform", ExportTaskStatus.Pending, deleted: true)];
-        SysImportTask[] imports = [Import("platform", ImportTaskStatus.Pending), Import("acme", ImportTaskStatus.Processing), Import("platform", ImportTaskStatus.Success), Import("platform", ImportTaskStatus.Pending, deleted: true)];
+        // 两侧各有没执行完、也没人报活的，另有别的实例正在跑的、已完成的与已删除的
+        var gone = DateTimeOffset.UtcNow - FileTaskHeartbeat.Expiry - TimeSpan.FromMinutes(1);
+        SysExportTask Export(string side, ExportTaskStatus status, DateTimeOffset? heartbeat = null, bool deleted = false) => new() { Id = Guid.NewGuid(), TenantId = side, BusinessType = "users.list", TaskName = "e", RequesterId = requester, Status = status, HeartbeatAt = heartbeat, IsDeleted = deleted };
+        SysImportTask Import(string side, ImportTaskStatus status, DateTimeOffset? heartbeat = null, bool deleted = false) => new() { Id = Guid.NewGuid(), TenantId = side, BusinessType = "users.import", PageCode = "p", TaskName = "i", SourceFileName = "a.csv", RequesterId = requester, Status = status, HeartbeatAt = heartbeat, IsDeleted = deleted };
+        SysExportTask[] exports = [Export("platform", ExportTaskStatus.Pending), Export("acme", ExportTaskStatus.Processing, gone), Export("acme", ExportTaskStatus.Processing, DateTimeOffset.UtcNow), Export("platform", ExportTaskStatus.Success), Export("platform", ExportTaskStatus.Pending, deleted: true)];
+        SysImportTask[] imports = [Import("platform", ImportTaskStatus.Pending), Import("acme", ImportTaskStatus.Processing, gone), Import("acme", ImportTaskStatus.Pending, DateTimeOffset.UtcNow), Import("platform", ImportTaskStatus.Success), Import("platform", ImportTaskStatus.Pending, deleted: true)];
         await SettingsTestHost.InvokeAsync(server, null, async ctx =>
         {
             var unitOfWork = ctx.Services.GetRequiredService<SqlSugarUnitOfWork>();
@@ -301,8 +306,8 @@ public sealed class ExportImportTests : IDisposable
             return await unitOfWork.ConnectionFor(typeof(SysImportTask)).Insertable(imports).ExecuteCommandAsync(ctx.CancellationToken);
         });
 
-        Assert.True((await server.Services.GetRequiredService<ExportRunner>().InterruptLeftoversAsync(TestContext.Current.CancellationToken)).IsSuccess);
-        Assert.True((await server.Services.GetRequiredService<ImportRunner>().InterruptLeftoversAsync(TestContext.Current.CancellationToken)).IsSuccess);
+        await server.Services.GetRequiredService<ExportRunner>().InterruptLeftoversAsync(TestContext.Current.CancellationToken);
+        await server.Services.GetRequiredService<ImportRunner>().InterruptLeftoversAsync(TestContext.Current.CancellationToken);
 
         var (exported, imported) = await SettingsTestHost.InvokeAsync(server, null, async ctx =>
         {
@@ -311,10 +316,109 @@ public sealed class ExportImportTests : IDisposable
                 await unitOfWork.ConnectionFor(typeof(SysExportTask)).Queryable<SysExportTask>().ClearFilter().Where(t => t.RequesterId == requester).ToListAsync(ctx.CancellationToken),
                 await unitOfWork.ConnectionFor(typeof(SysImportTask)).Queryable<SysImportTask>().ClearFilter().Where(t => t.RequesterId == requester).ToListAsync(ctx.CancellationToken));
         });
-        (ExportTaskStatus, string?, bool)[] expectedExports = [(ExportTaskStatus.Failed, "interrupted", true), (ExportTaskStatus.Failed, "interrupted", true), (ExportTaskStatus.Success, null, false), (ExportTaskStatus.Pending, null, false)];
+        (ExportTaskStatus, string?, bool)[] expectedExports = [(ExportTaskStatus.Failed, "interrupted", true), (ExportTaskStatus.Failed, "interrupted", true), (ExportTaskStatus.Processing, null, false), (ExportTaskStatus.Success, null, false), (ExportTaskStatus.Pending, null, false)];
         Assert.Equal(expectedExports, exports.Select(e => exported.Single(t => t.Id == e.Id)).Select(static t => (t.Status, t.ErrorMessage, t.FinishedAt is not null)));
-        (ImportTaskStatus, string?, bool)[] expectedImports = [(ImportTaskStatus.Failed, "interrupted", true), (ImportTaskStatus.Failed, "interrupted", true), (ImportTaskStatus.Success, null, false), (ImportTaskStatus.Pending, null, false)];
+        (ImportTaskStatus, string?, bool)[] expectedImports = [(ImportTaskStatus.Failed, "interrupted", true), (ImportTaskStatus.Failed, "interrupted", true), (ImportTaskStatus.Pending, null, false), (ImportTaskStatus.Success, null, false), (ImportTaskStatus.Pending, null, false)];
         Assert.Equal(expectedImports, imports.Select(e => imported.Single(t => t.Id == e.Id)).Select(static t => (t.Status, t.ErrorMessage, t.FinishedAt is not null)));
+    }
+
+    [Fact]
+    public async Task TasksHeldByAnotherInstance_SurviveThisOnesSweep_UntilThatInstanceStops()
+    {
+        var (server, _, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Configuration.AddInMemoryCollection([new("BasicApp:Files:LocalRootPath", _root)]));
+        await using var running = server;
+        // 两个任务都很久没报活了，其中一个在另一个实例手里（自己的队列与运行器，不起循环）
+        var stale = DateTimeOffset.UtcNow - FileTaskHeartbeat.Expiry - TimeSpan.FromMinutes(1);
+        SysExportTask Row() => new() { Id = Guid.NewGuid(), TenantId = "platform", BusinessType = "users.list", TaskName = "e", RequesterId = Guid.NewGuid(), Status = ExportTaskStatus.Processing, HeartbeatAt = stale };
+        SysExportTask[] tasks = [Row(), Row()];
+        await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+        {
+            var unitOfWork = ctx.Services.GetRequiredService<SqlSugarUnitOfWork>();
+            await unitOfWork.EnsureTransactionAsync(ctx.CancellationToken);
+            return await unitOfWork.ConnectionFor(typeof(SysExportTask)).Insertable(tasks).ExecuteCommandAsync(ctx.CancellationToken);
+        });
+        var held = new FileTaskJobs<ExportJob>();
+        var other = Runner(server, held);
+        var job = new ExportJob(tasks[0].Id, "platform", "e", tasks[0].RequesterId, null, new AuthenticationCredential("Bearer", "unused"));
+        held.Enqueue(job);
+
+        // 那个实例报一次活，这边再收拾：只有没人管的那个记为中断
+        await other.KeepAliveAsync(TestContext.Current.CancellationToken);
+        await server.Services.GetRequiredService<ExportRunner>().InterruptLeftoversAsync(TestContext.Current.CancellationToken);
+        Assert.Equal([(ExportTaskStatus.Processing, null), (ExportTaskStatus.Failed, "interrupted")], await StatesAsync(server, tasks));
+
+        // 那个实例正常停下：手里的当场记为中断，不用等报活时间过期
+        await other.InterruptHeldAsync(TestContext.Current.CancellationToken);
+        Assert.Equal((ExportTaskStatus.Failed, "interrupted"), (await StatesAsync(server, tasks))[0]);
+
+        // 执行完松了手的不再替它报活
+        held.Release(job);
+        Assert.Empty(held.Held);
+    }
+
+    [Fact]
+    public async Task MoreRowsThanTheLimit_AreCut_AndTheTaskSaysSo()
+    {
+        var (server, platform, _) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder => builder.Configuration.AddInMemoryCollection([new("BasicApp:Files:LocalRootPath", _root)]));
+        await using var running = server;
+        for (var index = 0; index < 2; index++)
+        {
+            var (created, body) = await SendAsync(server, HttpMethod.Post, "/api/users", JsonSerializer.Serialize(new { userName = $"limited{index}", displayName = $"Limited {index}", password = "Limited@123456" }), platform);
+            Assert.True(created == HttpStatusCode.Created, body.GetRawText());
+        }
+
+        // 先照常导一次：全部的行都在，任务上没有说明
+        var (_, whole) = await SendAsync(server, HttpMethod.Post, "/api/export-tasks:submit", JsonSerializer.Serialize(Submit("users.list")), platform);
+        var complete = await FinishedAsync(server, platform, whole.GetProperty("id").GetString()!);
+        var total = complete.GetProperty("totalCount").GetInt64();
+        Assert.True(total >= 3, complete.GetRawText());
+        Assert.Equal(JsonValueKind.Null, complete.GetProperty("errorMessage").ValueKind);
+
+        // 同样的任务交给上限两行的运行器：只写两行，任务算成功但写明没有导全
+        var task = new SysExportTask { Id = Guid.NewGuid(), TenantId = "platform", BusinessType = "users.list", TaskName = "limited", Format = ExportFormat.Csv, Scope = ExportScope.All, FieldsSnapshot = """[{"key":"userName","title":"Login"}]""", RequesterId = Guid.Empty, HeartbeatAt = DateTimeOffset.UtcNow };
+        await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+        {
+            var client = ctx.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysExportTask));
+            // 发起人就是提交上一个任务的人
+            var submitted = whole.GetProperty("id").GetGuid();
+            task.RequesterId = (await client.Queryable<SysExportTask>().ClearFilter().Where(t => t.Id == submitted).FirstAsync(ctx.CancellationToken)).RequesterId;
+            return await client.Insertable(task).ExecuteCommandAsync(ctx.CancellationToken);
+        });
+        var queue = new FileTaskJobs<ExportJob>();
+        var runner = Runner(server, queue, maxRows: 2);
+        using var stopping = new CancellationTokenSource();
+        var loop = runner.RunAsync(stopping.Token);
+        queue.Enqueue(new ExportJob(task.Id, "platform", task.TaskName, task.RequesterId, "zh-CN", new AuthenticationCredential("Bearer", platform)));
+        var limited = await FinishedAsync(server, platform, task.Id.ToString());
+        await stopping.CancelAsync();
+        await loop;
+
+        Assert.True(limited.GetProperty("status").GetString() == "Success", limited.GetRawText());
+        Assert.Equal((2, $"没有导全：只导出了前 2 行，共 {total} 行，请缩小筛选范围分几次导"), (limited.GetProperty("totalCount").GetInt64(), limited.GetProperty("errorMessage").GetString()));
+        var lines = Encoding.UTF8.GetString(await DownloadAsync(server, platform, limited.GetProperty("fileId").GetString()!)).TrimEnd().Split("\r\n");
+        Assert.Equal(3, lines.Length);
+    }
+
+    /// <summary>
+    /// 另建一个导出运行器，当作另一个实例
+    /// </summary>
+    /// <param name="server">测试宿主</param>
+    /// <param name="queue">它自己的队列</param>
+    /// <param name="maxRows">一次导出至多多少行</param>
+    private static ExportRunner Runner(BasicAppTestServer server, FileTaskJobs<ExportJob> queue, long maxRows = 1_000_000)
+        => new(queue, server.Services.GetRequiredService<IServiceScopeFactory>(), server.Services.GetRequiredService<App>(), server.Services.GetRequiredService<TenantSchemas>(), TimeProvider.System, server.Services.GetRequiredService<ILogger<ExportRunner>>()) { MaxRows = maxRows };
+
+    /// <summary>
+    /// 读几个导出任务的状态与失败原因，次序与传入的一致
+    /// </summary>
+    /// <param name="server">测试宿主</param>
+    /// <param name="tasks">任务</param>
+    private static async Task<IReadOnlyList<(ExportTaskStatus Status, string? ErrorMessage)>> StatesAsync(BasicAppTestServer server, IReadOnlyList<SysExportTask> tasks)
+    {
+        var ids = tasks.Select(static t => t.Id).ToList();
+        var rows = await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+            await ctx.Services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysExportTask)).Queryable<SysExportTask>().ClearFilter().Where(t => ids.Contains(t.Id)).ToListAsync(ctx.CancellationToken));
+        return [.. ids.Select(id => rows.Single(r => r.Id == id)).Select(static r => (r.Status, r.ErrorMessage))];
     }
 
     /// <summary>

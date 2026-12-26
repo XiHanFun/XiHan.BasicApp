@@ -192,6 +192,11 @@ public static class TenancyErrors
     public const string DomainTaken = "TENANCY_CONFLICT_018";
 
     /// <summary>
+    /// 租户在共库里已有业务数据，不能改成独立库
+    /// </summary>
+    public const string SharedDataExists = "TENANCY_CONFLICT_019";
+
+    /// <summary>
     /// 到期提醒参数不是合法的 JSON、缺项或越界
     /// </summary>
     public const string ExpiryReminderSettingsInvalid = "TENANCY_VALIDATION_010";

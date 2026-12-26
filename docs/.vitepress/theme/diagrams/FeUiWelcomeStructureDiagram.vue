@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="欢迎页的结构：上半是出不出现的判断，下半是出现以后的四幕；任何一幕按 Esc 或跳过都直接关闭" :min-width="610">
+  <DiagramFrame caption="欢迎页的结构：上半是出不出现的判断，下半是出现以后的四幕；任何一幕按 Esc 或跳过都直接关闭" :width="760" :min-width="610">
     <svg viewBox="0 0 760 420" role="img" aria-label="欢迎页的出现判断与四幕结构">
       <defs>
         <marker id="fuws-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

@@ -100,6 +100,7 @@
   "files.export.progress_rows": "{processed}/{total} 行",
   "files.export.progress_succeeded": "{name} のエクスポートが完了しました",
   "files.export.progress_succeeded_detail": "全 {count} 行。エクスポートセンターからダウンロードできます",
+  "files.export.progress_truncated_detail": "すべては出力されていません：全 {total} 行のうち先頭の {count} 行だけです。条件を絞り、残りを分けてエクスポートしてください",
   "files.export.progress_failed": "{name} のエクスポートに失敗しました",
   "files.import.not_found": "インポートタスク {id} は存在しません。",
   "files.import.target_invalid": "{businessType} は一括インポート操作ではありません。",

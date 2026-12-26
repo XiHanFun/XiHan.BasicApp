@@ -1042,7 +1042,7 @@
                 "Tracing": {
                   "type": "boolean",
                   "default": true,
-                  "description": "是否导出追踪、指标与日志"
+                  "description": "是否导出追踪"
                 },
                 "Metrics": {
                   "type": "boolean",

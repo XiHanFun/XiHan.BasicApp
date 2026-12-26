@@ -1,6 +1,7 @@
 {
   "host.commands.seed_description": "Ejecuta los sembradores en orden (--only <nombre,...> para elegir algunos, --list para mostrarlos sin ejecutar).",
   "host.commands.seeder_unknown": "Sembrador desconocido '{name}'. Ejecute 'seed --list' para ver los sembradores.",
-  "host.commands.schema_description": "Actualización del esquema: schema upgrade ejecuta los scripts de actualización más recientes que el registro de versiones y añade las tablas y columnas que faltan según las entidades (base de la plataforma y bases dedicadas de los inquilinos); schema plan solo muestra una vista previa de los cambios sin aplicarlos.",
-  "host.commands.schema_action_unknown": "Acción de schema desconocida '{action}'; use upgrade o plan."
+  "host.commands.schema_description": "Actualización del esquema: schema upgrade ejecuta los scripts de actualización más recientes que el registro de versiones y añade las tablas y columnas que faltan según las entidades (base de la plataforma y bases dedicadas de los inquilinos); schema plan solo muestra una vista previa de los cambios sin aplicarlos; schema release-lock [nodo] muestra o libera el bloqueo de actualización de la base de la plataforma.",
+  "host.commands.schema_action_unknown": "Acción de schema desconocida '{action}'; use upgrade, plan o release-lock.",
+  "host.commands.schema_lock_not_held": "El nodo '{node}' no tiene el bloqueo de actualización de la base de la plataforma. Ejecute 'schema release-lock' sin nombre de nodo para ver quién lo tiene."
 }

@@ -877,7 +877,7 @@ async function removeRow(row: AccessPolicyRow) {
       :loading="rateLimitSaving"
       :form-id="rateLimitFormId"
     >
-      <XhFormRoot :id="rateLimitFormId" class="xh-edit-form-grid" data-testid="policy-rate-limit-form" @submit.prevent="onSubmitRateLimit">
+      <XhFormRoot :id="rateLimitFormId" class="xh-edit-form-grid" data-testid="policy-rate-limit-form" @submit="onSubmitRateLimit">
         <XhFieldRoot :invalid="rateLimitErrors.invalid('permits')" required>
           <XFieldLabel :help="t('access.policies.rate_limit.help_permits')">
             {{ t('access.policies.rate_limit.permits') }}

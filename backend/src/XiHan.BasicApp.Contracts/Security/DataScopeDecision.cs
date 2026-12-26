@@ -15,7 +15,7 @@ namespace XiHan.BasicApp.Contracts.Security;
 /// 业务维度（客户、合作方、门店等）放在 <see cref="Dimensions"/>：没有出现的维度不受限，<see cref="DimensionsDefaultToNothing"/> 时没有出现的维度一行都看不到；
 /// 登记了维度的实体由仓储与 <c>TenantScopedQuery.ForAsync</c> 自动按 <see cref="KeysOf"/> 过滤。用户与部门是内置维度（<see cref="DataScopeDimensionCodes"/>），同样能按实体登记
 /// </remarks>
-/// <param name="Unrestricted">用户与部门两个内置维度不受限（平台侧、角色数据范围为全部、或没有应用角色）</param>
+/// <param name="Unrestricted">用户与部门两个内置维度不受限（平台侧、数据范围为全部、或不是本应用的用户）</param>
 /// <param name="UserIds">可见的用户主键（受限时至少含自己）</param>
 /// <param name="DepartmentIds">可见的部门主键（受限时可能为空）</param>
 public sealed record DataScopeDecision(bool Unrestricted, IReadOnlySet<Guid> UserIds, IReadOnlySet<Guid> DepartmentIds)

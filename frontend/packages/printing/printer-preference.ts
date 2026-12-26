@@ -7,6 +7,7 @@
  * 打印机本地偏好存储
  * 职责：按当前用户、租户和模板编码隔离浏览器本地打印机选择，不上传到服务端
  */
+import { $t } from '~/locales'
 import { useUserStore } from '~/stores'
 
 const PREFERENCE_PREFIX = 'xihan:printing:preferred-printer'
@@ -35,7 +36,7 @@ export function savePreferredPrinter(templateCode: string, printerName: null | s
   // 读侧无存储时静默返回 null（等价于「没有偏好」），写侧不能静默——用户选了打印机却没存下来必须让调用方知道；
   // 但要抛带业务语义的错误，而不是底层 TypeError，否则调用方无法与「编码为空」区分
   if (typeof localStorage === 'undefined')
-    throw new Error('浏览器本地存储不可用，无法保存打印机偏好。')
+    throw new Error($t('print_service.storage_unavailable'))
   const normalized = printerName?.trim()
   if (normalized)
     localStorage.setItem(key, normalized)
@@ -48,7 +49,7 @@ export function savePreferredPrinter(templateCode: string, printerName: null | s
 function createPreferenceKey(templateCode: string): string {
   const normalizedCode = templateCode?.trim()
   if (!normalizedCode)
-    throw new Error('打印模板编码不能为空。')
+    throw new Error($t('print_service.code_required'))
   // 没登录记在 anonymous 下，平台账号没有租户，记在 platform 下
   const user = useUserStore().userInfo
   const userId = user?.basicId || 'anonymous'

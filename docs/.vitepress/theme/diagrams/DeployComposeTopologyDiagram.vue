@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="docker compose 一体部署：浏览器只连前端容器，Nginx 把后端路径同源转给 backend；init 建表与写种子后退出，backend 才启动；backend 只信本网段转发来的客户端地址" :min-width="624">
+  <DiagramFrame caption="docker compose 一体部署：浏览器只连前端容器，Nginx 把后端路径同源转给 backend；init 建表与写种子后退出，backend 才启动；backend 只信本网段转发来的客户端地址" :width="780" :min-width="624">
     <svg viewBox="0 0 780 420" role="img" aria-label="Compose 单机拓扑">
       <defs>
         <marker id="dct-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

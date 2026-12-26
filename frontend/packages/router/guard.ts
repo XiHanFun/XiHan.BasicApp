@@ -6,9 +6,9 @@
 import type { RouteLocation, RouteLocationNormalized, Router, RouteRecordRaw } from 'vue-router'
 import type { MenuRoute, TabItem } from '~/types'
 
-import { isLockedState, loadingBar, setDocumentTitle } from '~/composables'
+import { dialog, isLockedState, loadingBar, setDocumentTitle } from '~/composables'
 import { AUTH_PATH, FORBIDDEN_PATH, HOME_PATH, LOGIN_PATH, NOT_FOUND_PATH, OAUTH_CALLBACK_PATH, SERVER_ERROR_PATH } from '~/constants'
-import { i18n } from '~/locales'
+import { $t, i18n } from '~/locales'
 import {
   hydratePreferencesFromBackend,
   markPreferenceIdentitySwitched,
@@ -54,15 +54,12 @@ function toTab(route: Pick<RouteLocation, 'fullPath' | 'name' | 'meta'>): TabIte
   const affix = Boolean(route.meta?.affixTab)
   return {
     key: route.fullPath,
-    // 路由名 + keepAlive 标记：供 KeepAlive 的 include 构建（见 tabbarStore.cachedTabNames）
-    name: route.name
-      ? String(route.name)
-      : undefined,
     title: (route.meta?.title as string) || (route.name as string) || 'Untitled',
     path: route.fullPath,
     pinned: affix,
     affix,
     closable: !affix,
+    // 供 KeepAlive 的 include 构建（见 tabbarStore.cachedPageNames）
     keepAlive: Boolean(route.meta?.keepAlive),
     meta: {
       icon: route.meta?.icon as string | undefined,
@@ -97,6 +94,27 @@ function isNotFoundRoute(route: Pick<RouteLocation, 'name'> & { matched: readonl
   return route.name === 'NotFound'
     || route.name === 'NotFoundCatchAll'
     || route.matched.length === 0
+}
+
+/**
+ * 提示页面没能打开，用户确认就刷新并直接进这一页
+ * 常见于发了新版：已经打开的旧页面还在要旧文件，服务器上却没有了，只有刷新才能换到新文件；断网时同样打不开
+ * @param router 路由实例
+ * @param to 没能打开的那一页
+ */
+async function promptReload(router: Router, to: RouteLocationNormalized): Promise<void> {
+  await dialog.confirm({
+    title: $t('page_load_failed.title'),
+    content: $t('page_load_failed.description'),
+    badge: 'warning',
+    okText: $t('check_updates.refresh'),
+    onOk: () => {
+      // 导航没成，地址栏还是原来那页；hash 模式下只改地址不会重载，所以先写地址再重载
+      // 状态留空，重载后由路由自己建，否则它会认成原来那条历史记录
+      window.history.pushState(null, '', router.resolve(to.fullPath).href)
+      window.location.reload()
+    },
+  })
 }
 
 /** 装上全局守卫：登录判定、首次装载动态路由、落点纠正、权限检查、登记标签，以及进度条与标题的收尾 */
@@ -312,12 +330,22 @@ export function setupRouterGuard(router: Router) {
     applyDocumentTitle(to)
   })
 
-  // 导航抛错（如页面代码加载失败）：进度条报错，遮罩同样收起
-  router.onError(() => {
+  /** 「页面打不开」的提示还开着：连着点几个打不开的页面只提示一次 */
+  let loadFailurePrompted = false
+
+  // 导航抛错（多半是页面代码加载失败）：进度条报错，遮罩同样收起，再提示用户刷新
+  router.onError((_error, to) => {
     const appStore = useAppStore()
     loadingBar.error()
     if (appStore.transitionLoading) {
       appStore.setPageLoading(false)
     }
+    if (loadFailurePrompted) {
+      return
+    }
+    loadFailurePrompted = true
+    void promptReload(router, to).finally(() => {
+      loadFailurePrompted = false
+    })
   })
 }

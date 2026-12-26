@@ -100,6 +100,7 @@
   "files.export.progress_rows": "{processed}/{total} filas",
   "files.export.progress_succeeded": "{name} exportado",
   "files.export.progress_succeeded_detail": "{count} filas en total. Descárgalo en el Centro de exportación.",
+  "files.export.progress_truncated_detail": "Incompleto: solo se exportaron las primeras {count} de {total} filas. Acota los filtros y exporta el resto por separado.",
   "files.export.progress_failed": "Error al exportar {name}",
   "files.import.not_found": "La tarea de importación {id} no existe.",
   "files.import.target_invalid": "{businessType} no es una operación de importación masiva.",

@@ -322,7 +322,7 @@ async function onSubmitRateLimit() {
       :loading="saving"
       :form-id="rateLimitFormId"
     >
-      <XhFormRoot :id="rateLimitFormId" class="xh-edit-form-grid" data-testid="api-credential-rate-limit-form" @submit.prevent="onSubmitRateLimit">
+      <XhFormRoot :id="rateLimitFormId" class="xh-edit-form-grid" data-testid="api-credential-rate-limit-form" @submit="onSubmitRateLimit">
         <XhFieldRoot required>
           <XFieldLabel :help="t('identity.api_credentials.help_mode')">
             {{ t('identity.api_credentials.field_mode') }}

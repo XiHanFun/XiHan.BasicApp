@@ -100,6 +100,7 @@
   "files.export.progress_rows": "{processed}/{total} lignes",
   "files.export.progress_succeeded": "{name} exporté",
   "files.export.progress_succeeded_detail": "{count} lignes au total. À télécharger dans le Centre d’export.",
+  "files.export.progress_truncated_detail": "Incomplet : seules les {count} premières lignes sur {total} ont été exportées. Affinez les filtres et exportez le reste séparément.",
   "files.export.progress_failed": "Échec de l’export de {name}",
   "files.import.not_found": "La tâche d’import {id} n’existe pas.",
   "files.import.target_invalid": "{businessType} n’est pas une opération d’import groupé.",

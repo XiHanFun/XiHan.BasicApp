@@ -3,49 +3,46 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 
 const groups = [
   {
-    title: "高颜值界面",
+    title: "界面",
     tone: "is-brand",
     items: [
-      { name: "XiHan.UI 设计系统", note: "样式只读语义令牌，换主色、切暗色、调密度整站一起变" },
-      { name: "七种布局", note: "从左侧栏、顶部导航到内容全屏" },
-      { name: "色弱、灰度与高对比度", note: "高对比度下描边换实色，半透明面板退回实底" },
+      { name: "一个主色配出整站", note: "深浅色阶、亮色与暗色都由它算出" },
+      { name: "七种布局", note: "从左侧菜单、顶部导航到内容全屏" },
+      { name: "设置跟着账号走", note: "偏好、收藏与列设置在各设备间实时同步" },
     ],
   },
   {
-    title: "顺手的交互",
+    title: "交互",
     tone: "is-green",
     items: [
-      { name: "灵动岛", note: "进度、已用时与结果在顶部胶囊里就地呈现" },
-      { name: "应用内分屏", note: "两个页面左右并排，对照着看、边查边填" },
-      { name: "配置跨设备同步", note: "偏好、收藏与页面设置在各设备间实时同步" },
-      { name: "命令面板", note: "Ctrl / ⌘ + K 搜菜单，支持拼音首字母" },
+      { name: "应用内分屏", note: "两个页面左右并排，边查边填" },
+      { name: "灵动岛", note: "上传、导出的进度收在顶部，换页面也不丢" },
+      { name: "命令面板", note: "Ctrl / ⌘ + K，输入拼音首字母直达页面" },
     ],
   },
   {
-    title: "前沿设计",
+    title: "业务",
     tone: "is-purple",
     items: [
-      { name: "一份契约，多种协议", note: "同一个操作发布为 HTTP、gRPC 与 MCP" },
-      { name: "AI 助手", note: "按知识库回答，以调用方身份调用操作" },
-      { name: "通行密钥与双因素", note: "私钥不离开设备，不怕钓鱼" },
-      { name: "音视频通话", note: "浏览器之间直连，可共享屏幕" },
+      { name: "四款设计器", note: "流程、表单、报表、打印，拖拽完成" },
+      { name: "聊天与 AI 助手", note: "音视频通话；助手查知识库、调用系统接口" },
+      { name: "插件", note: "在独立进程里运行，装卸不用重新发版" },
     ],
   },
   {
-    title: "科学架构",
+    title: "开发",
     tone: "",
     items: [
-      { name: "能力包分层", note: "只能向下依赖，架构测试守护" },
-      { name: "平台库与租户库分开", note: "租户只从令牌来，可选共库或独立库" },
-      { name: "多层授权", note: "Deny、继承、委托、ABAC、数据范围、字段安全" },
-      { name: "契约生成前端接口层", note: "前后端对不上，CI 直接失败" },
+      { name: "一个类就是一个接口", note: "可同时发布成 HTTP、gRPC 与 MCP 工具" },
+      { name: "前端不手写接口", note: "调用函数与类型由契约生成，对不上 CI 就失败" },
+      { name: "权限管到行和列", note: "再按时间、地点等条件收窄" },
     ],
   },
 ];
 </script>
 
 <template>
-  <DiagramFrame caption="四组特点：界面与交互是用户每天看得见的部分，前沿设计与科学架构是开发与运维每天用得上的部分" :min-width="520">
+  <DiagramFrame caption="和常见后台框架比，特别之处集中在这四块；每一项在下文都有说明" :min-width="520">
     <div class="xd-grid swx-grid">
       <div v-for="group in groups" :key="group.title" class="xd-group">
         <div class="xd-group-title">{{ group.title }}</div>

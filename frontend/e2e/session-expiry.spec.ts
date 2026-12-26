@@ -33,12 +33,11 @@ function offlineNotice(page: Page) {
   return page.getByRole('alertdialog', { name: '会话已失效' }).or(page.getByRole('dialog', { name: '会话已失效' }))
 }
 
-/** 推送到了就弹出下线说明，确认后回登录页 */
-async function confirmOffline(page: Page) {
+/** 弹出下线说明，确认后回登录页，地址上带着失效时所在的页面 */
+async function confirmOffline(page: Page, path = '/settings/dicts') {
   await expect(offlineNotice(page)).toBeVisible()
   await offlineNotice(page).getByRole('button', { name: '确定' }).click()
-  // 带上失效时所在的页面
-  await expect(page).toHaveURL(/#\/auth\/login\?redirect=\/settings\/dicts/)
+  await expect(page).toHaveURL(url => url.hash.startsWith(`#/auth/login?redirect=${path}`))
 }
 
 /** 标签栏上的标签 */
@@ -90,6 +89,19 @@ test('被强制下线后本人重新登录接着做，换人登录看不到上�
   await expectWorkbench(page)
   await expect(tabs(page)).toHaveCount(1)
   await expect(tabs(other, '参数配置')).toHaveCount(0)
+})
+
+test('收不到下线推送的标签页：跟着别的标签页失效，同样说明原因', async ({ page, context, request }) => {
+  await login(page, SUPER_ADMIN)
+  await openPage(page, '/settings/dicts')
+  // 拦掉另一个标签页的实时连接：它只能从别的标签页清掉的会话知道自己失效了
+  const other = await context.newPage()
+  await other.route('**/hubs/notification/**', route => route.abort())
+  await openPage(other, '/settings/configs')
+
+  await revokeFromElsewhere(request)
+  await confirmOffline(other, '/settings/configs')
+  await confirmOffline(page)
 })
 
 test('停用自己的账号：回到登录页，标签页清空，不留下线说明', async ({ page }) => {

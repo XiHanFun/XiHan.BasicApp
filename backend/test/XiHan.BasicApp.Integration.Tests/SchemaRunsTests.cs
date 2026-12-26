@@ -5,10 +5,13 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using SqlSugar;
+using XiHan.BasicApp.Host;
+using XiHan.BasicApp.Host.Commands;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Runtime;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Schema;
+using XiHan.Framework.Hosting.CommandLine;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
 using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
@@ -155,6 +158,64 @@ public sealed class SchemaRunsTests : IDisposable
         Assert.True(released == HttpStatusCode.OK, releasedBody.ToString());
         Assert.False(releasedBody.GetProperty("isUpgrading").GetBoolean());
         Assert.Equal("MAINTENANCE_NOTFOUND_002", (await SendAsync(server, HttpMethod.Post, "/api/versions/nowhere:release-lock", new { node = "ghost:1" }, platform)).Body.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task LockLeftByAGoneNode_PutsTheSiteInMaintenance_UntilTheCommandReleasesIt()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, DatabaseProviders.Sqlite);
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var platform = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        (await server.Services.GetRequiredService<SchemaUpgrader>().UpgradeAsync(TestContext.Current.CancellationToken)).ValueOrThrow();
+        await WaitOutMaintenanceAsync(server);
+
+        // 没有节点在升级：只看不放，成功退出
+        Assert.True(SchemaCommand.IsBeforeStart(["schema", "release-lock"]));
+        var (idleCode, idle, _) = await ReleaseLockAsync(server);
+        Assert.Equal((CommandLineExitCodes.Success, false, JsonValueKind.Null), (idleCode, idle.GetProperty("isUpgrading").GetBoolean(), idle.GetProperty("node").ValueKind));
+
+        // 升级到一半就没了的节点刚留下的锁：没过失效时间，整个站点进入维护，页面上的释放也走不通
+        using (var client = Client(_database.ConnectionString))
+        {
+            await client.Ado.ExecuteCommandAsync("UPDATE sys_version SET is_upgrading = 1, upgrade_node = 'ghost:1', upgrade_started_at = @now", new { now = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture) });
+        }
+
+        var maintenance = server.Services.GetRequiredService<MaintenanceModeState>();
+        for (var waited = TimeSpan.Zero; !maintenance.IsActive && waited < MaintenanceModeState.PollInterval * 2; waited += TimeSpan.FromMilliseconds(200))
+        {
+            await Task.Delay(200, TestContext.Current.CancellationToken);
+        }
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await SendAsync(server, HttpMethod.Post, "/api/versions/platform:release-lock", new { node = "ghost:1" }, platform)).Status);
+
+        // 命令行看得到是谁占着；节点名不对什么都不动，对了才放
+        var (_, held, _) = await ReleaseLockAsync(server);
+        Assert.Equal((true, "ghost:1"), (held.GetProperty("isUpgrading").GetBoolean(), held.GetProperty("node").GetString()));
+        var (wrongCode, _, wrong) = await ReleaseLockAsync(server, "other:2");
+        Assert.Equal((CommandLineExitCodes.Conflict, HostErrors.SchemaLockNotHeld), (wrongCode, wrong.GetProperty("code").GetString()));
+        var (releasedCode, released, _) = await ReleaseLockAsync(server, "ghost:1");
+        Assert.Equal((CommandLineExitCodes.Success, false), (releasedCode, released.GetProperty("isUpgrading").GetBoolean()));
+
+        // 站点随即恢复
+        await WaitOutMaintenanceAsync(server);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, "/api/versions:list", new { }, platform)).Status);
+    }
+
+    /// <summary>
+    /// 执行 schema release-lock
+    /// </summary>
+    /// <param name="server">测试宿主</param>
+    /// <param name="node">占着锁的节点；为空只看不放</param>
+    /// <returns>退出码、标准输出与标准错误里的 JSON（没有输出为缺省值）</returns>
+    private static async Task<(int ExitCode, JsonElement Output, JsonElement Error)> ReleaseLockAsync(BasicAppTestServer server, params string[] node)
+    {
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        var exitCode = await SchemaCommand.RunBeforeStartAsync(["schema", "release-lock", .. node], server.Services, output, error, TestContext.Current.CancellationToken);
+        return (exitCode, Read(output), Read(error));
+
+        static JsonElement Read(StringWriter writer) => writer.ToString() is { Length: > 0 } text ? JsonElement.Parse(text) : default;
     }
 
     /// <summary>

@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="一条 Hub 连接的生命周期：有令牌才建连，401 先刷新令牌重试一次；连上后断线交给自动重连，建连失败或连接已关闭由每 15 秒的兜底重试接着连；令牌清除即整条拆掉" :min-width="610">
+  <DiagramFrame caption="一条 Hub 连接的生命周期：有令牌才建连，401 先刷新令牌重试一次；连上后断线交给自动重连，建连失败或连接已关闭由每 15 秒的兜底重试接着连；令牌清除即整条拆掉" :width="760" :min-width="610">
     <svg viewBox="0 0 760 404" role="img" aria-label="SignalR 连接的建立、重连与断开">
       <defs>
         <marker id="furl-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="设计时，业务包登记数据源（字段契约与样例），设计器据此绑字段、存出模板；打印时，业务页面用自己的操作取数据、按编码解析模板，在浏览器里排版后交给打印对话框或本地打印客户端" :min-width="640">
+  <DiagramFrame caption="设计时，业务包登记数据源（字段契约与样例），设计器据此绑字段、存出模板；打印时，业务页面用自己的操作取数据、按编码解析模板，在浏览器里排版后交给打印对话框或本地打印客户端" :width="780" :min-width="640">
     <svg viewBox="0 0 780 400" role="img" aria-label="打印模板与数据源的数据流">
       <defs>
         <marker id="mpd-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

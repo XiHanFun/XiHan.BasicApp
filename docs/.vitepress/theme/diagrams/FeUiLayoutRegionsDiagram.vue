@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="壳层的区域划分（以垂直布局为例）与偏好设置抽屉的四个页签：区域里的蓝字是管它的那一组设置，外观一组作用于全部区域与浮层" :min-width="620">
+  <DiagramFrame caption="壳层的区域划分（以垂直布局为例）与偏好设置抽屉的四个页签：区域里的蓝字是管它的那一组设置，外观一组作用于全部区域与浮层" :width="760" :min-width="620">
     <svg viewBox="0 0 760 420" role="img" aria-label="布局区域与偏好设置的作用位置">
       <!-- 视口 -->
       <rect class="zone" x="16" y="16" width="476" height="388" rx="10" />

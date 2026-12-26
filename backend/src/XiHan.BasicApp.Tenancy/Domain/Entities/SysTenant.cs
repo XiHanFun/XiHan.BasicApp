@@ -29,9 +29,9 @@ namespace XiHan.BasicApp.Tenancy.Domain.Entities;
 public sealed class SysTenant : AppAggregateRoot
 {
     /// <summary>
-    /// 租户 ID（目录键）：字母或数字开头，只含字母、数字、<c>.</c>、<c>_</c>、<c>-</c>，最长 64
+    /// 租户 ID（目录键）：小写字母或数字开头，只含小写字母、数字、<c>.</c>、<c>_</c>、<c>-</c>，最长 64
     /// </summary>
-    [SugarColumn(ColumnName = "tenant_id", Length = 64, IsNullable = false, ColumnDescription = "租户 ID（目录键）：字母或数字开头，只含字母、数字、.、_、-，最长 64")]
+    [SugarColumn(ColumnName = "tenant_id", Length = 64, IsNullable = false, ColumnDescription = "租户 ID（目录键）：小写字母或数字开头，只含小写字母、数字、.、_、-，最长 64")]
     public string TenantId { get; set; } = string.Empty;
 
     /// <summary>

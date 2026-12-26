@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="消息先在事务里取序号落库，提交之后再推给成员；通话的状态走 HTTP 操作，信令经聊天 Hub 转发，媒体在浏览器之间直连，不通时经 TURN 中继" :min-width="640">
+  <DiagramFrame caption="消息先在事务里取序号落库，提交之后再推给成员；通话的状态走 HTTP 操作，信令经聊天 Hub 转发，媒体在浏览器之间直连，不通时经 TURN 中继" :width="780" :min-width="640">
     <svg viewBox="0 0 780 470" role="img" aria-label="聊天消息与通话信令的流向">
       <defs>
         <marker id="mcf-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -18,7 +18,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       </defs>
 
       <!-- 消息 -->
-      <rect class="zone" x="16" y="16" width="748" height="140" rx="10" />
+      <rect class="zone" x="16" y="16" width="748" height="124" rx="10" />
       <text class="t2" x="30" y="36">消息：先落库，提交之后推送</text>
       <rect class="n" x="30" y="56" width="110" height="60" rx="8" />
       <text class="t bold c" x="85" y="80">发送端</text>
@@ -37,7 +37,6 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <line class="l-brand" x1="140" y1="86" x2="184" y2="86" marker-end="url(#mcf-ab)" />
       <line class="l" x1="396" y1="86" x2="440" y2="86" marker-end="url(#mcf-a)" />
       <line class="l" x1="572" y1="86" x2="616" y2="86" marker-end="url(#mcf-a)" />
-      <text class="t3" x="186" y="144">断线回来按序号游标取 history 补齐；已读位只前移，推给全体成员</text>
 
       <!-- 通话 -->
       <rect class="zone" x="16" y="172" width="748" height="286" rx="10" />

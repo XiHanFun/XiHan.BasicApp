@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="多实例拓扑：Nginx 把接口类路径分给任一实例、把 /hubs 固定到同一个实例；实例本身不存状态，会话、作业与升级锁在库里，缓存、锁与背板在 Redis，跨实例的事件经消息代理，文件与数据保护密钥放共享存储" :min-width="608">
+  <DiagramFrame caption="多实例拓扑：Nginx 把接口类路径分给任一实例、把 /hubs 固定到同一个实例；实例本身不存状态，会话、作业与升级锁在库里，缓存、锁与背板在 Redis，跨实例的事件经消息代理，文件与数据保护密钥放共享存储" :width="760" :min-width="608">
     <svg viewBox="0 0 760 452" role="img" aria-label="BasicApp 多实例部署拓扑">
       <defs>
         <marker id="dclt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

@@ -66,6 +66,7 @@ export default {
       msg_archived: '定義已封存',
       msg_deleted: '草稿已刪除',
       msg_started: '流程實例已發起',
+      warn_start_faulted: '實例已發起，但後續處理出錯：{message}',
       err_load_detail: '載入詳情失敗',
       err_business_types: '載入審批業務失敗',
       err_save: '儲存失敗',
@@ -508,6 +509,12 @@ export default {
     },
     form_view: {
       invalid: '表單範本無法呈現，請聯絡管理員檢查範本',
+      upload_failed: '附件沒有傳上，請重試',
+      open_failed: '附件打不開，請重試',
+      options_failed: '選項沒有取到，請重試',
+      uploads_pending: '還有附件沒傳完或沒傳上，請等它傳完，或重試、去掉後再提交',
+      file_rejected: '這個欄位不收「{name}」這種檔案',
+      files_full: '「{name}」沒有放進來：這個欄位的檔案已經滿了',
     },
   },
 }

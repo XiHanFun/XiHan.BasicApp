@@ -9,7 +9,7 @@ namespace XiHan.BasicApp.AI;
 /// AI 模块的页面登记
 /// </summary>
 /// <remarks>
-/// 菜单按全局号段取 910～940，排在代码生成之后；页面码、路由与目录都按包
+/// 菜单按全局号段取 910～950，排在代码生成之后；页面码、路由与目录都按包
 /// </remarks>
 public static class AIPages
 {
@@ -34,7 +34,12 @@ public static class AIPages
     public static PageDescriptor Providers { get; } = new("ai.providers", "/ai/providers", "ai.providers.title", "lucide:sparkles", 910, AIPermissions.AiProvidersRead, directory: MenuDirectories.AiCenter);
 
     /// <summary>
+    /// 外部 MCP 服务页
+    /// </summary>
+    public static PageDescriptor McpServers { get; } = new("ai.mcp-servers", "/ai/mcp-servers", "ai.mcp_servers.title", "lucide:plug-zap", 950, AIPermissions.McpServersRead, directory: MenuDirectories.AiCenter);
+
+    /// <summary>
     /// 全部顶层页面
     /// </summary>
-    public static IReadOnlyList<PageDescriptor> All { get; } = [Assistants, Prompts, KnowledgeDocuments, Providers];
+    public static IReadOnlyList<PageDescriptor> All { get; } = [Assistants, Prompts, KnowledgeDocuments, Providers, McpServers];
 }

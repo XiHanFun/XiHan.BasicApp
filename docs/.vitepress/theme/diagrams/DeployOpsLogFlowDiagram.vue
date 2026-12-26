@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="后端的三路日志：运行日志写控制台、由容器或 systemd 收走；审计日志经内存队列分批写进按月分表、在系统日志菜单里查；遥测日志只在配了 OTLP 端点时导出" :min-width="660">
+  <DiagramFrame caption="后端的三路日志：运行日志写控制台、由容器或 systemd 收走；审计日志经内存队列分批写进按月分表、在系统日志菜单里查；遥测日志只在配了 OTLP 端点时导出" :width="820" :min-width="660">
     <svg viewBox="0 0 820 306" role="img" aria-label="日志的来源、通道与落点">
       <defs>
         <marker id="dops-lfd-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

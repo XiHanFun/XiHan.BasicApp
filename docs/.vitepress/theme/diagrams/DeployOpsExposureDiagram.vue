@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="对外暴露面：公网只到反向代理的 443，后端与各依赖都留在内网；后端主动连外部服务时经出站地址策略，缺省只放行公网地址" :min-width="700">
+  <DiagramFrame caption="对外暴露面：公网只到反向代理的 443，后端与各依赖都留在内网；后端主动连外部服务时经出站地址策略，缺省只放行公网地址" :width="860" :min-width="700">
     <svg viewBox="0 0 860 280" role="img" aria-label="部署的网络边界与暴露面">
       <defs>
         <marker id="dops-exd-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

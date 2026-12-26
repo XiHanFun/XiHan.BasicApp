@@ -229,7 +229,7 @@ public sealed class ChatTests : IDisposable
     }
 
     [Fact]
-    public async Task GroupChat_GovernanceFollows4x()
+    public async Task GroupChat_IsGovernedByItsOwnerAndAdmins()
     {
         var (server, users) = await StartAsync();
         await using var running = server;

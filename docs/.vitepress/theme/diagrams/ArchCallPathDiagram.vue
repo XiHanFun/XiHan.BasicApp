@@ -5,7 +5,7 @@ const stages = ["入口", "观测", "弹性", "认证", "租户", "授权", "校
 </script>
 
 <template>
-  <DiagramFrame caption="一次调用的路径：各协议的请求先过宿主的 ASP.NET Core 中间件，由协议适配器建出调用上下文，再走同一条内核管道，在「处理」阶段执行能力包里的操作；作业与消息投递在进程内同样走这条管道；探针、接口文档、OAuth、第三方登录、实时 Hub 与入站 Webhook 端点绕过内核管道" :min-width="640">
+  <DiagramFrame caption="一次调用的路径：各协议的请求先过宿主的 ASP.NET Core 中间件，由协议适配器建出调用上下文，再走同一条内核管道，在「处理」阶段执行能力包里的操作；作业与消息投递在进程内同样走这条管道；探针、接口文档、OAuth、第三方登录、实时 Hub 与入站 Webhook 端点绕过内核管道" :width="800" :min-width="640">
     <svg viewBox="0 0 800 420" role="img" aria-label="一次调用从协议入口到能力包">
       <defs>
         <marker id="acp-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

@@ -126,6 +126,7 @@
   "tenancy.database.not_ready": "La base propia del inquilino '{tenantId}' aún no está lista. Inicializa primero la base de datos.",
   "tenancy.database.connection_required": "Una base de datos propia necesita una cadena de conexión.",
   "tenancy.database.not_isolated": "El inquilino '{tenantId}' usa la base compartida; no hay base propia que inicializar.",
+  "tenancy.database.shared_data_exists": "El inquilino '{tenantId}' ya tiene datos en la base compartida (tabla {table}) y no puede pasar a una base propia: esos datos no se trasladarían.",
   "jobs.tenancy.tenants.expire.title": "Vencimiento de inquilinos",
   "jobs.tenancy.tenants.expire.description": "Marca como vencidos los inquilinos activos que superaron su fecha de vencimiento y los deshabilita en el directorio. El inicio de sesión se rechaza en cuanto pasa la fecha, sin esperar a este trabajo.",
   "jobs.tenancy.tenants.remind.title": "Avisar a inquilinos que vencen",

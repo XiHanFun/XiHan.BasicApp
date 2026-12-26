@@ -6,7 +6,7 @@
 <script setup lang="ts">
 import type { CartesianSeries } from '@xihan-ui/headless'
 import type { WidgetEntry } from './widget-data'
-import { XhCartesianChartRoot, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhTagRoot } from '@xihan-ui/vue'
+import { XhCartesianChartRoot, XhEmptyStateDescription, XhEmptyStateIndicator, XhEmptyStateRoot, XhEmptyStateTitle, XhPieChartRoot, XhTagRoot } from '@xihan-ui/vue'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -20,7 +20,8 @@ import WidgetCard from './WidgetCard.vue'
 /**
  * 运行期小组件（插件贡献的）：前端不认得它的键，标题、说明与图标由后端按调用方区域给出，按形态通用渲染
  *
- * 列表：标题栏是总数，正文是条目，点一条跳到它的站内链接；图表：每条线一个系列，横轴取分类
+ * 列表：标题栏是总数，正文是条目，点一条跳到它的站内链接；
+ * 图表：给了序列画折线，每条线一个系列、横轴取分类；只给了构成画环形图，每份标出占比
  */
 defineOptions({ name: 'RuntimeWidget' })
 
@@ -53,6 +54,12 @@ const chartSeries = computed<CartesianSeries[]>(() => (data.value?.series?.lines
 })))
 const yAxis = { format: COUNT_COMPACT }
 
+/** 构成的每一份；没给展示名就用键 */
+const shares = computed(() => (data.value?.slices ?? []).map(slice => ({
+  name: slice.label ?? slice.key,
+  value: slice.value,
+})))
+
 /** 只跳站内路由：插件给的链接按应用内地址处理，其余不跳 */
 function open(link?: string | null) {
   if (link?.startsWith('/'))
@@ -67,9 +74,21 @@ function open(link?: string | null) {
     :title="title"
     :loading="loading"
     :error="error"
-    :empty="!rows.length"
+    :empty="!rows.length && !shares.length"
   >
-    <XhCartesianChartRoot :data="rows" :series="chartSeries" :y-axis="yAxis" :locale="locale" :aria-label="widget.description ?? title" />
+    <XhPieChartRoot
+      v-if="!rows.length"
+      :data="shares"
+      name-field="name"
+      value-field="value"
+      variant="donut"
+      labels="outside"
+      label-content="share"
+      :format="COUNT_COMPACT"
+      :locale="locale"
+      :aria-label="widget.description ?? title"
+    />
+    <XhCartesianChartRoot v-else :data="rows" :series="chartSeries" :y-axis="yAxis" :locale="locale" :aria-label="widget.description ?? title" />
   </ChartWidget>
   <WidgetCard v-else :icon="icon" :title="title">
     <template #badge>

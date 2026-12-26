@@ -4,6 +4,7 @@
 using System.Text.Json.Nodes;
 using SqlSugar;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Files;
 using XiHan.BasicApp.Contracts.Forms;
 using XiHan.BasicApp.Forms.Domain.Entities;
 using XiHan.BasicApp.Forms.Domain.Services;
@@ -22,10 +23,12 @@ namespace XiHan.BasicApp.Forms.Infrastructure;
 /// </remarks>
 /// <param name="rows">按侧读写</param>
 /// <param name="templates">模板规则</param>
+/// <param name="attachments">文件字段的附件</param>
+/// <param name="options">选项来源</param>
 /// <param name="unitOfWork">工作单元</param>
 /// <param name="ids">标识生成器</param>
 /// <param name="clock">时钟</param>
-public sealed class FormRecords(SideRows rows, FormTemplateService templates, SqlSugarUnitOfWork unitOfWork, IIdGenerator<Guid> ids, TimeProvider clock) : IFormRecords
+public sealed class FormRecords(SideRows rows, FormTemplateService templates, FormAttachments attachments, FormOptionCatalog options, SqlSugarUnitOfWork unitOfWork, IIdGenerator<Guid> ids, TimeProvider clock) : IFormRecords
 {
     private const int TitleLength = 512;
 
@@ -85,7 +88,7 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
     }
 
     /// <inheritdoc />
-    public Result<JsonObject> Prepare(FormTemplateInfo form, FormAccess access, JsonObject submitted)
+    public async ValueTask<Result<JsonObject>> PrepareAsync(FormTemplateInfo form, FormAccess access, JsonObject submitted, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(form);
         var parsed = FormSchema.Parse(form.Schema);
@@ -95,8 +98,24 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
         }
 
         // 发起时还没有单据，拿模板的初始值当作当前数据来比对与合并
-        var merged = FormValues.Merge(schema, access, schema.Initial(), submitted);
+        var merged = await MergeAsync(schema, access, schema.Initial(), existing: null, submitted, context).ConfigureAwait(false);
         return merged.TryGetValue(out var result) ? result.Data : merged.Error!;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Result<AttachmentFile>> UploadAttachmentAsync(string schema, FormAccess access, FormAttachmentUpload upload, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(schema);
+        var parsed = FormSchema.Parse(schema);
+        return parsed.TryGetValue(out var document) ? await attachments.UploadAsync(document, access, upload, context).ConfigureAwait(false) : parsed.Error!;
+    }
+
+    /// <inheritdoc />
+    public async ValueTask<Result<AttachmentLink>> SignAttachmentAsync(FormRecordInfo record, FormAccess access, Guid fileId, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        var parsed = FormSchema.Parse(record.Schema);
+        return parsed.TryGetValue(out var document) ? await attachments.SignAsync(document, access, record.Data, fileId, context).ConfigureAwait(false) : parsed.Error!;
     }
 
     /// <inheritdoc />
@@ -168,7 +187,8 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
             return parsed.Error!;
         }
 
-        var merged = FormValues.Merge(schema, access, DataOf(record), submitted);
+        var data = DataOf(record);
+        var merged = await MergeAsync(schema, access, data, data, submitted, context).ConfigureAwait(false);
         if (!merged.TryGetValue(out var result))
         {
             return merged.Error!;
@@ -191,6 +211,42 @@ public sealed class FormRecords(SideRows rows, FormTemplateService templates, Sq
             .Where(r => r.Id == id && r.TenantId == side && r.ConcurrencyStamp == stamp && !r.IsDeleted)
             .ExecuteCommandAsync(context.CancellationToken).ConfigureAwait(false);
         return affected == 1 ? result.Changed : Error.Conflict(FormsErrors.StaleRecord, FormsMessages.RecordStale);
+    }
+
+    /// <summary>
+    /// 核对附件与选项、合并提交的数据
+    /// </summary>
+    /// <param name="schema">模板</param>
+    /// <param name="access">字段权限</param>
+    /// <param name="current">当前的整份数据，发起时是模板的初始值</param>
+    /// <param name="existing">单据里已有的数据，发起时还没有单据，为空</param>
+    /// <param name="submitted">提交的数据</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>合并后的整份数据与这次改了的字段</returns>
+    private async Task<Result<FormMerge>> MergeAsync(FormSchema schema, FormAccess access, JsonObject current, JsonObject? existing, JsonObject submitted, InvocationContext context)
+    {
+        var settled = await attachments.SettleAsync(schema, access, current, submitted, context).ConfigureAwait(false);
+        if (!settled.TryGetValue(out var changes))
+        {
+            return settled.Error!;
+        }
+
+        var merged = FormValues.Merge(schema, access, current, changes.Submitted);
+        if (!merged.TryGetValue(out var result))
+        {
+            return merged;
+        }
+
+        // 从来源取选项的字段，新选的值要真的在来源里
+        var selected = await options.CheckValuesAsync(schema, access, result.Data, existing, context).ConfigureAwait(false);
+        if (selected.IsFailure)
+        {
+            return selected.Error!;
+        }
+
+        // 整份数据都合格了才留下附件，随调用方的事务一起提交或回滚
+        var kept = await attachments.KeepAsync(changes.Added, context).ConfigureAwait(false);
+        return kept.IsFailure ? kept.Error! : merged;
     }
 
     /// <summary>

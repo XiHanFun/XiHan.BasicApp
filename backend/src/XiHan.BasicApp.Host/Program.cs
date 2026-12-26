@@ -34,8 +34,13 @@ if (!await SchemaStartup.UpgradeAsync(app))
     return 1;
 }
 
+// 起不来（如端口被占用）即以失败退出，不留一个不干活的进程
+if (!await HostStartup.StartAsync(app))
+{
+    return 1;
+}
+
 // 种子要求应用处于服务状态：先启动，再按配置执行
-await app.StartAsync();
 if (!await SeedStartup.RunAsync(app))
 {
     await app.StopAsync();

@@ -6,7 +6,7 @@
 <!--
   AI / 助手
   接口取自后端契约（ai-assistants.*）：编码建后不可改、缺省最多一个；启停走行内操作（只有状态一个字段）
-  工具从后端目录勾选，没有向量库时给出提示；提供商与提示词填编码，保存时后端核对
+  工具从后端目录勾选（自带的与已放行的外部工具），没有向量库、内外部工具混用时给出提示；提供商与提示词填编码，保存时后端核对
 -->
 <script setup lang="ts">
 import type { AssistantRow, AssistantStatus } from './use-assistants'
@@ -24,7 +24,7 @@ import { assistantProblems, assistantsResource, useAssistantEditor } from './use
 defineOptions({ name: 'AiAssistantsPage' })
 
 const { t } = useI18n()
-const editor = useAssistantEditor()
+const editor = useAssistantEditor(t)
 const resource = assistantsResource()
 
 /** 编辑弹窗的保存钮靠这个 id 关联到表单，点它才会走整表提交 */
@@ -401,6 +401,10 @@ async function onSubmit() {
           <XhFieldControl>
             <XSelect v-model:value="editor.form.tools" name="tools" multiple clearable :options="editor.toolOptions.value" :placeholder="t('ai.assistants.form_tools_placeholder')" />
           </XhFieldControl>
+          <!-- 同上，是当前勾选的警告，只提醒不拦 -->
+          <XhFieldDescription v-if="editor.mixed.value">
+            {{ t('ai.assistants.form_tools_mixed') }}
+          </XhFieldDescription>
         </XhFieldRoot>
         <XhFieldRoot class="xh-span-2">
           <XhFieldLabel>{{ t('ai.assistants.form_description') }}</XhFieldLabel>

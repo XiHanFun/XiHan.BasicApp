@@ -10,7 +10,7 @@ description: 为 XiHan.BasicApp 准备版本、同步后端前端与文档版本
 - 工作区干净，无 merge/rebase、冲突或 detached HEAD；目标版本、发布分支和包含范围明确。
 - 版本源有四处，必须同一个值：`backend/Directory.Build.props` 的 `<Version>`、`frontend/package.json` 和 `docs/package.json` 的 `version`、`backend/src/XiHan.BasicApp.Host/xihan.app.json` 的镜像 `tag`。改号后重新导出契约（`openapi.json` 的 `info.version` 跟着变），与版本号同一提交。
 - 发布分支：预览版（带预发布后缀）从 `preview` 发，正式版从 `main` 发，都由开发分支 `dev` 快进；标签打在对应分支的历史上。
-- `docs/changelog.md` 记录用户可感知变化；ORM 做不了的表结构改动另有新的结构版本目录 `backend/src/XiHan.BasicApp.Host/Schema/<版本>/<库类型>/*.sql`（结构版本与应用版本号分开记，见 `docs/backend/upgrade.md`）。
+- `docs/changelog.md` 记录用户可感知变化；ORM 做不了的表结构改动另有新的结构版本目录 `backend/src/XiHan.BasicApp.Host/Schema/<版本>/<库类型>/*.sql`（结构版本与应用版本号分开记，见 `docs/engineering/schema.md`）。
 - 推送版本标签触发 `release.yml`：guard 核对标签在对应发布分支的历史里、四处版本号与标签一致，通过后按 `backend/Dockerfile` 构建后端镜像，推到 `xihan.app.json` 登记的 GHCR 仓库（tag 是版本号，正式版另打 `latest`）。前端镜像与 NuGet 包不发布；不得把 CI 或文档部署当成应用已经发布。
 
 ## 准备版本

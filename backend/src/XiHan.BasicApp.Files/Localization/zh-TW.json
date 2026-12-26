@@ -100,6 +100,7 @@
   "files.export.progress_rows": "{processed}/{total} 列",
   "files.export.progress_succeeded": "{name} 匯出完成",
   "files.export.progress_succeeded_detail": "共 {count} 列，可在匯出中心下載",
+  "files.export.progress_truncated_detail": "沒有匯全：只匯出了前 {count} 列，共 {total} 列，請縮小篩選範圍分幾次匯",
   "files.export.progress_failed": "{name} 匯出失敗",
   "files.import.not_found": "匯入任務 {id} 不存在。",
   "files.import.target_invalid": "{businessType} 不是可以匯入的批次匯入操作。",

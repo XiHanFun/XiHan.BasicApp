@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="小组件的装配：各包实现 IWorkbenchWidgetProvider 登记小组件并取数；Workbench 只按调用方权限列出、核对后转发；呈现在前端，布局存进 Identity 的用户设置" :min-width="640">
+  <DiagramFrame caption="小组件的装配：各包实现 IWorkbenchWidgetProvider 登记小组件并取数；Workbench 只按调用方权限列出、核对后转发；呈现在前端，布局存进 Identity 的用户设置" :width="780" :min-width="640">
     <svg viewBox="0 0 780 380" role="img" aria-label="工作台小组件装配">
       <defs>
         <marker id="mww-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

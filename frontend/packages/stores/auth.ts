@@ -9,9 +9,11 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { START_LOCATION } from 'vue-router'
 import { clearLockState, isLockedState } from '~/composables/session-lock'
+import { dialog } from '~/composables/ui-service'
 import { destroyAllSignalRConnections } from '~/composables/useSignalR'
 import { LOGIN_PATH } from '~/constants'
 import { auth as authApi } from '~/contracts'
+import { $t } from '~/locales'
 import { endpointUrl } from '~/request'
 import { getPasskey } from '~/utils'
 import { useAccessStore } from './access'
@@ -29,6 +31,8 @@ const REFRESH_LOCK = 'xihan.next.session-refresh'
 const SESSION_CONTEXT_KEY = 'xihan.next.session-context'
 /** 退出登录的广播：主动退出时写一下，别的标签页跟着清掉本地状态。会话只是过期时不写，各标签页留着自己的标签页与分屏 */
 const SIGNED_OUT_KEY = 'xihan.next.signed-out'
+/** 被强制下线的原因，连同是哪个会话：先收到推送的标签页清会话之前写下，跟着失效的标签页拿它向本人说明 */
+const OFFLINE_REASON_KEY = 'xihan.next.offline-reason'
 /** 会话没了时记下是谁的：本标签页的标签页与分屏还是他的，登录时据此认出换没换人 */
 const EXPIRED_USER_KEY = 'xihan.next.expired-user'
 /** 模仿 / 退出模仿后整页重建前留的标记：重建后的偏好水合不拿本地那份（属于上一身份）给新身份播种 */
@@ -87,6 +91,28 @@ function takeExpiredUser(): string | null {
   }
   catch {}
   return userId
+}
+
+/** 记下这个会话被强制下线的原因；存储不可用时记不上，别的标签页按没有原因说明 */
+function writeOfflineReason(sessionId: string, reason: string): void {
+  try {
+    localStorage.setItem(OFFLINE_REASON_KEY, JSON.stringify({ sessionId, reason }))
+  }
+  catch {}
+}
+
+/** 这个会话被强制下线的原因；没有记录，或记的是别的会话，为 null */
+function readOfflineReason(sessionId: string): string | null {
+  try {
+    const record = JSON.parse(localStorage.getItem(OFFLINE_REASON_KEY) ?? 'null') as { sessionId?: unknown, reason?: unknown } | null
+    return record?.sessionId === sessionId && typeof record.reason === 'string'
+      ? record.reason
+      : null
+  }
+  catch {
+    // 存储不可用或记录读不出，当作没有原因
+    return null
+  }
 }
 
 /** 登录 / 刷新返回的会话：访问令牌、刷新令牌、会话 ID、当前租户与用户资料（后端 `TokenResponse`） */
@@ -286,6 +312,8 @@ export const useAuthStore = defineStore('auth', () => {
   const permissionsStale = ref(false)
   let refreshing: Promise<string | null> | null = null
   let renewing = false
+  /** 「会话已失效」的说明开着：下线推送与别的标签页清掉会话先后都会到，只说明一次 */
+  let explainingOffline = false
 
   const isAuthenticated = computed(() => session.value !== null)
   const accessToken = computed(() => session.value?.accessToken ?? null)
@@ -329,15 +357,16 @@ export const useAuthStore = defineStore('auth', () => {
 
   /**
    * 跟上别的标签页写下的会话
-   * 同一上下文只换令牌与资料；会话没了（别处先发现过期）即回登录页；换了会话、用户或租户即整页重建，本标签页的壳层属于上一上下文
+   * 同一上下文只换令牌与资料；会话没了（别处先收到下线推送或先发现过期）即向本人说明原因，确认后回登录页；换了会话、用户或租户即整页重建，本标签页的壳层属于上一上下文
    * 过期之后同一个人在别处重新登录，本标签页接过会话、回到原来的页面，标签页还在；换了人则先清掉上一个人的再重建
    * @returns 接过来的会话；要离开本页即 null
    */
   function follow(next: Session | null): Session | null {
     const current = session.value
     if (!next) {
+      // 自己的下线推送可能还没到、也可能收不到，说明不能只靠它；没有原因的是别处发现过期
       if (current)
-        void expire()
+        void explainOffline(readOfflineReason(current.sessionId) ?? $t('page.signalr.session_lost_reason'))
       return null
     }
     if (current && sameContext(current, next)) {
@@ -362,7 +391,11 @@ export const useAuthStore = defineStore('auth', () => {
     if (event.key === SIGNED_OUT_KEY || event.key === null) {
       if (session.value || readExpiredUser() !== null) {
         clear()
-        void endSession({ revoke: false, broadcast: false })
+        void endSession({ revoke: false, broadcast: false }).then(() => {
+          // 停用账号时下线推送可能先到，说明已经弹出：主动退出不用说明，它没有别的办法收起，整页重建
+          if (explainingOffline)
+            relaunchApp()
+        })
       }
     }
     else if (event.key === SESSION_KEY) {
@@ -453,7 +486,7 @@ export const useAuthStore = defineStore('auth', () => {
     session.value = next
     const router = await useAppContext().getRouter()
     const current = router.currentRoute.value
-    // 还停在原来的页面（强制下线的提示没关）：原地重新加载，按新会话重装菜单，标签页照旧
+    // 还停在原来的页面（失效的说明没关）：原地重新加载，按新会话重装菜单，标签页照旧
     if (current.path !== LOGIN_PATH) {
       window.location.reload()
       return
@@ -697,6 +730,11 @@ export const useAuthStore = defineStore('auth', () => {
     if (userId)
       forgetSyncedFavorites(userId)
     clearSessionStorage()
+    // 下线原因可能是管理员写给这个人的，同样不留
+    try {
+      localStorage.removeItem(OFFLINE_REASON_KEY)
+    }
+    catch {}
     // 锁屏标记在 localStorage（跨标签页共享），不清会让重新登录后仍卡在锁屏；
     // 走 clearLockState 而非直接删键：它广播变更，本标签页的遮罩当场收起（storage 事件只通知其他标签页）
     clearLockState()
@@ -809,6 +847,42 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   /**
+   * 会话在别处没了：当场清掉，留在原来的页面说明原因，本人确认后才回登录页（同登录失效，标签页留着）
+   * 说明开着的工夫本人已在别的标签页重新登录、会话接了过来，确认就只收起说明
+   */
+  async function explainOffline(reason: string): Promise<void> {
+    // 先清再说明：说明开着时刷新页面也不能接着操作
+    clear()
+    if (explainingOffline)
+      return
+    explainingOffline = true
+    try {
+      // 没有第二条路：只有一颗确认钮，按 Esc 关掉也当确认处理
+      await dialog.info({
+        title: $t('page.signalr.force_logout_title'),
+        content: reason,
+        okText: $t('page.signalr.force_logout_confirm'),
+      })
+    }
+    finally {
+      explainingOffline = false
+    }
+    if (!session.value)
+      await expire()
+  }
+
+  /**
+   * 被强制下线（会话被吊销，或被别处登录挤下线）：说明原因，确认后回登录页
+   * 原因先于清会话写下，别的标签页发现会话没了时才读得到；`reason` 为空即已在其他设备登录
+   */
+  function forceOffline(reason?: string | null): void {
+    const content = reason || $t('page.signalr.force_logout_reason')
+    if (session.value)
+      writeOfflineReason(session.value.sessionId, content)
+    void explainOffline(content)
+  }
+
+  /**
    * 切换上下文：进入某个租户，或平台账号回到平台（`tenantId` 为 null）
    * 后端在目标上下文续接同一会话、签发新令牌（旧令牌随即失效）；存下后整页重建（壳层状态属于上一上下文），由守卫重取权限、重装菜单路由
    */
@@ -908,6 +982,7 @@ export const useAuthStore = defineStore('auth', () => {
     logout,
     leaveAccount,
     expire,
+    forceOffline,
     loadMe,
     markPasswordChanged,
     applyUser,

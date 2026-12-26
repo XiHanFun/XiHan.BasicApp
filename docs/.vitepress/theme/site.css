@@ -1,0 +1,39 @@
+/* 侧栏与文档地图里跟在标题后面的短语：阶段说明与特色标签，都比标题轻一档 */
+.doc-hint {
+  margin-inline-start: 8px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--vp-c-text-2);
+}
+
+.doc-tag {
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--vp-c-brand-soft);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--vp-c-brand-1);
+}
+
+/* 侧栏三层：阶段名最大，组名（后端、平台能力等）次之且与上一组隔开，文章名最轻，扫一眼能分出层次 */
+.VPSidebarItem.level-0.collapsible > .item > .text {
+  font-size: 15px;
+}
+
+.VPSidebarItem.level-1.collapsible {
+  margin-top: 6px;
+}
+
+.VPSidebarItem.level-1.collapsible > .item > .text {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+}
+
+/* 文章多，行距收紧一档，一屏多看几条 */
+.VPSidebarItem.VPSidebarItem .text {
+  padding: 2px 0;
+}

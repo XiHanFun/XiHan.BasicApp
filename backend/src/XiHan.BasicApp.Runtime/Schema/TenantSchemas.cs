@@ -95,7 +95,7 @@ public sealed partial class TenantSchemas(IServiceScopeFactory scopes, EntityTyp
             // Oracle 的库是 DBA 事先建好的用户，不建库
             if (shard.CurrentConnectionConfig.DbType != DbType.Oracle)
             {
-                shard.DbMaintenance.CreateDatabase();
+                DatabaseCreation.EnsureCreated(shard);
             }
 
             var snapshot = SnapshotReads.Ensure(shard, RuntimeErrors.TenantDatabaseFailed);

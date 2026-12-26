@@ -124,6 +124,36 @@ function blur() {
   el.value?.blur()
 }
 
+/** 拉高手柄的边长：浏览器画的约 15，留一点余量 */
+const RESIZE_HANDLE_SIZE = 18
+
+/**
+ * 是否按在拉高手柄上
+ * 固定行数的多行档才有手柄，由浏览器画在盒的行末下角（RTL 在左下），事件目标同样是盒本身
+ */
+function isOnResizeHandle(event: MouseEvent): boolean {
+  const host = hostEl.value
+  if (!host || !isMultiline.value || props.autosize)
+    return false
+  const box = host.getBoundingClientRect()
+  const fromInlineEnd = getComputedStyle(host).direction === 'rtl'
+    ? event.clientX - box.left
+    : box.right - event.clientX
+  return fromInlineEnd <= RESIZE_HANDLE_SIZE && box.bottom - event.clientY <= RESIZE_HANDLE_SIZE
+}
+
+/** 按在盒内空处时把焦点交回输入框 */
+function onControlMousedown(event: MouseEvent) {
+  // 拦掉默认动作手柄就拖不动，所以放行；浏览器随后会把焦点移出输入框，等它做完再交回来
+  if (isOnResizeHandle(event)) {
+    setTimeout(focus)
+    return
+  }
+  // 其余空处拦掉默认动作，焦点不会先离开再回来，不误触发离开字段时的校验
+  event.preventDefault()
+  focus()
+}
+
 /** 回车按下即报，长按的连发不重复报；组合中的回车是在候选框里选词 */
 function isEnterSubmit(event: KeyboardEvent): boolean {
   return event.key === 'Enter' && !event.repeat && !isComposingEvent(event)
@@ -223,7 +253,7 @@ defineExpose({ el, focus, blur })
     @clear="emit('clear')"
   >
     <!-- 盒里除输入框外还排着前后缀与清除钮，点在空处时把焦点交回输入框 -->
-    <XhTextFieldControl ref="controlRef" class="x-input__control" @mousedown.self.prevent="focus">
+    <XhTextFieldControl ref="controlRef" class="x-input__control" @mousedown.self="onControlMousedown">
       <XhTextFieldPrefix v-if="slots.prefix">
         <slot name="prefix" />
       </XhTextFieldPrefix>

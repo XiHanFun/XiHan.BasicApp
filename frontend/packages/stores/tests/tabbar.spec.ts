@@ -1,6 +1,6 @@
 /**
  * 标签栏 Store（tabbar）单元测试
- * 职责边界：标签的增（去重合并）、菜单固定标签的放入与降级、删（固定页不可关）、批量关闭（其它/左侧/右侧/全部）、
+ * 职责边界：标签的增（去重合并）、菜单固定标签的放入与降级、删（固定页不可关）、只留一个、
  * 拖拽排序、固定切换、刷新种子，以及 tabbarPersist 开关对 SessionStorage 落地的门控
  */
 import type { TabItem } from '~/types'
@@ -56,7 +56,7 @@ describe('$reset（退出登录）', () => {
     const store = storeWithDashboard()
     useAppStore().tabbarPersist = true
     store.ensureTab(tab('/ai/providers'))
-    store.ensureTab(tab('/files/library', { name: 'FilesLibrary', keepAlive: true }))
+    store.ensureTab(tab('/files/library', { keepAlive: true }))
     store.togglePin('/ai/providers')
     expect(readPersisted()).toHaveLength(3)
 
@@ -64,7 +64,7 @@ describe('$reset（退出登录）', () => {
 
     expect(store.tabs).toEqual([])
     expect(store.activeTab).toBe(HOME_PATH)
-    expect(store.cachedTabNames).toEqual([])
+    expect(store.cachedPageNames).toEqual([])
     expect(readPersisted()).toBeNull()
   })
 })
@@ -120,7 +120,7 @@ describe('ensureTab：新增与去重合并', () => {
     expect(store.activeTab).toBe('/a')
   })
 
-  it('重复 ensureTab 会补齐旧持久化标签缺失的 name / keepAlive（KeepAlive 缓存名靠它）', () => {
+  it('重复 ensureTab 会补齐会话缓存里缺的 keepAlive', () => {
     sessionStorage.setItem(TABS_LIST_KEY, JSON.stringify([
       {
         key: '/a',
@@ -132,19 +132,17 @@ describe('ensureTab：新增与去重合并', () => {
     setActivePinia(createPinia())
     const store = useTabbarStore()
 
-    store.ensureTab(tab('/a', { name: 'PageA', keepAlive: true }))
+    store.ensureTab(tab('/a', { keepAlive: true }))
 
-    expect(store.tabs[0]?.name).toBe('PageA')
     expect(store.tabs[0]?.keepAlive).toBe(true)
   })
 
-  it('重复 ensureTab 不带 name 时会把已有 name 抹成 undefined（整字段覆盖语义）', () => {
+  it('重复 ensureTab 不带 keepAlive 时按这一次的来，不留上一次的', () => {
     const store = useTabbarStore()
-    store.ensureTab(tab('/a', { name: 'PageA', keepAlive: true }))
+    store.ensureTab(tab('/a', { keepAlive: true }))
 
     store.ensureTab(tab('/a'))
 
-    expect(store.tabs[0]?.name).toBeUndefined()
     expect(store.tabs[0]?.keepAlive).toBeUndefined()
   })
 
@@ -238,31 +236,57 @@ describe('syncAffixTabs：菜单装好后放进固定标签', () => {
   })
 })
 
-describe('cachedTabNames 派生（KeepAlive include）', () => {
-  it('只收「开了缓存且有路由名」的标签，且包含非当前标签', () => {
+describe('cachedPageNames 派生（KeepAlive include）', () => {
+  it('收开了缓存的标签，包含非当前标签', () => {
     const store = useTabbarStore()
-    store.ensureTab(tab('/a', { name: 'PageA', keepAlive: true }))
-    store.ensureTab(tab('/b', { name: 'PageB', keepAlive: true }))
+    store.ensureTab(tab('/a', { keepAlive: true }))
+    store.ensureTab(tab('/b', { keepAlive: true }))
 
-    expect(store.cachedTabNames).toEqual(['PageA', 'PageB'])
+    expect(store.cachedPageNames).toEqual([
+      store.pageNameOf('/a'),
+      store.pageNameOf('/b'),
+    ])
     expect(store.activeTab).toBe('/b')
   })
 
-  it('keepAlive 为 false 或缺 name 的标签不进入缓存名单', () => {
+  it('没开缓存的标签不进名单', () => {
     const store = useTabbarStore()
-    store.ensureTab(tab('/a', { name: 'PageA', keepAlive: false }))
-    store.ensureTab(tab('/b', { keepAlive: true }))
+    store.ensureTab(tab('/a', { keepAlive: false }))
+    store.ensureTab(tab('/b'))
 
-    expect(store.cachedTabNames).toEqual([])
+    expect(store.cachedPageNames).toEqual([])
   })
 
-  it('关闭标签后其缓存名立即从名单移除', () => {
+  it('同一路由的两个标签各有一个名字，关掉其中一个只移除它的', () => {
     const store = useTabbarStore()
-    store.ensureTab(tab('/a', { name: 'PageA', keepAlive: true }))
+    store.ensureTab(tab('/a?id=1', { keepAlive: true }))
+    store.ensureTab(tab('/a?id=2', { keepAlive: true }))
 
-    store.removeTab('/a')
+    store.removeTab('/a?id=1')
 
-    expect(store.cachedTabNames).toEqual([])
+    expect(store.cachedPageNames).toEqual([
+      store.pageNameOf('/a?id=2'),
+    ])
+    expect(store.pageNameOf('/a?id=1')).not.toBe(store.pageNameOf('/a?id=2'))
+  })
+
+  it('重建标签后名字随之更换，换下来的不再留在名单里', () => {
+    const store = useTabbarStore()
+    store.ensureTab(tab('/a', { keepAlive: true }))
+    const before = store.pageNameOf('/a')
+
+    store.refreshTab('/a')
+
+    expect(store.cachedPageNames).toEqual([
+      store.pageNameOf('/a'),
+    ])
+    expect(store.cachedPageNames).not.toContain(before)
+  })
+
+  it('名字里没有逗号：KeepAlive 会把名单按逗号拆开', () => {
+    const store = useTabbarStore()
+
+    expect(store.pageNameOf('/a?ids=1,2')).not.toContain(',')
   })
 })
 
@@ -388,119 +412,6 @@ describe('批量关闭', () => {
     expect(store.tabKeys).toEqual(['/dashboard'])
     expect(store.activeTab).toBe('/nope')
   })
-
-  it('closeLeft 只关左侧可关闭标签，目标及右侧保留', () => {
-    const store = storeWithDashboard()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-    store.ensureTab(tab('/c'))
-
-    store.closeLeft('/b')
-
-    expect(store.tabKeys).toEqual(['/dashboard', '/b', '/c'])
-  })
-
-  it('closeLeft 不改变当前激活标签（关左侧不切页）', () => {
-    const store = useTabbarStore()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-    store.setActiveTab('/b')
-
-    store.closeLeft('/b')
-
-    expect(store.activeTab).toBe('/b')
-  })
-
-  // 回归锚点（缺陷 34）：closeLeft/closeRight 曾只做 filter 不碰 activeTab，
-  // 关掉的正好是当前标签时留下悬空激活值——标签栏没有高亮项，内容区还停在已关闭的页
-  it('closeLeft 关掉了当前标签时 activeTab 收敛到目标标签', () => {
-    const store = storeWithDashboard()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-    store.setActiveTab('/a')
-
-    store.closeLeft('/b')
-
-    expect(store.tabKeys).toEqual(['/dashboard', '/b'])
-    expect(store.activeTab).toBe('/b')
-  })
-
-  // 回归锚点（缺陷 34）：与 removeTab / closeOthers / closeAll 的兜底口径对齐
-  it('closeRight 关掉了当前标签时 activeTab 收敛到目标标签', () => {
-    const store = storeWithDashboard()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-
-    store.closeRight('/a')
-
-    expect(store.tabKeys).toEqual(['/dashboard', '/a'])
-    expect(store.activeTab).toBe('/a')
-  })
-
-  it('closeLeft 传不存在的 key 时不做任何事', () => {
-    const store = useTabbarStore()
-    store.ensureTab(tab('/a'))
-
-    store.closeLeft('/nope')
-
-    expect(store.tabKeys).toEqual(['/a'])
-  })
-
-  it('closeRight 只关右侧可关闭标签，目标及左侧保留', () => {
-    const store = storeWithDashboard()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-    store.ensureTab(tab('/c'))
-
-    store.closeRight('/b')
-
-    expect(store.tabKeys).toEqual(['/dashboard', '/a', '/b'])
-  })
-
-  it('closeRight 不会误伤右侧的固定标签', () => {
-    const store = useTabbarStore()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/pinned'))
-    store.togglePin('/pinned')
-
-    store.closeRight('/a')
-
-    expect(store.tabKeys).toEqual(['/a', '/pinned'])
-  })
-
-  it('closeRight 传不存在的 key 时不做任何事', () => {
-    const store = useTabbarStore()
-    store.ensureTab(tab('/a'))
-
-    store.closeRight('/nope')
-
-    expect(store.tabKeys).toEqual(['/a'])
-  })
-
-  it('closeAll 只留不可关闭标签并激活第一个', () => {
-    const store = storeWithDashboard()
-    store.ensureTab(tab('/a'))
-    store.ensureTab(tab('/b'))
-
-    store.closeAll()
-
-    expect(store.tabKeys).toEqual(['/dashboard'])
-    expect(store.activeTab).toBe('/dashboard')
-  })
-
-  it('closeAll 在没有任何固定标签时 activeTab 回落到 HOME_PATH', () => {
-    sessionStorage.setItem(TABS_LIST_KEY, JSON.stringify([
-      tab('/a'),
-      tab('/b'),
-    ]))
-    setActivePinia(createPinia())
-    const store = useTabbarStore()
-
-    store.closeAll()
-
-    expect(store.tabs).toEqual([])
-    expect(store.activeTab).toBe(HOME_PATH)
-  })
 })
 
 describe('拖拽排序 moveTab（按 path 定位）', () => {
@@ -589,7 +500,7 @@ describe('tabbarPersist 门控 SessionStorage 落地', () => {
     store.ensureTab(tab('/a'))
     store.togglePin('/a')
     store.removeTab('/a')
-    store.closeAll()
+    store.closeOthers('/dashboard')
 
     expect(sessionStorage.getItem(TABS_LIST_KEY)).toBeNull()
   })

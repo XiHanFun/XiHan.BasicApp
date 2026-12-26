@@ -56,7 +56,7 @@ const links = [
 </script>
 
 <template>
-  <DiagramFrame caption="核心实体的关系：箭头从持有 ID 列的一方指向被引用的一方。左边是平台库：租户、套餐、账号、会话、角色与授权，角色一系按 OwnerTenantId 分平台与租户两侧，普通授予写在框架的权限授予记录里；右边是租户库：部门、部门层级、岗位与部门成员，部门成员经 UserId 跨库引用平台库的账号" :min-width="720">
+  <DiagramFrame caption="核心实体的关系：箭头从持有 ID 列的一方指向被引用的一方。左边是平台库：租户、套餐、账号、会话、角色与授权，角色一系按 OwnerTenantId 分平台与租户两侧，普通授予写在框架的权限授予记录里；右边是租户库：部门、部门层级、岗位与部门成员，部门成员经 UserId 跨库引用平台库的账号" :width="900" :min-width="720">
     <svg viewBox="0 0 900 470" role="img" aria-label="核心实体关系图">
       <defs>
         <marker id="adm-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

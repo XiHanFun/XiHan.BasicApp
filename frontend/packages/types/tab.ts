@@ -7,8 +7,6 @@
 
 export interface TabItem {
   key: string
-  /** 路由名（= KeepAlive 缓存名，须与组件被强制设置的 name 一致，见 router/dynamic.ts） */
-  name?: string
   title: string
   path: string
   pinned?: boolean

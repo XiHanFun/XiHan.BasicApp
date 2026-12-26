@@ -18,12 +18,14 @@ namespace XiHan.BasicApp.Tenancy.Operations.Tenants;
 /// <remarks>
 /// <c>POST /api/tenants/{id}:configure-database</c>（平台侧），在初始化独立库之前。独立库就绪之后不能再改（数据已在那个库里，<c>TENANCY_CONFLICT_013</c>）
 /// 改成独立库即待初始化，连接串经 <see cref="ISecretProtector"/> 加密后存放并同步进租户目录；改回共库即清掉连接
+/// 共库里已有业务数据的租户不能改成独立库（<c>TENANCY_CONFLICT_019</c>）：旧数据不会搬过去，改了就像丢了
 /// </remarks>
 /// <param name="tenants">租户仓储</param>
 /// <param name="service">租户域服务</param>
 /// <param name="protector">机密保护器</param>
+/// <param name="shared">查共库里有没有这个租户的数据</param>
 [Operation(Id, Expose = Expose.Http, Permission = TenancyPermissions.TenantsConfigureDatabase)]
-public sealed class ConfigureTenantDatabase(IRepository<SysTenant, Guid> tenants, TenantService service, ISecretProtector protector) : IOperation<ConfigureTenantDatabaseRequest, TenantResponse>
+public sealed class ConfigureTenantDatabase(IRepository<SysTenant, Guid> tenants, TenantService service, ISecretProtector protector, SharedTenantData shared) : IOperation<ConfigureTenantDatabaseRequest, TenantResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -67,6 +69,12 @@ public sealed class ConfigureTenantDatabase(IRepository<SysTenant, Guid> tenants
             if (string.IsNullOrEmpty(connection) && string.IsNullOrEmpty(tenant.ConnectionString))
             {
                 return Error.Validation(TenancyErrors.ConnectionRequired, TenancyMessages.ConnectionRequired);
+            }
+
+            // 共库里有业务数据就不让改，写明是哪张表；还没初始化、只是换连接的也查，这时改回共库数据还在
+            if ((await shared.FindAsync(tenant.TenantId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var table))
+            {
+                return Error.Conflict(TenancyErrors.SharedDataExists, TenancyMessages.SharedDataExists, MessageArguments.Of(("tenantId", tenant.TenantId), ("table", table)));
             }
 
             tenant.IsolationMode = TenantIsolationMode.Database;

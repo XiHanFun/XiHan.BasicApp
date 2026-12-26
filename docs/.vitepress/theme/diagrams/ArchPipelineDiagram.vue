@@ -33,6 +33,7 @@ const stages: Stage[] = [
     steps: [
       { name: "AiProviderCatalog", owner: "AI" },
       { name: "PublishProgress", owner: "Notification" },
+      { name: "BroadcastDispatch", owner: "Notification" },
       { name: "PluginReconcile", owner: "Plugins" },
       { name: "RealtimeDispatch", owner: "Realtime" },
       { name: "CacheInvalidation", owner: "Runtime" },

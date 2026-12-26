@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="大文件上传：先按内容摘要试秒传；没命中再发起分片上传，分片经签名地址直连存储，中断后按存储里已有的分片续传，最后由后端按存储里的分片完成并回读校验" :min-width="720">
+  <DiagramFrame caption="大文件上传：先按内容摘要试秒传；没命中再发起分片上传，分片经签名地址直连存储，中断后按存储里已有的分片续传，最后由后端按存储里的分片完成并回读校验" :width="900" :min-width="720">
     <svg viewBox="0 0 900 476" role="img" aria-label="秒传、分片直传与续传的时序">
       <defs>
         <marker id="pfu-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

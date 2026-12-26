@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="三种租户数据隔离模型：从左到右隔离越来越强，成本与运维负担也越来越重；本应用提供左右两种，可以按租户选择" :min-width="610">
+  <DiagramFrame caption="三种租户数据隔离模型：从左到右隔离越来越强，成本与运维负担也越来越重；本应用提供左右两种，可以按租户选择" :width="760" :min-width="610">
     <svg viewBox="0 0 760 360" role="img" aria-label="共享库共享表、共享库独立 schema、独立库三种隔离模型">
       <defs>
         <marker id="ctm-ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

@@ -50,6 +50,7 @@ interface EditorState {
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  vi.spyOn(formTemplates, 'listOptionSources').mockResolvedValue({ items: [] })
 })
 
 /** 打开编辑器，设计器由替身顶着：schema 是眼前的内容 */

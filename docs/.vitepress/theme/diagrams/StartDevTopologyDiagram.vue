@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="本机开发的进程与端口：浏览器只连 Vite 开发服务器，由它把接口路径代理到宿主；宿主必需 PostgreSQL，其余中间件配了绑定才连" :min-width="610">
+  <DiagramFrame caption="本机开发的进程与端口：浏览器只连 Vite 开发服务器，由它把接口路径代理到宿主；宿主必需 PostgreSQL，其余中间件配了绑定才连" :width="760" :min-width="610">
     <svg viewBox="0 0 760 300" role="img" aria-label="本机开发拓扑">
       <defs>
         <marker id="sdt-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

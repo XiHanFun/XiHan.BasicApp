@@ -66,7 +66,7 @@ public sealed class AIAssistantsTests : IDisposable
     }
 
     [Fact]
-    public async Task Assistants_FollowTheRulesOf4x()
+    public async Task Assistants_KeepUniqueCodesAndOneDefault()
     {
         await using var server = await StartAsync();
         var token = await CreateAsync(server, new { code = "doc-helper", name = "  Doc helper ", greeting = "Hi", description = "Docs", avatar = "https://example.test/a.png", isDefault = true, order = 3 });

@@ -52,7 +52,7 @@ public static class TenantScopedQuery
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(context);
         // 先补软删除与租户条件，再补实体登记的过滤器（数据范围等）
-        var query = Visible<TEntity>(client, context);
+        var query = Visible<TEntity>(client, context.GetSecurity().Tenant?.Id);
         if (context.Services.GetService<EntityFilters>() is { } filters
             && await filters.CriteriaAsync<TEntity>(context.CancellationToken).ConfigureAwait(false) is { } criteria)
         {
@@ -66,9 +66,9 @@ public static class TenantScopedQuery
     /// 补软删除与租户条件
     /// </summary>
     /// <param name="client">连接</param>
-    /// <param name="context">调用上下文</param>
+    /// <param name="tenantId">租户 ID；没有租户上下文为 <see langword="null"/></param>
     /// <returns>补好软删除与租户条件的查询</returns>
-    private static ISugarQueryable<TEntity> Visible<TEntity>(ISqlSugarClient client, InvocationContext context)
+    internal static ISugarQueryable<TEntity> Visible<TEntity>(ISqlSugarClient client, string? tenantId)
         where TEntity : class, new()
     {
         var query = client.Queryable<TEntity>();
@@ -77,10 +77,9 @@ public static class TenantScopedQuery
             query = query.Where(Equals<TEntity, bool>(nameof(ISoftDeletable.IsDeleted), false));
         }
 
-        // 租户库实体只看当前租户的行；没有租户上下文时条件恒假，一行都看不到
+        // 租户库实体只看这个租户的行；没有租户上下文时条件恒假，一行都看不到
         if (typeof(IMultiTenant).IsAssignableFrom(typeof(TEntity)))
         {
-            var tenantId = context.GetSecurity().Tenant?.Id;
             query = tenantId is null
                 ? query.Where("1 = 0", (object?)null)
                 : query.Where(Equals<TEntity, string>(nameof(IMultiTenant.TenantId), tenantId));

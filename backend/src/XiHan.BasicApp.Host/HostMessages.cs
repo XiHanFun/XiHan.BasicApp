@@ -44,6 +44,14 @@ public static class HostMessages
     /// </remarks>
     public const string SchemaActionUnknown = "host.commands.schema_action_unknown";
 
+    /// <summary>
+    /// 要释放的升级锁不在这个节点手里
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>node</c>
+    /// </remarks>
+    public const string SchemaLockNotHeld = "host.commands.schema_lock_not_held";
+
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(HostMessages)));
 
     /// <summary>

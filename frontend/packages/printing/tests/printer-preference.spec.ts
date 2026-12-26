@@ -7,7 +7,8 @@
  * 用例会改 localStorage（由 vitest-setup 逐用例清理）与 pinia 用户态（每个用例新建 pinia）
  */
 import { createPinia, setActivePinia } from 'pinia'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLocale } from '~/locales'
 import { getPreferredPrinter, savePreferredPrinter } from '~/printing/printer-preference'
 
 const PREFIX = 'xihan:printing:preferred-printer'
@@ -22,6 +23,9 @@ function signIn(userId: string, tenantId: null | string) {
   }))
   setActivePinia(createPinia())
 }
+
+// 断言按中文文案写
+beforeAll(() => setLocale('zh-CN'))
 
 beforeEach(() => {
   setActivePinia(createPinia())

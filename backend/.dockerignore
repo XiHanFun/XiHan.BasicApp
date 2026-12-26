@@ -4,5 +4,6 @@
 artifacts/
 .vs/
 **/*.user
+**/appsettings.Production.json
 Dockerfile
 .dockerignore

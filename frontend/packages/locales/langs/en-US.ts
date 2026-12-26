@@ -1511,6 +1511,7 @@ export default {
     signalr: {
       force_logout_title: 'Session Expired',
       force_logout_reason: 'Your account has logged in on another device, current session is offline',
+      session_lost_reason: 'Your session has expired. Please sign in again',
       force_logout_confirm: 'OK',
       new_notification: 'New Notification',
     },
@@ -1918,6 +1919,10 @@ export default {
     description: 'A new version has been detected. Please refresh the page to load the latest version.',
     refresh: 'Refresh Now',
   },
+  page_load_failed: {
+    title: 'Page could not be opened',
+    description: 'A new version may have just been released, or the network is down. Refreshing opens this page directly; unsaved content in other tabs will be lost.',
+  },
   file_upload: {
     interrupted: 'The upload was interrupted. The parts already sent are kept: upload the same file again to continue from where it stopped.',
     type_not_allowed: '{extension} files cannot be uploaded.',
@@ -1947,6 +1952,18 @@ export default {
     data_empty: 'Print data must not be an empty array.',
     copies_range: 'Copies must be a whole number from {min} to {max}.',
     timeout_positive: 'The direct print timeout must be greater than 0.',
+    template_not_json: 'Print template {code} is not valid JSON.',
+    template_not_object: 'The root of print template {code} must be an object.',
+    template_unsupported: 'Print template {code} is not in the current format. Redesign it on the print templates page before using it.',
+    data_source_missing: 'Print data source not registered: {code}. The module it belongs to may be disabled.',
+    sample_field_unregistered: 'Template field "{field}" is not registered in data source {source}; an input was generated from its use in the template.',
+    sample_not_object: 'Sample print data must be an object or an array of objects.',
+    sample_not_cloneable: 'The sample print data contains values that cannot be copied. Use plain data such as text, numbers and dates.',
+    sample_empty: 'Sample print data needs at least one record.',
+    field_path_empty: 'The sample print field path must not be empty.',
+    field_path_invalid: 'Invalid sample print field path: {path}',
+    field_path_unsafe: 'The sample print field path contains an unsafe segment: {segment}',
+    storage_unavailable: 'Browser local storage is unavailable, so the printer preference could not be saved.',
   },
   welcome: {
     aria_label: 'Welcome to {name}',

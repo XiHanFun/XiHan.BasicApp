@@ -100,6 +100,7 @@
   "files.export.progress_rows": "Строк: {processed}/{total}",
   "files.export.progress_succeeded": "Экспорт завершён: {name}",
   "files.export.progress_succeeded_detail": "Всего строк: {count}. Файл можно скачать в центре экспорта.",
+  "files.export.progress_truncated_detail": "Не полностью: выгружены только первые {count} из {total} строк. Сузьте фильтры и выгрузите остальное отдельно.",
   "files.export.progress_failed": "Не удалось экспортировать: {name}",
   "files.import.not_found": "Задача импорта {id} не существует.",
   "files.import.target_invalid": "{businessType} не является операцией массового импорта.",

@@ -30,6 +30,18 @@ public sealed partial class FormSchema
 
     private const int MaxDepth = 32;
 
+    private const string FileKind = "file";
+
+    /// <summary>
+    /// 级联选择：一个值是一条从上级到下级的路径
+    /// </summary>
+    internal const string CascaderKind = "cascader";
+
+    /// <summary>
+    /// 可提及文本：选项只是输入时的候选，存的是整段正文
+    /// </summary>
+    internal const string MentionKind = "mention";
+
     /// <summary>
     /// 由解析好的字段建文档，只经 <see cref="Parse"/> 得到
     /// </summary>
@@ -302,9 +314,75 @@ public sealed partial class FormSchema
             locked,
             conditional,
             rules,
-            basic?["initialValue"]?.DeepClone(),
+            InitialOf(kind, basic, rows),
             rows is null ? OptionsOf(kind, data) : null,
+            rows is null ? OptionSourceOf(kind, data) : null,
+            rows is null ? FilesOf(kind, data) : null,
             rows);
+    }
+
+    /// <summary>
+    /// 模板里写的初始值，去掉附件
+    /// </summary>
+    /// <remarks>
+    /// 单据里的附件都要由填表的人上传：写在模板里的附件没有核对过是谁的文件，留着能借表单打开别处的文件
+    /// </remarks>
+    /// <param name="kind">种类</param>
+    /// <param name="basic">节点的基本设置，没写为空</param>
+    /// <param name="rows">子表单与子表的行字段；普通字段为空</param>
+    /// <returns>初始值（新节点），没写或是文件字段时为空</returns>
+    private static JsonNode? InitialOf(string kind, JsonObject? basic, List<FormSchemaField>? rows)
+    {
+        if (rows is null)
+        {
+            return kind == FileKind ? null : basic?["initialValue"]?.DeepClone();
+        }
+
+        var initial = basic?["initialValue"]?.DeepClone();
+        DropFiles(rows, initial);
+        return initial;
+    }
+
+    /// <summary>
+    /// 去掉各行里文件字段的值
+    /// </summary>
+    /// <param name="rowFields">行里的字段</param>
+    /// <param name="value">各行，就地改；不是列表的不动</param>
+    private static void DropFiles(IReadOnlyList<FormSchemaField> rowFields, JsonNode? value)
+    {
+        foreach (var row in (value as JsonArray ?? []).OfType<JsonObject>())
+        {
+            foreach (var field in rowFields)
+            {
+                if (field.Files is not null)
+                {
+                    row.Remove(field.Key);
+                }
+                // 行里还套着子表的，往下一层去
+                else if (field.Rows is { } nested)
+                {
+                    DropFiles(nested, row[field.Key]);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 文件字段收几个、收哪些类型
+    /// </summary>
+    /// <param name="kind">种类</param>
+    /// <param name="data">节点的数据设置，没写为空</param>
+    /// <returns>限制；不是文件字段为空</returns>
+    private static FormFileLimits? FilesOf(string kind, JsonObject? data)
+    {
+        if (kind != FileKind)
+        {
+            return null;
+        }
+
+        // 个数没写或写得不对按一个，与填表时上传控件的缺省一致
+        var max = Number(data?["maxFiles"]) is { } given && given >= 1 ? (int)Math.Min(Math.Floor(given), int.MaxValue) : 1;
+        return new FormFileLimits(max, (Text(data?["accept"]) ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
     /// <summary>
@@ -319,14 +397,14 @@ public sealed partial class FormSchema
         var multiple = Flag(data, "multiple");
         return kind switch
         {
-            "text" or "textarea" or "mention" or "password" or "pin" or "radio-group" or "date" or "time" or "color" => FieldShape.Text,
+            "text" or "textarea" or MentionKind or "password" or "pin" or "radio-group" or "date" or "time" or "color" => FieldShape.Text,
             "number" or "rating" => FieldShape.Number,
             "checkbox" or "switch" => FieldShape.Flag,
             "select" or "combobox" or "tree-select" or "toggle-group" or "listbox" or "tag-group" => multiple ? FieldShape.TextList : FieldShape.Text,
             "checkbox-group" or "transfer" or "date-range" or "time-range" or "tags" => FieldShape.TextList,
-            "cascader" => multiple ? FieldShape.List : FieldShape.TextList,
+            CascaderKind => multiple ? FieldShape.List : FieldShape.TextList,
             "slider" => Flag(data, "range") ? FieldShape.NumberList : FieldShape.Number,
-            "file" => FieldShape.List,
+            FileKind => FieldShape.List,
             "signature" => FieldShape.Map,
             _ => FieldShape.Any,
         };
@@ -345,14 +423,24 @@ public sealed partial class FormSchema
             return null;
         }
 
-        // 选项来自外部数据源，或一个都没写，服务端不知道该有哪些
-        if (!string.IsNullOrWhiteSpace(Text(data?["optionSource"])) || data?["options"] is not JsonArray { Count: > 0 } options)
+        // 写了选项来源就按来源核对，不看写死的；一个都没写时没有可核对的
+        if (OptionSourceOf(kind, data) is not null || data?["options"] is not JsonArray { Count: > 0 } options)
         {
             return null;
         }
 
         return options.OfType<JsonObject>().Select(static o => Text(o["value"])).OfType<string>().ToHashSet(StringComparer.Ordinal);
     }
+
+    /// <summary>
+    /// 字段的选项从哪个来源取
+    /// </summary>
+    /// <param name="kind">种类</param>
+    /// <param name="data">节点的数据设置，没写为空</param>
+    /// <returns>来源名；没写，或这个种类没有选项时为空</returns>
+    private static string? OptionSourceOf(string kind, JsonObject? data)
+        => kind is "select" or "combobox" or "tree-select" or CascaderKind or "radio-group" or "checkbox-group" or "toggle-group" or "listbox" or "tag-group" or "transfer" or MentionKind
+            && Text(data?["optionSource"])?.Trim() is { Length: > 0 } source ? source : null;
 
     /// <summary>
     /// 读一个开关，没写或不是布尔都算关
@@ -411,6 +499,8 @@ public sealed partial class FormSchema
 /// <param name="Rules">校验规则</param>
 /// <param name="Initial">初始值</param>
 /// <param name="Options">固定选项的取值，不核对时为空</param>
+/// <param name="OptionSource">选项来源，选项写在模板里或没有选项时为空</param>
+/// <param name="Files">文件字段的限制，不是文件字段时为空</param>
 /// <param name="Rows">子表单与子表的行字段，不是列表时为空</param>
 public sealed record FormSchemaField(
     string Key,
@@ -422,7 +512,40 @@ public sealed record FormSchemaField(
     IReadOnlyList<FormSchemaRule> Rules,
     JsonNode? Initial,
     IReadOnlySet<string>? Options,
+    string? OptionSource,
+    FormFileLimits? Files,
     IReadOnlyList<FormSchemaField>? Rows);
+
+/// <summary>
+/// 文件字段的限制
+/// </summary>
+/// <param name="MaxFiles">最多几个文件</param>
+/// <param name="Accept">允许的类型，写法同网页的文件选择框；空即不限</param>
+public sealed record FormFileLimits(int MaxFiles, IReadOnlyList<string> Accept)
+{
+    /// <summary>
+    /// 收不收这个文件
+    /// </summary>
+    /// <remarks>
+    /// 与填表时上传控件的判断一致：扩展名（<c>.pdf</c>）、一类（<c>image/*</c>）与确切的内容类型，命中一个即可
+    /// </remarks>
+    /// <param name="name">文件名</param>
+    /// <param name="contentType">上传方给的内容类型，没有为空</param>
+    /// <returns>收为真</returns>
+    public bool Accepts(string name, string? contentType)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        // 内容类型可能带参数（; charset=…），只比前面的部分
+        var type = (contentType ?? string.Empty).Split(';')[0].Trim();
+        return Accept.Count == 0 || Accept.Any(token => token switch
+        {
+            "*" or "*/*" => true,
+            ['.', ..] => name.EndsWith(token, StringComparison.OrdinalIgnoreCase),
+            [.., '/', '*'] => type.StartsWith(token[..^1], StringComparison.OrdinalIgnoreCase),
+            _ => string.Equals(type, token, StringComparison.OrdinalIgnoreCase),
+        });
+    }
+}
 
 /// <summary>
 /// 一条校验规则

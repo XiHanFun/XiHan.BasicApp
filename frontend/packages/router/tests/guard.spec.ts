@@ -19,6 +19,7 @@ const stubs = vi.hoisted(() => ({
     finishAll: vi.fn(),
     error: vi.fn(),
   },
+  confirm: vi.fn(async (_options: { onOk?: () => void }) => false),
   isLockedState: vi.fn(() => false),
   hydratePreferencesFromBackend: vi.fn(async () => {}),
   markPreferenceIdentitySwitched: vi.fn(),
@@ -26,7 +27,12 @@ const stubs = vi.hoisted(() => ({
 
 vi.mock('~/composables', async (importOriginal) => {
   const actual = await importOriginal<typeof import('~/composables')>()
-  return { ...actual, loadingBar: stubs.loadingBar, isLockedState: stubs.isLockedState }
+  return {
+    ...actual,
+    dialog: { ...actual.dialog, confirm: stubs.confirm },
+    loadingBar: stubs.loadingBar,
+    isLockedState: stubs.isLockedState,
+  }
 })
 
 vi.mock('~/stores', async (importOriginal) => {
@@ -263,6 +269,7 @@ beforeEach(() => {
   stubs.loadingBar.finish.mockClear()
   stubs.loadingBar.finishAll.mockClear()
   stubs.loadingBar.error.mockClear()
+  stubs.confirm.mockReset().mockResolvedValue(false)
   stubs.isLockedState.mockReset()
   stubs.isLockedState.mockReturnValue(false)
   stubs.hydratePreferencesFromBackend.mockReset()
@@ -655,6 +662,60 @@ describe('顶部进度条', () => {
   })
 })
 
+describe('页面加载失败的提示', () => {
+  it('说明可能的原因并给刷新钮；用户不刷新就留在原页', async () => {
+    signInWithLoadedRoutes()
+    const router = createGuardedRouter()
+    await router.push('/plain')
+    await expect(router.push('/broken')).rejects.toThrow(/chunk load failed/)
+
+    expect(stubs.confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      title: '页面打不开',
+      content: expect.stringContaining('新版本'),
+      okText: '立即刷新',
+    }))
+    expect(router.currentRoute.value.path).toBe('/plain')
+  })
+
+  it('刷新后直接进要打开的那一页：先把它的地址写进地址栏再重载', async () => {
+    signInWithLoadedRoutes()
+    const calls: string[] = []
+    const pushState = vi.spyOn(window.history, 'pushState').mockImplementation((_state, _title, url) => {
+      calls.push(String(url))
+    })
+    vi.stubGlobal('location', {
+      reload: () => calls.push('reload'),
+    })
+    stubs.confirm.mockImplementation(async (options) => {
+      options.onOk?.()
+      return true
+    })
+    const router = createGuardedRouter()
+    await expect(router.push('/broken?id=1')).rejects.toThrow(/chunk load failed/)
+
+    expect(calls).toEqual([router.resolve('/broken?id=1').href, 'reload'])
+    pushState.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it('提示还开着时又点了别的打不开的页面：不叠第二个；关掉之后再失败照常提示', async () => {
+    signInWithLoadedRoutes()
+    let close!: (confirmed: boolean) => void
+    stubs.confirm.mockImplementation(() => new Promise((resolve) => {
+      close = resolve
+    }))
+    const router = createGuardedRouter()
+    await expect(router.push('/broken?id=1')).rejects.toThrow()
+    await expect(router.push('/broken?id=2')).rejects.toThrow()
+    expect(stubs.confirm).toHaveBeenCalledTimes(1)
+
+    close(false)
+    await Promise.resolve()
+    await expect(router.push('/broken?id=3')).rejects.toThrow()
+    expect(stubs.confirm).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('页面 loading 遮罩', () => {
   it('导航期间置起遮罩，导航结束后复位；关闭过渡 loading 时全程不置', async () => {
     signInWithLoadedRoutes()
@@ -707,7 +768,7 @@ describe('document.title', () => {
 })
 
 describe('标签栏写入', () => {
-  it('导航后按 fullPath 建标签，标题存国际化键，路由名、keepAlive 与图标一并写入', async () => {
+  it('导航后按 fullPath 建标签，标题存国际化键，keepAlive 与图标一并写入', async () => {
     signInWithLoadedRoutes()
     const router = createGuardedRouter()
     await router.push('/identity/user?keyword=abc')
@@ -717,13 +778,12 @@ describe('标签栏写入', () => {
     expect(tab).toMatchObject({
       path: '/identity/user?keyword=abc',
       title: 'error.forbidden',
-      name: 'IdentityUser',
       keepAlive: true,
       pinned: false,
       closable: true,
     })
     expect(tab?.meta?.icon).toBe('mdi:account')
-    expect(tabbarStore.cachedTabNames).toContain('IdentityUser')
+    expect(tabbarStore.cachedPageNames).toContain(tabbarStore.pageNameOf('/identity/user?keyword=abc'))
   })
 
   it('未开 keepAlive 的页面不进缓存名单', async () => {
@@ -732,7 +792,7 @@ describe('标签栏写入', () => {
     await router.push('/plain')
     const tabbarStore = useTabbarStore()
     expect(tabbarStore.tabs.find(item => item.key === '/plain')?.keepAlive).toBe(false)
-    expect(tabbarStore.cachedTabNames).not.toContain('Plain')
+    expect(tabbarStore.cachedPageNames).not.toContain(tabbarStore.pageNameOf('/plain'))
   })
 
   it('菜单设为固定标签的页面在菜单装好后就进标签栏：没访问过也在、排在最前，当前标签照常', async () => {
@@ -748,7 +808,6 @@ describe('标签栏写入', () => {
     expect(tabbarStore.tabKeys).toEqual(['/workbench/home', '/identity/users'])
     expect(tabbarStore.tabs[0]).toMatchObject({
       title: 'workbench.dashboard.title',
-      name: 'workbench.dashboard',
       affix: true,
       pinned: true,
       closable: false,
@@ -774,7 +833,7 @@ describe('标签栏写入', () => {
 
     const tabbarStore = useTabbarStore()
     expect(tabbarStore.tabKeys).toEqual(['/embed/wiki', '/identity/users'])
-    expect(tabbarStore.tabs[0]).toMatchObject({ title: 'Wiki', name: 'custom.wiki', affix: true })
+    expect(tabbarStore.tabs[0]).toMatchObject({ title: 'Wiki', affix: true })
     await router.push('/embed/wiki')
     expect(router.currentRoute.value).toMatchObject({
       name: 'custom.wiki',
@@ -799,7 +858,7 @@ describe('标签栏写入', () => {
     await router.push('/anonymous')
     const tabs = useTabbarStore().tabs
     expect(tabs.find(item => item.key === '/no-title')?.title).toBe('NoTitle')
-    expect(tabs.find(item => item.key === '/anonymous')).toMatchObject({ title: 'Untitled', name: undefined })
+    expect(tabs.find(item => item.key === '/anonymous')?.title).toBe('Untitled')
   })
 
   it('meta.standalone 的独立公共页不进标签栏', async () => {
@@ -824,15 +883,15 @@ describe('标签栏写入', () => {
     expect(keys).toContain('/identity/user?page=2')
   })
 
-  it('菜单装上的页面以页面码为路由名进标签，KeepAlive 按它命中', async () => {
+  it('菜单装上的页面进标签，菜单开了缓存就进缓存名单', async () => {
     signInPending(() => json(200, permissions([
       page('identity.users', '/identity/users', { keepAlive: true }),
     ])))
     const router = createGuardedRouter()
     await router.push('/identity/users')
     const tabbarStore = useTabbarStore()
-    expect(tabbarStore.tabs.find(item => item.key === '/identity/users')).toMatchObject({ name: 'identity.users', title: 'identity.users.title', keepAlive: true })
-    expect(tabbarStore.cachedTabNames).toContain('identity.users')
+    expect(tabbarStore.tabs.find(item => item.key === '/identity/users')).toMatchObject({ title: 'identity.users.title', keepAlive: true })
+    expect(tabbarStore.cachedPageNames).toContain(tabbarStore.pageNameOf('/identity/users'))
   })
 })
 

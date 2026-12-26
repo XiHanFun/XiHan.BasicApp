@@ -1511,6 +1511,7 @@ export default {
     signalr: {
       force_logout_title: '세션이 만료됐어요',
       force_logout_reason: '이 계정이 다른 기기에서 로그인되어 현재 세션이 종료됐어요',
+      session_lost_reason: '로그인 상태가 만료됐어요. 다시 로그인하세요',
       force_logout_confirm: '확인',
       new_notification: '새 메시지',
     },
@@ -1918,6 +1919,10 @@ export default {
     description: '웹 페이지 업데이트가 감지됐어요. 최신 버전을 불러오려면 페이지를 새로 고침해 주세요.',
     refresh: '지금 새로 고침',
   },
+  page_load_failed: {
+    title: '페이지를 열 수 없어요',
+    description: '새 버전이 방금 배포됐거나 네트워크가 끊겼을 수 있어요. 새로 고치면 이 페이지가 바로 열리지만, 다른 탭에서 저장하지 않은 내용은 사라져요.',
+  },
   file_upload: {
     interrupted: '업로드가 중단되었습니다. 이미 보낸 부분은 유지됩니다. 같은 파일을 다시 업로드하면 중단된 곳부터 이어서 올립니다.',
     type_not_allowed: '{extension} 파일은 업로드할 수 없습니다.',
@@ -1947,6 +1952,18 @@ export default {
     data_empty: '인쇄 데이터는 빈 배열일 수 없습니다.',
     copies_range: '인쇄 매수는 {min}~{max} 사이의 정수여야 합니다.',
     timeout_positive: '직접 인쇄 시간 제한은 0보다 커야 합니다.',
+    template_not_json: '인쇄 템플릿 {code}은(는) 올바른 JSON이 아닙니다.',
+    template_not_object: '인쇄 템플릿 {code}의 루트는 객체여야 합니다.',
+    template_unsupported: '인쇄 템플릿 {code}은(는) 현재 형식이 아닙니다. 인쇄 템플릿 페이지에서 다시 디자인한 뒤 사용하세요.',
+    data_source_missing: '등록되지 않은 인쇄 데이터 원본입니다: {code}. 해당 모듈이 꺼져 있을 수 있습니다.',
+    sample_field_unregistered: '템플릿 필드 "{field}"이(가) 데이터 원본 {source}에 등록되어 있지 않아 템플릿의 참조로 입력란을 만들었습니다.',
+    sample_not_object: '인쇄 샘플 데이터는 객체 또는 객체 배열이어야 합니다.',
+    sample_not_cloneable: '인쇄 샘플 데이터에 복사할 수 없는 값이 있습니다. 텍스트, 숫자, 날짜 같은 일반 데이터만 사용하세요.',
+    sample_empty: '인쇄 샘플 데이터에는 레코드가 하나 이상 필요합니다.',
+    field_path_empty: '인쇄 샘플 필드 경로는 비워 둘 수 없습니다.',
+    field_path_invalid: '인쇄 샘플 필드 경로가 올바르지 않습니다: {path}',
+    field_path_unsafe: '인쇄 샘플 필드 경로에 안전하지 않은 부분이 있습니다: {segment}',
+    storage_unavailable: '브라우저 로컬 저장소를 사용할 수 없어 프린터 설정을 저장하지 못했습니다.',
   },
   welcome: {
     aria_label: '{name}에 오신 것을 환영합니다',

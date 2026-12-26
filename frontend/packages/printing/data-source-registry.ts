@@ -8,6 +8,7 @@
  * 职责：维护代码注册的数据源与字段目录，并在重复编码或无效字段进入设计器前立即失败
  */
 import type { PrintDataSourceDefinition, PrintFieldDefinition } from './types'
+import { $t } from '~/locales'
 
 const dataSources = new Map<string, PrintDataSourceDefinition<unknown>>()
 const SUPPORTED_SAMPLE_INPUT_TYPES = new Set([
@@ -84,7 +85,7 @@ export function requirePrintDataSource<T = Record<string, unknown>>(
   const normalized = normalizeCode(code, '打印数据源编码')
   const definition = getPrintDataSource<T>(normalized)
   if (!definition)
-    throw new Error(`打印数据源未注册：${normalized}。请先调用 registerPrintDataSource。`)
+    throw new Error($t('print_service.data_source_missing', { code: normalized }))
   return definition
 }
 

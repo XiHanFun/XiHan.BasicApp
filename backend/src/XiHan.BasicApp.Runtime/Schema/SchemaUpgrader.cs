@@ -175,6 +175,29 @@ public sealed partial class SchemaUpgrader(IServiceScopeFactory scopes, SchemaOp
     }
 
     /// <summary>
+    /// 平台库的升级锁此刻在谁手里
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>锁的状态；还没有台账算没有占用，读不到库为失败</returns>
+    public async Task<Result<SchemaLockState>> PlatformLockAsync(CancellationToken cancellationToken)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var client = scope.ServiceProvider.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(SysVersion));
+        try
+        {
+            var version = await client.Queryable<SysVersion>().Where(static v => v.Id == SysVersion.RowId).FirstAsync(cancellationToken).ConfigureAwait(false);
+            // 释放只清占用标记，节点名还留在行上：没占用就不报它
+            return version is { IsUpgrading: true }
+                ? new SchemaLockState(true, version.UpgradeNode, version.UpgradeStartedAt)
+                : new SchemaLockState(false, null, null);
+        }
+        catch (Exception exception) when (exception is DbException or SqlSugarException)
+        {
+            return Error.Literal(RuntimeErrors.SchemaUpgradeFailed, $"Reading the schema upgrade lock failed: {exception.Message}");
+        }
+    }
+
+    /// <summary>
     /// 手动释放升级锁
     /// </summary>
     /// <remarks>
@@ -312,7 +335,7 @@ public sealed partial class SchemaUpgrader(IServiceScopeFactory scopes, SchemaOp
         try
         {
             // 库已存在时什么都不做；不存在时经各库的维护库（postgres、master、mysql 的服务器连接）建库
-            client.DbMaintenance.CreateDatabase();
+            DatabaseCreation.EnsureCreated(client);
             return Result.Success();
         }
         catch (Exception exception) when (exception is DbException or SqlSugarException || exception.GetType() == typeof(Exception))

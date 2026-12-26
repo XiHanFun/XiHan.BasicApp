@@ -1511,6 +1511,7 @@ export default {
     signalr: {
       force_logout_title: 'Sitzung abgelaufen',
       force_logout_reason: 'Ihr Konto wurde auf einem anderen Gerät angemeldet, die aktuelle Sitzung wurde getrennt',
+      session_lost_reason: 'Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an',
       force_logout_confirm: 'OK',
       new_notification: 'Neue Benachrichtigung',
     },
@@ -1918,6 +1919,10 @@ export default {
     description: 'Es wurde eine neue Version erkannt. Bitte aktualisieren Sie die Seite, um die neueste Version zu laden.',
     refresh: 'Jetzt aktualisieren',
   },
+  page_load_failed: {
+    title: 'Seite konnte nicht geöffnet werden',
+    description: 'Möglicherweise wurde gerade eine neue Version veröffentlicht oder die Netzwerkverbindung ist unterbrochen. Nach dem Aktualisieren wird diese Seite direkt geöffnet; nicht gespeicherte Inhalte in anderen Tabs gehen verloren.',
+  },
   file_upload: {
     interrupted: 'Der Upload wurde unterbrochen. Bereits übertragene Teile bleiben erhalten: Laden Sie dieselbe Datei erneut hoch, um an der unterbrochenen Stelle fortzufahren.',
     type_not_allowed: '{extension}-Dateien dürfen nicht hochgeladen werden.',
@@ -1947,6 +1952,18 @@ export default {
     data_empty: 'Die Druckdaten dürfen kein leeres Array sein.',
     copies_range: 'Die Anzahl der Exemplare muss eine ganze Zahl von {min} bis {max} sein.',
     timeout_positive: 'Das Zeitlimit für den Direktdruck muss größer als 0 sein.',
+    template_not_json: 'Die Druckvorlage {code} ist kein gültiges JSON.',
+    template_not_object: 'Das Wurzelelement der Druckvorlage {code} muss ein Objekt sein.',
+    template_unsupported: 'Die Druckvorlage {code} hat nicht das aktuelle Format. Gestalten Sie sie auf der Seite „Druckvorlagen“ neu, bevor Sie sie verwenden.',
+    data_source_missing: 'Druckdatenquelle nicht registriert: {code}. Das zugehörige Modul ist möglicherweise deaktiviert.',
+    sample_field_unregistered: 'Das Vorlagenfeld „{field}“ ist in der Datenquelle {source} nicht registriert; das Eingabefeld wurde aus der Verwendung in der Vorlage erzeugt.',
+    sample_not_object: 'Die Beispieldaten für den Druck müssen ein Objekt oder ein Array von Objekten sein.',
+    sample_not_cloneable: 'Die Beispieldaten für den Druck enthalten Werte, die sich nicht kopieren lassen. Verwenden Sie nur einfache Daten wie Text, Zahlen und Datumsangaben.',
+    sample_empty: 'Die Beispieldaten für den Druck brauchen mindestens einen Datensatz.',
+    field_path_empty: 'Der Feldpfad der Beispieldaten darf nicht leer sein.',
+    field_path_invalid: 'Ungültiger Feldpfad der Beispieldaten: {path}',
+    field_path_unsafe: 'Der Feldpfad der Beispieldaten enthält einen unsicheren Abschnitt: {segment}',
+    storage_unavailable: 'Der lokale Browserspeicher ist nicht verfügbar, die Druckerauswahl konnte nicht gespeichert werden.',
   },
   welcome: {
     aria_label: 'Willkommen bei {name}',

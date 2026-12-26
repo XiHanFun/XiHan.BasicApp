@@ -278,9 +278,8 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     /// </summary>
     /// <param name="context">调用上下文</param>
     /// <param name="draft">内容</param>
-    /// <param name="system">系统投递（<see cref="InboxDelivery"/>），不进通知公告管理</param>
     /// <returns>新通知</returns>
-    public async Task<Result<SysNotification>> CreateAsync(InvocationContext context, NotificationDraft draft, bool system = false)
+    public async Task<Result<SysNotification>> CreateAsync(InvocationContext context, NotificationDraft draft)
     {
         ArgumentNullException.ThrowIfNull(context);
         var valid = Validate(context, draft);
@@ -290,10 +289,34 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         }
 
         // 只落草稿，接收人与推送留到发布时处理
-        var notification = new SysNotification { Id = ids.NewId(), TenantId = SideRows.SideOf(context), IsSystem = system };
+        var notification = new SysNotification { Id = ids.NewId(), TenantId = SideRows.SideOf(context) };
         Apply(notification, draft);
         await rows.InsertAsync(notification, context.CancellationToken).ConfigureAwait(false);
         return notification;
+    }
+
+    /// <summary>
+    /// 发一条系统投递：不经草稿，接收人与渠道核对过了才落库
+    /// </summary>
+    /// <remarks>
+    /// 系统投递不进通知公告管理，发不出去时没有人能去补发，所以失败时不留通知；调用方多半只记下失败、照常提交自己的事务
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="draft">内容，只能投给本侧的人</param>
+    /// <param name="ignorePreferences">不看接收人的通知偏好（账号安全提醒）</param>
+    /// <returns>送达的人数</returns>
+    public async Task<Result<int>> DeliverAsync(InvocationContext context, NotificationDraft draft, bool ignorePreferences)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        var valid = Validate(context, draft);
+        if (valid.IsFailure)
+        {
+            return valid.Error!;
+        }
+
+        var notification = new SysNotification { Id = ids.NewId(), TenantId = SideRows.SideOf(context), IsSystem = true };
+        Apply(notification, draft);
+        return await SendAsync(context, notification, isNew: true, ignorePreferences).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -353,9 +376,8 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="notification">草稿</param>
-    /// <param name="ignorePreferences">不看接收人的通知偏好（账号安全提醒）</param>
     /// <returns>送达的人数；投给租户的是排队投递的租户数</returns>
-    public async Task<Result<int>> PublishAsync(InvocationContext context, SysNotification notification, bool ignorePreferences = false)
+    public async Task<Result<int>> PublishAsync(InvocationContext context, SysNotification notification)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(notification);
@@ -365,11 +387,24 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         }
 
         // 投给租户的另走群发：这里只排队，由作业逐家投递
-        if (NotificationTargets.IsTenantTarget(notification.TargetType))
-        {
-            return await QueueTenantDeliveriesAsync(context, notification).ConfigureAwait(false);
-        }
+        return NotificationTargets.IsTenantTarget(notification.TargetType)
+            ? await QueueTenantDeliveriesAsync(context, notification).ConfigureAwait(false)
+            : await SendAsync(context, notification, isNew: false, ignorePreferences: false).ConfigureAwait(false);
+    }
 
+    /// <summary>
+    /// 把一条投给本侧的通知发出去
+    /// </summary>
+    /// <remarks>
+    /// 依次核对接收人与渠道、写收件箱、记为已发布、外发，提交后推送；核对不过时什么都没写
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="notification">要发的通知，成功后为已发布</param>
+    /// <param name="isNew">还没落库的（系统投递与群发的副本），直接以已发布的样子插入；否则是库里的草稿，改成已发布</param>
+    /// <param name="ignorePreferences">不看接收人的通知偏好（账号安全提醒）</param>
+    /// <returns>送达的人数</returns>
+    private async Task<Result<int>> SendAsync(InvocationContext context, SysNotification notification, bool isNew, bool ignorePreferences)
+    {
         var resolved = await RecipientsAsync(context, notification).ConfigureAwait(false);
         if (!resolved.TryGetValue(out var recipients))
         {
@@ -405,12 +440,20 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
             await rows.InsertRangeAsync(inbox, context.CancellationToken).ConfigureAwait(false);
         }
 
-        // 草稿转为已发布；接收人数记的是收件箱里有这条的人数
+        // 记为已发布；接收人数记的是收件箱里有这条的人数
         notification.IsPublished = true;
         notification.PublishedAt = clock.GetUtcNow();
         notification.PublisherId = CallerOf(context);
         notification.RecipientCount = readers.Count;
-        await rows.UpdateAsync(notification, context.CancellationToken).ConfigureAwait(false);
+        if (isNew)
+        {
+            await rows.InsertAsync(notification, context.CancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            await rows.UpdateAsync(notification, context.CancellationToken).ConfigureAwait(false);
+        }
+
         var fanned = await FanOutAsync(context, notification, channels, recipients).ConfigureAwait(false);
         if (fanned.IsFailure)
         {
@@ -569,13 +612,12 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
             targetType = NotificationTargetType.User;
         }
 
-        // 照源通知建副本并当场发布；机器人渠道去掉，平台的群发不进租户的群
+        // 照源通知建副本并当场发出，发不出去就不留副本；机器人渠道去掉，平台的群发不进租户的群
         var copy = new SysNotification { Id = ids.NewId(), TenantId = side, SourceNotificationId = sourceId };
         Apply(copy, new NotificationDraft(
             source.Title, source.Content, source.ContentFormat, source.NotificationType, source.Priority, targetType, targets, source.Icon, source.Link, source.BusinessType, source.BusinessId,
             source.NeedConfirm, source.IsMandatory, source.IsBanner, source.IsPopup, source.StartsAt, source.ExpiresAt, null, source.DeliveryChannels & ~MessageChannels.Bot));
-        await rows.InsertAsync(copy, context.CancellationToken).ConfigureAwait(false);
-        var published = await PublishAsync(context, copy).ConfigureAwait(false);
+        var published = await SendAsync(context, copy, isNew: true, ignorePreferences: false).ConfigureAwait(false);
         return published.TryGetValue(out var count) ? (copy.Id, count) : published.Error!;
     }
 

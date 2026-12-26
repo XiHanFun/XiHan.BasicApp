@@ -55,7 +55,7 @@ public sealed class CodeGenerationTests : IDisposable
         => SendAsync(server, HttpMethod.Post, "/api/codegen-datasources", Json(new { sourceName = name, databaseType = "Sqlite", host = "localhost", port = 0, databaseName = _external.Path, userName = "none", isDefault }), token);
 
     [Fact]
-    public async Task DataSources_FollowTheRulesOf4x_AndKeepSecretsOutOfResponses()
+    public async Task DataSources_KeepUniqueNamesAndOneDefault_AndKeepSecretsOutOfResponses()
     {
         await using var server = await StartAsync();
         var admin = TestTokens.Issue("root", null, Admin);

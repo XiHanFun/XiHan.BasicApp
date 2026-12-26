@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="从库表到代码：导入时按库结构推断配置，人工调整后检查、选模板、渲染；同一份产物可以预览、打包下载，或在开发环境直接写进项目，接线后走契约导出与生成。零代码运行时只按配置读数据，不生成代码" :min-width="660">
+  <DiagramFrame caption="从库表到代码：导入时按库结构推断配置，人工调整后检查、选模板、渲染；同一份产物可以预览、打包下载，或在开发环境直接写进项目，接线后走契约导出与生成。零代码运行时只按配置读数据，不生成代码" :width="800" :min-width="660">
     <svg viewBox="0 0 800 464" role="img" aria-label="代码生成从数据源到交付的流程">
       <defs>
         <marker id="tcg-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

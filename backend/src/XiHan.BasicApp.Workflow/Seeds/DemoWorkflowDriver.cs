@@ -240,7 +240,7 @@ internal sealed class DemoWorkflowDriver
         var access = WorkflowFormDocument.StartNode(definition) is { } start ? WorkflowFormDocument.AccessOf(start) : new FormAccess(FormFieldAccess.Write, new Dictionary<string, FormFieldAccess>());
         if (!Check(await records.FindPublishedAsync(binding.Template, binding.Version, _context).ConfigureAwait(false), out var form)
             || !Check(access, out var fields)
-            || !Check(records.Prepare(form, fields, data), out var prepared))
+            || !Check(await records.PrepareAsync(form, fields, data, _context).ConfigureAwait(false), out var prepared))
         {
             return;
         }

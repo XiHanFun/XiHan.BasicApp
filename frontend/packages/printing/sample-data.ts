@@ -19,6 +19,7 @@ import type {
   PrintTableColumn,
 } from './types'
 import { collectDocumentFields } from '@xihan-print/core'
+import { $t } from '~/locales'
 import { requirePrintDataSource } from './data-source-registry'
 
 const DANGEROUS_PATH_SEGMENTS = new Set(['__proto__', 'constructor', 'prototype'])
@@ -50,7 +51,7 @@ export function extractPrintSampleFormSchema(document: PrintDocument, dataSource
     // 没登记的按模板的引用生成；绑了数据源的另给一条提示
     fields.push(Object.freeze(used))
     if (source)
-      warnings.push(`模板字段“${used.key}”未在数据源 ${source.code} 中注册，已按模板的引用生成输入项。`)
+      warnings.push($t('print_service.sample_field_unregistered', { field: used.key, source: source.code }))
   }
 
   return Object.freeze({
@@ -68,7 +69,7 @@ export function extractPrintSampleFormSchema(document: PrintDocument, dataSource
 export function normalizePrintSampleData(sample: unknown): PrintSampleDataSet {
   if (Array.isArray(sample)) {
     if (!sample.every(isRecord))
-      throw new TypeError('模拟打印数据数组中的每一项都必须是对象。')
+      throw new TypeError($t('print_service.sample_not_object'))
     // 空数组补一条空白记录，表单才有得填
     return {
       isCollection: true,
@@ -78,7 +79,7 @@ export function normalizePrintSampleData(sample: unknown): PrintSampleDataSet {
     }
   }
   if (!isRecord(sample))
-    throw new TypeError('模拟打印数据必须是对象或对象数组。')
+    throw new TypeError($t('print_service.sample_not_object'))
   return {
     isCollection: false,
     records: [
@@ -143,7 +144,7 @@ export function clonePrintSampleRecord(
     return structuredClone(record)
   }
   catch (error) {
-    throw new TypeError('模拟打印数据包含无法复制的值，请仅返回可结构化克隆的数据。', { cause: error })
+    throw new TypeError($t('print_service.sample_not_cloneable'), { cause: error })
   }
 }
 
@@ -222,7 +223,7 @@ export function createPrintSamplePayload(
   isCollection: boolean,
 ): Record<string, unknown> | Record<string, unknown>[] {
   if (records.length === 0)
-    throw new RangeError('模拟打印数据至少需要一条记录。')
+    throw new RangeError($t('print_service.sample_empty'))
   const cloned = records.map(record => clonePrintSampleRecord(record))
   return isCollection ? cloned : cloned[0]!
 }
@@ -303,13 +304,13 @@ function listColumns(fields: readonly DataField[], prefix: string): PrintTableCo
 function validatePrintSamplePath(path: string): string[] {
   const normalized = path?.trim()
   if (!normalized)
-    throw new TypeError('模拟打印字段路径不能为空。')
+    throw new TypeError($t('print_service.field_path_empty'))
   const segments = normalized.split('.').map(segment => segment.trim())
   if (segments.some(segment => !segment))
-    throw new TypeError(`模拟打印字段路径无效：${normalized}`)
+    throw new TypeError($t('print_service.field_path_invalid', { path: normalized }))
   const dangerous = segments.find(segment => DANGEROUS_PATH_SEGMENTS.has(segment))
   if (dangerous)
-    throw new TypeError(`模拟打印字段路径包含不安全片段：${dangerous}`)
+    throw new TypeError($t('print_service.field_path_unsafe', { segment: dangerous }))
   return segments
 }
 

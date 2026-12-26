@@ -21,15 +21,22 @@ export const useTabbarStore = defineStore('tabbar', () => {
 
   const tabKeys = computed(() => tabs.value.map(item => item.key))
 
-  // KeepAlive 的 include：所有「已打开 且 开了缓存」标签的路由名（= 组件强制名，见 router/dynamic.ts）
+  // KeepAlive 的 include：所有「已打开 且 开了缓存」标签此刻那份页面的名字
   // 必须是全部缓存标签，而非仅当前路由——否则切走的标签会被踢出缓存，返回时重渲染
-  const cachedTabNames = computed(() =>
-    tabs.value.filter(item => item.keepAlive && item.name).map(item => item.name as string),
+  const cachedPageNames = computed(() =>
+    tabs.value.filter(item => item.keepAlive).map(item => pageNameOf(item.key)),
   )
 
-  /** 把新的标签信息并进已有的标签，补齐缓存相关字段：存下的标签可能缺 name、keepAlive */
+  /**
+   * 一个标签此刻那份页面的名字，内容区按它认缓存：完整地址加刷新次数
+   * 同一路由带不同参数是不同的标签，按路由名认会分不开；KeepAlive 按逗号拆 include，转义后不含逗号
+   */
+  function pageNameOf(path: string) {
+    return encodeURIComponent(`${path}_${getRefreshSeed(path)}`)
+  }
+
+  /** 把新的标签信息并进已有的标签，补齐是否缓存：存下的标签可能缺 */
   function mergeTab(existing: TabItem, tab: TabItem) {
-    existing.name = tab.name
     existing.keepAlive = tab.keepAlive
     if (tab.meta) {
       existing.meta = {
@@ -106,7 +113,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
     }
   }
 
-  /** 刷新一个标签：种子加一，内容区的 key 变了就重新挂载 */
+  /** 刷新一个标签：种子加一，页面的名字变了，内容区重新挂载一份、旧的那份随即作废 */
   function refreshTab(path: string) {
     refreshSeeds.value[path] = (refreshSeeds.value[path] || 0) + 1
   }
@@ -153,56 +160,8 @@ export const useTabbarStore = defineStore('tabbar', () => {
   }
 
   /**
-   * 激活标签被批量关掉时收敛到本次操作的目标标签，目标也不在则回落首页
-   * 与 removeTab / closeOthers / closeAll 的兜底同一口径，免得没有高亮项而内容区仍停在已关闭页
-   */
-  function ensureActiveTabAlive(fallbackKey: string) {
-    if (tabs.value.some(tab => tab.key === activeTab.value)) {
-      return
-    }
-    activeTab.value = tabs.value.some(tab => tab.key === fallbackKey)
-      ? fallbackKey
-      : HOME_PATH
-  }
-
-  /** 关掉左边的标签，钉住的留着 */
-  function closeLeft(key: string) {
-    const currentIndex = tabs.value.findIndex(tab => tab.key === key)
-    if (currentIndex < 0) {
-      return
-    }
-    tabs.value = tabs.value.filter((tab, index) => !tab.closable || index >= currentIndex)
-    ensureActiveTabAlive(key)
-    if (appStore.tabbarPersist) {
-      SessionStorage.set(TABS_LIST_KEY, tabs.value)
-    }
-  }
-
-  /** 关掉右边的标签，钉住的留着 */
-  function closeRight(key: string) {
-    const currentIndex = tabs.value.findIndex(tab => tab.key === key)
-    if (currentIndex < 0) {
-      return
-    }
-    tabs.value = tabs.value.filter((tab, index) => !tab.closable || index <= currentIndex)
-    ensureActiveTabAlive(key)
-    if (appStore.tabbarPersist) {
-      SessionStorage.set(TABS_LIST_KEY, tabs.value)
-    }
-  }
-
-  /** 关掉全部能关的，当前标签退到剩下的第一个，没有就是首页 */
-  function closeAll() {
-    tabs.value = tabs.value.filter(tab => !tab.closable)
-    activeTab.value = tabs.value[0]?.key ?? HOME_PATH
-    if (appStore.tabbarPersist) {
-      SessionStorage.set(TABS_LIST_KEY, tabs.value)
-    }
-  }
-
-  /**
    * 回到初始状态（退出登录）：一个标签都不留，也不留持久化的那份
-   * 不用 closeAll：它留着固定的标签，那些页面下一个登录的人未必有
+   * 固定的标签同样清掉：那些页面下一个登录的人未必有
    */
   function $reset() {
     tabs.value = []
@@ -235,15 +194,13 @@ export const useTabbarStore = defineStore('tabbar', () => {
     tabs,
     activeTab,
     tabKeys,
-    cachedTabNames,
+    cachedPageNames,
+    pageNameOf,
     ensureTab,
     syncAffixTabs,
     setActiveTab,
     removeTab,
     closeOthers,
-    closeLeft,
-    closeRight,
-    closeAll,
     moveTab,
     togglePin,
     refreshTab,

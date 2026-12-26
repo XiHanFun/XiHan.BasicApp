@@ -13,7 +13,7 @@ import { XhTreeSelectBranch, XhTreeSelectBranchContent, XhTreeSelectBranchContro
 defineOptions({ name: 'XTreeSelectNodes' })
 
 defineProps<{
-  nodes: TreeSelectOption[]
+  nodes: ReadonlyArray<TreeSelectOption>
 }>()
 </script>
 

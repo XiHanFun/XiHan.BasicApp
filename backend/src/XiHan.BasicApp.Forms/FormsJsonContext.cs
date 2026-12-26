@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Forms;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Forms.Operations.FormOptions;
 using XiHan.BasicApp.Forms.Operations.FormTemplates;
 
 namespace XiHan.BasicApp.Forms;
@@ -31,6 +32,10 @@ namespace XiHan.BasicApp.Forms;
 [JsonSerializable(typeof(FormTemplateDetailResponse))]
 [JsonSerializable(typeof(FormTemplateVersionsResponse))]
 [JsonSerializable(typeof(FormTemplateVersionDetailResponse))]
+[JsonSerializable(typeof(ListFormOptionSourcesRequest))]
+[JsonSerializable(typeof(FormOptionSourcesResponse))]
+[JsonSerializable(typeof(ListFormOptionsRequest))]
+[JsonSerializable(typeof(FormOptionsResponse))]
 [JsonSerializable(typeof(PageResult<FormTemplateResponse>))]
 [JsonSerializable(typeof(IReadOnlyList<FormFieldInfo>))]
 [JsonSerializable(typeof(PageRequest))]

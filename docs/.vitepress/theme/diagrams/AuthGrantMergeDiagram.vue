@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="一个权限码的合并次序：用户本人的 Deny 压过一切；角色上的 Deny 只拿走它所在的那条角色链（角色连同它的上级），别的角色照样能给出" :min-width="610">
+  <DiagramFrame caption="一个权限码的合并次序：用户本人的 Deny 压过一切；角色上的 Deny 只拿走它所在的那条角色链（角色连同它的上级），别的角色照样能给出" :width="760" :min-width="610">
     <svg viewBox="0 0 760 320" role="img" aria-label="授予与拒绝的合并次序">
       <defs>
         <marker id="agm-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

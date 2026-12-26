@@ -1511,6 +1511,7 @@ export default {
     signalr: {
       force_logout_title: 'セッションが無効になりました',
       force_logout_reason: 'このアカウントは別の端末でログインされたため、現在のセッションはオフラインになりました',
+      session_lost_reason: 'ログイン状態が無効になりました。もう一度ログインしてください',
       force_logout_confirm: 'OK',
       new_notification: '新着メッセージ',
     },
@@ -1918,6 +1919,10 @@ export default {
     description: 'ページの更新が検出されました。最新バージョンを読み込むには、ページを再読み込みしてください。',
     refresh: '今すぐ再読み込み',
   },
+  page_load_failed: {
+    title: 'ページを開けません',
+    description: '新しいバージョンが公開されたか、ネットワークが切断された可能性があります。再読み込みするとこのページが直接開きますが、他のタブの未保存の内容は失われます。',
+  },
   file_upload: {
     interrupted: 'アップロードが中断されました。送信済みの部分は保持されます。同じファイルをもう一度アップロードすると中断したところから再開します。',
     type_not_allowed: '{extension} ファイルはアップロードできません。',
@@ -1947,6 +1952,18 @@ export default {
     data_empty: '印刷データを空の配列にすることはできません。',
     copies_range: '印刷部数は {min}～{max} の整数で指定してください。',
     timeout_positive: '直接印刷のタイムアウトは 0 より大きくしてください。',
+    template_not_json: '印刷テンプレート {code} は有効な JSON ではありません。',
+    template_not_object: '印刷テンプレート {code} のルートはオブジェクトである必要があります。',
+    template_unsupported: '印刷テンプレート {code} は現在の形式ではありません。印刷テンプレートのページで設計し直してから使用してください。',
+    data_source_missing: '印刷データソースが登録されていません：{code}。所属するモジュールが無効になっている可能性があります。',
+    sample_field_unregistered: 'テンプレートのフィールド「{field}」はデータソース {source} に登録されていないため、テンプレートでの参照から入力欄を生成しました。',
+    sample_not_object: '印刷のサンプルデータはオブジェクトまたはオブジェクトの配列である必要があります。',
+    sample_not_cloneable: '印刷のサンプルデータにコピーできない値が含まれています。文字列、数値、日付などの通常のデータだけを使用してください。',
+    sample_empty: '印刷のサンプルデータには少なくとも 1 件のレコードが必要です。',
+    field_path_empty: '印刷サンプルのフィールドパスを空にすることはできません。',
+    field_path_invalid: '印刷サンプルのフィールドパスが無効です：{path}',
+    field_path_unsafe: '印刷サンプルのフィールドパスに安全でない部分が含まれています：{segment}',
+    storage_unavailable: 'ブラウザーのローカルストレージを利用できないため、プリンターの設定を保存できませんでした。',
   },
   welcome: {
     aria_label: '{name} へようこそ',

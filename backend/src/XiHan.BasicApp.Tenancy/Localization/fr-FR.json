@@ -126,6 +126,7 @@
   "tenancy.database.not_ready": "La base dédiée du locataire '{tenantId}' n'est pas encore prête. Initialisez d'abord la base.",
   "tenancy.database.connection_required": "Une base dédiée nécessite une chaîne de connexion.",
   "tenancy.database.not_isolated": "Le locataire '{tenantId}' utilise la base partagée ; il n'y a pas de base dédiée à initialiser.",
+  "tenancy.database.shared_data_exists": "Le locataire '{tenantId}' a déjà des données dans la base partagée (table {table}) et ne peut pas passer à une base dédiée : ces données ne seraient pas transférées.",
   "jobs.tenancy.tenants.expire.title": "Expiration des locataires",
   "jobs.tenancy.tenants.expire.description": "Marque comme expirés les locataires actifs dont la date d’expiration est passée et les désactive dans l’annuaire. La connexion est refusée dès l’expiration, sans attendre cette tâche.",
   "jobs.tenancy.tenants.remind.title": "Rappeler les locataires qui expirent",

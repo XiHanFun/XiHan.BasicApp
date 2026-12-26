@@ -32,7 +32,7 @@ import { useControlAttrs } from './control-attrs'
 defineOptions({ name: 'XCascader', inheritAttrs: false })
 
 const props = withDefaults(defineProps<{
-  options?: TreeSelectOption[]
+  options?: ReadonlyArray<TreeSelectOption>
   placeholder?: string
   /** 不写时随外层 Field / Form 的 disabled 走；写了以本处为准 */
   disabled?: boolean

@@ -63,8 +63,11 @@ public sealed record PluginDescriptor
     public IReadOnlyList<string> Events { get; set; } = [];
 
     /// <summary>
-    /// 扩展点（还不支持，写了即拒绝）
+    /// 接进系统其他地方的扩展，每项按 <c>point</c> 分扩展点
     /// </summary>
+    /// <remarks>
+    /// 已开放的见 <see cref="PluginExtensionPoints.Supported"/>，写了没开放的安装时即拒
+    /// </remarks>
     public IReadOnlyList<JsonElement> Extends { get; set; } = [];
 }
 

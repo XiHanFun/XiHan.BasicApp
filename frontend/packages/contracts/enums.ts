@@ -256,6 +256,9 @@ export type LifecycleState = (typeof LifecycleState)[number]
 export const LoginEvent = ['Login', 'Refresh', 'Logout', 'SwitchTenant', 'ImpersonationStart', 'ImpersonationStop', 'ChangePassword', 'TwoFactorChallenge', 'TwoFactorEnable', 'TwoFactorDisable', 'TwoFactorReset', 'RoleActivation', 'RecoveryCodesGenerate', 'StepUp'] as const
 export type LoginEvent = (typeof LoginEvent)[number]
 
+export const McpAuthentication = ['None', 'Bearer', 'Header', 'Query'] as const
+export type McpAuthentication = (typeof McpAuthentication)[number]
+
 export const MenuKind = ['Page', 'Directory', 'Link', 'Embed'] as const
 export type MenuKind = (typeof MenuKind)[number]
 
@@ -542,6 +545,7 @@ export const enums = {
   KnowledgeSourceType,
   LifecycleState,
   LoginEvent,
+  McpAuthentication,
   MenuKind,
   MenuStatus,
   MessageSendStatus,

@@ -3,7 +3,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
 </script>
 
 <template>
-  <DiagramFrame caption="组件选型：先看是不是列表页或编辑表单，再找 ~/components 里的业务组合，然后才是 XiHan.UI 的部件；都没有时通用能力回组件库补，不在应用里另造一套" :min-width="610">
+  <DiagramFrame caption="组件选型：先看是不是列表页或编辑表单，再找 ~/components 里的业务组合，然后才是 XiHan.UI 的部件；都没有时通用能力回组件库补，不在应用里另造一套" :width="760" :min-width="610">
     <svg viewBox="0 0 760 400" role="img" aria-label="组件选型决策">
       <defs>
         <marker id="fucc-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">

@@ -204,12 +204,14 @@ public sealed record AiAssistantToolsRequest;
 /// 可勾选的工具
 /// </summary>
 /// <param name="Name">工具名</param>
-/// <param name="Description">说明（调用方的区域）</param>
-public sealed record AiAssistantToolItem(string Name, string? Description);
+/// <param name="Description">说明（自带的按调用方的区域，外部的是对方的原文）</param>
+/// <param name="Server">外部工具所属 MCP 服务的名称；自带的工具为空</param>
+/// <param name="RemoteName">外部工具在对方那里的名字；自带的工具为空</param>
+public sealed record AiAssistantToolItem(string Name, string? Description, string? Server = null, string? RemoteName = null);
 
 /// <summary>
 /// <c>ai-assistants.tools</c> 的响应
 /// </summary>
-/// <param name="Items">可勾选的工具</param>
+/// <param name="Items">可勾选的工具：自带的在前，后面是启用的 MCP 服务里已放行的</param>
 /// <param name="KnowledgeAvailable">有没有向量库：没有时开着「检索知识库」的助手回复会失败，表单据此提示</param>
 public sealed record AiAssistantToolsResponse(IReadOnlyList<AiAssistantToolItem> Items, bool KnowledgeAvailable);

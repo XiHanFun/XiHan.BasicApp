@@ -405,6 +405,14 @@ public static class PluginsMessages
     public const string PackageUnavailable = "plugins.runtime.package_unavailable";
 
     /// <summary>
+    /// 包解不到本机的解包目录
+    /// </summary>
+    /// <remarks>
+    /// 参数：<c>name</c>、<c>version</c>、<c>directory</c>
+    /// </remarks>
+    public const string CacheUnwritable = "plugins.runtime.cache_unwritable";
+
+    /// <summary>
     /// 加载后插件的消息目录缺少接口文档要用的键
     /// </summary>
     /// <remarks>

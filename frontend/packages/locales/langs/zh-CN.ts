@@ -1511,6 +1511,7 @@ export default {
     signalr: {
       force_logout_title: '会话已失效',
       force_logout_reason: '您的账号已在其他设备登录，当前会话已下线',
+      session_lost_reason: '登录状态已失效，请重新登录',
       force_logout_confirm: '确定',
       new_notification: '新消息',
     },
@@ -1918,6 +1919,10 @@ export default {
     description: '检测到网页有更新，请刷新页面以加载最新版本。',
     refresh: '立即刷新',
   },
+  page_load_failed: {
+    title: '页面打不开',
+    description: '可能刚发布了新版本，也可能是网络断开了。刷新后会直接打开这个页面，其他标签里没保存的内容不会保留。',
+  },
   file_upload: {
     interrupted: '上传中断了，已传的部分会保留：再次上传同一个文件即从中断处继续',
     type_not_allowed: '不允许上传 {extension} 文件',
@@ -1947,6 +1952,18 @@ export default {
     data_empty: '打印数据不能为空数组。',
     copies_range: '打印份数必须是 {min}～{max} 的整数。',
     timeout_positive: '直接打印超时时间必须大于 0。',
+    template_not_json: '打印模板 {code} 不是有效的 JSON。',
+    template_not_object: '打印模板 {code} 的根节点必须是对象。',
+    template_unsupported: '打印模板 {code} 不是当前的打印模板格式，请在打印模板页重新设计后再使用。',
+    data_source_missing: '打印数据源未注册：{code}。它所属的模块可能没有启用。',
+    sample_field_unregistered: '模板字段“{field}”未在数据源 {source} 中注册，已按模板的引用生成输入项。',
+    sample_not_object: '模拟打印数据必须是对象或对象数组。',
+    sample_not_cloneable: '模拟打印数据包含无法复制的值，请只用文本、数字、日期这类普通数据。',
+    sample_empty: '模拟打印数据至少需要一条记录。',
+    field_path_empty: '模拟打印字段路径不能为空。',
+    field_path_invalid: '模拟打印字段路径无效：{path}',
+    field_path_unsafe: '模拟打印字段路径包含不安全片段：{segment}',
+    storage_unavailable: '浏览器本地存储不可用，无法保存打印机偏好。',
   },
   welcome: {
     aria_label: '欢迎使用 {name}',

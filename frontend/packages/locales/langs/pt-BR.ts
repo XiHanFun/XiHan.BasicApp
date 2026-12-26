@@ -1511,6 +1511,7 @@ export default {
     signalr: {
       force_logout_title: 'Sessão expirada',
       force_logout_reason: 'Sua conta entrou em outro dispositivo; a sessão atual foi desconectada',
+      session_lost_reason: 'Sua sessão expirou. Entre novamente',
       force_logout_confirm: 'OK',
       new_notification: 'Nova notificação',
     },
@@ -1918,6 +1919,10 @@ export default {
     description: 'Uma nova versão foi detectada. Atualize a página para carregar a versão mais recente.',
     refresh: 'Atualizar agora',
   },
+  page_load_failed: {
+    title: 'Não foi possível abrir a página',
+    description: 'Uma nova versão pode ter acabado de ser publicada ou a rede caiu. Ao atualizar, esta página abrirá diretamente; o conteúdo não salvo em outras abas será perdido.',
+  },
   file_upload: {
     interrupted: 'O envio foi interrompido. As partes já enviadas são mantidas: envie o mesmo arquivo novamente para continuar de onde parou.',
     type_not_allowed: 'Não é permitido enviar arquivos {extension}.',
@@ -1947,6 +1952,18 @@ export default {
     data_empty: 'Os dados de impressão não podem ser um array vazio.',
     copies_range: 'O número de cópias deve ser um inteiro de {min} a {max}.',
     timeout_positive: 'O tempo limite da impressão direta deve ser maior que 0.',
+    template_not_json: 'O modelo de impressão {code} não é um JSON válido.',
+    template_not_object: 'A raiz do modelo de impressão {code} deve ser um objeto.',
+    template_unsupported: 'O modelo de impressão {code} não está no formato atual. Refaça-o na página de modelos de impressão antes de usá-lo.',
+    data_source_missing: 'Fonte de dados de impressão não registrada: {code}. O módulo a que ela pertence pode estar desativado.',
+    sample_field_unregistered: 'O campo "{field}" do modelo não está registrado na fonte de dados {source}; o campo de entrada foi gerado a partir do uso no modelo.',
+    sample_not_object: 'Os dados de exemplo de impressão devem ser um objeto ou um array de objetos.',
+    sample_not_cloneable: 'Os dados de exemplo de impressão contêm valores que não podem ser copiados. Use apenas dados simples, como texto, números e datas.',
+    sample_empty: 'Os dados de exemplo de impressão precisam de pelo menos um registro.',
+    field_path_empty: 'O caminho do campo de exemplo não pode ficar vazio.',
+    field_path_invalid: 'Caminho do campo de exemplo inválido: {path}',
+    field_path_unsafe: 'O caminho do campo de exemplo contém um segmento não seguro: {segment}',
+    storage_unavailable: 'O armazenamento local do navegador não está disponível; não foi possível salvar a preferência de impressora.',
   },
   welcome: {
     aria_label: 'Boas-vindas ao {name}',
