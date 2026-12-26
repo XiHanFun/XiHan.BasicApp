@@ -4,11 +4,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ModelContextProtocol.Protocol;
 using XiHan.BasicApp.AI.Domain.Entities;
-using XiHan.BasicApp.AI.Infrastructure;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Security;
+using XiHan.Framework.AI.Mcp;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -36,6 +35,14 @@ public sealed class AiMcpServerService(
     ISecretProtector secrets,
     IIdGenerator<Guid> ids)
 {
+    /// <summary>
+    /// 密钥的加密用途
+    /// </summary>
+    /// <remarks>
+    /// 它参与加密：改了，库里已有的密钥全都解不开
+    /// </remarks>
+    public const string SecretPurpose = "XiHan.BasicApp.AI.McpServerSecret";
+
     /// <summary>
     /// 一个服务最多收多少个工具
     /// </summary>
@@ -81,6 +88,21 @@ public sealed class AiMcpServerService(
            && uri.UserInfo.Length == 0;
 
     /// <summary>
+    /// 是否能把密钥放进这个名字的请求头
+    /// </summary>
+    /// <remarks>
+    /// <c>Content-Type</c> 这类只能描述正文的头写不进请求，存下来就会不带密钥去连
+    /// </remarks>
+    /// <param name="name">请求头名</param>
+    /// <returns>能用为真</returns>
+    public static bool IsHeaderName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        using var probe = new HttpRequestMessage();
+        return probe.Headers.TryAddWithoutValidation(name, "value");
+    }
+
+    /// <summary>
     /// 是否是外部工具的名字
     /// </summary>
     /// <param name="name">工具名</param>
@@ -123,7 +145,35 @@ public sealed class AiMcpServerService(
     /// <param name="plaintext">明文，空白即不存</param>
     /// <returns>密文；空白为 <see langword="null"/></returns>
     public string? Protect(string? plaintext)
-        => string.IsNullOrWhiteSpace(plaintext) ? null : secrets.Protect(McpConnector.SecretPurpose, plaintext.Trim());
+        => string.IsNullOrWhiteSpace(plaintext) ? null : secrets.Protect(SecretPurpose, plaintext.Trim());
+
+    /// <summary>
+    /// 解开密钥，得出连接要用的配置
+    /// </summary>
+    /// <param name="server">外部 MCP 服务</param>
+    /// <returns>连接配置；密钥解不开即 <c>AI_UNAVAILABLE_105</c>，放不进配置的请求头即 <c>AI_VALIDATION_109</c></returns>
+    public Result<McpEndpoint> EndpointOf(SysAiMcpServer server)
+    {
+        ArgumentNullException.ThrowIfNull(server);
+        string? secret = null;
+        // 解不开不当成没有密钥：那样会不带密钥就去连
+        if (server.Secret is not null && !secrets.TryUnprotect(SecretPurpose, server.Secret, out secret))
+        {
+            return Error.Unavailable(AIErrors.McpSecretUnreadable, AIMessages.McpSecretUnreadable, MessageArguments.Of(("code", server.Code)));
+        }
+
+        // 保存时查过；库里仍有这样的名字就报出来，不抛异常让整个回复失败
+        if (secret is not null && server.Authentication == McpAuthentication.Header && !IsHeaderName(server.ParameterName!))
+        {
+            return Error.Validation(AIErrors.McpHeaderNameInvalid, AIMessages.McpHeaderNameInvalid, MessageArguments.Of(("name", server.ParameterName)));
+        }
+
+        return new McpEndpoint(server.Code, new Uri(server.Endpoint, UriKind.Absolute))
+        {
+            Credential = secret is null ? null : CredentialOf(server, secret),
+            Timeout = TimeSpan.FromSeconds(server.TimeoutSeconds),
+        };
+    }
 
     /// <summary>
     /// 按 ID 取服务
@@ -206,7 +256,7 @@ public sealed class AiMcpServerService(
     /// <param name="remote">对方现在的工具</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>各有多少个；写库失败即返回那个失败</returns>
-    public async Task<Result<McpToolChanges>> MergeAsync(SysAiMcpServer server, IReadOnlyList<Tool> remote, CancellationToken cancellationToken)
+    public async Task<Result<McpToolChanges>> MergeAsync(SysAiMcpServer server, IReadOnlyList<McpRemoteTool> remote, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(server);
         ArgumentNullException.ThrowIfNull(remote);
@@ -223,18 +273,17 @@ public sealed class AiMcpServerService(
         foreach (var tool in accepted)
         {
             var description = Texts.Trimmed(tool.Description, SysAiMcpTool.MaxDescriptionLength);
-            var isReadOnly = tool.Annotations?.ReadOnlyHint == true;
             if (existing.Remove(tool.Name, out var current))
             {
                 // 给模型看的内容一点没变，放行保持有效
-                if (string.Equals(current.Description, description, StringComparison.Ordinal) && current.IsReadOnly == isReadOnly && JsonElement.DeepEquals(JsonElement.Parse(current.InputSchema), tool.InputSchema))
+                if (string.Equals(current.Description, description, StringComparison.Ordinal) && current.IsReadOnly == tool.IsReadOnly && JsonElement.DeepEquals(JsonElement.Parse(current.InputSchema), tool.InputSchema))
                 {
                     continue;
                 }
 
                 current.Description = description;
                 current.InputSchema = tool.InputSchema.GetRawText();
-                current.IsReadOnly = isReadOnly;
+                current.IsReadOnly = tool.IsReadOnly;
                 current.IsApproved = false;
                 changed.Add(current);
                 continue;
@@ -248,7 +297,7 @@ public sealed class AiMcpServerService(
                 names.Add(name);
             }
 
-            added.Add(new SysAiMcpTool { Id = ids.NewId(), ServerId = server.Id, Name = name, RemoteName = tool.Name, Description = description, InputSchema = tool.InputSchema.GetRawText(), IsReadOnly = isReadOnly });
+            added.Add(new SysAiMcpTool { Id = ids.NewId(), ServerId = server.Id, Name = name, RemoteName = tool.Name, Description = description, InputSchema = tool.InputSchema.GetRawText(), IsReadOnly = tool.IsReadOnly });
         }
 
         // 对应过的都已经从 existing 里拿走，剩下的就是对方不再提供的；先删再加，名字不会撞上
@@ -269,6 +318,20 @@ public sealed class AiMcpServerService(
 
         return new McpToolChanges(added.Count, changed.Count, removed.Count, remote.Count - accepted.Count);
     }
+
+    /// <summary>
+    /// 密钥与它放在请求的哪里
+    /// </summary>
+    /// <param name="server">外部 MCP 服务</param>
+    /// <param name="secret">解开的密钥</param>
+    /// <returns>连接用的密钥；配置成不需要密钥的为 <see langword="null"/></returns>
+    private static McpCredential? CredentialOf(SysAiMcpServer server, string secret) => server.Authentication switch
+    {
+        McpAuthentication.Bearer => McpCredential.Bearer(secret),
+        McpAuthentication.Header => McpCredential.Header(server.ParameterName!, secret),
+        McpAuthentication.Query => McpCredential.Query(server.ParameterName!, secret),
+        _ => null,
+    };
 
     /// <summary>
     /// 逐项结果里的第一个失败

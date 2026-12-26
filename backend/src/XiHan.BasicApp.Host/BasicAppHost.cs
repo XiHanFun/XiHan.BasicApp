@@ -33,6 +33,7 @@ using XiHan.BasicApp.Tenancy;
 using XiHan.BasicApp.Workbench;
 using XiHan.BasicApp.Workflow;
 using XiHan.Framework.AI.OpenAI;
+using XiHan.Framework.AI.Mcp;
 using XiHan.Framework.AI.VectorData;
 using XiHan.Framework.Auditing.Database;
 using XiHan.Framework.Caching.Hybrid;
@@ -213,8 +214,8 @@ public static class BasicAppHost
 
             if (modules.AI)
             {
-                // 模型提供商落库，只经 OpenAI 兼容协议调用；工具目录随 Full Profile 已在
-                xihan.UseFeature<AIFeature>().UseFeature<OpenAIFeature>();
+                // 模型提供商落库，只经 OpenAI 兼容协议调用；工具目录随 Full Profile 已在；外部 MCP 服务由框架的客户端去连
+                xihan.UseFeature<AIFeature>().UseFeature<OpenAIFeature>().UseFeature<McpClientFeature>();
                 if (QdrantSettings.FromConfiguration(builder.Configuration) is { } qdrant)
                 {
                     builder.Services.AddQdrantVectorStore(qdrant.Host, qdrant.Port, qdrant.Https, qdrant.ApiKey);

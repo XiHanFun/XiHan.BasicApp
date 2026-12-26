@@ -26,6 +26,7 @@ using XiHan.Framework.Primitives;
 using XiHan.Framework.Primitives.Manifests;
 using XiHan.Framework.Security.Abstractions;
 using ModelCapabilities = XiHan.Framework.AI.Abstractions.AICapabilities;
+using XiHan.Framework.AI.Mcp;
 using XiHan.Framework.AI.OpenAI;
 using XiHan.Framework.Kernel.Security;
 
@@ -37,7 +38,7 @@ namespace XiHan.BasicApp.AI;
 /// AI 模块（Tier 3，可选）
 /// </summary>
 /// <remarks>
-/// 宿主按 <c>BasicApp:Modules:AI:Enabled</c> 装配（缺省开），同时装框架的 OpenAI 兼容 Provider；架在框架的 AI 子系统之上：
+/// 宿主按 <c>BasicApp:Modules:AI:Enabled</c> 装配（缺省开），同时装框架的 OpenAI 兼容 Provider 与 MCP 客户端；架在框架的 AI 子系统之上：
 /// 模型提供商落库，以 <see cref="AiProviderCatalog"/> 取代框架按配置建的 Provider 目录，宿主启动时装载、提供商写入的调用提交之后重载
 /// 提供商、提示词、助手与外部 MCP 服务的配置只在平台一侧；知识文档平台与租户各自维护，向量库由宿主按配置装，没配即知识库不可用
 /// 助手经 Contracts 的 <see cref="IChatAssistants"/> 给聊天应答，聊天不引用本包；助手能调用本系统的只读操作，也能调用外部 MCP 服务里已放行的工具
@@ -62,6 +63,7 @@ public sealed class AIFeature : IHostedFeature
             new CapabilityRequirement(RuntimeCapabilities.Runtime, RuntimeCapabilities.Version),
             new CapabilityRequirement(ModelCapabilities.Chat, ModelCapabilities.Version),
             new CapabilityRequirement(ModelCapabilities.Embedding, ModelCapabilities.Version),
+            new CapabilityRequirement(ModelCapabilities.Mcp, ModelCapabilities.Version),
         ],
         Contributes = new Contributions
         {
@@ -99,18 +101,8 @@ public sealed class AIFeature : IHostedFeature
         context.Services.AddScoped<KnowledgeDocumentService>();
         context.Services.AddScoped<KnowledgeDocumentQueries>();
         context.Services.AddScoped<AiProviderReferences>();
-        // 外部 MCP 服务的地址同样是平台管理员填的，过出站地址策略；不跟随重定向、不收 Cookie，密钥不会被带到别处
-        // 写入密钥的处理器登记在出站日志之后，日志里看不到它
-        context.Services.AddHttpClient(McpConnector.HttpClientName)
-            .UseSocketsHttpHandler(static (handler, services) =>
-            {
-                services.GetRequiredService<OutboundAddressPolicy>().Apply(handler);
-                handler.AllowAutoRedirect = false;
-                handler.UseCookies = false;
-            })
-            .AddOutboundCallLog()
-            .AddHttpMessageHandler(static () => new McpSecretHandler());
-        context.Services.AddSingleton<McpConnector>();
+        // 外部 MCP 服务由框架去连，出站地址策略与密钥都由它管；这里只挂出站日志，写入密钥的处理器总在日志里层，日志看不到它
+        context.Services.AddHttpClient(McpClientFeature.HttpClientName).AddOutboundCallLog();
         context.Services.AddScoped<AiMcpServerService>();
         context.Services.AddScoped<AiMcpServerQueries>();
         context.Services.AddScoped<AiMcpToolQueries>();

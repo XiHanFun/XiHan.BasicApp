@@ -133,6 +133,11 @@ public static class AIErrors
     public const string McpSecretMissing = "AI_VALIDATION_108";
 
     /// <summary>
+    /// 外部 MCP 服务的密钥放不进配置的请求头
+    /// </summary>
+    public const string McpHeaderNameInvalid = "AI_VALIDATION_109";
+
+    /// <summary>
     /// 提供商的 API 密钥解不开
     /// </summary>
     public const string ProviderSecretUnreadable = "AI_UNAVAILABLE_101";
@@ -156,9 +161,4 @@ public static class AIErrors
     /// 外部 MCP 服务的密钥解不开
     /// </summary>
     public const string McpSecretUnreadable = "AI_UNAVAILABLE_105";
-
-    /// <summary>
-    /// 外部工具调用失败，只交给模型
-    /// </summary>
-    public const string McpToolFailed = "AI_UNAVAILABLE_106";
 }

@@ -4,7 +4,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Domain.Services;
-using XiHan.BasicApp.AI.Infrastructure;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Seeding;
@@ -305,7 +304,7 @@ public sealed class DemoAiSeeder(
                 Endpoint = demo.Endpoint,
                 Authentication = demo.Authentication,
                 ParameterName = demo.ParameterName,
-                Secret = demo.Authentication == McpAuthentication.None ? null : secrets.Protect(McpConnector.SecretPurpose, PlaceholderKey),
+                Secret = demo.Authentication == McpAuthentication.None ? null : secrets.Protect(AiMcpServerService.SecretPurpose, PlaceholderKey),
                 AllowTenants = demo.AllowTenants,
                 Status = demo.Status,
                 SyncedAt = demo.SyncedDaysAgo is { } days ? now.AddDays(-days) : null,
