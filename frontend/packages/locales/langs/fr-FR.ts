@@ -1944,10 +1944,6 @@ export default {
     data_empty: 'Les données à imprimer ne peuvent pas être un tableau vide.',
     copies_range: 'Le nombre d’exemplaires doit être un entier compris entre {min} et {max}.',
     timeout_positive: 'Le délai de l’impression directe doit être supérieur à 0.',
-  },
-  welcome: {
-    aria_label: 'Bienvenue dans {name}',
-    skip: 'Passer',
     template_not_json: 'Le modèle d’impression {code} n’est pas un JSON valide.',
     template_not_object: 'La racine du modèle d’impression {code} doit être un objet.',
     template_unsupported: 'Le modèle d’impression {code} n’est pas au format actuel. Refaites-le sur la page des modèles d’impression avant de l’utiliser.',
@@ -1960,6 +1956,10 @@ export default {
     field_path_invalid: 'Chemin du champ d’exemple non valide : {path}',
     field_path_unsafe: 'Le chemin du champ d’exemple contient un segment non sûr : {segment}',
     storage_unavailable: 'Le stockage local du navigateur est indisponible, le choix d’imprimante n’a pas pu être enregistré.',
+  },
+  welcome: {
+    aria_label: 'Bienvenue dans {name}',
+    skip: 'Passer',
     hint_continue: 'Continuer',
     hint_skip: 'Passer',
     replay: 'Voir les nouveautés',

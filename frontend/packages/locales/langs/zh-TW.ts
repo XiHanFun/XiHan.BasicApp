@@ -1944,10 +1944,6 @@ export default {
     data_empty: '列印資料不能為空陣列。',
     copies_range: '列印份數必須是 {min}～{max} 的整數。',
     timeout_positive: '直接列印的逾時時間必須大於 0。',
-  },
-  welcome: {
-    aria_label: '歡迎使用 {name}',
-    skip: '跳過',
     template_not_json: '列印範本 {code} 不是有效的 JSON。',
     template_not_object: '列印範本 {code} 的根節點必須是物件。',
     template_unsupported: '列印範本 {code} 不是目前的列印範本格式，請在列印範本頁重新設計後再使用。',
@@ -1960,6 +1956,10 @@ export default {
     field_path_invalid: '模擬列印欄位路徑無效：{path}',
     field_path_unsafe: '模擬列印欄位路徑包含不安全片段：{segment}',
     storage_unavailable: '瀏覽器本機儲存不可用，無法儲存印表機偏好。',
+  },
+  welcome: {
+    aria_label: '歡迎使用 {name}',
+    skip: '跳過',
     hint_continue: '繼續',
     hint_skip: '跳過',
     replay: '新版亮點',

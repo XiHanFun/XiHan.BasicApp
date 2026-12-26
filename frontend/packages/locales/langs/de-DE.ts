@@ -1944,10 +1944,6 @@ export default {
     data_empty: 'Die Druckdaten dürfen kein leeres Array sein.',
     copies_range: 'Die Anzahl der Exemplare muss eine ganze Zahl von {min} bis {max} sein.',
     timeout_positive: 'Das Zeitlimit für den Direktdruck muss größer als 0 sein.',
-  },
-  welcome: {
-    aria_label: 'Willkommen bei {name}',
-    skip: 'Überspringen',
     template_not_json: 'Die Druckvorlage {code} ist kein gültiges JSON.',
     template_not_object: 'Das Wurzelelement der Druckvorlage {code} muss ein Objekt sein.',
     template_unsupported: 'Die Druckvorlage {code} hat nicht das aktuelle Format. Gestalten Sie sie auf der Seite „Druckvorlagen“ neu, bevor Sie sie verwenden.',
@@ -1960,6 +1956,10 @@ export default {
     field_path_invalid: 'Ungültiger Feldpfad der Beispieldaten: {path}',
     field_path_unsafe: 'Der Feldpfad der Beispieldaten enthält einen unsicheren Abschnitt: {segment}',
     storage_unavailable: 'Der lokale Browserspeicher ist nicht verfügbar, die Druckerauswahl konnte nicht gespeichert werden.',
+  },
+  welcome: {
+    aria_label: 'Willkommen bei {name}',
+    skip: 'Überspringen',
     hint_continue: 'Weiter',
     hint_skip: 'Überspringen',
     replay: 'Neuheiten ansehen',

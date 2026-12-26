@@ -1944,10 +1944,6 @@ export default {
     data_empty: '印刷データを空の配列にすることはできません。',
     copies_range: '印刷部数は {min}～{max} の整数で指定してください。',
     timeout_positive: '直接印刷のタイムアウトは 0 より大きくしてください。',
-  },
-  welcome: {
-    aria_label: '{name} へようこそ',
-    skip: 'スキップ',
     template_not_json: '印刷テンプレート {code} は有効な JSON ではありません。',
     template_not_object: '印刷テンプレート {code} のルートはオブジェクトである必要があります。',
     template_unsupported: '印刷テンプレート {code} は現在の形式ではありません。印刷テンプレートのページで設計し直してから使用してください。',
@@ -1960,6 +1956,10 @@ export default {
     field_path_invalid: '印刷サンプルのフィールドパスが無効です：{path}',
     field_path_unsafe: '印刷サンプルのフィールドパスに安全でない部分が含まれています：{segment}',
     storage_unavailable: 'ブラウザーのローカルストレージを利用できないため、プリンターの設定を保存できませんでした。',
+  },
+  welcome: {
+    aria_label: '{name} へようこそ',
+    skip: 'スキップ',
     hint_continue: '続ける',
     hint_skip: 'スキップ',
     replay: '新機能を見る',

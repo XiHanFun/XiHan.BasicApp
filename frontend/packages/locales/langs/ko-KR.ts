@@ -1944,10 +1944,6 @@ export default {
     data_empty: '인쇄 데이터는 빈 배열일 수 없습니다.',
     copies_range: '인쇄 매수는 {min}~{max} 사이의 정수여야 합니다.',
     timeout_positive: '직접 인쇄 시간 제한은 0보다 커야 합니다.',
-  },
-  welcome: {
-    aria_label: '{name}에 오신 것을 환영합니다',
-    skip: '건너뛰기',
     template_not_json: '인쇄 템플릿 {code}은(는) 올바른 JSON이 아닙니다.',
     template_not_object: '인쇄 템플릿 {code}의 루트는 객체여야 합니다.',
     template_unsupported: '인쇄 템플릿 {code}은(는) 현재 형식이 아닙니다. 인쇄 템플릿 페이지에서 다시 디자인한 뒤 사용하세요.',
@@ -1960,6 +1956,10 @@ export default {
     field_path_invalid: '인쇄 샘플 필드 경로가 올바르지 않습니다: {path}',
     field_path_unsafe: '인쇄 샘플 필드 경로에 안전하지 않은 부분이 있습니다: {segment}',
     storage_unavailable: '브라우저 로컬 저장소를 사용할 수 없어 프린터 설정을 저장하지 못했습니다.',
+  },
+  welcome: {
+    aria_label: '{name}에 오신 것을 환영합니다',
+    skip: '건너뛰기',
     hint_continue: '계속',
     hint_skip: '건너뛰기',
     replay: '새로운 기능 보기',

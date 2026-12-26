@@ -1944,10 +1944,6 @@ export default {
     data_empty: '打印数据不能为空数组。',
     copies_range: '打印份数必须是 {min}～{max} 的整数。',
     timeout_positive: '直接打印超时时间必须大于 0。',
-  },
-  welcome: {
-    aria_label: '欢迎使用 {name}',
-    skip: '跳过',
     template_not_json: '打印模板 {code} 不是有效的 JSON。',
     template_not_object: '打印模板 {code} 的根节点必须是对象。',
     template_unsupported: '打印模板 {code} 不是当前的打印模板格式，请在打印模板页重新设计后再使用。',
@@ -1960,6 +1956,10 @@ export default {
     field_path_invalid: '模拟打印字段路径无效：{path}',
     field_path_unsafe: '模拟打印字段路径包含不安全片段：{segment}',
     storage_unavailable: '浏览器本地存储不可用，无法保存打印机偏好。',
+  },
+  welcome: {
+    aria_label: '欢迎使用 {name}',
+    skip: '跳过',
     hint_continue: '继续',
     hint_skip: '跳过',
     replay: '新版亮点',

@@ -1944,10 +1944,6 @@ export default {
     data_empty: 'Los datos de impresión no pueden ser un array vacío.',
     copies_range: 'El número de copias debe ser un entero entre {min} y {max}.',
     timeout_positive: 'El tiempo de espera de la impresión directa debe ser mayor que 0.',
-  },
-  welcome: {
-    aria_label: 'Te damos la bienvenida a {name}',
-    skip: 'Omitir',
     template_not_json: 'La plantilla de impresión {code} no es un JSON válido.',
     template_not_object: 'La raíz de la plantilla de impresión {code} debe ser un objeto.',
     template_unsupported: 'La plantilla de impresión {code} no tiene el formato actual. Vuelve a diseñarla en la página de plantillas de impresión antes de usarla.',
@@ -1960,6 +1956,10 @@ export default {
     field_path_invalid: 'Ruta del campo de ejemplo no válida: {path}',
     field_path_unsafe: 'La ruta del campo de ejemplo contiene un segmento no seguro: {segment}',
     storage_unavailable: 'El almacenamiento local del navegador no está disponible; no se pudo guardar la preferencia de impresora.',
+  },
+  welcome: {
+    aria_label: 'Te damos la bienvenida a {name}',
+    skip: 'Omitir',
     hint_continue: 'Continuar',
     hint_skip: 'Omitir',
     replay: 'Ver novedades',

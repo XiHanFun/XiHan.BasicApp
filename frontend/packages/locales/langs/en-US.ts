@@ -1944,10 +1944,6 @@ export default {
     data_empty: 'Print data must not be an empty array.',
     copies_range: 'Copies must be a whole number from {min} to {max}.',
     timeout_positive: 'The direct print timeout must be greater than 0.',
-  },
-  welcome: {
-    aria_label: 'Welcome to {name}',
-    skip: 'Skip',
     template_not_json: 'Print template {code} is not valid JSON.',
     template_not_object: 'The root of print template {code} must be an object.',
     template_unsupported: 'Print template {code} is not in the current format. Redesign it on the print templates page before using it.',
@@ -1960,6 +1956,10 @@ export default {
     field_path_invalid: 'Invalid sample print field path: {path}',
     field_path_unsafe: 'The sample print field path contains an unsafe segment: {segment}',
     storage_unavailable: 'Browser local storage is unavailable, so the printer preference could not be saved.',
+  },
+  welcome: {
+    aria_label: 'Welcome to {name}',
+    skip: 'Skip',
     hint_continue: 'Continue',
     hint_skip: 'Skip',
     replay: 'What’s new',
