@@ -61,10 +61,7 @@ const { t } = useI18n()
 </template>
 
 <style scoped>
-/*
- * 不裁切：原先为挡住组件库图表根末尾那张读屏数据表撑出的滚动条加过 overflow: clip，组件库已修好；
- * 而 next 起图表里可聚焦的图元把聚焦环画在盒外，靠边的扇区、柱子的环会被这一层裁掉
- */
+/* 这一层不裁切溢出：图表里可聚焦的图元把聚焦环画在盒外，裁了靠边的扇区与柱子就少半圈环 */
 .chart-widget {
   --xh-chart-height: var(--xh-viewport-h-md);
 

@@ -71,6 +71,7 @@ if (key == Latest)
 | `List` | `Value` 是总数，`Items` 是条目 | 条目列表，`Link` 以 `/` 开头即可点击跳转 |
 | `Metric` | `Value`，可加昨日的值 `Previous` | 「今日统计」里的一格，悬停显示昨日的值 |
 | `Chart` | `Series`：横轴与一条或多条线 | 折线图 |
+| `Chart` | `Slices`：每一份的键、值与名称 | 环形占比图 |
 
 折线图的数据长这样，每条线的值要和横轴一样多：
 
@@ -78,6 +79,14 @@ if (key == Latest)
 return new WorkbenchWidgetData(Series: new WorkbenchSeries(
     ["12-01", "12-02", "12-03"],
     [new WorkbenchLine("金额", [120, 80, 260])]));
+```
+
+占比图只给 `Slices`，每一份依次写键、值和显示的名称，不写名称就显示键：
+
+```csharp
+return new WorkbenchWidgetData(Slices: [
+    new WorkbenchSlice("travel", 1200, "差旅"),
+    new WorkbenchSlice("office", 300, "办公")]);
 ```
 
 「最近几天」由前端带在 `query` 里：`query.Days` 是天数，`query.StartOfRange(now)` 是起点，`query.Local(utc)` 把 UTC 的 `DateTime` 换成查看人的本地时间。按它们分天，结果和查看人的日历一致。
@@ -112,7 +121,7 @@ registerWorkbenchWidget({
 
 ## 画自己的图表
 
-折线图不够用时，在工作台模块里写一个组件。照着「存储占用」抄最快，它由三处组成：
+折线图和占比图不够用时，在工作台模块里写一个组件。照着「存储占用」抄最快，它由三处组成：
 
 1. 后端 `FilesWidgets`：登记 `files.storage-mix`，不带 `Display`，返回 `Slices`（一组键和值）。
 2. 组件 `frontend/src/modules/workbench/views/dashboard/components/charts/StorageMixWidget.vue`：用 `useWidgetData('files.storage-mix')` 取数，外面套 `ChartWidget`，加载中、出错和空数据都由它处理。
