@@ -63,8 +63,7 @@ public sealed class SysAiMcpServer : AppAuditedEntity
     /// <summary>
     /// 密钥（密文）
     /// </summary>
-    [SugarColumn(ColumnName = "secret", IsNullable = true, ColumnDescription = "密钥（密文）")]
-    [LongText]
+    [SugarColumn(ColumnName = "secret", Length = 2000, IsNullable = true, ColumnDescription = "密钥（密文）")]
     public string? Secret { get; set; }
 
     /// <summary>

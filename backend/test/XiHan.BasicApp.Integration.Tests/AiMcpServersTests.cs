@@ -13,6 +13,7 @@ using XiHan.BasicApp.AI.Infrastructure;
 using XiHan.BasicApp.Auditing.Domain.Services;
 using XiHan.BasicApp.Chat;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.Security.Abstractions.Permissions;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -266,6 +267,20 @@ public sealed class AiMcpServersTests : IDisposable
             Assert.DoesNotContain("weather/42", c.GetRawText(), StringComparison.Ordinal);
             Assert.DoesNotContain("weather%2F42", c.GetRawText(), StringComparison.Ordinal);
         });
+    }
+
+    [Fact]
+    public async Task LongestSecret_FitsTheColumn_AndStillConnects()
+    {
+        await using var server = await StartAsync();
+        var longest = new string('k', 1000);
+        // 密文比明文长；SQLite 不管列长，这里直接比，别的数据库存不下时下面那次新建就会失败
+        Assert.InRange(server.Services.GetRequiredService<ISecretProtector>().Protect(McpConnector.SecretPurpose, longest).Length, 1, 2000);
+
+        var id = (await CreateAsync(server, secret: longest)).GetProperty("id").GetString()!;
+        var tested = await PostAsync(server, $"/api/mcp-servers/{id}:test");
+        Assert.True(tested.GetProperty("success").GetBoolean(), tested.GetRawText());
+        Assert.All(_mcp.Requests, r => Assert.Equal("Bearer " + longest, r.Headers["Authorization"]));
     }
 
     [Fact]
