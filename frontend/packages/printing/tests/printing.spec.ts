@@ -141,7 +141,7 @@ it('数据源字段换成设计器字段树：点号拆成对象层级，明细�
 })
 
 it('模板 JSON 只接受当前格式：旧格式、无效 JSON、版本不对或没有页面模板时明确报格式错误', () => {
-  assert.equal(printing.parsePrintTemplateJson(TemplateJson).schemaVersion, 1)
+  assert.equal(printing.parsePrintTemplateJson(TemplateJson, 'ORDER').schemaVersion, 1)
   const rejected = [
     '{"panels":[{"printElements":[]}]}',
     '{',
@@ -344,7 +344,7 @@ it('模拟数据安全处理嵌套路径、控件类型、对象数组与内部�
     records: [{}],
   })
   assert.throws(() => printing.normalizePrintSampleData('invalid'), /对象或对象数组/u)
-  assert.throws(() => printing.normalizePrintSampleData([{}, 'invalid']), /每一项都必须是对象/u)
+  assert.throws(() => printing.normalizePrintSampleData([{}, 'invalid']), /必须是对象或对象数组/u)
 
   const payload = printing.createPrintSamplePayload([
     normalized.records[0]!,

@@ -6,13 +6,17 @@
  * 这里不重复。注册表是模块级单例，用例一律使用带序号的唯一编码，保证可任意顺序执行
  */
 import type { PrintDataSourceDefinition, PrintFieldDefinition } from '~/printing/types'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { setLocale } from '~/locales'
 import {
   getPrintDataSource,
   listPrintDataSources,
   registerPrintDataSource,
   requirePrintDataSource,
 } from '~/printing/data-source-registry'
+
+// 断言按中文文案写
+beforeAll(() => setLocale('zh-CN'))
 
 let sequence = 0
 
@@ -320,10 +324,10 @@ describe('目录查询', () => {
     expect(getPrintDataSource(`  ${code}  `)?.code).toBe(code)
   })
 
-  it('未注册编码查不到，requirePrintDataSource 则直接报错并提示先注册', () => {
+  it('未注册编码查不到，requirePrintDataSource 则直接报错并说明可能的原因', () => {
     expect(getPrintDataSource('never-registered')).toBeUndefined()
     expect(() => requirePrintDataSource('never-registered')).toThrow(/未注册：never-registered/u)
-    expect(() => requirePrintDataSource('never-registered')).toThrow(/registerPrintDataSource/u)
+    expect(() => requirePrintDataSource('never-registered')).toThrow(/模块可能没有启用/u)
   })
 
   it('requirePrintDataSource 对空编码先报「编码不能为空」而不是「未注册」', () => {
