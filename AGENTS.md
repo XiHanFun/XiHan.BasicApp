@@ -21,7 +21,7 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 1. 按任务读取对应技能：后端读 `.agents/skills/backend-development/SKILL.md`；前端读 `.agents/skills/frontend-development/SKILL.md`；跨端契约、配置与运维读 `.agents/skills/fullstack-contracts/SKILL.md`。提交信息、PR、Issue、测试审查、更新日志与版本发布另有对应技能。
 2. 同时涉及多个职责时加载对应多个技能，不要一次读取无关资料。
 3. 检查当前分支、`git status` 和最近提交；保留用户已有改动。在 worktree 中还要按「分支与 worktree」核对分支分组和基线。
-4. 阅读目标包的 `<包>Feature.cs`、相邻操作、`Queries/`、测试和配置（有 `README.md` 的包先读它），确认当前契约；设计依据在 `docs/`（取舍见 `docs/start/why.md`），与代码不一致时以代码为准。
+4. 阅读目标包的 `README.md`、`<包>Feature.cs`、相邻操作、`Queries/`、测试和配置，确认当前契约；设计依据在 `docs/`（取舍见 `docs/start/why.md`），与代码不一致时以代码为准。
 5. 新功能先定方案再写代码：在 `plans/` 写一份 `<功能>方案.md`，用户拍板后再动手，实现与方案有出入时同步改方案；落地后把现行说明写进 `docs/`，删掉这份方案。
 6. 跨前后端改动先固定操作 ID、请求 / 响应、权限码、页面登记（路由与组件路径）和错误码。
 7. 前端视觉或交互改动必须读取 `.agents/skills/frontend-development/references/frontend.md` 的「视觉」一节。

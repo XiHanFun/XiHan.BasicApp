@@ -5,7 +5,7 @@
 
 import { nextTick, ref, watch } from 'vue'
 import { settingSyncIsland, settingSyncRemoteApplied } from '~/composables/useSettingSyncIsland'
-import { FAVORITES_SYNC_KEY, PREFERENCE_SETTING_KEY, PREFERENCE_SYNC_KEY, PRESET_SYNC_KEY, SEARCH_SYNC_KEY, STORAGE_PREFIX, TABLE_SYNC_KEY, THEME_ANIMATION_ENABLED_KEY, THEME_AUTO, THEME_MODE_KEY, USER_SETTING_CLIENT_ID, UserSettingScene, WIDGETS_SYNC_KEY } from '~/constants'
+import { FAVORITES_SYNC_KEY, LOCALE_KEY, PREFERENCE_SETTING_KEY, PREFERENCE_SYNC_KEY, PRESET_SYNC_KEY, SEARCH_SYNC_KEY, STORAGE_PREFIX, TABLE_SYNC_KEY, THEME_ANIMATION_ENABLED_KEY, THEME_AUTO, THEME_MODE_KEY, USER_SETTING_CLIENT_ID, UserSettingScene, WIDGETS_SYNC_KEY } from '~/constants'
 import { i18n } from '~/locales'
 import { LocalStorage, runThemeTransition } from '~/utils'
 import { useAppContext } from './app-context'
@@ -18,7 +18,7 @@ const BUILD_TIME_KEY = `${STORAGE_PREFIX}build_time`
  * 不含 token / 用户信息 / 收藏夹 / 标签等（它们不经 bindPersist），可安全整体上行后端
  */
 const registry = new Map<string, { value: unknown }>()
-/** 各偏好的默认值 (storageKey → default)，由 bindPersist 第三参登记，供「重置偏好」恢复默认值使用 */
+/** 各偏好的默认值 (storageKey → default)，由 bindPersist 第三参登记：「重置偏好」据此恢复，上行快照据此略去没改过的项 */
 const defaults = new Map<string, unknown>()
 /** 后端回写开关：仅登录并完成水合后开启，避免登录页 / 离线时产生无谓的失败请求 */
 let backendSyncEnabled = false
@@ -120,9 +120,9 @@ function isCurrentlyDark(): boolean {
   return mode === 'dark'
 }
 
-/** 远端快照应用后实际呈现的明暗；快照未携带主题时返回 null */
+/** 远端快照应用后实际呈现的明暗；快照未携带主题时按缺省主题算，认不出时返回 null */
 function resolveRemoteEffectiveDark(remote: Record<string, unknown>): boolean | null {
-  const mode = remote[THEME_MODE_KEY]
+  const mode = remote[THEME_MODE_KEY] ?? defaults.get(THEME_MODE_KEY)
   if (typeof mode !== 'string') {
     return null
   }
@@ -162,16 +162,41 @@ export function isWidgetsSyncEnabled(): boolean {
   return registry.get(WIDGETS_SYNC_KEY)?.value === true
 }
 
-/** 构建整份偏好快照（排除同步开关本身——设备本地维度，不上行） */
+/**
+ * 构建偏好快照：只带用户改过的项，没改过的跟随项目的缺省值
+ * 同步开关属设备本地维度，不上行；界面语言没改过也带上，后端发通知、邮件时按它选语言
+ */
 function buildPreferenceSnapshot(): string {
   const snapshot: Record<string, unknown> = {}
   registry.forEach((source, key) => {
     if (DEVICE_LOCAL_KEYS.has(key)) {
       return
     }
+    // 与缺省值相同就不写：写进去等于替用户选定了当时的缺省值，项目换缺省值时他就跟不上了
+    if (key !== LOCALE_KEY && defaults.has(key) && source.value === defaults.get(key)) {
+      return
+    }
     snapshot[key] = source.value
   })
   return JSON.stringify(snapshot)
+}
+
+/**
+ * 把后端的偏好快照写进各项偏好；快照里没有的项是用户没改过的，回到缺省值
+ * 同步开关属设备本地维度，不受远端影响；界面语言的缺省值取自浏览器、各设备不同，快照里没有时保持本机的
+ */
+function applyPreferenceSnapshot(snapshot: Record<string, unknown>): void {
+  registry.forEach((source, key) => {
+    if (DEVICE_LOCAL_KEYS.has(key)) {
+      return
+    }
+    if (snapshot[key] !== undefined) {
+      source.value = snapshot[key]
+    }
+    else if (key !== LOCALE_KEY && defaults.has(key)) {
+      source.value = defaults.get(key)
+    }
+  })
 }
 
 /** 立即把整份偏好快照上行后端（尽力而为，失败静默；仅在已开启同步时执行） */
@@ -320,7 +345,7 @@ export function save<T>(key: string, target: { value: T }, value: T) {
 /**
  * 登录或恢复会话后拉取后端偏好覆盖本地，每次会话只跑一次
  * localStorage 仍是即时事实源、后端是跨端覆盖层，端点未就绪或无记录时保留本地；退出后由 resetPreferenceBackendSync 重置
- * 后端无记录时以本地偏好播种（首端首次登录即落库）
+ * 后端无记录时以本地偏好播种（首端首次登录即落库），只存改过的项
  */
 export async function hydratePreferencesFromBackend(options?: { showIsland?: boolean }): Promise<void> {
   if (hydrated)
@@ -344,16 +369,7 @@ export async function hydratePreferencesFromBackend(options?: { showIsland?: boo
       ? (JSON.parse(dto.settingValue) as Record<string, unknown>)
       : null
     if (remote && typeof remote === 'object') {
-      const map = remote as Record<string, unknown>
-      registry.forEach((source, key) => {
-        // 同步开关为设备本地维度，不受远端覆盖
-        if (DEVICE_LOCAL_KEYS.has(key)) {
-          return
-        }
-        if (key in map && map[key] !== undefined) {
-          source.value = map[key]
-        }
-      })
+      applyPreferenceSnapshot(remote)
     }
     else if (!identitySwitched) {
       // 后端无偏好记录：登录后以本地当前偏好播种
@@ -397,18 +413,6 @@ export async function applyRemotePreferenceSnapshot(settingValue?: null | string
   }
   // 暂停回写，免得把刚收到的值又上行
   backendSyncEnabled = false
-  /** 把远端快照写进各项偏好，快照里没有的不动 */
-  const applyRemoteValues = () => {
-    registry.forEach((source, key) => {
-      // 同步开关为设备本地维度，不受远端覆盖
-      if (DEVICE_LOCAL_KEYS.has(key)) {
-        return
-      }
-      if (key in remote && remote[key] !== undefined) {
-        source.value = remote[key]
-      }
-    })
-  }
 
   // 明暗真的翻转时走与本机点击切换同一条圆形扩散动画；
   // 其余偏好变更本机也是直接生效，这里同样直接应用
@@ -420,13 +424,13 @@ export async function applyRemotePreferenceSnapshot(settingValue?: null | string
       origin: parseTransitionOrigin(origin),
       enabled: readLocalPreference<boolean>(THEME_ANIMATION_ENABLED_KEY) ?? true,
       commit: async () => {
-        applyRemoteValues()
+        applyPreferenceSnapshot(remote)
         await nextTick()
       },
     })
   }
   else {
-    applyRemoteValues()
+    applyPreferenceSnapshot(remote)
   }
   // 等本轮 watch flush（写本地、上行被门挡住）后恢复回写
   await nextTick()

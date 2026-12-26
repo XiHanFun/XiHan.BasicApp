@@ -10,7 +10,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
 import {
   DEFAULT_THEME_COLOR,
+  DEFAULT_UI_RADIUS,
   FAVORITES_SYNC_KEY,
+  LOCALE_KEY,
   PREFERENCE_SETTING_KEY,
   PREFERENCE_SYNC_KEY,
   PRESET_SYNC_KEY,
@@ -60,9 +62,11 @@ function freshAppStore(): ReturnType<typeof useAppStore> {
   return useAppStore()
 }
 
+/** 最近一次上行的快照；注册表是模块级的，略去别的用例登记的测试键 */
 function lastSavedSnapshot(): Record<string, unknown> {
   const payload = saveApi.mock.calls.at(-1)?.[0]
-  return JSON.parse(String(payload?.settingValue)) as Record<string, unknown>
+  const snapshot = JSON.parse(String(payload?.settingValue)) as Record<string, unknown>
+  return Object.fromEntries(Object.entries(snapshot).filter(([key]) => !key.startsWith(`${STORAGE_PREFIX}test_`)))
 }
 
 beforeEach(() => {
@@ -508,6 +512,42 @@ describe('防抖上行的三道门', () => {
   })
 })
 
+describe('上行快照只带改过的项', () => {
+  it('还是缺省值的项不写，改过的才写', async () => {
+    vi.useFakeTimers()
+    const appStore = freshAppStore()
+    await hydratePreferencesFromBackend({ showIsland: false })
+
+    appStore.setThemeColor('#123456')
+    await vi.advanceTimersByTimeAsync(800)
+
+    expect(lastSavedSnapshot()).toEqual({ [LOCALE_KEY]: appStore.locale, [THEME_COLOR_KEY]: '#123456' })
+  })
+
+  it('改回缺省值也要上行：快照里去掉这一项，别的设备跟着回到缺省', async () => {
+    vi.useFakeTimers()
+    const appStore = freshAppStore()
+    await hydratePreferencesFromBackend({ showIsland: false })
+    appStore.setThemeColor('#123456')
+    await vi.advanceTimersByTimeAsync(800)
+
+    appStore.setThemeColor(DEFAULT_THEME_COLOR)
+    await vi.advanceTimersByTimeAsync(800)
+
+    expect(saveApi).toHaveBeenCalledTimes(2)
+    expect(lastSavedSnapshot()).not.toHaveProperty(THEME_COLOR_KEY)
+  })
+
+  it('界面语言没改过也写：后端发通知、邮件按它选语言', () => {
+    const appStore = freshAppStore()
+
+    beginPreferenceDraft()
+    commitPreferenceDraft()
+
+    expect(lastSavedSnapshot()[LOCALE_KEY]).toBe(appStore.locale)
+  })
+})
+
 describe('动画起点只跟随它那一次变更', () => {
   it('登记的起点随下一次上行携带', () => {
     freshAppStore()
@@ -570,7 +610,7 @@ describe('登录水合：拉取后端偏好覆盖本地', () => {
     expect(appStore.favoritesSyncEnabled).toBe(true)
   })
 
-  it('远端快照里未出现的 key 保持本地值', async () => {
+  it('远端快照里没有的项跟随缺省值，本机留着的旧值不算数', async () => {
     getApi.mockResolvedValue({
       scene: 0,
       settingKey: PREFERENCE_SETTING_KEY,
@@ -581,7 +621,17 @@ describe('登录水合：拉取后端偏好覆盖本地', () => {
 
     await hydratePreferencesFromBackend({ showIsland: false })
 
-    expect(appStore.uiRadius).toBe(0.9)
+    expect(appStore.uiRadius).toBe(DEFAULT_UI_RADIUS)
+  })
+
+  it('远端快照里没有界面语言时保持本机的：它的缺省值取自浏览器，各设备不同', async () => {
+    getApi.mockResolvedValue({ scene: 0, settingKey: PREFERENCE_SETTING_KEY, settingValue: '{}' })
+    const appStore = freshAppStore()
+    appStore.setLocale('de-DE')
+
+    await hydratePreferencesFromBackend({ showIsland: false })
+
+    expect(appStore.locale).toBe('de-DE')
   })
 
   it('一次会话只水合一次，第二次调用不再请求后端', async () => {
@@ -620,12 +670,26 @@ describe('登录水合：拉取后端偏好覆盖本地', () => {
   it('后端无记录时以本地当前偏好播种（水合后自动上行一次）', async () => {
     vi.useFakeTimers()
     getApi.mockResolvedValue({ scene: 0, settingKey: PREFERENCE_SETTING_KEY, settingValue: null })
-    freshAppStore()
+    const appStore = freshAppStore()
+    appStore.setUiRadius(0.9)
 
     await hydratePreferencesFromBackend({ showIsland: false })
     await vi.advanceTimersByTimeAsync(800)
 
     expect(saveApi).toHaveBeenCalledTimes(1)
+    expect(lastSavedSnapshot()).toEqual({ [LOCALE_KEY]: appStore.locale, [UI_RADIUS_KEY]: 0.9 })
+  })
+
+  it('没改过外观的账号首次登录：缺省主色不当成他的选择存下', async () => {
+    vi.useFakeTimers()
+    const appStore = freshAppStore()
+
+    await hydratePreferencesFromBackend({ showIsland: false })
+    await vi.advanceTimersByTimeAsync(800)
+
+    // 记录照样建：在别人用过的浏览器上登录时，靠它把外观还原成缺省
+    expect(saveApi).toHaveBeenCalledTimes(1)
+    expect(lastSavedSnapshot()).toEqual({ [LOCALE_KEY]: appStore.locale })
   })
 
   it('后端已有记录时不重复播种', async () => {
@@ -701,6 +765,16 @@ describe('远端推送：应用其它设备的偏好变更', () => {
     await applyRemotePreferenceSnapshot(JSON.stringify({ [UI_RADIUS_KEY]: 0.6 }))
 
     expect(appStore.uiRadius).toBe(0.6)
+  })
+
+  it('推送里没有的项回到缺省值：另一台设备重置了偏好，这台跟着重置', async () => {
+    const appStore = await hydrated()
+    await applyRemotePreferenceSnapshot(JSON.stringify({ [THEME_MODE_KEY]: 'dark', [UI_RADIUS_KEY]: 0.6 }))
+
+    await applyRemotePreferenceSnapshot('{}')
+
+    expect(appStore.themeMode).toBe('light')
+    expect(appStore.uiRadius).toBe(DEFAULT_UI_RADIUS)
   })
 
   it('推送里的同步开关被忽略 —— 设备本地维度不受远端覆盖', async () => {
