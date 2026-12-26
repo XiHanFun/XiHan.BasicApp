@@ -48,7 +48,7 @@ export default {
       status_success: 'Statut mis à jour',
       status_failed: 'Échec de la mise à jour du statut',
       delete_title: 'Supprimer le modèle de formulaire',
-      delete_confirm: 'Supprimer « {name} » ? Ses versions publiées et les fiches remplies avec lui sont aussi supprimées. Cette action est irréversible.',
+      delete_confirm: 'Supprimer « {name} » ? Les processus qui l’utilisent ne pourront plus être lancés. Les demandes déjà soumises restent consultables. Cette action est irréversible.',
       delete_success: 'Supprimé',
       delete_failed: 'Échec de la suppression',
       not_found: 'Le modèle de formulaire n’existe pas ou a été supprimé',

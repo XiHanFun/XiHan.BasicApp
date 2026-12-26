@@ -48,7 +48,7 @@ export default {
       status_success: '状態を更新しました',
       status_failed: '状態の更新に失敗しました',
       delete_title: 'フォームテンプレートを削除',
-      delete_confirm: '「{name}」を削除しますか？公開済みのバージョンと、それで記入された伝票も削除され、元に戻せません。',
+      delete_confirm: '「{name}」を削除しますか？このテンプレートを使うフローは開始できなくなります。提出済みの申請は引き続き表示できます。削除は元に戻せません。',
       delete_success: '削除しました',
       delete_failed: '削除に失敗しました',
       not_found: 'フォームテンプレートが存在しないか削除されています',

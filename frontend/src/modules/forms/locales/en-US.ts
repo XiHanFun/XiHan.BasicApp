@@ -48,7 +48,7 @@ export default {
       status_success: 'Status updated',
       status_failed: 'Status update failed',
       delete_title: 'Delete form template',
-      delete_confirm: 'Delete "{name}"? Its published versions and the records filled in with it are deleted too. This cannot be undone.',
+      delete_confirm: 'Delete "{name}"? Workflows that use it can no longer be started. Submitted requests stay available. This cannot be undone.',
       delete_success: 'Deleted',
       delete_failed: 'Delete failed',
       not_found: 'The form template does not exist or was deleted',

@@ -48,7 +48,7 @@ export default {
       status_success: '状态已更新',
       status_failed: '状态更新失败',
       delete_title: '删除表单模板',
-      delete_confirm: '确定删除「{name}」？已发布的版本与按它填写的单据一并删除，不可恢复。',
+      delete_confirm: '确定删除「{name}」？用它的流程不能再发起，已提交的申请照常查看。删除后不可恢复。',
       delete_success: '删除成功',
       delete_failed: '删除失败',
       not_found: '表单模板不存在或已删除',

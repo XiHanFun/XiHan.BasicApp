@@ -48,7 +48,7 @@ export default {
       status_success: 'Status aktualisiert',
       status_failed: 'Status konnte nicht aktualisiert werden',
       delete_title: 'Formularvorlage löschen',
-      delete_confirm: '„{name}“ löschen? Die veröffentlichten Versionen und die damit ausgefüllten Belege werden ebenfalls gelöscht. Dies kann nicht rückgängig gemacht werden.',
+      delete_confirm: '„{name}“ löschen? Abläufe mit dieser Vorlage können nicht mehr gestartet werden. Eingereichte Anträge bleiben einsehbar. Dies kann nicht rückgängig gemacht werden.',
       delete_success: 'Gelöscht',
       delete_failed: 'Löschen fehlgeschlagen',
       not_found: 'Die Formularvorlage existiert nicht oder wurde gelöscht',

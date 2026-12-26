@@ -48,7 +48,7 @@ export default {
       status_success: 'Status atualizado',
       status_failed: 'Falha ao atualizar o status',
       delete_title: 'Excluir modelo de formulário',
-      delete_confirm: 'Excluir “{name}”? As versões publicadas e os registros preenchidos com ele também são excluídos. Não é possível desfazer.',
+      delete_confirm: 'Excluir “{name}”? Os fluxos que o usam não poderão mais ser iniciados. As solicitações enviadas continuam disponíveis. Não é possível desfazer.',
       delete_success: 'Excluído',
       delete_failed: 'Falha ao excluir',
       not_found: 'O modelo de formulário não existe ou foi excluído',

@@ -48,7 +48,7 @@ export default {
       status_success: '상태를 변경했습니다',
       status_failed: '상태를 변경하지 못했습니다',
       delete_title: '양식 템플릿 삭제',
-      delete_confirm: '「{name}」을(를) 삭제할까요? 게시된 버전과 이 양식으로 작성한 문서도 함께 삭제되며 되돌릴 수 없습니다.',
+      delete_confirm: '「{name}」을(를) 삭제할까요? 이 양식을 쓰는 프로세스는 더 이상 시작할 수 없습니다. 이미 제출한 신청은 그대로 볼 수 있습니다. 삭제하면 되돌릴 수 없습니다.',
       delete_success: '삭제했습니다',
       delete_failed: '삭제하지 못했습니다',
       not_found: '양식 템플릿이 없거나 삭제되었습니다',

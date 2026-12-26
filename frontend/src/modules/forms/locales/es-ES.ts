@@ -48,7 +48,7 @@ export default {
       status_success: 'Estado actualizado',
       status_failed: 'Error al actualizar el estado',
       delete_title: 'Eliminar plantilla de formulario',
-      delete_confirm: '¿Eliminar «{name}»? También se eliminan sus versiones publicadas y los registros rellenados con ella. No se puede deshacer.',
+      delete_confirm: '¿Eliminar «{name}»? Los flujos que la usan ya no se podrán iniciar. Las solicitudes enviadas se siguen pudiendo consultar. No se puede deshacer.',
       delete_success: 'Eliminada',
       delete_failed: 'Error al eliminar',
       not_found: 'La plantilla de formulario no existe o se eliminó',

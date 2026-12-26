@@ -48,7 +48,7 @@ export default {
       status_success: '狀態已更新',
       status_failed: '狀態更新失敗',
       delete_title: '刪除表單範本',
-      delete_confirm: '確定刪除「{name}」？已發佈的版本與按它填寫的單據一併刪除，無法復原。',
+      delete_confirm: '確定刪除「{name}」？用它的流程不能再發起，已提交的申請照常查看。刪除後無法復原。',
       delete_success: '刪除成功',
       delete_failed: '刪除失敗',
       not_found: '表單範本不存在或已刪除',
