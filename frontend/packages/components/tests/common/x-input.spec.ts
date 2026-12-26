@@ -134,10 +134,17 @@ describe('xInput 部件', () => {
 })
 
 describe('xInput 按在盒内空处', () => {
-  /** 在视觉盒自己身上派发一次按下，返回默认动作有没有被拦掉 */
-  function pressControl(wrapper: ReturnType<typeof mountInput>) {
-    const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
-    wrapper.find('[data-part="control"]').element.dispatchEvent(event)
+  /** 在视觉盒自己身上派发一次按下，返回默认动作有没有被拦掉；盒按 200×100 算，缺省按在右下角 */
+  function pressControl(wrapper: ReturnType<typeof mountInput>, clientX = 195, clientY = 95) {
+    const control = wrapper.find('[data-part="control"]').element
+    control.getBoundingClientRect = () => new DOMRect(0, 0, 200, 100)
+    const event = new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      clientX,
+      clientY,
+    })
+    control.dispatchEvent(event)
     return event.defaultPrevented
   }
 
@@ -168,7 +175,7 @@ describe('xInput 按在盒内空处', () => {
   })
 
   // 手柄能不能真的拖动只有真实浏览器量得出来，这里守住它的前提：按下的默认动作没被拦
-  it('固定行数的多行档放行默认动作，拉高手柄才拖得动；随后焦点仍回到输入框', () => {
+  it('固定行数的多行档按在手柄上放行默认动作，手柄才拖得动；随后焦点仍回到输入框', () => {
     vi.useFakeTimers()
     try {
       const wrapper = mountInput({ type: 'textarea', rows: 2 })
@@ -180,5 +187,22 @@ describe('xInput 按在盒内空处', () => {
     finally {
       vi.useRealTimers()
     }
+  })
+
+  it('rtl 下手柄在左下角', () => {
+    const wrapper = mountInput({ type: 'textarea', rows: 2 })
+    wrapper.find<HTMLElement>('[data-part="control"]').element.style.direction = 'rtl'
+    expect(pressControl(wrapper, 5, 95)).toBe(false)
+    expect(pressControl(wrapper, 195, 95)).toBe(true)
+    wrapper.unmount()
+  })
+
+  // 放行会让输入框先失焦，接了 focusout 的字段会误报必填，所以只放行手柄那一角
+  it('固定行数的多行档按在手柄以外的空处：输入框不失焦', () => {
+    const wrapper = mountInput({ type: 'textarea', rows: 2 })
+    expect(pressControl(wrapper, 5, 95)).toBe(true)
+    expect(pressControl(wrapper, 195, 40)).toBe(true)
+    expect(document.activeElement).toBe(wrapper.find('textarea').element)
+    wrapper.unmount()
   })
 })
