@@ -4,6 +4,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Domain.Services;
+using XiHan.BasicApp.AI.Infrastructure;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Seeding;
@@ -20,12 +21,13 @@ namespace XiHan.BasicApp.AI.Seeds;
 /// 演示 AI 种子
 /// </summary>
 /// <remarks>
-/// 号段 900 + 65，<c>BasicApp:Seed:EnableDemoData</c> 打开才写。提供商、提示词与助手在平台一侧：提供商覆盖 OpenAI 兼容网关、Azure、DeepSeek、自建 Ollama 等，启用与停用都有、恰好一个缺省；
+/// 号段 900 + 65，<c>BasicApp:Seed:EnableDemoData</c> 打开才写。提供商、提示词、外部 MCP 服务与助手在平台一侧：提供商覆盖 OpenAI 兼容网关、Azure、DeepSeek、自建 Ollama 等，启用与停用都有、恰好一个缺省；
 /// 提示词分几类、带版本标签，含停用的；助手引用启用中的提示词与提供商、工具取工具目录里的只读操作，停用的助手才引用停用的提示词或提供商
+/// 外部 MCP 服务四种密钥放法都有，含还没拉取过工具的与停用的；工具有放行与没放行的、只读与可能会改数据的，助手只勾启用的服务里放行了的
 /// 知识文档平台与主演示租户两侧都有，索引状态只有已完成与失败两种终态（已完成的块数按原文长度与缺省切块算），不留待索引的，也没有后台作业会去重建
 /// 端点都是 <c>example.com</c> 下的占位地址或本机回环、密钥是占位串：只有用户主动对话、检索或重建索引时才会去连，连不上即按失败返回；
 /// 已完成的文档没有写进向量库：没配向量库时检索与删除它们会如实报知识库不可用，配了向量库后重建索引即可检索
-/// 创建时间按演示时间线回写，所以经工作单元的连接直接插入；运营数据只首写：提供商、提示词与助手按编码，知识文档按一侧与标题（都含已删除的），写过就不再碰
+/// 创建时间按演示时间线回写，所以经工作单元的连接直接插入；运营数据只首写：提供商、提示词、外部 MCP 服务（连同它的工具）与助手按编码，知识文档按一侧与标题（都含已删除的），写过就不再碰
 /// </remarks>
 /// <param name="runner">按租户发起调用的运行器</param>
 /// <param name="unitOfWork">工作单元</param>
@@ -77,12 +79,38 @@ public sealed class DemoAiSeeder(
         new("legacy-faq", "旧版 FAQ 机器人", "客服", "v1", "按常见问题列表逐条匹配用户的问题并返回固定答案。", AiStatus.Disabled, 28, "已由客服应答 v3 取代"),
     ];
 
+    private static readonly DemoMcpServer[] _mcpServers =
+    [
+        new("maps", "地图与天气", "https://maps.example.com/mcp", McpAuthentication.Query, "key", AllowTenants: true, AiStatus.Active, 23, SyncedDaysAgo: 2, "按量计费，出行与天气类问题用它",
+        [
+            new("weather", "查询一个城市当天与未来三天的天气", """{"type":"object","properties":{"city":{"type":"string","description":"城市名"}},"required":["city"]}""", IsReadOnly: true, IsApproved: true),
+            new("geocode", "把地址换成经纬度", """{"type":"object","properties":{"address":{"type":"string","description":"地址"}},"required":["address"]}""", IsReadOnly: true, IsApproved: true),
+            new("driving_route", "规划两地之间的驾车路线", """{"type":"object","properties":{"from":{"type":"string","description":"起点"},"to":{"type":"string","description":"终点"}},"required":["from","to"]}""", IsReadOnly: true, IsApproved: false),
+        ]),
+        new("web-search", "联网搜索", "https://search.example.com/mcp", McpAuthentication.Bearer, null, AllowTenants: true, AiStatus.Active, 21, SyncedDaysAgo: 5, null,
+        [
+            new("search", "搜索网页，返回标题、摘要与链接", """{"type":"object","properties":{"query":{"type":"string","description":"关键字"},"limit":{"type":"integer","minimum":1,"maximum":20}},"required":["query"]}""", IsReadOnly: true, IsApproved: true),
+            new("extract", "读取一个网页的正文", """{"type":"object","properties":{"url":{"type":"string","description":"网页地址"}},"required":["url"]}""", IsReadOnly: true, IsApproved: true),
+        ]),
+        new("project", "项目管理", "https://project.example.com/mcp", McpAuthentication.Header, "X-Api-Key", AllowTenants: false, AiStatus.Active, 17, SyncedDaysAgo: 1, "公司自己的项目系统，只给平台一侧用",
+        [
+            new("list_issues", "按项目与状态列出任务", """{"type":"object","properties":{"project":{"type":"string","description":"项目编码"},"status":{"type":"string","description":"任务状态"}},"required":["project"]}""", IsReadOnly: true, IsApproved: true),
+            new("create_issue", "新建一个任务", """{"type":"object","properties":{"project":{"type":"string","description":"项目编码"},"title":{"type":"string","description":"标题"}},"required":["project","title"]}""", IsReadOnly: false, IsApproved: true),
+            new("delete_issue", "删除一个任务", """{"type":"object","properties":{"id":{"type":"string","description":"任务编号"}},"required":["id"]}""", IsReadOnly: false, IsApproved: false),
+        ]),
+        new("handbook", "内部文档库", "https://handbook.example.com/mcp", McpAuthentication.None, null, AllowTenants: false, AiStatus.Active, 3, SyncedDaysAgo: null, "刚登记，还没拉取工具", []),
+        new("crm", "客户资料", "https://crm.example.com/mcp", McpAuthentication.Bearer, null, AllowTenants: false, AiStatus.Disabled, 19, SyncedDaysAgo: 18, "对方接口改版，等新地址",
+        [
+            new("find_customer", "按名称查找客户", """{"type":"object","properties":{"name":{"type":"string","description":"客户名称"}},"required":["name"]}""", IsReadOnly: true, IsApproved: false),
+        ]),
+    ];
+
     private static readonly DemoAssistant[] _assistants =
     [
         new("hr-assistant", "人事助手", "回答考勤、请假、报销与福利等人事制度问题", "你好，我是人事助手，可以问我请假流程、年假天数或报销标准。", "hr-policy", "qwen-plus", true, "qwen-plus", ["departments_tree", "positions_list", "users_get"], IsDefault: true, AiStatus.Active, 26),
         new("it-helpdesk", "IT 服务台", "账号、设备与网络问题的一线支持", "你好，这里是 IT 服务台，请描述你遇到的问题。", "customer-service", "azure-gpt4o", true, "azure-gpt4o", ["departments_tree", "knowledge_documents_search", "users_list"], IsDefault: false, AiStatus.Active, 25),
         new("finance-assistant", "财务助手", "报销预审与费用科目咨询", "把报销明细发给我，我先帮你预审一遍。", "expense-review", "deepseek-chat", true, "azure-gpt4o", ["dict_items_list", "dicts_list"], IsDefault: false, AiStatus.Active, 24),
-        new("office-assistant", "办公助理", "整理会议纪要、润色周报", "需要整理会议纪要还是润色周报？直接把内容贴过来。", "meeting-minutes", "openai-gateway", false, null, [], IsDefault: false, AiStatus.Active, 22),
+        new("office-assistant", "办公助理", "整理会议纪要、润色周报", "需要整理会议纪要还是润色周报？直接把内容贴过来。", "meeting-minutes", "openai-gateway", false, null, ["maps__weather", "web-search__search"], IsDefault: false, AiStatus.Active, 22),
         new("dev-copilot", "研发助手", "代码评审与 SQL 编写", "贴代码或描述需求，我来评审或写 SQL。", "code-review", "deepseek-chat", false, null, ["dicts_options", "permissions_list"], IsDefault: false, AiStatus.Active, 21),
         new("legal-assistant", "合同助手", "提取合同要点、标注风险条款", "上传或粘贴合同文本，我会列出要点与风险条款。", "contract-summary", "azure-gpt4o", true, "azure-gpt4o", [], IsDefault: false, AiStatus.Active, 19),
         new("translator", "翻译官", "中英互译，术语保持一致", "发给我要翻译的内容即可。", "translator", null, false, null, [], IsDefault: false, AiStatus.Active, 18),
@@ -199,6 +227,9 @@ public sealed class DemoAiSeeder(
             await unitOfWork.ConnectionFor(typeof(SysAiPrompt)).Insertable(prompts).ExecuteCommandAsync(ct).ConfigureAwait(false);
         }
 
+        // 排在助手之前：助手按工具名勾选外部工具
+        await WriteMcpServersAsync(now, ct).ConfigureAwait(false);
+
         var assistantClient = unitOfWork.ConnectionFor(typeof(SysAiAssistant));
         var assistantCodes = (await assistantClient.Queryable<SysAiAssistant>().Select(a => a.Code).ToListAsync(ct).ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
         var hasDefaultAssistant = await assistantClient.Queryable<SysAiAssistant>().AnyAsync(a => a.IsDefault && !a.IsDeleted, ct).ConfigureAwait(false);
@@ -248,6 +279,60 @@ public sealed class DemoAiSeeder(
     /// </remarks>
     /// <returns>随机的 32 位十六进制文本</returns>
     private static string Stamp() => Guid.NewGuid().ToString("N");
+
+    /// <summary>
+    /// 按编码首写外部 MCP 服务与它们的工具
+    /// </summary>
+    /// <remarks>
+    /// 写过的编码（含已删除的）连同工具都不再碰：运营收回的放行不会又被放开
+    /// </remarks>
+    /// <param name="now">现在的时刻，创建与拉取的时间从它往前推</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>表示写入的任务</returns>
+    private async Task WriteMcpServersAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var client = unitOfWork.ConnectionFor(typeof(SysAiMcpServer));
+        var codes = (await client.Queryable<SysAiMcpServer>().Select(s => s.Code).ToListAsync(cancellationToken).ConfigureAwait(false)).ToHashSet(StringComparer.Ordinal);
+        foreach (var demo in _mcpServers.Where(s => !codes.Contains(s.Code)))
+        {
+            var server = new SysAiMcpServer
+            {
+                Id = ids.NewId(),
+                ConcurrencyStamp = Stamp(),
+                CreatedAt = now.AddDays(-demo.CreatedDaysAgo),
+                Code = demo.Code,
+                Name = demo.Name,
+                Endpoint = demo.Endpoint,
+                Authentication = demo.Authentication,
+                ParameterName = demo.ParameterName,
+                Secret = demo.Authentication == McpAuthentication.None ? null : secrets.Protect(McpConnector.SecretPurpose, PlaceholderKey),
+                AllowTenants = demo.AllowTenants,
+                Status = demo.Status,
+                SyncedAt = demo.SyncedDaysAgo is { } days ? now.AddDays(-days) : null,
+                Order = Array.IndexOf(_mcpServers, demo) * 10 + 10,
+                Remark = demo.Remark,
+            };
+            await client.Insertable(server).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
+
+            var tools = demo.Tools.Select(t => new SysAiMcpTool
+            {
+                Id = ids.NewId(),
+                ConcurrencyStamp = Stamp(),
+                ServerId = server.Id,
+                Name = AiMcpServerService.ToolNameOf(demo.Code, t.RemoteName),
+                RemoteName = t.RemoteName,
+                Description = t.Description,
+                InputSchema = t.InputSchema,
+                IsReadOnly = t.IsReadOnly,
+                IsApproved = t.IsApproved,
+            }).ToList();
+            // 还没拉取过的服务没有工具
+            if (tools.Count > 0)
+            {
+                await client.Insertable(tools).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
 
     /// <summary>
     /// 按标题首写一侧的知识文档
@@ -300,6 +385,19 @@ public sealed class DemoAiSeeder(
     /// 一个演示提示词
     /// </summary>
     private sealed record DemoPrompt(string Code, string Name, string Category, string Version, string Content, AiStatus Status, int CreatedDaysAgo, string? Remark = null);
+
+    /// <summary>
+    /// 一个演示外部 MCP 服务
+    /// </summary>
+    /// <remarks>
+    /// 拉取时间为空的是还没拉取过工具的
+    /// </remarks>
+    private sealed record DemoMcpServer(string Code, string Name, string Endpoint, McpAuthentication Authentication, string? ParameterName, bool AllowTenants, AiStatus Status, int CreatedDaysAgo, int? SyncedDaysAgo, string? Remark, DemoMcpTool[] Tools);
+
+    /// <summary>
+    /// 演示外部 MCP 服务的一个工具
+    /// </summary>
+    private sealed record DemoMcpTool(string RemoteName, string Description, string InputSchema, bool IsReadOnly, bool IsApproved);
 
     /// <summary>
     /// 一个演示助手

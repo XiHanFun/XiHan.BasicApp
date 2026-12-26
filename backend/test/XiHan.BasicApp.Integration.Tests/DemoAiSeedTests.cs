@@ -9,7 +9,7 @@ using XiHan.BasicApp.Integration.Tests.Infrastructure;
 namespace XiHan.BasicApp.Integration.Tests;
 
 /// <summary>
-/// 验证 AI 的演示种子：提供商、提示词、助手与两侧的知识文档
+/// 验证 AI 的演示种子：提供商、提示词、外部 MCP 服务、助手与两侧的知识文档
 /// </summary>
 /// <remarks>
 /// 看 <c>BasicApp:Seed:EnableDemoData</c>，打开才写；助手只引用存在的提示词、提供商与工具，知识文档只有终态
@@ -59,6 +59,22 @@ public sealed class DemoAiSeedTests : IDisposable
         Assert.True(Strings(prompts, "category").Count >= 5);
         var promptCodes = prompts.ToDictionary(static p => p.GetProperty("code").GetString()!, StringComparer.Ordinal);
 
+        // 外部 MCP 服务：四种密钥放法、启用与停用、开放给租户与只给平台的都有，地址是占位域名，密钥只告诉有没有
+        var mcpServers = await ListAsync(server, "/api/mcp-servers:list", platform);
+        Assert.Equal(["Active", "Disabled"], Strings(mcpServers, "status").Order(StringComparer.Ordinal));
+        Assert.Equal(["Bearer", "Header", "None", "Query"], Strings(mcpServers, "authentication").Order(StringComparer.Ordinal));
+        Assert.Equal(2, mcpServers.Select(static s => s.GetProperty("allowTenants").GetBoolean()).Distinct().Count());
+        Assert.All(mcpServers, static s => Assert.Matches(@"^https://[a-z0-9-]+\.example\.com/", s.GetProperty("endpoint").GetString()!));
+        Assert.All(mcpServers, static s => Assert.Equal(s.GetProperty("authentication").GetString() != "None", s.GetProperty("hasSecret").GetBoolean()));
+        // 还没拉取过的没有工具；工具有放行与没放行的、只读与可能会改数据的
+        var unsynced = Assert.Single(mcpServers, static s => s.GetProperty("syncedAt").ValueKind == JsonValueKind.Null);
+        Assert.Equal(0, unsynced.GetProperty("toolCount").GetInt32());
+        var mcpTools = await ListAsync(server, "/api/mcp-tools:list", platform);
+        Assert.Equal(mcpServers.Sum(static s => s.GetProperty("toolCount").GetInt32()), mcpTools.Count);
+        Assert.Equal(2, mcpTools.Select(static t => t.GetProperty("isApproved").GetBoolean()).Distinct().Count());
+        Assert.Equal(2, mcpTools.Select(static t => t.GetProperty("isReadOnly").GetBoolean()).Distinct().Count());
+        Assert.All(mcpTools, static t => Assert.Equal("object", JsonElement.Parse(t.GetProperty("inputSchema").GetString()!).GetProperty("type").GetString()));
+
         // 助手：启用的只引用启用的提示词与提供商，知识库提供商有嵌入模型，工具都在工具目录里
         var (_, toolsBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/ai-assistants:tools", token: platform));
         var tools = Strings(toolsBody.GetProperty("items").EnumerateArray(), "name");
@@ -67,6 +83,7 @@ public sealed class DemoAiSeedTests : IDisposable
         Assert.Equal(["Active", "Disabled"], Strings(assistants, "status").Order(StringComparer.Ordinal));
         Assert.Single(assistants, static a => a.GetProperty("isDefault").GetBoolean());
         Assert.Contains(assistants, static a => a.GetProperty("tools").GetArrayLength() > 0);
+        Assert.Contains(assistants, static a => a.GetProperty("tools").EnumerateArray().Any(static t => t.GetString() == "web-search__search"));
         foreach (var assistant in assistants)
         {
             Assert.All(assistant.GetProperty("tools").EnumerateArray(), t => Assert.Contains(t.GetString()!, tools));
@@ -119,12 +136,15 @@ public sealed class DemoAiSeedTests : IDisposable
         var (_, indexedDetail) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, $"/api/knowledge-documents/{indexed.GetProperty("id").GetString()}", token: admin));
         Assert.Equal(DemoAiSeeder.ChunksOf(indexedDetail.GetProperty("rawContent").GetString()!), indexedDetail.GetProperty("chunkCount").GetInt32());
 
-        // 删掉一个停用的提示词与一篇失败的文档，再跑种子：不补、不重复
+        // 删掉一个停用的提示词、一篇失败的文档与一个停用的外部服务，再跑种子：不补、不重复
         var legacy = promptCodes["legacy-faq"].GetProperty("id").GetString();
         Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/ai-prompts?ids={legacy}", token: platform))).Response.StatusCode);
         var failed = tenantDocuments.First(static d => d.GetProperty("status").GetString() == "Failed").GetProperty("id").GetString();
         Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/knowledge-documents?ids={failed}", token: admin))).Response.StatusCode);
+        var retired = mcpServers.First(static s => s.GetProperty("status").GetString() == "Disabled").GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.OK, (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Delete, $"/api/mcp-servers?ids={retired}", token: platform))).Response.StatusCode);
         await server.RunSeedersAsync();
+        Assert.Equal(mcpServers.Count - 1, (await ListAsync(server, "/api/mcp-servers:list", platform)).Count);
         Assert.Equal(providers.Count, (await ListAsync(server, "/api/ai-providers:list", platform)).Count);
         Assert.Equal(prompts.Count - 1, (await ListAsync(server, "/api/ai-prompts:list", platform)).Count);
         Assert.Equal(assistants.Count, (await ListAsync(server, "/api/ai-assistants:list", platform)).Count);
