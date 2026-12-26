@@ -57569,7 +57569,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description 租户 ID：字母或数字开头，只含字母、数字、.、_、-，最长 64；创建后不可改 */
+                    /** @description 租户 ID：小写字母或数字开头，只含小写字母、数字、.、_、-，最长 64；创建后不可改 */
                     tenantId: string;
                     /** @description 名称：1 到 128 个字符 */
                     name: string;

@@ -70015,7 +70015,7 @@
                 "type": "object",
                 "properties": {
                   "tenantId": {
-                    "description": "\u79DF\u6237 ID\uFF1A\u5B57\u6BCD\u6216\u6570\u5B57\u5F00\u5934\uFF0C\u53EA\u542B\u5B57\u6BCD\u3001\u6570\u5B57\u3001.\u3001_\u3001-\uFF0C\u6700\u957F 64\uFF1B\u521B\u5EFA\u540E\u4E0D\u53EF\u6539",
+                    "description": "\u79DF\u6237 ID\uFF1A\u5C0F\u5199\u5B57\u6BCD\u6216\u6570\u5B57\u5F00\u5934\uFF0C\u53EA\u542B\u5C0F\u5199\u5B57\u6BCD\u3001\u6570\u5B57\u3001.\u3001_\u3001-\uFF0C\u6700\u957F 64\uFF1B\u521B\u5EFA\u540E\u4E0D\u53EF\u6539",
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64,
