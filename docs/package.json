@@ -1,6 +1,6 @@
 {
   "name": "xihan-basicapp-docs",
-  "version": "6.8.0",
+  "version": "6.9.0",
   "type": "module",
   "description": "XiHan.BasicApp document site. A beautiful general-purpose admin kernel on .NET + Vue, ready out of the box.",
   "author": {
