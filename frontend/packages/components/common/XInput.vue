@@ -124,21 +124,6 @@ function blur() {
   el.value?.blur()
 }
 
-/**
- * 按在盒内空处时把焦点交回输入框
- * 固定行数的多行档，盒的右下角是浏览器自带的拉高手柄，事件目标同样是盒本身
- */
-function onControlMousedown(event: MouseEvent) {
-  // 拦掉默认动作手柄就拖不动，所以放行；浏览器随后会把焦点移出输入框，等它做完再交回来
-  if (isMultiline.value && !props.autosize) {
-    setTimeout(focus)
-    return
-  }
-  // 其余没有手柄，拦掉默认动作，焦点不会先离开再回来
-  event.preventDefault()
-  focus()
-}
-
 /** 回车按下即报，长按的连发不重复报；组合中的回车是在候选框里选词 */
 function isEnterSubmit(event: KeyboardEvent): boolean {
   return event.key === 'Enter' && !event.repeat && !isComposingEvent(event)
@@ -238,7 +223,7 @@ defineExpose({ el, focus, blur })
     @clear="emit('clear')"
   >
     <!-- 盒里除输入框外还排着前后缀与清除钮，点在空处时把焦点交回输入框 -->
-    <XhTextFieldControl ref="controlRef" class="x-input__control" @mousedown.self="onControlMousedown">
+    <XhTextFieldControl ref="controlRef" class="x-input__control" @mousedown.self.prevent="focus">
       <XhTextFieldPrefix v-if="slots.prefix">
         <slot name="prefix" />
       </XhTextFieldPrefix>
