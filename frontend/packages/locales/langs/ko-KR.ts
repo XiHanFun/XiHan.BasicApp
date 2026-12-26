@@ -1505,6 +1505,7 @@ export default {
     signalr: {
       force_logout_title: '세션이 만료됐어요',
       force_logout_reason: '이 계정이 다른 기기에서 로그인되어 현재 세션이 종료됐어요',
+      session_lost_reason: '로그인 상태가 만료됐어요. 다시 로그인하세요',
       force_logout_confirm: '확인',
       new_notification: '새 메시지',
     },

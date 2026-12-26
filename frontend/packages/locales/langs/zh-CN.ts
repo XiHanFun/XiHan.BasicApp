@@ -1505,6 +1505,7 @@ export default {
     signalr: {
       force_logout_title: '会话已失效',
       force_logout_reason: '您的账号已在其他设备登录，当前会话已下线',
+      session_lost_reason: '登录状态已失效，请重新登录',
       force_logout_confirm: '确定',
       new_notification: '新消息',
     },

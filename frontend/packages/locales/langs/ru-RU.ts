@@ -1505,6 +1505,7 @@ export default {
     signalr: {
       force_logout_title: 'Сеанс завершён',
       force_logout_reason: 'В вашу учётную запись вошли с другого устройства; текущий сеанс отключён',
+      session_lost_reason: 'Сеанс истёк. Войдите в систему снова',
       force_logout_confirm: 'ОК',
       new_notification: 'Новое уведомление',
     },

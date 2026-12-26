@@ -1505,6 +1505,7 @@ export default {
     signalr: {
       force_logout_title: '工作階段已失效',
       force_logout_reason: '您的帳號已在其他裝置登入，目前工作階段已離線',
+      session_lost_reason: '登入狀態已失效，請重新登入',
       force_logout_confirm: '確定',
       new_notification: '新訊息',
     },

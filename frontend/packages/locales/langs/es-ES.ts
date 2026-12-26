@@ -1505,6 +1505,7 @@ export default {
     signalr: {
       force_logout_title: 'Sesión caducada',
       force_logout_reason: 'Su cuenta ha iniciado sesión en otro dispositivo; la sesión actual se ha desconectado',
+      session_lost_reason: 'Su sesión ha caducado. Vuelva a iniciar sesión',
       force_logout_confirm: 'Aceptar',
       new_notification: 'Nueva notificación',
     },

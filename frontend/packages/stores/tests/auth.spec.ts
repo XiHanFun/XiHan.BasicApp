@@ -5,6 +5,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { START_LOCATION } from 'vue-router'
 import { SESSION_LOCK_CHANGED_EVENT } from '~/composables/session-lock'
+import { dialog } from '~/composables/ui-service'
 import { destroyAllSignalRConnections } from '~/composables/useSignalR'
 import { FAVORITES_KEY, LOCK_STATE_KEY, LOGIN_PATH, TABS_LIST_KEY } from '~/constants'
 import { configureRequest } from '~/request'
@@ -1319,6 +1320,9 @@ describe('会话过期或被强制下线：标签页留给本人，换人才清'
   }
   let replace: ReturnType<typeof vi.fn>
   let route: { path: string, fullPath: string, query: Record<string, string> }
+  /** 「会话已失效」的说明：弹出后一直开着，closeNotice 才关 */
+  const notice = vi.fn<typeof dialog.info>()
+  let closeNotice: () => void
 
   /** 登录成功拿到的会话（新的会话 ID），缺省是同一个人 */
   function signedIn(userId = 'u-1') {
@@ -1347,12 +1351,22 @@ describe('会话过期或被强制下线：标签页留给本人，换人才清'
     window.dispatchEvent(new StorageEvent('storage', { key, storageArea: localStorage }))
   }
 
+  /** 别的标签页清掉了会话 */
+  function lostElsewhere(): void {
+    localStorage.removeItem('xihan.next.session')
+    elsewhere('xihan.next.session')
+  }
+
   beforeEach(() => {
     setActivePinia(createPinia())
     localStorage.clear()
     sessionStorage.clear()
     vi.mocked(relaunchApp).mockClear()
     route = { path: '/ai/providers', fullPath: '/ai/providers?page=2', query: {} }
+    notice.mockReset().mockImplementation(() => new Promise((resolve) => {
+      closeNotice = resolve
+    }))
+    vi.spyOn(dialog, 'info').mockImplementation(notice)
     // 跳到登录页后当前路由跟着变
     replace = vi.fn(async (to: string | { path: string, query: { redirect: string } }) => {
       route = typeof to === 'string'
@@ -1456,10 +1470,18 @@ describe('会话过期或被强制下线：标签页留给本人，换人才清'
     expect(replace).not.toHaveBeenCalled()
   })
 
-  it('别的标签页先发现过期：本标签页同样回登录页，标签页留着；同一个人在那边登录，这边接过会话回到原来的页面', async () => {
+  it('别的标签页先发现过期：本标签页留在原页说明原因，确认后回登录页，标签页留着；同一个人在那边登录，这边接过会话回到原来的页面', async () => {
     const store = useAuthStore()
-    localStorage.removeItem('xihan.next.session')
-    elsewhere('xihan.next.session')
+    lostElsewhere()
+
+    expect(store.isAuthenticated).toBe(false)
+    expect(notice).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      title: '会话已失效',
+      content: '登录状态已失效，请重新登录',
+    }))
+    expect(replace).not.toHaveBeenCalled()
+
+    closeNotice()
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith({
       path: LOGIN_PATH,
       query: { redirect: '/ai/providers?page=2' },
@@ -1473,6 +1495,101 @@ describe('会话过期或被强制下线：标签页留给本人，换人才清'
     expect(store.accessToken).toBe('n-1')
     expect(useTabbarStore().tabs).toHaveLength(1)
     expect(relaunchApp).not.toHaveBeenCalled()
+  })
+
+  it('被强制下线：会话当场清掉，说明收到的原因，确认后带着当前地址回登录页', async () => {
+    const store = useAuthStore()
+    store.forceOffline('管理员下线')
+
+    expect(store.isAuthenticated).toBe(false)
+    expect(localStorage.getItem('xihan.next.session')).toBeNull()
+    expect(notice).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      title: '会话已失效',
+      content: '管理员下线',
+    }))
+    expect(replace).not.toHaveBeenCalled()
+
+    closeNotice()
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith({
+      path: LOGIN_PATH,
+      query: { redirect: '/ai/providers?page=2' },
+    }))
+    expect(useTabbarStore().tabs).toHaveLength(1)
+  })
+
+  it('下线推送没带原因：说明账号已在其他设备登录', () => {
+    useAuthStore().forceOffline(null)
+
+    expect(notice).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      content: '您的账号已在其他设备登录，当前会话已下线',
+    }))
+  })
+
+  it('别的标签页先收到下线推送：本标签页说明同一个原因，自己的推送随后才到也只说明一次', () => {
+    const first = useAuthStore()
+    // 另一个标签页：同一份存储，各有各的 store
+    setActivePinia(createPinia())
+    const second = useAuthStore()
+
+    first.forceOffline('管理员下线')
+    expect(notice).toHaveBeenCalledOnce()
+    elsewhere('xihan.next.session')
+
+    expect(second.isAuthenticated).toBe(false)
+    expect(notice).toHaveBeenCalledTimes(2)
+    expect(notice).toHaveBeenLastCalledWith(expect.objectContaining({ content: '管理员下线' }))
+
+    second.forceOffline('管理员下线')
+    expect(notice).toHaveBeenCalledTimes(2)
+  })
+
+  it('上一个会话的下线原因不用到这一个会话上', () => {
+    useAuthStore().forceOffline('管理员下线')
+
+    localStorage.setItem('xihan.next.session', JSON.stringify(signedIn()))
+    setActivePinia(createPinia())
+    useAuthStore()
+    lostElsewhere()
+
+    expect(notice).toHaveBeenLastCalledWith(expect.objectContaining({ content: '登录状态已失效，请重新登录' }))
+  })
+
+  it('说明开着时同一个人已在别的标签页重新登录：确认只收起说明，不动新的会话', async () => {
+    const store = useAuthStore()
+    lostElsewhere()
+    // 后台请求撞上未认证，说明还开着就先回了登录页
+    await store.expire()
+    localStorage.setItem('xihan.next.session', JSON.stringify(signedIn()))
+    elsewhere('xihan.next.session')
+    await vi.waitFor(() => expect(replace).toHaveBeenLastCalledWith('/ai/providers?page=2'))
+    replace.mockClear()
+
+    closeNotice()
+    await new Promise(resolve => setTimeout(resolve))
+
+    expect(store.accessToken).toBe('n-1')
+    expect(localStorage.getItem('xihan.next.session')).not.toBeNull()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  it('别处主动退出：本标签页直接回登录页，不弹说明', async () => {
+    useAuthStore()
+    // 退出的广播先到，随后会话被删掉
+    elsewhere('xihan.next.signed-out')
+    lostElsewhere()
+
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith(LOGIN_PATH))
+    expect(notice).not.toHaveBeenCalled()
+    expect(relaunchApp).not.toHaveBeenCalled()
+  })
+
+  it('停用账号时下线推送先到、退出的广播后到：整页重建收起说明，不留在登录页上', async () => {
+    useAuthStore().forceOffline(null)
+    elsewhere('xihan.next.signed-out')
+
+    await vi.waitFor(() => expect(relaunchApp).toHaveBeenCalledOnce())
+    expect(replace).toHaveBeenCalledWith(LOGIN_PATH)
+    expect(useTabbarStore().tabs).toEqual([])
   })
 
   it('过期后别人在另一个标签页登录：本标签页清掉上一个人的再整页重建，不动刚登录的会话', async () => {

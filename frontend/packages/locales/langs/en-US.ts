@@ -1505,6 +1505,7 @@ export default {
     signalr: {
       force_logout_title: 'Session Expired',
       force_logout_reason: 'Your account has logged in on another device, current session is offline',
+      session_lost_reason: 'Your session has expired. Please sign in again',
       force_logout_confirm: 'OK',
       new_notification: 'New Notification',
     },

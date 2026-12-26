@@ -1505,6 +1505,7 @@ export default {
     signalr: {
       force_logout_title: 'Session expirée',
       force_logout_reason: 'Votre compte s\'est connecté sur un autre appareil ; la session actuelle est déconnectée',
+      session_lost_reason: 'Votre session a expiré. Veuillez vous reconnecter',
       force_logout_confirm: 'OK',
       new_notification: 'Nouvelle notification',
     },

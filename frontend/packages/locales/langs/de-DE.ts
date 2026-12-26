@@ -1505,6 +1505,7 @@ export default {
     signalr: {
       force_logout_title: 'Sitzung abgelaufen',
       force_logout_reason: 'Ihr Konto wurde auf einem anderen Gerät angemeldet, die aktuelle Sitzung wurde getrennt',
+      session_lost_reason: 'Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an',
       force_logout_confirm: 'OK',
       new_notification: 'Neue Benachrichtigung',
     },

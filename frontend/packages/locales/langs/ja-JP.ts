@@ -1505,6 +1505,7 @@ export default {
     signalr: {
       force_logout_title: 'セッションが無効になりました',
       force_logout_reason: 'このアカウントは別の端末でログインされたため、現在のセッションはオフラインになりました',
+      session_lost_reason: 'ログイン状態が無効になりました。もう一度ログインしてください',
       force_logout_confirm: 'OK',
       new_notification: '新着メッセージ',
     },
