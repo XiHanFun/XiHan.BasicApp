@@ -380,14 +380,14 @@ public static class AIMessages
     public const string McpSecretUnreadable = "ai.mcp_servers.secret_unreadable";
 
     /// <summary>
-    /// 外部 MCP 服务没在时限内应答（参数 <c>seconds</c>）
-    /// </summary>
-    public const string McpServerTimeout = "ai.mcp_servers.timeout";
-
-    /// <summary>
     /// 没填请求头或地址参数的名字
     /// </summary>
     public const string McpParameterNameRequired = "ai.mcp_servers.parameter_name_required";
+
+    /// <summary>
+    /// 这个名字不能用作请求头（参数 <c>name</c>）
+    /// </summary>
+    public const string McpHeaderNameInvalid = "ai.mcp_servers.header_name_invalid";
 
     /// <summary>
     /// 外部工具不存在（参数 <c>id</c>）
@@ -398,26 +398,6 @@ public static class AIMessages
     /// 外部工具在查看之后变过（参数 <c>name</c>）
     /// </summary>
     public const string McpToolChanged = "ai.mcp_tools.changed";
-
-    /// <summary>
-    /// 外部工具调用失败，交给模型（参数 <c>name</c>）
-    /// </summary>
-    public const string McpToolCallFailed = "ai.mcp_tools.call_failed";
-
-    /// <summary>
-    /// 外部工具超时，交给模型（参数 <c>name</c>、<c>seconds</c>）
-    /// </summary>
-    public const string McpToolCallTimeout = "ai.mcp_tools.call_timeout";
-
-    /// <summary>
-    /// 外部工具返回的内容过长，截断处接上这一句
-    /// </summary>
-    public const string McpResultTruncated = "ai.mcp_tools.result_truncated";
-
-    /// <summary>
-    /// 外部工具没有返回文字内容
-    /// </summary>
-    public const string McpResultEmpty = "ai.mcp_tools.result_empty";
 
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(AIMessages)));
 

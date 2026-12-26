@@ -236,5 +236,11 @@ internal static class McpServerRules
         {
             yield return new ValidationResult(AIMessages.McpParameterNameRequired.L(), [nameof(CreateMcpServerRequest.ParameterName)]);
         }
+
+        // 填了但不能当请求头用
+        if (authentication == McpAuthentication.Header && !string.IsNullOrWhiteSpace(parameterName) && !AiMcpServerService.IsHeaderName(parameterName))
+        {
+            yield return new ValidationResult(AIMessages.McpHeaderNameInvalid.L(("name", parameterName)), [nameof(CreateMcpServerRequest.ParameterName)]);
+        }
     }
 }

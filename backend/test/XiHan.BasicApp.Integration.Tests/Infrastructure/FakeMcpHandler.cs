@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
-using XiHan.BasicApp.AI.Infrastructure;
+using XiHan.Framework.AI.Mcp;
 
 namespace XiHan.BasicApp.Integration.Tests.Infrastructure;
 
@@ -106,7 +106,7 @@ public sealed class FakeMcpHandler : HttpMessageHandler
     {
         ArgumentNullException.ThrowIfNull(builder);
         // 排在产品代码的登记之后才生效，只换主处理器：出站日志与写入密钥的处理器照旧
-        builder.Services.PostConfigure<HttpClientFactoryOptions>(McpConnector.HttpClientName, options => options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = this));
+        builder.Services.PostConfigure<HttpClientFactoryOptions>(McpClientFeature.HttpClientName, options => options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = this));
     }
 
     /// <inheritdoc />

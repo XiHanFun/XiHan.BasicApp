@@ -1,12 +1,12 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
-using Microsoft.Extensions.AI;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.AI.Domain.Entities;
-using XiHan.BasicApp.AI.Infrastructure;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.Framework.AI.Mcp;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -25,10 +25,17 @@ namespace XiHan.BasicApp.AI.Domain.Services;
 /// </remarks>
 /// <param name="servers">外部 MCP 服务仓储</param>
 /// <param name="tools">外部工具仓储</param>
+/// <param name="service">外部 MCP 服务规则</param>
 /// <param name="permissions">权限判定</param>
 /// <param name="connector">连接器</param>
-/// <param name="loggers">日志工厂</param>
-public sealed partial class AiExternalTools(IRepository<SysAiMcpServer, Guid> servers, IRepository<SysAiMcpTool, Guid> tools, IPermissionChecker permissions, McpConnector connector, ILoggerFactory loggers)
+/// <param name="logger">日志</param>
+public sealed partial class AiExternalTools(
+    IRepository<SysAiMcpServer, Guid> servers,
+    IRepository<SysAiMcpTool, Guid> tools,
+    AiMcpServerService service,
+    IPermissionChecker permissions,
+    McpConnector connector,
+    ILogger<AiExternalTools> logger)
 {
     /// <summary>
     /// 备好这次回复能用的外部工具
@@ -40,10 +47,12 @@ public sealed partial class AiExternalTools(IRepository<SysAiMcpServer, Guid> se
     {
         ArgumentNullException.ThrowIfNull(names);
         ArgumentNullException.ThrowIfNull(context);
+        // 开会话不连接：模型真的调用了工具才去连
+        var session = connector.OpenSession(context);
         // 助手没勾外部工具，不用查
         if (names.Count == 0)
         {
-            return McpToolSession.Empty;
+            return session;
         }
 
         var allowed = await permissions.HasPermissionAsync(context.GetSecurity(), AIPermissions.McpToolsExecute, context.CancellationToken).ConfigureAwait(false);
@@ -55,12 +64,10 @@ public sealed partial class AiExternalTools(IRepository<SysAiMcpServer, Guid> se
 
         if (!canUse)
         {
-            return McpToolSession.Empty;
+            return session;
         }
 
         var approved = await tools.ListAsync(EntityQuery.All<SysAiMcpTool>().Where(new Specification<SysAiMcpTool>(t => t.IsApproved && names.Contains(t.Name))), context.CancellationToken).ConfigureAwait(false);
-        var functions = new List<AITool>();
-        var sessions = new List<McpServerSession>();
         foreach (var group in approved.GroupBy(static t => t.ServerId))
         {
             var found = await servers.FindAsync(group.Key, context.CancellationToken).ConfigureAwait(false);
@@ -70,20 +77,19 @@ public sealed partial class AiExternalTools(IRepository<SysAiMcpServer, Guid> se
                 continue;
             }
 
-            // 密钥解不开就连不了，同样不带；记日志让管理员知道要重填
-            if (!connector.EndpointOf(server).TryGetValue(out var endpoint))
+            // 密钥用不了就连不了，同样不带；记日志让管理员知道要重填
+            var resolved = service.EndpointOf(server);
+            if (!resolved.TryGetValue(out var endpoint))
             {
-                LogSecretUnreadable(loggers.CreateLogger<AiExternalTools>(), server.Code);
+                LogSecretUnusable(logger, server.Code, resolved.Error!.Code);
                 continue;
             }
 
-            var session = new McpServerSession(endpoint, connector, context, loggers.CreateLogger<McpServerSession>());
-            sessions.Add(session);
-            functions.AddRange(group.Select(tool => new McpToolFunction(tool, session)));
+            // 说明与参数用放行时存下的那一份，对方后来改了不算数
+            session.Add(endpoint, [.. group.Select(static tool => new McpToolBinding(tool.Name, tool.RemoteName, tool.Description, JsonElement.Parse(tool.InputSchema)))]);
         }
 
-        // 次序固定，模型每次看到的一样
-        return new McpToolSession(functions.OrderBy(static f => f.Name, StringComparer.Ordinal).ToList(), sessions);
+        return session;
     }
 
     /// <summary>
@@ -103,10 +109,11 @@ public sealed partial class AiExternalTools(IRepository<SysAiMcpServer, Guid> se
     }
 
     /// <summary>
-    /// 记一条密钥解不开
+    /// 记一条密钥用不了
     /// </summary>
     /// <param name="logger">日志</param>
     /// <param name="code">服务的编码</param>
-    [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "The secret of MCP server {Code} cannot be decrypted; its tools are left out of the reply.")]
-    private static partial void LogSecretUnreadable(ILogger logger, string code);
+    /// <param name="error">错误码</param>
+    [LoggerMessage(EventId = 1, Level = LogLevel.Warning, Message = "The secret of MCP server {Code} cannot be used ({Error}); its tools are left out of the reply.")]
+    private static partial void LogSecretUnusable(ILogger logger, string code, string error);
 }

@@ -3,11 +3,11 @@
 
 using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Domain.Services;
-using XiHan.BasicApp.AI.Infrastructure;
 using XiHan.BasicApp.AI.Queries;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
+using XiHan.Framework.AI.Mcp;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -328,10 +328,21 @@ public sealed class TestMcpServer(AiMcpServerService service, McpConnector conne
             return found.Error!;
         }
 
-        var probed = await connector.ProbeAsync(server, context).ConfigureAwait(false);
-        return probed.TryGetValue(out var probe)
-            ? new McpServerTestResponse(probe.Tools is not null, probe.Reason, probe.ElapsedMilliseconds, probe.ServerName, probe.ServerVersion, probe.Tools?.Count ?? 0)
-            : probed.Error!;
+        var resolved = service.EndpointOf(server);
+        if (!resolved.TryGetValue(out var endpoint))
+        {
+            return resolved.Error!;
+        }
+
+        var listing = await connector.ListToolsAsync(endpoint, context).ConfigureAwait(false);
+        // 名称与版本是对方自己报的，多长都有可能
+        return new McpServerTestResponse(
+            listing.Tools is not null,
+            listing.FailureReason,
+            (long)listing.Elapsed.TotalMilliseconds,
+            Texts.Trimmed(listing.ServerName, 200),
+            Texts.Trimmed(listing.ServerVersion, 100),
+            listing.Tools?.Count ?? 0);
     }
 }
 
@@ -365,17 +376,18 @@ public sealed class SyncMcpServer(IRepository<SysAiMcpServer, Guid> servers, AiM
             return found.Error!;
         }
 
-        // 先连对方读完，再动库：等对方应答的时候不占着事务
-        var probed = await connector.ProbeAsync(server, context).ConfigureAwait(false);
-        if (!probed.TryGetValue(out var probe))
+        var resolved = service.EndpointOf(server);
+        if (!resolved.TryGetValue(out var endpoint))
         {
-            return probed.Error!;
+            return resolved.Error!;
         }
 
+        // 先连对方读完，再动库：等对方应答的时候不占着事务
+        var listing = await connector.ListToolsAsync(endpoint, context).ConfigureAwait(false);
         // 没连上就什么都不改，免得把工具当成对方不提供了
-        if (probe.Tools is not { } tools)
+        if (listing.Tools is not { } tools)
         {
-            return new McpServerSyncResponse(false, probe.Reason, 0, 0, 0, 0);
+            return new McpServerSyncResponse(false, listing.FailureReason, 0, 0, 0, 0);
         }
 
         // 先写服务这一行：连对方的时候别人改过它，这里就冲突，拉来的可能已经不是现在的地址

@@ -8,13 +8,16 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using XiHan.BasicApp.AI;
+using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Domain.Services;
-using XiHan.BasicApp.AI.Infrastructure;
 using XiHan.BasicApp.Auditing.Domain.Services;
 using XiHan.BasicApp.Chat;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Runtime.Security;
+using XiHan.Framework.AI.Mcp;
+using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Security.Abstractions.Permissions;
+using ModelErrors = XiHan.Framework.AI.Abstractions.AIErrors;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -33,6 +36,7 @@ public sealed class AiMcpServersTests : IDisposable
     private const string Weather = "weather__get_forecast";
     private static readonly string[] _weatherOnly = [Weather];
     private static readonly string[] _unknownOnly = ["weather__nothing"];
+    private static readonly string[] _connecting = ["test", "sync"];
 
     private readonly TestDatabase _database = new();
     private readonly FakeOpenAIHandler _model = new();
@@ -144,7 +148,7 @@ public sealed class AiMcpServersTests : IDisposable
         // 对方说没执行成、按协议拒绝：原因交给模型
         _mcp.Call = static (_, _, _) => Task.FromResult(FakeMcpHandler.Text("Unknown city.", isError: true));
         var failed = JsonNode.Parse(await AnswerAsync())!;
-        Assert.Equal((AIErrors.McpToolFailed, "Unknown city."), (failed["error"]!.GetValue<string>(), failed["message"]!.GetValue<string>()));
+        Assert.Equal((ModelErrors.McpToolFailed, "Unknown city."), (failed["error"]!.GetValue<string>(), failed["message"]!.GetValue<string>()));
         _mcp.Call = static (_, _, _) => Task.FromResult(new JsonObject { ["code"] = -32602, ["message"] = "city is required" });
         Assert.Contains("city is required", await AnswerAsync(), StringComparison.Ordinal);
 
@@ -154,14 +158,16 @@ public sealed class AiMcpServersTests : IDisposable
             await Task.Delay(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
             return FakeMcpHandler.Text("too late");
         };
-        Assert.Contains("get_forecast", JsonNode.Parse(await AnswerAsync())!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        var late = JsonNode.Parse(await AnswerAsync())!;
+        Assert.Equal(ModelErrors.McpToolTimeout, late["error"]!.GetValue<string>());
+        Assert.Contains("get_forecast", late["message"]!.GetValue<string>(), StringComparison.Ordinal);
 
         // 过长的截断，大得离谱的中断
-        _mcp.Call = static (_, _, _) => Task.FromResult(FakeMcpHandler.Text(new string('x', McpServerSession.MaxResultLength + 5000)));
+        _mcp.Call = static (_, _, _) => Task.FromResult(FakeMcpHandler.Text(new string('x', McpToolSession.MaxResultLength + 5000)));
         var clipped = await AnswerAsync();
-        Assert.InRange(clipped.Length, McpServerSession.MaxResultLength, McpServerSession.MaxResultLength + 200);
+        Assert.InRange(clipped.Length, McpToolSession.MaxResultLength, McpToolSession.MaxResultLength + 200);
         _mcp.Call = static (_, _, _) => Task.FromResult(FakeMcpHandler.Text(new string('x', 5 * 1024 * 1024)));
-        Assert.Contains(AIErrors.McpToolFailed, await AnswerAsync(), StringComparison.Ordinal);
+        Assert.Contains(ModelErrors.McpToolFailed, await AnswerAsync(), StringComparison.Ordinal);
 
         // 没有文字时给结构化内容；什么都没有时说清楚
         _mcp.Call = static (_, _, _) => Task.FromResult(new JsonObject { ["content"] = new JsonArray(), ["structuredContent"] = new JsonObject { ["degrees"] = 21 } });
@@ -172,7 +178,7 @@ public sealed class AiMcpServersTests : IDisposable
         // 整个服务挂了：报错页里回显的密钥不交给模型
         _mcp.Failing = true;
         var down = await AnswerAsync();
-        Assert.Contains(AIErrors.McpToolFailed, down, StringComparison.Ordinal);
+        Assert.Contains(ModelErrors.McpToolFailed, down, StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, down, StringComparison.Ordinal);
         var tested = await PostAsync(server, $"/api/mcp-servers/{id}:test");
         Assert.False(tested.GetProperty("success").GetBoolean());
@@ -275,12 +281,48 @@ public sealed class AiMcpServersTests : IDisposable
         await using var server = await StartAsync();
         var longest = new string('k', 1000);
         // 密文比明文长；SQLite 不管列长，这里直接比，别的数据库存不下时下面那次新建就会失败
-        Assert.InRange(server.Services.GetRequiredService<ISecretProtector>().Protect(McpConnector.SecretPurpose, longest).Length, 1, 2000);
+        Assert.InRange(server.Services.GetRequiredService<ISecretProtector>().Protect(AiMcpServerService.SecretPurpose, longest).Length, 1, 2000);
 
         var id = (await CreateAsync(server, secret: longest)).GetProperty("id").GetString()!;
         var tested = await PostAsync(server, $"/api/mcp-servers/{id}:test");
         Assert.True(tested.GetProperty("success").GetBoolean(), tested.GetRawText());
         Assert.All(_mcp.Requests, r => Assert.Equal("Bearer " + longest, r.Headers["Authorization"]));
+    }
+
+    [Theory]
+    [InlineData(McpAuthentication.Bearer, null, "not-a-ciphertext", HttpStatusCode.ServiceUnavailable, AIErrors.McpSecretUnreadable)]
+    [InlineData(McpAuthentication.Header, "Content-Type", null, HttpStatusCode.BadRequest, AIErrors.McpHeaderNameInvalid)]
+    public async Task UnusableStoredSecret_IsReported_AndItsToolsAreLeftOut(McpAuthentication authentication, string? parameterName, string? secret, HttpStatusCode status, string code)
+    {
+        await using var server = await StartAsync();
+        var id = await ReadyAsync(server);
+        var assistant = await AssistantAsync(server, Weather);
+        var (_, token) = await UserAsync(server, "alice");
+        // 接口存不进这样的数据，直接改库：换了加密密钥，或以前存下的请求头名
+        await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+        {
+            var unitOfWork = ctx.Services.GetRequiredService<SqlSugarUnitOfWork>();
+            await unitOfWork.EnsureTransactionAsync(ctx.CancellationToken);
+            var key = Guid.Parse(id);
+            return await unitOfWork.ConnectionFor(typeof(SysAiMcpServer)).Updateable<SysAiMcpServer>()
+                .SetColumns(s => s.Authentication == authentication)
+                .SetColumns(s => s.ParameterName == parameterName)
+                .SetColumnsIF(secret is not null, s => s.Secret == secret)
+                .Where(s => s.Id == key)
+                .ExecuteCommandAsync(ctx.CancellationToken);
+        });
+        var connected = _mcp.Requests.Count;
+
+        // 测试与拉取说明原因
+        foreach (var action in _connecting)
+        {
+            var (failed, body) = await SendAsync(server, HttpMethod.Post, $"/api/mcp-servers/{id}:{action}", new { });
+            Assert.Equal((status, code), (failed.StatusCode, body.GetProperty("code").GetString()));
+        }
+
+        // 聊天照常回复，只是不带它的工具；从头到尾没有不带密钥去连对方
+        Assert.Empty(await OfferedAsync(server, assistant, token));
+        Assert.Equal(connected, _mcp.Requests.Count);
     }
 
     [Fact]
@@ -300,6 +342,7 @@ public sealed class AiMcpServersTests : IDisposable
             Body(code: "other", endpoint: "ftp://fake-mcp.test/mcp"),
             Body(code: "other", endpoint: "https://user:pass@fake-mcp.test/mcp"),
             Body(code: "other", authentication: "Header"),
+            Body(code: "other", authentication: "Header", parameterName: "Content-Type"),
             Body(code: "other", secret: "密钥"),
             Body(code: "other", timeoutSeconds: 301),
         })
@@ -345,7 +388,7 @@ public sealed class AiMcpServersTests : IDisposable
         using var database = new TestDatabase();
         await using var remote = await BasicAppTestServer.StartAsync(database.ConnectionString);
         await remote.SeedDefaultsAsync();
-        await using var server = await StartAsync(fake: false, builder => builder.Services.PostConfigure<HttpClientFactoryOptions>(McpConnector.HttpClientName, options => options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = remote.Server.CreateHandler())));
+        await using var server = await StartAsync(fake: false, builder => builder.Services.PostConfigure<HttpClientFactoryOptions>(McpClientFeature.HttpClientName, options => options.HttpMessageHandlerBuilderActions.Add(handlers => handlers.PrimaryHandler = remote.Server.CreateHandler())));
         var id = (await CreateAsync(server, code: "branch", endpoint: "http://remote.test/mcp", secret: TestTokens.Issue("bob", "acme", "viewer"))).GetProperty("id").GetString()!;
 
         var synced = await PostAsync(server, $"/api/mcp-servers/{id}:sync");
@@ -549,7 +592,7 @@ public sealed class AiMcpServersTests : IDisposable
     {
         var token = await SuperAdminAsync(server);
         await server.Services.GetRequiredService<AuditLogWriter>().FlushAsync(CancellationToken.None);
-        var (listed, page) = await SendAsync(server, HttpMethod.Post, "/api/outbound-call-logs:list", new { page = new { index = 1, size = 100 }, filters = new[] { new { field = "client", @operator = "eq", value = McpConnector.HttpClientName } } }, token);
+        var (listed, page) = await SendAsync(server, HttpMethod.Post, "/api/outbound-call-logs:list", new { page = new { index = 1, size = 100 }, filters = new[] { new { field = "client", @operator = "eq", value = McpClientFeature.HttpClientName } } }, token);
         Assert.True(listed.StatusCode == HttpStatusCode.OK, page.GetRawText());
         var details = new List<JsonElement>();
         foreach (var row in page.GetProperty("items").EnumerateArray())

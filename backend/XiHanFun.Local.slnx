@@ -34,6 +34,7 @@
   <Folder Name="/XiHan.Framework/framework/src/">
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.AI.Abstractions/XiHan.Framework.AI.Abstractions.csproj" />
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.AI.Conformance/XiHan.Framework.AI.Conformance.csproj" />
+    <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.AI.Mcp/XiHan.Framework.AI.Mcp.csproj" />
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.AI.OpenAI/XiHan.Framework.AI.OpenAI.csproj" />
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.AI.VectorData/XiHan.Framework.AI.VectorData.csproj" />
     <Project Path="../../XiHan.Framework/framework/src/XiHan.Framework.Auditing.Abstractions/XiHan.Framework.Auditing.Abstractions.csproj" />
