@@ -10,7 +10,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from '~/composables'
 import { applyFormAccess, ensureFormRenderer, linkAttachments, parseFormDocument, pickWritable } from '~/designers/form'
-import { createFormOptionLoader, loadRowOptions } from '~/designers/form-options'
+import { createFormOptionLoader } from '~/designers/form-options'
 import { attachmentHref, attachmentIdOf, hasPendingAttachments, openFormAttachment, uploadFormAttachment } from './form-attachments'
 
 /**
@@ -159,7 +159,6 @@ defineExpose({ collect })
       :readonly="readonly"
       @ready="onReady"
       @schema-error="failed = true"
-      @value-change="loadRowOptions"
     />
   </div>
 </template>

@@ -4,9 +4,9 @@
  */
 
 import type { FormDocument } from '@xihan-form/core'
-import type { OptionItem, OptionLoader, XhFormRenderer } from '@xihan-form/runtime'
+import type { OptionItem, OptionLoader } from '@xihan-form/runtime'
 import type { ResponseOf } from '~/contracts'
-import { findNode, listBindings } from '@xihan-form/core'
+import { findNode } from '@xihan-form/core'
 import { formOptions } from '~/contracts'
 
 /**
@@ -186,43 +186,5 @@ export function createFormOptionLoader(documentOf: () => FormDocument | null | u
     return kind !== undefined && TREE_KINDS.has(kind)
       ? treeOf(options)
       : options.map(option => itemOf(option, flatName(option)))
-  }
-}
-
-/** 列表容器里的字段在各行的数据路径：沿键链往下，每进一层列表就按现有的行展开 */
-function rowPaths(values: unknown, keys: readonly string[], parent: DataPath = []): DataPath[] {
-  const [key, ...rest] = keys
-  if (key === undefined)
-    return []
-  const path = [...parent, key]
-  // 键走完了，这就是字段自己
-  if (rest.length === 0)
-    return [path]
-  const rows = (values as Record<string, unknown> | undefined)?.[key]
-  return Array.isArray(rows)
-    ? rows.flatMap((row, index) => rowPaths(row, rest, [...path, index]))
-    : []
-}
-
-/**
- * 给新加的行取选项，挂在渲染器或带预览的设计器的 value-change 上
- * 渲染器只在表单建好时把选项取一遍，之后加进来的行由宿主补上
- */
-export function loadRowOptions(event: Event): void {
-  // 设计器里别的控件也派发同名的事件，只认渲染器自己的
-  const renderer = event.composedPath()[0] as XhFormRenderer
-  if (renderer.localName !== 'xh-form-renderer' || !renderer.controller || !renderer.schema)
-    return
-  const { controller, schema } = renderer
-  const values = controller.getFormData()
-  for (const { node, path } of listBindings(schema)) {
-    // 顶层的字段在表单建好时取过了
-    if (path.length < 2 || node.type !== 'field' || !node.data.optionSource)
-      continue
-    for (const target of rowPaths(values, path)) {
-      // 还没取过的才取，已有的行不重复
-      if (controller.getOptions(target).status === 'idle')
-        void controller.reloadOptions(target)
-    }
   }
 }

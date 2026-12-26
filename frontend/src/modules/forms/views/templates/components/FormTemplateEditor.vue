@@ -15,7 +15,7 @@ import { formTemplates } from '~/contracts'
 import { DesignerMenubarTitle, DesignerStatusText } from '~/designers'
 import { parseFormDocument } from '~/designers/form'
 import { ensureFormDesigner } from '~/designers/form-designer'
-import { createFormOptionLoader, loadRowOptions } from '~/designers/form-options'
+import { createFormOptionLoader } from '~/designers/form-options'
 import { useDesignerSettings } from '~/designers/settings'
 import { useAccessStore } from '~/stores'
 import { createFormHostExtension } from './form-host-extension'
@@ -274,7 +274,6 @@ defineExpose({ confirmDiscard })
         :readonly="!canUpdate"
         @dirty-change="onDirtyChange"
         @settings-change="designerSettings.onSettingsChange"
-        @value-change="loadRowOptions"
         @save="save"
         @close="handleClose"
       >
