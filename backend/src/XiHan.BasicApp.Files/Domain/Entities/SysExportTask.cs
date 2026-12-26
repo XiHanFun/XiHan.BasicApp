@@ -14,7 +14,7 @@ namespace XiHan.BasicApp.Files.Domain.Entities;
 /// 导出做成后台任务而不是一次同步调用：大列表要逐页取、逐行写文件，耗时可能很长，提交即返回，状态、进度与结果记在这张表，进度另经推送告诉发起人
 /// 不另写导出提供方，导出的就是某个 <c>.list</c> 操作本身（<see cref="BusinessType"/>）：后台以发起人的凭据经全管道逐页调它，权限、租户、数据范围与字段安全都与发起人自己查询一致
 /// 查询与列在提交时存成快照（JSON），执行时照提交那一刻的筛选与列导出
-/// 发起人的凭据只随作业放在进程内队列、不落库：进程重启后没执行完的任务无法续跑，启动时记为中断（失败）；失败经独立的短事务记下，那时发起人的凭据可能已经用不了
+/// 发起人的凭据只随作业放在进程内队列、不落库：进程不在了，它没执行完的任务无法续跑，记为中断（失败），靠 <see cref="HeartbeatAt"/> 认出来，不影响别的实例正在跑的；失败经独立的短事务记下，那时发起人的凭据可能已经用不了
 /// 结果存成 Files 的临时文件（7 天到期、访问级别「已登录」），任务只记文件 ID、文件名与大小；文件到期后由作业 <c>files.temporary.purge</c> 删掉，任务行留着
 /// 租户库实体，平台一侧租户为 <c>platform</c>；每人只看得到自己的任务，删除即软删并连同结果文件，执行中的不能删
 /// </remarks>
@@ -62,6 +62,9 @@ public sealed class SysExportTask : TenantScopedAuditedEntity
     /// <summary>
     /// 要导出的总行数（第一页返回后才知道）
     /// </summary>
+    /// <remarks>
+    /// 封顶在一次导出的上限，与结果文件里的行数一致
+    /// </remarks>
     [SugarColumn(ColumnName = "total_count", IsNullable = false, ColumnDescription = "要导出的总行数（第一页返回后才知道）")]
     public long TotalCount { get; set; }
 
@@ -106,7 +109,10 @@ public sealed class SysExportTask : TenantScopedAuditedEntity
     /// <summary>
     /// 失败原因
     /// </summary>
-    [SugarColumn(ColumnName = "error_message", Length = 1000, IsNullable = true, ColumnDescription = "失败原因")]
+    /// <remarks>
+    /// 成功但超过一次导出的上限、没有导全时，也写在这里
+    /// </remarks>
+    [SugarColumn(ColumnName = "error_message", Length = 1000, IsNullable = true, ColumnDescription = "失败原因，或没有导全的说明")]
     public string? ErrorMessage { get; set; }
 
     /// <summary>
@@ -114,6 +120,15 @@ public sealed class SysExportTask : TenantScopedAuditedEntity
     /// </summary>
     [SugarColumn(ColumnName = "started_at", IsNullable = true, ColumnDescription = "开始执行时间")]
     public DateTimeOffset? StartedAt { get; set; }
+
+    /// <summary>
+    /// 执行它的进程最近一次报活的时间
+    /// </summary>
+    /// <remarks>
+    /// 提交时写上，排队与执行期间由持有作业的进程定时更新；没执行完又太久没更新的即那个进程已经不在，记为中断
+    /// </remarks>
+    [SugarColumn(ColumnName = "heartbeat_at", IsNullable = true, ColumnDescription = "执行它的进程最近一次报活的时间")]
+    public DateTimeOffset? HeartbeatAt { get; set; }
 
     /// <summary>
     /// 结束时间（成功或失败）
@@ -189,7 +204,7 @@ public enum ExportTaskStatus
     Success = 2,
 
     /// <summary>
-    /// 失败（含取消与进程重启中断）
+    /// 失败（含取消与中断）
     /// </summary>
     Failed = 3,
 }

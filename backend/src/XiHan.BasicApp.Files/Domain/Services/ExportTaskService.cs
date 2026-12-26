@@ -112,6 +112,7 @@ public sealed class ExportTaskService(SideRows rows, FileService files, FileTask
             QuerySnapshot = string.IsNullOrWhiteSpace(submission.QuerySnapshot) ? null : submission.QuerySnapshot,
             FieldsSnapshot = submission.FieldsSnapshot,
             RequesterId = requester,
+            HeartbeatAt = clock.GetUtcNow(),
         };
         await rows.InsertAsync(task, context.CancellationToken).ConfigureAwait(false);
         // 入队早于本次事务提交，后台读不到任务时会稍等再读。凭据只放在内存的作业里，不写进任务表

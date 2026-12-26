@@ -130,6 +130,7 @@ public sealed class ImportTaskService(SideRows rows, FileService files, FileTask
             SourceFileId = source.Id,
             SourceFileName = source.OriginalName,
             RequesterId = requester,
+            HeartbeatAt = clock.GetUtcNow(),
         };
         await rows.InsertAsync(task, context.CancellationToken).ConfigureAwait(false);
         // 入队早于本次事务提交，后台读不到任务时会稍等再读。凭据与其余字段只放在内存的作业里，不写进任务表

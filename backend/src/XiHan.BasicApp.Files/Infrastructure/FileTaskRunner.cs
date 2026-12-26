@@ -1,16 +1,19 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using SqlSugar;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Entities;
 using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Schema;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Pipeline;
@@ -40,20 +43,42 @@ public abstract record FileTaskJob(Guid TaskId, string Side, string TaskName, Gu
 /// 导出或导入的队列（进程内）：提交时入队，后台循环取出执行
 /// </summary>
 /// <remarks>
-/// 进程重启时队列里的作业随之丢失，对应任务在启动时记为中断
+/// 进程没了，手里的作业随之丢失，对应任务由还在的进程（或重启后的自己）记为中断
 /// </remarks>
 /// <typeparam name="TJob">作业</typeparam>
 public sealed class FileTaskJobs<TJob>
     where TJob : FileTaskJob
 {
     private readonly Channel<TJob> _channel = Channel.CreateUnbounded<TJob>(new UnboundedChannelOptions { SingleReader = false, SingleWriter = false });
+    private readonly ConcurrentDictionary<Guid, TJob> _held = new();
+
+    /// <summary>
+    /// 本进程手里的作业：排队中的与正在执行的
+    /// </summary>
+    public IReadOnlyCollection<TJob> Held => [.. _held.Values];
 
     /// <summary>
     /// 入队
     /// </summary>
     /// <param name="job">作业</param>
     /// <returns>入队成功为真</returns>
-    public bool Enqueue(TJob job) => _channel.Writer.TryWrite(job);
+    public bool Enqueue(TJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        // 先算在手里再入队：反过来的话，后台可能已经执行完、松了手，这里又把它加回来
+        _held[job.TaskId] = job;
+        return _channel.Writer.TryWrite(job);
+    }
+
+    /// <summary>
+    /// 松开一个执行完的作业，之后不再替它报活
+    /// </summary>
+    /// <param name="job">作业</param>
+    public void Release(TJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        _held.TryRemove(job.TaskId, out _);
+    }
 
     /// <summary>
     /// 逐个读出作业
@@ -64,11 +89,12 @@ public sealed class FileTaskJobs<TJob>
 }
 
 /// <summary>
-/// 导出与导入共用的后台执行：排队、领取、记失败、推进度
+/// 导出与导入共用的后台执行：排队、领取、报活、记失败、推进度
 /// </summary>
 /// <remarks>
 /// 至多并发 2。各步以发起人的凭据新开调用、经全管道执行（授权、租户、数据范围与字段安全都与发起人自己操作一致），凭据过期或会话吊销即失败
-/// 失败与中断经独立的短事务记到任务上，那时发起人的凭据可能已经用不了
+/// 失败与中断不走发起人的凭据，在任务所在的那一侧的库里单独写：那时凭据可能已经用不了
+/// 多个实例各跑各的：每个进程替手里的任务报活（<see cref="FileTaskHeartbeat"/>），只把太久没人报活的记为中断
 /// 进度经 <see cref="RealtimeMethods.TaskProgress"/> 推给发起人，文案与错误按发起人提交时的区域翻译。没装 Realtime 即不推，任务表照常记
 /// </remarks>
 /// <typeparam name="TJob">作业</typeparam>
@@ -76,9 +102,10 @@ public sealed class FileTaskJobs<TJob>
 /// <param name="queue">队列</param>
 /// <param name="scopes">作用域工厂</param>
 /// <param name="app">应用（执行管道）</param>
+/// <param name="tenantSchemas">租户的独立库</param>
 /// <param name="clock">时钟</param>
 /// <param name="logger">日志</param>
-public abstract partial class FileTaskRunner<TJob, TTask>(FileTaskJobs<TJob> queue, IServiceScopeFactory scopes, App app, TimeProvider clock, ILogger logger)
+public abstract partial class FileTaskRunner<TJob, TTask>(FileTaskJobs<TJob> queue, IServiceScopeFactory scopes, App app, TenantSchemas tenantSchemas, TimeProvider clock, ILogger logger)
     where TJob : FileTaskJob
     where TTask : TenantScopedAuditedEntity, new()
 {
@@ -86,6 +113,14 @@ public abstract partial class FileTaskRunner<TJob, TTask>(FileTaskJobs<TJob> que
     /// 文件名（不含扩展名）最长多少个字符
     /// </summary>
     private const int MaxFileNameLength = 200;
+
+    /// <summary>
+    /// 中断的任务记的失败原因
+    /// </summary>
+    /// <remarks>
+    /// 前端按它换成文案
+    /// </remarks>
+    private const string Interrupted = "interrupted";
 
     /// <summary>
     /// 任务种类：<c>export</c> 或 <c>import</c>
@@ -126,44 +161,83 @@ public abstract partial class FileTaskRunner<TJob, TTask>(FileTaskJobs<TJob> que
     protected TimeProvider Clock { get; } = clock;
 
     /// <summary>
-    /// 后台循环：并发执行队列里的作业，直到取消
+    /// 后台循环：执行队列里的作业，同时替手里的任务报活、收拾中断的，直到取消
     /// </summary>
     /// <param name="cancellationToken">取消令牌（应用停止）</param>
     /// <returns>循环结束</returns>
-    public async Task RunAsync(CancellationToken cancellationToken)
+    public Task RunAsync(CancellationToken cancellationToken) => Task.WhenAll(ExecuteQueuedAsync(cancellationToken), WatchAsync(cancellationToken));
+
+    /// <summary>
+    /// 替手里的任务报活
+    /// </summary>
+    /// <remarks>
+    /// 一侧写不进只记日志：下一轮再报，连着几轮都写不进，这些任务会被别的实例记为中断
+    /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>表示这一轮的任务</returns>
+    public Task KeepAliveAsync(CancellationToken cancellationToken) => ChangeHeldAsync(Alive(Clock.GetUtcNow()), cancellationToken);
+
+    /// <summary>
+    /// 把手里没执行完的任务记为中断
+    /// </summary>
+    /// <remarks>
+    /// 应用正常停止时用，不用等报活时间过期
+    /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>表示收尾的任务</returns>
+    public Task InterruptHeldAsync(CancellationToken cancellationToken) => ChangeHeldAsync(Failed(Interrupted, Clock.GetUtcNow()), cancellationToken);
+
+    /// <summary>
+    /// 把没人在跑的任务记为中断
+    /// </summary>
+    /// <remarks>
+    /// 排队中或执行中、又太久没报活：提交它的进程已经不在，凭据只在那个进程的内存里，续不了。别的实例正在跑的有报活，不受影响
+    /// </remarks>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>表示这一轮的任务</returns>
+    public async Task InterruptLeftoversAsync(CancellationToken cancellationToken)
     {
-        try
+        var now = Clock.GetUtcNow();
+        var expired = Expired(now - FileTaskHeartbeat.Expiry);
+        // 平台与共库的租户在同一个库里，不分侧一次改完；独立库逐个来
+        List<string?> databases = [null];
+        var ready = await tenantSchemas.ReadyTenantsAsync(cancellationToken).ConfigureAwait(false);
+        if (ready.TryGetValue(out var dedicated))
         {
-            // 一个作业抛异常只把它自己的任务记为失败，循环接着取后面的作业
-            await Parallel.ForEachAsync(queue.ReadAllAsync(cancellationToken), new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = cancellationToken }, async (job, token) =>
-            {
-                try
-                {
-                    await ExecuteAsync(job, token).ConfigureAwait(false);
-                }
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                {
-                    LogCrashed(logger, exception, Kind, job.TaskId);
-                    await FailAsync(job, exception.GetType().FullName ?? exception.GetType().Name, CancellationToken.None).ConfigureAwait(false);
-                }
-            }).ConfigureAwait(false);
+            databases.AddRange(dedicated);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        else
         {
-            // 应用停止：未完成的任务下次启动时记为中断
+            LogTenantsUnreadable(logger, Kind, ready.Error!.Code);
+        }
+
+        foreach (var side in databases)
+        {
+            try
+            {
+                await ChangeAsync(side, Failed(Interrupted, now), Unfinished, rows => rows.Where(expired), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // 一个库连不上不耽误别的库，下一轮再来
+                LogChangeFailed(logger, exception, Kind, side ?? TenantIds.Platform);
+            }
         }
     }
 
     /// <summary>
-    /// 启动时把上次没执行完的任务记为中断
+    /// 太久没报活的任务
     /// </summary>
-    /// <remarks>
-    /// 没执行完即排队中、执行中：它们的凭据只在上个进程的内存里
-    /// </remarks>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>结果</returns>
-    public async Task<Result> InterruptLeftoversAsync(CancellationToken cancellationToken)
-        => (await MarkFailedAsync(Unfinished, null, "interrupted", cancellationToken).ConfigureAwait(false)).Outcome;
+    /// <param name="before">报活时间早于它即太久</param>
+    /// <returns>条件；从来没报过活的也算</returns>
+    protected abstract Expression<Func<TTask, bool>> Expired(DateTimeOffset before);
+
+    /// <summary>
+    /// 报活时要改的列
+    /// </summary>
+    /// <param name="now">此刻</param>
+    /// <returns>改列的表达式</returns>
+    protected abstract Expression<Func<TTask, TTask>> Alive(DateTimeOffset now);
 
     /// <summary>
     /// 执行一个作业
@@ -296,7 +370,7 @@ public abstract partial class FileTaskRunner<TJob, TTask>(FileTaskJobs<TJob> que
     /// 把任务记为失败并告诉发起人
     /// </summary>
     /// <remarks>
-    /// 独立的短事务，按 ID 改，不依赖发起人的凭据。任务已经成功或已删除时没有改到行，不再推失败；记不下来也照推，灵动岛那一条要收尾
+    /// 在任务所在的那一侧按 ID 改，不依赖发起人的凭据。任务已经成功或已删除时没有改到行，不再推失败；记不下来也照推，灵动岛那一条要收尾
     /// </remarks>
     /// <param name="job">作业</param>
     /// <param name="message">失败原因，超过 1000 个字符截断</param>
@@ -305,16 +379,21 @@ public abstract partial class FileTaskRunner<TJob, TTask>(FileTaskJobs<TJob> que
     protected async Task FailAsync(TJob job, string message, CancellationToken cancellationToken)
     {
         var reason = Texts.Clip(message, 1000);
-        // 已成功的不改回失败：结果已经可用；删掉的也不再动
-        var (outcome, updated) = await MarkFailedAsync(NotSucceeded, job.TaskId, reason, cancellationToken).ConfigureAwait(false);
-        // 记不进只写日志、仍往下推；一行都没改到说明任务已经成功或已删除，不推失败
-        if (outcome.IsFailure)
+        var taskId = job.TaskId;
+        try
         {
-            LogFailNotRecorded(logger, Kind, job.TaskId, outcome.Error!.Code);
+            // 已成功的不改回失败：结果已经可用；删掉的也不再动
+            var updated = await ChangeAsync(job.Side, Failed(reason, Clock.GetUtcNow()), NotSucceeded, rows => rows.Where(t => t.Id == taskId), cancellationToken).ConfigureAwait(false);
+            // 一行都没改到说明任务已经成功或已删除，不推失败
+            if (updated == 0)
+            {
+                return;
+            }
         }
-        else if (updated == 0)
+        catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            return;
+            // 记不进只写日志，仍往下推
+            LogFailNotRecorded(logger, exception, Kind, taskId);
         }
 
         // 在管道外推送，立即发出；用不取消的令牌，应用停止时也让发起人收到结局
@@ -401,34 +480,107 @@ public abstract partial class FileTaskRunner<TJob, TTask>(FileTaskJobs<TJob> que
         => App.CreateContext(services, new InvocationContextOptions { Baggage = job.Locale is null ? null : new Dictionary<string, string>(StringComparer.Ordinal) { [BaggageKeys.Locale] = job.Locale } }, cancellationToken);
 
     /// <summary>
-    /// 在独立的短事务里把任务记为失败
+    /// 并发执行队列里的作业，直到取消
     /// </summary>
-    /// <param name="which">改哪些任务（已删除的不改）</param>
-    /// <param name="taskId">只改这一个任务；为空即全部</param>
-    /// <param name="reason">失败原因</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>写入的结果与改到的行数</returns>
-    private async Task<(Result Outcome, int Updated)> MarkFailedAsync(Expression<Func<TTask, bool>> which, Guid? taskId, string reason, CancellationToken cancellationToken)
+    /// <param name="cancellationToken">取消令牌（应用停止）</param>
+    /// <returns>循环结束</returns>
+    private async Task ExecuteQueuedAsync(CancellationToken cancellationToken)
     {
-        var updated = 0;
-        var outcome = await StoreScope.WriteAsync(Scopes, async (services, ct) =>
+        try
         {
-            var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
-            var rows = unitOfWork.ConnectionFor(typeof(TTask)).Updateable<TTask>()
-                .SetColumns(Failed(reason, Clock.GetUtcNow()))
+            // 一个作业抛异常只把它自己的任务记为失败，循环接着取后面的作业
+            await Parallel.ForEachAsync(queue.ReadAllAsync(cancellationToken), new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = cancellationToken }, async (job, token) =>
+            {
+                try
+                {
+                    await ExecuteAsync(job, token).ConfigureAwait(false);
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException || !token.IsCancellationRequested)
+                {
+                    // 应用没在停却冒出来的取消（如存储请求超时）也是执行失败，放过去会让整个循环停下
+                    LogCrashed(logger, exception, Kind, job.TaskId);
+                    await FailAsync(job, exception.GetType().FullName ?? exception.GetType().Name, CancellationToken.None).ConfigureAwait(false);
+                }
+
+                // 应用停止时走不到这里：没执行完的还算在手里，停下时一并记为中断
+                queue.Release(job);
+            }).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // 应用停止，不是出错
+        }
+    }
+
+    /// <summary>
+    /// 定时报活、收拾中断的任务，直到取消
+    /// </summary>
+    /// <param name="cancellationToken">取消令牌（应用停止）</param>
+    /// <returns>循环结束</returns>
+    private async Task WatchAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(FileTaskHeartbeat.Interval, Clock);
+            var round = 0;
+            do
+            {
+                // 先报自己的再收拾别人的：反过来的话，数据库断了一阵刚恢复时，自己还在跑的会先被当成过期
+                await KeepAliveAsync(cancellationToken).ConfigureAwait(false);
+                if (round++ % FileTaskHeartbeat.RoundsPerSweep == 0)
+                {
+                    await InterruptLeftoversAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // 应用停止，不是出错
+        }
+    }
+
+    /// <summary>
+    /// 逐侧改手里没执行完的任务
+    /// </summary>
+    /// <param name="columns">改哪些列</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>表示这一轮的任务</returns>
+    private async Task ChangeHeldAsync(Expression<Func<TTask, TTask>> columns, CancellationToken cancellationToken)
+    {
+        foreach (var jobs in queue.Held.GroupBy(static j => j.Side, StringComparer.Ordinal))
+        {
+            var taskIds = jobs.Select(static j => j.TaskId).ToList();
+            try
+            {
+                await ChangeAsync(jobs.Key, columns, Unfinished, rows => rows.Where(t => taskIds.Contains(t.Id)), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // 一侧写不进不耽误别的侧
+                LogChangeFailed(logger, exception, Kind, jobs.Key);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 在某一侧的库里改一批任务
+    /// </summary>
+    /// <param name="side">哪一侧，独立库的租户连到它自己的库；为空即平台库，不分侧</param>
+    /// <param name="columns">改哪些列</param>
+    /// <param name="which">改哪些状态的任务（已删除的不改）</param>
+    /// <param name="narrow">再按什么条件收窄</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>改到的行数；连不上或写不进时抛出</returns>
+    private async Task<int> ChangeAsync(string? side, Expression<Func<TTask, TTask>> columns, Expression<Func<TTask, bool>> which, Func<IUpdateable<TTask>, IUpdateable<TTask>> narrow, CancellationToken cancellationToken)
+        => await StoreScope.InSideAsync(Scopes, side, async (services, ct) =>
+        {
+            var rows = services.GetRequiredService<SqlSugarUnitOfWork>().ConnectionFor(typeof(TTask)).Updateable<TTask>()
+                .SetColumns(columns)
                 .Where(t => !t.IsDeleted)
                 .Where(which);
-            if (taskId is { } id)
-            {
-                rows = rows.Where(t => t.Id == id);
-            }
-
-            updated = await rows.ExecuteCommandAsync(ct).ConfigureAwait(false);
-            return Result.Success();
+            return await narrow(rows).ExecuteCommandAsync(ct).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
-        return (outcome, updated);
-    }
 
     /// <summary>
     /// 记一条错误：任务抛了异常
@@ -453,9 +605,28 @@ public abstract partial class FileTaskRunner<TJob, TTask>(FileTaskJobs<TJob> que
     /// 记一条警告：失败没能记到任务上
     /// </summary>
     /// <param name="logger">日志</param>
+    /// <param name="exception">写入时的异常</param>
     /// <param name="kind">任务种类</param>
     /// <param name="taskId">任务 ID</param>
-    /// <param name="code">没记进去的错误码</param>
-    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "The failure of the {Kind} task {TaskId} was not recorded ({Code}).")]
-    private static partial void LogFailNotRecorded(ILogger logger, string kind, Guid taskId, string code);
+    [LoggerMessage(EventId = 3, Level = LogLevel.Warning, Message = "The failure of the {Kind} task {TaskId} was not recorded.")]
+    private static partial void LogFailNotRecorded(ILogger logger, Exception exception, string kind, Guid taskId);
+
+    /// <summary>
+    /// 记一条警告：一侧的任务没能报活或记为中断
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="exception">写入时的异常</param>
+    /// <param name="kind">任务种类</param>
+    /// <param name="side">哪一侧</param>
+    [LoggerMessage(EventId = 4, Level = LogLevel.Warning, Message = "The {Kind} tasks of '{Side}' could not be updated; retrying in the next round.")]
+    private static partial void LogChangeFailed(ILogger logger, Exception exception, string kind, string side);
+
+    /// <summary>
+    /// 记一条警告：读不到有哪些独立库，这一轮只收拾平台库
+    /// </summary>
+    /// <param name="logger">日志</param>
+    /// <param name="kind">任务种类</param>
+    /// <param name="code">读租户目录的错误码</param>
+    [LoggerMessage(EventId = 5, Level = LogLevel.Warning, Message = "The tenant databases could not be listed ({Code}); interrupted {Kind} tasks are only looked for in the platform database this round.")]
+    private static partial void LogTenantsUnreadable(ILogger logger, string kind, string code);
 }

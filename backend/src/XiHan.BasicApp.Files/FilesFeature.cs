@@ -141,9 +141,7 @@ public sealed class FilesFeature : IHostedFeature, IDisposable
 
         _runner = services.GetRequiredService<ExportRunner>();
         _importer = services.GetRequiredService<ImportRunner>();
-        // 上个进程没执行完的导出与导入：凭据（与导入的其余字段）随进程丢了，记为中断
-        await _runner.InterruptLeftoversAsync(cancellationToken).ConfigureAwait(false);
-        await _importer.InterruptLeftoversAsync(cancellationToken).ConfigureAwait(false);
+        // 没人在跑的旧任务由循环的第一轮记为中断，不在这里等：要逐个连租户的独立库，有连不上的会拖慢启动
         _stopping = new CancellationTokenSource();
         _loop = _runner.RunAsync(_stopping.Token);
         _importLoop = _importer.RunAsync(_stopping.Token);
@@ -153,15 +151,18 @@ public sealed class FilesFeature : IHostedFeature, IDisposable
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         // 没启动完或已经停过，没有循环要停
-        if (_stopping is null || _loop is null || _importLoop is null)
+        if (_stopping is null || _loop is null || _importLoop is null || _runner is null || _importer is null)
         {
             return;
         }
 
-        // 先发出停止信号，再等导出与导入两个循环退出；没执行完的任务下次启动时记为中断
+        // 先发出停止信号，再等导出与导入两个循环退出
         await _stopping.CancelAsync().ConfigureAwait(false);
         await _loop.ConfigureAwait(false);
         await _importLoop.ConfigureAwait(false);
+        // 没执行完的当场记为中断：凭据（与导入的其余字段）随进程丢了，谁都续不了
+        await _runner.InterruptHeldAsync(cancellationToken).ConfigureAwait(false);
+        await _importer.InterruptHeldAsync(cancellationToken).ConfigureAwait(false);
         _stopping.Dispose();
         _stopping = null;
         _loop = null;

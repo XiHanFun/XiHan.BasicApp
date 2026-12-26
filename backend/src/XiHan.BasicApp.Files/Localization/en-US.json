@@ -100,6 +100,7 @@
   "files.export.progress_rows": "{processed}/{total} rows",
   "files.export.progress_succeeded": "{name} exported",
   "files.export.progress_succeeded_detail": "{count} rows in total. Download it from the Export Center.",
+  "files.export.progress_truncated_detail": "Incomplete: only the first {count} of {total} rows were exported. Narrow the filters and export the rest separately.",
   "files.export.progress_failed": "Failed to export {name}",
   "files.import.not_found": "Import task {id} does not exist.",
   "files.import.target_invalid": "{businessType} is not a bulk import operation.",

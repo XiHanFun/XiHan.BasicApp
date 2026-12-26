@@ -25,7 +25,7 @@ const resource = {
 | 总带着页面自己的条件，不该导「全部」 | 加 `{ searchOnly: true }` |
 | 某一列的值是在浏览器里算的 | 加 `{ columnPaths: { lastRun: 'last.startedAt' } }`，写出它在响应里的位置；写 `null` 就不导这一列 |
 
-一次最多写 100 万行，多出来的不会写进文件，也不会报错，数据更多时按时间分几次导。
+一次最多写 100 万行，多出来的不会写进文件，完成提示和导出中心会写明只导了多少行、一共多少行。数据更多时按时间分几次导。
 
 ::: tip 工具栏没有「导出」
 页面没写 `exportPermission`，或当前账号没有这个权限码。照抄 `frontend/src/modules/access/views/constraint-rules/`：`index.vue` 写了权限码，`constraint-rule.ts` 写了 `exportCenter`。

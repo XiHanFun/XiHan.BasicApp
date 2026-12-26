@@ -10,6 +10,7 @@ using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Domain.Services;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Schema;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Primitives;
@@ -21,7 +22,7 @@ namespace XiHan.BasicApp.Files.Infrastructure;
 /// 一个待执行的导出
 /// </summary>
 /// <remarks>
-/// 时区只在作业里：没执行完的任务重启后不续跑，不用落库
+/// 时区只在作业里：没执行完的任务不会由别的进程续跑，不用落库
 /// </remarks>
 /// <param name="TaskId">任务 ID</param>
 /// <param name="Side">任务所在的侧</param>
@@ -43,10 +44,11 @@ public sealed record ExportJob(Guid TaskId, string Side, string TaskName, Guid R
 /// <param name="queue">导出队列</param>
 /// <param name="scopes">作用域工厂</param>
 /// <param name="app">应用（执行管道）</param>
+/// <param name="tenantSchemas">租户的独立库</param>
 /// <param name="clock">时钟</param>
 /// <param name="logger">日志</param>
-public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFactory scopes, App app, TimeProvider clock, ILogger<ExportRunner> logger)
-    : FileTaskRunner<ExportJob, SysExportTask>(queue, scopes, app, clock, logger)
+public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFactory scopes, App app, TenantSchemas tenantSchemas, TimeProvider clock, ILogger<ExportRunner> logger)
+    : FileTaskRunner<ExportJob, SysExportTask>(queue, scopes, app, tenantSchemas, clock, logger)
 {
     /// <summary>
     /// 一次取多少行（列表操作的页大小上限）
@@ -56,7 +58,10 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
     /// <summary>
     /// 一次导出至多多少行
     /// </summary>
-    public const long MaxRows = 1_000_000;
+    /// <remarks>
+    /// 多出来的不写，完成时告诉发起人没有导全
+    /// </remarks>
+    public long MaxRows { get; init; } = 1_000_000;
 
     /// <summary>
     /// 结果文件保留多久
@@ -82,6 +87,12 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
 
     /// <inheritdoc />
     protected override Expression<Func<SysExportTask, bool>> NotSucceeded => static t => t.Status != ExportTaskStatus.Success;
+
+    /// <inheritdoc />
+    protected override Expression<Func<SysExportTask, bool>> Expired(DateTimeOffset before) => t => !t.HeartbeatAt.HasValue || t.HeartbeatAt < before;
+
+    /// <inheritdoc />
+    protected override Expression<Func<SysExportTask, SysExportTask>> Alive(DateTimeOffset now) => t => new SysExportTask { HeartbeatAt = now };
 
     /// <inheritdoc />
     protected override bool Start(SysExportTask task)
@@ -128,13 +139,13 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
         try
         {
             var written = await WriteAsync(job, task, columns, temp, cancellationToken).ConfigureAwait(false);
-            if (written.IsFailure)
+            if (!written.TryGetValue(out var matched))
             {
                 await FailAsync(job, written.Error!.Message, cancellationToken).ConfigureAwait(false);
                 return;
             }
 
-            var saved = await SaveAsync(job, task, temp, cancellationToken).ConfigureAwait(false);
+            var saved = await SaveAsync(job, task, temp, matched, cancellationToken).ConfigureAwait(false);
             if (saved.IsFailure)
             {
                 await FailAsync(job, saved.Error!.Message, cancellationToken).ConfigureAwait(false);
@@ -160,8 +171,8 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
     /// <param name="columns">要导出的列</param>
     /// <param name="temp">临时文件路径</param>
     /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>哪一页取不到或进度写不进就返回那个失败</returns>
-    private async Task<Result> WriteAsync(ExportJob job, SysExportTask task, IReadOnlyList<ExportColumn> columns, string temp, CancellationToken cancellationToken)
+    /// <returns>符合条件的行数，可能超过写进文件的行数；哪一页取不到或进度写不进就返回那个失败</returns>
+    private async Task<Result<long>> WriteAsync(ExportJob job, SysExportTask task, IReadOnlyList<ExportColumn> columns, string temp, CancellationToken cancellationToken)
     {
         // 以提交时的查询快照为底；范围是全部时去掉筛选与关键字，只留排序
         var query = (string.IsNullOrWhiteSpace(task.QuerySnapshot) ? null : JsonNode.Parse(task.QuerySnapshot) as JsonObject) ?? [];
@@ -175,6 +186,7 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
         var single = task.Scope == ExportScope.CurrentPage;
         var startIndex = single && query["page"]?["index"]?.GetValue<int>() is { } index and > 0 ? index : 1;
         var size = single && query["page"]?["size"]?.GetValue<int>() is { } given and > 0 ? Math.Min(given, PageSize) : PageSize;
+        long matched = 0;
         var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous);
         await using (output.ConfigureAwait(false))
         {
@@ -195,8 +207,9 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
                         return fetched.Error!;
                     }
 
-                    // 总行数封顶在一次导出的上限，多出来的行不写
-                    total = single ? result.Items.Count : Math.Min(result.Total, MaxRows);
+                    // 总行数封顶在一次导出的上限，多出来的行不写；封顶之前的数留着，完成时说明没有导全
+                    matched = single ? result.Items.Count : result.Total;
+                    total = Math.Min(matched, MaxRows);
                     foreach (var item in result.Items)
                     {
                         if (processed >= MaxRows)
@@ -232,7 +245,7 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
                     }, cancellationToken).ConfigureAwait(false);
                     if (reported.IsFailure)
                     {
-                        return reported;
+                        return reported.Error!;
                     }
 
                     if (notify)
@@ -252,7 +265,7 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
             }
         }
 
-        return Result.Success();
+        return matched;
     }
 
     /// <summary>
@@ -264,9 +277,10 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
     /// <param name="job">导出作业</param>
     /// <param name="task">导出任务</param>
     /// <param name="temp">写好的临时文件路径</param>
+    /// <param name="matched">符合条件的行数；超过一次导出的上限即没有导全</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>文件存不进就返回那个失败</returns>
-    private async Task<Result> SaveAsync(ExportJob job, SysExportTask task, string temp, CancellationToken cancellationToken)
+    private async Task<Result> SaveAsync(ExportJob job, SysExportTask task, string temp, long matched, CancellationToken cancellationToken)
     {
         var extension = ExportSinks.ExtensionOf(task.Format);
         var fileName = FileNameOf(task.TaskName) + extension;
@@ -298,9 +312,16 @@ public sealed class ExportRunner(FileTaskJobs<ExportJob> queue, IServiceScopeFac
                 current.FileName = file.OriginalName;
                 current.FileSize = file.Size;
                 current.FinishedAt = Clock.GetUtcNow();
+                var detail = context.Localize(FilesMessages.ExportProgressSucceededDetail, MessageArguments.Of(("count", current.ProcessedCount)));
+                // 没有导全的在完成提示与任务上都写明，免得把文件当成全部数据用
+                if (matched > MaxRows)
+                {
+                    detail = context.Localize(FilesMessages.ExportProgressTruncatedDetail, MessageArguments.Of(("count", current.ProcessedCount), ("total", matched)));
+                    current.ErrorMessage = detail;
+                }
+
                 await rows.UpdateAsync(current, context.CancellationToken).ConfigureAwait(false);
                 var label = context.Localize(FilesMessages.ExportProgressSucceeded, MessageArguments.Of(("name", job.TaskName)));
-                var detail = context.Localize(FilesMessages.ExportProgressSucceededDetail, MessageArguments.Of(("count", current.ProcessedCount)));
                 await PushAsync(context.Services, job, TaskProgressPayload.Succeeded(TaskIdOf(job), label, detail, FilesPages.ExportCenter.Route)).ConfigureAwait(false);
                 return Result.Success();
             }

@@ -359,6 +359,11 @@ public static class FilesMessages
     public const string ExportProgressSucceededDetail = "files.export.progress_succeeded_detail";
 
     /// <summary>
+    /// 导出进度：完成但没有导全的副文本（{count}、{total}）
+    /// </summary>
+    public const string ExportProgressTruncatedDetail = "files.export.progress_truncated_detail";
+
+    /// <summary>
     /// 导出进度：失败（{name}）
     /// </summary>
     public const string ExportProgressFailed = "files.export.progress_failed";

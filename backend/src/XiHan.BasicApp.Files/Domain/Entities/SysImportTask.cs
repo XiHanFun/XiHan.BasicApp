@@ -12,7 +12,7 @@ namespace XiHan.BasicApp.Files.Domain.Entities;
 /// </summary>
 /// <remarks>
 /// 把上传的 CSV 或 XLSX 逐行转换后，按批交给页面声明的批量导入操作；失败行连同原因写成结果文件（与源文件同格式，保留 7 天）
-/// 交给批量导入操作的其余参数（如初始密码）只在作业里、不落库，进程重启后未完成的任务记为中断
+/// 交给批量导入操作的其余参数（如初始密码）只在作业里、不落库，进程不在了，它没执行完的任务记为中断，靠 <see cref="HeartbeatAt"/> 认出来
 /// </remarks>
 [SugarTable(TableName = "sys_import_task", TableDescription = "导入任务：把上传的文件按批交给批量导入操作")]
 [SugarIndex("ix_sys_import_task_tenant_id_requester_id_created_at", nameof(TenantId), OrderByType.Asc, nameof(RequesterId), OrderByType.Asc, nameof(CreatedAt), OrderByType.Asc)]
@@ -115,6 +115,15 @@ public sealed class SysImportTask : TenantScopedAuditedEntity
     /// </summary>
     [SugarColumn(ColumnName = "started_at", IsNullable = true, ColumnDescription = "开始执行时间")]
     public DateTimeOffset? StartedAt { get; set; }
+
+    /// <summary>
+    /// 执行它的进程最近一次报活的时间
+    /// </summary>
+    /// <remarks>
+    /// 提交时写上，排队与执行期间由持有作业的进程定时更新；没执行完又太久没更新的即那个进程已经不在，记为中断
+    /// </remarks>
+    [SugarColumn(ColumnName = "heartbeat_at", IsNullable = true, ColumnDescription = "执行它的进程最近一次报活的时间")]
+    public DateTimeOffset? HeartbeatAt { get; set; }
 
     /// <summary>
     /// 结束时间

@@ -11,6 +11,7 @@ using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Domain.Services;
 using XiHan.BasicApp.Files.Operations.ImportTasks;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Runtime.Schema;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -48,10 +49,11 @@ public sealed record ImportJob(Guid TaskId, string Side, string TaskName, Guid R
 /// <param name="queue">导入队列</param>
 /// <param name="scopes">作用域工厂</param>
 /// <param name="app">应用（每步各走一次管道）</param>
+/// <param name="tenantSchemas">租户的独立库</param>
 /// <param name="clock">时钟</param>
 /// <param name="logger">日志</param>
-public sealed class ImportRunner(FileTaskJobs<ImportJob> queue, IServiceScopeFactory scopes, App app, TimeProvider clock, ILogger<ImportRunner> logger)
-    : FileTaskRunner<ImportJob, SysImportTask>(queue, scopes, app, clock, logger)
+public sealed class ImportRunner(FileTaskJobs<ImportJob> queue, IServiceScopeFactory scopes, App app, TenantSchemas tenantSchemas, TimeProvider clock, ILogger<ImportRunner> logger)
+    : FileTaskRunner<ImportJob, SysImportTask>(queue, scopes, app, tenantSchemas, clock, logger)
 {
     /// <summary>
     /// 每批交给批量导入操作的行数
@@ -92,6 +94,12 @@ public sealed class ImportRunner(FileTaskJobs<ImportJob> queue, IServiceScopeFac
 
     /// <inheritdoc />
     protected override Expression<Func<SysImportTask, bool>> NotSucceeded => static t => t.Status != ImportTaskStatus.Success;
+
+    /// <inheritdoc />
+    protected override Expression<Func<SysImportTask, bool>> Expired(DateTimeOffset before) => t => !t.HeartbeatAt.HasValue || t.HeartbeatAt < before;
+
+    /// <inheritdoc />
+    protected override Expression<Func<SysImportTask, SysImportTask>> Alive(DateTimeOffset now) => t => new SysImportTask { HeartbeatAt = now };
 
     /// <inheritdoc />
     protected override bool Start(SysImportTask task)

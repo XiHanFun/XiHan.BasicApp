@@ -100,6 +100,7 @@
   "files.export.progress_rows": "{processed}/{total}행",
   "files.export.progress_succeeded": "{name} 내보내기 완료",
   "files.export.progress_succeeded_detail": "총 {count}행. 내보내기 센터에서 다운로드할 수 있어요",
+  "files.export.progress_truncated_detail": "일부만 내보냈어요: 전체 {total}행 중 앞의 {count}행만 들어 있어요. 조건을 좁혀 나머지를 나눠서 내보내 주세요",
   "files.export.progress_failed": "{name} 내보내기 실패",
   "files.import.not_found": "가져오기 작업 {id}이(가) 없습니다.",
   "files.import.target_invalid": "{businessType}은(는) 일괄 가져오기 작업이 아닙니다.",
