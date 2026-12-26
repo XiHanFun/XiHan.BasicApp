@@ -335,7 +335,7 @@ public sealed partial class SchemaUpgrader(IServiceScopeFactory scopes, SchemaOp
         try
         {
             // 库已存在时什么都不做；不存在时经各库的维护库（postgres、master、mysql 的服务器连接）建库
-            client.DbMaintenance.CreateDatabase();
+            DatabaseCreation.EnsureCreated(client);
             return Result.Success();
         }
         catch (Exception exception) when (exception is DbException or SqlSugarException || exception.GetType() == typeof(Exception))

@@ -73,6 +73,22 @@ public sealed class ExternalDatabase : IAsyncDisposable
             : CreateOn(databaseType);
     }
 
+    /// <summary>
+    /// 在环境变量指向的服务器上占一个库名但不建库，没设即跳过用例
+    /// </summary>
+    /// <remarks>
+    /// 给验证自动建库的用例用；用例建出来的库在释放时删掉
+    /// </remarks>
+    /// <param name="databaseType">数据库类型名：PostgreSql、MySql 或 SqlServer</param>
+    public static ExternalDatabase Reserve(string databaseType)
+    {
+        var (variable, type) = Server(databaseType);
+        var server = Environment.GetEnvironmentVariable(variable)?.TrimEnd(';');
+        Assert.SkipWhen(string.IsNullOrWhiteSpace(server), $"{variable} is not set; this case only runs against a real {databaseType} server.");
+        var name = $"cg_{Guid.NewGuid():N}";
+        return new ExternalDatabase(type, server!, name, databaseType, $"{server};Database={name}");
+    }
+
     private static (string Variable, DbType Type) Server(string databaseType) => databaseType switch
     {
         "PostgreSql" => (PostgresDatabase.Variable, DbType.PostgreSQL),
