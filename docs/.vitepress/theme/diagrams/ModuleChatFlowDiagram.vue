@@ -18,7 +18,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       </defs>
 
       <!-- 消息 -->
-      <rect class="zone" x="16" y="16" width="748" height="140" rx="10" />
+      <rect class="zone" x="16" y="16" width="748" height="124" rx="10" />
       <text class="t2" x="30" y="36">消息：先落库，提交之后推送</text>
       <rect class="n" x="30" y="56" width="110" height="60" rx="8" />
       <text class="t bold c" x="85" y="80">发送端</text>
@@ -37,7 +37,6 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <line class="l-brand" x1="140" y1="86" x2="184" y2="86" marker-end="url(#mcf-ab)" />
       <line class="l" x1="396" y1="86" x2="440" y2="86" marker-end="url(#mcf-a)" />
       <line class="l" x1="572" y1="86" x2="616" y2="86" marker-end="url(#mcf-a)" />
-      <text class="t3" x="186" y="144">断线回来按序号游标取 history 补齐；已读位只前移，推给全体成员</text>
 
       <!-- 通话 -->
       <rect class="zone" x="16" y="172" width="748" height="286" rx="10" />

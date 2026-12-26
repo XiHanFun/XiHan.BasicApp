@@ -5,7 +5,7 @@ description: 实现、重构、审查或测试 XiHan.BasicApp 前端（frontend/
 
 # XiHan.BasicApp 前端开发
 
-用于 `frontend/`。开始前读 `references/frontend.md`；视觉与交互改动读其中「视觉」一节与 `docs/frontend/theme.md`。
+用于 `frontend/`。开始前读 `references/frontend.md`；视觉与交互改动读其中「视觉」一节与 `docs/basics/theme.md`。
 
 ## 边界
 

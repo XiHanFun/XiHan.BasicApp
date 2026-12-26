@@ -5,7 +5,7 @@ description: 设计、变更、审查或诊断 XiHan.BasicApp 前后端契约时
 
 # XiHan.BasicApp 全栈契约
 
-用于 `backend/`、`frontend/` 之间的契约，以及 `docs/` 与 `plans/` 的同步。契约形态先读 `references/contracts.md`；涉及框架锁定、配置、Provider、表结构或部署时读 `references/operations.md`。设计依据是 `docs/why.md`、`docs/api-guide.md` 与 `docs/backend/contracts.md`。
+用于 `backend/`、`frontend/` 之间的契约，以及 `docs/` 与 `plans/` 的同步。契约形态先读 `references/contracts.md`；涉及框架锁定、配置、Provider、表结构或部署时读 `references/operations.md`。设计依据是 `docs/start/why.md`、`docs/reference/api.md` 与 `docs/basics/contract.md`。
 
 ## 契约清单
 

@@ -35,4 +35,4 @@ pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/
 dotnet publish backend/samples/CrmPlugin -c Release -r win-x64 --self-contained false -o artifacts/crm/runtimes/win-x64
 ```
 
-包的格式与安装前的核对见文档[插件](../../../docs/backend/plugins.md)。
+包的格式与安装前的核对见文档[插件](../../../docs/mastery/plugin-development.md)。

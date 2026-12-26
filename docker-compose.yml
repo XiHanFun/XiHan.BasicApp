@@ -5,7 +5,7 @@
 # - init 服务先执行表结构升级与种子（可重复执行，每次 up 都会跑一遍），完成后后端才启动
 # - 前端 http://localhost:${FRONTEND_PORT}，用 superadmin 与 .env 里的 SUPERADMIN_PASSWORD 登录，登录后立即修改密码
 # - 单实例零外部依赖：缓存与消息走进程内实现；要 Redis、RabbitMQ、Qdrant、通话的 TURN 中继时打开文末注释掉的服务
-# 完整配置项见 backend/src/XiHan.BasicApp.Host/appsettings.json，部署要点见 docs/deployment.md
+# 完整配置项见 backend/src/XiHan.BasicApp.Host/appsettings.json，部署要点见 docs/engineering/docker.md
 
 name: xihan-basicapp
 
@@ -46,7 +46,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    # 18 起的镜像把数据放在 /var/lib/postgresql/<大版本>/docker，卷挂在 /var/lib/postgresql；旧卷的升级见 docs/deployment.md
+    # 18 起的镜像把数据放在 /var/lib/postgresql/<大版本>/docker，卷挂在 /var/lib/postgresql；旧卷的升级见 docs/engineering/docker.md
     volumes:
       - db-data:/var/lib/postgresql
     healthcheck:

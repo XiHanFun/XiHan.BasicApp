@@ -94,7 +94,7 @@ public static class SqlSugarRuntime
     private static void ApplyTableName(Type type, EntityInfo entity)
     {
         // 建表只建缺的表、加缺的列：SqlSugar 缺省会删掉实体里没有的列、按实体改已有列的类型 / 长度 / 可空，正式库上会丢数据或改写大表
-        // 删列、改列由升级脚本做（见 docs/backend/upgrade.md）；改列的开关在 ApplyColumnName
+        // 删列、改列由升级脚本做（见 docs/engineering/schema.md）；改列的开关在 ApplyColumnName
         entity.IsDisabledDelete = true;
 
         // 显式 [SugarTable] 的名字已由 SqlSugar 写进 DbTableName，与类型名不同即不改
