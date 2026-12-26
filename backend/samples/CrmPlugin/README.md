@@ -25,14 +25,37 @@
 
 ## 打包
 
-`.xhplugin` 是 zip：根上放 `xihan.manifest.json`、`basicapp.plugin.json`、`locales/`、`pages/`、打印数据源的 `prints/`、缺省流程的 `workflows/` 与脚本的 `web/`，插件进程的构建产物放进 `runtimes/<运行时标识>/`，`basicapp.plugin.json` 的 `runtimes` 列出包里有的运行时标识；最后用宿主的 `plugins sign` 签名。
+`.xhplugin` 是 zip：根上放 `xihan.manifest.json`、`basicapp.plugin.json`、`locales/`、`pages/`、打印数据源的 `prints/`、缺省流程的 `workflows/` 与脚本的 `web/`，插件进程的构建产物放进 `runtimes/<运行时标识>/`，`basicapp.plugin.json` 的 `runtimes` 列出包里有的运行时标识；最后用宿主的 `plugins sign` 签名。都在仓库根执行。
+
+构建脚本页面：
 
 ```powershell
 pnpm --dir frontend plugin:build --name crm --root ../backend/samples/CrmPlugin/frontend --out ../artifacts/crm/web
 ```
 
+发布插件进程，`runtimes` 里列出的平台都要有：
+
 ```powershell
-dotnet publish backend/samples/CrmPlugin -c Release -r win-x64 --self-contained false -o artifacts/crm/runtimes/win-x64
+foreach ($rid in 'win-x64', 'linux-x64') {
+  dotnet publish backend/samples/CrmPlugin -c Release -r $rid --self-contained false -o "artifacts/crm/runtimes/$rid"
+}
+```
+
+把清单与描述放到包的根上，压成一个文件：
+
+```powershell
+'xihan.manifest.json', 'basicapp.plugin.json', 'locales', 'pages', 'prints', 'workflows' |
+  ForEach-Object { Copy-Item "backend/samples/CrmPlugin/$_" artifacts/crm -Recurse -Force }
+Compress-Archive artifacts/crm/* artifacts/crm.zip -Force
+Move-Item artifacts/crm.zip artifacts/crm.xhplugin -Force
+```
+
+签名。`keygen` 只做一次，打印出的公钥要登记为受信任的发布者：
+
+```powershell
+$cli = 'backend/src/XiHan.BasicApp.Host'
+dotnet run --project $cli -- plugins keygen "$PWD/artifacts/crm.pem"
+dotnet run --project $cli -- plugins sign "$PWD/artifacts/crm.xhplugin" --key "$PWD/artifacts/crm.pem"
 ```
 
 包的格式与安装前的核对见文档[插件](../../../docs/mastery/plugin-development.md)。
