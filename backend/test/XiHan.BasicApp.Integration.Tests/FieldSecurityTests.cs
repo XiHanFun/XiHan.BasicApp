@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Auditing.Domain.Services;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Organization.Operations.Positions;
 using XiHan.Framework.Auditing.Database.Trail;
 
 namespace XiHan.BasicApp.Integration.Tests;
@@ -197,8 +198,11 @@ public sealed class FieldSecurityTests : IDisposable
 
         var (_, entities) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/field-security:entities", token: admin));
         var positions = Assert.Single(entities.GetProperty("items").EnumerateArray(), static e => e.GetProperty("code").GetString() == "organization.positions");
-        Assert.Equal(["code", "name", "status", "order", "description", "createdAt"], positions.GetProperty("fields").EnumerateArray().Select(static f => f.GetProperty("name").GetString()));
-        Assert.Equal(48, entities.GetProperty("items").GetArrayLength());
+        // 可配置的字段由响应类型生成，去掉标识；实体就是各包登记的那些，按实体码排序。两份都从来源推出，不另列一份
+        var expected = typeof(PositionResponse).GetProperties().Select(static p => JsonNamingPolicy.CamelCase.ConvertName(p.Name)).Where(static name => name != "id");
+        Assert.Equal(expected, positions.GetProperty("fields").EnumerateArray().Select(static f => f.GetProperty("name").GetString()!));
+        var registered = server.Services.GetServices<FieldSecurityCatalogSection>().SelectMany(static s => s.Entities).Select(static e => e.Code).Order(StringComparer.Ordinal);
+        Assert.Equal(registered, entities.GetProperty("items").EnumerateArray().Select(static e => e.GetProperty("code").GetString()!));
 
         // 说明隐藏、名称部分脱敏且只读：详情与列表都打码
         await RuleAsync(server, admin, $$"""{"targetKind":"Role","targetId":"{{roleId}}","entity":"organization.positions","field":"description","strategy":"Hidden","isEditable":true}""");

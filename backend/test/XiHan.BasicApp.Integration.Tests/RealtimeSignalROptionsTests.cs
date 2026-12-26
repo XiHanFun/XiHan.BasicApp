@@ -28,7 +28,7 @@ public sealed class RealtimeSignalROptionsTests : IDisposable
         => RealtimeSignalROptions.FromConfiguration(new ConfigurationBuilder().AddInMemoryCollection(settings.Select(static s => new KeyValuePair<string, string?>(Section + s.Key, s.Value))).Build());
 
     [Fact]
-    public void Defaults_AreThoseOf4x()
+    public void Defaults_ApplyWhenNothingIsConfigured()
     {
         var options = Read();
         Assert.False(options.EnableDetailedErrors);

@@ -41,7 +41,7 @@ public sealed class AIPromptsTests : IDisposable
         => server.SendAsync(BasicAppTestServer.Request(method, path, json, token));
 
     [Fact]
-    public async Task Prompts_FollowTheRulesOf4x()
+    public async Task Prompts_KeepUniqueCodes_AndStoreTheContentVerbatim()
     {
         await using var server = await StartAsync();
         var admin = TestTokens.Issue("root", null, Admin);

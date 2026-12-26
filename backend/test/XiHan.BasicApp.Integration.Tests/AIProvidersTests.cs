@@ -78,7 +78,7 @@ public sealed class AIProvidersTests : IDisposable
     }
 
     [Fact]
-    public async Task Providers_FollowTheRulesOf4x_AndKeepKeysOutOfResponses()
+    public async Task Providers_KeepUniqueCodesAndOneDefault_AndKeepKeysOutOfResponses()
     {
         await using var server = await StartAsync();
         var admin = TestTokens.Issue("root", null, Admin);
