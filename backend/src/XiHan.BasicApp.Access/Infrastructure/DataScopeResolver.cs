@@ -23,7 +23,7 @@ namespace XiHan.BasicApp.Access.Infrastructure;
 /// 用户与部门：平台侧不受限；租户侧先看用户级覆盖（<see cref="SysUserDataScope"/>）——有即完全取代角色的数据范围（不取并集）；
 /// 没有覆盖时按令牌 <c>role</c> 声明里能解析成本租户应用角色的角色求并集——任一 <see cref="DataScope.All"/> 即不受限，
 /// 否则把「本部门 / 本部门及子部门 / 自定义部门」经归属与闭包表展开成部门集合，再展开成用户集合（总含自己）
-/// 没有覆盖、也没有一个声明能解析成应用角色（只有框架级的角色字符串）时不受限：数据范围是应用角色的属性
+/// 没有覆盖、也没有一个启用的应用角色（权限全靠直授或委托）时只看得到自己，要看更多得给角色或单独设覆盖
 /// 插件主体（<see cref="PluginPrincipal"/>）在租户侧缺省什么都看不到，平台批准了「全部」的插件不受限
 /// 业务维度（两侧都有）：有用户级覆盖时取覆盖的取值，否则取生效角色的取值——一个维度只有每个角色都挑了取值才受限，键取并集；
 /// 再与维度自己按主体给出的范围（<see cref="IDataScopeDimension.RestrictAsync"/>）取交集
@@ -146,7 +146,7 @@ public sealed class DataScopeResolver(
     /// 生效角色的用户与部门
     /// </summary>
     /// <remarks>
-    /// 没有一个应用角色或任一角色为全部即不受限
+    /// 任一角色为全部即不受限；一个角色也没有就没有部门可展开，只剩自己
     /// </remarks>
     /// <param name="found">生效的应用角色</param>
     /// <param name="userId">用户</param>
@@ -154,7 +154,7 @@ public sealed class DataScopeResolver(
     /// <returns>各角色的范围并起来的用户与部门</returns>
     private async Task<DataScopeDecision> RolesAsync(List<SysRole> found, Guid userId, CancellationToken cancellationToken)
     {
-        if (found.Count == 0 || found.Any(static r => r.DataScope == DataScope.All))
+        if (found.Any(static r => r.DataScope == DataScope.All))
         {
             return DataScopeDecision.Everything;
         }
