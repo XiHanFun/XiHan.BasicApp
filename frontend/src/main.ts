@@ -11,7 +11,6 @@ import { $t, DEFAULT_LOCALE, isLocale, setLocale, setupI18n } from '~/locales'
 import { configureRequest } from '~/request'
 import { applyDocumentTitle, setupRouterGuard } from '~/router/guard'
 import { useAppStore, useAuthStore, useSiteStore } from '~/stores'
-import { resetSetupStorePlugin } from '~/stores/plugins'
 import App from './App.vue'
 import { registerApplicationContext } from './app/context'
 import { registerLanguages } from './app/languages'
@@ -26,9 +25,7 @@ async function bootstrap() {
   // 图标集离线预载：Icon 组件对挂载后才到的图标集不重渲，先于挂载装好
   await setupIconifyOffline()
   const app = createApp(App)
-  const pinia = createPinia()
-  pinia.use(resetSetupStorePlugin())
-  app.use(pinia)
+  app.use(createPinia())
   setupI18n(app)
 
   // 二开的附加语言（src/languages/<区域>/）：读界面语言偏好之前登记，切换器与浏览器语言协商都认它
