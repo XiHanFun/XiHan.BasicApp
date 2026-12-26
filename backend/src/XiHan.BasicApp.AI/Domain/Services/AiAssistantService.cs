@@ -21,8 +21,9 @@ namespace XiHan.BasicApp.AI.Domain.Services;
 /// <param name="assistants">助手仓储</param>
 /// <param name="prompts">提示词仓储</param>
 /// <param name="catalog">提供商目录</param>
-/// <param name="tools">工具目录</param>
-public sealed class AiAssistantService(IRepository<SysAiAssistant, Guid> assistants, IRepository<SysAiPrompt, Guid> prompts, AiProviderCatalog catalog, IAIToolCatalog tools)
+/// <param name="tools">自带工具的目录</param>
+/// <param name="external">外部工具</param>
+public sealed class AiAssistantService(IRepository<SysAiAssistant, Guid> assistants, IRepository<SysAiPrompt, Guid> prompts, AiProviderCatalog catalog, IAIToolCatalog tools, AiExternalTools external)
 {
     /// <summary>
     /// 不存在
@@ -100,10 +101,12 @@ public sealed class AiAssistantService(IRepository<SysAiAssistant, Guid> assista
             }
         }
 
-        // 勾选的工具须都在工具目录里
-        foreach (var name in toolNames)
+        // 勾选的工具须在自带的目录里，或是还存在的外部工具
+        var others = toolNames.Where(name => !tools.Find(name).HasValue).ToList();
+        var existing = await external.ExistingAsync(others, cancellationToken).ConfigureAwait(false);
+        foreach (var name in others)
         {
-            if (!tools.Find(name).HasValue)
+            if (!existing.Contains(name))
             {
                 return Error.Validation(AIErrors.AssistantToolUnavailable, AIMessages.AssistantToolUnavailable, MessageArguments.Of(("name", name)));
             }

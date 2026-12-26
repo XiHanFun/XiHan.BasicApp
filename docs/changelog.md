@@ -5,12 +5,13 @@
 ## 未发布
 
 ::: tip 升级须知
-- 表结构有变化，启动时自动升级：导出任务与导入任务的表各多一列 `heartbeat_at`。关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./reference/cli)
+- 表结构有变化，启动时自动升级：导出任务与导入任务的表各多一列 `heartbeat_at`，新增表 `sys_ai_mcp_server` 与 `sys_ai_mcp_tool`。关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./reference/cli)
 - 改过项目缺省外观（主色、布局等）的：以前登录过的账号存着当时的整套外观，要换成新的缺省值，得各自在「偏好设置」里点「重置偏好」再「保存」一次
 - 租户里没有启用的角色、权限全靠直授的人，以前看得到全租户的数据，升级后只看得到自己的。还要看更多的，给他分配角色，或在用户管理里单独设数据范围
 - 二次开发的前端：`useTabbarStore` 移除 `closeLeft`、`closeRight` 与 `closeAll`，关标签改用 `useTabClose().closeTabs`
 :::
 
+- **新增** AI 助手可以使用外部 MCP 服务的工具：平台登记服务、拉取并逐个放行，助手里勾选，提问的人要有「使用外部工具」权限（见[让助手用外部的 MCP 服务](./mastery/ai#让助手用外部的-mcp-服务)）
 - **新增** 命令 `schema release-lock`：升级到一半进程被杀、整站停在维护中时，不用再进数据库改表就能放开升级锁（见[表结构升级](./engineering/schema)）
 - **调整** 官方镜像缺省就能装插件，不用再设 `BasicApp__Plugins__CacheDirectory`
 - **调整** 租户里没有启用的角色、权限全靠直授的人只看得到自己的数据，不再因为没有角色反而看得到全部（见[数据权限](./advanced/data-permission)）

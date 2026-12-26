@@ -11,7 +11,7 @@ namespace XiHan.BasicApp.AI;
 public static class AICapabilities
 {
     /// <summary>
-    /// AI 能力：提供商、提示词、知识库与助手
+    /// AI 能力：提供商、提示词、知识库、助手与外部 MCP 服务
     /// </summary>
     public const string AI = AppInfo.CapabilityPrefix + "ai";
 

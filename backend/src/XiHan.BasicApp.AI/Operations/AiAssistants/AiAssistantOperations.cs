@@ -374,13 +374,15 @@ public sealed class DeleteAiAssistants(IRepository<SysAiAssistant, Guid> assista
 /// 可勾选的工具
 /// </summary>
 /// <remarks>
-/// <c>GET /api/ai-assistants:tools</c>。从框架的工具目录列出，说明取调用方的区域；目录里的操作工具都是 <c>Expose.Ai</c> 的只读操作（<c>OperationExposureTests</c> 守护）
+/// <c>GET /api/ai-assistants:tools</c>。自带的从框架的工具目录列出，说明取调用方的区域；目录里的操作工具都是 <c>Expose.Ai</c> 的只读操作（<c>OperationExposureTests</c> 守护）
+/// 外部的是启用的 MCP 服务里已放行的工具，说明是对方的原文
 /// 同时告诉表单有没有向量库：没有时开着「检索知识库」的助手回复会失败
 /// </remarks>
-/// <param name="tools">工具目录</param>
+/// <param name="tools">自带工具的目录</param>
+/// <param name="external">外部工具查询</param>
 /// <param name="services">本作用域的服务</param>
 [Operation(Id, Stability = Stability.Preview, ReadOnly = true, Expose = Expose.Http, Permission = AIPermissions.AiAssistantsRead)]
-public sealed class ListAiAssistantTools(IAIToolCatalog tools, IServiceProvider services) : IOperation<AiAssistantToolsRequest, AiAssistantToolsResponse>
+public sealed class ListAiAssistantTools(IAIToolCatalog tools, AiMcpToolQueries external, IServiceProvider services) : IOperation<AiAssistantToolsRequest, AiAssistantToolsResponse>
 {
     /// <summary>
     /// 操作 ID
@@ -388,11 +390,13 @@ public sealed class ListAiAssistantTools(IAIToolCatalog tools, IServiceProvider 
     public const string Id = "ai-assistants.tools";
 
     /// <inheritdoc />
-    public ValueTask<Result<AiAssistantToolsResponse>> HandleAsync(AiAssistantToolsRequest request, InvocationContext context)
+    public async ValueTask<Result<AiAssistantToolsResponse>> HandleAsync(AiAssistantToolsRequest request, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var items = tools.Bind(context).Select(static tool => new AiAssistantToolItem(tool.Name, tool.Description)).OrderBy(static item => item.Name, StringComparer.Ordinal).ToList();
-        return ValueTask.FromResult<Result<AiAssistantToolsResponse>>(new AiAssistantToolsResponse(items, services.GetService<IKnowledgeStore>() is not null));
+        // 外部工具只列现在能用的：没放行的与停用的服务的不给勾
+        items.AddRange(await external.ListSelectableAsync(context).ConfigureAwait(false));
+        return new AiAssistantToolsResponse(items, services.GetService<IKnowledgeStore>() is not null);
     }
 }

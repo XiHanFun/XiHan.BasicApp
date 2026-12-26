@@ -165,6 +165,56 @@ public static class AIMessages
     public const string SearchKnowledgeDocumentsDescription = "knowledge_documents.search.description";
 
     /// <summary>
+    /// 操作 <c>mcp-servers.list</c> 的说明
+    /// </summary>
+    public const string ListMcpServersDescription = "mcp_servers.list.description";
+
+    /// <summary>
+    /// 操作 <c>mcp-servers.get</c> 的说明
+    /// </summary>
+    public const string GetMcpServerDescription = "mcp_servers.get.description";
+
+    /// <summary>
+    /// 操作 <c>mcp-servers.create</c> 的说明
+    /// </summary>
+    public const string CreateMcpServerDescription = "mcp_servers.create.description";
+
+    /// <summary>
+    /// 操作 <c>mcp-servers.update</c> 的说明
+    /// </summary>
+    public const string UpdateMcpServerDescription = "mcp_servers.update.description";
+
+    /// <summary>
+    /// 操作 <c>mcp-servers.set-status</c> 的说明
+    /// </summary>
+    public const string SetMcpServerStatusDescription = "mcp_servers.set_status.description";
+
+    /// <summary>
+    /// 操作 <c>mcp-servers.delete</c> 的说明
+    /// </summary>
+    public const string DeleteMcpServersDescription = "mcp_servers.delete.description";
+
+    /// <summary>
+    /// 操作 <c>mcp-servers.test</c> 的说明
+    /// </summary>
+    public const string TestMcpServerDescription = "mcp_servers.test.description";
+
+    /// <summary>
+    /// 操作 <c>mcp-servers.sync</c> 的说明
+    /// </summary>
+    public const string SyncMcpServerDescription = "mcp_servers.sync.description";
+
+    /// <summary>
+    /// 操作 <c>mcp-tools.list</c> 的说明
+    /// </summary>
+    public const string ListMcpToolsDescription = "mcp_tools.list.description";
+
+    /// <summary>
+    /// 操作 <c>mcp-tools.set-approval</c> 的说明
+    /// </summary>
+    public const string SetMcpToolApprovalDescription = "mcp_tools.set_approval.description";
+
+    /// <summary>
     /// 提供商不存在（参数 <c>id</c>）
     /// </summary>
     public const string ProviderNotFound = "ai.providers.not_found";
@@ -303,6 +353,71 @@ public static class AIMessages
     /// 改了提供商的地址要重新填写密钥
     /// </summary>
     public const string ProviderSecretRequired = "ai.provider.secret_required";
+
+    /// <summary>
+    /// 外部 MCP 服务不存在（参数 <c>id</c>）
+    /// </summary>
+    public const string McpServerNotFound = "ai.mcp_servers.not_found";
+
+    /// <summary>
+    /// 已有同编码的外部 MCP 服务（参数 <c>code</c>）
+    /// </summary>
+    public const string McpServerCodeTaken = "ai.mcp_servers.code_taken";
+
+    /// <summary>
+    /// 外部 MCP 服务的工具还被助手勾选着，不能删除（参数 <c>code</c>）
+    /// </summary>
+    public const string McpServerInUse = "ai.mcp_servers.in_use";
+
+    /// <summary>
+    /// 选了要密钥却没填
+    /// </summary>
+    public const string McpSecretMissing = "ai.mcp_servers.secret_missing";
+
+    /// <summary>
+    /// 外部 MCP 服务的密钥解不开（参数 <c>code</c>）
+    /// </summary>
+    public const string McpSecretUnreadable = "ai.mcp_servers.secret_unreadable";
+
+    /// <summary>
+    /// 外部 MCP 服务没在时限内应答（参数 <c>seconds</c>）
+    /// </summary>
+    public const string McpServerTimeout = "ai.mcp_servers.timeout";
+
+    /// <summary>
+    /// 没填请求头或地址参数的名字
+    /// </summary>
+    public const string McpParameterNameRequired = "ai.mcp_servers.parameter_name_required";
+
+    /// <summary>
+    /// 外部工具不存在（参数 <c>id</c>）
+    /// </summary>
+    public const string McpToolNotFound = "ai.mcp_tools.not_found";
+
+    /// <summary>
+    /// 外部工具在查看之后变过（参数 <c>name</c>）
+    /// </summary>
+    public const string McpToolChanged = "ai.mcp_tools.changed";
+
+    /// <summary>
+    /// 外部工具调用失败，交给模型（参数 <c>name</c>）
+    /// </summary>
+    public const string McpToolCallFailed = "ai.mcp_tools.call_failed";
+
+    /// <summary>
+    /// 外部工具超时，交给模型（参数 <c>name</c>、<c>seconds</c>）
+    /// </summary>
+    public const string McpToolCallTimeout = "ai.mcp_tools.call_timeout";
+
+    /// <summary>
+    /// 外部工具返回的内容过长，截断处接上这一句
+    /// </summary>
+    public const string McpResultTruncated = "ai.mcp_tools.result_truncated";
+
+    /// <summary>
+    /// 外部工具没有返回文字内容
+    /// </summary>
+    public const string McpResultEmpty = "ai.mcp_tools.result_empty";
 
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(AIMessages)));
 

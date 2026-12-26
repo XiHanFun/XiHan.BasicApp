@@ -33,6 +33,16 @@ public static class AIErrors
     public const string AssistantNotFound = "AI_NOTFOUND_104";
 
     /// <summary>
+    /// 外部 MCP 服务不存在
+    /// </summary>
+    public const string McpServerNotFound = "AI_NOTFOUND_105";
+
+    /// <summary>
+    /// 外部 MCP 服务的工具不存在
+    /// </summary>
+    public const string McpToolNotFound = "AI_NOTFOUND_106";
+
+    /// <summary>
     /// 已有同编码的提供商
     /// </summary>
     public const string ProviderCodeTaken = "AI_CONFLICT_101";
@@ -66,6 +76,21 @@ public static class AIErrors
     /// 提示词还被助手引用，不能删除
     /// </summary>
     public const string PromptInUse = "AI_CONFLICT_107";
+
+    /// <summary>
+    /// 已有同编码的外部 MCP 服务
+    /// </summary>
+    public const string McpServerCodeTaken = "AI_CONFLICT_108";
+
+    /// <summary>
+    /// 外部 MCP 服务的工具还被助手勾选着，不能删除
+    /// </summary>
+    public const string McpServerInUse = "AI_CONFLICT_109";
+
+    /// <summary>
+    /// 工具在查看之后变过，要重新看过再放行
+    /// </summary>
+    public const string McpToolChanged = "AI_CONFLICT_110";
 
     /// <summary>
     /// 列表不支持该筛选或排序
@@ -103,6 +128,11 @@ public static class AIErrors
     public const string ProviderSecretRequired = "AI_VALIDATION_107";
 
     /// <summary>
+    /// 外部 MCP 服务选了要密钥却没填
+    /// </summary>
+    public const string McpSecretMissing = "AI_VALIDATION_108";
+
+    /// <summary>
     /// 提供商的 API 密钥解不开
     /// </summary>
     public const string ProviderSecretUnreadable = "AI_UNAVAILABLE_101";
@@ -121,4 +151,14 @@ public static class AIErrors
     /// 有一侧读不出提供商的引用，这次不删除
     /// </summary>
     public const string ProviderReferencesUnavailable = "AI_UNAVAILABLE_104";
+
+    /// <summary>
+    /// 外部 MCP 服务的密钥解不开
+    /// </summary>
+    public const string McpSecretUnreadable = "AI_UNAVAILABLE_105";
+
+    /// <summary>
+    /// 外部工具调用失败，只交给模型
+    /// </summary>
+    public const string McpToolFailed = "AI_UNAVAILABLE_106";
 }

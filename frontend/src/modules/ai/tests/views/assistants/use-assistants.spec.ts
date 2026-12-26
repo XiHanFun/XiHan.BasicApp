@@ -1,6 +1,6 @@
 import type { AssistantForm } from '@/modules/ai/views/assistants/use-assistants'
 import { describe, expect, it } from 'vitest'
-import { assistantProblems, assistantsResource, emptyAssistantForm, useAssistantEditor } from '@/modules/ai/views/assistants/use-assistants'
+import { assistantProblems, assistantsResource, emptyAssistantForm, mixesInternalAndExternal, toolOptionLabel, useAssistantEditor } from '@/modules/ai/views/assistants/use-assistants'
 import { configureRequest } from '~/request'
 
 function t(key: string, values?: Record<string, unknown>) {
@@ -121,7 +121,7 @@ describe('assistantsResource', () => {
 describe('useAssistantEditor', () => {
   it('新建带编码与状态，空白的可选项发 null，带上缺省值', async () => {
     const calls = record(() => json(201, detail()))
-    const editor = useAssistantEditor()
+    const editor = useAssistantEditor(t)
     editor.startCreate()
     expect(editor.form).toMatchObject({
       enableKnowledge: true,
@@ -149,7 +149,7 @@ describe('useAssistantEditor', () => {
     const calls = record(call => json(200, call.method === 'GET'
       ? detail()
       : detail({ concurrencyStamp: 's2' })))
-    const editor = useAssistantEditor()
+    const editor = useAssistantEditor(t)
     await editor.startEdit('a-1')
     expect(editor.isEdit.value).toBe(true)
     expect(editor.form).toMatchObject({
@@ -169,7 +169,7 @@ describe('useAssistantEditor', () => {
     expect(put.body).not.toHaveProperty('status')
   })
 
-  it('工具目录给出可选项与知识库能否使用；已勾选而目录里没有的工具留着可见', async () => {
+  it('工具目录给出可选项与知识库能否使用；已勾选而目录里没有的工具留着可见并标出来', async () => {
     record(call => call.url.endsWith(':tools')
       ? json(200, {
           items: [
@@ -181,14 +181,19 @@ describe('useAssistantEditor', () => {
       : json(200, detail({
           tools: ['users_list', 'gone_tool'],
         })))
-    const editor = useAssistantEditor()
-    await editor.loadTools()
+    const editor = useAssistantEditor(t)
+    // 目录还没取回来，先不说不可用
     await editor.startEdit('a-1')
+    expect(editor.toolOptions.value).toEqual([
+      { value: 'users_list', label: 'users_list' },
+      { value: 'gone_tool', label: 'gone_tool' },
+    ])
+    await editor.loadTools()
     expect(editor.knowledgeAvailable.value).toBe(false)
     expect(editor.toolOptions.value).toEqual([
       { value: 'users_list', label: 'users_list - List users' },
       { value: 'bare', label: 'bare' },
-      { value: 'gone_tool', label: 'gone_tool' },
+      { value: 'gone_tool', label: 'ai.assistants.tool_unavailable{"name":"gone_tool"}' },
     ])
   })
 
@@ -201,7 +206,7 @@ describe('useAssistantEditor', () => {
         name: ['blank'],
       },
     }, 'application/problem+json'))
-    const editor = useAssistantEditor()
+    const editor = useAssistantEditor(t)
     editor.startCreate()
     await expect(editor.submit()).rejects.toThrow('bad')
     expect(editor.open.value).toBe(true)
@@ -210,6 +215,43 @@ describe('useAssistantEditor', () => {
     record(() => json(409, { code: 'AI_CONFLICT_105', status: 409, detail: 'taken' }, 'application/problem+json'))
     await expect(editor.submit()).rejects.toThrow('taken')
     expect(editor.open.value).toBe(true)
+  })
+})
+
+describe('toolOptionLabel', () => {
+  it('外部工具写成「服务 · 工具」，说明只留第一行的开头；自带的写全', () => {
+    const external = { name: 'weather__get_forecast', server: '天气', remoteName: 'get_forecast' }
+    expect(toolOptionLabel({ ...external, description: ' 查天气\n第二行 ' })).toBe('天气 · get_forecast - 查天气')
+    expect(toolOptionLabel({
+      ...external,
+      description: 'x'.repeat(61),
+    })).toBe(`天气 · get_forecast - ${'x'.repeat(60)}…`)
+    expect(toolOptionLabel({ ...external, description: null })).toBe('天气 · get_forecast')
+    expect(toolOptionLabel({
+      name: 'users_list',
+      description: 'x'.repeat(61),
+    })).toBe(`users_list - ${'x'.repeat(61)}`)
+  })
+})
+
+describe('mixesInternalAndExternal', () => {
+  it('外部工具与知识库或自带工具同在时提醒', () => {
+    expect(mixesInternalAndExternal({
+      enableKnowledge: true,
+      tools: ['weather__get_forecast'],
+    })).toBe(true)
+    expect(mixesInternalAndExternal({
+      enableKnowledge: false,
+      tools: ['weather__get_forecast', 'users_list'],
+    })).toBe(true)
+    expect(mixesInternalAndExternal({
+      enableKnowledge: false,
+      tools: ['weather__get_forecast'],
+    })).toBe(false)
+    expect(mixesInternalAndExternal({
+      enableKnowledge: true,
+      tools: ['users_list'],
+    })).toBe(false)
   })
 })
 

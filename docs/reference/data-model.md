@@ -169,6 +169,7 @@
 | AI | `sys_ai_provider` | 模型提供商 | 平台 |
 | | `sys_ai_prompt` | 提示词 | 平台 |
 | | `sys_ai_assistant` | 助手 | 平台 |
+| | `sys_ai_mcp_server`、`sys_ai_mcp_tool` | 外部 MCP 服务，拉取到的工具与是否放行 | 平台 |
 | | `sys_knowledge_document` | 知识库文档，向量在 Qdrant 里 | 租户 |
 | CodeGeneration | `sys_code_gen_data_source` | 外部数据源 | 平台 |
 | | `sys_code_gen_table`、`sys_code_gen_table_column` | 导入的表，列配置 | 平台 |

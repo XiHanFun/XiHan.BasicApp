@@ -241,6 +241,16 @@
       "description": "Query sign-in logs: sign-in, refresh, sign-out, tenant switch, impersonation and password change events."
     },
     {
+      "name": "mcp-servers",
+      "x-displayName": "MCP servers",
+      "description": "External MCP servers the assistants can connect to: manage, enable, test and fetch tools. Secrets are stored encrypted and never shown."
+    },
+    {
+      "name": "mcp-tools",
+      "x-displayName": "External tools",
+      "description": "Tools offered by external MCP servers: view and approve them. Assistants can only select and use approved tools."
+    },
+    {
       "name": "memberships",
       "x-displayName": "Department members",
       "description": "User memberships in departments: add, update assignments and remove."
@@ -2248,7 +2258,7 @@
                   "type": "object",
                   "properties": {
                     "items": {
-                      "description": "\u53EF\u52FE\u9009\u7684\u5DE5\u5177",
+                      "description": "\u53EF\u52FE\u9009\u7684\u5DE5\u5177\uFF1A\u81EA\u5E26\u7684\u5728\u524D\uFF0C\u540E\u9762\u662F\u542F\u7528\u7684 MCP \u670D\u52A1\u91CC\u5DF2\u653E\u884C\u7684",
                       "type": "array",
                       "items": {
                         "$ref": "#/components/schemas/AiAssistantToolItem"
@@ -36710,6 +36720,1423 @@
                     "items",
                     "total",
                     "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp-servers": {
+      "delete": {
+        "operationId": "mcp-servers.delete",
+        "tags": [
+          "mcp-servers"
+        ],
+        "summary": "Delete MCP servers",
+        "description": "Delete external MCP servers together with their tools. Servers whose tools are still selected by an assistant cannot be deleted.\n\nRequires permission ai.mcp-servers.delete (Delete MCP servers).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "ai.mcp-servers.delete",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "\u670D\u52A1 ID\uFF0C1 \u5230 100 \u4E2A",
+            "required": true,
+            "schema": {
+              "description": "\u670D\u52A1 ID\uFF0C1 \u5230 100 \u4E2A",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "mcp-servers.create",
+        "tags": [
+          "mcp-servers"
+        ],
+        "summary": "Create an MCP server",
+        "description": "Add an external MCP server. The code is unique, cannot be changed later and becomes the prefix of its tool names. The secret is stored encrypted. By default only the platform can use it.\n\nRequires permission ai.mcp-servers.create (Create MCP servers).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "ai.mcp-servers.create",
+        "parameters": [],
+        "requestBody": {
+          "description": "mcp-servers.create \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateMcpServerRequest",
+                "description": "mcp-servers.create \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "description": "\u7F16\u7801\uFF08\u552F\u4E00\uFF0C\u5EFA\u540E\u4E0D\u53EF\u6539\uFF09\uFF1A\u5C0F\u5199\u5B57\u6BCD\u3001\u6570\u5B57\u4E0E -\uFF0C\u4F1A\u6210\u4E3A\u5DE5\u5177\u540D\u7684\u524D\u7F00",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32,
+                    "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+                  },
+                  "name": {
+                    "description": "\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "endpoint": {
+                    "description": "\u5730\u5740\uFF1A\u7EDD\u5BF9\u7684 http \u6216 https \u5730\u5740",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "authentication": {
+                    "description": "\u5BC6\u94A5\u653E\u5728\u54EA",
+                    "$ref": "#/components/schemas/McpAuthentication"
+                  },
+                  "parameterName": {
+                    "description": "\u8BF7\u6C42\u5934\u6216\u5730\u5740\u53C2\u6570\u7684\u540D\u5B57\uFF1A\u653E\u5728\u8FD9\u4E24\u5904\u65F6\u5FC5\u586B",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                  },
+                  "secret": {
+                    "description": "\u5BC6\u94A5\uFF1A\u9009\u4E86\u8981\u5BC6\u94A5\u65F6\u5FC5\u586B",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 1000,
+                    "pattern": "^[\\x20-\\x7E]*$"
+                  },
+                  "timeoutSeconds": {
+                    "description": "\u5355\u6B21\u8C03\u7528\u8D85\u65F6\uFF08\u79D2\uFF09\uFF0C\u8FDE\u63A5\u4E5F\u7B97\u5728\u5185",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 300
+                  },
+                  "allowTenants": {
+                    "description": "\u662F\u5426\u5F00\u653E\u7ED9\u79DF\u6237\uFF1B\u5173\u7740\u65F6\u53EA\u6709\u5E73\u53F0\u4E00\u4FA7\u7684\u63D0\u95EE\u80FD\u7528",
+                    "type": "boolean"
+                  },
+                  "status": {
+                    "description": "\u521D\u59CB\u72B6\u6001",
+                    "$ref": "#/components/schemas/AiStatus"
+                  },
+                  "order": {
+                    "description": "\u6392\u5E8F\u53F7",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "code",
+                  "name",
+                  "endpoint"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u5916\u90E8 MCP \u670D\u52A1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "McpServerResponse",
+                  "description": "\u5916\u90E8 MCP \u670D\u52A1",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "code": {
+                      "description": "\u7F16\u7801\uFF0C\u4E5F\u662F\u5DE5\u5177\u540D\u7684\u524D\u7F00",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "endpoint": {
+                      "description": "\u5730\u5740",
+                      "type": "string"
+                    },
+                    "authentication": {
+                      "description": "\u5BC6\u94A5\u653E\u5728\u54EA",
+                      "$ref": "#/components/schemas/McpAuthentication"
+                    },
+                    "parameterName": {
+                      "description": "\u8BF7\u6C42\u5934\u6216\u5730\u5740\u53C2\u6570\u7684\u540D\u5B57",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "hasSecret": {
+                      "description": "\u662F\u5426\u8BBE\u4E86\u5BC6\u94A5",
+                      "type": "boolean"
+                    },
+                    "timeoutSeconds": {
+                      "description": "\u5355\u6B21\u8C03\u7528\u8D85\u65F6\uFF08\u79D2\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "allowTenants": {
+                      "description": "\u662F\u5426\u5F00\u653E\u7ED9\u79DF\u6237",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/AiStatus"
+                    },
+                    "syncedAt": {
+                      "description": "\u4E0A\u6B21\u62C9\u53D6\u5DE5\u5177\u7684\u65F6\u95F4\uFF08UTC\uFF09\uFF1B\u6CA1\u62C9\u53D6\u8FC7\u6216\u6539\u4E86\u5730\u5740\u4E4B\u540E\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "toolCount": {
+                      "description": "\u5DE5\u5177\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "approvedToolCount": {
+                      "description": "\u5DF2\u653E\u884C\u7684\u5DE5\u5177\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "code",
+                    "name",
+                    "endpoint",
+                    "authentication",
+                    "hasSecret",
+                    "timeoutSeconds",
+                    "allowTenants",
+                    "status",
+                    "toolCount",
+                    "approvedToolCount",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp-servers/{id}": {
+      "get": {
+        "operationId": "mcp-servers.get",
+        "tags": [
+          "mcp-servers"
+        ],
+        "summary": "Get an MCP server",
+        "description": "Get the configuration of an external MCP server. The secret is never shown, only whether one is set.\n\nRequires permission ai.mcp-servers.read (Read MCP servers).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "ai.mcp-servers.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u670D\u52A1 ID",
+            "required": true,
+            "schema": {
+              "description": "\u670D\u52A1 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u5916\u90E8 MCP \u670D\u52A1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "McpServerResponse",
+                  "description": "\u5916\u90E8 MCP \u670D\u52A1",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "code": {
+                      "description": "\u7F16\u7801\uFF0C\u4E5F\u662F\u5DE5\u5177\u540D\u7684\u524D\u7F00",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "endpoint": {
+                      "description": "\u5730\u5740",
+                      "type": "string"
+                    },
+                    "authentication": {
+                      "description": "\u5BC6\u94A5\u653E\u5728\u54EA",
+                      "$ref": "#/components/schemas/McpAuthentication"
+                    },
+                    "parameterName": {
+                      "description": "\u8BF7\u6C42\u5934\u6216\u5730\u5740\u53C2\u6570\u7684\u540D\u5B57",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "hasSecret": {
+                      "description": "\u662F\u5426\u8BBE\u4E86\u5BC6\u94A5",
+                      "type": "boolean"
+                    },
+                    "timeoutSeconds": {
+                      "description": "\u5355\u6B21\u8C03\u7528\u8D85\u65F6\uFF08\u79D2\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "allowTenants": {
+                      "description": "\u662F\u5426\u5F00\u653E\u7ED9\u79DF\u6237",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/AiStatus"
+                    },
+                    "syncedAt": {
+                      "description": "\u4E0A\u6B21\u62C9\u53D6\u5DE5\u5177\u7684\u65F6\u95F4\uFF08UTC\uFF09\uFF1B\u6CA1\u62C9\u53D6\u8FC7\u6216\u6539\u4E86\u5730\u5740\u4E4B\u540E\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "toolCount": {
+                      "description": "\u5DE5\u5177\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "approvedToolCount": {
+                      "description": "\u5DF2\u653E\u884C\u7684\u5DE5\u5177\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "code",
+                    "name",
+                    "endpoint",
+                    "authentication",
+                    "hasSecret",
+                    "timeoutSeconds",
+                    "allowTenants",
+                    "status",
+                    "toolCount",
+                    "approvedToolCount",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "mcp-servers.update",
+        "tags": [
+          "mcp-servers"
+        ],
+        "summary": "Update an MCP server",
+        "description": "Edit an external MCP server. Leave the secret blank to keep it, and send back the concurrency stamp you read. After changing the address, enter the secret again; its tools also need approval again.\n\nRequires permission ai.mcp-servers.update (Update MCP servers).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "ai.mcp-servers.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u670D\u52A1 ID",
+            "required": true,
+            "schema": {
+              "description": "\u670D\u52A1 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "mcp-servers.update \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateMcpServerRequest",
+                "description": "mcp-servers.update \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u670D\u52A1 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "concurrencyStamp": {
+                    "description": "\u8BFB\u5230\u7684\u5E76\u53D1\u6233",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "name": {
+                    "description": "\u540D\u79F0",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "endpoint": {
+                    "description": "\u5730\u5740\uFF1A\u7EDD\u5BF9\u7684 http \u6216 https \u5730\u5740\uFF1B\u6539\u4E86\u5C31\u8981\u91CD\u65B0\u586B\u5199\u5BC6\u94A5\uFF0C\u5DE5\u5177\u4E5F\u9000\u56DE\u672A\u653E\u884C",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "authentication": {
+                    "description": "\u5BC6\u94A5\u653E\u5728\u54EA\uFF1B\u6539\u6210\u4E0D\u9700\u8981\u5BC6\u94A5\u65F6\u539F\u5BC6\u94A5\u5220\u6389",
+                    "$ref": "#/components/schemas/McpAuthentication"
+                  },
+                  "parameterName": {
+                    "description": "\u8BF7\u6C42\u5934\u6216\u5730\u5740\u53C2\u6570\u7684\u540D\u5B57\uFF1A\u653E\u5728\u8FD9\u4E24\u5904\u65F6\u5FC5\u586B",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 100,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$"
+                  },
+                  "secret": {
+                    "description": "\u5BC6\u94A5\uFF0C\u7559\u7A7A\u5373\u4E0D\u6539",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 1000,
+                    "pattern": "^[\\x20-\\x7E]*$"
+                  },
+                  "timeoutSeconds": {
+                    "description": "\u5355\u6B21\u8C03\u7528\u8D85\u65F6\uFF08\u79D2\uFF09\uFF0C\u8FDE\u63A5\u4E5F\u7B97\u5728\u5185",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 300
+                  },
+                  "allowTenants": {
+                    "description": "\u662F\u5426\u5F00\u653E\u7ED9\u79DF\u6237\uFF1B\u5173\u7740\u65F6\u53EA\u6709\u5E73\u53F0\u4E00\u4FA7\u7684\u63D0\u95EE\u80FD\u7528",
+                    "type": "boolean"
+                  },
+                  "order": {
+                    "description": "\u6392\u5E8F\u53F7",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0,
+                    "maximum": 2147483647
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "concurrencyStamp",
+                  "name",
+                  "endpoint"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u5916\u90E8 MCP \u670D\u52A1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "McpServerResponse",
+                  "description": "\u5916\u90E8 MCP \u670D\u52A1",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "code": {
+                      "description": "\u7F16\u7801\uFF0C\u4E5F\u662F\u5DE5\u5177\u540D\u7684\u524D\u7F00",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "endpoint": {
+                      "description": "\u5730\u5740",
+                      "type": "string"
+                    },
+                    "authentication": {
+                      "description": "\u5BC6\u94A5\u653E\u5728\u54EA",
+                      "$ref": "#/components/schemas/McpAuthentication"
+                    },
+                    "parameterName": {
+                      "description": "\u8BF7\u6C42\u5934\u6216\u5730\u5740\u53C2\u6570\u7684\u540D\u5B57",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "hasSecret": {
+                      "description": "\u662F\u5426\u8BBE\u4E86\u5BC6\u94A5",
+                      "type": "boolean"
+                    },
+                    "timeoutSeconds": {
+                      "description": "\u5355\u6B21\u8C03\u7528\u8D85\u65F6\uFF08\u79D2\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "allowTenants": {
+                      "description": "\u662F\u5426\u5F00\u653E\u7ED9\u79DF\u6237",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/AiStatus"
+                    },
+                    "syncedAt": {
+                      "description": "\u4E0A\u6B21\u62C9\u53D6\u5DE5\u5177\u7684\u65F6\u95F4\uFF08UTC\uFF09\uFF1B\u6CA1\u62C9\u53D6\u8FC7\u6216\u6539\u4E86\u5730\u5740\u4E4B\u540E\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "toolCount": {
+                      "description": "\u5DE5\u5177\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "approvedToolCount": {
+                      "description": "\u5DF2\u653E\u884C\u7684\u5DE5\u5177\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "code",
+                    "name",
+                    "endpoint",
+                    "authentication",
+                    "hasSecret",
+                    "timeoutSeconds",
+                    "allowTenants",
+                    "status",
+                    "toolCount",
+                    "approvedToolCount",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp-servers/{id}:set-status": {
+      "post": {
+        "operationId": "mcp-servers.set-status",
+        "tags": [
+          "mcp-servers"
+        ],
+        "summary": "Enable or disable an MCP server",
+        "description": "Enable or disable an external MCP server. Once disabled, its tools are unavailable from the assistants\u0027 next reply.\n\nRequires permission ai.mcp-servers.update (Update MCP servers).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "ai.mcp-servers.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u670D\u52A1 ID",
+            "required": true,
+            "schema": {
+              "description": "\u670D\u52A1 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "mcp-servers.set-status \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SetMcpServerStatusRequest",
+                "description": "mcp-servers.set-status \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u670D\u52A1 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "concurrencyStamp": {
+                    "description": "\u8BFB\u5230\u7684\u5E76\u53D1\u6233",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "status": {
+                    "description": "\u76EE\u6807\u72B6\u6001",
+                    "$ref": "#/components/schemas/AiStatus"
+                  },
+                  "remark": {
+                    "description": "\u64CD\u4F5C\u5907\u6CE8\uFF1A\u7ED9\u4E86\u5373\u66FF\u6362\u5907\u6CE8\uFF0C\u4E0D\u7ED9\u4FDD\u7559\u539F\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "concurrencyStamp",
+                  "status"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u5916\u90E8 MCP \u670D\u52A1",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "McpServerResponse",
+                  "description": "\u5916\u90E8 MCP \u670D\u52A1",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u4E3B\u952E",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "code": {
+                      "description": "\u7F16\u7801\uFF0C\u4E5F\u662F\u5DE5\u5177\u540D\u7684\u524D\u7F00",
+                      "type": "string"
+                    },
+                    "name": {
+                      "description": "\u540D\u79F0",
+                      "type": "string"
+                    },
+                    "endpoint": {
+                      "description": "\u5730\u5740",
+                      "type": "string"
+                    },
+                    "authentication": {
+                      "description": "\u5BC6\u94A5\u653E\u5728\u54EA",
+                      "$ref": "#/components/schemas/McpAuthentication"
+                    },
+                    "parameterName": {
+                      "description": "\u8BF7\u6C42\u5934\u6216\u5730\u5740\u53C2\u6570\u7684\u540D\u5B57",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "hasSecret": {
+                      "description": "\u662F\u5426\u8BBE\u4E86\u5BC6\u94A5",
+                      "type": "boolean"
+                    },
+                    "timeoutSeconds": {
+                      "description": "\u5355\u6B21\u8C03\u7528\u8D85\u65F6\uFF08\u79D2\uFF09",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "allowTenants": {
+                      "description": "\u662F\u5426\u5F00\u653E\u7ED9\u79DF\u6237",
+                      "type": "boolean"
+                    },
+                    "status": {
+                      "description": "\u72B6\u6001",
+                      "$ref": "#/components/schemas/AiStatus"
+                    },
+                    "syncedAt": {
+                      "description": "\u4E0A\u6B21\u62C9\u53D6\u5DE5\u5177\u7684\u65F6\u95F4\uFF08UTC\uFF09\uFF1B\u6CA1\u62C9\u53D6\u8FC7\u6216\u6539\u4E86\u5730\u5740\u4E4B\u540E\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    },
+                    "toolCount": {
+                      "description": "\u5DE5\u5177\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "approvedToolCount": {
+                      "description": "\u5DF2\u653E\u884C\u7684\u5DE5\u5177\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "order": {
+                      "description": "\u6392\u5E8F\u53F7",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "concurrencyStamp": {
+                      "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "code",
+                    "name",
+                    "endpoint",
+                    "authentication",
+                    "hasSecret",
+                    "timeoutSeconds",
+                    "allowTenants",
+                    "status",
+                    "toolCount",
+                    "approvedToolCount",
+                    "order",
+                    "concurrencyStamp",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp-servers/{id}:sync": {
+      "post": {
+        "operationId": "mcp-servers.sync",
+        "tags": [
+          "mcp-servers"
+        ],
+        "summary": "Fetch MCP tools",
+        "description": "Fetch the tools of an external MCP server. New tools start unapproved, tools whose description, parameters or read-only declaration changed need approval again, and tools no longer offered are removed. A failed connection is reported in the result.\n\nRequires permission ai.mcp-servers.execute (Connect to MCP servers).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "ai.mcp-servers.execute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u670D\u52A1 ID",
+            "required": true,
+            "schema": {
+              "description": "\u670D\u52A1 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "mcp-servers.get\u3001test \u4E0E sync \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "McpServerIdRequest",
+                "description": "mcp-servers.get\u3001test \u4E0E sync \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u670D\u52A1 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u62C9\u53D6\u5DE5\u5177\u7684\u7ED3\u679C",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "McpServerSyncResponse",
+                  "description": "\u62C9\u53D6\u5DE5\u5177\u7684\u7ED3\u679C",
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "description": "\u662F\u5426\u62C9\u5230\u4E86\uFF1B\u4E0D\u901A\u65F6\u4E0B\u9762\u7684\u6570\u90FD\u662F 0\uFF0C\u5E93\u91CC\u7684\u5DE5\u5177\u4E0D\u52A8",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "description": "\u4E0D\u901A\u7684\u539F\u56E0\uFF1B\u901A\u4E86\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "added": {
+                      "description": "\u65B0\u589E\u7684\uFF0C\u672A\u653E\u884C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "changed": {
+                      "description": "\u8BF4\u660E\u3001\u53C2\u6570\u6216\u53EA\u8BFB\u58F0\u660E\u53D8\u4E86\u7684\uFF0C\u9000\u56DE\u672A\u653E\u884C",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "removed": {
+                      "description": "\u5BF9\u65B9\u4E0D\u518D\u63D0\u4F9B\u800C\u5220\u6389\u7684",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "skipped": {
+                      "description": "\u6CA1\u6536\u7684\uFF1A\u91CD\u540D\u3001\u540D\u5B57\u6216\u53C2\u6570\u683C\u5F0F\u8FC7\u957F\u3001\u8D85\u51FA\u6570\u91CF",
+                      "type": "integer",
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "added",
+                    "changed",
+                    "removed",
+                    "skipped"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp-servers/{id}:test": {
+      "post": {
+        "operationId": "mcp-servers.test",
+        "tags": [
+          "mcp-servers"
+        ],
+        "summary": "Test an MCP server",
+        "description": "Connect to an external MCP server and read its tool list; disabled servers can be tested too. A failed connection is reported in the result, not as a failed call.\n\nRequires permission ai.mcp-servers.execute (Connect to MCP servers).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "ai.mcp-servers.execute",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u670D\u52A1 ID",
+            "required": true,
+            "schema": {
+              "description": "\u670D\u52A1 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "mcp-servers.get\u3001test \u4E0E sync \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "McpServerIdRequest",
+                "description": "mcp-servers.get\u3001test \u4E0E sync \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u670D\u52A1 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u6D4B\u8BD5\u8FDE\u63A5\u7684\u7ED3\u679C",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "McpServerTestResponse",
+                  "description": "\u6D4B\u8BD5\u8FDE\u63A5\u7684\u7ED3\u679C",
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "description": "\u662F\u5426\u8FDE\u4E0A\u5E76\u8BFB\u5230\u4E86\u5DE5\u5177\u6E05\u5355",
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "description": "\u4E0D\u901A\u7684\u539F\u56E0\uFF1B\u901A\u4E86\u4E3A\u7A7A",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "elapsedMilliseconds": {
+                      "description": "\u8017\u65F6\uFF08\u6BEB\u79D2\uFF09",
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "serverName": {
+                      "description": "\u5BF9\u65B9\u62A5\u7684\u540D\u79F0",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "serverVersion": {
+                      "description": "\u5BF9\u65B9\u62A5\u7684\u7248\u672C",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "toolCount": {
+                      "description": "\u5BF9\u65B9\u63D0\u4F9B\u7684\u5DE5\u5177\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "elapsedMilliseconds",
+                    "toolCount"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp-servers:list": {
+      "post": {
+        "operationId": "mcp-servers.list",
+        "tags": [
+          "mcp-servers"
+        ],
+        "summary": "List MCP servers",
+        "description": "List external MCP servers page by page. Filter by status and search by code, name and address. Secrets are never shown.\n\nRequires permission ai.mcp-servers.read (Read MCP servers).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "ai.mcp-servers.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfMcpServerResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/McpServerResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp-tools:list": {
+      "post": {
+        "operationId": "mcp-tools.list",
+        "tags": [
+          "mcp-tools"
+        ],
+        "summary": "List external tools",
+        "description": "List the tools of external MCP servers page by page. Filter by server, approval and read-only, and search by name and description.\n\nRequires permission ai.mcp-tools.read (Read external tools).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "ai.mcp-tools.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfMcpToolResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/McpToolResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mcp-tools:set-approval": {
+      "post": {
+        "operationId": "mcp-tools.set-approval",
+        "tags": [
+          "mcp-tools"
+        ],
+        "summary": "Approve external tools",
+        "description": "Approve external tools or withdraw approval. Assistants cannot use unapproved tools. Send back the concurrency stamps you read; tools changed since then are not approved.\n\nRequires permission ai.mcp-tools.update (Approve external tools).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "ai.mcp-tools.update",
+        "parameters": [],
+        "requestBody": {
+          "description": "mcp-tools.set-approval \u7684\u8BF7\u6C42\uFF1A\u96C6\u5408\u5165\u53C2",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "SetMcpToolApprovalRequest",
+                "description": "mcp-tools.set-approval \u7684\u8BF7\u6C42\uFF1A\u96C6\u5408\u5165\u53C2",
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "description": "\u5DE5\u5177\uFF0C1 \u5230 100 \u4E2A",
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/McpToolApprovalItem"
+                    },
+                    "minItems": 1,
+                    "maxItems": 100
+                  },
+                  "approved": {
+                    "description": "\u653E\u884C\u4E3A\u771F\uFF0C\u6536\u56DE\u4E3A\u5047",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "items",
+                  "approved"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
                   ]
                 }
               }
@@ -81072,7 +82499,21 @@
             "type": "string"
           },
           "description": {
-            "description": "\u8BF4\u660E\uFF08\u8C03\u7528\u65B9\u7684\u533A\u57DF\uFF09",
+            "description": "\u8BF4\u660E\uFF08\u81EA\u5E26\u7684\u6309\u8C03\u7528\u65B9\u7684\u533A\u57DF\uFF0C\u5916\u90E8\u7684\u662F\u5BF9\u65B9\u7684\u539F\u6587\uFF09",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "server": {
+            "description": "\u5916\u90E8\u5DE5\u5177\u6240\u5C5E MCP \u670D\u52A1\u7684\u540D\u79F0\uFF1B\u81EA\u5E26\u7684\u5DE5\u5177\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remoteName": {
+            "description": "\u5916\u90E8\u5DE5\u5177\u5728\u5BF9\u65B9\u90A3\u91CC\u7684\u540D\u5B57\uFF1B\u81EA\u5E26\u7684\u5DE5\u5177\u4E3A\u7A7A",
             "type": [
               "string",
               "null"
@@ -89126,6 +90567,208 @@
           "name",
           "displayName",
           "type"
+        ]
+      },
+      "McpAuthentication": {
+        "description": "\u5916\u90E8 MCP \u670D\u52A1\u7684\u5BC6\u94A5\u653E\u5728\u54EA",
+        "type": "string",
+        "enum": [
+          "None",
+          "Bearer",
+          "Header",
+          "Query"
+        ]
+      },
+      "McpServerResponse": {
+        "description": "\u5916\u90E8 MCP \u670D\u52A1",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u4E3B\u952E",
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "description": "\u7F16\u7801\uFF0C\u4E5F\u662F\u5DE5\u5177\u540D\u7684\u524D\u7F00",
+            "type": "string"
+          },
+          "name": {
+            "description": "\u540D\u79F0",
+            "type": "string"
+          },
+          "endpoint": {
+            "description": "\u5730\u5740",
+            "type": "string"
+          },
+          "authentication": {
+            "description": "\u5BC6\u94A5\u653E\u5728\u54EA",
+            "$ref": "#/components/schemas/McpAuthentication"
+          },
+          "parameterName": {
+            "description": "\u8BF7\u6C42\u5934\u6216\u5730\u5740\u53C2\u6570\u7684\u540D\u5B57",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "hasSecret": {
+            "description": "\u662F\u5426\u8BBE\u4E86\u5BC6\u94A5",
+            "type": "boolean"
+          },
+          "timeoutSeconds": {
+            "description": "\u5355\u6B21\u8C03\u7528\u8D85\u65F6\uFF08\u79D2\uFF09",
+            "type": "integer",
+            "format": "int32"
+          },
+          "allowTenants": {
+            "description": "\u662F\u5426\u5F00\u653E\u7ED9\u79DF\u6237",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "\u72B6\u6001",
+            "$ref": "#/components/schemas/AiStatus"
+          },
+          "syncedAt": {
+            "description": "\u4E0A\u6B21\u62C9\u53D6\u5DE5\u5177\u7684\u65F6\u95F4\uFF08UTC\uFF09\uFF1B\u6CA1\u62C9\u53D6\u8FC7\u6216\u6539\u4E86\u5730\u5740\u4E4B\u540E\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "toolCount": {
+            "description": "\u5DE5\u5177\u6570",
+            "type": "integer",
+            "format": "int32"
+          },
+          "approvedToolCount": {
+            "description": "\u5DF2\u653E\u884C\u7684\u5DE5\u5177\u6570",
+            "type": "integer",
+            "format": "int32"
+          },
+          "order": {
+            "description": "\u6392\u5E8F\u53F7",
+            "type": "integer",
+            "format": "int32"
+          },
+          "remark": {
+            "description": "\u5907\u6CE8",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "concurrencyStamp": {
+            "description": "\u5E76\u53D1\u6233\uFF1A\u4FEE\u6539\u4E0E\u542F\u505C\u65F6\u539F\u6837\u4EA4\u56DE",
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "\u521B\u5EFA\u65F6\u95F4\uFF08UTC\uFF09",
+            "type": "string",
+            "format": "date-time"
+          },
+          "modifiedAt": {
+            "description": "\u4FEE\u6539\u65F6\u95F4\uFF08UTC\uFF09",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "endpoint",
+          "authentication",
+          "hasSecret",
+          "timeoutSeconds",
+          "allowTenants",
+          "status",
+          "toolCount",
+          "approvedToolCount",
+          "order",
+          "concurrencyStamp",
+          "createdAt"
+        ]
+      },
+      "McpToolApprovalItem": {
+        "description": "\u8981\u653E\u884C\u6216\u6536\u56DE\u7684\u4E00\u4E2A\u5DE5\u5177",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u5DE5\u5177 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "concurrencyStamp": {
+            "description": "\u8BFB\u5230\u7684\u5E76\u53D1\u6233",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "id",
+          "concurrencyStamp"
+        ]
+      },
+      "McpToolResponse": {
+        "description": "\u5916\u90E8\u5DE5\u5177",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u4E3B\u952E",
+            "type": "string",
+            "format": "uuid"
+          },
+          "serverId": {
+            "description": "\u6240\u5C5E\u670D\u52A1\u7684\u4E3B\u952E",
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "description": "\u7ED9\u6A21\u578B\u7528\u7684\u5DE5\u5177\u540D",
+            "type": "string"
+          },
+          "remoteName": {
+            "description": "\u5BF9\u65B9\u7684\u5DE5\u5177\u540D",
+            "type": "string"
+          },
+          "description": {
+            "description": "\u8BF4\u660E\uFF0C\u5BF9\u65B9\u7684\u539F\u6587",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inputSchema": {
+            "description": "\u53C2\u6570\u683C\u5F0F\uFF08JSON Schema \u6587\u672C\uFF09",
+            "type": "string"
+          },
+          "isReadOnly": {
+            "description": "\u5BF9\u65B9\u662F\u5426\u58F0\u660E\u53EA\u8BFB\uFF1B\u6CA1\u58F0\u660E\u7684\u53EF\u80FD\u4F1A\u6539\u6570\u636E",
+            "type": "boolean"
+          },
+          "isApproved": {
+            "description": "\u662F\u5426\u653E\u884C",
+            "type": "boolean"
+          },
+          "concurrencyStamp": {
+            "description": "\u5E76\u53D1\u6233\uFF1A\u653E\u884C\u65F6\u539F\u6837\u4EA4\u56DE",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "serverId",
+          "name",
+          "remoteName",
+          "inputSchema",
+          "isReadOnly",
+          "isApproved",
+          "concurrencyStamp"
         ]
       },
       "MembershipResponse": {
@@ -99302,6 +100945,46 @@
         "displayName": "Reindex knowledge documents",
         "description": "Rebuild the index of a knowledge document from its content."
       },
+      "ai.mcp-servers.create": {
+        "code": "ai.mcp-servers.create",
+        "displayName": "Create MCP servers",
+        "description": "Add external MCP servers."
+      },
+      "ai.mcp-servers.delete": {
+        "code": "ai.mcp-servers.delete",
+        "displayName": "Delete MCP servers",
+        "description": "Delete external MCP servers and their tools."
+      },
+      "ai.mcp-servers.execute": {
+        "code": "ai.mcp-servers.execute",
+        "displayName": "Connect to MCP servers",
+        "description": "Test the connection to an external MCP server and fetch its tools."
+      },
+      "ai.mcp-servers.read": {
+        "code": "ai.mcp-servers.read",
+        "displayName": "Read MCP servers",
+        "description": "View the external MCP servers; secrets are never shown."
+      },
+      "ai.mcp-servers.update": {
+        "code": "ai.mcp-servers.update",
+        "displayName": "Update MCP servers",
+        "description": "Edit, enable and disable external MCP servers."
+      },
+      "ai.mcp-tools.execute": {
+        "code": "ai.mcp-tools.execute",
+        "displayName": "Use external tools",
+        "description": "Let the assistants call approved external tools when answering this user."
+      },
+      "ai.mcp-tools.read": {
+        "code": "ai.mcp-tools.read",
+        "displayName": "Read external tools",
+        "description": "View the tools of the external MCP servers."
+      },
+      "ai.mcp-tools.update": {
+        "code": "ai.mcp-tools.update",
+        "displayName": "Approve external tools",
+        "description": "Approve external tools for the assistants or withdraw them."
+      },
       "auditing.access-logs.read": {
         "code": "auditing.access-logs.read",
         "displayName": "Read access logs",
@@ -100551,7 +102234,9 @@
         "ai-assistants",
         "ai-prompts",
         "ai-providers",
-        "knowledge-documents"
+        "knowledge-documents",
+        "mcp-servers",
+        "mcp-tools"
       ]
     },
     {

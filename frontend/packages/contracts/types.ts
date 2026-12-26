@@ -6138,6 +6138,194 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/mcp-servers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create an MCP server
+         * @description Add an external MCP server. The code is unique, cannot be changed later and becomes the prefix of its tool names. The secret is stored encrypted. By default only the platform can use it.
+         *
+         *     Requires permission ai.mcp-servers.create (Create MCP servers).
+         */
+        post: operations["mcp-servers.create"];
+        /**
+         * Delete MCP servers
+         * @description Delete external MCP servers together with their tools. Servers whose tools are still selected by an assistant cannot be deleted.
+         *
+         *     Requires permission ai.mcp-servers.delete (Delete MCP servers).
+         */
+        delete: operations["mcp-servers.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an MCP server
+         * @description Get the configuration of an external MCP server. The secret is never shown, only whether one is set.
+         *
+         *     Requires permission ai.mcp-servers.read (Read MCP servers).
+         */
+        get: operations["mcp-servers.get"];
+        /**
+         * Update an MCP server
+         * @description Edit an external MCP server. Leave the secret blank to keep it, and send back the concurrency stamp you read. After changing the address, enter the secret again; its tools also need approval again.
+         *
+         *     Requires permission ai.mcp-servers.update (Update MCP servers).
+         */
+        put: operations["mcp-servers.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers/{id}:set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Enable or disable an MCP server
+         * @description Enable or disable an external MCP server. Once disabled, its tools are unavailable from the assistants' next reply.
+         *
+         *     Requires permission ai.mcp-servers.update (Update MCP servers).
+         */
+        post: operations["mcp-servers.set-status"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers/{id}:sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fetch MCP tools
+         * @description Fetch the tools of an external MCP server. New tools start unapproved, tools whose description, parameters or read-only declaration changed need approval again, and tools no longer offered are removed. A failed connection is reported in the result.
+         *
+         *     Requires permission ai.mcp-servers.execute (Connect to MCP servers).
+         */
+        post: operations["mcp-servers.sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers/{id}:test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test an MCP server
+         * @description Connect to an external MCP server and read its tool list; disabled servers can be tested too. A failed connection is reported in the result, not as a failed call.
+         *
+         *     Requires permission ai.mcp-servers.execute (Connect to MCP servers).
+         */
+        post: operations["mcp-servers.test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-servers:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List MCP servers
+         * @description List external MCP servers page by page. Filter by status and search by code, name and address. Secrets are never shown.
+         *
+         *     Requires permission ai.mcp-servers.read (Read MCP servers).
+         */
+        post: operations["mcp-servers.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-tools:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List external tools
+         * @description List the tools of external MCP servers page by page. Filter by server, approval and read-only, and search by name and description.
+         *
+         *     Requires permission ai.mcp-tools.read (Read external tools).
+         */
+        post: operations["mcp-tools.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/mcp-tools:set-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve external tools
+         * @description Approve external tools or withdraw approval. Assistants cannot use unapproved tools. Send back the concurrency stamps you read; tools changed since then are not approved.
+         *
+         *     Requires permission ai.mcp-tools.update (Approve external tools).
+         */
+        post: operations["mcp-tools.set-approval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/memberships": {
         parameters: {
             query?: never;
@@ -13643,8 +13831,12 @@ export interface components {
         AiAssistantToolItem: {
             /** @description 工具名 */
             name: string;
-            /** @description 说明（调用方的区域） */
+            /** @description 说明（自带的按调用方的区域，外部的是对方的原文） */
             description?: string | null;
+            /** @description 外部工具所属 MCP 服务的名称；自带的工具为空 */
+            server?: string | null;
+            /** @description 外部工具在对方那里的名字；自带的工具为空 */
+            remoteName?: string | null;
         };
         /** @description 提示词的列表项 */
         AiPromptResponse: {
@@ -17302,6 +17494,111 @@ export interface components {
             displayName: string;
             /** @description 提供商类型（github、wechat 等规范名，前端据此选图标） */
             type: string;
+        };
+        /**
+         * @description 外部 MCP 服务的密钥放在哪
+         * @enum {string}
+         */
+        McpAuthentication: "None" | "Bearer" | "Header" | "Query";
+        /** @description 外部 MCP 服务 */
+        McpServerResponse: {
+            /**
+             * Format: uuid
+             * @description 主键
+             */
+            id: string;
+            /** @description 编码，也是工具名的前缀 */
+            code: string;
+            /** @description 名称 */
+            name: string;
+            /** @description 地址 */
+            endpoint: string;
+            /** @description 密钥放在哪 */
+            authentication: components["schemas"]["McpAuthentication"];
+            /** @description 请求头或地址参数的名字 */
+            parameterName?: string | null;
+            /** @description 是否设了密钥 */
+            hasSecret: boolean;
+            /**
+             * Format: int32
+             * @description 单次调用超时（秒）
+             */
+            timeoutSeconds: number;
+            /** @description 是否开放给租户 */
+            allowTenants: boolean;
+            /** @description 状态 */
+            status: components["schemas"]["AiStatus"];
+            /**
+             * Format: date-time
+             * @description 上次拉取工具的时间（UTC）；没拉取过或改了地址之后为空
+             */
+            syncedAt?: string | null;
+            /**
+             * Format: int32
+             * @description 工具数
+             */
+            toolCount: number;
+            /**
+             * Format: int32
+             * @description 已放行的工具数
+             */
+            approvedToolCount: number;
+            /**
+             * Format: int32
+             * @description 排序号
+             */
+            order: number;
+            /** @description 备注 */
+            remark?: string | null;
+            /** @description 并发戳：修改与启停时原样交回 */
+            concurrencyStamp: string;
+            /**
+             * Format: date-time
+             * @description 创建时间（UTC）
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description 修改时间（UTC）
+             */
+            modifiedAt?: string | null;
+        };
+        /** @description 要放行或收回的一个工具 */
+        McpToolApprovalItem: {
+            /**
+             * Format: uuid
+             * @description 工具 ID
+             */
+            id: string;
+            /** @description 读到的并发戳 */
+            concurrencyStamp: string;
+        };
+        /** @description 外部工具 */
+        McpToolResponse: {
+            /**
+             * Format: uuid
+             * @description 主键
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description 所属服务的主键
+             */
+            serverId: string;
+            /** @description 给模型用的工具名 */
+            name: string;
+            /** @description 对方的工具名 */
+            remoteName: string;
+            /** @description 说明，对方的原文 */
+            description?: string | null;
+            /** @description 参数格式（JSON Schema 文本） */
+            inputSchema: string;
+            /** @description 对方是否声明只读；没声明的可能会改数据 */
+            isReadOnly: boolean;
+            /** @description 是否放行 */
+            isApproved: boolean;
+            /** @description 并发戳：放行时原样交回 */
+            concurrencyStamp: string;
         };
         /** @description 归属的网络契约：带用户、部门、岗位的名称 */
         MembershipResponse: {
@@ -22506,7 +22803,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description 可勾选的工具 */
+                        /** @description 可勾选的工具：自带的在前，后面是启用的 MCP 服务里已放行的 */
                         items: components["schemas"]["AiAssistantToolItem"][];
                         /** @description 有没有向量库：没有时开着「检索知识库」的助手回复会失败，表单据此提示 */
                         knowledgeAvailable: boolean;
@@ -40446,6 +40743,756 @@ export interface operations {
                         /** Format: int64 */
                         total: number;
                         page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "mcp-servers.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description mcp-servers.create 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 编码（唯一，建后不可改）：小写字母、数字与 -，会成为工具名的前缀 */
+                    code: string;
+                    /** @description 名称 */
+                    name: string;
+                    /** @description 地址：绝对的 http 或 https 地址 */
+                    endpoint: string;
+                    /** @description 密钥放在哪 */
+                    authentication?: components["schemas"]["McpAuthentication"];
+                    /** @description 请求头或地址参数的名字：放在这两处时必填 */
+                    parameterName?: string | null;
+                    /** @description 密钥：选了要密钥时必填 */
+                    secret?: string | null;
+                    /**
+                     * Format: int32
+                     * @description 单次调用超时（秒），连接也算在内
+                     */
+                    timeoutSeconds?: number;
+                    /** @description 是否开放给租户；关着时只有平台一侧的提问能用 */
+                    allowTenants?: boolean;
+                    /** @description 初始状态 */
+                    status?: components["schemas"]["AiStatus"];
+                    /**
+                     * Format: int32
+                     * @description 排序号
+                     */
+                    order?: number;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 外部 MCP 服务 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 编码，也是工具名的前缀 */
+                        code: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 地址 */
+                        endpoint: string;
+                        /** @description 密钥放在哪 */
+                        authentication: components["schemas"]["McpAuthentication"];
+                        /** @description 请求头或地址参数的名字 */
+                        parameterName?: string | null;
+                        /** @description 是否设了密钥 */
+                        hasSecret: boolean;
+                        /**
+                         * Format: int32
+                         * @description 单次调用超时（秒）
+                         */
+                        timeoutSeconds: number;
+                        /** @description 是否开放给租户 */
+                        allowTenants: boolean;
+                        /** @description 状态 */
+                        status: components["schemas"]["AiStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 上次拉取工具的时间（UTC）；没拉取过或改了地址之后为空
+                         */
+                        syncedAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 工具数
+                         */
+                        toolCount: number;
+                        /**
+                         * Format: int32
+                         * @description 已放行的工具数
+                         */
+                        approvedToolCount: number;
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 并发戳：修改与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "mcp-servers.delete": {
+        parameters: {
+            query: {
+                /** @description 服务 ID，1 到 100 个 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "mcp-servers.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 服务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 外部 MCP 服务 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 编码，也是工具名的前缀 */
+                        code: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 地址 */
+                        endpoint: string;
+                        /** @description 密钥放在哪 */
+                        authentication: components["schemas"]["McpAuthentication"];
+                        /** @description 请求头或地址参数的名字 */
+                        parameterName?: string | null;
+                        /** @description 是否设了密钥 */
+                        hasSecret: boolean;
+                        /**
+                         * Format: int32
+                         * @description 单次调用超时（秒）
+                         */
+                        timeoutSeconds: number;
+                        /** @description 是否开放给租户 */
+                        allowTenants: boolean;
+                        /** @description 状态 */
+                        status: components["schemas"]["AiStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 上次拉取工具的时间（UTC）；没拉取过或改了地址之后为空
+                         */
+                        syncedAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 工具数
+                         */
+                        toolCount: number;
+                        /**
+                         * Format: int32
+                         * @description 已放行的工具数
+                         */
+                        approvedToolCount: number;
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 并发戳：修改与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "mcp-servers.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 服务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description mcp-servers.update 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 服务 ID
+                     */
+                    id: string;
+                    /** @description 读到的并发戳 */
+                    concurrencyStamp: string;
+                    /** @description 名称 */
+                    name: string;
+                    /** @description 地址：绝对的 http 或 https 地址；改了就要重新填写密钥，工具也退回未放行 */
+                    endpoint: string;
+                    /** @description 密钥放在哪；改成不需要密钥时原密钥删掉 */
+                    authentication?: components["schemas"]["McpAuthentication"];
+                    /** @description 请求头或地址参数的名字：放在这两处时必填 */
+                    parameterName?: string | null;
+                    /** @description 密钥，留空即不改 */
+                    secret?: string | null;
+                    /**
+                     * Format: int32
+                     * @description 单次调用超时（秒），连接也算在内
+                     */
+                    timeoutSeconds?: number;
+                    /** @description 是否开放给租户；关着时只有平台一侧的提问能用 */
+                    allowTenants?: boolean;
+                    /**
+                     * Format: int32
+                     * @description 排序号
+                     */
+                    order?: number;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 外部 MCP 服务 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 编码，也是工具名的前缀 */
+                        code: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 地址 */
+                        endpoint: string;
+                        /** @description 密钥放在哪 */
+                        authentication: components["schemas"]["McpAuthentication"];
+                        /** @description 请求头或地址参数的名字 */
+                        parameterName?: string | null;
+                        /** @description 是否设了密钥 */
+                        hasSecret: boolean;
+                        /**
+                         * Format: int32
+                         * @description 单次调用超时（秒）
+                         */
+                        timeoutSeconds: number;
+                        /** @description 是否开放给租户 */
+                        allowTenants: boolean;
+                        /** @description 状态 */
+                        status: components["schemas"]["AiStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 上次拉取工具的时间（UTC）；没拉取过或改了地址之后为空
+                         */
+                        syncedAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 工具数
+                         */
+                        toolCount: number;
+                        /**
+                         * Format: int32
+                         * @description 已放行的工具数
+                         */
+                        approvedToolCount: number;
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 并发戳：修改与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "mcp-servers.set-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 服务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description mcp-servers.set-status 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 服务 ID
+                     */
+                    id: string;
+                    /** @description 读到的并发戳 */
+                    concurrencyStamp: string;
+                    /** @description 目标状态 */
+                    status: components["schemas"]["AiStatus"];
+                    /** @description 操作备注：给了即替换备注，不给保留原备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 外部 MCP 服务 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 主键
+                         */
+                        id: string;
+                        /** @description 编码，也是工具名的前缀 */
+                        code: string;
+                        /** @description 名称 */
+                        name: string;
+                        /** @description 地址 */
+                        endpoint: string;
+                        /** @description 密钥放在哪 */
+                        authentication: components["schemas"]["McpAuthentication"];
+                        /** @description 请求头或地址参数的名字 */
+                        parameterName?: string | null;
+                        /** @description 是否设了密钥 */
+                        hasSecret: boolean;
+                        /**
+                         * Format: int32
+                         * @description 单次调用超时（秒）
+                         */
+                        timeoutSeconds: number;
+                        /** @description 是否开放给租户 */
+                        allowTenants: boolean;
+                        /** @description 状态 */
+                        status: components["schemas"]["AiStatus"];
+                        /**
+                         * Format: date-time
+                         * @description 上次拉取工具的时间（UTC）；没拉取过或改了地址之后为空
+                         */
+                        syncedAt?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 工具数
+                         */
+                        toolCount: number;
+                        /**
+                         * Format: int32
+                         * @description 已放行的工具数
+                         */
+                        approvedToolCount: number;
+                        /**
+                         * Format: int32
+                         * @description 排序号
+                         */
+                        order: number;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /** @description 并发戳：修改与启停时原样交回 */
+                        concurrencyStamp: string;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间（UTC）
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间（UTC）
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "mcp-servers.sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 服务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description mcp-servers.get、test 与 sync 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 服务 ID
+                     */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 拉取工具的结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 是否拉到了；不通时下面的数都是 0，库里的工具不动 */
+                        success: boolean;
+                        /** @description 不通的原因；通了为空 */
+                        message?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 新增的，未放行
+                         */
+                        added: number;
+                        /**
+                         * Format: int32
+                         * @description 说明、参数或只读声明变了的，退回未放行
+                         */
+                        changed: number;
+                        /**
+                         * Format: int32
+                         * @description 对方不再提供而删掉的
+                         */
+                        removed: number;
+                        /**
+                         * Format: int32
+                         * @description 没收的：重名、名字或参数格式过长、超出数量
+                         */
+                        skipped: number;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "mcp-servers.test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 服务 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description mcp-servers.get、test 与 sync 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 服务 ID
+                     */
+                    id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description 测试连接的结果 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 是否连上并读到了工具清单 */
+                        success: boolean;
+                        /** @description 不通的原因；通了为空 */
+                        message?: string | null;
+                        /**
+                         * Format: int64
+                         * @description 耗时（毫秒）
+                         */
+                        elapsedMilliseconds: number;
+                        /** @description 对方报的名称 */
+                        serverName?: string | null;
+                        /** @description 对方报的版本 */
+                        serverVersion?: string | null;
+                        /**
+                         * Format: int32
+                         * @description 对方提供的工具数
+                         */
+                        toolCount: number;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "mcp-servers.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["McpServerResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "mcp-tools.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["McpToolResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "mcp-tools.set-approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description mcp-tools.set-approval 的请求：集合入参 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 工具，1 到 100 个 */
+                    items: components["schemas"]["McpToolApprovalItem"][];
+                    /** @description 放行为真，收回为假 */
+                    approved: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
                     };
                 };
             };

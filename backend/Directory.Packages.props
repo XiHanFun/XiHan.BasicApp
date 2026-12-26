@@ -36,6 +36,8 @@
   <!-- AI：配了 BasicApp:AI:Qdrant 才登记的向量库连接器（框架包不依赖具体连接器） -->
   <ItemGroup Label="AI">
     <PackageVersion Include="CommunityToolkit.VectorData.Qdrant" Version="1.0.2" />
+    <!-- 助手连接外部 MCP 服务的客户端：再新的版本要 Microsoft.Extensions.AI 11.x，框架升上去之后才能跟 -->
+    <PackageVersion Include="ModelContextProtocol.Core" Version="2.4.1" />
   </ItemGroup>
 
   <!-- 测试 -->

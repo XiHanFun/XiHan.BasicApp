@@ -314,6 +314,16 @@ export const routes = {
   'login-bans.list': { method: 'GET', template: '/api/login-bans', path: [], query: [], success: 200 },
   'login-logs.get': { method: 'GET', template: '/api/login-logs/{id}', path: ['id'], query: [], success: 200 },
   'login-logs.list': { method: 'POST', template: '/api/login-logs:list', path: [], query: [], success: 200 },
+  'mcp-servers.create': { method: 'POST', template: '/api/mcp-servers', path: [], query: [], success: 201 },
+  'mcp-servers.delete': { method: 'DELETE', template: '/api/mcp-servers', path: [], query: ['ids'], success: 200 },
+  'mcp-servers.get': { method: 'GET', template: '/api/mcp-servers/{id}', path: ['id'], query: [], success: 200 },
+  'mcp-servers.list': { method: 'POST', template: '/api/mcp-servers:list', path: [], query: [], success: 200 },
+  'mcp-servers.set-status': { method: 'POST', template: '/api/mcp-servers/{id}:set-status', path: ['id'], query: [], success: 200 },
+  'mcp-servers.sync': { method: 'POST', template: '/api/mcp-servers/{id}:sync', path: ['id'], query: [], success: 200 },
+  'mcp-servers.test': { method: 'POST', template: '/api/mcp-servers/{id}:test', path: ['id'], query: [], success: 200 },
+  'mcp-servers.update': { method: 'PUT', template: '/api/mcp-servers/{id}', path: ['id'], query: [], success: 200 },
+  'mcp-tools.list': { method: 'POST', template: '/api/mcp-tools:list', path: [], query: [], success: 200 },
+  'mcp-tools.set-approval': { method: 'POST', template: '/api/mcp-tools:set-approval', path: [], query: [], success: 200 },
   'memberships.create': { method: 'POST', template: '/api/memberships', path: [], query: [], success: 201 },
   'memberships.delete': { method: 'DELETE', template: '/api/memberships', path: [], query: ['ids'], success: 200 },
   'memberships.list': { method: 'POST', template: '/api/memberships:list', path: [], query: [], success: 200 },
@@ -1182,6 +1192,24 @@ export const loginBans = {
 export const loginLogs = {
   get: (request: RequestOf<'login-logs.get'>, options?: CallOptions) => invoke<RequestOf<'login-logs.get'>, ResponseOf<'login-logs.get'>>('login-logs.get', routes['login-logs.get'], request, options),
   list: (request: RequestOf<'login-logs.list'>, options?: CallOptions) => invoke<RequestOf<'login-logs.list'>, ResponseOf<'login-logs.list'>>('login-logs.list', routes['login-logs.list'], request, options),
+}
+
+/** 资源 `mcp-servers` 的操作 */
+export const mcpServers = {
+  create: (request: RequestOf<'mcp-servers.create'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.create'>, ResponseOf<'mcp-servers.create'>>('mcp-servers.create', routes['mcp-servers.create'], request, options),
+  delete: (request: RequestOf<'mcp-servers.delete'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.delete'>, ResponseOf<'mcp-servers.delete'>>('mcp-servers.delete', routes['mcp-servers.delete'], request, options),
+  get: (request: RequestOf<'mcp-servers.get'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.get'>, ResponseOf<'mcp-servers.get'>>('mcp-servers.get', routes['mcp-servers.get'], request, options),
+  list: (request: RequestOf<'mcp-servers.list'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.list'>, ResponseOf<'mcp-servers.list'>>('mcp-servers.list', routes['mcp-servers.list'], request, options),
+  setStatus: (request: RequestOf<'mcp-servers.set-status'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.set-status'>, ResponseOf<'mcp-servers.set-status'>>('mcp-servers.set-status', routes['mcp-servers.set-status'], request, options),
+  sync: (request: RequestOf<'mcp-servers.sync'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.sync'>, ResponseOf<'mcp-servers.sync'>>('mcp-servers.sync', routes['mcp-servers.sync'], request, options),
+  test: (request: RequestOf<'mcp-servers.test'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.test'>, ResponseOf<'mcp-servers.test'>>('mcp-servers.test', routes['mcp-servers.test'], request, options),
+  update: (request: RequestOf<'mcp-servers.update'>, options?: CallOptions) => invoke<RequestOf<'mcp-servers.update'>, ResponseOf<'mcp-servers.update'>>('mcp-servers.update', routes['mcp-servers.update'], request, options),
+}
+
+/** 资源 `mcp-tools` 的操作 */
+export const mcpTools = {
+  list: (request: RequestOf<'mcp-tools.list'>, options?: CallOptions) => invoke<RequestOf<'mcp-tools.list'>, ResponseOf<'mcp-tools.list'>>('mcp-tools.list', routes['mcp-tools.list'], request, options),
+  setApproval: (request: RequestOf<'mcp-tools.set-approval'>, options?: CallOptions) => invoke<RequestOf<'mcp-tools.set-approval'>, ResponseOf<'mcp-tools.set-approval'>>('mcp-tools.set-approval', routes['mcp-tools.set-approval'], request, options),
 }
 
 /** 资源 `memberships` 的操作 */

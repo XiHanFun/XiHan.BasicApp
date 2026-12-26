@@ -8,11 +8,14 @@ using XiHan.BasicApp.AI.Domain.Services;
 using XiHan.BasicApp.Contracts.Assistants;
 using XiHan.Framework.AI.Abstractions.Chat;
 using XiHan.Framework.AI.Abstractions.Knowledge;
+using XiHan.Framework.AI.Abstractions.Tools;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
+using FrameworkAIErrors = XiHan.Framework.AI.Abstractions.AIErrors;
+using FrameworkAIMessages = XiHan.Framework.AI.Abstractions.AIMessages;
 
 namespace XiHan.BasicApp.AI.Infrastructure;
 
@@ -22,7 +25,8 @@ namespace XiHan.BasicApp.AI.Infrastructure;
 /// <remarks>
 /// 系统提示词 + 历史 + 检索增强后的本轮提问，流式生成
 /// 没配提示词时用消息目录里按调用方区域取的缺省提示词；引用的提示词停用了回复失败、不回落；检索失败回复失败、不退化成纯模型回答；
-/// 最大输出与温度取提供商的配置；工具只取助手勾选的，框架把它们绑到当前调用，以调用方身份执行，没有权限时模型收到拒绝、回复本身不失败
+/// 最大输出与温度取提供商的配置；工具只取助手勾选的：自带的绑到当前调用，以调用方身份执行，没有权限时模型收到拒绝、回复本身不失败；
+/// 外部的由 <see cref="AiExternalTools"/> 挑出这个人现在能用的，用不了的不带，回复照常
 /// </remarks>
 /// <param name="assistants">助手仓储</param>
 /// <param name="prompts">提示词仓储</param>
@@ -31,6 +35,8 @@ namespace XiHan.BasicApp.AI.Infrastructure;
 /// <param name="augmenter">检索增强</param>
 /// <param name="chat">聊天</param>
 /// <param name="catalog">提供商目录</param>
+/// <param name="tools">自带工具的目录</param>
+/// <param name="external">外部工具</param>
 public sealed class AiChatAssistants(
     IRepository<SysAiAssistant, Guid> assistants,
     IRepository<SysAiPrompt, Guid> prompts,
@@ -38,7 +44,9 @@ public sealed class AiChatAssistants(
     KnowledgeDocumentService knowledge,
     IRagPromptAugmenter augmenter,
     IAIChat chat,
-    AiProviderCatalog catalog) : IChatAssistants
+    AiProviderCatalog catalog,
+    IAIToolCatalog tools,
+    AiExternalTools external) : IChatAssistants
 {
     /// <inheritdoc />
     public async ValueTask<Result<IReadOnlyList<ChatAssistantInfo>>> ListAvailableAsync(InvocationContext context)
@@ -84,17 +92,17 @@ public sealed class AiChatAssistants(
             return augmented.Error!;
         }
 
-        // 用助手指定的提供商与勾选的工具流式生成
-        var stream = await chat.StreamAsync(
-            new AIChatRequest
-            {
-                Messages = messages,
-                Provider = assistant.ProviderCode,
-                Tools = AiAssistantService.DeserializeTools(assistant.Tools),
-                Options = catalog.ChatOptionsOf(assistant.ProviderCode),
-            },
-            context.CancellationToken).ConfigureAwait(false);
-        return stream.TryGetValue(out var updates) ? Result.Success(TextsOf(updates, context.CancellationToken)) : stream.Error!;
+        // 自带的与外部的工具一起带上：框架的工具目录只认自带的，所以放进选项，不按名字点
+        var options = catalog.ChatOptionsOf(assistant.ProviderCode) ?? new ChatOptions();
+        var selected = await SelectToolsAsync(assistant, options, context).ConfigureAwait(false);
+        if (!selected.TryGetValue(out var session))
+        {
+            return selected.Error!;
+        }
+
+        // 用助手指定的提供商流式生成；到这里还没有连过外部服务，失败直接返回
+        var stream = await chat.StreamAsync(new AIChatRequest { Messages = messages, Provider = assistant.ProviderCode, Options = options }, context.CancellationToken).ConfigureAwait(false);
+        return stream.TryGetValue(out var updates) ? Result.Success(TextsOf(updates, session, context.CancellationToken)) : stream.Error!;
     }
 
     /// <summary>
@@ -109,18 +117,68 @@ public sealed class AiChatAssistants(
     /// 从流式更新里取出文本
     /// </summary>
     /// <param name="updates">模型的流式更新</param>
+    /// <param name="session">这次回复的外部工具</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>按到达顺序的文本片段</returns>
-    private static async IAsyncEnumerable<string> TextsOf(IAsyncEnumerable<ChatResponseUpdate> updates, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private static async IAsyncEnumerable<string> TextsOf(IAsyncEnumerable<ChatResponseUpdate> updates, McpToolSession session, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        await foreach (var update in updates.WithCancellation(cancellationToken).ConfigureAwait(false))
+        // 说完、出错或中途停止，都断开这次回复连上的外部服务
+        await using (session.ConfigureAwait(false))
         {
-            // 工具调用、用量等更新不带文本，跳过
-            if (!string.IsNullOrEmpty(update.Text))
+            await foreach (var update in updates.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
-                yield return update.Text;
+                // 工具调用、用量等更新不带文本，跳过
+                if (!string.IsNullOrEmpty(update.Text))
+                {
+                    yield return update.Text;
+                }
             }
         }
+    }
+
+    /// <summary>
+    /// 把助手勾选的工具放进选项
+    /// </summary>
+    /// <param name="assistant">助手</param>
+    /// <param name="options">模型选项，有工具可用时写上</param>
+    /// <param name="context">调用上下文</param>
+    /// <returns>这次回复的外部工具；勾选的自带工具不在目录里即失败</returns>
+    private async Task<Result<McpToolSession>> SelectToolsAsync(SysAiAssistant assistant, ChatOptions options, InvocationContext context)
+    {
+        var bound = tools.Bind(context).ToDictionary(static tool => tool.Name, StringComparer.Ordinal);
+        var selected = new List<AITool>();
+        var names = new List<string>();
+        foreach (var name in AiAssistantService.DeserializeTools(assistant.Tools).Distinct(StringComparer.Ordinal))
+        {
+            if (bound.TryGetValue(name, out var tool))
+            {
+                selected.Add(tool);
+            }
+            else if (AiMcpServerService.IsExternal(name))
+            {
+                names.Add(name);
+            }
+            else
+            {
+                // 自带的工具没了（模块关掉了）：配置错了要让人看见，不悄悄少带一个
+                return Error.NotFound(FrameworkAIErrors.ToolNotFound, FrameworkAIMessages.ToolNotFound, MessageArguments.Of(("name", name)));
+            }
+        }
+
+        var opened = await external.OpenAsync(names, context).ConfigureAwait(false);
+        if (!opened.TryGetValue(out var session))
+        {
+            return opened.Error!;
+        }
+
+        selected.AddRange(session.Tools);
+        // 没有工具时不写：有的模型接口不收空的工具列表
+        if (selected.Count > 0)
+        {
+            options.Tools = selected;
+        }
+
+        return session;
     }
 
     /// <summary>

@@ -6,6 +6,8 @@ using XiHan.BasicApp.AI.Operations.AiAssistants;
 using XiHan.BasicApp.AI.Operations.AiPrompts;
 using XiHan.BasicApp.AI.Operations.AiProviders;
 using XiHan.BasicApp.AI.Operations.KnowledgeDocuments;
+using XiHan.BasicApp.AI.Operations.McpServers;
+using XiHan.BasicApp.AI.Operations.McpTools;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 
@@ -59,5 +61,17 @@ namespace XiHan.BasicApp.AI;
 [JsonSerializable(typeof(KnowledgeAnswerResponse))]
 [JsonSerializable(typeof(KnowledgeSearchResponse))]
 [JsonSerializable(typeof(PageResult<KnowledgeDocumentResponse>))]
+[JsonSerializable(typeof(McpServerIdRequest))]
+[JsonSerializable(typeof(CreateMcpServerRequest))]
+[JsonSerializable(typeof(UpdateMcpServerRequest))]
+[JsonSerializable(typeof(SetMcpServerStatusRequest))]
+[JsonSerializable(typeof(McpServerIdsRequest))]
+[JsonSerializable(typeof(McpServerResponse))]
+[JsonSerializable(typeof(McpServerTestResponse))]
+[JsonSerializable(typeof(McpServerSyncResponse))]
+[JsonSerializable(typeof(PageResult<McpServerResponse>))]
+[JsonSerializable(typeof(SetMcpToolApprovalRequest))]
+[JsonSerializable(typeof(McpToolResponse))]
+[JsonSerializable(typeof(PageResult<McpToolResponse>))]
 [JsonSerializable(typeof(BatchResult))]
 public sealed partial class AIJsonContext : JsonSerializerContext;
