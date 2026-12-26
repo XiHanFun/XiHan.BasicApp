@@ -6,7 +6,7 @@
         "frontend/src/locales/langs",
         "frontend/src/modules/ai/locales",
         "frontend/src/modules/chat/locales",
-        "frontend/src/modules/codegen/locales",
+        "frontend/src/modules/codegeneration/locales",
         "frontend/src/modules/printing/locales",
         "frontend/src/modules/workflow/locales"
     ],
@@ -17,7 +17,7 @@
         "frontend/src/locales/langs",
         "frontend/src/modules/ai/locales",
         "frontend/src/modules/chat/locales",
-        "frontend/src/modules/codegen/locales",
+        "frontend/src/modules/codegeneration/locales",
         "frontend/src/modules/printing/locales",
         "frontend/src/modules/workflow/locales"
     ]
