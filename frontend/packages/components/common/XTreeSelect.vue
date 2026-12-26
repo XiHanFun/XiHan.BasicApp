@@ -21,7 +21,7 @@ defineOptions({ name: 'XTreeSelect', inheritAttrs: false })
 const props = withDefaults(defineProps<{
   /** 选中值（v-model:value），单选 */
   value?: string | number | null | undefined
-  options?: TreeSelectOption[]
+  options?: ReadonlyArray<TreeSelectOption>
   placeholder?: string
   /** 不写时随外层 Field / Form 的 disabled 走；写了以本处为准 */
   disabled?: boolean
@@ -54,7 +54,7 @@ const selected = computed<string[]>(() => (props.value == null || props.value ==
     ]))
 
 /** 树的值恒为字符串，数字 id 在喂进去前统一转一道 */
-function toNodes(options: TreeSelectOption[]): { value: string, label: string, disabled?: boolean, children?: ReturnType<typeof toNodes> }[] {
+function toNodes(options: ReadonlyArray<TreeSelectOption>): { value: string, label: string, disabled?: boolean, children?: ReturnType<typeof toNodes> }[] {
   return options.map(o => ({
     value: String(o.value),
     label: o.label,

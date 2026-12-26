@@ -5,7 +5,7 @@
  * 没接时监听落成输入框上的死 DOM 事件、属性落成无意义的特性，页面上什么也不发生且不报错
  */
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import XInput from '~/components/common/XInput.vue'
 
@@ -130,5 +130,40 @@ describe('xInput 部件', () => {
     expect(mountInput({ type: 'textarea' }).find('textarea').attributes('rows')).toBeUndefined()
 
     expect(mountInput({ inputmode: 'numeric' }).find('input').attributes('inputmode')).toBe('numeric')
+  })
+})
+
+describe('xInput 按在盒内空处', () => {
+  /** 在视觉盒自己身上派发一次按下，返回默认动作有没有被拦掉 */
+  function pressControl(wrapper: ReturnType<typeof mountInput>) {
+    const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    wrapper.find('[data-part="control"]').element.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+
+  it.each([
+    ['单行档', { type: 'text' }, 'input'],
+    ['密码档', { type: 'password' }, 'input'],
+    ['自动高度的多行档', { type: 'textarea', autosize: { minRows: 2, maxRows: 6 } }, 'textarea'],
+  ])('%s没有拉高手柄：拦掉默认动作，当场聚焦', (_, props, selector) => {
+    const wrapper = mountInput(props)
+    expect(pressControl(wrapper)).toBe(true)
+    expect(document.activeElement).toBe(wrapper.find(selector).element)
+    wrapper.unmount()
+  })
+
+  // 手柄能不能真的拖动只有真实浏览器量得出来，这里守住它的前提：按下的默认动作没被拦
+  it('固定行数的多行档放行默认动作，拉高手柄才拖得动；随后焦点仍回到输入框', () => {
+    vi.useFakeTimers()
+    try {
+      const wrapper = mountInput({ type: 'textarea', rows: 2 })
+      expect(pressControl(wrapper)).toBe(false)
+      vi.runAllTimers()
+      expect(document.activeElement).toBe(wrapper.find('textarea').element)
+      wrapper.unmount()
+    }
+    finally {
+      vi.useRealTimers()
+    }
   })
 })
