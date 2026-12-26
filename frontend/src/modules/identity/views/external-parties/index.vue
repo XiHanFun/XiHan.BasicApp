@@ -428,7 +428,7 @@ const accountColumns = computed<XDataTableColumn<ExternalPartyAccount>[]>(() => 
       :loading="editorSaving"
       :form-id="editorFormId"
     >
-      <XhFormRoot :id="editorFormId" class="xh-edit-form-grid" data-testid="external-party-form" @submit.prevent="onSubmitEditor">
+      <XhFormRoot :id="editorFormId" class="xh-edit-form-grid" data-testid="external-party-form" @submit="onSubmitEditor">
         <XhFieldRoot :invalid="formErrors.invalid('code')" :required="form.id === null">
           <XFieldLabel :help="t('identity.external_parties.help_code')">
             {{ t('identity.external_parties.col_code') }}

@@ -83,6 +83,11 @@ export default antfu(
           selector: ':matches(VElement[rawName=\'XhButtonIndicator\'] ~ VElement[rawName=\'Icon\'], VElement[rawName=\'XhButtonIndicator\'] ~ VElement[rawName=\'span\'] > VElement[rawName=\'Icon\'])',
           message: '有加载环的按钮，图标放 XhButtonPrefix 或 XhButtonSuffix，加载时才会随文字一起淡出。',
         },
+        {
+          // 组件库表单的 submit 交出表单的值，不是浏览器事件，修饰符会在它身上调 preventDefault 而报错，提交就此中断
+          selector: 'VElement[rawName=\'XhFormRoot\'] > VStartTag > VAttribute[directive=true] > VDirectiveKey[name.name=\'on\'][argument.name=\'submit\'][modifiers.length>0]',
+          message: 'XhFormRoot 的 @submit 不带修饰符：它交出表单的值，浏览器的默认提交组件库已经拦掉。',
+        },
       ],
     },
   },

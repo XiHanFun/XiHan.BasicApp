@@ -383,7 +383,7 @@ function onQueryKeydown(event: KeyboardEvent) {
         <div class="playground">
           <XhCardRoot variant="ghost">
             <XhCardContent>
-              <XhFormRoot :id="queryFormId" novalidate @submit.prevent="handleQuery">
+              <XhFormRoot :id="queryFormId" novalidate @submit="handleQuery">
                 <XhFieldRoot :invalid="queryErrors.invalid('question')" required>
                   <XhFieldLabel>{{ t('ai.knowledge_documents.query_label') }}</XhFieldLabel>
                   <XhFieldControl>
