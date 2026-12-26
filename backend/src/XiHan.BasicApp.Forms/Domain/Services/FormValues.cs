@@ -466,11 +466,11 @@ public static class FormValues
     };
 
     /// <summary>
-    /// 取出要与固定选项核对的文本
+    /// 取出要与选项核对的文本
     /// </summary>
-    /// <param name="value">单选的字符串或多选的列表</param>
+    /// <param name="value">单选的字符串或多选的列表，没填时为空</param>
     /// <returns>其中的字符串，别的类型没有可核对的，为空序列</returns>
-    private static IEnumerable<string> Strings(JsonNode value) => value switch
+    internal static IEnumerable<string> Strings(JsonNode? value) => value switch
     {
         JsonArray list => list.Where(static v => v is not null && v.GetValueKind() == JsonValueKind.String).Select(static v => v!.GetValue<string>()),
         JsonValue single when single.GetValueKind() == JsonValueKind.String => [single.GetValue<string>()],

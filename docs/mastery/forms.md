@@ -97,11 +97,55 @@ type == 'sick' && days > 1
 在预览里选文件只看得到样子，要试上传就发布后从「发起中心」走一遍。
 :::
 
-## 「选项来源」要先接好才能用
+## 选项取自用户、部门或字典
 
-设计器里能给下拉填「选项来源」，但流程表单没有接远程取数，下拉不会有选项。固定的选项直接在「选项」里逐项填写，不受影响。
+选人、选部门不用逐项手填。选中下拉，在属性的「选项来源」里选一个：
 
-要用它，在 `frontend/src/modules/workflow/components/WorkflowFormView.vue` 里给 `<xh-form-renderer>` 设置 `loadOptions` 函数。
+| 来源 | 列出什么 | 单据里存的值 |
+| --- | --- | --- |
+| 用户 | 本租户在用的用户 | 用户 ID |
+| 部门 | 本租户启用的部门，平台一侧没有 | 部门编码 |
+| 某个字典 | 启用的字典项 | 字典项编码 |
+
+- 流程条件按存的值写，如 `dept == 'rd'`。
+- 用户多时用「可输入下拉」，输入姓名或登录名来找。下拉一次最多列 200 人。
+- 部门和有上下级的字典，用「级联选择」「树选择」按层级展开，用普通下拉则写成「总部 / 研发部」。
+- 人离职、部门或字典项停用后不能再选，已经填过的单据照样显示名称，也能继续审批。
+- 来源不存在，或字典停用了，发布表单时会报错并写明是哪个字段。
+- 提交时后端会核对选的值在不在来源里。「可提及文本」存的是整段正文，不核对。
+
+::: warning 登录的人都能查到这些选项
+不管有没有这张表单，登录的人都能调接口查到本租户的用户姓名与登录名、部门和字典项，查不到联系方式。不想让所有人看到的内容，不要做成选项来源。
+:::
+
+### 加自己的来源
+
+比如让表单能选客户：在自己的包里实现 `IFormOptionSource`。
+
+```csharp
+public sealed class CustomerOptionSource(CustomerQueries customers) : IFormOptionSource
+{
+    public string Kind => "customers";
+
+    // 设计器里列出来的来源
+    public Task<IReadOnlyList<FormOptionSourceInfo>> SourcesAsync(InvocationContext context)
+        => Task.FromResult<IReadOnlyList<FormOptionSourceInfo>>([new(Kind, "客户")]);
+
+    // 能选的，按关键字查，不含停用的
+    public Task<IReadOnlyList<FormOption>> ListAsync(string argument, string? keyword, InvocationContext context)
+        => customers.SearchAsync(keyword, context);
+
+    // 按值找回名称，停用的也要给，Disabled 写 true
+    public Task<IReadOnlyList<FormOption>> FindAsync(string argument, IReadOnlyCollection<string> values, InvocationContext context)
+        => customers.FindAsync(values, context);
+}
+```
+
+在包的 `Feature` 里登记，设计器的下拉里就多出「客户」，前端不用改：
+
+```csharp
+context.Services.AddScoped<IFormOptionSource, CustomerOptionSource>();
+```
 
 ## 修改已经在用的表单
 

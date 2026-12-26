@@ -10,13 +10,14 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from '~/composables'
 import { applyFormAccess, ensureFormRenderer, linkAttachments, parseFormDocument, pickWritable } from '~/designers/form'
+import { createFormOptionLoader, loadRowOptions } from '~/designers/form-options'
 import { attachmentHref, attachmentIdOf, hasPendingAttachments, openFormAttachment, uploadFormAttachment } from './form-attachments'
 
 /**
  * 流程表单视图：按字段权限渲染流程绑定的表单，发起中心填表与办理时看表、改可写字段共用
  *
  * 渲染器（<xh-form-renderer>）按模板排布、校验与联动；字段权限经控制器强制只读与隐藏，后端按同一份权限复核
- * 文件字段选了文件就上传，已有的附件点文件名打开
+ * 文件字段选了文件就上传，已有的附件点文件名打开；写了选项来源的字段从后端取选项
  * 宿主提交前调 collect()，附件都传完、整表校验通过才交出可写字段的值
  */
 defineOptions({ name: 'WorkflowFormView' })
@@ -51,6 +52,12 @@ const document = computed<FormDocument | null>(() => {
   }
 })
 
+/** 写了选项来源的字段从这里取选项 */
+const loadOptions = createFormOptionLoader(
+  () => document.value,
+  error => toast.danger((error as Error).message || t('workflow.form_view.options_failed')),
+)
+
 // 渲染器挂上、换了模板或换了数据：先给值再给模板，表单建出来就带着数据
 watch([
   rendererRef,
@@ -60,6 +67,7 @@ watch([
   if (!renderer || !value)
     return
   renderer.uploadFile = upload
+  renderer.loadOptions = loadOptions
   renderer.values = linkAttachments(values ?? {}, value, attachmentHref) as Record<string, never>
   renderer.schema = value
 }, { flush: 'post' })
@@ -151,6 +159,7 @@ defineExpose({ collect })
       :readonly="readonly"
       @ready="onReady"
       @schema-error="failed = true"
+      @value-change="loadRowOptions"
     />
   </div>
 </template>

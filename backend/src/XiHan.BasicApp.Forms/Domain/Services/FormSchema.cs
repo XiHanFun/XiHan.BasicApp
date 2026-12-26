@@ -33,6 +33,16 @@ public sealed partial class FormSchema
     private const string FileKind = "file";
 
     /// <summary>
+    /// 级联选择：一个值是一条从上级到下级的路径
+    /// </summary>
+    internal const string CascaderKind = "cascader";
+
+    /// <summary>
+    /// 可提及文本：选项只是输入时的候选，存的是整段正文
+    /// </summary>
+    internal const string MentionKind = "mention";
+
+    /// <summary>
     /// 由解析好的字段建文档，只经 <see cref="Parse"/> 得到
     /// </summary>
     /// <param name="fields">顶层的数据字段</param>
@@ -306,6 +316,7 @@ public sealed partial class FormSchema
             rules,
             InitialOf(kind, basic, rows),
             rows is null ? OptionsOf(kind, data) : null,
+            rows is null ? OptionSourceOf(kind, data) : null,
             rows is null ? FilesOf(kind, data) : null,
             rows);
     }
@@ -386,12 +397,12 @@ public sealed partial class FormSchema
         var multiple = Flag(data, "multiple");
         return kind switch
         {
-            "text" or "textarea" or "mention" or "password" or "pin" or "radio-group" or "date" or "time" or "color" => FieldShape.Text,
+            "text" or "textarea" or MentionKind or "password" or "pin" or "radio-group" or "date" or "time" or "color" => FieldShape.Text,
             "number" or "rating" => FieldShape.Number,
             "checkbox" or "switch" => FieldShape.Flag,
             "select" or "combobox" or "tree-select" or "toggle-group" or "listbox" or "tag-group" => multiple ? FieldShape.TextList : FieldShape.Text,
             "checkbox-group" or "transfer" or "date-range" or "time-range" or "tags" => FieldShape.TextList,
-            "cascader" => multiple ? FieldShape.List : FieldShape.TextList,
+            CascaderKind => multiple ? FieldShape.List : FieldShape.TextList,
             "slider" => Flag(data, "range") ? FieldShape.NumberList : FieldShape.Number,
             FileKind => FieldShape.List,
             "signature" => FieldShape.Map,
@@ -412,14 +423,24 @@ public sealed partial class FormSchema
             return null;
         }
 
-        // 选项来自外部数据源，或一个都没写，服务端不知道该有哪些
-        if (!string.IsNullOrWhiteSpace(Text(data?["optionSource"])) || data?["options"] is not JsonArray { Count: > 0 } options)
+        // 写了选项来源就按来源核对，不看写死的；一个都没写时没有可核对的
+        if (OptionSourceOf(kind, data) is not null || data?["options"] is not JsonArray { Count: > 0 } options)
         {
             return null;
         }
 
         return options.OfType<JsonObject>().Select(static o => Text(o["value"])).OfType<string>().ToHashSet(StringComparer.Ordinal);
     }
+
+    /// <summary>
+    /// 字段的选项从哪个来源取
+    /// </summary>
+    /// <param name="kind">种类</param>
+    /// <param name="data">节点的数据设置，没写为空</param>
+    /// <returns>来源名；没写，或这个种类没有选项时为空</returns>
+    private static string? OptionSourceOf(string kind, JsonObject? data)
+        => kind is "select" or "combobox" or "tree-select" or CascaderKind or "radio-group" or "checkbox-group" or "toggle-group" or "listbox" or "tag-group" or "transfer" or MentionKind
+            && Text(data?["optionSource"])?.Trim() is { Length: > 0 } source ? source : null;
 
     /// <summary>
     /// 读一个开关，没写或不是布尔都算关
@@ -478,6 +499,7 @@ public sealed partial class FormSchema
 /// <param name="Rules">校验规则</param>
 /// <param name="Initial">初始值</param>
 /// <param name="Options">固定选项的取值，不核对时为空</param>
+/// <param name="OptionSource">选项来源，选项写在模板里或没有选项时为空</param>
 /// <param name="Files">文件字段的限制，不是文件字段时为空</param>
 /// <param name="Rows">子表单与子表的行字段，不是列表时为空</param>
 public sealed record FormSchemaField(
@@ -490,6 +512,7 @@ public sealed record FormSchemaField(
     IReadOnlyList<FormSchemaRule> Rules,
     JsonNode? Initial,
     IReadOnlySet<string>? Options,
+    string? OptionSource,
     FormFileLimits? Files,
     IReadOnlyList<FormSchemaField>? Rows);
 

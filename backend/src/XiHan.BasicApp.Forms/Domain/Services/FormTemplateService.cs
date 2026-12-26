@@ -16,12 +16,13 @@ namespace XiHan.BasicApp.Forms.Domain.Services;
 /// </summary>
 /// <remarks>
 /// 只读写调用方这一侧，别的一侧的模板当作不存在；草稿的修改与发布带并发戳按条件更新，戳不对即 <c>FORMS_CONFLICT_004</c>
-/// 发布把草稿复制成新版本：草稿须合格式且至少有一个字段，与最新版本相同即没有可发布的改动
+/// 发布把草稿复制成新版本：草稿须合格式、至少有一个字段、用到的选项来源都在，与最新版本相同即没有可发布的改动
 /// </remarks>
 /// <param name="rows">按侧读写</param>
+/// <param name="options">选项来源</param>
 /// <param name="unitOfWork">工作单元</param>
 /// <param name="clock">时钟</param>
-public sealed class FormTemplateService(SideRows rows, SqlSugarUnitOfWork unitOfWork, TimeProvider clock)
+public sealed class FormTemplateService(SideRows rows, FormOptionCatalog options, SqlSugarUnitOfWork unitOfWork, TimeProvider clock)
 {
     /// <summary>
     /// 模板编码的文法
@@ -104,11 +105,13 @@ public sealed class FormTemplateService(SideRows rows, SqlSugarUnitOfWork unitOf
     /// <param name="template">模板</param>
     /// <param name="stamp">调用方读到的并发戳</param>
     /// <param name="versionId">新版本的 ID</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>新版本；草稿不合格式或没有字段 <c>FORMS_VALIDATION_001</c>，与最新版本相同 <c>FORMS_CONFLICT_003</c>，戳不对 <c>FORMS_CONFLICT_004</c></returns>
-    public async ValueTask<Result<SysFormTemplateVersion>> PublishAsync(SysFormTemplate template, string stamp, Guid versionId, CancellationToken cancellationToken)
+    /// <param name="context">调用上下文</param>
+    /// <returns>新版本；草稿不合格式或没有字段 <c>FORMS_VALIDATION_001</c>，选项来源用不了 <c>FORMS_VALIDATION_006</c>，与最新版本相同 <c>FORMS_CONFLICT_003</c>，戳不对 <c>FORMS_CONFLICT_004</c></returns>
+    public async ValueTask<Result<SysFormTemplateVersion>> PublishAsync(SysFormTemplate template, string stamp, Guid versionId, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(context);
+        var cancellationToken = context.CancellationToken;
         // 读出来的戳已经不对，草稿就不是调用方看到的那一份，不发布
         if (!string.Equals(template.ConcurrencyStamp, stamp, StringComparison.Ordinal))
         {
@@ -125,6 +128,13 @@ public sealed class FormTemplateService(SideRows rows, SqlSugarUnitOfWork unitOf
         if (schema.Fields.Count == 0)
         {
             return Error.Validation(FormsErrors.SchemaInvalid, FormsMessages.SchemaNoFields);
+        }
+
+        // 选项来源写错或已停用，员工打开就没得选，在发布时拦下
+        var sources = await options.CheckSourcesAsync(schema, context).ConfigureAwait(false);
+        if (sources.IsFailure)
+        {
+            return sources.Error!;
         }
 
         // 与最新版本一字不差，没有可发布的改动

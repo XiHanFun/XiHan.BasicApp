@@ -5,15 +5,17 @@
 
 <script setup lang="ts">
 import type { FormTemplateDetail } from './form-template-model'
+import type { ResponseOf } from '~/contracts'
 import type { FormDesignerEventMap, XhFormDesigner } from '~/designers/form-designer'
 import { XhDialogContent, XhDialogRoot, XhDialogTitle } from '@xihan-ui/vue'
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, getCurrentInstance, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { dialog, toast } from '~/composables'
 import { formTemplates } from '~/contracts'
 import { DesignerMenubarTitle, DesignerStatusText } from '~/designers'
 import { parseFormDocument } from '~/designers/form'
 import { ensureFormDesigner } from '~/designers/form-designer'
+import { createFormOptionLoader, loadRowOptions } from '~/designers/form-options'
 import { useDesignerSettings } from '~/designers/settings'
 import { useAccessStore } from '~/stores'
 import { createFormHostExtension } from './form-host-extension'
@@ -54,11 +56,41 @@ const canUpdate = computed(() => accessStore.hasCode('forms.form-templates.updat
 const designerSettings = useDesignerSettings('forms.templates')
 const { ready: settingsReady } = designerSettings
 
+/** 字段能用的选项来源；还没取回时为 null */
+const optionSources = shallowRef<ResponseOf<'form-templates.list-option-sources'>['items'] | null>(null)
+
 const hostExtension = createFormHostExtension({
+  appContext: getCurrentInstance()?.appContext ?? null,
   t: key => t(key),
   canPublish: () => canUpdate.value && !saving.value && !publishing.value && current.value !== null,
   publish: () => void publish(),
+  optionSources: () => optionSources.value,
 })
+
+/** 预览里从来源取选项，与填表时同一条路 */
+const loadOptions = createFormOptionLoader(
+  () => designerRef.value?.schema,
+  error => toast.danger((error as Error).message || t('forms.templates.options_failed')),
+)
+
+// 每次打开取一遍来源（期间可能新建、停用了字典），换语言后名称也要跟着换
+watch([
+  () => props.show,
+  locale,
+], ([show]) => {
+  if (show)
+    void loadOptionSources()
+}, { immediate: true })
+
+/** 取能用的选项来源；取不到只提示，模板照样能编辑，重新打开再取 */
+async function loadOptionSources(): Promise<void> {
+  try {
+    optionSources.value = (await formTemplates.listOptionSources({})).items
+  }
+  catch (error) {
+    toast.danger((error as Error).message || t('forms.templates.option_sources_failed'))
+  }
+}
 
 // 打开或换了模板：从这份详情重新开始；设计器已经挂着就直接载入
 watch(() => [props.show, props.detail] as const, ([show, detail]) => {
@@ -75,6 +107,7 @@ watch(designerRef, (designer) => {
   if (!designer)
     return
   designer.extensions = [hostExtension]
+  designer.loadOptions = loadOptions
   designerSettings.attach(designer)
   load(designer)
 }, { flush: 'post' })
@@ -241,6 +274,7 @@ defineExpose({ confirmDiscard })
         :readonly="!canUpdate"
         @dirty-change="onDirtyChange"
         @settings-change="designerSettings.onSettingsChange"
+        @value-change="loadRowOptions"
         @save="save"
         @close="handleClose"
       >

@@ -116,6 +116,17 @@ public sealed record FormTemplateVersionResponse(int Version, int FieldCount, st
 public sealed record FormTemplateVersionsResponse(IReadOnlyList<FormTemplateVersionResponse> Items);
 
 /// <summary>
+/// 字段能用的选项来源
+/// </summary>
+/// <param name="Items">来源，按登记的先后</param>
+public sealed record FormOptionSourcesResponse(IReadOnlyList<FormOptionSourceInfo> Items);
+
+/// <summary>
+/// 列选项来源的请求
+/// </summary>
+public sealed record ListFormOptionSourcesRequest;
+
+/// <summary>
 /// 表单模板的一个已发布版本
 /// </summary>
 /// <param name="TemplateId">模板 ID</param>

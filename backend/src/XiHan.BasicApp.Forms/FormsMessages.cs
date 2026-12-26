@@ -64,6 +64,16 @@ public static class FormsMessages
     public const string GetFormTemplateVersionDescription = "form_templates.get_version.description";
 
     /// <summary>
+    /// 操作 <c>form-templates.list-option-sources</c> 的说明
+    /// </summary>
+    public const string ListFormOptionSourcesDescription = "form_templates.list_option_sources.description";
+
+    /// <summary>
+    /// 操作 <c>form-options.list</c> 的说明
+    /// </summary>
+    public const string ListFormOptionsDescription = "form_options.list.description";
+
+    /// <summary>
     /// 模板不存在
     /// </summary>
     public const string TemplateNotFound = "forms.template.not_found";
@@ -227,6 +237,31 @@ public static class FormsMessages
     /// 单据里没有这个附件
     /// </summary>
     public const string AttachmentNotFound = "forms.attachment.not_found";
+
+    /// <summary>
+    /// 没有这种选项来源
+    /// </summary>
+    public const string OptionSourceUnknown = "forms.option_source.unknown";
+
+    /// <summary>
+    /// 字段的选项来源不存在或已停用
+    /// </summary>
+    public const string OptionSourceUnavailable = "forms.option_source.unavailable";
+
+    /// <summary>
+    /// 选项来源「用户」的显示名
+    /// </summary>
+    public const string OptionSourceUsers = "forms.option_source.users";
+
+    /// <summary>
+    /// 选项来源「部门」的显示名
+    /// </summary>
+    public const string OptionSourceDepartments = "forms.option_source.departments";
+
+    /// <summary>
+    /// 选项来源里字典一组的显示名
+    /// </summary>
+    public const string OptionSourceDicts = "forms.option_source.dicts";
 
     /// <summary>
     /// 不支持的筛选

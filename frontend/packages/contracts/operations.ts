@@ -264,11 +264,13 @@ export const routes = {
   'files.upload-policy': { method: 'GET', template: '/api/files:upload-policy', path: [], query: [], success: 200 },
   'files.upload-session': { method: 'GET', template: '/api/files:upload-session', path: [], query: ['uploadId'], success: 200 },
   'files.verify-storage': { method: 'POST', template: '/api/files/{id}:verify-storage', path: ['id'], query: [], success: 200 },
+  'form-options.list': { method: 'GET', template: '/api/form-options', path: [], query: ['source', 'keyword', 'values'], success: 200 },
   'form-templates.create': { method: 'POST', template: '/api/form-templates', path: [], query: [], success: 201 },
   'form-templates.delete': { method: 'DELETE', template: '/api/form-templates', path: [], query: ['ids'], success: 200 },
   'form-templates.get': { method: 'GET', template: '/api/form-templates/{id}', path: ['id'], query: [], success: 200 },
   'form-templates.get-version': { method: 'GET', template: '/api/form-templates/{id}:get-version', path: ['id'], query: ['version'], success: 200 },
   'form-templates.list': { method: 'POST', template: '/api/form-templates:list', path: [], query: [], success: 200 },
+  'form-templates.list-option-sources': { method: 'GET', template: '/api/form-templates:list-option-sources', path: [], query: [], success: 200 },
   'form-templates.list-versions': { method: 'GET', template: '/api/form-templates/{id}:list-versions', path: ['id'], query: [], success: 200 },
   'form-templates.publish': { method: 'POST', template: '/api/form-templates/{id}:publish', path: ['id'], query: [], success: 200 },
   'form-templates.set-status': { method: 'POST', template: '/api/form-templates/{id}:set-status', path: ['id'], query: [], success: 200 },
@@ -1101,6 +1103,11 @@ export const files = {
   verifyStorage: (request: RequestOf<'files.verify-storage'>, options?: CallOptions) => invoke<RequestOf<'files.verify-storage'>, ResponseOf<'files.verify-storage'>>('files.verify-storage', routes['files.verify-storage'], request, options),
 }
 
+/** 资源 `form-options` 的操作 */
+export const formOptions = {
+  list: (request: RequestOf<'form-options.list'>, options?: CallOptions) => invoke<RequestOf<'form-options.list'>, ResponseOf<'form-options.list'>>('form-options.list', routes['form-options.list'], request, options),
+}
+
 /** 资源 `form-templates` 的操作 */
 export const formTemplates = {
   create: (request: RequestOf<'form-templates.create'>, options?: CallOptions) => invoke<RequestOf<'form-templates.create'>, ResponseOf<'form-templates.create'>>('form-templates.create', routes['form-templates.create'], request, options),
@@ -1108,6 +1115,7 @@ export const formTemplates = {
   get: (request: RequestOf<'form-templates.get'>, options?: CallOptions) => invoke<RequestOf<'form-templates.get'>, ResponseOf<'form-templates.get'>>('form-templates.get', routes['form-templates.get'], request, options),
   getVersion: (request: RequestOf<'form-templates.get-version'>, options?: CallOptions) => invoke<RequestOf<'form-templates.get-version'>, ResponseOf<'form-templates.get-version'>>('form-templates.get-version', routes['form-templates.get-version'], request, options),
   list: (request: RequestOf<'form-templates.list'>, options?: CallOptions) => invoke<RequestOf<'form-templates.list'>, ResponseOf<'form-templates.list'>>('form-templates.list', routes['form-templates.list'], request, options),
+  listOptionSources: (request: RequestOf<'form-templates.list-option-sources'>, options?: CallOptions) => invoke<RequestOf<'form-templates.list-option-sources'>, ResponseOf<'form-templates.list-option-sources'>>('form-templates.list-option-sources', routes['form-templates.list-option-sources'], request, options),
   listVersions: (request: RequestOf<'form-templates.list-versions'>, options?: CallOptions) => invoke<RequestOf<'form-templates.list-versions'>, ResponseOf<'form-templates.list-versions'>>('form-templates.list-versions', routes['form-templates.list-versions'], request, options),
   publish: (request: RequestOf<'form-templates.publish'>, options?: CallOptions) => invoke<RequestOf<'form-templates.publish'>, ResponseOf<'form-templates.publish'>>('form-templates.publish', routes['form-templates.publish'], request, options),
   setStatus: (request: RequestOf<'form-templates.set-status'>, options?: CallOptions) => invoke<RequestOf<'form-templates.set-status'>, ResponseOf<'form-templates.set-status'>>('form-templates.set-status', routes['form-templates.set-status'], request, options),

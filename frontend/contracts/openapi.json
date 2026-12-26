@@ -186,6 +186,11 @@
       "description": "Upload and download files, instant upload and signed download links, metadata, archiving and deletion, and managing and verifying stored copies."
     },
     {
+      "name": "form-options",
+      "x-displayName": "Form options",
+      "description": "Options of form fields from dictionaries, users, departments and other sources, for filling in and viewing records."
+    },
+    {
       "name": "form-templates",
       "x-displayName": "Form templates",
       "description": "Create, read, update and delete form templates, publish versions, enable and disable them; workflows refer to forms by code and version."
@@ -31040,6 +31045,99 @@
         }
       }
     },
+    "/api/form-options": {
+      "get": {
+        "operationId": "form-options.list",
+        "tags": [
+          "form-options"
+        ],
+        "summary": "List form options",
+        "description": "Returns the options of a form field by source name, optionally filtered by keyword; current values come back with their names even when disabled.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "description": "\u6765\u6E90\u540D\uFF0C\u7167\u6A21\u677F\u91CC\u5B57\u6BB5\u7684\u300C\u9009\u9879\u6765\u6E90\u300D",
+            "required": true,
+            "schema": {
+              "description": "\u6765\u6E90\u540D\uFF0C\u7167\u6A21\u677F\u91CC\u5B57\u6BB5\u7684\u300C\u9009\u9879\u6765\u6E90\u300D",
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "keyword",
+            "in": "query",
+            "description": "\u5173\u952E\u5B57\uFF0C\u4E3A\u7A7A\u5373\u4E0D\u7B5B",
+            "required": false,
+            "schema": {
+              "description": "\u5173\u952E\u5B57\uFF0C\u4E3A\u7A7A\u5373\u4E0D\u7B5B",
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 64
+            }
+          },
+          {
+            "name": "values",
+            "in": "query",
+            "description": "\u5B57\u6BB5\u73B0\u6709\u7684\u503C\uFF0C\u8FDE\u505C\u7528\u7684\u4E5F\u5E26\u56DE\u540D\u79F0",
+            "required": false,
+            "schema": {
+              "description": "\u5B57\u6BB5\u73B0\u6709\u7684\u503C\uFF0C\u8FDE\u505C\u7528\u7684\u4E5F\u5E26\u56DE\u540D\u79F0",
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "form-options.list \u7684\u54CD\u5E94",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "FormOptionsResponse",
+                  "description": "form-options.list \u7684\u54CD\u5E94",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u80FD\u9009\u7684\u9009\u9879\uFF0C\u540E\u9762\u63A5\u4E0A\u505C\u7528\u4E86\u7684\u73B0\u6709\u503C",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FormOption"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/form-templates": {
       "delete": {
         "operationId": "form-templates.delete",
@@ -32161,6 +32259,55 @@
                     "items",
                     "total",
                     "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/form-templates:list-option-sources": {
+      "get": {
+        "operationId": "form-templates.list-option-sources",
+        "tags": [
+          "form-templates"
+        ],
+        "summary": "List option sources",
+        "description": "Lists the option sources form fields can use: users, departments, the enabled dictionaries of the caller\u0027s side and of the platform, and sources registered by other modules.\n\nRequires permission forms.form-templates.read (Read form templates).",
+        "x-xihan-stability": "Preview",
+        "x-xihan-permission": "forms.form-templates.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u5B57\u6BB5\u80FD\u7528\u7684\u9009\u9879\u6765\u6E90",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "FormOptionSourcesResponse",
+                  "description": "\u5B57\u6BB5\u80FD\u7528\u7684\u9009\u9879\u6765\u6E90",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "description": "\u6765\u6E90\uFF0C\u6309\u767B\u8BB0\u7684\u5148\u540E",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/FormOptionSourceInfo"
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
                   ]
                 }
               }
@@ -88849,6 +88996,57 @@
           "isList"
         ]
       },
+      "FormOption": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "parent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ]
+      },
+      "FormOptionSourceInfo": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "source",
+          "name"
+        ]
+      },
       "FormTemplateResponse": {
         "description": "\u8868\u5355\u6A21\u677F\u7684\u5217\u8868\u9879",
         "type": "object",
@@ -102366,6 +102564,7 @@
     {
       "name": "Forms",
       "tags": [
+        "form-options",
         "form-templates"
       ]
     },

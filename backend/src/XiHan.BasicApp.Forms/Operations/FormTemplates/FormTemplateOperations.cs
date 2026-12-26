@@ -165,7 +165,7 @@ public sealed class UpdateFormTemplate(FormTemplateService service) : IOperation
 /// </summary>
 /// <remarks>
 /// <c>POST /api/form-templates/{id}:publish</c>。把草稿复制成新版本（版本号加一）：草稿不合格式或没有字段 <c>FORMS_VALIDATION_001</c>，
-/// 与最新版本相同 <c>FORMS_CONFLICT_003</c>，并发戳不对 <c>FORMS_CONFLICT_004</c>；停用的模板也能发布，启用后即可被流程使用
+/// 有字段的选项来源用不了 <c>FORMS_VALIDATION_006</c>，与最新版本相同 <c>FORMS_CONFLICT_003</c>，并发戳不对 <c>FORMS_CONFLICT_004</c>；停用的模板也能发布，启用后即可被流程使用
 /// </remarks>
 /// <param name="service">模板规则</param>
 /// <param name="ids">标识生成器</param>
@@ -189,7 +189,7 @@ public sealed class PublishFormTemplate(FormTemplateService service, IIdGenerato
         }
 
         // 草稿能不能用、与最新版本有没有出入由模板规则核对，通过后版本加一并留下这一版的快照
-        var published = await service.PublishAsync(template, request.ConcurrencyStamp, ids.NewId(), context.CancellationToken).ConfigureAwait(false);
+        var published = await service.PublishAsync(template, request.ConcurrencyStamp, ids.NewId(), context).ConfigureAwait(false);
         return published.IsSuccess ? FormTemplateDetailResponse.From(template) : published.Error!;
     }
 }
@@ -342,5 +342,28 @@ public sealed class GetFormTemplateVersion(FormTemplateService service) : IOpera
         }
 
         return FormTemplateVersionDetailResponse.From(template, version);
+    }
+}
+
+/// <summary>
+/// 字段能用的选项来源
+/// </summary>
+/// <remarks>
+/// <c>GET /api/form-templates:list-option-sources</c>。设计器里「选项来源」的下拉：用户、部门、本侧与平台启用的字典，以及别的包登记的来源
+/// </remarks>
+/// <param name="options">选项来源</param>
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, ReadOnly = true, Permission = FormsPermissions.TemplatesRead)]
+public sealed class ListFormOptionSources(FormOptionCatalog options) : IOperation<ListFormOptionSourcesRequest, FormOptionSourcesResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "form-templates.list-option-sources";
+
+    /// <inheritdoc />
+    public async ValueTask<Result<FormOptionSourcesResponse>> HandleAsync(ListFormOptionSourcesRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return new FormOptionSourcesResponse(await options.SourcesAsync(context).ConfigureAwait(false));
     }
 }

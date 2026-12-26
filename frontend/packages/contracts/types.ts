@@ -5064,6 +5064,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/form-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List form options
+         * @description Returns the options of a form field by source name, optionally filtered by keyword; current values come back with their names even when disabled.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["form-options.list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/form-templates": {
         parameters: {
             query?: never;
@@ -5224,6 +5246,28 @@ export interface paths {
          *     Requires permission forms.form-templates.read (Read form templates).
          */
         post: operations["form-templates.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/form-templates:list-option-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List option sources
+         * @description Lists the option sources form fields can use: users, departments, the enabled dictionaries of the caller's side and of the platform, and sources registered by other modules.
+         *
+         *     Requires permission forms.form-templates.read (Read form templates).
+         */
+        get: operations["form-templates.list-option-sources"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -16708,6 +16752,18 @@ export interface components {
             kind: string;
             label: string;
             isList: boolean;
+        };
+        FormOption: {
+            value: string;
+            label: string;
+            parent?: string | null;
+            path?: string | null;
+            disabled?: boolean;
+        };
+        FormOptionSourceInfo: {
+            source: string;
+            name: string;
+            group?: string | null;
         };
         /** @description 表单模板的列表项 */
         FormTemplateResponse: {
@@ -37865,6 +37921,45 @@ export interface operations {
             };
         };
     };
+    "form-options.list": {
+        parameters: {
+            query: {
+                /** @description 来源名，照模板里字段的「选项来源」 */
+                source: string;
+                /** @description 关键字，为空即不筛 */
+                keyword?: string | null;
+                /** @description 字段现有的值，连停用的也带回名称 */
+                values?: string[] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description form-options.list 的响应 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 能选的选项，后面接上停用了的现有值 */
+                        items: components["schemas"]["FormOption"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     "form-templates.create": {
         parameters: {
             query?: never;
@@ -38457,6 +38552,38 @@ export interface operations {
                         /** Format: int64 */
                         total: number;
                         page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "form-templates.list-option-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 字段能用的选项来源 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 来源，按登记的先后 */
+                        items: components["schemas"]["FormOptionSourceInfo"][];
                     };
                 };
             };

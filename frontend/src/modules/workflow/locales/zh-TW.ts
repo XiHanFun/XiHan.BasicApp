@@ -511,6 +511,7 @@ export default {
       invalid: '表單範本無法呈現，請聯絡管理員檢查範本',
       upload_failed: '附件沒有傳上，請重試',
       open_failed: '附件打不開，請重試',
+      options_failed: '選項沒有取到，請重試',
       uploads_pending: '還有附件沒傳完或沒傳上，請等它傳完，或重試、去掉後再提交',
       file_rejected: '這個欄位不收「{name}」這種檔案',
       files_full: '「{name}」沒有放進來：這個欄位的檔案已經滿了',

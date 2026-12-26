@@ -97,6 +97,14 @@ public static class FormsErrors
     public const string AttachmentUnavailable = "FORMS_VALIDATION_005";
 
     /// <summary>
+    /// 字段的选项来源用不了
+    /// </summary>
+    /// <remarks>
+    /// 没有这种来源，或本侧没有这本字典、字典已停用；发布模板、提交数据与查选项时核对
+    /// </remarks>
+    public const string OptionSourceUnknown = "FORMS_VALIDATION_006";
+
+    /// <summary>
     /// 提交了不可写的字段
     /// </summary>
     /// <remarks>

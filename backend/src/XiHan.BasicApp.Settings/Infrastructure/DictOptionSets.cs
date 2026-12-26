@@ -21,7 +21,7 @@ namespace XiHan.BasicApp.Settings.Infrastructure;
 /// </summary>
 /// <remarks>
 /// 按（侧、编码）各存这一侧那本字典的项，租户读时先看自己的、再看平台的：平台字典改了只失效平台那一份
-/// 停用的字典存空列表，这一侧没有这本字典存空串。放在共享缓存里 10 分钟，字典与字典项写入即失效
+/// 停用的字典连项一起存、标上停用，这一侧没有这本字典存空串。放在共享缓存里 10 分钟，字典与字典项写入即失效
 /// 下拉选项（<c>dicts.options</c>）与 <see cref="IDictItemReader"/> 都从这里取，选项不带附加值
 /// </remarks>
 /// <param name="cache">共享缓存</param>
@@ -51,11 +51,24 @@ public sealed class DictOptionSets(ISharedCache cache, IServiceScopeFactory scop
     /// <param name="owner">所属一侧：平台或租户 ID</param>
     /// <param name="code">字典编码</param>
     /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>这一侧没有这个编码的字典即 <c>null</c></returns>
+    /// <returns>停用的字典没有项，为空列表；这一侧没有这个编码的字典即 <c>null</c></returns>
     public async Task<IReadOnlyList<DictItemValue>?> ItemsOfAsync(string owner, string code, CancellationToken cancellationToken)
     {
+        var content = await ContentOfAsync(owner, code, cancellationToken).ConfigureAwait(false);
+        return content is { Disabled: true } ? [] : content?.Items;
+    }
+
+    /// <summary>
+    /// 一侧一本字典的状态与项
+    /// </summary>
+    /// <param name="owner">所属一侧：平台或租户 ID</param>
+    /// <param name="code">字典编码</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>停用的字典也带着项；这一侧没有这个编码的字典即 <c>null</c></returns>
+    public async Task<DictContent?> ContentOfAsync(string owner, string code, CancellationToken cancellationToken)
+    {
         var raw = await cache.GetOrCreateAsync(KeyOf(owner, code), ct => LoadAsync(owner, code, ct), CacheEntryOptions.Expires(_timeToLive), cancellationToken).ConfigureAwait(false);
-        return raw.Length == 0 ? null : JsonSerializer.Deserialize(raw, SettingsJsonContext.Default.ListDictItemValue);
+        return raw.Length == 0 ? null : JsonSerializer.Deserialize(raw, SettingsJsonContext.Default.DictContent);
     }
 
     /// <summary>
@@ -76,7 +89,7 @@ public sealed class DictOptionSets(ISharedCache cache, IServiceScopeFactory scop
     /// <param name="owner">所属一侧：平台或租户 ID</param>
     /// <param name="code">字典编码</param>
     /// <returns>缓存键</returns>
-    private static CacheKey KeyOf(string owner, string code) => new($"settings:dict-items:{owner}:{code}");
+    private static CacheKey KeyOf(string owner, string code) => new($"settings:dict-contents:{owner}:{code}");
 
     /// <summary>
     /// 缓存未命中时从主库读字典的项
@@ -84,25 +97,20 @@ public sealed class DictOptionSets(ISharedCache cache, IServiceScopeFactory scop
     /// <param name="owner">所属一侧：平台或租户 ID</param>
     /// <param name="code">字典编码</param>
     /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>序列化的字典项；停用的字典为空列表，这一侧没有这本字典为空串</returns>
+    /// <returns>序列化的状态与项；这一侧没有这本字典为空串</returns>
     private async ValueTask<string> LoadAsync(string owner, string code, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var dicts = await services.GetRequiredService<IRepository<SysDict, Guid>>()
                 .ListAsync(EntityQuery.All<SysDict>().Where(new Specification<SysDict>(d => d.OwnerTenantId == owner && d.Code == code)).Page(0, 1), ct)
                 .ConfigureAwait(false);
-            // 没有这本字典与字典停用分开记：前者让租户接着看平台的，后者就是没有选项
+            // 没有这本字典记成空串，租户据此接着看平台的
             if (dicts.Count == 0)
             {
                 return string.Empty;
             }
 
             var dict = dicts[0];
-            if (dict.Status != SettingStatus.Active)
-            {
-                return JsonSerializer.Serialize(new List<DictItemValue>(), SettingsJsonContext.Default.ListDictItemValue);
-            }
-
             // 按树深度优先排好，上级主键换成编码；停用的项也带上，只标出停用
             var all = await services.GetRequiredService<DictService>().ItemsOfAsync(dict.Id, ct).ConfigureAwait(false);
             var codes = all.ToDictionary(static i => i.Id, static i => i.Code);
@@ -115,6 +123,6 @@ public sealed class DictOptionSets(ISharedCache cache, IServiceScopeFactory scop
                     entry.Item.IsDefault,
                     entry.Item.Status != SettingStatus.Active))
                 .ToList();
-            return JsonSerializer.Serialize(items, SettingsJsonContext.Default.ListDictItemValue);
+            return JsonSerializer.Serialize(new DictContent(dict.Status != SettingStatus.Active, items), SettingsJsonContext.Default.DictContent);
         }, cancellationToken).ConfigureAwait(false);
 }

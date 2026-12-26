@@ -112,7 +112,7 @@ const options = computed(() => items.value
 业务表里存的是项编码（`retail`），不存名称。后端保存前核对一下编码还能不能用：
 
 ```csharp
-// dicts 是注入的 IDictItemReader，只读平台的字典
+// dicts 是注入的 IDictItemReader，PlatformItemsAsync 只读平台的字典
 var items = await dicts.PlatformItemsAsync("mypackage.order-types", context.CancellationToken).ConfigureAwait(false);
 var valid = items.Any(i => !i.Disabled && i.Code == request.OrderType);
 ```
