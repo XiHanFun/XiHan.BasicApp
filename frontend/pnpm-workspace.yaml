@@ -13,25 +13,25 @@ minimumReleaseAgeExclude:
   - '@xihan-report/core@1.2.2'
   - '@xihan-report/designer@1.2.2'
   - '@xihan-report/runtime@1.2.2'
-  - '@xihan-ui/backgrounds@6.3.2'
-  - '@xihan-ui/code-highlight@6.3.2'
-  - '@xihan-ui/core@6.3.2'
-  - '@xihan-ui/designer-kit@6.3.2'
-  - '@xihan-ui/designer-shell@6.3.2'
-  - '@xihan-ui/expression@6.3.2'
-  - '@xihan-ui/headless@6.3.2'
-  - '@xihan-ui/icons@6.3.2'
-  - '@xihan-ui/markdown@6.3.2'
-  - '@xihan-ui/motion@6.3.2'
-  - '@xihan-ui/pointer@6.3.2'
-  - '@xihan-ui/position@6.3.2'
-  - '@xihan-ui/sound@6.3.2'
-  - '@xihan-ui/styles@6.3.2'
-  - '@xihan-ui/tokens@6.3.2'
-  - '@xihan-ui/viz@6.3.2'
-  - '@xihan-ui/vue@6.3.2'
-  - '@xihan-ui/web-components@6.3.2'
-  - '@xihan-ui/xlsx@6.3.2'
+  - '@xihan-ui/backgrounds@6.3.3'
+  - '@xihan-ui/code-highlight@6.3.3'
+  - '@xihan-ui/core@6.3.3'
+  - '@xihan-ui/designer-kit@6.3.3'
+  - '@xihan-ui/designer-shell@6.3.3'
+  - '@xihan-ui/expression@6.3.3'
+  - '@xihan-ui/headless@6.3.3'
+  - '@xihan-ui/icons@6.3.3'
+  - '@xihan-ui/markdown@6.3.3'
+  - '@xihan-ui/motion@6.3.3'
+  - '@xihan-ui/pointer@6.3.3'
+  - '@xihan-ui/position@6.3.3'
+  - '@xihan-ui/sound@6.3.3'
+  - '@xihan-ui/styles@6.3.3'
+  - '@xihan-ui/tokens@6.3.3'
+  - '@xihan-ui/viz@6.3.3'
+  - '@xihan-ui/vue@6.3.3'
+  - '@xihan-ui/web-components@6.3.3'
+  - '@xihan-ui/xlsx@6.3.3'
   - md-editor-v3@7.2.0
 
 trustPolicy: no-downgrade
@@ -88,24 +88,24 @@ catalog:
   '@xihan-report/core': ^1.2.2
   '@xihan-report/designer': ^1.2.2
   '@xihan-report/runtime': ^1.2.2
-  '@xihan-ui/backgrounds': ^6.3.2
-  '@xihan-ui/code-highlight': ^6.3.2
-  '@xihan-ui/core': ^6.3.2
-  '@xihan-ui/designer-kit': ^6.3.2
-  '@xihan-ui/designer-shell': ^6.3.2
-  '@xihan-ui/expression': ^6.3.2
-  '@xihan-ui/headless': ^6.3.2
-  '@xihan-ui/icons': ^6.3.2
-  '@xihan-ui/markdown': ^6.3.2
-  '@xihan-ui/motion': ^6.3.2
-  '@xihan-ui/pointer': ^6.3.2
-  '@xihan-ui/sound': ^6.3.2
-  '@xihan-ui/styles': ^6.3.2
-  '@xihan-ui/tokens': ^6.3.2
-  '@xihan-ui/viz': ^6.3.2
-  '@xihan-ui/vue': ^6.3.2
-  '@xihan-ui/web-components': ^6.3.2
-  '@xihan-ui/xlsx': ^6.3.2
+  '@xihan-ui/backgrounds': ^6.3.3
+  '@xihan-ui/code-highlight': ^6.3.3
+  '@xihan-ui/core': ^6.3.3
+  '@xihan-ui/designer-kit': ^6.3.3
+  '@xihan-ui/designer-shell': ^6.3.3
+  '@xihan-ui/expression': ^6.3.3
+  '@xihan-ui/headless': ^6.3.3
+  '@xihan-ui/icons': ^6.3.3
+  '@xihan-ui/markdown': ^6.3.3
+  '@xihan-ui/motion': ^6.3.3
+  '@xihan-ui/pointer': ^6.3.3
+  '@xihan-ui/sound': ^6.3.3
+  '@xihan-ui/styles': ^6.3.3
+  '@xihan-ui/tokens': ^6.3.3
+  '@xihan-ui/viz': ^6.3.3
+  '@xihan-ui/vue': ^6.3.3
+  '@xihan-ui/web-components': ^6.3.3
+  '@xihan-ui/xlsx': ^6.3.3
   cross-env: ^10.1.0
   dayjs: ^1.11.23
   dompurify: ^3.5.1
