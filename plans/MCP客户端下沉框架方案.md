@@ -1,6 +1,6 @@
 # MCP 客户端下沉框架方案
 
-> 状态：待拍板（2026-12-27）。还没有写代码。要你定的事在第 9 节。
+> 状态：已拍板（2026-12-27），三条都按建议。规范与框架已改完、没有发版；BasicApp 的改动在分支 `feat/mcp-client`，等框架发版、升了包版本再合并。
 
 ## 0. 一页结论
 
@@ -19,8 +19,8 @@ BasicApp（管哪些能用）                     框架 AI.Mcp（管怎么连�
 ```
 
 - BasicApp 删掉 5 个文件、753 行，不再直接引用 MCP 的 SDK。
-- 表、接口、权限码、页面、工具名都不变，不用升级数据库，也不用重新导出契约。
-- 对外的变化有三处，见第 6 节。其中一处是修正：现在会把内部的追踪 ID 发给对方。
+- 表、接口、权限码、页面、工具名都不变，不用升级数据库。
+- 对外的变化见第 6 节。其中一处是修正：现在会把内部的追踪 ID 发给对方。
 - 应用作为 MCP **服务端**的部分早已在框架的 `Protocols.Mcp`，这次不动。
 
 ## 1. 现状
@@ -43,7 +43,8 @@ BasicApp（管哪些能用）                     框架 AI.Mcp（管怎么连�
 | 包名 | `XiHan.Framework.AI.Mcp`，第 3 环，与 `AI.OpenAI`、`AI.VectorData` 同层 |
 | 入口 | `McpClientFeature`，清单 ID `xihan.ai.mcp` |
 | 能力 | `ai.mcp@1`，常量放 `AICapabilities.Mcp`；没有默认实现，对方是外部资源 |
-| 引用的框架包 | `Kernel`、`AI.Abstractions`、`Localization.Abstractions` |
+| 引用的框架包 | `AI.Abstractions`（由它带上 `Kernel` 与 `Localization.Abstractions`） |
+| AOT | 兼容：SDK 自己就标了，开着分析器构建没有告警 |
 | 第三方包 | `ModelContextProtocol.Core` 2.4.1（Apache-2.0）、`Microsoft.Extensions.Http` |
 | 稳定性 | `Preview`，与 AI 其余的包一样 |
 | 配置节 | 没有。连哪些服务由应用给，上限写成常量 |
@@ -82,7 +83,7 @@ public sealed record McpEndpoint
     public TimeSpan Timeout { get; init; }           // 一次调用的时限，连接也算在内，缺省 30 秒
 }
 
-// 密钥与它放在哪；没有读取密钥的公开成员，打印出来也看不到
+// 密钥与它放在哪；没有读取密钥的公开成员，打印出来是 ***
 public sealed class McpCredential
 {
     public static McpCredential Bearer(string secret);
@@ -119,7 +120,7 @@ public sealed class McpToolSession : IAsyncDisposable
 {
     public const int MaxResultLength = 32 * 1024;
 
-    // 只登记，不连接；工具名不合法或重名即抛 ArgumentException
+    // 只登记，不连接；工具名不合法或重名、对方的工具名为空、参数格式不是 JSON 对象即抛 ArgumentException，一个都不登记
     public void Add(McpEndpoint endpoint, IReadOnlyList<McpToolBinding> tools);
 
     // 登记过的全部工具，按名字排序
@@ -132,7 +133,7 @@ public sealed class McpToolSession : IAsyncDisposable
 
 ### 3.2 行为
 
-都照现在的实现，搬过去不改：
+除了第 6 节列出的，都照现在的实现：
 
 | 场景 | 行为 |
 | --- | --- |
@@ -221,7 +222,7 @@ return session;
 | `XiHan.BasicApp.AI.csproj`、`Directory.Packages.props` | 引用换成 `XiHan.Framework.AI.Mcp`，去掉 `ModelContextProtocol.Core` |
 | `XiHanFun.Local.slnx` | 登记新包的工程 |
 
-## 5. 两个容易出错的地方
+## 5. 容易出错的地方
 
 **写入密钥的处理器必须在最里层。** 写了小程序实测过。现在的登记次序是先挂出站日志、再挂写密钥的，日志看不到密钥。下沉后框架先登记，应用的日志后挂，如果照搬 `AddHttpMessageHandler`，次序就反了：
 
@@ -232,30 +233,38 @@ return session;
 
 所以用第二种，它排在所有普通登记之后执行；应用自己也用 `PostConfigure` 挂处理器时不保证，要写进包的说明。出站日志不记请求头，所以只有密钥放在地址参数里时才会这样露出来，要有专门的测试守住。
 
+**追踪信息不只在请求头里。** 有组件听 SDK 自己的追踪来源时，SDK 还会把追踪 ID 与 Baggage（里面有租户 ID）写进 JSON-RPC 正文的 `_meta`，关掉请求头的传播器管不到。框架在发出之前把它们从正文里去掉。
+
+**回显的密钥可能转义过。** 对方把密钥写在 JSON 里还回来时，`+`、`/`、`"` 会变成转义，所以抹密钥时按原文、地址转义、JSON 转义几种写法都找一遍。
+
 **密钥的加密用途不能改名。** `XiHan.BasicApp.AI.McpServerSecret` 这个字符串参与加密，常量换地方时值要原样保留，否则库里已有的密钥全都解不开。
 
 ## 6. 变化
 
 | 变化 | 现在 | 之后 |
 | --- | --- | --- |
-| 发给对方的追踪头 | 带 `traceparent`，有 Baggage 时也带上 | 都不带，与 CloudEvents Webhook 一致 |
+| 发给对方的追踪信息 | 带 `traceparent`，有 Baggage 时也带上 | 请求头与正文里都不带，与 CloudEvents Webhook 一致 |
+| 对方看到的客户端名 | `XiHan.BasicApp` | 宿主的应用名，如 `XiHan.BasicApp.Host` |
+| 把密钥放进 `Content-Type` 这类只能描述正文的头 | 能保存，但密钥发不出去 | 保存时就拒绝；库里已有的，测试与拉取报 `AI_VALIDATION_109`，聊天时不带它的工具 |
 | 出站日志里的客户端名 | `ai.mcp` | `xihan.ai.mcp`；旧日志不改，按客户端筛选时两个都要查 |
 | 模型看到的错误码 | `AI_UNAVAILABLE_106` | `AI_UNAVAILABLE_003`、`AI_TIMEOUT_002` |
 
-第一条是修正：实测现在每个请求都带着追踪头，而对方是第三方，不该拿到我们内部的追踪 ID。不想等下沉的话，在 `AIFeature` 里加一行 `handler.ActivityHeadersPropagator = null` 就能先修掉。
+第一条是修正：实测现在每个请求都带着追踪头，而对方是第三方，不该拿到我们内部的追踪 ID。
 
 **不变的**：两张表与其中的数据、10 个操作、权限码、页面、文案（除了挪走的 5 条）、工具名、已填的密钥、`XiHan:Security:Outbound` 的配置。
 
 ## 7. 步骤
 
+前三步已经做完，都只在本地提交。推送的先后是规范、框架、BasicApp。
+
 1. **规范**（`framework-spec`）：RFC-0022 加「外部 MCP 工具」一节，写明 3.2 节的行为与 `ExtraTools`；登记能力 `ai.mcp` 与两个错误码；`CHANGELOG` 记 MINOR。
 2. **框架**：
-   - 写 ADR（现在的下一个编号是 0402），再改 `AI.Abstractions`，再建新包与测试项目。先确认 SDK 能不能标 AOT 兼容，不能就照 `AI.OpenAI` 关掉。
+   - 写 ADR-0402，再改 `AI.Abstractions`，再建新包与测试项目。
    - 登记到 `slnx`、`Architecture.Tests`、`Cli.Tests`，用 `Update-CliKnowledge.ps1` 重新生成包索引。
    - 文档加 `docs/packages/ai-mcp.md`，`docs/ai/tools.md` 加一节用法；更新日志。
-3. **联调**：框架没发版之前，用 `XiHanFun.Local.slnx` 以源码引用，把 BasicApp 改好并跑通第 8 节。有问题在这一步改框架，不留到发版之后。
+3. **联调**：框架没发版之前，在分支 `feat/mcp-client` 上以框架的源码快照构建，把 BasicApp 改好并跑通第 8 节。这条分支还不能用 NuGet 包构建，所以不进 `dev`。
 4. **框架发版**：要你点头。
-5. **BasicApp**：升包版本与锁定提交，删旧代码；改 `docs/mastery/ai.md` 里的客户端名，写更新日志；用法并进文档后删掉这份方案。
+5. **BasicApp**：在分支上升包版本与锁定提交，合进 `dev`。旧代码、文档里的客户端名、更新日志与这份方案的删除都已经在分支里。
 
 BasicApp 这边是一笔提交，不动数据，退回去只要还原它。
 
@@ -273,10 +282,10 @@ BasicApp 这边是一笔提交，不动数据，退回去只要还原它。
 
 最后在真实的聊天里走一遍：拉取、放行、勾选、提问，再看出站日志。
 
-## 9. 要你定的
+## 9. 定下来的
 
-1. **什么时候做？** 建议排进框架的下一个次版本，不单独为它发一版。如果那一版正好要升 Microsoft.Extensions.AI 11.x，先下沉、再升 SDK，升级就只改框架一处。
-2. **`ExtraTools` 一起做吗？** 建议一起。不做也能下沉，只是 `AiChatAssistants` 里那段绕路的代码要留着。
-3. **「测试连接」的失败原因给原文吗？** 建议给，和现在一样，管理员才看得出是密钥不对还是地址被拦。框架对模型调用的规矩是只写异常类型（ADR-0113），因为那种错误会回给普通用户；这里只有配置服务的人看得到，还抹掉了密钥，所以单独放在 `FailureReason`，不放进 `Error`。
+1. **什么时候做？** 现在做，随框架的下一个次版本发，不单独为它发一版。如果那一版正好要升 Microsoft.Extensions.AI 11.x，先下沉、再升 SDK，升级就只改框架一处。
+2. **`ExtraTools` 一起做吗？** 一起。`AiChatAssistants` 里那段绕路的代码因此删掉了。
+3. **「测试连接」的失败原因给原文吗？** 给，和现在一样，管理员才看得出是密钥不对还是地址被拦。框架对模型调用的规矩是只写异常类型（ADR-0113），因为那种错误会回给普通用户；这里只有配置服务的人看得到，还抹掉了密钥，所以单独放在 `FailureReason`，不放进 `Error`。
 
 不做：OAuth 登录、在服务器上启动本地 MCP 程序、对方的资源与提示词、对方反过来调用我们的模型、跨回复共用连接。
