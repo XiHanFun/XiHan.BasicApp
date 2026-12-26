@@ -96,7 +96,10 @@ describe('强制下线', () => {
     }))
     const logout = vi.spyOn(useAuthStore(), 'logout').mockResolvedValue()
 
-    handlers.get(RealtimeMethods.ForceLogout)!({ reason: '管理员下线', targetSessionIds: ['s-1'] })
+    handlers.get(RealtimeMethods.ForceLogout)!({
+      reason: '管理员下线',
+      targetSessionIds: ['s-1'],
+    })
     expect(info).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ content: '管理员下线' }))
     expect(useAuthStore().isAuthenticated).toBe(false)
     expect(replace).not.toHaveBeenCalled()
@@ -113,7 +116,10 @@ describe('强制下线', () => {
     await mountIntegration()
     const info = vi.spyOn(dialog, 'info').mockResolvedValue()
 
-    handlers.get(RealtimeMethods.ForceLogout)!({ reason: null, targetSessionIds: ['s-2'] })
+    handlers.get(RealtimeMethods.ForceLogout)!({
+      reason: null,
+      targetSessionIds: ['s-2'],
+    })
 
     expect(info).not.toHaveBeenCalled()
     expect(useAuthStore().isAuthenticated).toBe(true)
@@ -126,7 +132,10 @@ describe('强制下线', () => {
     window.dispatchEvent(new StorageEvent('storage', { key: 'xihan.next.session', storageArea: localStorage }))
     expect(info).toHaveBeenCalledOnce()
 
-    handlers.get(RealtimeMethods.ForceLogout)!({ reason: null, targetSessionIds: ['s-1'] })
+    handlers.get(RealtimeMethods.ForceLogout)!({
+      reason: null,
+      targetSessionIds: ['s-1'],
+    })
 
     expect(info).toHaveBeenCalledOnce()
   })
