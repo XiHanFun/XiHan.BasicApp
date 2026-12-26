@@ -372,7 +372,7 @@ ASP.NET Core 自己的配置，写在文件最外层。
 | `LinkLifetime` | `00:30:00` | 下载地址的有效期 |
 | `MaxLinkLifetime` | `7.00:00:00` | 下载地址最长能设多久 |
 | `Upload:AllowedExtensions` | `[]` | 允许上传的扩展名，空列表用内置的常见类型 |
-| `Upload:AttachmentExtensions:<来源>` | — | 某类附件单独的扩展名，来源如 `chat` |
+| `Upload:AttachmentExtensions:<来源>` | — | 某类附件单独的扩展名，来源：聊天 `chat`、流程表单 `workflow-form` |
 
 ### BasicApp:Notification
 

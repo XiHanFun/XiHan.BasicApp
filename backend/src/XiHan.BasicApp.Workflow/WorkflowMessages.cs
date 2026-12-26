@@ -803,6 +803,11 @@ public static class WorkflowMessages
     public const string LaunchNotFound = "workflow.launch.not_found";
 
     /// <summary>
+    /// 流程实例没有表单单据
+    /// </summary>
+    public const string FormRecordMissing = "workflow.form.record_missing";
+
+    /// <summary>
     /// 调用方不在可发起范围里
     /// </summary>
     /// <remarks>
@@ -834,6 +839,11 @@ public static class WorkflowMessages
     /// 办理页表单的说明
     /// </summary>
     public const string GetApprovalFormDescription = "approvals.get_form.description";
+
+    /// <summary>
+    /// 取审批表单附件地址的说明
+    /// </summary>
+    public const string PresignApprovalAttachmentDescription = "approvals.presign_attachment.description";
 
     /// <summary>
     /// 公开事件「待办到达」的显示名

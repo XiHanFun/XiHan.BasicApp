@@ -509,6 +509,11 @@ export default {
     },
     form_view: {
       invalid: 'The form template cannot be rendered. Ask an administrator to check the template',
+      upload_failed: 'The attachment was not uploaded. Please try again',
+      open_failed: 'The attachment cannot be opened. Please try again',
+      uploads_pending: 'Some attachments are still uploading or failed. Wait for them, retry or remove them before submitting',
+      file_rejected: 'This field does not accept files like “{name}”',
+      files_full: '“{name}” was not added: this field already has the maximum number of files',
     },
   },
 }

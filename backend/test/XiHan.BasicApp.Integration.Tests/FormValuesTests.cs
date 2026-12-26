@@ -107,6 +107,42 @@ public sealed class FormValuesTests
     }
 
     [Fact]
+    public void Schema_FileFields_CarryLimits_AndNoInitialAttachments()
+    {
+        // 写在模板里的附件没有核对过是谁的文件，顶层与行里的都不要
+        var schema = FormSchema.Parse("""
+            {"schemaVersion":1,"children":[
+              {"id":"a","type":"field","kind":"file","key":"one","basic":{"initialValue":[{"id":"x","name":"x.pdf"}]}},
+              {"id":"b","type":"field","kind":"file","key":"many","data":{"maxFiles":3,"accept":".pdf, image/*"}},
+              {"id":"t","type":"container","kind":"subtable","key":"rows","basic":{"initialValue":[{"note":"kept","proof":[{"id":"x","name":"x.pdf"}]}]},"regions":[{"children":[
+                {"id":"n","type":"field","kind":"text","key":"note"},
+                {"id":"p","type":"field","kind":"file","key":"proof"}]}]}
+            ]}
+            """).ValueOrThrow();
+        Assert.Equal((1, 3), (schema.Find("one")!.Files!.MaxFiles, schema.Find("many")!.Files!.MaxFiles));
+        Assert.Null(schema.Find("rows")!.Files);
+        Assert.Equal("""{"rows":[{"note":"kept"}]}""", schema.Initial().ToJsonString());
+
+        // 个数按字段的上限核对
+        static JsonArray Files(int count) => new([.. Enumerable.Range(0, count).Select(static i => (JsonNode)new JsonObject { ["id"] = $"{i}" })]);
+        Assert.True(FormValues.Merge(schema, _start, schema.Initial(), new JsonObject { ["one"] = Files(1), ["many"] = Files(3) }).IsSuccess);
+        var over = FormValues.Merge(schema, _start, schema.Initial(), new JsonObject { ["many"] = Files(4) });
+        Assert.Equal((FormsErrors.FieldInvalid, FormsMessages.FieldFiles), (over.Error!.Code, over.Error.MessageKey));
+    }
+
+    [Theory]
+    [InlineData("", "any.exe", null, true)]
+    [InlineData(".pdf", "REPORT.PDF", null, true)]
+    [InlineData(".pdf", "report.pdf.exe", "application/pdf", false)]
+    [InlineData("image/*", "photo.heic", "image/heic", true)]
+    [InlineData("image/*", "photo.heic", null, false)]
+    [InlineData("application/pdf", "report", "Application/PDF; charset=binary", true)]
+    [InlineData(".doc, .docx", "report.docx", "", true)]
+    [InlineData("*/*", "any.bin", null, true)]
+    public void FileLimits_MatchTypesLikeTheUploadControl(string accept, string name, string? contentType, bool accepted)
+        => Assert.Equal(accepted, new FormFileLimits(1, accept.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Accepts(name, contentType));
+
+    [Fact]
     public void Merge_StartsFromInitialValues_AndKeepsLockedFields()
     {
         var schema = Leave();

@@ -509,6 +509,11 @@ export default {
     },
     form_view: {
       invalid: 'O modelo de formulário não pode ser exibido. Peça a um administrador para verificá-lo',
+      upload_failed: 'O anexo não foi enviado. Tente novamente',
+      open_failed: 'O anexo não pode ser aberto. Tente novamente',
+      uploads_pending: 'Há anexos ainda em envio ou que falharam. Aguarde, tente novamente ou remova-os antes de enviar',
+      file_rejected: 'Este campo não aceita arquivos como “{name}”',
+      files_full: '“{name}” não foi adicionado: este campo já tem o número máximo de arquivos',
     },
   },
 }

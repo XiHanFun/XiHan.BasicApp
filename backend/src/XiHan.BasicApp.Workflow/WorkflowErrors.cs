@@ -246,6 +246,11 @@ public static class WorkflowErrors
     public const string LaunchNotFound = "WORKFLOW_NOTFOUND_121";
 
     /// <summary>
+    /// 流程实例没有表单单据
+    /// </summary>
+    public const string FormRecordMissing = "WORKFLOW_NOTFOUND_122";
+
+    /// <summary>
     /// 调用方不在可发起范围里
     /// </summary>
     public const string LaunchDenied = "WORKFLOW_DENIED_121";

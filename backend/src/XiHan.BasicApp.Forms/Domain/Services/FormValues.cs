@@ -161,7 +161,7 @@ public static class FormValues
     /// <param name="field">字段</param>
     /// <param name="access">节点上的字段权限</param>
     /// <returns>没被锁住且权限是可写为真</returns>
-    private static bool Writable(FormSchemaField field, FormAccess access) => !field.Locked && access.Of(field.Key) == FormFieldAccess.Write;
+    internal static bool Writable(FormSchemaField field, FormAccess access) => !field.Locked && access.Of(field.Key) == FormFieldAccess.Write;
 
     /// <summary>
     /// 把各行里没交的锁住的字段补成初始值
@@ -282,7 +282,7 @@ public static class FormValues
     /// <param name="label">列表的显示名称</param>
     /// <param name="index">第几行，从 0 起</param>
     /// <returns>带行号的名称，行号从 1 起</returns>
-    private static string RowLabel(string label, int index) => string.Create(CultureInfo.InvariantCulture, $"{label} #{index + 1}");
+    internal static string RowLabel(string label, int index) => string.Create(CultureInfo.InvariantCulture, $"{label} #{index + 1}");
 
     /// <summary>
     /// 改了不可写的字段
@@ -333,6 +333,12 @@ public static class FormValues
         if (field.Options is { } options && !Strings(value!).All(options.Contains))
         {
             return Error.Validation(FormsErrors.FieldInvalid, FormsMessages.FieldOption, MessageArguments.Of(("field", label)));
+        }
+
+        // 文件字段的个数上限写在字段设置里，不是一条规则
+        if (field.Files is { } files && value!.AsArray().Count > files.MaxFiles)
+        {
+            return Error.Validation(FormsErrors.FieldInvalid, FormsMessages.FieldFiles, MessageArguments.Of(("field", label), ("max", files.MaxFiles)));
         }
 
         foreach (var rule in field.Rules)

@@ -18,15 +18,16 @@ public interface IAttachmentFiles
     /// 上传一个附件
     /// </summary>
     /// <remarks>
-    /// 大小上限、存储配额与内容去重同普通上传
+    /// 大小上限、存储配额与内容去重同普通上传。先上传、提交时才用得上的业务给一个有效期：到期还没有 <see cref="KeepAsync"/> 的由临时文件清理作业删掉
     /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="source">来源（业务名，如 <c>chat</c>）</param>
     /// <param name="content">内容</param>
     /// <param name="fileName">原始文件名</param>
     /// <param name="contentType">内容类型</param>
+    /// <param name="lifetime">有效期；为空即一直保留</param>
     /// <returns>新文件</returns>
-    Task<Result<AttachmentFile>> UploadAsync(InvocationContext context, string source, Stream content, string? fileName, string? contentType);
+    Task<Result<AttachmentFile>> UploadAsync(InvocationContext context, string source, Stream content, string? fileName, string? contentType, TimeSpan? lifetime = null);
 
     /// <summary>
     /// 秒传一个附件
@@ -48,8 +49,20 @@ public interface IAttachmentFiles
     /// </summary>
     /// <param name="context">调用上下文</param>
     /// <param name="fileIds">文件 ID</param>
-    /// <returns>找到的文件；不在这一侧、已删除、归档或损坏的不在其中</returns>
+    /// <returns>找到的文件；不在这一侧、已删除、归档、损坏或已过有效期的不在其中</returns>
     Task<IReadOnlyDictionary<Guid, AttachmentFile>> FindAsync(InvocationContext context, IReadOnlyCollection<Guid> fileIds);
+
+    /// <summary>
+    /// 留下带有效期上传的附件
+    /// </summary>
+    /// <remarks>
+    /// 业务提交时调，与业务自己的写入在同一个事务里：提交失败回滚后附件仍按原来的有效期清理。本来就一直保留的不变
+    /// </remarks>
+    /// <param name="context">调用上下文</param>
+    /// <param name="source">来源</param>
+    /// <param name="fileIds">文件 ID</param>
+    /// <returns>有一个不在这一侧、来源不符或已过有效期即失败</returns>
+    Task<Result> KeepAsync(InvocationContext context, string source, IReadOnlyCollection<Guid> fileIds);
 
     /// <summary>
     /// 签出一个附件的下载地址

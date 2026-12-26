@@ -548,6 +548,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/approvals/{id}:presign-attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get approval attachment address
+         * @description Sign a short-lived address for one attachment of the approval form; the caller must be able to see the record and the attachment's field.
+         *
+         *     Requires sign-in.
+         */
+        get: operations["approvals.presign-attachment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/approvals/{id}:revoke": {
         parameters: {
             query?: never;
@@ -13160,6 +13182,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workflow-forms/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload one attachment for a file field of a workflow form as multipart form data (field `file`).
+         * @description Requires sign-in.
+         */
+        post: operations["workflow-forms.upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workflow-instances/{id}": {
         parameters: {
             query?: never;
@@ -21683,6 +21725,24 @@ export interface components {
                 [key: string]: components["schemas"]["FormFieldAccess"];
             };
         };
+        /**
+         * WorkflowFormAttachmentResponse
+         * @description 流程表单的一个附件
+         */
+        WorkflowFormAttachmentResponse: {
+            /**
+             * Format: uuid
+             * @description 文件 ID
+             */
+            fileId: string;
+            /** @description 限时地址（原样使用，不能再拼参数）；刚上传、还没随单据提交的为空 */
+            url?: string | null;
+            /**
+             * Format: date-time
+             * @description 地址的到期时间（UTC）；没有地址时为空
+             */
+            expiresAt?: string | null;
+        };
         /** @description 流程实例（列表的一行） */
         WorkflowInstanceResponse: {
             /**
@@ -24200,6 +24260,43 @@ export interface operations {
                         /** @description 实例的单据；流程没有绑定表单时为空 */
                         form?: components["schemas"]["WorkflowApprovalFormDetailResponse"] | null;
                     };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "approvals.presign-attachment": {
+        parameters: {
+            query: {
+                /** @description 附件的文件 ID */
+                fileId: string;
+                /** @description 按哪条待办的节点权限给（空即调用方在这个实例里的第一条待办） */
+                taskId?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description 实例 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 流程表单的一个附件 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowFormAttachmentResponse"];
                 };
             };
             /** @description Error */
@@ -63065,6 +63162,42 @@ export interface operations {
                         /** @description 整份定义（WorkflowJson） */
                         document: string;
                     };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "workflow-forms.upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkflowFormAttachmentResponse"];
                 };
             };
             /** @description Error */

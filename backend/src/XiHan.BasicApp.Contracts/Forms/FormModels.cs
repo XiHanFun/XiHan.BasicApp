@@ -103,6 +103,15 @@ public sealed record FormAccess(FormFieldAccess Default, IReadOnlyDictionary<str
 }
 
 /// <summary>
+/// 往文件字段上传的一个附件
+/// </summary>
+/// <param name="Field">字段的数据键；在子表单或子表里的从外到内用点连起来，如 <c>items.receipt</c></param>
+/// <param name="Content">内容</param>
+/// <param name="FileName">原始文件名</param>
+/// <param name="ContentType">上传方给的内容类型，没有为空</param>
+public sealed record FormAttachmentUpload(string Field, Stream Content, string FileName, string? ContentType);
+
+/// <summary>
 /// 要建的单据
 /// </summary>
 /// <param name="InstanceId">流程实例</param>

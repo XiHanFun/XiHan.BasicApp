@@ -195,7 +195,7 @@ public sealed class StartWorkflowLaunch(IWorkflowDefinitionCatalog catalog, Work
         }
 
         // 按开始节点的字段权限校验并合并表单，不合格就不发起
-        var prepared = launch.Records.Prepare(launch.Form, launch.Access, given.ValueOr(new JsonObject()));
+        var prepared = await launch.Records.PrepareAsync(launch.Form, launch.Access, given.ValueOr(new JsonObject()), context).ConfigureAwait(false);
         if (!prepared.TryGetValue(out var data))
         {
             return prepared.Error!;

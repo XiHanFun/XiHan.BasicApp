@@ -509,6 +509,11 @@ export default {
     },
     form_view: {
       invalid: 'Die Formularvorlage kann nicht dargestellt werden. Bitte einen Administrator die Vorlage prüfen lassen',
+      upload_failed: 'Der Anhang wurde nicht hochgeladen. Bitte erneut versuchen',
+      open_failed: 'Der Anhang kann nicht geöffnet werden. Bitte erneut versuchen',
+      uploads_pending: 'Einige Anhänge werden noch hochgeladen oder sind fehlgeschlagen. Bitte abwarten, erneut versuchen oder entfernen und dann absenden',
+      file_rejected: 'Dieses Feld nimmt Dateien wie „{name}“ nicht an',
+      files_full: '„{name}“ wurde nicht hinzugefügt: Die Höchstzahl an Dateien in diesem Feld ist erreicht',
     },
   },
 }

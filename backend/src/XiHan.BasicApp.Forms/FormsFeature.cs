@@ -27,7 +27,7 @@ namespace XiHan.BasicApp.Forms;
 /// </summary>
 /// <remarks>
 /// 零代码表单：表单模板（租户库实体，平台与各租户各自维护）用表单设计器编辑草稿、发布成不可改的版本；单据按流程实例保存提交的数据
-/// 流程等消费方经 Contracts 的 <see cref="IFormRecords"/> 取已发布的模板、按字段权限校验提交的数据、建单据与写回单据；服务端只核对字段权限、值的形状、固定选项与静态规则，表达式规则与联动只在前端生效
+/// 流程等消费方经 Contracts 的 <see cref="IFormRecords"/> 取已发布的模板、按字段权限校验提交的数据、建单据与写回单据、存取文件字段的附件；服务端只核对字段权限、值的形状、固定选项、附件与静态规则，表达式规则与联动只在前端生效
 /// 宿主按 <c>BasicApp:Modules:Forms:Enabled</c> 决定是否装配；关掉后权限目录与页面登记都不在，没有 <see cref="IFormRecords"/> 的实现，流程不能绑定表单
 /// </remarks>
 public sealed class FormsFeature : IFeature
@@ -64,6 +64,7 @@ public sealed class FormsFeature : IFeature
         context.Services.AddGeneratedRepositories();
         context.Services.AddScoped<FormTemplateService>();
         context.Services.AddScoped<FormTemplateQueries>();
+        context.Services.AddScoped<FormAttachments>();
         context.Services.AddScoped<IFormRecords, FormRecords>();
         context.Services.AddPermissionCatalog("forms", FormsPermissions.All);
         // 字段安全：实体由响应类型生成，读与新建的规则由 Access 的中间件统一套用

@@ -30,6 +30,11 @@ public static class FormsErrors
     public const string RecordNotFound = "FORMS_NOTFOUND_003";
 
     /// <summary>
+    /// 单据里没有这个附件，或它在对查看人隐藏的字段里
+    /// </summary>
+    public const string AttachmentNotFound = "FORMS_NOTFOUND_004";
+
+    /// <summary>
     /// 本侧已有同编码的模板
     /// </summary>
     public const string TemplateCodeTaken = "FORMS_CONFLICT_001";
@@ -74,7 +79,7 @@ public static class FormsErrors
     /// 字段的值不合模板的规则
     /// </summary>
     /// <remarks>
-    /// 值的类型、选项范围与必填、必须勾选、长度、范围、正则规则；表达式规则与联动只在前端生效
+    /// 值的类型、选项范围、附件的个数与类型，以及必填、必须勾选、长度、范围、正则规则；表达式规则与联动只在前端生效
     /// </remarks>
     public const string FieldInvalid = "FORMS_VALIDATION_003";
 
@@ -82,6 +87,14 @@ public static class FormsErrors
     /// 列表的筛选或排序字段不受支持
     /// </summary>
     public const string QueryUnsupported = "FORMS_VALIDATION_004";
+
+    /// <summary>
+    /// 提交的附件不可用
+    /// </summary>
+    /// <remarks>
+    /// 上传后太久没提交已被清掉，或不是提交人自己经表单上传的
+    /// </remarks>
+    public const string AttachmentUnavailable = "FORMS_VALIDATION_005";
 
     /// <summary>
     /// 提交了不可写的字段

@@ -13,6 +13,22 @@ namespace XiHan.BasicApp.Workflow.Operations.Approvals;
 public sealed record GetApprovalFormRequest(Guid Id, Guid? TaskId);
 
 /// <summary>
+/// 取审批表单里一个附件的地址
+/// </summary>
+/// <param name="Id">实例 ID</param>
+/// <param name="FileId">附件的文件 ID</param>
+/// <param name="TaskId">按哪条待办的节点权限给（空即调用方在这个实例里的第一条待办）</param>
+public sealed record PresignApprovalAttachmentRequest(Guid Id, Guid FileId, Guid? TaskId);
+
+/// <summary>
+/// 流程表单的一个附件
+/// </summary>
+/// <param name="FileId">文件 ID</param>
+/// <param name="Url">限时地址（原样使用，不能再拼参数）；刚上传、还没随单据提交的为空</param>
+/// <param name="ExpiresAt">地址的到期时间（UTC）；没有地址时为空</param>
+public sealed record WorkflowFormAttachmentResponse(Guid FileId, string? Url, DateTimeOffset? ExpiresAt);
+
+/// <summary>
 /// 审批的表单
 /// </summary>
 /// <param name="Enabled">表单模块是否开着</param>

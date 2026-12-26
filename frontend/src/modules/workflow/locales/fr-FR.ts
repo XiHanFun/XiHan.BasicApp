@@ -509,6 +509,11 @@ export default {
     },
     form_view: {
       invalid: 'Le modèle de formulaire ne peut pas être affiché. Demandez à un administrateur de le vérifier',
+      upload_failed: 'La pièce jointe n’a pas été envoyée. Réessayez',
+      open_failed: 'La pièce jointe ne peut pas être ouverte. Réessayez',
+      uploads_pending: 'Des pièces jointes sont en cours d’envoi ou ont échoué. Attendez, réessayez ou retirez-les avant de soumettre',
+      file_rejected: 'Ce champ n’accepte pas les fichiers comme « {name} »',
+      files_full: '« {name} » n’a pas été ajouté : ce champ contient déjà le nombre maximal de fichiers',
     },
   },
 }

@@ -94,6 +94,8 @@ public sealed class WorkflowFeature : IFeature
 
         // 表单：表单模块经 Contracts 的 IFormRecords 接入，关掉时没有实现
         context.Services.AddScoped<WorkflowForms>();
+        context.Services.AddScoped<ApprovalForms>();
+        context.Services.AddScoped<WorkflowFormUploads>();
 
         // 审批业务：发起、撤回与进度给业务包用；结论在结束节点经结果处理器回写（同一个事务）
         context.Services.AddScoped<IWorkflowBusinessService, WorkflowBusinessService>();

@@ -18,15 +18,18 @@ namespace XiHan.BasicApp.Files.Infrastructure;
 /// </remarks>
 /// <param name="files">文件服务</param>
 /// <param name="types">上传的类型规则</param>
-public sealed class AttachmentFiles(FileService files, FileTypeRules types) : IAttachmentFiles
+/// <param name="clock">时钟</param>
+public sealed class AttachmentFiles(FileService files, FileTypeRules types, TimeProvider clock) : IAttachmentFiles
 {
     private static readonly FileDetails _details = new(FileAccessLevel.Authorized, IsTemporary: false, ExpiresAt: null, Tags: null, Remark: null);
 
     /// <inheritdoc />
-    public async Task<Result<AttachmentFile>> UploadAsync(InvocationContext context, string source, Stream content, string? fileName, string? contentType)
+    public async Task<Result<AttachmentFile>> UploadAsync(InvocationContext context, string source, Stream content, string? fileName, string? contentType, TimeSpan? lifetime = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(source);
-        var uploaded = await files.UploadAsync(context, content, fileName, contentType, _details, types.AttachmentOf(source), source: source).ConfigureAwait(false);
+        // 给了有效期的先存成临时文件，业务提交时再留下
+        var details = lifetime is { } span ? _details with { IsTemporary = true, ExpiresAt = clock.GetUtcNow().Add(span) } : _details;
+        var uploaded = await files.UploadAsync(context, content, fileName, contentType, details, types.AttachmentOf(source), source: source).ConfigureAwait(false);
         return uploaded.TryGetValue(out var file) ? From(file) : uploaded.Error!;
     }
 
@@ -51,16 +54,42 @@ public sealed class AttachmentFiles(FileService files, FileTypeRules types) : IA
         ArgumentNullException.ThrowIfNull(fileIds);
         var side = SideRows.SideOf(context);
         var found = new Dictionary<Guid, AttachmentFile>();
-        // 查不到、已归档或已损坏的不放进结果
+        // 查不到、已归档、已损坏或已过有效期的不放进结果
         foreach (var id in fileIds.Distinct())
         {
-            if ((await files.FindAsync(side, id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var file) && file.Status == FileStatus.Normal)
+            if ((await files.FindAsync(side, id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var file) && file.Status == FileStatus.Normal && !Expired(file))
             {
                 found[id] = From(file);
             }
         }
 
         return found;
+    }
+
+    /// <inheritdoc />
+    public async Task<Result> KeepAsync(InvocationContext context, string source, IReadOnlyCollection<Guid> fileIds)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentException.ThrowIfNullOrWhiteSpace(source);
+        ArgumentNullException.ThrowIfNull(fileIds);
+        var side = SideRows.SideOf(context);
+        foreach (var id in fileIds.Distinct())
+        {
+            // 别的来源的与已过有效期的按找不到处理：前者不归这个业务管，后者随时会被清理作业删掉
+            if (!(await files.FindAsync(side, id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var file)
+                || !string.Equals(file.Source, source, StringComparison.Ordinal) || Expired(file))
+            {
+                return Error.NotFound(FilesErrors.FileNotFound, FilesMessages.FileNotFound, MessageArguments.Of(("id", id)));
+            }
+
+            // 已经是正式文件的不用再写一遍；其余只去掉有效期，别的信息照旧
+            if (file.IsTemporary)
+            {
+                await files.UpdateAsync(file, new FileDetails(file.AccessLevel, IsTemporary: false, ExpiresAt: null, file.Tags, file.Remark), context.CancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return Result.Success();
     }
 
     /// <inheritdoc />
@@ -121,6 +150,13 @@ public sealed class AttachmentFiles(FileService files, FileTypeRules types) : IA
 
         return owned.Count == 0 ? 0 : (await files.DeleteAsync(side, owned, cancellationToken).ConfigureAwait(false)).Succeeded.Count;
     }
+
+    /// <summary>
+    /// 临时文件是否已过有效期
+    /// </summary>
+    /// <param name="file">文件</param>
+    /// <returns>过了为真；不是临时文件的始终为假，与清理作业同一个口径</returns>
+    private bool Expired(SysFile file) => file.IsTemporary && file.ExpiresAt is { } expires && expires <= clock.GetUtcNow();
 
     /// <summary>
     /// 文件记录换成交给业务的附件信息

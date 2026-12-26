@@ -5085,6 +5085,78 @@
         }
       }
     },
+    "/api/approvals/{id}:presign-attachment": {
+      "get": {
+        "operationId": "approvals.presign-attachment",
+        "tags": [
+          "approvals"
+        ],
+        "summary": "Get approval attachment address",
+        "description": "Sign a short-lived address for one attachment of the approval form; the caller must be able to see the record and the attachment\u0027s field.\n\nRequires sign-in.",
+        "x-xihan-stability": "Preview",
+        "x-xihan-policy": "authenticated",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u5B9E\u4F8B ID",
+            "required": true,
+            "schema": {
+              "description": "\u5B9E\u4F8B ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "fileId",
+            "in": "query",
+            "description": "\u9644\u4EF6\u7684\u6587\u4EF6 ID",
+            "required": true,
+            "schema": {
+              "description": "\u9644\u4EF6\u7684\u6587\u4EF6 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "query",
+            "description": "\u6309\u54EA\u6761\u5F85\u529E\u7684\u8282\u70B9\u6743\u9650\u7ED9\uFF08\u7A7A\u5373\u8C03\u7528\u65B9\u5728\u8FD9\u4E2A\u5B9E\u4F8B\u91CC\u7684\u7B2C\u4E00\u6761\u5F85\u529E\uFF09",
+            "required": false,
+            "schema": {
+              "description": "\u6309\u54EA\u6761\u5F85\u529E\u7684\u8282\u70B9\u6743\u9650\u7ED9\uFF08\u7A7A\u5373\u8C03\u7528\u65B9\u5728\u8FD9\u4E2A\u5B9E\u4F8B\u91CC\u7684\u7B2C\u4E00\u6761\u5F85\u529E\uFF09",
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u6D41\u7A0B\u8868\u5355\u7684\u4E00\u4E2A\u9644\u4EF6",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowFormAttachmentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/approvals/{id}:revoke": {
       "post": {
         "operationId": "approvals.revoke",
@@ -80160,6 +80232,56 @@
         }
       }
     },
+    "/api/workflow-forms/attachments": {
+      "post": {
+        "operationId": "workflow-forms.upload",
+        "tags": [
+          "workflow-launches"
+        ],
+        "summary": "Upload one attachment for a file field of a workflow form as multipart form data (field \u0060file\u0060).",
+        "description": "Requires sign-in.",
+        "x-xihan-policy": "authenticated",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowFormAttachmentResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workflow-instances/{id}": {
       "get": {
         "operationId": "workflow-instances.get",
@@ -99949,6 +100071,36 @@
         "required": [
           "default",
           "fields"
+        ]
+      },
+      "WorkflowFormAttachmentResponse": {
+        "title": "WorkflowFormAttachmentResponse",
+        "description": "\u6D41\u7A0B\u8868\u5355\u7684\u4E00\u4E2A\u9644\u4EF6",
+        "type": "object",
+        "properties": {
+          "fileId": {
+            "description": "\u6587\u4EF6 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "url": {
+            "description": "\u9650\u65F6\u5730\u5740\uFF08\u539F\u6837\u4F7F\u7528\uFF0C\u4E0D\u80FD\u518D\u62FC\u53C2\u6570\uFF09\uFF1B\u521A\u4E0A\u4F20\u3001\u8FD8\u6CA1\u968F\u5355\u636E\u63D0\u4EA4\u7684\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expiresAt": {
+            "description": "\u5730\u5740\u7684\u5230\u671F\u65F6\u95F4\uFF08UTC\uFF09\uFF1B\u6CA1\u6709\u5730\u5740\u65F6\u4E3A\u7A7A",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "fileId"
         ]
       },
       "WorkflowInstanceResponse": {

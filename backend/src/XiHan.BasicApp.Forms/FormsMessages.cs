@@ -204,9 +204,29 @@ public static class FormsMessages
     public const string FieldPattern = "forms.field.pattern";
 
     /// <summary>
+    /// 附件超过字段的个数上限
+    /// </summary>
+    public const string FieldFiles = "forms.field.files";
+
+    /// <summary>
     /// 规则带了作者写的提示
     /// </summary>
     public const string FieldCustom = "forms.field.custom";
+
+    /// <summary>
+    /// 字段不收这种类型的附件
+    /// </summary>
+    public const string AttachmentType = "forms.attachment.type";
+
+    /// <summary>
+    /// 提交的附件不可用
+    /// </summary>
+    public const string AttachmentUnavailable = "forms.attachment.unavailable";
+
+    /// <summary>
+    /// 单据里没有这个附件
+    /// </summary>
+    public const string AttachmentNotFound = "forms.attachment.not_found";
 
     /// <summary>
     /// 不支持的筛选

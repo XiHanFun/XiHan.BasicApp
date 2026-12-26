@@ -102,6 +102,7 @@ defineExpose({ getVariables })
       :access="form.access"
       :values="values"
       :readonly="!editable"
+      :scope="{ kind: 'approval', instanceId, taskId: form.taskId ?? null }"
     />
   </div>
   <slot v-else name="fallback" />

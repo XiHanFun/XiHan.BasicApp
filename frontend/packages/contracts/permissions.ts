@@ -843,6 +843,7 @@ export const operationPolicy: Partial<Record<OperationId, string>> = {
   'approvals.list-cc': 'authenticated',
   'approvals.list-done': 'authenticated',
   'approvals.list-started': 'authenticated',
+  'approvals.presign-attachment': 'authenticated',
   'approvals.revoke': 'authenticated',
   'approvals.urge': 'authenticated',
   'approvals.withdraw': 'authenticated',

@@ -509,6 +509,11 @@ export default {
     },
     form_view: {
       invalid: 'No se puede mostrar la plantilla del formulario. Pide a un administrador que la revise',
+      upload_failed: 'No se pudo subir el adjunto. Inténtalo de nuevo',
+      open_failed: 'No se puede abrir el adjunto. Inténtalo de nuevo',
+      uploads_pending: 'Hay adjuntos que aún se están subiendo o que han fallado. Espera, reinténtalo o quítalos antes de enviar',
+      file_rejected: 'Este campo no admite archivos como «{name}»',
+      files_full: 'No se añadió «{name}»: este campo ya tiene el máximo de archivos',
     },
   },
 }

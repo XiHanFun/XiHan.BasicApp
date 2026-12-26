@@ -21,7 +21,8 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 平台与租户两侧过了到期时间的临时文件（产物包与导出结果都这样存）连同不再被引用的对象一起删，跨批处理；
-/// 没到期的、没标为临时的（即使写了到期时间）不动；与正常文件共用对象的临时文件删掉后对象留给正常文件
+/// 没到期的、没标为临时的（即使写了到期时间）不动；与正常文件共用对象的临时文件删掉后对象留给正常文件；
+/// 业务的附件可以先带有效期上传，提交时留下的不再清理，过了有效期的留不下来
 /// </remarks>
 public sealed class FileTemporaryPurgeTests : IDisposable
 {
@@ -125,5 +126,37 @@ public sealed class FileTemporaryPurgeTests : IDisposable
         // 再跑一次没有可删的
         Assert.True((await PurgeAsync(server)).IsSuccess);
         Assert.Equal(3, Objects());
+    }
+
+    [Fact]
+    public async Task PendingAttachments_AreKeptOnlyInTime_AndOnlyByTheirSource()
+    {
+        var (server, platform, _) = await StartAsync();
+        await using var running = server;
+        async Task<Guid> UploadAsync(string content, TimeSpan? lifetime)
+            => await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+            {
+                using var stream = new MemoryStream(Encoding.UTF8.GetBytes(content));
+                return (await ctx.Services.GetRequiredService<IAttachmentFiles>().UploadAsync(ctx, "test", stream, "pending.txt", "text/plain", lifetime)).ValueOrThrow().Id;
+            });
+        async Task<bool> KeepAsync(string source, params Guid[] ids)
+            => await SettingsTestHost.InvokeAsync(server, null, async ctx => (await ctx.Services.GetRequiredService<IAttachmentFiles>().KeepAsync(ctx, source, ids)).IsSuccess);
+
+        var kept = await UploadAsync("kept", TimeSpan.FromSeconds(3));
+        var dropped = await UploadAsync("dropped", TimeSpan.FromSeconds(3));
+        var permanent = await UploadAsync("permanent", null);
+        Assert.False(await KeepAsync("other", kept));
+        Assert.True(await KeepAsync("test", kept, permanent));
+
+        // 过了有效期：没留下的已经用不了也留不下，还没等到清理作业
+        await Task.Delay(TimeSpan.FromSeconds(3.5));
+        Assert.False(await KeepAsync("test", dropped));
+        var usable = await SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<IAttachmentFiles>().FindAsync(ctx, [kept, dropped, permanent]));
+        Assert.Equal(new[] { kept, permanent }.Order(), usable.Keys.Order());
+
+        Assert.True((await PurgeAsync(server)).IsSuccess);
+        Assert.Equal(HttpStatusCode.NotFound, await StatusOfAsync(server, platform, dropped));
+        Assert.Equal(HttpStatusCode.OK, await StatusOfAsync(server, platform, kept));
+        Assert.Equal(HttpStatusCode.OK, await StatusOfAsync(server, platform, permanent));
     }
 }
