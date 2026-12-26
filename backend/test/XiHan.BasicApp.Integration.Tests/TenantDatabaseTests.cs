@@ -26,6 +26,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// <remarks>
 /// 配好连接即待初始化（连接串加密存放、不进响应），初始化建库建表并登记台账，之后不能再改；独立库的租户要先初始化数据库才能初始化管理员
 /// 就绪之后落租户库的实体（部门）与该租户的审计日志都写进它自己的库，平台库里没有；它的导入导出任务失败或中断，也记在它自己的库里
+/// 共库里已经有业务数据的租户不能改成独立库，登录留下的审计日志与系统通知不算
 /// </remarks>
 public sealed class TenantDatabaseTests : IDisposable
 {
@@ -164,6 +165,57 @@ public sealed class TenantDatabaseTests : IDisposable
         await writer.FlushAsync(CancellationToken.None);
         var afterSuspend = Tables(_tenantDatabase.ConnectionString, "sys_login_log").Sum(table => Count(_tenantDatabase.ConnectionString, $"SELECT COUNT(*) FROM \"{table}\" WHERE tenant_id = 'iso'"));
         Assert.True(afterSuspend > tenantLogs);
+    }
+
+    [Fact]
+    public async Task SharedTenant_WithData_CannotMoveToADedicatedDatabase()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString, DatabaseProviders.Sqlite);
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var enterpriseId = await EditionsTests.EditionIdAsync(server, superadmin, "enterprise");
+        async Task<string> CreateTenantAsync(string code)
+        {
+            var (created, createdBody) = await SendAsync(server, HttpMethod.Post, "/api/tenants", $$"""{"tenantId":"{{code}}","name":"{{code}}","editionId":"{{enterpriseId}}"}""", superadmin);
+            Assert.True(created == HttpStatusCode.Created, createdBody.ToString());
+            var id = createdBody.GetProperty("id").GetString()!;
+            Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/tenants/{id}:initialize-admin", """{"userName":"admin","password":"Admin@123456"}""", superadmin)).Status);
+            return id;
+        }
+
+        var connection = JsonSerializer.Serialize(_tenantDatabase.ConnectionString);
+        Task<(HttpStatusCode Status, JsonElement Body)> ConfigureAsync(string id, string body) => SendAsync(server, HttpMethod.Post, $"/api/tenants/{id}:configure-database", body, superadmin);
+        var dedicated = $$"""{"isolationMode":"Database","connectionString":{{connection}},"databaseProvider":"sqlite"}""";
+
+        // 两家都初始化过管理员、登录过，共库里已有登录日志与系统通知；另一家（other）还建了部门
+        var isoId = await CreateTenantAsync("iso");
+        await CreateTenantAsync("other");
+        var iso = (await AuthFlowTests.LoginAsync(server, "admin", "Admin@123456", "iso")).GetProperty("accessToken").GetString()!;
+        var other = (await AuthFlowTests.LoginAsync(server, "admin", "Admin@123456", "other")).GetProperty("accessToken").GetString()!;
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(server, HttpMethod.Post, "/api/departments", """{"code":"ops","name":"Operations"}""", other)).Status);
+        await server.Services.GetRequiredService<AuditLogWriter>().FlushAsync(CancellationToken.None);
+        Assert.True(Tables(_database.ConnectionString, "sys_login_log").Sum(table => Count(_database.ConnectionString, $"SELECT COUNT(*) FROM \"{table}\" WHERE tenant_id = 'iso'")) > 0);
+        Assert.True(Count(_database.ConnectionString, "SELECT COUNT(*) FROM sys_notification WHERE tenant_id = 'iso'") > 0);
+
+        // 自己没有业务数据：别家的数据与自己的日志、系统通知都不拦，能改过去也能改回来
+        var (empty, emptyBody) = await ConfigureAsync(isoId, dedicated);
+        Assert.True(empty == HttpStatusCode.OK, emptyBody.ToString());
+        Assert.Equal(HttpStatusCode.OK, (await ConfigureAsync(isoId, """{"isolationMode":"Field"}""")).Status);
+
+        // 建了部门就不能再改，写明是哪张表；租户仍是共库，部门照常看得到
+        var (department, departmentBody) = await SendAsync(server, HttpMethod.Post, "/api/departments", """{"code":"ops","name":"Operations"}""", iso);
+        Assert.Equal(HttpStatusCode.Created, department);
+        var (refused, refusedBody) = await ConfigureAsync(isoId, dedicated);
+        Assert.Equal((HttpStatusCode.Conflict, "TENANCY_CONFLICT_019"), (refused, refusedBody.GetProperty("code").GetString()));
+        Assert.Contains("sys_department", refusedBody.ToString(), StringComparison.Ordinal);
+        Assert.Equal("Field", (await SendAsync(server, HttpMethod.Get, $"/api/tenants/{isoId}", null, superadmin)).Body.GetProperty("tenant").GetProperty("isolationMode").GetString());
+        Assert.Single((await SendAsync(server, HttpMethod.Get, "/api/departments:tree", null, iso)).Body.GetProperty("items").EnumerateArray());
+
+        // 删掉之后又可以改了：删除的行不算数据
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Delete, $"/api/departments?ids={departmentBody.GetProperty("id").GetString()}", null, iso)).Status);
+        var (cleared, clearedBody) = await ConfigureAsync(isoId, dedicated);
+        Assert.True(cleared == HttpStatusCode.OK, clearedBody.ToString());
     }
 
     [Fact]

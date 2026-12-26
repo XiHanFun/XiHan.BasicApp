@@ -394,6 +394,14 @@ public static class TenancyMessages
     public const string NotIsolated = "tenancy.database.not_isolated";
 
     /// <summary>
+    /// 租户在共库里已有业务数据
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>tenantId</c>、<c>table</c>（查到数据的一张表）
+    /// </remarks>
+    public const string SharedDataExists = "tenancy.database.shared_data_exists";
+
+    /// <summary>
     /// 到期作业的显示名
     /// </summary>
     public const string ExpiryJobTitle = "jobs.tenancy.tenants.expire.title";

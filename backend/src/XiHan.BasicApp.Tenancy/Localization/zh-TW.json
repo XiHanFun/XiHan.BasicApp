@@ -126,6 +126,7 @@
   "tenancy.database.not_ready": "租戶 '{tenantId}' 的獨立資料庫還沒就緒，請先初始化資料庫。",
   "tenancy.database.connection_required": "獨立資料庫要填連線字串。",
   "tenancy.database.not_isolated": "租戶 '{tenantId}' 是共用資料庫，沒有獨立資料庫可初始化。",
+  "tenancy.database.shared_data_exists": "租戶 '{tenantId}' 在共用的資料庫裡已經有資料（資料表 {table}），不能改成獨立資料庫：這些資料不會搬過去。",
   "jobs.tenancy.tenants.expire.title": "租戶到期處理",
   "jobs.tenancy.tenants.expire.description": "把過了到期時間、仍生效的租戶標為到期並停用租戶目錄；到期時間一過登入即被拒絕，不等這個作業。",
   "jobs.tenancy.tenants.remind.title": "租戶到期提醒",

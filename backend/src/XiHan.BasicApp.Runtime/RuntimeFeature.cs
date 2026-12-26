@@ -98,6 +98,7 @@ public sealed class RuntimeFeature : IHostedFeature, IDisposable
         context.Services.AddScoped<DiffLogBuffer>();
         context.Services.AddScoped<SideRows>();
         context.Services.AddScoped<TenantSides>();
+        context.Services.AddScoped<SharedTenantData>();
         context.Services.AddSecretProtection(context.Configuration);
         context.Services.AddMessageCatalog(RuntimeMessages.Catalog);
         context.Services.AddPermissionCatalog("runtime", RuntimePermissions.All);

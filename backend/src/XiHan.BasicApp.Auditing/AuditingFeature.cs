@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Auditing.Domain.Entities;
 using XiHan.BasicApp.Auditing.Domain.Services;
 using XiHan.BasicApp.Auditing.Infrastructure;
 using XiHan.BasicApp.Auditing.Jobs;
@@ -15,6 +16,7 @@ using XiHan.BasicApp.Contracts.Reporting;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Contracts.Workbench;
 using XiHan.BasicApp.Runtime;
+using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.Framework.Auditing.Abstractions.Pipeline;
 using XiHan.Framework.Kernel;
 using XiHan.Framework.Kernel.Hosting;
@@ -83,6 +85,8 @@ public sealed class AuditingFeature : IHostedFeature, IDisposable
         var options = AuditLogOptions.FromConfiguration(context.Configuration);
         context.Services.AddSingleton(options);
         context.Services.AddGeneratedRepositories();
+        // 有人登录过就有日志，不算租户的业务数据
+        context.Services.IgnoreTenantData<AuditLogRecord>();
         context.Services.AddSingleton<AuditLogWriter>();
         context.Services.AddSingleton<AuditedOperations>();
         context.Services.AddScoped<AccessLogQueries>();
