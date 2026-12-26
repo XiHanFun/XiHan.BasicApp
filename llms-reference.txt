@@ -1,0 +1,1990 @@
+# 曦寒基础应用 · 「参考」阶段
+
+共 6 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/reference/api
+
+# 接口约定
+
+手机 App、小程序、脚本或别的系统要调这里的接口，从这一页开始：先照着做到调通第一个接口，后面是所有接口通用的规则，分页、报错、重试都一样，学会一个就会调其余的。
+
+## 先选怎么接
+
+| 你在做什么 | 怎么接 |
+| --- | --- |
+| 有人登录的客户端，如 App、小程序、自己写的前端 | 用账号登录拿令牌，就是下面几步 |
+| 两个系统在后台互调，没有人登录 | 签名接口，见[开放平台](/advanced/open-platform)。只能调 `/api/open:` 开头的接口，业务接口要后端先开放出来 |
+| 只想让用户用这里的账号登录你的系统 | OAuth 2.0 / OIDC，也在[开放平台](/advanced/open-platform) |
+
+## 调通第一个接口
+
+示例用 Bash 与 `curl`，地址是本机开发环境，换成你拿到的地址就行：
+
+```bash
+API=http://localhost:9710
+```
+
+**1. 看登录要不要验证码。** 返回里 `captchaEnabled` 是 `true` 就要：
+
+```bash
+curl "$API/api/auth:login-config"
+```
+
+**2. 取验证码。** 返回 `captchaId` 和 `image`。`image` 是一张 SVG 图的 `data:` 链接，粘进浏览器地址栏就能看，客户端里直接当图片地址用：
+
+```bash
+curl -X POST "$API/api/auth:captcha"
+```
+
+**3. 登录。** 租户的账号要带 `tenant`，填租户 ID；平台账号去掉这一项：
+
+```bash
+curl -X POST "$API/api/auth:login" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept-Language: zh-CN' \
+  -d '{"tenant":"demo","userName":"admin","password":"<密码>","captchaId":"<captchaId>","captchaCode":"<图上的字符>"}'
+```
+
+成功时返回一对令牌，里面还有当前用户与租户：
+
+```json
+{
+  "token": {
+    "accessToken": "eyJhbGciOi…",
+    "accessExpiresAt": "2026-01-01T10:00:00+00:00",
+    "refreshToken": "…",
+    "refreshExpiresAt": "2026-01-08T08:00:00+00:00"
+  },
+  "twoFactor": null
+}
+```
+
+**4. 带上令牌调接口。** 先看自己是谁，再查一页用户：
+
+```bash
+TOKEN=<accessToken 的值>
+
+curl "$API/api/auth:me" -H "Authorization: Bearer $TOKEN"
+
+curl -X POST "$API/api/users:list" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"page":{"index":1,"size":20}}'
+```
+
+返回 `items` 和 `total`，就调通了。
+
+### 没调通时
+
+| 返回 | 原因 |
+| --- | --- |
+| 400 `IDENTITY_VALIDATION_007` | 验证码不对、过期或没带，重新取一张 |
+| 403 `IDENTITY_DENIED_003` | 用户名、密码不对，或者 `tenant` 填错 |
+| 200，但 `token` 是 `null` | 账号开了双因素。取 `twoFactor` 里的 `ticket`，和 `method`（认证器填 `Totp`）、`code` 一起发给 `/api/auth:verify-two-factor` |
+| 登录成功，之后全是 403 `IDENTITY_DENIED_002` | 账号要先改初始密码，或先绑定双因素。用它在网页上登录一次，照提示做完 |
+| 403 `SECURITY_DENIED_004` | 登录了，但没有权限，让管理员授权 |
+| 浏览器报跨域错误（CORS） | 让后端把你网页的地址加进 `BasicApp:Cors:AllowedOrigins` |
+| 404，响应体是空的 | 地址写错。冒号是地址的一部分，不能换成斜杠；查列表用 `POST`，不是 `GET` |
+
+自己本机开发嫌验证码麻烦，启动后端前设环境变量 `BasicApp__Auth__CaptchaEnabled=false` 就能关掉。
+
+### 令牌过期了
+
+访问令牌缺省 2 小时过期，之后返回 401。用刷新令牌换一对新的，不用重新登录：
+
+```bash
+curl -X POST "$API/api/auth:refresh" \
+  -H 'Content-Type: application/json' \
+  -d '{"refreshToken":"<刷新令牌>"}'
+```
+
+::: warning 刷新令牌只能用一次
+每次刷新都会换新的，要立刻存下来。旧的过了 30 秒再拿来用，会当成令牌泄露：整个会话作废，用户要重新登录。客户端同时有几个请求返回 401 时，只刷新一次，其余的等结果。
+:::
+
+<StartApiTokenFlowDiagram />
+
+## 有哪些接口
+
+开发环境打开 `http://localhost:9710/scalar`，每个接口的参数、响应、需要的权限都在上面。`http://localhost:9710/openapi.json` 能导入 Postman、Apifox，也能用来生成客户端代码。正式环境缺省不提供这两个地址，向后端要一份 `openapi.json`。
+
+地址按动作拼，前缀统一是 `/api`：
+
+| 做什么 | 请求 |
+| --- | --- |
+| 分页查 | `POST /api/users:list` |
+| 看一条 | `GET /api/users/{id}` |
+| 新增 | `POST /api/users`，成功返回 201 |
+| 修改 | `PUT /api/users/{id}` |
+| 删除 | `DELETE /api/users?ids=…&ids=…` |
+| 其他动作 | `POST /api/users:enable`、`POST /api/users/{id}:reset-password` |
+
+## 请求头
+
+| 请求头 | 什么时候带 |
+| --- | --- |
+| `Authorization` | 除登录等公开接口外都要，值是 `Bearer <访问令牌>` |
+| `Content-Type` | 有请求体就要写 `application/json`，写成别的返回 400 |
+| `Accept-Language` | 想要哪种语言的提示，如 `zh-CN`；不带是英文 |
+| `baggage` | 需要安全重试时带幂等键，见[重试](#重试不会重复提交) |
+| `xihan-deadline` | 最晚什么时候要结果，如 `2026-01-01T08:00:30Z`；到点还没做完就停下，返回 504 |
+| `traceparent` | 接入自己的链路追踪时带，不带会自动生成 |
+
+租户由令牌决定，没有切换租户的请求头。账号加入了多个租户时，调 `POST /api/auth:switch-tenant`，传 `{"tenantId":"<租户 ID>"}`，换回一组新租户的令牌。
+
+## 分页、筛选与排序
+
+```bash
+curl -X POST "$API/api/users:list" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "page": { "index": 1, "size": 20 },
+    "keyword": "alice",
+    "filters": [{ "field": "status", "operator": "eq", "value": "Active" }],
+    "sorts": [{ "field": "createdAt", "descending": true }]
+  }'
+```
+
+返回 `items`（这一页的数据）、`total`（总条数）和 `page`。请求的几部分都可以省略，全省略就是取第一页。
+
+| 部分 | 规则 |
+| --- | --- |
+| `page` | 页码从 1 开始；每页 1–500 条，缺省 20 |
+| `keyword` | 模糊搜索，搜哪些字段由接口决定，最长 256 个字符 |
+| `filters` | 最多 32 个，同时满足才算命中 |
+| `sorts` | 最多 8 个，写在前面的优先 |
+
+`operator` 可以是 `eq`（等于）、`ne`（不等于）、`contains`（包含）、`gt`、`ge`、`lt`、`le`（大小比较）、`in`（任意一个，值用逗号隔开）。`value` 一律写成字符串，数字与时间也一样。
+
+不是每个字段都能筛选和排序。用了不支持的字段或比较方式会返回 400，提示里写明是哪个字段。
+
+要把数据全部取走时，按 `createdAt` 正序一页页翻，直到 `items` 为空。
+
+## 新增与修改
+
+```bash
+curl -X POST "$API/api/users" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"userName":"alice.w","displayName":"Alice"}'
+```
+
+修改用 `PUT`，提交的是**整份**可编辑内容：没写的可选字段会被清空。先 `GET` 取回来，改掉要改的，再整份交回去。
+
+数据的写法在所有接口里一致：
+
+- 主键是 GUID 字符串。
+- 时间是带时区的 ISO 8601 字符串，返回的都是 UTC，如 `2026-01-01T08:00:00+00:00`。
+- 枚举是名称字符串，如 `"Active"`，不是数字。
+- 请求体最大 4 MB，文件走单独的[上传接口](/advanced/file)。
+
+## 批量操作
+
+删除、启用、停用这类接口一次处理 1–100 条：
+
+```bash
+curl -X POST "$API/api/users:disable" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"ids":["<用户 ID>","<用户 ID>"]}'
+
+curl -X DELETE "$API/api/users?ids=<用户 ID>&ids=<用户 ID>" \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+每条单独成败，一条失败不影响其他的：
+
+```json
+{
+  "succeeded": ["0199…"],
+  "failed": [
+    { "id": "0199…", "code": "IDENTITY_NOTFOUND_001", "message": "用户 '0199…' 不存在。" }
+  ]
+}
+```
+
+::: warning 部分失败时状态码也是 200
+不要只看状态码，`failed` 为空才是全部成功。
+:::
+
+## 失败时返回什么
+
+状态码不是 2xx 就是失败，响应体格式统一，类型是 `application/problem+json`：
+
+```json
+{
+  "type": "urn:xihan:error:KERNEL_VALIDATION_003",
+  "title": "VALIDATION",
+  "status": 400,
+  "detail": "操作 'users.list' 的请求不符合契约：…",
+  "instance": "/api/users:list",
+  "code": "KERNEL_VALIDATION_003",
+  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
+  "errors": { "page.size": ["值必须 <= 500"] }
+}
+```
+
+- 程序里按 `code` 判断，它不会变；`detail` 是给人看的，会随语言变化。
+- `errors` 只在参数有误时出现，按字段列出原因。
+- 找人排查时把 `traceId` 发过去，用它能在日志里找到这一次请求。
+
+| 状态码 | 意思 | 怎么办 |
+| --- | --- | --- |
+| 400 | 参数不对 | 看 `errors` 和 `detail`，改了再发 |
+| 401 | 没登录、令牌过期，或要求再验证一次身份 | 见下面 |
+| 403 | 没有权限，或会话已失效 | 找管理员授权，或重新登录 |
+| 404 | 数据不存在、看不到，或对应模块没启用 | 核对 ID 与租户 |
+| 409 | 和现有数据冲突，如重名、别人刚改过 | 取回最新数据再决定 |
+| 429 | 请求太频繁 | 等 `Retry-After` 秒后重试 |
+| 503 | 正在启动、升级或过载 | 有 `Retry-After` 就按它等，没有就隔几秒再试 |
+| 504 | 超过了截止时间 | 可以重试 |
+| 500 | 服务端出错 | 带着 `traceId` 查日志 |
+
+401 与 403 要再看 `code`：
+
+| `code` | 情况 |
+| --- | --- |
+| `SECURITY_DENIED_001` | 没带令牌 |
+| `SECURITY_DENIED_003` | 令牌无效或过期，去刷新 |
+| `SECURITY_DENIED_007` | 敏感操作，要[再验证一次身份](/advanced/account-security)后重发 |
+| `SECURITY_DENIED_004` | 登录了，但没有这个权限 |
+| `IDENTITY_DENIED_001` | 会话已退出或被踢下线，刷新也没用，重新登录 |
+
+## 重试不会重复提交
+
+网络断了，不知道刚才的新增成功没有，直接重发可能建出两条。给请求带一个幂等键，用同一个键重发就只会执行一次：
+
+```bash
+curl -X POST "$API/api/users" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -H 'baggage: xihan.idempotency-key=order-20260101-0001' \
+  -d '{"userName":"alice.w","displayName":"Alice"}'
+```
+
+- 键由你生成，每次新的提交换一个，最长 256 个字符。
+- 第一次已经做完，重发会拿到当时的结果，不再执行。结果缺省保留 24 小时。
+- 第一次还没做完，重发返回 409 `CACHING_CONFLICT_002`，等一会儿再试。
+- 同一个键用在了别的接口上，返回 409 `CACHING_CONFLICT_003`，换一个键。
+
+## 相关
+
+- 自己写接口，或想知道地址是怎么推导的：[操作](/basics/operation)
+- 对接方要用的密钥、签名算法与 OAuth 端点：[开放平台](/advanced/open-platform)
+- 数据变化时主动通知你的系统：[Webhook](/advanced/webhook)
+- 按错误码和现象找原因：[常见问题与排查](/reference/troubleshooting)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/reference/cli
+
+# 命令行
+
+后端程序除了启动服务，还能建表、写入种子数据、导出接口契约、列出全部接口。这一页列出后端、前端与文档站的全部命令，写部署脚本时可以照退出码判断成败。
+
+## 后端命令怎么运行
+
+命令跟在程序后面，执行完就退出，不占用端口。三种环境写法不同，后面的命令都一样：
+
+::: code-group
+
+```bash [开发环境（仓库根目录）]
+dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development -- seed --list
+```
+
+```bash [已发布的程序]
+dotnet XiHan.BasicApp.Host.dll seed --list
+```
+
+```bash [Docker Compose]
+docker compose run --rm --no-deps backend seed --list
+```
+
+:::
+
+`--` 前面是给 `dotnet` 的，后面才是给程序的，不要漏。命令要写在最前面，`--键 值` 放在它后面；反过来写，程序会当成启动服务，一直不退出。命令和服务读同一份配置，数据库连接等设置见[配置](/basics/configuration)。
+
+下文只写命令本身。不确定有什么命令，执行 `help`。
+
+| 命令 | 做什么 | 要连数据库 |
+| --- | --- | --- |
+| `help` | 列出命令 | 是 |
+| `schema plan` | 看看升级会改哪些表，不执行 | 是 |
+| `schema upgrade` | 升级表结构 | 是 |
+| `schema release-lock` | 查看或放开卡住的升级锁 | 是 |
+| `seed` | 写入种子数据 | 是 |
+| `contracts export` | 导出接口契约 | 否 |
+| `operations` | 列出全部操作 | 是 |
+| `pipeline` | 列出请求经过的中间件 | 是 |
+| `graph` | 列出装配了哪些能力 | 是 |
+| `invoke` | 调用一个操作 | 是 |
+| `mcp` | 以子进程方式提供 MCP | 是 |
+| `plugins keygen` | 生成插件签名密钥 | 否 |
+| `plugins sign` | 给插件包签名 | 否 |
+
+不带命令就是启动服务。启动时可以用 `--键 值` 临时改配置，优先于配置文件和环境变量：
+
+```bash
+dotnet XiHan.BasicApp.Host.dll --Kestrel:Endpoints:Http:Url http://0.0.0.0:8080
+```
+
+## schema：表结构
+
+```bash
+schema plan
+schema upgrade
+schema release-lock [实例名]
+```
+
+先用 `schema plan` 看会执行什么，确认后再 `schema upgrade`。平台库和有独立库的租户都会处理，结果以 JSON 输出。
+
+服务缺省在启动时自动升级，不用单独执行。关掉了自动升级，或想在发布前先升级时才用它，见[表结构升级](/engineering/schema)。
+
+某个租户的独立库失败时，其他库照常处理，命令最后以失败退出，标准错误里写明是哪个库。
+
+`schema release-lock` 用在升级到一半进程被杀、整站返回 503 时。不带实例名只看平台库的锁在谁手里；带上才放开，锁不在它手里就不放，退出码 5。做法见[失败了怎么办](/engineering/schema#失败了怎么办)。
+
+## seed：种子数据
+
+| 写法 | 做什么 |
+| --- | --- |
+| `seed` | 全部执行一遍，可以重复执行 |
+| `seed --list` | 只列出名称与顺序，不执行 |
+| `seed --only <名称>[,<名称>]` | 只执行指定的几个 |
+
+```bash
+seed --only settings.dicts,settings.configs
+```
+
+输出是一行 JSON，`status` 为 `completed` 或 `listed`，`seeders` 是涉及的种子。名称写错一个，就一个都不执行，退出码 64。
+
+种子要写进已经建好的表。新库先执行 `schema upgrade`，再执行 `seed`；第一次还要配好 `BasicApp:Seed:SuperAdminPassword`。
+
+## contracts export：导出契约
+
+```bash
+contracts export --out <目录>
+```
+
+把 `openapi.json`、`realtime.json`、`events.json` 写进这个目录，不启动服务也不连数据库。改了接口之后怎么用它，见[契约与请求](/basics/contract)。
+
+::: warning 目录写绝对路径
+用 `dotnet run --project` 运行时，相对路径不一定从你所在的目录算起。写成 `--out "$PWD/frontend/contracts"` 最稳妥，漏了 `--out` 会直接报错。用已发布的程序导出时，先设 `ASPNETCORE_ENVIRONMENT=Development`。
+:::
+
+## operations、pipeline、graph：看清装配
+
+- `operations` 每行一个操作，列之间是制表符：操作 ID、稳定性、发布到哪些协议、需要的权限、二次验证的有效秒数。
+- `pipeline` 按执行先后列出管道的阶段与中间件。
+- `graph` 列出每项能力由谁提供，想知道缓存用的是内存还是 Redis，看这里。
+
+输出适合接着用 `grep` 筛：
+
+```bash
+dotnet XiHan.BasicApp.Host.dll operations | grep '^users\.'
+```
+
+## invoke：调用操作
+
+```bash
+invoke <操作 ID> [选项]
+invoke widgets.list --json '{"page":{"index":1,"size":10}}'
+```
+
+只能调用声明了 `Expose.CommandLine` 的操作。自带的操作都没有声明，调用会得到「未登记或未暴露给命令行」。自己的操作要给运维脚本用时，在 `Expose` 里加上它，见[操作](/basics/operation)。
+
+| 选项 | 说明 |
+| --- | --- |
+| `--json <JSON>` | 整个请求，写成 JSON 对象 |
+| `--data <文件>` | 从文件读请求 |
+| `--<字段> <值>` | 逐个写字段，和上面两种二选一 |
+| `--authorization <凭据>` | 身份，写作 `'Bearer <令牌>'` |
+| `--locale <区域>` | 提示用哪种语言，如 `zh-CN` |
+| `--timeout <秒>` | 最多等多久 |
+| `--correlation <ID>` | 关联 ID，用来和别的系统的日志对上 |
+| `--tenant <租户 ID>` | 随调用带上租户标识；实际租户仍以令牌为准 |
+
+`invoke` 可以省略，把操作 ID 的点换成空格：`widgets list`。凭据放在环境变量 `XIHAN_AUTHORIZATION` 里更安全，不会留在命令历史中。
+
+## mcp：给 AI 客户端用
+
+```bash
+mcp --authorization 'Bearer <令牌>'
+```
+
+从标准输入读请求，向标准输出写结果，由 AI 客户端启动和管理，不用自己敲。可用的选项是 `--authorization`、`--tenant`、`--locale`、`--correlation`、`--timeout`，含义同上。
+
+服务已经在运行时，直接连 `/mcp` 更省事，见[用 AI 辅助开发](/engineering/ai)。
+
+## plugins：插件签名
+
+```bash
+plugins keygen <私钥文件>
+plugins sign <插件包> --key <私钥文件>
+```
+
+- `keygen` 生成一把私钥，打印 `key:` 和 `publicKey:`。把 `publicKey` 配进 `BasicApp:Plugins:TrustedPublishers`。文件已存在时不覆盖。
+- `sign` 直接改写插件包，把签名放进去。
+
+私钥丢了就签不出同一个发布者的包，泄露了别人就能冒充，不要提交到仓库。怎么打包见[编写插件](/mastery/plugin-development)。
+
+## 退出码
+
+| 退出码 | 意思 |
+| --- | --- |
+| 0 | 成功 |
+| 1 | 意外错误 |
+| 2 | 参数不合法 |
+| 3 | 不存在 |
+| 4 | 没有权限 |
+| 5 | 和现有数据冲突 |
+| 6 | 依赖不可用，如数据库连不上 |
+| 7 | 超时 |
+| 8 | 被取消 |
+| 64 | 命令写错了 |
+
+`plugins` 例外：写法不对是 2，文件或密钥有问题是 1。
+
+失败时，标准错误里有一行 JSON，写着错误码与原因。日志也写在标准错误，所以标准输出只有结果，可以放心用管道接走：
+
+```bash
+if ! dotnet XiHan.BasicApp.Host.dll schema upgrade > upgrade.json; then
+  echo "升级失败，停止发布" >&2
+  exit 1
+fi
+```
+
+## 选项的写法
+
+- `--名称 值` 和 `--名称=值` 都可以，不写值等于 `true`。
+- 值以 `--` 开头时，用等号的写法。
+- 单独一个 `--` 之后的内容都当作普通参数。
+
+## 加一条自己的命令
+
+运维要定期做的事，可以写成命令。照着 `backend/src/XiHan.BasicApp.Host/Commands/SeedCommand.cs` 写：
+
+1. 新建一个类实现 `ICommand`。`Name` 是命令名，`DescriptionKey` 是 `help` 里显示的说明，用消息键。
+2. 在 `ExecuteAsync` 里做事：`context.Arguments` 取参数，`context.Option("名称")` 取选项，`context.Services` 取服务，结果写进 `context.Output`，返回退出码。
+3. 在同目录的 `CommandLineMode.cs` 里登记：`AddXiHanCommand<你的命令>()`。
+4. 把说明文案加进宿主的 10 个语言文件，执行 `help` 就能看到它。
+
+命令直接取服务用，不经过权限检查。需要按用户权限执行的，写成操作再用 `invoke` 调用。
+
+## 前端命令
+
+在 `frontend/` 下用 `pnpm <命令>` 执行：
+
+| 命令 | 做什么 |
+| --- | --- |
+| `dev` | 启动开发服务器，端口 9100 |
+| `build` | 构建到 `dist/` |
+| `preview` | 在本机预览构建结果 |
+| `reinstall` | 删掉依赖与锁文件重新安装，依赖出怪问题时用 |
+| `build:fresh` | 重新安装后再构建 |
+| `gen:contracts` | 按 `contracts/` 生成接口调用代码 |
+| `check` | 提交前的全部检查 |
+| `type-check`、`lint` | 单独做类型检查、代码风格检查 |
+| `lint:fix` | 自动修正代码风格 |
+| `test <包>`、`test:watch <包>` | 跑一个包的测试；后者改动后自动重跑 |
+| `e2e` | 端到端冒烟 |
+| `plugin:build` | 构建插件的前端页面 |
+
+`check` 里的其余几项也能单独执行，名称是 `px:check`、`token:check`、`i18n:check`、`modules:check`、`tests:check`、`headers:check`、`contracts:check`、`permissions:check`，各查什么见[开发流程](/engineering/process)。
+
+`plugin:build` 的三个参数都必填，把源码目录里的每个 `pages/<页面>.vue` 构建成一个文件：
+
+```bash
+pnpm plugin:build --name <短名> --root <源码目录> --out <产物目录>
+```
+
+## 测试脚本
+
+在仓库根目录执行，怎么选测试类、怎么连真实数据库见[测试](/engineering/testing)：
+
+```powershell
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Class UserNameTests
+```
+
+| 参数 | 说明 |
+| --- | --- |
+| `Integration` 或 `Architecture` | 跑哪个测试项目，一次一个 |
+| `-Class <类名>[,<类名>]` | 只跑这些类；集成测试要写它或 `-Method` |
+| `-Method <方法名>` | 只跑这些方法 |
+| `-NoBuild` | 不重新构建 |
+| `-MaxThreads <数量>` | 同时跑几个，缺省 4 |
+| `-List` | 列出有哪些测试项目 |
+
+写法不符合要求时脚本拒绝执行，退出码 2。
+
+## 文档站命令
+
+在 `docs/` 下用 `pnpm <命令>` 执行：
+
+| 命令 | 做什么 |
+| --- | --- |
+| `dev` | 边写边看 |
+| `build` | 构建到 `.vitepress/dist/` |
+| `preview` | 在本机预览构建结果 |
+| `clean` | 删掉构建结果 |
+| `rebuild` | 删掉后重新构建 |
+| `reinstall` | 重新安装依赖 |
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/reference/configuration
+
+# 配置项
+
+想调一个参数，却不知道键叫什么、写在哪、不写会怎样，在这一页按关键词搜。后端的配置都在 `backend/src/XiHan.BasicApp.Host/appsettings.json`，前端的在 `frontend/.env`。
+
+## 常改的几项
+
+| 想做什么 | 键 |
+| --- | --- |
+| 换后端端口 | `Kestrel:Endpoints:Http:Url` |
+| 登录不要验证码 | `BasicApp:Auth:CaptchaEnabled` |
+| 登录状态保持更久 | `BasicApp:Auth:RefreshTokenDays` |
+| 上传更大的文件 | `BasicApp:Files:MaxUploadBytes` |
+| 前后端不同域名，浏览器报跨域 | `BasicApp:Cors:AllowedOrigins` |
+| 日志里的 IP 全是代理的 | `BasicApp:ForwardedHeaders:KnownProxies` |
+| 关掉用不到的模块 | `BasicApp:Modules:<模块名>:Enabled` |
+| 正式环境打开接口文档 | `BasicApp:ApiDocs:Enabled` |
+
+## 怎么看这些表
+
+- 每个小节的标题是配置节，表里的键是它下面的相对路径。`BasicApp:Auth` 一节里的 `CaptchaEnabled`，完整的键是 `BasicApp:Auth:CaptchaEnabled`。
+- 用环境变量设置时把冒号换成双下划线，如 `BasicApp__Auth__CaptchaEnabled=false`。
+- 「缺省」是仓库 `appsettings.json` 里的值，文件里没写的是不写时的行为。「—」表示没有缺省值。
+- `<…>` 是要自己起的名字，`[]` 是列表里的一项。
+- 时长写作 `hh:mm:ss`，带天数写 `d.hh:mm:ss`。
+- 改完要重启后端，只有日志级别存盘就生效。类型或范围写错时，除了注明的几节，启动直接失败并指出是哪个键。
+
+::: warning 列表和字典没有内容时整项不写
+`XiHan:*` 下有的列表（如 `XiHan:Auditing:Exclude`）写成空的 `[]`，应用会启动失败。用不到就把这一项删掉。
+:::
+
+多个来源谁覆盖谁、密钥放哪里、`XiHan:Bindings` 怎么写，见[配置](/basics/configuration)。用编辑器打开 `appsettings.json`，也能看到每个键的说明。
+
+## 必须填的
+
+这四项没有缺省值。本机开发写在 `appsettings.Development.json` 里，部署时用环境变量提供。
+
+| 键 | 说明 |
+| --- | --- |
+| `XiHan:Bindings:db:value` | 平台库的连接串，不配则启动失败 |
+| `XiHan:Security:Jwt:Secret` | 签发登录令牌的密钥，至少 32 字节 |
+| `XiHan:ObjectStorage:SignedUrls:Secret` | 签发文件下载地址的密钥，至少 32 字节 |
+| `BasicApp:Seed:SuperAdminPassword` | `superadmin` 的初始密码，只在第一次写入种子时用 |
+
+部署多个实例时，两个密钥在所有实例上必须相同。
+
+开发环境另外打开了这几项，正式环境里是关的：
+
+| 键 | 开发环境的值 |
+| --- | --- |
+| `XiHan:Persistence:SqlSugar:InitTables` | `true`，启动时按实体建表补列 |
+| `BasicApp:Schema:CreateDatabase` | `true`，库不存在就新建 |
+| `BasicApp:Seed:RunOnStartup` | `true`，启动时写入种子数据 |
+| `BasicApp:ApiDocs:Enabled` | `true`，提供接口文档 |
+| `BasicApp:Auth:SelfRegistrationEnabled` | `true`，开放自助注册 |
+| `XiHan:Security:Outbound:AllowLoopback` | `true`，允许访问本机地址 |
+| `BasicApp:CodeGeneration:EnableGenerateToProject` | `true`，代码直接生成到项目 |
+
+## 端口与日志
+
+ASP.NET Core 自己的配置，写在文件最外层。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Kestrel:Endpoints:Http:Url` | `http://localhost:9710` | HTTP、MCP 与实时推送的监听地址 |
+| `Kestrel:Endpoints:Grpc:Url` | `http://127.0.0.1:9711` | gRPC 的监听地址 |
+| `Kestrel:Endpoints:Grpc:Protocols` | `Http2` | gRPC 要求 HTTP/2，不要改 |
+| `Logging:LogLevel:Default` | `Information` | 缺省的日志级别 |
+| `Logging:LogLevel:<类别>` | — | 某一类日志的级别，如 `Microsoft.AspNetCore`（缺省 `Warning`）、`XiHan` |
+| `AllowedHosts` | `*` | 允许访问的域名，分号分隔 |
+
+## 连接
+
+### XiHan:Bindings
+
+数据库、缓存等外部服务的地址。绑定名固定，一律小写。
+
+| 键 | 说明 |
+| --- | --- |
+| `db` | 平台库，必须有 |
+| `cache` | Redis 缓存。不配用进程内缓存，只适合单机 |
+| `queue` | 消息代理。`type` 是 `cache:distributed` 用 Redis，`queue` 用 RabbitMQ，不配用进程内消息 |
+| `nacos` | Nacos 配置中心，可选 |
+
+每个绑定有这些属性：
+
+| 键 | 说明 |
+| --- | --- |
+| `<绑定名>:type` | 种类：`connection:relational`、`cache:distributed`、`queue`、`configuration:remote` |
+| `<绑定名>:value` | 连接串或地址 |
+| `<绑定名>:provider` | 数据库种类，不写即 `postgresql` |
+| `<绑定名>:username` | 用户名，覆盖连接串里的；数据库的写在连接串里 |
+| `<绑定名>:password` | 密码，同上 |
+
+### BasicApp:Database
+
+平台库的从库与 SQL 日志。独立库的租户不走从库。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Replicas:[]:ConnectionString` | — | 从库的连接串。配了之后，只读操作从从库读 |
+| `Replicas:[]:HitRate` | — | 分到的读流量权重，不写取 `XiHan:Persistence:SqlSugar:Replicas:DefaultHitRate` |
+| `LogSql` | `false` | 记录每条 SQL，日志量大，只在排查时开 |
+| `LogSqlErrors` | `true` | 记录执行出错的 SQL |
+| `LogSlowSql` | `true` | 记录慢 SQL |
+| `SlowSqlThresholdMilliseconds` | `1000` | 超过多少毫秒算慢 |
+
+### BasicApp:Schema
+
+启动时怎么升级表结构，做法见[表结构升级](/engineering/schema)。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `AutoUpgrade` | `true` | 启动时自动升级，失败就不启动。关掉后要先手工执行 `schema upgrade` |
+| `CreateDatabase` | `false` | 库不存在时先建库 |
+| `Directory` | — | 升级脚本目录，不写即程序目录下的 `Schema` |
+| `LockExpiryMinutes` | `30` | 升级中的实例意外退出后，过多久别的实例能接手 |
+| `LockWaitMinutes` | `10` | 等别的实例升级完，最多等多久 |
+
+### BasicApp:Seed
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `RunOnStartup` | `false` | 启动时写入种子数据，可重复执行 |
+| `SuperAdminPassword` | — | 超级管理员的初始密码，账号已存在时不起作用 |
+
+## 功能开关
+
+### BasicApp:Modules
+
+可选模块写 `<模块名>:Enabled`，缺省全部开启。关掉后页面、菜单与权限码都不再出现，接口返回 404。
+
+| 键 | 关掉后还会影响 |
+| --- | --- |
+| `Workbench:Enabled` | 登录后落到第一个有权限的页面，前端把 `VITE_HOME_PATH` 留空 |
+| `Workflow:Enabled` | 流程定义、流程实例与审批中心一起消失 |
+| `Forms:Enabled` | 已绑定表单的流程不能再发起 |
+| `Printing:Enabled` | 不能再按模板打印 |
+| `Reporting:Enabled` | 报表中心与数据大屏一起消失 |
+| `CodeGeneration:Enabled` | 已登记的外部数据源不再连接 |
+| `Chat:Enabled` | 聊天的实时连接与附件上传都不提供 |
+| `AI:Enabled` | 聊天照常，AI 助手入口隐藏 |
+| `Plugins:Enabled` | 已装的插件不再运行 |
+
+### BasicApp:ApiDocs
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Enabled` | 开发环境 `true`，其余 `false` | 提供 `/scalar` 与 `/openapi.json`，不需要登录就能看 |
+
+## 登录与权限
+
+### BasicApp:Auth
+
+能用哪些登录方式、密码要多复杂，在后台「参数配置」里改，不在这里。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `AccessTokenMinutes` | `120` | 访问令牌有效期（分钟） |
+| `RefreshTokenDays` | `7` | 多少天不用就要重新登录 |
+| `SessionMaxDays` | `30` | 登录后最长保持多少天，到期一定要重新登录 |
+| `MaxFailedAccessAttempts` | `5` | 连续输错多少次锁定账号 |
+| `LockoutMinutes` | `15` | 锁定多久（分钟） |
+| `SessionCacheSeconds` | `30` | 踢下线后，最迟多少秒在其他实例上生效 |
+| `RefreshReuseGraceSeconds` | `30` | 旧刷新令牌再次出现的宽限秒数，过了就当令牌泄露，吊销会话 |
+| `LoginIpAllowListEnabled` | `true` | 核对账号的登录 IP 白名单。自己被拦在外面时关掉再重启 |
+| `CaptchaEnabled` | `true` | 密码登录要图形验证码 |
+| `CaptchaSeconds` | `300` | 图形验证码有效期（秒） |
+| `LoginThrottleWindowSeconds` | `60` | 统计登录失败次数的时间窗（秒） |
+| `LoginThrottleAccountLimit` | `5` | 同一账号在同一地址，每个时间窗能失败几次 |
+| `LoginThrottleIpLimit` | `30` | 同一地址，每个时间窗能失败几次 |
+| `TwoFactorTicketMinutes` | `10` | 双因素这一步最多停留多久（分钟） |
+| `TwoFactorTicketMaxFailures` | `5` | 双因素能输错几次，用完要重新登录 |
+| `SelfRegistrationEnabled` | `false` | 开放自助注册，注册出来的是平台账号 |
+| `VerificationCodeMinutes` | `10` | 邮件、短信验证码有效期（分钟） |
+| `VerificationCodeIntervalSeconds` | `60` | 两次发码至少隔多久（秒） |
+| `VerificationCodeDailyPerTarget` | `10` | 一个邮箱或手机号每天最多收几次 |
+| `VerificationCodeDailyPerAddress` | `50` | 一个客户端地址每天最多发几次 |
+| `VerificationCodeMaxFailures` | `5` | 一个验证码能输错几次 |
+| `VerificationCodeLockoutMinutes` | `10` | 输错用完后，多久不能再发码（分钟） |
+
+### BasicApp:Auth:OAuth
+
+用 GitHub、微信等第三方账号登录，接入步骤见[登录与会话](/advanced/authentication)。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Enabled` | `true` | 总开关，没配提供方时等于关 |
+| `FrontendCallbackUrl` | `/#/auth/oauth-callback` | 登录完成后回到的前端页面 |
+| `CallbackBaseUrl` | — | 回调地址的域名部分，如 `https://admin.example.com`；不写取请求的域名 |
+| `Providers:[]:Name` | — | 名称，小写，也是回调地址的一段 |
+| `Providers:[]:Provider` | — | 类型，不写按 `Name` 判断：`github`、`gitee`、`gitlab`、`google`、`microsoft`、`qq`、`wechat`、`wecom`、`lark`、`dingtalk` |
+| `Providers:[]:ClientId` | — | 应用 ID；微信填 `appid`，企业微信填 `corpid` |
+| `Providers:[]:ClientSecret` | — | 应用密钥 |
+| `Providers:[]:Enabled` | `true` | 是否启用这一个 |
+| `Providers:[]:DisplayName` | — | 登录页上的名字，不写同 `Name` |
+| `Providers:[]:Mode` | `QrCode` | `QrCode` 扫码，`Account` 账号授权；只对微信、企业微信、飞书、钉钉有用 |
+| `Providers:[]:AgentId` | — | 企业微信的应用 AgentId |
+| `Providers:[]:CorpId` | — | 只允许某个钉钉组织登录 |
+| `Providers:[]:LoadMemberProfile` | — | 企业微信再取一次成员资料，姓名通常只在里面 |
+| `Providers:[]:Scopes` | — | 额外的授权范围；微信与企业微信是整体替换 |
+| `Providers:[]:AuthorizationEndpoint` | — | 换一个授权页地址 |
+| `Providers:[]:Audience` | `common` | 微软账号的范围：`common`、`organizations`、`consumers` |
+| `Providers:[]:BaseUrl` | `https://gitlab.com` | 自建 GitLab 的地址 |
+
+### BasicApp:Access
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `PermissionConditionMode` | `Enforce` | 权限条件：`Enforce` 生效，`LogOnly` 只记日志不拦，`Disabled` 不判断 |
+| `AccessPolicyEnabled` | `true` | 访问策略总开关。策略把自己锁在外面时关掉 |
+| `ConditionTimeZone` | `Asia/Shanghai` | 条件里的时间按哪个时区算 |
+
+### XiHan:Security
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Jwt:Secret` | 必填 | 令牌密钥 |
+| `Jwt:Issuer` | `xihan.basicapp` | 签发者，写了就会核对 |
+| `Jwt:Audience` | `xihan.basicapp` | 受众，写了就会核对 |
+| `Jwt:ClockSkewSeconds` | `60` | 核对有效期时允许的时钟误差（秒） |
+| `Jwt:NameClaim` | `sub` | 哪个声明是用户 ID，不要改 |
+| `RoleClaim` | `role` | 哪个声明是角色，不要改 |
+| `RequireAuthentication` | `false` | 匿名请求一律拒绝。开了登录接口也进不来，保持 `false` |
+| `Database:CacheTimeToLiveSeconds` | `30` | 授权数据的缓存秒数；改权限立即生效，不受它影响 |
+| `Ip2Region:V4Database` | `IpDatabases/ip2region_v4.xdb` | IPv4 归属地库，文件缺了就不显示归属地 |
+| `Ip2Region:V6Database` | `IpDatabases/ip2region_v6.xdb` | IPv6 归属地库 |
+
+### XiHan:Security:Outbound
+
+服务端访问用户填写的地址时，缺省只能连公网。连内网的 MinIO、Webhook、模型服务或流程接口，要在这里放行。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `AllowLoopback` | `false` | 放行本机地址，只用于开发 |
+| `AllowPrivateNetwork` | `false` | 放行全部私网地址 |
+| `AllowedNetworks` | — | 放行指定网段，如 `10.0.8.0/24` |
+| `AllowedHosts` | — | 放行指定主机名，不带协议和端口 |
+
+### XiHan:Security:WebAuthn
+
+通行密钥登录。填了 `RelyingPartyId` 才启用，还要在后台的登录方式里勾上。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `RelyingPartyId` | 空 | 前端页面的域名，不带协议和端口。换域名后已登记的通行密钥全部失效 |
+| `Origins` | — | 前端页面的地址，如 `https://admin.example.com`，启用时至少一个 |
+| `UserVerification` | `Required` | 要不要指纹、面容或设备密码：`Required`、`Preferred`、`Discouraged` |
+| `ResidentKey` | `Required` | `Required` 时登录不用填账号 |
+| `TimeoutSeconds` | `300` | 一次操作的超时（秒） |
+| `ChallengeSize` | `32` | 随机挑战的字节数，16–64 |
+
+### XiHan:MultiTenancy
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `RequireTenant` | `false` | 必须带租户。平台账号没有租户，保持 `false` |
+| `DefaultTenant` | — | 没有租户时用哪个。写了平台请求会落到这个租户，不要写 |
+| `ValidateAgainstStore` | `true` | 核对租户存在且启用 |
+| `TenantClaim` | `tenant` | 哪个声明是租户 ID，不要改 |
+| `Database:CacheTimeToLiveSeconds` | `30` | 租户信息的缓存秒数；停用租户立即生效，不受它影响 |
+
+## 对外访问
+
+### BasicApp:ForwardedHeaders
+
+部署在 Nginx 等反向代理后面时配，否则拿到的客户端地址都是代理的。本机的代理不用写。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `KnownProxies` | — | 受信任的代理地址，如 `10.0.0.5` |
+| `KnownNetworks` | — | 受信任的代理网段，如 `10.0.0.0/8` |
+| `ForwardLimit` | `1` | 经过几层代理就写几 |
+| `ClientIpHeader` | 空 | 经过 CDN 时，CDN 写客户端地址的请求头名，如 `CF-Connecting-IP` |
+
+### BasicApp:Cors
+
+前端和后端不在同一个域名时配。两个来源键都不写，就只允许同源访问。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `AllowedOrigins` | — | 允许的前端地址，如 `https://admin.example.com`，结尾不带斜杠 |
+| `AllowAnyOrigin` | `false` | 允许全部来源，不能和 `AllowedOrigins`、`AllowCredentials` 同时用 |
+| `AllowAnyMethod` | `true` | 允许全部请求方法 |
+| `AllowedMethods` | — | 上一项为 `false` 时必须写 |
+| `AllowAnyHeader` | `true` | 允许全部请求头 |
+| `AllowedHeaders` | — | 上一项为 `false` 时必须写 |
+| `AllowCredentials` | `true` | 允许带凭据 |
+| `ExposedHeaders` | — | 前端脚本能读到的响应头 |
+| `PreflightMaxAgeSeconds` | `0` | 预检结果缓存多少秒，0 不缓存 |
+
+### BasicApp:DataProtection
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `KeysDirectory` | — | 加密密钥的存放目录。多实例必须指向同一个共享目录，否则互相解不开；容器部署要挂出来 |
+
+### XiHan:Protocols
+
+操作怎样发布成 HTTP、gRPC 与 MCP。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Http:RoutePrefix` | `/api` | 接口地址的前缀，前端也按它调用，不要改 |
+| `Http:MaxRequestBodyBytes` | `4194304` | 接口请求体上限（4 MB），不管文件上传 |
+| `Http:Routes:<操作 ID>` | — | 换一个地址，如 `GET /reports/daily` |
+| `Grpc:Package` | `xihan.basicapp` | protobuf 包名 |
+| `Grpc:Methods:<操作 ID>` | — | 换一个 gRPC 方法名，写作 `Service/Method` |
+| `Mcp:ServerName` | `XiHan.BasicApp` | AI 客户端看到的服务名 |
+| `Mcp:ServerVersion` | — | AI 客户端看到的版本，不写即框架版本 |
+| `Mcp:Instructions` | — | 给 AI 的使用说明 |
+| `Mcp:Tools:<操作 ID>` | — | 换一个工具名 |
+| `Mcp:AllowedOrigins` | — | 允许哪些网页调用，写完整来源 |
+| `Mcp:MaxRequestBodyBytes` | `4194304` | HTTP 请求体上限（字节） |
+| `Mcp:MaxStdioLineBytes` | `4194304` | 以子进程方式运行时，一行的上限（字节） |
+
+### CloudEvents 入站与出站
+
+内部系统之间用 CloudEvents 格式收发事件。入站地址是 `POST /events`，只开放给内网。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `BasicApp:CloudEvents:Enabled` | `false` | 打开 `POST /events` |
+| `XiHan:Protocols:CloudEvents:Topics:<事件类型>` | — | 这类事件交给哪个主题 |
+| `XiHan:Protocols:CloudEvents:AcceptUnmappedTypes` | `false` | 接收没映射的事件类型 |
+| `XiHan:Protocols:CloudEvents:Inbound` | `Dispatch` | `Dispatch` 当场处理完再应答，`Publish` 放进消息队列就应答 |
+| `XiHan:Protocols:CloudEvents:MaxRequestBodyBytes` | `1048576` | 请求体上限（字节） |
+| `XiHan:Protocols:CloudEvents:MaxBatchSize` | `100` | 一批最多多少个事件 |
+| `XiHan:Protocols:CloudEvents:Webhooks:<主题>` | — | 这个主题的事件推送到哪个地址 |
+| `XiHan:Protocols:CloudEvents:Outbound` | `Binary` | 推送的格式：`Binary` 或 `Structured` |
+| `XiHan:Protocols:CloudEvents:PropagateTraceContext` | `false` | 推送时带上链路追踪信息 |
+
+### 入站 Webhook
+
+第三方平台回调进来的地址是 `/webhooks/{kind}`。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `BasicApp:InboundWebhooks:RateLimit:Enabled` | `false` | 按来源地址限流 |
+| `BasicApp:InboundWebhooks:RateLimit:PermitLimit` | `300` | 每个来源每个周期允许多少次 |
+| `BasicApp:InboundWebhooks:RateLimit:PeriodSeconds` | `60` | 周期（秒） |
+| `BasicApp:InboundWebhooks:RateLimit:Burst` | — | 一瞬间最多放行多少次，不写同 `PermitLimit` |
+| `XiHan:Protocols:Webhooks:DeferredCapacity` | `1000` | 先应答后处理的报文最多排队多少条 |
+| `XiHan:Protocols:Webhooks:MaxReplayBatchSize` | `100` | 一次最多重放多少条 |
+| `XiHan:Protocols:Webhooks:StoreCapacity` | `1000` | 报文存在数据库里，这一项不起作用 |
+
+### BasicApp:OpenPlatform
+
+签名接口、OAuth 2.0 / OIDC 授权与出站 Webhook，用法见[开放平台](/advanced/open-platform)。数字超出范围时按边界值处理，不报错；`Webhooks` 写错则启动失败。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `TimestampToleranceSeconds` | `300` | 签名时间与服务器时间最多差多少秒 |
+| `MaxRequestBodyBytes` | `2097152` | 签名接口的请求体上限（字节） |
+| `Issuer` | — | OIDC 签发者地址。经过反向代理时要写，不写取请求的域名 |
+| `ConsentPageUrl` | `/#/oauth/authorize` | 用户确认授权的页面 |
+| `IdTokenLifetimeSeconds` | `600` | `id_token` 有效期（秒） |
+| `Webhooks:RetryDelaySeconds` | `60,300,1800,7200,21600` | 推送失败后每次隔多少秒重试，写空串不重试 |
+| `Webhooks:TimeoutSeconds` | `10` | 一次推送的超时（秒） |
+
+## 业务功能
+
+### BasicApp:Files
+
+存储位置在后台「存储配置」里管理。这一节的数值写错不报错，按缺省值处理；上传类型写错则启动失败。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `LocalRootPath` | `App_Data/files` | 本地存储的根目录 |
+| `MaxUploadBytes` | `104857600` | 单个文件上限（100 MB）。前面有 Nginx 时，它的上限也要够大 |
+| `UploadPartBytes` | `8388608` | 分片上传每片多大（8 MB），不小于 5 MB |
+| `UploadLifetime` | `1.00:00:00` | 分片上传要在多久内传完 |
+| `LinkLifetime` | `00:30:00` | 下载地址的有效期 |
+| `MaxLinkLifetime` | `7.00:00:00` | 下载地址最长能设多久 |
+| `Upload:AllowedExtensions` | `[]` | 允许上传的扩展名，空列表用内置的常见类型 |
+| `Upload:AttachmentExtensions:<来源>` | — | 某类附件单独的扩展名，来源：聊天 `chat`、流程表单 `workflow-form` |
+
+### BasicApp:Notification
+
+邮件、短信与机器人的账号在后台页面配置。这一节写错不报错，按缺省值处理。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `DispatchInterval` | `00:00:05` | 多久检查一次待发的消息，新消息会立即发 |
+| `RetryDelay` | `00:00:30` | 失败后隔多久重试，第 n 次等 n 倍 |
+| `MaxAttempts` | `3` | 每条最多发几次 |
+| `StuckAfter` | `00:10:00` | 发送中超过多久没结果，重新排队 |
+| `Telegram:MaxDispatchConcurrency` | `16` | 同时处理多少条 Telegram 消息 |
+| `Telegram:DedupLifetime` | `00:30:00` | 消息去重保留多久 |
+| `Telegram:PollingTimeoutSeconds` | `50` | 不用 Webhook 时，长轮询每次等多久（秒） |
+| `Telegram:PollingLeaseTimeToLive` | `00:00:30` | 多实例时轮询的实例挂了，别的实例多久后接手 |
+| `Telegram:Retry:MaxRetries` | `3` | 调用 Telegram 失败后再试几次 |
+| `Telegram:Retry:BaseDelayMs` | `500` | 第一次重试等多少毫秒，之后翻倍 |
+| `Telegram:Retry:MaxDelayMs` | `10000` | 重试最多等多少毫秒 |
+| `Telegram:Retry:MaxRetryAfterSeconds` | `60` | 被 Telegram 限流时最多等多少秒，超过算失败 |
+| `Telegram:Retry:NotifyAdminOnFinalFailure` | `true` | 最终失败时私信机器人管理员 |
+
+### BasicApp:Realtime
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `SignalR:EnableDetailedErrors` | `false` | 把详细错误发给浏览器，只用于开发 |
+| `SignalR:KeepAliveInterval` | `00:00:15` | 服务端多久发一次保活，不要超过 30 秒 |
+| `SignalR:ClientTimeoutInterval` | `00:00:30` | 多久没收到客户端消息算断开 |
+| `SignalR:HandshakeTimeout` | `00:00:15` | 建立连接的超时 |
+| `SignalR:MaximumReceiveMessageSize` | `32768` | 客户端单条消息上限（字节） |
+| `SignalR:StreamBufferCapacity` | `10` | 流式调用的缓冲条数 |
+| `SignalR:MaximumParallelInvocationsPerClient` | `1` | 每个客户端同时能调几个方法 |
+| `Presence:OfflineGrace` | `00:00:08` | 断开多久后才显示离线，刷新页面不会闪一下 |
+
+### BasicApp:Chat:Calls
+
+语音与视频通话，搭建中继见[通话中继 TURN](/engineering/turn)。不配时只有同一网段的人能接通。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `StunUrls` | — | STUN 地址，如 `stun:turn.example.com:3478` |
+| `TurnUrls` | — | TURN 地址，如 `turn:turn.example.com:3478?transport=udp`，配了就要配密钥 |
+| `TurnSecret` | — | 和 TURN 服务器上一样的共享密钥 |
+| `TurnCredentialLifetime` | `01:00:00` | 发给用户的临时凭据有效多久 |
+
+### BasicApp:Auditing
+
+登录、访问、异常与变更日志。保留天数优先用后台的参数。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `QueueCapacity` | `10000` | 最多多少条在排队写库，满了丢弃新的 |
+| `BatchSize` | `200` | 一次写多少条 |
+| `FlushIntervalSeconds` | `1` | 最迟隔多少秒写一次 |
+| `AccessLog:Enabled` | `true` | 记录访问日志 |
+| `AccessLog:Exclude` | — | 不记访问日志的操作 ID，如 `auth.me` |
+| `DefaultRetentionDays` | `180` | 没设参数时，日志保留多少天 |
+| `RetentionCron` | `0 3 * * *` | 什么时候清理旧日志，按 UTC 时间 |
+
+### BasicApp:Plugins
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Isolations` | `["out-of-process"]` | 允许的插件运行方式，Wasm 还在实验，要自己加 |
+| `MaxPackageSizeMegabytes` | `100` | 插件包上限（MB） |
+| `CacheDirectory` | `App_Data/plugins` | 插件解压到哪里 |
+| `ReconcileTimeoutSeconds` | `60` | 启动时加载插件最多等多久（秒） |
+| `ReconcileIntervalSeconds` | `60` | 各实例多久核对一次该加载哪些插件（秒） |
+| `AllowUnsigned` | 开发环境 `true`，其余 `false` | 允许没有可信签名的插件包 |
+| `TrustedPublishers:[]:Name` | — | 受信任的发布者 |
+| `TrustedPublishers:[]:PublicKey` | — | 发布者的公钥，由 `plugins keygen` 生成 |
+
+### BasicApp:AI:Qdrant
+
+AI 知识库用的向量库。不写 `Host` 知识库不可用，其他 AI 功能照常。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Host` | — | 主机名 |
+| `Port` | `6334` | gRPC 端口，不是网页用的 6333 |
+| `Https` | `false` | 是否走 HTTPS |
+| `ApiKey` | — | API 密钥 |
+
+### 其他业务项
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `BasicApp:Reporting:MaxRows` | `20000` | 报表一次最多取多少行，超过报错；导出不受限制 |
+| `BasicApp:Workflow:UrgeCooldownMinutes` | `30` | 同一条待办隔多久能再催一次（分钟） |
+| `BasicApp:CodeGeneration:TablePrefixes` | `sys_` | 生成类名时去掉的表名前缀，逗号分隔 |
+| `BasicApp:CodeGeneration:EnableGenerateToProject` | `false` | 允许直接生成到源码目录，只在开发环境有效 |
+| `BasicApp:CodeGeneration:AllowSqliteDataSource` | `false` | 允许连 SQLite 文件，等于允许读服务器上的库文件 |
+| `BasicApp:CodeGeneration:BackendRootPath` | — | 后端源码目录，相对宿主目录 |
+| `BasicApp:CodeGeneration:FrontendRootPath` | — | 前端源码目录，相对宿主目录 |
+
+## 框架
+
+下面这些由 XiHan.Framework 读取，多数时候不用动。
+
+### XiHan:Kernel
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Banner:Enabled` | `true` | 启动时打印横幅 |
+| `StartTimeoutSeconds` | `60` | 每个特性的启动超时（秒）。首次启动要建很多表而超时，就调大 |
+| `StopTimeoutSeconds` | `30` | 每个特性的停止超时（秒） |
+| `FailurePolicy` | `TerminateStartup` | 某个特性启动失败时：`TerminateStartup` 整个不启动，`IsolateFeature` 跳过它继续 |
+| `UseBuiltInMiddleware` | `true` | 内置的观测、超时、限流与校验，不要关 |
+
+### XiHan:Kernel:Resilience
+
+按操作限流、限并发与熔断，缺省都不启用。根上的键对全部操作生效，`Operations` 下单独覆盖某一个。这里的额度每个实例各算各的，要多实例共用就用 `XiHan:Caching:RateLimiting`。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `PermitLimit` | — | 每个时间窗允许多少次，不写不限流 |
+| `WindowSeconds` | `1` | 时间窗（秒） |
+| `QueueLimit` | `0` | 超出后最多排队多少个，0 直接拒绝 |
+| `ConcurrencyLimit` | — | 最多同时执行多少个，不写不限 |
+| `ConcurrencyQueueLimit` | `0` | 并发满了最多排队多少个 |
+| `FailureThreshold` | — | 连续失败多少次后熔断，不写不熔断 |
+| `BreakSeconds` | `30` | 熔断多久后放一次试探（秒） |
+| `Operations:<操作 ID>:<上面任一键>` | — | 只对这个操作生效，没写的沿用根上的值 |
+
+### XiHan:Localization
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Locales` | 全部 10 种 | 启用哪些语言，是逗号分隔的字符串，写成数组无效 |
+| `DefaultLocale` | `en-US` | 没说要哪种语言时用它，必须在上一项里 |
+| `Database:ChangeCheckIntervalSeconds` | `1` | 多久检查一次后台改过的文案（秒），0 不检查 |
+| `Database:RefreshIntervalSeconds` | `300` | 多久整体重新加载一次（秒），0 只在启动时 |
+| `Database:MaxTranslations` | `100000` | 最多加载多少条后台文案 |
+
+### XiHan:Caching
+
+不配 Redis 时用进程内缓存，配了自动换成两级缓存，用法见[缓存](/advanced/caching)。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `InMemory:MaxEntries` | `10000` | 进程内缓存最多多少条 |
+| `InMemory:DefaultTimeToLiveSeconds` | `300` | 没指定过期时间时存多久（秒） |
+| `InMemory:RateLimitPartitions` | `100000` | 单机限流最多记多少个来源 |
+| `Redis:Configuration` | — | Redis 连接串，没有绑定 `cache` 时用它 |
+| `Redis:KeyPrefix` | `xihan:` | 键的前缀，几套环境共用一个 Redis 时各取一个 |
+| `Redis:PublishChanges` | `true` | 改动后通知其他实例清掉本机缓存 |
+| `Redis:DefaultTimeToLiveSeconds` | `300` | 没指定过期时间时存多久（秒） |
+| `Hybrid:LocalCapacity` | `10000` | 配了 Redis 时，本机最多缓存多少条 |
+| `Hybrid:LocalTimeToLiveSeconds` | `30` | 本机缓存最多存多久（秒） |
+| `Idempotency:TimeToLiveSeconds` | `86400` | 重复提交时，第一次的结果保留多久（秒） |
+| `Idempotency:InProgressTimeToLiveSeconds` | `60` | 处理中断后，多久允许重新提交（秒） |
+
+### XiHan:Caching:RateLimiting
+
+按来源、租户或用户限流，配了 Redis 时多实例共用额度。规则名自己起，如 `login-by-ip`。
+
+| 键 | 说明 |
+| --- | --- |
+| `Rules:<规则名>:PermitLimit` | 每个周期允许多少次，必填 |
+| `Rules:<规则名>:PeriodSeconds` | 周期（秒），必填 |
+| `Rules:<规则名>:Burst` | 一瞬间最多放行多少次，不写同 `PermitLimit` |
+| `Rules:<规则名>:PartitionBy` | 按什么分开计数，可多选：`operation`、`address`、`tenant`、`principal`；不写全部算在一起 |
+| `Rules:<规则名>:Operations` | 只限制这些操作 ID，不写即全部 |
+| `Rules:<规则名>:Protocols` | 只限制这些协议，不写即 `http`、`grpc`、`mcp` |
+
+### XiHan:Messaging
+
+事件与后台任务的收发。没配消息代理时走进程内；Redis 与 RabbitMQ 只能选一个，都配会启动失败。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `MaxAttempts` | `3` | 一条消息最多处理几次，超过进死信 |
+| `DeadLetterSuffix` | `.dlq` | 死信主题的后缀 |
+| `InstanceId` | — | 本实例的标识，不写随机生成；写了每个实例必须不同 |
+| `DataSchemas:[]:Type` | — | 给哪种 CloudEvents 类型带 `dataschema` |
+| `DataSchemas:[]:DataSchema` | — | 带上的地址 |
+| `InMemory:MaxQueuedMessages` | `10000` | 进程内每个主题最多积压多少条 |
+| `InMemory:MaxScheduledMessages` | `10000` | 进程内延迟消息最多多少条 |
+| `Redis:Configuration` | — | Redis 连接串，没有绑定 `queue` 时用它 |
+| `Redis:KeyPrefix` | `xihan:messaging:` | 键的前缀 |
+| `Redis:ConsumerGroup` | `xihan` | 消费组名 |
+| `Redis:BatchSize` | `10` | 一次取多少条 |
+| `Redis:PollIntervalSeconds` | `0.2` | 没有新消息时隔多久再取（秒） |
+| `Redis:ClaimIdleTimeSeconds` | `60` | 实例挂了，它没处理完的消息多久后转给别的实例（秒） |
+| `Redis:MaxLength` | `100000` | 每个主题最多保留多少条 |
+| `Redis:MaxScheduledMessages` | `100000` | 每个主题的延迟消息最多多少条 |
+| `RabbitMQ:Configuration` | — | AMQP 地址，没有绑定 `queue` 时用它 |
+| `RabbitMQ:QueuePrefix` | `xihan.` | 队列名的前缀 |
+| `RabbitMQ:Exchange` | `xihan` | 交换机名 |
+| `RabbitMQ:PrefetchCount` | `16` | 每个消费者一次预取多少条 |
+| `RabbitMQ:DelayTiersSeconds` | 1 秒到 1 天共 13 档 | 延迟消息的档位，整秒列表，最多 32 个 |
+
+### XiHan:Messaging:Outbox
+
+要发的事件先和业务数据一起写库，再由后台发出去，这里是后台的节奏。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `PollIntervalSeconds` | `1` | 多久检查一次（秒） |
+| `BatchSize` | `100` | 一次发多少条，1–1000 |
+| `MaxAttempts` | `10` | 最多发几次，用完进死信 |
+| `RetryDelaySeconds` | `5` | 第一次重试等多久（秒），之后翻倍 |
+| `MaxRetryDelaySeconds` | `300` | 重试最多等多久（秒） |
+| `DispatchedRetentionSeconds` | `86400` | 发成功的记录保留多久（秒），0 立即删 |
+| `IncludeShards` | `false` | 也检查租户独立库。事件都写在平台库，不用开 |
+| `ShardRefreshIntervalSeconds` | `60` | 上一项打开时，多久刷新一次独立库清单（秒） |
+| `HealthMaxPending` | `1000` | 积压超过多少条，健康检查降级 |
+| `HealthMaxPendingAgeSeconds` | `300` | 最老的一条等了多久（秒），健康检查降级 |
+| `HealthMaxDeadLettered` | `0` | 死信超过多少条，健康检查降级 |
+
+### XiHan:Persistence
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `SqlSugar:InitTables` | `false` | 启动时按实体建表补列，只用于开发 |
+| `SqlSugar:CommandTimeoutSeconds` | `300` | 一条 SQL 的超时（秒） |
+| `SqlSugar:Connections:<连接名>` | — | 额外的命名连接，值是连接串。只有用 SQLite 跑工作流时要配 |
+| `SqlSugar:Replicas:DefaultHitRate` | `10` | 从库没写权重时用多少 |
+| `SqlSugar:Replicas:HealthCheck` | `true` | 从库连不上时自动摘掉，恢复后加回 |
+| `SqlSugar:Replicas:HealthCheckIntervalSeconds` | `30` | 多久检查一次从库（秒） |
+| `SqlSugar:Replicas:FailureCooldownSeconds` | `120` | 从库恢复后，多久才重新分流量（秒） |
+| `DataSources:MaxCount` | `64` | 代码生成最多登记多少个外部数据源 |
+
+### XiHan:ObjectStorage
+
+业务文件的存储在后台配置，目录见 `BasicApp:Files:LocalRootPath`。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `SignedUrls:Secret` | 必填 | 签发下载地址的密钥 |
+| `SignedUrls:BaseUrl` | `/blobs` | 下载地址的前缀 |
+| `StoreMaxCount` | `64` | 最多同时连多少个存储 |
+| `FileSystem:RootPath` | — | 框架自带存储的目录，业务不用它；不写即程序目录下的 `blobs` |
+| `FileSystem:MaxTotalBytes` | `1073741824` | 自带存储的总上限（1 GB） |
+| `FileSystem:MaxBlobBytes` | `268435456` | 自带存储的单文件上限（256 MB） |
+| `FileSystem:MultipartExpiryHours` | `168` | 没传完的分片保留多久（小时） |
+| `FileSystem:MaxMultipartUploads` | `1000` | 没传完的分片上传最多多少个 |
+
+自己写代码要用另一个存储时，在 `Stores:<名称>` 下声明再按名称取用。名称不要用 `local` 和 `storage-` 开头的：
+
+| 键 | 说明 |
+| --- | --- |
+| `Stores:<名称>:Provider` | `filesystem` 或 `s3` |
+| `Stores:<名称>:RootPath` | `filesystem` 的目录，必填 |
+| `Stores:<名称>:ServiceUrl` | `s3` 的服务地址 |
+| `Stores:<名称>:Region` | `s3` 的区域 |
+| `Stores:<名称>:AccessKey` | `s3` 的访问密钥 ID |
+| `Stores:<名称>:SecretKey` | `s3` 的访问密钥 |
+| `Stores:<名称>:ForcePathStyle` | 桶名放在路径里，自建 MinIO 一般要开 |
+| `Stores:<名称>:EnsureBuckets` | 启动时建出缺的桶 |
+| `Stores:<名称>:HealthBucket` | 健康检查用哪个桶 |
+| `Stores:<名称>:ConditionalWrites` | 服务端是否支持条件写入 |
+
+### XiHan:Scheduling
+
+定时任务，多实例时自动选出一个来调度。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `PollIntervalSeconds` | `1` | 多久检查一次到期的任务（秒） |
+| `MaxConcurrentRuns` | `32` | 本实例最多同时跑多少个 |
+| `AcquireBatchSize` | `16` | 一次最多取多少个 |
+| `MisfireThresholdSeconds` | `60` | 晚了多少秒才算错过 |
+| `HistoryRetentionDays` | `7` | 运行历史保留多少天，0 不删 |
+| `HousekeepingIntervalSeconds` | `60` | 多久清理一次（秒） |
+| `NodeId` | — | 本实例的标识，不写自动生成 |
+| `NodeTimeoutSeconds` | `90` | 实例多久没心跳算失联（秒） |
+| `LeaseResource` | `scheduling.jobs` | 选主用的资源名 |
+| `LeaseTimeToLiveSeconds` | `30` | 主实例挂了，多久后重新选（秒） |
+
+### XiHan:Workflow
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `HttpTimeoutSeconds` | `30` | 流程里 HTTP 节点的缺省超时（秒） |
+| `MaxHttpTimeoutSeconds` | `300` | HTTP 节点最多能设多久（秒） |
+| `RetentionDays` | `0` | 结束的流程保留多少天，0 不清理 |
+| `HousekeepingIntervalSeconds` | `3600` | 多久清理一次（秒） |
+| `MaxNodeExecutionsPerBurst` | `1000` | 一口气最多执行多少个节点，防止死循环 |
+| `MaxSubWorkflowDepth` | `16` | 子流程最多套几层 |
+| `MaxForEachItems` | `1000` | 循环最多处理多少项 |
+| `MaxVariablesBytes` | `8388608` | 一个流程的变量总大小（8 MB） |
+| `LockTimeoutSeconds` | `10` | 同一流程被同时操作时，最多等多久（秒） |
+| `NotResumableBackoffSeconds` | `300` | 流程没在运行，到期任务推后多久再看（秒） |
+| `ExpressionCacheSize` | `10000` | 缓存多少条表达式 |
+| `Database:PollIntervalSeconds` | `1` | 多久检查一次到期的延时与超时（秒） |
+| `Database:BatchSize` | `100` | 一次恢复多少个 |
+| `Database:LockLeaseSeconds` | `60` | 实例挂了，它锁住的流程多久后释放（秒） |
+| `Database:HolderId` | — | 本实例的标识，不写自动生成 |
+| `Database:LockConnection` | — | 锁放在哪个命名连接。只有 SQLite 要配，而且要用另一个库文件 |
+
+### XiHan:AI
+
+模型服务商在后台「AI 提供商」里管理，不要写在这里。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Tools:<操作 ID>` | — | 换一个 AI 工具名 |
+| `Prompts:<名称>:Template` | — | 提示词模板，给下面的 `Knowledge:PromptName` 用 |
+| `Prompts:<名称>:Description` | — | 模板说明 |
+| `Guardrails:Enabled` | `false` | 启用关键词护栏 |
+| `Guardrails:BlockedKeywords` | — | 禁止的关键词 |
+| `Guardrails:InjectionPatterns` | — | 识别提示注入的正则 |
+| `Guardrails:UseBuiltInInjectionHeuristics` | `true` | 同时用内置的识别规则 |
+| `Knowledge:EmbeddingProvider` | — | 知识库用哪个嵌入服务，不写用后台设为缺省的 |
+| `Knowledge:PromptName` | — | 用哪个提示词模板，不写用内置的 |
+| `Knowledge:Collection` | `knowledge` | 向量库里的集合名 |
+| `Knowledge:Dimensions` | `1536` | 向量维度，要和嵌入模型一致 |
+| `Knowledge:ChunkSize` | `1000` | 文档切成每块多少字符 |
+| `Knowledge:ChunkOverlap` | `100` | 相邻两块重叠多少字符 |
+| `Knowledge:Top` | `5` | 一次检索取多少块 |
+
+### XiHan:Plugins:OutOfProcess
+
+插件进程的启停，允许装哪些插件见 `BasicApp:Plugins`。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `HandshakeTimeoutSeconds` | `10` | 插件进程启动后多久要连上（秒） |
+| `StartTimeoutSeconds` | `30` | 插件初始化的超时（秒） |
+| `StopGraceSeconds` | — | 停止时等多久（秒），不写取 `XiHan:Kernel:StopTimeoutSeconds` |
+| `HealthIntervalSeconds` | `10` | 多久检查一次插件（秒） |
+| `HealthFailures` | `3` | 连续几次检查失败算挂了 |
+| `RestartWindowSeconds` | `600` | 统计重启次数的时间窗（秒） |
+| `RestartLimit` | `5` | 时间窗内最多自动重启几次 |
+| `WorkDirectory` | — | 插件的工作目录，不写用系统临时目录 |
+
+### XiHan:Observability
+
+链路、指标与日志的导出，怎么接监控见[监控与日志](/engineering/monitoring)。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Host:SampleIntervalSeconds` | `5` | 服务监控多久采一次 CPU、内存（秒） |
+| `OpenTelemetry:Otlp:Endpoint` | — | 导出到哪个 OTLP 地址 |
+| `OpenTelemetry:Otlp:Protocol` | `Grpc` | `Grpc` 或 `HttpProtobuf`，要和地址一起写 |
+| `OpenTelemetry:Otlp:Enabled` | — | 不写时，配了地址就启用 |
+| `OpenTelemetry:Tracing` | `true` | 导出链路 |
+| `OpenTelemetry:Metrics` | `true` | 导出指标 |
+| `OpenTelemetry:Logging` | `true` | 导出日志 |
+| `OpenTelemetry:Console` | `false` | 同时打印到控制台，用于排查 |
+| `OpenTelemetry:SamplingRatio` | `1` | 链路采样比例，0–1 |
+| `OpenTelemetry:ServiceName` | — | 服务名，不写即 `XiHan.BasicApp.Host` |
+| `OpenTelemetry:ServiceVersion` | — | 服务版本，不写即程序版本 |
+| `OpenTelemetry:Sources` | — | 额外采集的链路来源，逗号分隔 |
+| `OpenTelemetry:Meters` | — | 额外采集的指标来源，逗号分隔 |
+
+### XiHan:Auditing
+
+框架自己的操作审计，和 `BasicApp:Auditing` 的日志是两套。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Selection` | `None` | 没标审计的操作要不要记：`None`、`Protected`（有权限码的）、`All`。应用已经逐个标好，保持 `None` |
+| `IncludeSuccesses` | `true` | 成功的也记，`false` 只记失败 |
+| `Exclude` | — | 不记哪些操作，可用 `users.*` 这样的前缀 |
+| `Database:QueueCapacity` | `10000` | 最多多少条在排队写库 |
+| `Database:BatchSize` | `100` | 一次写多少条 |
+| `Database:FlushIntervalSeconds` | `1` | 最迟隔多少秒写一次 |
+| `Database:LogEvents` | `true` | 同时写进应用日志 |
+
+### XiHan:Configuration:Nacos
+
+从 Nacos 取配置，接入步骤见[配置中心 Nacos](/engineering/nacos)。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `ServerAddresses` | — | Nacos 地址，多个用逗号分隔；不写就不接入 |
+| `Group` | `DEFAULT_GROUP` | 配置分组 |
+| `Tenant` | 空 | 命名空间 ID，不是名称 |
+| `UserName` | — | 登录用户名 |
+| `Password` | — | 登录密码，用环境变量提供 |
+| `AllowInsecureHttp` | `false` | 允许用 `http` 地址发送账号密码 |
+| `Format` | `Json` | `Json` 或 `Properties` |
+| `ApiVersion` | `Auto` | 接口版本，探测不出时写 `V1` 或 `V3` |
+| `LongPollTimeoutSeconds` | `30` | 监听变化每次等多久（秒），只对 Nacos 2 有用 |
+| `RequestTimeoutSeconds` | `10` | 一次请求的超时（秒） |
+
+### XiHan:Hosting
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `Roles` | — | 这个实例做什么：`http` 对外提供接口，`worker` 处理消息、定时任务与流程到期。不写两样都做 |
+
+### 健康检查的间隔
+
+这些键都是「多久检查一次」，也是单次检查的超时，单位秒，缺省都是 `15`。
+
+| 键 | 检查什么 |
+| --- | --- |
+| `XiHan:Persistence:SqlSugar:HealthProbeIntervalSeconds` | 平台库 |
+| `XiHan:Persistence:DataSources:HealthProbeIntervalSeconds` | 代码生成的外部数据源 |
+| `XiHan:Caching:Redis:HealthProbeIntervalSeconds` | 缓存用的 Redis |
+| `XiHan:Messaging:Redis:HealthProbeIntervalSeconds` | 消息用的 Redis |
+| `XiHan:Messaging:RabbitMQ:HealthProbeIntervalSeconds` | RabbitMQ |
+| `XiHan:Messaging:Outbox:HealthProbeIntervalSeconds` | 待发事件有没有积压 |
+| `XiHan:ObjectStorage:StoreHealthProbeIntervalSeconds` | 每个文件存储 |
+| `XiHan:Scheduling:Database:HealthProbeIntervalSeconds` | 定时任务的主实例 |
+| `XiHan:Workflow:Database:HealthProbeIntervalSeconds` | 工作流的到期检查 |
+| `XiHan:AI:VectorData:HealthProbeIntervalSeconds` | 向量库 |
+
+## 前端
+
+写在 `frontend/.env`，开发环境的写在 `.env.development`，只给自己用的写在 `.env.development.local`（不会提交，盖过前两个）。这些值在构建时写进产物，改了要重新构建，开发服务器要重启。
+
+| 键 | 缺省 | 说明 |
+| --- | --- | --- |
+| `VITE_APP_TITLE` | `XiHan.BasicApp` | 系统名，后台站点设置里没填时用它 |
+| `VITE_APP_META_DESCRIPTION` | 项目简介 | 给搜索引擎看的页面描述 |
+| `VITE_APP_LOGO` | `/favicon.png` | Logo 与浏览器图标，后台没设时用它 |
+| `VITE_APP_SUBTITLE` | — | 登录页左侧的大标题，后台没设时用它 |
+| `VITE_APP_DESCRIPTION` | — | 大标题下面的说明，后台没设时用它 |
+| `VITE_APP_TENANT` | — | 登录页预填的租户 ID，平台账号登录前要先清空 |
+| `VITE_HOME_PATH` | `/workbench/dashboard` | 登录后的首页，关了工作台就留空 |
+| `VITE_API_BASE_URL` | — | 后端地址。同一个域名时不用写 |
+| `VITE_REALTIME_HUB` | `/hubs/notification` | 实时推送的地址，留空不连接 |
+| `VITE_ROUTER_HISTORY` | `hash` | 地址栏的形式：`hash` 带 `#`；用 `history` 要让服务器把未知地址转给 `index.html` |
+| `VITE_BASE` | `/` | 部署在子路径时写子路径，如 `/admin/` |
+| `VITE_APP_WELCOME` | `true`，开发 `false` | 首次登录显示欢迎页 |
+| `VITE_APP_GUIDE` | `true`，开发 `false` | 页面第一次打开时显示引导 |
+| `VITE_PORT` | `9100` | 开发服务器端口 |
+| `VITE_DEV_PROXY_TARGET` | `http://localhost:9710` | 开发时把接口转发到哪个后端 |
+
+## 环境变量
+
+除了能覆盖上面全部键，还有几个单独的环境变量：
+
+| 变量 | 说明 |
+| --- | --- |
+| `ASPNETCORE_ENVIRONMENT` | 环境名，决定读哪个 `appsettings.{环境}.json`，不设即 `Production` |
+| `XIHAN_CONFIG_PATH` | 另一个配置目录，适合把配置文件挂载进容器 |
+| `SERVICE_BINDING_ROOT` | Kubernetes Service Binding 的挂载目录 |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP 地址，和 `OpenTelemetry:Otlp:Endpoint` 二选一 |
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/reference/data-model
+
+# 数据表
+
+按能力包列出全部数据表，用来查某份数据存在哪张表。字段不在这里列：`sys_` 开头的表和它们的每一列都带中文说明，用数据库工具打开就能看到。
+
+实体类在 `backend/src/XiHan.BasicApp.<包>/Domain/Entities/`，`sys_user` 对应 `SysUser`。
+
+只知道页面、不知道是哪张表时，按 F12 看它请求的地址。比如用户列表请求的是 `/api/users`，到对应包的 `Operations/Users/` 里打开那个操作，用的哪个实体就是哪张表。
+
+::: warning 能查，不要直接改
+权限、参数、字典这些数据都有缓存，直接改库页面不会变，也不会留下日志。要改就走页面或接口。
+:::
+
+「在哪」一列有三种：
+
+| 写法 | 意思 |
+| --- | --- |
+| 平台 | 在平台库，全系统一份 |
+| 分侧 | 在平台库，平台和每个租户各有自己的行，用 `owner_tenant_id` 区分，平台一侧是 `platform` |
+| 租户 | 跟着租户走：共库时在平台库，用 `tenant_id` 区分；独立库时在租户自己的库 |
+
+没有装配的可选模块不会建表。表之间不建外键，只存对方的 ID，核心几张表的关系是这样：
+
+<ArchDataModelDiagram />
+
+多数表都有这几列，下面不再重复：主键 `id`、并发戳 `concurrency_stamp`、创建与修改的时间和人、软删除标记 `is_deleted`。直接查库时，记得排除 `is_deleted` 为真的行。
+
+## 账号 Identity
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `sys_user` | 账号，平台和租户的都在这里 | 平台 |
+| `sys_user_security` | 密码散列、失败次数、锁定、双因素 | 平台 |
+| `sys_user_session` | 登录会话 | 平台 |
+| `sys_user_device` | 账号登录过的设备 | 平台 |
+| `sys_user_passkey` | 通行密钥 | 平台 |
+| `sys_user_external_login` | 绑定的第三方账号 | 平台 |
+| `sys_user_api_credential` | 调开放接口用的凭证 | 平台 |
+| `sys_password_history` | 用过的密码散列，防止改回去 | 平台 |
+| `sys_user_setting` | 个人偏好、收藏、页面设置 | 平台 |
+| `sys_user_notification_preference` | 个人的通知偏好 | 平台 |
+| `sys_external_party` | 客户、供应商等外部组织，账号可以挂在它下面 | 分侧 |
+
+## 租户 Tenancy
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `sys_tenant` | 租户 | 平台 |
+| `sys_tenant_member` | 从别处加入这个租户的成员 | 平台 |
+| `sys_tenant_expiry_reminder` | 发过的到期提醒 | 平台 |
+| `sys_edition` | 套餐 | 平台 |
+| `sys_edition_grant` | 套餐包含哪些权限码 | 平台 |
+
+## 组织 Organization
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `sys_department` | 部门 | 租户 |
+| `sys_department_hierarchy` | 每个部门的全部上级，查下级不用递归 | 租户 |
+| `sys_position` | 岗位 | 租户 |
+| `sys_user_department` | 谁在哪个部门、什么岗位 | 租户 |
+
+## 权限 Access
+
+角色和用户被授予了哪些权限码，在框架的表 `permission_grant_record` 里。
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `sys_role` | 角色 | 分侧 |
+| `sys_user_role` | 谁有哪个角色 | 分侧 |
+| `sys_role_inheritance` | 角色继承 | 分侧 |
+| `sys_session_role` | 会话当前激活的角色 | 分侧 |
+| `sys_menu` | 菜单，所有租户共用一棵树 | 平台 |
+| `sys_permission_rule` | 授权的有效期、原因，以及明确拒绝 | 分侧 |
+| `sys_permission_condition` | 授权附加的条件，如只限某个网段 | 分侧 |
+| `sys_permission_delegation` | 限时委托给别人的权限 | 分侧 |
+| `sys_permission_request` | 授权申请 | 租户 |
+| `sys_role_data_scope` | 角色的数据范围选了哪些部门 | 分侧 |
+| `sys_user_data_scope` | 单独给某人设的数据范围 | 分侧 |
+| `sys_user_data_scope_department` | 上一项选了哪些部门 | 分侧 |
+| `sys_data_scope_dimension_value` | 部门之外的数据范围维度允许哪些值 | 分侧 |
+| `sys_field_security_rule` | 字段能不能看、能不能改 | 分侧 |
+| `sys_access_policy` | 访问策略：从哪里、什么时间能访问 | 分侧 |
+| `sys_access_policy_condition` | 访问策略的条件 | 分侧 |
+| `sys_constraint_rule` | 约束规则，如两个角色不能同时给一个人 | 分侧 |
+| `sys_constraint_rule_item` | 约束规则的明细 | 分侧 |
+| `sys_step_up_rule` | 哪些操作要二次验证 | 平台 |
+
+## 设置 Settings
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `sys_config` | 系统参数 | 分侧 |
+| `sys_dict`、`sys_dict_item` | 字典和字典项 | 分侧 |
+| `sys_numbering_rule` | 编号规则 | 分侧 |
+| `sys_numbering_allocation` | 发出去的每个编号 | 分侧 |
+
+## 消息 Notification
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `sys_notification` | 通知公告 | 租户 |
+| `sys_user_notification` | 每个人收件箱里的一条 | 租户 |
+| `sys_notification_tenant_delivery` | 平台群发到各租户的进度 | 租户 |
+| `sys_message_template` | 消息模板 | 分侧 |
+| `sys_email_config`、`sys_email` | 邮件配置，邮件发送记录 | 分侧 |
+| `sys_sms_config`、`sys_sms` | 短信配置，短信发送记录 | 分侧 |
+| `sys_bot_config`、`sys_bot_message` | 群机器人配置，机器人消息发送记录 | 分侧 |
+| `sys_telegram_bot` | Telegram 机器人 | 平台 |
+| `sys_telegram_chat` | 每个 Telegram 会话选的语言 | 平台 |
+| `sys_telegram_chat_binding` | Telegram 群绑定了谁 | 分侧 |
+| `sys_telegram_message` | 发往 Telegram 的记录 | 平台 |
+
+## 文件 Files
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `sys_file` | 文件信息，内容在存储里 | 租户 |
+| `sys_file_storage` | 文件存在哪个存储、什么位置 | 租户 |
+| `sys_file_upload` | 进行中的分片上传 | 租户 |
+| `sys_storage_config` | 存储配置：本地目录或对象存储 | 分侧 |
+| `sys_import_task`、`sys_export_task` | 后台导入任务，后台导出任务 | 租户 |
+| `sys_import_history` | 在页面上直接导入的结果 | 租户 |
+
+## 日志 Auditing
+
+都按月分表，表名后面带当月第一天，如 `sys_access_log_20261201`。每一侧的日志在自己那一侧，平台的行 `tenant_id` 是 `platform`。操作日志在框架的表 `audit_record` 里。
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `sys_access_log_…` | 每次接口调用，包括被拒的 | 租户 |
+| `sys_login_log_…` | 登录、退出、切换租户、模仿登录 | 租户 |
+| `sys_diff_log_…` | 数据改动前后的值 | 租户 |
+| `sys_exception_log_…` | 没处理的异常 | 租户 |
+| `sys_permission_change_log_…` | 权限变更 | 租户 |
+| `sys_condition_hit_…` | 访问策略和权限条件的命中 | 租户 |
+| `sys_open_api_log_…` | 别人调用本系统的开放接口 | 租户 |
+| `sys_outbound_call_log_…` | 本系统调用外部接口 | 租户 |
+
+## 开放平台 OpenPlatform
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `sys_oauth_app` | 用本系统登录的第三方应用 | 平台 |
+| `sys_oauth_code`、`sys_oauth_token` | 授权码，访问令牌与刷新令牌 | 平台 |
+| `sys_oauth_consent` | 用户同意过哪些应用 | 平台 |
+| `sys_oauth_signing_key` | 签发身份令牌的密钥 | 平台 |
+| `sys_webhook_subscription` | Webhook 订阅 | 分侧 |
+| `sys_webhook_delivery_…` | Webhook 投递记录，按月分表 | 分侧 |
+| `sys_inbound_webhook_…` | 收到的第三方回调原文，按月分表 | 平台 |
+
+## 可选模块
+
+| 模块 | 表 | 存什么 | 在哪 |
+| --- | --- | --- | --- |
+| Workflow | `sys_workflow_task_record` | 审批记录：谁办理、转办、退回了什么 | 租户 |
+| | `sys_workflow_delegation` | 审批代理 | 租户 |
+| | `sys_workflow_opinion` | 常用意见 | 租户 |
+| | `sys_workflow_message_receipt` | 处理过的流程事件，避免重复通知 | 租户 |
+| Forms | `sys_form_template` | 表单模板 | 租户 |
+| | `sys_form_template_version` | 表单模板发布过的版本 | 租户 |
+| | `sys_form_record` | 填好的单据 | 租户 |
+| Printing | `sys_print_template` | 打印模板 | 分侧 |
+| Reporting | `sys_report`、`sys_report_version` | 报表，发布过的版本 | 分侧 |
+| Chat | `sys_chat_conversation` | 会话：单聊、群聊、助手对话 | 租户 |
+| | `sys_chat_conversation_member` | 会话成员与已读位置 | 租户 |
+| | `sys_chat_message` | 消息 | 租户 |
+| | `sys_chat_message_reaction` | 表情回应 | 租户 |
+| | `sys_chat_call`、`sys_chat_call_participant` | 通话，参与的人 | 租户 |
+| AI | `sys_ai_provider` | 模型提供商 | 平台 |
+| | `sys_ai_prompt` | 提示词 | 平台 |
+| | `sys_ai_assistant` | 助手 | 平台 |
+| | `sys_ai_mcp_server`、`sys_ai_mcp_tool` | 外部 MCP 服务，拉取到的工具与是否放行 | 平台 |
+| | `sys_knowledge_document` | 知识库文档，向量在 Qdrant 里 | 租户 |
+| CodeGeneration | `sys_code_gen_data_source` | 外部数据源 | 平台 |
+| | `sys_code_gen_table`、`sys_code_gen_table_column` | 导入的表，列配置 | 平台 |
+| | `sys_code_gen_template` | 生成模板 | 平台 |
+| | `sys_code_gen_history` | 生成历史 | 平台 |
+| Plugins | `sys_plugin`、`sys_plugin_version` | 装好的插件，上传过的版本 | 平台 |
+| | `sys_plugin_grant` | 批准给插件的授予 | 平台 |
+
+工作台没有自己的表，每个人的看板布局在 `sys_user_setting` 里。
+
+## 表结构版本 Runtime
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `sys_version` | 这个库升级到哪个版本 | 每个库一份 |
+| `sys_migration_history` | 每一步升级的执行记录 | 每个库一份 |
+
+## 框架的表
+
+由 XiHan.Framework 定义，没有 `sys_` 前缀。可以查，不要直接改。
+
+| 表 | 存什么 | 在哪 |
+| --- | --- | --- |
+| `tenant_record` | 租户目录，独立库的连接串加密存在这里 | 平台 |
+| `permission_grant_record` | 授给角色、用户的权限码 | 平台 |
+| `audit_record` | 操作日志 | 平台 |
+| `outbox_message` | 等待派发的事件，卡住时先看它 | 每个库一份 |
+| `message_translation` | 在线改过的文案 | 平台 |
+| `job_entity`、`trigger_entity` | 定时任务，它们的计划 | 平台 |
+| `job_run_entity` | 定时任务每次运行的结果 | 平台 |
+| `scheduler_node_entity`、`scheduler_lease_entity` | 参与调度的节点，由谁主导 | 平台 |
+| `workflow_definition_record` | 流程定义 | 租户 |
+| `workflow_instance_record` | 流程实例 | 租户 |
+| `workflow_node_instance_record` | 流程走过的节点 | 租户 |
+| `workflow_bookmark_record` | 流程停在哪里等待 | 租户 |
+| `platform_workflow_…` | 平台自己的流程，也是上面四张 | 平台 |
+| `workflow_lock_record` | 防止同一流程被同时推进 | 平台 |
+
+## 相关
+
+- 新建一张表：[实体与建表](/basics/entity)
+- 改列名、搬数据：[表结构升级](/engineering/schema)
+- 平台库与租户库怎么分：[数据库](/mastery/database)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/reference/glossary
+
+# 概念速览
+
+多租户、JWT、反向代理、消息队列……后台项目里绕不开的名词，每个用几句话讲明白，再说它在本项目里对应什么。按需要查，不用从头读到尾。
+
+本项目自己的概念，如能力包、操作、契约，在[核心概念](/start/concepts)里。
+
+## 前后端怎么配合
+
+### 前后端分离
+
+前端是一堆静态文件，在浏览器里运行；后端只提供数据接口。两边各自开发、各自部署，用 HTTP 通信。
+
+**本项目里**：前端构建出 `frontend/dist`，由 Nginx 提供；后端是一个 .NET 进程。开发时前端在 9100 端口，把接口请求转给 9710 的后端。
+
+### 同源与跨域
+
+协议、域名、端口三样都相同才叫同源。页面去请求不同源的接口，就是跨域，浏览器缺省会拦下来，控制台里报 `blocked by CORS policy`，除非后端在响应头里明确允许。这套规则叫 CORS。
+
+**本项目里**：前端和接口放在同一个域名下，不存在跨域。非要分开放，在 `BasicApp:Cors:AllowedOrigins` 里写上前端的地址。
+
+### OpenAPI
+
+用一个 JSON 文件描述全部接口：地址、参数、返回值。有了它，就能生成接口文档页面和各种语言的调用代码。
+
+**本项目里**：后端自动产出 `/openapi.json`，`/scalar` 是据它生成的文档页，前端的[契约](/basics/contract)也从它来。正式环境缺省都不开放。
+
+### gRPC
+
+服务之间互相调用的一种协议，传的是二进制，比 HTTP 加 JSON 快，字段类型也更严格。浏览器不能直接用。
+
+**本项目里**：给内部服务调用，单独监听 9711 端口。操作的 `Expose` 里带上 `Expose.Grpc` 就会发布，见[操作](/basics/operation)。
+
+### MCP
+
+让 AI 客户端发现并调用外部工具的协议。把接口发布成 MCP 工具后，支持它的 AI 软件就能替你查数据。
+
+**本项目里**：地址是 `/mcp`，只有标了 `Expose.Mcp` 的只读操作会出现，调用时照样检查权限。
+
+### WebSocket 与 SignalR
+
+普通请求只能由浏览器发起，后端没法主动找浏览器。WebSocket 是一条一直开着的双向连接，后端随时能推消息。SignalR 是 .NET 上封装好的一套实现，断线会自动重连。
+
+**本项目里**：通知、聊天、任务进度和强制下线都走它，地址在 `/hubs/` 下。见[实时推送](/advanced/realtime)。
+
+### Webhook
+
+一方发生了事，主动请求另一方留下的地址去通知它，免得对方反复来问。
+
+**本项目里**：两个方向都有。我们通知别人叫 Webhook 订阅，别人通知我们叫入站 Webhook。见 [Webhook](/advanced/webhook)。
+
+## 登录与权限
+
+### 认证与授权
+
+认证回答「你是谁」，授权回答「你能做什么」。认证不过返回 401，要去登录；授权不过返回 403，重新登录也没用，得找管理员给权限。
+
+### 会话
+
+登录一次就产生一个会话，记着是谁、在哪台设备、什么时候过期。后端撤掉会话，这台设备就下线了。
+
+**本项目里**：会话存在数据库，「平台管理 › 系统监控 › 在线用户」里能看到，也能强制下线。
+
+### JWT 与刷新令牌
+
+JWT 是登录后拿到的一串带签名的文本，里面写着用户和过期时间。后端验一下签名就知道真假。它签出去就收不回来，所以有效期设得短，另配一个有效期长的**刷新令牌**，用来换新的。
+
+**本项目里**：访问令牌缺省 120 分钟，刷新令牌 7 天，前端会自动续。每次调用还会核对会话，所以强制下线不用等令牌过期。见[登录与会话](/advanced/authentication)。
+
+### OAuth 2.0、OIDC 与单点登录
+
+OAuth 2.0 让一个应用得到用户授权，去访问另一个系统，而不用知道用户的密码。OIDC 在它上面加了「这个用户是谁」，于是可以用来登录。几个系统共用一处登录，就是单点登录。
+
+**本项目里**：两种角色都能当。可以用 GitHub、微信、钉钉等账号登录本系统，见[登录与会话](/advanced/authentication)；也可以让别的系统用本系统的账号登录，见[开放平台](/advanced/open-platform)。
+
+### 双因素与通行密钥
+
+双因素是输完密码再验证一样东西，比如手机验证器上的六位数，密码泄露了别人也进不来。通行密钥更进一步，用指纹或人脸代替密码，密钥不离开你的设备，钓鱼网站也骗不走。
+
+**本项目里**：两种都有，见[账号安全](/advanced/account-security)与[登录与会话](/advanced/authentication)。
+
+### RBAC
+
+基于角色的权限控制：权限给角色，角色给人。来了新会计，给他「财务」角色就行，不用一条条勾。
+
+**本项目里**：最基本的授权方式，在「平台管理 › 系统权限 › 角色管理」里配。角色可以继承，也可以明确拒绝某项权限。见[角色与授权](/advanced/authorization)。
+
+### ABAC
+
+基于属性的权限控制：按时间、地址、设备这些条件来判断，补上角色管不了的部分，例如「只能在办公网导出」。
+
+**本项目里**：叫权限条件和访问策略，见[访问策略与权限条件](/advanced/access-policy)。
+
+### 数据权限
+
+能打开订单页面，不代表能看所有人的订单。看得到哪些行叫数据范围，看得到哪些列叫字段安全。
+
+**本项目里**：两样都有，见[数据权限](/advanced/data-permission)。
+
+## 数据
+
+### 多租户与 SaaS
+
+一套系统给很多家公司用，每家只看得到自己的数据，一家就是一个租户。这样卖软件的方式叫 SaaS。数据隔开的办法，从省钱到省心有三种：
+
+<ConceptTenancyModelsDiagram />
+
+**本项目里**：提供共库（缺省）和独立库两种，开通租户时选，业务代码不用改。见[多租户](/advanced/multi-tenancy)。
+
+### ORM
+
+用类和对象读写数据库，不用手写 SQL。一个类对应一张表，叫实体。
+
+**本项目里**：用 SqlSugar，不用 EF Core。见[实体](/basics/entity)与[查询与分页](/basics/query)。
+
+### 软删除
+
+删除时不真的删掉，只打上「已删除」标记，查询时自动略过，以后还能找回、能审计。
+
+**本项目里**：多数实体的基类自带，不用自己写。
+
+### 事务与幂等
+
+事务是把几步写库绑在一起，要么全成，要么全不成。幂等是同一个请求发两遍，结果和发一遍一样，用来对付连点两下和网络重试。
+
+**本项目里**：写操作自动带事务；请求带上幂等键就只执行一次。见[事务与并发](/basics/transaction)。
+
+### 缓存与 Redis
+
+把常读的数据放在内存里，少查数据库。Redis 是最常用的共享缓存，几个后端实例读到的是同一份。
+
+**本项目里**：只跑一个实例时用进程内存就够，跑多个实例才必须配 Redis。见[缓存](/advanced/caching)。
+
+### 消息队列与发件箱
+
+消息队列让一件事做完后，把后续的活交给别人慢慢处理，常见的有 RabbitMQ。发件箱用来保证消息不丢：先把消息和业务数据存进同一个事务，提交后再发出去。
+
+**本项目里**：发件箱自带，消息队列可选。见[事件与后台任务](/advanced/events)。
+
+### 向量库与 RAG
+
+把文档切成小段，转成一串数字存进向量库，就能按意思而不是按关键字搜。先搜出相关段落，再交给大模型回答，这种做法叫 RAG。
+
+**本项目里**：AI 知识库就是这样做的，向量库用 Qdrant。见 [AI 助手与知识库](/mastery/ai)。
+
+## 部署
+
+### 反向代理
+
+放在后端前面的一道门。用户只访问它，它按路径把请求转给前端文件或后端，顺便处理 HTTPS。后端看到的来源地址会变成代理的，所以代理要把真实地址写在请求头里带过去，后端也要配置信任它。
+
+**本项目里**：用 Nginx，见 [Nginx 与 HTTPS](/engineering/nginx)。
+
+### HTTPS 与证书
+
+给 HTTP 加密，别人在中途看不到也改不了内容。证书用来证明「这个域名就是我」，由受信任的机构签发，到期前要续。
+
+**本项目里**：证书放在 Nginx 上，后端不用管。通行密钥和音视频通话都要求 HTTPS，本机 `localhost` 除外。
+
+### 容器与 Docker Compose
+
+容器把程序和它的运行环境打成一个镜像，到哪台机器都一样跑。Docker Compose 用一个文件描述几个容器怎么一起启动。容器删掉，里面的文件也跟着没了，要留的数据得放进**卷**。
+
+**本项目里**：仓库根目录有写好的 `docker-compose.yml`，见 [Docker Compose](/engineering/docker)。
+
+### 集群
+
+同一个后端跑几份，前面用代理分流，一台坏了别的顶上。前提是后端不把状态存在自己内存里，而是放到大家都能访问的地方。
+
+**本项目里**：配上 Redis、消息队列和共享的文件存储就能跑多份，见[多实例集群](/engineering/cluster)。
+
+### 配置中心
+
+把配置集中放在一个服务里，多台机器、多个环境从那里取，不用逐台改文件。
+
+**本项目里**：可以接 Nacos，不接也行，见[配置中心 Nacos](/engineering/nacos)。
+
+### 链路追踪
+
+给每个请求一个编号，它触发的所有日志都带着，出了问题按编号就能把整个过程串起来。
+
+**本项目里**：编号叫 `traceId`，在「平台管理 › 系统日志 › 链路追踪」里查，见[审计日志](/advanced/auditing)。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/reference/troubleshooting
+
+# 常见问题与排查
+
+后端启动报错、登录不上、菜单不出来、接口 401 / 403 / 404、线上打不开，都在这里。按 `Ctrl + F` 直接搜你看到的那句提示或错误码，搜不到再按现象往下找。
+
+<StartFaqTriageDiagram />
+
+## 后端启动不了
+
+看终端里最后一条错误，和下表对照：
+
+| 错误里有 | 原因 | 处理 |
+| --- | --- | --- |
+| `must provide the platform database connection string` | 没读到数据库连接，多半是没用 Development 环境启动 | 命令带上 `--launch-profile Development`；正式环境配 `XiHan:Bindings:db` |
+| `Startup aborted: schema upgrade failed`，后面有 `Exception while connecting` | 数据库没开，或者地址、端口写错 | 启动数据库，核对连接串 |
+| 同上，后面有 `28P01: password authentication failed` | 数据库密码不对 | 改连接串里的密码 |
+| `Failed to connect to Redis` | 配了 Redis 但连不上 | 启动 Redis；只跑一个实例时，把 `cache` 和 `queue` 两段绑定删掉 |
+| `The JWT secret must be at least 32 bytes` | 令牌密钥没配，或太短 | 配 `XiHan:Security:Jwt:Secret`，至少 32 字节 |
+| `XiHan:ObjectStorage:SignedUrls:Secret is required` | 文件链接的签名密钥没配 | 配上它，同样至少 32 字节 |
+| `IDENTITY_VALIDATION_026` | 第一次写入数据，没给超级管理员密码 | 配 `BasicApp:Seed:SuperAdminPassword` |
+| `RUNTIME_VALIDATION_004` | 数据库被更新版本的程序升级过 | 换回那个版本，或还原升级前的备份 |
+
+改了配置还是老样子，见[配置](/basics/configuration)里的覆盖顺序。表结构升级失败的其他情况，见[表结构升级](/engineering/schema)。
+
+### 端口被占用：address already in use
+
+终端里有 `Failed to bind to address http://127.0.0.1:9710`，接着不断刷 `Background loop … threw in a cycle`。真正的原因只有前一句，后面刷的都是它引起的。
+
+进程这时不会自己退出，先按 `Ctrl + C` 停掉。再查谁占着端口：
+
+```powershell
+netstat -ano | findstr :9710
+```
+
+最后一列是进程号，多半是上一次没关掉的后端，结束它再启动。要换端口，见[快速上手](/start/quick-start)。
+
+### 编译报 MSB3027，文件被占用
+
+后端还在运行，它的文件没法覆盖。停掉再编译，或者改用 `dotnet watch` 启动，见[调试](/basics/debugging)。
+
+## 前端启动不了，或连不上后端
+
+- **`pnpm install` 报缺少锁文件**：仓库里没有锁文件，用 `pnpm install --no-frozen-lockfile`。
+- **报 Node 或 pnpm 版本不符**：要 Node 24 以上、pnpm 11 以上。
+- **登录页提示「加载登录配置失败」**：后端没起来，或代理的地址不对。先在浏览器打开 `http://localhost:9710/health/ready`，看到 `"state":"Ready"` 说明后端正常，再核对 `frontend/.env.development` 里的 `VITE_DEV_PROXY_TARGET`。
+
+## 登录不上
+
+| 页面提示 | 原因与处理 |
+| --- | --- |
+| 用户名或密码不正确 | 开发环境是 `superadmin` / `SuperAdmin@123`，**租户框留空**。填了租户，就是到那家公司里找这个账号，当然找不到 |
+| 租户 'xxx' 不存在或已停用 | 租户框填错了，或租户被停用。填的是租户 ID，不是公司名称 |
+| 租户 'xxx' 已到期 | 平台管理员在「租户管理 › 租户列表」里延长到期时间 |
+| 验证码错误或已过期 | 点图片换一张 |
+| 登录失败次数过多，请在 … 秒后再试 | 账号被临时锁住。等时间到，或由管理员在「用户管理」里解锁 |
+| 登录尝试过于频繁 | 短时间内试得太多，等提示的秒数过去 |
+| 账号已停用 | 管理员在「用户管理」里启用 |
+| 当前 IP … 不在这个账号的登录 IP 白名单里 | 换到允许的网络，或让管理员改名单 |
+
+登录失败的都会记进「平台管理 › 系统日志 › 登录日志」，带着错误码。锁定几次、锁多久，见[账号安全](/advanced/account-security)。
+
+### 忘了 superadmin 的密码
+
+改配置里的 `BasicApp:Seed:SuperAdminPassword` 再重启没有用，它只在第一次建账号时读一次。让另一个平台管理员在「用户管理」里重置；本机开发的库没有要留的数据，就删掉这个库，重新启动会自动建好。
+
+### 用着用着被退回登录页
+
+会话失效了：在别处被强制下线、改过密码，或者太久没用。重新登录即可。跑多个实例时反复发生，多半是各实例的 `XiHan:Security:Jwt:Secret` 不一样。
+
+## 菜单和按钮没出来
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| 刚加的页面不在菜单里 | 重启后端，再刷新整个浏览器页面。正式环境还要执行一次[种子](/basics/seed) |
+| 给别人授了权，对方还是看不到 | 让对方刷新整个页面。刚加进角色的，要重新登录 |
+| `superadmin` 看不到部门、岗位 | 它们是租户的功能，用租户账号登录。直接输入地址会看到 404 页面 |
+| 新开的租户能看不能改，没有新增按钮 | 用的是缺省的免费版。平台管理员在「租户列表」里编辑它，换成企业版，见[套餐与配额](/advanced/edition) |
+| 自己加的权限码，租户里授不了 | 套餐没放行新的权限码，同样见[套餐与配额](/advanced/edition) |
+| 少了一整块功能 | 对应的模块被关了，查 `BasicApp:Modules:<名>:Enabled` |
+| 点开菜单是「页面不存在」 | 后端登记的路由和前端文件位置对不上。按 F12，控制台里写着找不到的组件路径 |
+| 菜单显示成 `xxx.title` | 文案没写，或模块的 `setup.ts` 没登记，见[多语言与时区](/basics/i18n) |
+
+页面怎么登记，见[页面、菜单与路由](/basics/page)。
+
+## 接口报错
+
+按 F12 打开「网络」，点开失败的请求，看三样：**状态码**、响应里的 `code` 和 `traceId`。下面按状态码查。怎么从这里一路查到代码，见[调试](/basics/debugging)。
+
+### 401：此调用需要认证
+
+| `code` | 原因 |
+| --- | --- |
+| `SECURITY_DENIED_001` | 请求没带令牌。自己用工具调接口时，请求头要有 `Authorization: Bearer <令牌>` |
+| `SECURITY_DENIED_003` | 令牌过期，或者是别的环境签发的，重新登录 |
+| `IDENTITY_DENIED_001` | 会话已经失效，重新登录 |
+
+### 403：缺少权限
+
+| `code` | 原因 |
+| --- | --- |
+| `SECURITY_DENIED_004` | 提示里写着缺哪个权限码，如 `缺少权限 'organization.departments.create'`。角色没授权、套餐没放行，或者账号在另一侧 |
+| `SECURITY_DENIED_007` | 这个操作要再验证一次身份 |
+| `SECURITY_DENIED_008` | 正在模仿别人登录，不能做敏感操作 |
+| `ACCESS_DENIED_003` | 有权限，但不满足附加的条件，如时间或网络 |
+| `ACCESS_DENIED_004` | 被访问策略拦下，见[访问策略与权限条件](/advanced/access-policy) |
+| `IDENTITY_DENIED_002` | 屏幕锁着，先解锁 |
+
+**超级管理员也会 403。** 它有平台一侧的全部权限，但调不了只给租户用的接口。换租户账号，或把权限码改成两侧都能用，见[权限码](/basics/permission)。
+
+### 404：先看响应体是不是空的
+
+**响应体是空的**，说明没有这个接口：
+
+- 请求方法或地址不对。列表是 `POST /api/<资源>:list`，不是 `GET`，见[操作](/basics/operation)。
+- 刚写的接口还没生效：重启后端。
+- 重启也没有：能力包没装进宿主，见[能力包](/basics/package)。执行下面的命令，能列出所有已经生效的接口：
+
+  ```powershell
+  dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development -- operations
+  ```
+
+**响应里有 `code`**，如 `SETTINGS_NOTFOUND_002`，说明接口没问题，是这条数据不存在：被删了，或者属于另一个租户。
+
+### 400：请求不符合契约
+
+`KERNEL_VALIDATION_003` 是参数没通过校验，响应的 `errors` 里逐个写着哪个字段、为什么。页面上报这个错而表单看着没问题，多半是后端改了字段，前端没重新生成，见[契约与请求](/basics/contract)。
+
+### 409：已被占用，或被别人改过
+
+- 提示「已被占用」：编码、名称这类唯一的值重复了。
+- `PERSISTENCE_CONFLICT_001`：你打开之后，别人先保存了。刷新再改。
+- `PERSISTENCE_CONFLICT_003`：撞上了数据库的唯一索引，见[事务与并发](/basics/transaction)。
+
+### 413 和 429
+
+- 413：文件太大，被代理拦下。改 Nginx 的 `client_max_body_size`。
+- 429：请求太快，按响应头 `Retry-After` 等一会儿。
+
+### 500：代码出错
+
+后端终端里有堆栈。线上拿 `traceId`，到「平台管理 › 系统日志 › 链路追踪」里查这次请求的全部日志，见[审计日志](/advanced/auditing)。
+
+### 503：暂时不可用
+
+| `code` | 原因与处理 |
+| --- | --- |
+| `RUNTIME_UNAVAILABLE_003` | 正在升级表结构，等它完成 |
+| `RUNTIME_UNAVAILABLE_007` | 这个租户的独立库没升级成功，到「版本管理」里重试升级 |
+| `RUNTIME_UNAVAILABLE_008` | 这个租户的独立库还没初始化好 |
+| `RUNTIME_UNAVAILABLE_004`、`FILES_UNAVAILABLE_002`、`NOTIFICATION_UNAVAILABLE_004` | 库里加密保存的密码解不开，见[下面](#重新部署后保存过的密码都失效了) |
+| `FILES_UNAVAILABLE_001` | 没有可用的文件存储，到「文件服务 › 存储配置」里启用一个 |
+| `IDENTITY_UNAVAILABLE_006` | 验证码发不出去，先配好邮件或短信 |
+| `ACCESS_UNAVAILABLE_001` | 这个 IP 错误太多，被临时封禁 |
+
+## 数据不对
+
+| 现象 | 原因与处理 |
+| --- | --- |
+| 库里有数据，查出来是空的 | 用平台账号查了租户数据，或数据属于另一个租户，见[多租户](/advanced/multi-tenancy) |
+| 新增时报 `PERSISTENCE_VALIDATION_001`，提示当前调用没有租户 | 用平台账号写租户数据，换租户账号 |
+| 我看到的比别人少 | 角色的数据范围小，见[数据权限](/advanced/data-permission) |
+| 字段是空的，或显示成星号 | 配了字段安全规则，同样见[数据权限](/advanced/data-permission) |
+| 时间差了几个小时 | 后端属性用了 `DateTime`，换成 `DateTimeOffset` |
+| 直接改了数据库，页面还是旧的 | 有缓存，到「缓存管理」里清掉 |
+| 删掉的编码不能再用，提示重复 | 表上写的是普通唯一索引，见[实体](/basics/entity) |
+
+## 测试和提交时报错
+
+- **`dotnet test` 报「运行 ComputeRunArguments 目标失败」**：仓库故意拦下的，本机要用脚本跑，见[测试](/engineering/testing)。
+- **CI 报契约不一致**：漏提交了生成的文件，或导出时 `--out` 没写绝对路径，见[开发流程](/engineering/process)。
+
+## 只在线上出现的问题
+
+### 网页打不开，或返回 502
+
+502 是 Nginx 连不上后端。先在服务器上访问 `http://127.0.0.1:9710/health/ready`：
+
+- 不通：看后端日志。升级表结构期间也不通，等它完成。
+- 通了：Nginx 里转发的地址不对，见 [Nginx 与 HTTPS](/engineering/nginx)。
+
+首页正常、一刷新就 404，是前端用了 `history` 路由，而 Nginx 没有配 `try_files … /index.html`。
+
+### 接口文档打不开
+
+`/scalar` 和 `/openapi.json` 缺省只在开发环境开放，线上返回 404 是正常的。确实要开，把 `BasicApp:ApiDocs:Enabled` 设为 `true`，并只让内网访问。
+
+### 升级后报某个列不存在
+
+正式环境只在应用版本号变化时才升级表结构。改了实体却没改版本号，新列就不会加上，见[表结构升级](/engineering/schema)。
+
+### 日志里的 IP 都一样
+
+记下的是 Nginx 的地址。让后端信任这台代理，见 [Nginx 与 HTTPS](/engineering/nginx)。
+
+### 收不到通知，聊天要刷新才有
+
+实时推送的连接没通。Nginx 要给 `/hubs/` 单独写一段，允许协议升级。跑多个实例时还要配 Redis，否则只有连着同一个实例的人能收到，见[多实例集群](/engineering/cluster)。
+
+### 大文件传不上去，小文件可以
+
+大文件切片后走 `/blobs/`，Nginx 里这个路径也要放开大小限制。返回的是 `FILES_VALIDATION_005`，就是超过了后端的上限，改 `BasicApp:Files:MaxUploadBytes`，缺省 100 MB。
+
+### 重新部署后保存过的密码都失效了
+
+邮件、存储、第三方登录这些密码在库里是加密的，解密用的密钥放在 `BasicApp:DataProtection:KeysDirectory` 指的目录里。目录随容器一起删掉，就再也解不开。
+
+把旧目录找回来放好；找不回来，只能到各个配置页面重新填一遍。以后把这个目录放到程序外面，见[部署总览](/engineering/deploy)。
+
+### 调内网的服务总是失败
+
+日志里有 `The outbound address policy`。后端缺省不允许请求内网地址，防止有人借它探测内部服务。把要访问的主机加进 `XiHan:Security:Outbound:AllowedHosts`，见[调用外部接口](/advanced/http-client)。
+
+### 数据库报 too many clients already
+
+连接数用完了。连接串里的 `Maximum Pool Size` 乘以实例数，不能超过数据库的 `max_connections`，PostgreSQL 缺省是 100。
+
+### 麦克风、摄像头或通行密钥用不了
+
+浏览器只在 HTTPS 下开放它们，本机 `localhost` 除外。通话能接通但没有声音和画面，是两边网络不能直连，要部署中继，见[通话中继 TURN](/engineering/turn)。
+
+### 运行正常，就是慢
+
+先到「平台管理 › 系统监控 › 服务监控」看有没有哪一项降级，再查慢 SQL，见[监控与日志](/engineering/monitoring)。
+
+## 还是解决不了
+
+到 [GitHub Issues](https://github.com/XiHanFun/XiHan.BasicApp/issues) 搜一下有没有人遇到过，没有就新开一个，或到 QQ 群 749791256 问。带上这些，别人才帮得上：
+
+- 版本号、怎么部署的、用的什么数据库。
+- 做了什么、看到什么、原本应该怎样。
+- 响应里的 `code` 与 `traceId`，或启动日志里最后一段错误。
+
+发出去之前，把密码、令牌和连接串删掉。

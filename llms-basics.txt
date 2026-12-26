@@ -1,0 +1,3260 @@
+# 曦寒基础应用 · 「基础」阶段
+
+共 19 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/components
+
+# 常用组件与图标
+
+按钮、确认框、消息提示、弹窗里的表格、图标，后台页面反复要用的都有现成的，外观和交互全站一致。这里讲去哪找、怎么用。
+
+## 先去哪里找
+
+按这个顺序，前一处有就不往后找：
+
+1. **`~/components` 里的 `X*`**：应用自己的业务组合，如 `XDataTable`、`XUserAvatar`。用时要 import。
+2. **[XiHan.UI](https://ui.docs.xihanfun.com) 的 `Xh*`**：按钮、标签页、抽屉这些基础部件。模板里直接写，不用 import；在脚本的渲染函数里用时，才从 `@xihan-ui/vue` 引入。
+3. **都没有才自己写**。只有这个模块用的放 `src/modules/<包>/components/`，几个模块都要用的放 `packages/components/`，名字以 `X` 开头。
+
+项目只用这一套组件库，不要再装别的。缺一种基础控件、或者组件本身有问题，到组件库里加、到组件库里修，不在页面里另造一个，本地联调见[联调框架与组件库](/engineering/source-debugging)。
+
+<FeUiComponentChoiceDiagram />
+
+## 放一个按钮：先确认，再提示结果
+
+```vue
+<script lang="ts" setup>
+import { useI18n } from 'vue-i18n'
+import { deleteConfirmText, Icon } from '~/components'
+import { confirmDanger, runWithToast } from '~/composables'
+import { positions as positionsApi } from '~/contracts'
+import { usePermission } from '~/hooks'
+import { throwOnFailed } from '~/request'
+
+const props = defineProps<{ id: string, name: string }>()
+const emit = defineEmits<{ removed: [] }>()
+const { t } = useI18n()
+const { hasPermission } = usePermission()
+
+async function remove() {
+  // 用户点了取消返回 false
+  if (!await confirmDanger({ title: t('common.actions.delete'), content: deleteConfirmText(t, props.name) }))
+    return
+  // 成功提示后执行第三个参数，失败提示后端给的原因
+  await runWithToast(
+    'delete',
+    async () => throwOnFailed(await positionsApi.delete({ ids: [props.id] })),
+    () => emit('removed'),
+  )
+}
+</script>
+
+<template>
+  <XhButton v-if="hasPermission('organization.positions.delete')" variant="outline" tone="danger" size="sm" @click="remove">
+    <XhButtonPrefix>
+      <Icon icon="lucide:trash-2" />
+    </XhButtonPrefix>
+    <XhButtonLabel>{{ t('common.actions.delete') }}</XhButtonLabel>
+  </XhButton>
+</template>
+```
+
+按钮的 `variant` 定形态（`solid`、`outline`、`subtle`、`ghost`），`tone` 定语气（`brand`、`danger` 等）。只有图标的按钮用 `XIconButton`，`label` 既是悬停提示，也是读屏软件读的名字：
+
+```vue
+<XIconButton icon="lucide:refresh-cw" :label="t('common.actions.refresh')" @click="reload" />
+```
+
+## 弹提示、弹确认框
+
+都从 `~/composables` 引入，组件外（如请求拦截、store）也能调：
+
+| 场景 | 用什么 |
+| --- | --- |
+| 用户刚点了一下，告诉他结果 | `toast.success / info / warning / danger`，在页面顶部 |
+| 系统主动推来的消息 | `notification.info(title, { … })`，在右下角 |
+| 做之前先问一句 | `dialog.confirm`；删除一类用 `confirmDanger` |
+| 问一两个值 | `prompt({ title, fields, onOk })`，返回填的值，取消返回 `null` |
+| 要等一会儿、有进度的事 | [灵动岛](/mastery/dynamic-island) |
+
+保存、删除、启停直接用上面的 `runWithToast`，不用自己写成功与失败的提示。
+
+## 弹窗和抽屉里的表格
+
+整页列表用[列表页](/basics/list-page)，弹窗、抽屉里的小表格用 `XDataTable`，两者长得一样：
+
+```vue
+<script lang="ts" setup>
+import type { XDataTableColumn } from '~/components'
+// …
+interface Member { id: string, name: string, active: boolean }
+
+const columns = computed<XDataTableColumn<Member>[]>(() => [
+  { key: 'name', title: t('identity.external_parties.col_name'), minWidth: 160 },
+  {
+    key: 'actions',
+    title: t('component.schema_page.actions_column'),
+    width: 90,
+    render: row => renderRowActionMenu(
+      [{ key: 'remove', title: t('common.actions.delete'), icon: 'lucide:trash-2', tone: 'danger' }],
+      t('component.schema_page.more'),
+      key => onRowAction(key, row),
+    ),
+  },
+])
+</script>
+
+<template>
+  <XDataTable row-key="id" :columns="columns" :data="members" :loading="loading" />
+</template>
+```
+
+`row-key` 要写，缺省取的是 `basicId`。要分页就传 `:pagination`。
+
+## 用图标
+
+图标写成「图标集:名称」。菜单、操作按钮、通知里的图标都是这样一个字符串，页面里用 `Icon` 画出来：
+
+```vue
+<Icon icon="lucide:briefcase" width="20" />
+```
+
+写好了却是空的，多半是名字拼错，或图标集不在下面这几个里。图标打包在前端里，不联网，内网部署照常显示。能用的图标集有 `lucide`、`tabler`、`mdi`、`simple-icons`、`carbon`、`ep`、`heroicons`，优先用 `lucide`，风格统一。大小和颜色跟着文字走。
+
+不知道有哪些图标，打开「菜单管理」新增一项，点图标那一格，里面能按名字搜。想在自己的表单里也让用户这样选，用 `<IconPicker v-model="form.icon" />`。
+
+要加一套图标：在 `frontend/` 装上 `@iconify-json/<图标集>`，再到 `packages/iconify/offline.ts` 的 `ICON_SET_META` 和 `PACKAGE_LOADERS` 各加一行。
+
+## 还有哪些现成的
+
+- **显示**：`XUserAvatar` 头像（没有图时显示名字首字）、`XJsonBlock` 可折叠的 JSON、`renderTag` 表格里的彩色标签。
+- **提示**：`XTooltip` 悬停说明、`XHelpTip` 问号、`XPopconfirm` 按钮旁边的小确认框。
+- **长内容编辑**：`XContentEditorField`，表单里只占一小块，点开在大弹窗里编辑；代码、Markdown、富文本编辑器分别是 `XCodeEditor`、`XMdEditor`、`XRichTextEditor`。
+- **授权**：`XPermissionTransfer`、`XGrantTransfer`，左右两栏挪动。
+- **函数**：`copyToClipboard`、`formatDate`、`orDash`（空值显示短横）、`downloadBlob`，都在 `~/utils`。
+
+每个组件的属性写在源码的 `defineProps` 上，逐条有注释，目录是 `packages/components/common/`。
+
+## 相关
+
+- [编辑表单](/basics/form)：输入框、下拉、日期这些控件怎么选
+- [布局、主题与样式](/basics/theme)：自己写样式时颜色和间距从哪取
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/configuration
+
+# 配置
+
+后端的配置都在 `backend/src/XiHan.BasicApp.Host/appsettings.json`，前端的在 `frontend/.env`。这篇讲改哪个文件、几处都写了听谁的，以及怎么给自己的功能加一个配置项。
+
+## 改哪个文件
+
+| 想改什么 | 改哪里 |
+| --- | --- |
+| 所有环境都一样的缺省值 | `appsettings.json` |
+| 本机开发用的数据库、Redis | `appsettings.Development.json` |
+| 自己的密钥，不想提交 | 用户机密，见下文 |
+| 正式环境的地址与密钥 | 环境变量，见[部署总览](/engineering/deploy) |
+| 前端的标题、端口、首页 | `frontend/.env*`，见本文末尾 |
+
+`appsettings.json` 分两大节：`XiHan` 是框架的，`BasicApp` 是本项目的。编辑器里把鼠标停在键上就有说明，来自同目录的 `ConfigurationSchema.json`。全部配置项的表见[配置项](/reference/configuration)。
+
+改完要重启后端才生效。希望在界面上随时改的值，不要放这里，用[系统参数](/advanced/settings)。
+
+## 连上你的数据库
+
+数据库、Redis 这类外部服务写在 `XiHan:Bindings` 下，开发时改 `appsettings.Development.json`：
+
+```json [appsettings.Development.json]
+{
+  "XiHan": {
+    "Bindings": {
+      "db": {
+        "type": "connection:relational",
+        "value": "Host=127.0.0.1;Port=5432;Database=xihan_basicapp;Username=postgres;Password=<密码>",
+        "provider": "postgresql"
+      }
+    }
+  }
+}
+```
+
+`db` 必须有，其余按需：
+
+| 名字 | 用途 | 不配会怎样 |
+| --- | --- | --- |
+| `cache` | Redis 缓存 | 缓存放在进程内存，只能跑一个实例 |
+| `queue` | 消息队列，Redis 或 RabbitMQ | 事件在进程内处理，只能跑一个实例 |
+
+::: warning 本机没装 Redis 就把两段都删掉
+`cache` 和 `queue` 写了却连不上，后端会直接启动失败，不会自动退回内存。开发配置里缺省写了这两段。
+:::
+
+换成 MySQL 或 SQL Server 时 `provider` 怎么写，见[数据库](/mastery/database)。
+
+## 几处都写了听谁的
+
+后读的盖住先读的，同一个键以最后一次为准：
+
+<ConceptConfigLayersDiagram />
+
+环境变量用两个下划线分节，如 `XiHan:Bindings:db:value` 写成：
+
+```powershell
+$env:XiHan__Bindings__db__value = "Host=<主机>;Port=5432;Database=<库名>;Username=<用户>;Password=<密码>"
+```
+
+不想把自己的密码提交上去，用 .NET 的用户机密，它只在开发环境读取：
+
+```powershell
+dotnet user-secrets set "BasicApp:Seed:SuperAdminPassword" "<密码>" --project backend/src/XiHan.BasicApp.Host
+```
+
+部署到 Kubernetes 时可以把配置文件挂成目录，用 `XIHAN_CONFIG_PATH` 指过去；集中管理多个环境用[配置中心 Nacos](/engineering/nacos)。
+
+## 正式环境必须自己填的
+
+这几个缺省是空的，开发环境的值是公开的，不能照搬：
+
+- `XiHan:Bindings:db`：数据库连接。
+- `XiHan:Security:Jwt:Secret`：登录令牌的签名密钥，至少 32 个字节，多个实例要用同一个。
+- `XiHan:ObjectStorage:SignedUrls:Secret`：文件临时链接的签名密钥。
+- `BasicApp:Seed:SuperAdminPassword`：初始管理员的密码。
+
+::: danger 密钥不要写进提交到仓库的文件
+`appsettings.json`、`appsettings.Development.json` 和 `frontend/.env` 都会提交。`appsettings.Production.json` 已在 `.gitignore` 里，正式环境的值放那里，或用环境变量。
+:::
+
+## 给自己的功能加配置项
+
+例如给小部件加一个「每人最多建几个」，真实例子是 `ReportingOptions.cs`。先写选项类，写错的值直接抛异常，让后端启动时就报出来：
+
+```csharp [MyPackageOptions.cs]
+/// <summary>
+/// 小部件的配置（配置节 <c>BasicApp:MyPackage</c>）
+/// </summary>
+public sealed record MyPackageOptions
+{
+    /// <summary>
+    /// 配置节名
+    /// </summary>
+    public const string ConfigurationSection = "BasicApp:MyPackage";
+
+    /// <summary>
+    /// 每人最多建几个
+    /// </summary>
+    public int MaxPerUser { get; init; } = 20;
+
+    /// <summary>
+    /// 从配置读取
+    /// </summary>
+    /// <param name="configuration">应用配置</param>
+    /// <returns>没写的键取缺省值</returns>
+    public static MyPackageOptions FromConfiguration(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        if (configuration[$"{ConfigurationSection}:MaxPerUser"] is not { } value)
+        {
+            return new MyPackageOptions();
+        }
+
+        return int.TryParse(value, CultureInfo.InvariantCulture, out var max) && max > 0
+            ? new MyPackageOptions { MaxPerUser = max }
+            : throw new ArgumentException($"'{ConfigurationSection}:MaxPerUser' must be a positive integer, but was '{value}'.");
+    }
+}
+```
+
+然后做三件事：
+
+1. 在 `MyPackageFeature.Configure` 里登记：`context.Services.AddSingleton(MyPackageOptions.FromConfiguration(context.Configuration));`
+2. 用到的地方在构造函数里注入 `MyPackageOptions`。
+3. 在 `appsettings.json` 写上这个键和缺省值，在 `ConfigurationSchema.json` 补一条说明。
+
+第 3 步漏了说明，架构测试会报 `has keys that ConfigurationSchema.json does not describe`。
+
+开关整个模块用 `BasicApp:Modules:<名>:Enabled`，见[能力包](/basics/package)。
+
+## 前端的配置
+
+前端用 `VITE_` 开头的变量，全部说明在 `frontend/src/types/env.d.ts`：
+
+| 文件 | 什么时候用 |
+| --- | --- |
+| `.env` | 各环境共用，如系统名、Logo |
+| `.env.development` | `pnpm dev`，如端口 `VITE_PORT`、后端地址 `VITE_DEV_PROXY_TARGET` |
+| `.env.production` | `pnpm build`，照 `.env.example` 新建，不提交 |
+| `.env.development.local` | 只在你本机的 `pnpm dev` 生效，盖过上面两个，不提交 |
+
+改完 `.env` 要重启 `pnpm dev`；正式环境的值在构建时写进页面，改了要重新 `pnpm build`。它们最终都能在浏览器里看到，不要放密钥。
+
+## 配置写了不起作用
+
+- 启动报 `Binding 'db' (XiHan:Bindings:db) must provide the platform database connection string.`：没读到数据库连接，多半是没用 `Development` 环境启动，或环境变量名写错。
+- 键名拼错不会报错，只是没人读。看编辑器里有没有提示说明。
+- 被后面的来源盖住了。先查环境变量，再查是否接了 Nacos。
+- 看启动时用的是哪个环境：`--launch-profile Development` 才会读 `appsettings.Development.json`。
+- `XiHan` 节下有的列表（如 `XiHan:Auditing:Exclude`）写成空的 `[]` 会让启动失败，没有内容就把整项删掉。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/contract
+
+# 契约与请求
+
+前端调后端不用手写接口地址和类型。后端写好操作后导出一份契约，再执行一条命令，前端就有了带类型的调用函数、权限码和枚举。后端改了字段，前端用错的地方编译就报错。
+
+## 改完后端，更新前端
+
+在仓库根目录导出契约，不需要启动后端，也不连数据库：
+
+```powershell
+dotnet run --project backend/src/XiHan.BasicApp.Host -- contracts export --out "$PWD/frontend/contracts"
+```
+
+再到前端目录生成代码：
+
+```powershell
+cd frontend
+```
+
+```powershell
+pnpm gen:contracts
+```
+
+做完会看到 `frontend/contracts/openapi.json` 和 `frontend/packages/contracts/` 下的几个文件有改动，里面多出了你的操作。这些改动和后端代码**一起提交**。
+
+增删操作、改请求或响应的字段、改权限码、改推送方法后，都要做一遍。只改操作内部的逻辑不用。
+
+::: warning 不要手改生成的文件
+`types.ts`、`operations.ts`、`permissions.ts`、`enums.ts`、`realtime.ts` 下次生成就会被盖掉。忘了更新也不要紧，`pnpm check` 和 CI 都会比对，不一致就失败。
+:::
+
+## 调用接口
+
+资源名就是函数所在的对象，动词就是函数名，连字符转成驼峰：
+
+| 操作 ID | 前端写法 |
+| --- | --- |
+| `widgets.create` | `widgets.create({ code, name })` |
+| `dict-items.list` | `dictItems.list(…)` |
+| `widgets.set-status` | `widgets.setStatus(…)` |
+
+```ts
+import { widgets } from '~/contracts'
+
+const widget = await widgets.get({ id })
+await widgets.create({ code: 'A01', name: '示例' })
+await widgets.update({ id, name: '新名字' })
+```
+
+参数一律是一个对象，哪些进地址、哪些进请求体由契约决定，你不用管。没有参数的传 `{}`。
+
+登录令牌、界面语言、超时和令牌过期后的自动续签都已处理好。失败会抛出 `ApiError`，怎样提示见[错误处理](/basics/error)。
+
+## 取类型
+
+不要自己再写一份接口类型，从契约里取：
+
+```ts
+import type { RequestOf, ResponseOf } from '~/contracts'
+
+/** 列表里的一行 */
+export type WidgetRow = ResponseOf<'widgets.list'>['items'][number]
+
+/** 新增时提交的内容 */
+export type CreateWidget = RequestOf<'widgets.create'>
+```
+
+后端的 `long` 在前端类型是「数字或字符串」，因为超大的整数在 JavaScript 里会丢精度。确定数值不大时用 `Number(row.size)` 换算后再计算。
+
+## 列表查询
+
+列表接口统一收分页请求。用 `toPageRequest` 把搜索栏的内容转过去，写明每个字段怎么比较：
+
+```ts
+import { toPageRequest, toSchemaPageResult, widgets } from '~/contracts'
+
+const result = await widgets.list(toPageRequest(params, { filters: { status: 'eq', name: 'contains' } }))
+return toSchemaPageResult(result, params)
+```
+
+搜索栏里有、这里却没写的字段会直接抛错，免得用户以为筛选生效了。后端也要支持同样的字段和比较方式，见[仓储与查询](/basics/query)；整页怎么写见[列表页](/basics/list-page)。
+
+## 单次调用的选项
+
+第二个参数可以调整这一次请求：
+
+```ts
+import { LONG_TIMEOUT_MS } from '~/request'
+
+const controller = new AbortController()
+
+await widgets.rebuild({ id }, {
+  signal: controller.signal, // 用户离开页面时取消
+  timeoutMs: LONG_TIMEOUT_MS, // 缺省 60 秒，这个是 5 分钟
+})
+```
+
+请求取消或超时后，后端也会停下来，前提是操作里把 `context.CancellationToken` 一路传了下去。
+
+## 上传、下载和推送
+
+文件上传下载不是操作，没有生成的函数，用 `~/request` 里的 `uploadForm` 和 `downloadEndpoint`，见[文件](/advanced/file)。推送的方法名也在契约里，见[实时推送](/advanced/realtime)。
+
+## 整条链路
+
+<ToolContractsChainDiagram />
+
+`events.json` 是公开事件的格式，给插件和外部系统看，前端用不到。
+
+## 出了问题
+
+| 现象 | 处理 |
+| --- | --- |
+| 前端没有新操作的函数 | 没有重新导出；或操作的 `Expose` 里没有 `Http` |
+| 导出报 `MSB3027`，文件被占用 | 后端正在运行，先停掉它再导出 |
+| 导出报用法错误 | 漏了 `--out`，或命令里少了中间的 `--` |
+| `contracts:check` 报不一致 | 执行 `pnpm gen:contracts` 后提交 |
+| CI 的契约检查失败，本机通过 | 后端改过却没重新导出，重新导出并提交 |
+| 新接口返回 404，响应里没有 `code` | 后端还在跑旧代码，重启它；或包没装进宿主 |
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/custom-page
+
+# 自定义页面
+
+详情页、统计页、多页签的页面套不进[列表页](/basics/list-page)，就自己写一个 Vue 文件。取数、加载中、出错重试、刷新、标签页缓存都有固定写法，照着下面几节拼。
+
+## 文件放在哪
+
+和列表页一样：后端[登记页面](/basics/page)，前端按路由放文件。只从别处跳过来、不进菜单的页面加 `visible: false`：
+
+```csharp [OrganizationPages.cs]
+public static PageDescriptor PositionDetail { get; } = new(
+    "organization.position-detail", "/organization/positions/detail",
+    "organization.positions.detail_title", "lucide:briefcase", 111,
+    OrganizationPermissions.PositionsRead, visible: false);
+```
+
+对应的文件是 `src/modules/organization/views/positions/detail/index.vue`。登记的页面还要加进 `All`，漏了打开就是 404。
+
+内容不多的详情不用单独做页面，在列表页里放一个弹窗就够，看 `src/modules/organization/views/positions`。
+
+## 写一个详情页
+
+路由里不能写 `/:id`，要看哪一条用查询参数传：
+
+```ts
+void router.push({ path: '/organization/positions/detail', query: { id: String(row.id) } })
+```
+
+页面取出 `id`，加载中、出错和内容三种情况都要画：
+
+```vue [views/positions/detail/index.vue]
+<script lang="ts" setup>
+import type { ResponseOf } from '~/contracts'
+import { onMounted, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
+import { positions as positionsApi } from '~/contracts'
+import { formatDate, orDash } from '~/utils'
+
+defineOptions({ name: 'OrganizationPositionDetailView' })
+
+const { t } = useI18n()
+const id = String(useRoute().query.id ?? '') // 进页面时取一次，不要写成 computed
+
+const position = ref<ResponseOf<'positions.get'> | null>(null)
+const loading = ref(false)
+const error = ref('')
+
+async function load() {
+  loading.value = true
+  error.value = ''
+  try {
+    position.value = await positionsApi.get({ id })
+  }
+  catch (e) {
+    position.value = null
+    error.value = (e as Error).message // 后端给的原因，已按界面语言翻译
+  }
+  finally {
+    loading.value = false
+  }
+}
+
+onMounted(load)
+</script>
+
+<template>
+  <!-- is-loading 时盖一层半透明的罩，旧内容还看得见 -->
+  <div class="position-detail xh-loading-stage" :class="{ 'is-loading': loading }">
+    <div class="xh-loading-stage__veil">
+      <XhSpinner />
+    </div>
+    <XhEmptyStateRoot v-if="error">
+      <XhEmptyStateTitle>{{ t('common.messages.load_failed') }}</XhEmptyStateTitle>
+      <XhEmptyStateDescription>{{ error }}</XhEmptyStateDescription>
+      <XhEmptyStateAction>
+        <XhButton variant="subtle" size="sm" @click="load">
+          {{ t('common.actions.refresh') }}
+        </XhButton>
+      </XhEmptyStateAction>
+    </XhEmptyStateRoot>
+    <XhDescriptionsRoot v-else-if="position" :columns="2" variant="outline">
+      <XhDescriptionsItem>
+        <XhDescriptionsLabel>{{ t('organization.positions.fields.name') }}</XhDescriptionsLabel>
+        <XhDescriptionsValue>{{ position.name }}</XhDescriptionsValue>
+      </XhDescriptionsItem>
+      <XhDescriptionsItem>
+        <XhDescriptionsLabel>{{ t('organization.positions.fields.created_at') }}</XhDescriptionsLabel>
+        <XhDescriptionsValue>{{ orDash(formatDate(position.createdAt)) }}</XhDescriptionsValue>
+      </XhDescriptionsItem>
+    </XhDescriptionsRoot>
+  </div>
+</template>
+
+<style scoped>
+.position-detail {
+  min-block-size: 100%;
+  padding: var(--xh-space-3);
+}
+</style>
+```
+
+- 记录被删了，后端返回 404 和一句说明，走的就是出错那一支，不用另外判断。
+- 模板只留一个根元素，写了两个，切换页面时就没有动画。
+- 顶部要固定、只滚下面的内容，外层换成 `XPageShell`，顶部放进它的 `#header`。
+
+完整的同类页面看 `src/modules/tenancy/views/subscription`。
+
+## 和标签页怎么配合
+
+标签按完整地址区分，`?id=1` 和 `?id=2` 是两个标签、两个独立的页面，所以不用监听 `id` 变化。标签上的名字都是页面标题，把记录名写在页面顶部才分得清。
+
+切走再切回来时发生什么，由登记页面时的 `keepAlive` 决定：
+
+| | 不写（缺省） | `keepAlive: true` |
+| --- | --- | --- |
+| 切回标签 | 页面重建，重新取数 | 原样还在，`onMounted` 不再执行 |
+| 关掉标签再打开 | 新的页面 | 新的页面 |
+| 适合 | 详情、统计 | 填了一半的内容、长列表 |
+
+::: warning
+`useRoute()` 说的是浏览器当前的地址。页面被缓存在后台时它已经是别的页面的，`id` 写成 `computed` 会变成空，还可能多发一次请求。
+:::
+
+## 怎么刷新
+
+标签栏的刷新按钮会重建当前页面，不用写代码。页面自己的刷新按钮调 `load` 就行。
+
+开了 `keepAlive` 又想切回来时看到新数据，在 `onActivated` 里取。它第一次打开时也会触发，所以要记一下是不是离开过：
+
+```ts
+let left = false
+onDeactivated(() => left = true)
+onActivated(() => {
+  if (left)
+    void load()
+  left = false
+})
+```
+
+定时刷新要在 `onDeactivated` 和 `onBeforeUnmount` 里都停掉，否则切走后还在请求，照 `src/modules/files/views/export-center` 写。数据一变就要看到的，用[实时推送](/advanced/realtime)。
+
+## 一页放几个页签
+
+每个页签写成一个组件，`lazy-mount` 让没点开的页签先不取数：
+
+```vue
+<script lang="ts" setup>
+const activeTab = ref<'messages' | 'calls'>('messages')
+</script>
+
+<template>
+  <div class="audit-page">
+    <XhTabsRoot v-model:value="activeTab" variant="line" lazy-mount>
+      <XhTabsList>
+        <XhTabsTrigger value="messages">{{ t('chat.audit.tab_messages') }}</XhTabsTrigger>
+        <XhTabsTrigger value="calls">{{ t('chat.audit.tab_calls') }}</XhTabsTrigger>
+        <XhTabsIndicator />
+      </XhTabsList>
+      <XhTabsContent value="messages"><ChatAuditMessagesTab /></XhTabsContent>
+      <XhTabsContent value="calls"><ChatAuditCallsTab /></XhTabsContent>
+    </XhTabsRoot>
+  </div>
+</template>
+```
+
+页签里放 `SchemaPage` 时表格会没有高度，要把高度一层层传下去，直接抄 `src/modules/chat/views/audit/index.vue` 末尾的样式。按权限显示页签，看 `src/modules/access/views/delegations`。
+
+## 画统计图表
+
+柱状图和折线图用 `XhCartesianChartRoot`，饼图用 `XhPieChartRoot`。给出数据行，再说明哪个字段当横轴、哪个当数值：
+
+```vue
+<script lang="ts" setup>
+import type { DayRange, NodeStatistics } from './statistics'
+import type { CartesianSeries } from '@xihan-ui/headless'
+// ~/components：XChartInView、XDateRangePicker；~/composables：toastLoadFailed
+// ~/contracts：workflowInstances；./statistics：defaultRange、toStatisticsRequest
+
+const { t, locale } = useI18n()
+const range = ref<DayRange>(defaultRange(Date.now()))
+const rows = ref<NodeStatistics[]>([])
+const series = computed<CartesianSeries[]>(() => [
+  { id: 'handled', mark: 'bar', x: 'nodeName', y: 'handled', name: t('workflow.statistics.col_handled') },
+])
+
+let seq = 0
+async function load() {
+  const current = ++seq
+  try {
+    const result = await workflowInstances.statistics(toStatisticsRequest(range.value, null))
+    // 连着换条件时，先发的请求可能后回来，只认最后一次
+    if (current === seq)
+      rows.value = result.nodes
+  }
+  catch (error) {
+    if (current === seq)
+      toastLoadFailed(error)
+  }
+}
+watch(range, load, { immediate: true })
+</script>
+
+<template>
+  <div>
+    <XDateRangePicker :value="range" :clearable="false" @update:value="value => range = value ?? defaultRange(Date.now())" />
+    <p v-if="rows.length === 0">{{ t('common.no_data') }}</p>
+    <XChartInView v-else>
+      <XhCartesianChartRoot :data="rows" :series="series" :locale="locale" :aria-label="t('workflow.statistics.nodes_title')" />
+    </XChartInView>
+  </div>
+</template>
+```
+
+`mark` 换成 `line` 就是折线。`XChartInView` 让图表滚进视口再播动画，高度用 `--xh-chart-height` 调。数字卡片加表格的统计页看 `src/modules/workflow/views/statistics`，各种图表看 `src/modules/workbench/views/dashboard/components/charts`。
+
+## 相关
+
+- [页面状态](/basics/page-state)：几个页面共用数据、没保存时提醒、记住用户的选择
+- [常用组件与图标](/basics/components)：页面里的按钮、确认框、弹窗表格
+- [报表与数据大屏](/mastery/reporting)：不写代码做统计页
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/debugging
+
+# 调试
+
+写功能时每天都会遇到：接口想单独试一下、断点没进来、查出来的数据不对、页面报错不知道原因。这一页按这些情况，说明在哪看、怎么开。
+
+## 先看哪里
+
+| 遇到什么 | 先看 |
+| --- | --- |
+| 页面弹出错误提示 | 浏览器「网络」里那个请求的 `code`，见[页面报错时](#页面报错时) |
+| 返回 500 | 后端控制台的堆栈，见[看后端日志](#看后端日志) |
+| 返回 400、401、403，断点没进来 | 请求在进你的代码之前就被拦下了，见[断点没进来](#断点没进来) |
+| 接口 404 | 操作有没有登记上，见[列出实际的接口](#列出实际的接口) |
+| 数据少了、多了，或者查得慢 | 执行的 SQL，见[看执行的 SQL](#看执行的-sql) |
+| 别人报的错，自己复现不了 | 用 `traceId` 查，见[查某一次请求](#查某一次请求) |
+
+## 单独试一个接口
+
+后端启动后打开 <http://localhost:9710/scalar>。要用 9710，前端的 9100 不转发这个页面。
+
+1. 在前端登录，按 F12 打开「网络」，点开任意一个 `/api/` 请求，复制请求头 `Authorization` 里 `Bearer ` 后面的那一串。
+2. 回到接口文档，把它粘进页面上方的 **Bearer Token**。
+3. 找到要试的接口，点 **Test**，改好请求体，点 **Send**。
+
+::: warning 列表接口一发就是 400
+文档预填的请求体里有 `"field": "a"` 这样的示例值，直接发会被拒绝。把请求体改成 `{}` 先试通，再一项项加条件。
+:::
+
+令牌缺省两小时过期，过期后返回 401，重新复制一次。
+
+## 打断点
+
+**后端**：用 Visual Studio 或 Rider 打开 `backend/XiHan.BasicApp.slnx`，把 `XiHan.BasicApp.Host` 设为启动项目，选 `Development` 配置，按 F5。断点打在操作的 `HandleAsync` 里，例如字典列表在 `backend/src/XiHan.BasicApp.Settings/Operations/Dicts/ListDicts.cs`。
+
+已经用命令启动了的，不用停：在 IDE 里选「附加到进程」，找 `XiHan.BasicApp.Host`。
+
+**前端**：在浏览器开发者工具的「源代码」里按 Ctrl+P 搜文件名，直接在 `.vue` 源码上打断点。
+
+::: warning 停在断点上超过 1 分钟，页面会报超时
+前端发的请求最多等 60 秒，到时间后端也会取消这次调用，返回 `KERNEL_TIMEOUT_001`。要慢慢看时，从接口文档发请求，那里没有时间限制。
+:::
+
+### 断点没进来
+
+一次请求要先过登录、租户、权限、参数校验，全通过才轮到你的 `HandleAsync`。看返回的状态码，就知道停在哪一步：
+
+| 状态码 | 停在哪 | 怎么查 |
+| --- | --- | --- |
+| 401 | 登录 | 没带令牌，或者令牌过期 |
+| 403 | 权限 | 当前账号没有这个操作的[权限码](/basics/permission) |
+| 400，带 `errors` | 参数校验 | `errors` 里写明了是哪个字段 |
+| 404，响应体是空的 | 还没找到操作 | 地址或请求方法不对，或者没登记上 |
+
+## 改完代码怎么生效
+
+**前端**保存就生效。后端增减了接口或字段时，还要[重新生成契约](/basics/contract)，不然前端没有对应的方法和类型。
+
+**后端**用 `dotnet watch` 启动，保存后自动生效：
+
+```bash
+dotnet watch --project backend/src/XiHan.BasicApp.Host --launch-profile Development
+```
+
+| 改了什么 | 要做什么 |
+| --- | --- |
+| 方法里的代码 | 保存，约 1 秒后生效 |
+| 新增操作，改操作 ID 或权限码 | 在终端按 Ctrl+R 重启 |
+| 实体字段、页面登记、种子、多数配置 | 同上，这些只在启动时处理一次 |
+
+::: warning 终端说已生效，其实没有
+加操作、加实体字段后，终端同样显示 `changes applied`。但不重启的话，新接口是 404；新字段也不报错，只是库里没有这一列，值存不进去。
+:::
+
+用 `dotnet run` 启动的，改完要先停掉再启动。没停就重新编译，会报 `MSB3027`，意思是文件正被运行中的程序占用。
+
+## 看执行的 SQL
+
+缺省只记出错的和超过 1 秒的 SQL。要看全部，加几个环境变量再启动：
+
+::: code-group
+
+```powershell [Windows]
+$env:BasicApp__Database__LogSql = 'true'
+$env:Logging__Console__FormatterName = 'simple'
+$env:Logging__Console__FormatterOptions__SingleLine = 'true'
+$env:Logging__Console__FormatterOptions__IncludeScopes = 'true'
+dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development |
+  Select-String 'RequestPath:/api/dicts:list'
+```
+
+```bash [Linux / macOS]
+BasicApp__Database__LogSql=true \
+Logging__Console__FormatterName=simple \
+Logging__Console__FormatterOptions__SingleLine=true \
+Logging__Console__FormatterOptions__IncludeScopes=true \
+dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development |
+  grep 'RequestPath:/api/dicts:list'
+```
+
+:::
+
+第一个变量打开 SQL 日志，后三个让每行都带上请求地址。最后的筛选不能省：后台任务一直在查库，每秒十几条，不筛就找不到自己的。把地址换成你要看的接口。看完关掉这个窗口，下次启动就恢复原样。
+
+调一次接口，会看到它执行的每条语句和耗时：
+
+```text
+… RequestPath:/api/dicts:list … SQL executed in 0.2 ms: SELECT … FROM "sys_dict" WHERE ( "is_deleted" = @IsDeleted0 ) AND ( "owner_tenant_id" = @OwnerTenantId1 ) …
+```
+
+- **数据少了**：看 `WHERE` 里多了什么。租户、已删除和[数据权限](/advanced/data-permission)的条件是自动加上的。
+- **查得慢**：看是不是同一条语句重复了很多次，那是在循环里查库，改法见[仓储与查询](/basics/query)。
+
+日志里参数只有名字，没有值。想看带值的完整语句，在执行查询的那一行打断点，在监视窗口里输入 `query.ToSqlString()`。
+
+## 看后端日志
+
+日志只打在启动后端的那个窗口里，不写文件。返回 500 时，搜响应里的 `traceId`，就能找到堆栈：
+
+```text
+fail: XiHan.Framework.Kernel.Diagnostics.ObserveMiddleware
+      Unhandled exception during invocation '7c1ecb745873ae01225cf6a3397d6f7c'.
+      System.InvalidOperationException: …
+         at XiHan.BasicApp.Settings.Operations.Dicts.ListDicts.HandleAsync(…)
+```
+
+- **嫌太多或太少**：改 `backend/src/XiHan.BasicApp.Host/appsettings.Development.json` 里的 `Logging:LogLevel`，存盘就生效，不用重启。
+- **自己写日志**：注入 `ILogger<T>`，写法照 `backend/src/XiHan.BasicApp.Files/Jobs/TemporaryFilePurgeJob.cs`。
+
+## 页面报错时
+
+按 F12 打开「网络」，输入 `/api/` 过滤，点开标红的那个请求：
+
+- **响应**里的 `code` 是错误码。在后端代码里搜它，会落到某个包 `Errors.cs` 里的一个常量，再查这个常量在哪里用到，就是返回错误的地方。
+- **响应**里的 `traceId` 是这次请求的编号，复制下来备用。
+- **载荷**是实际发出去的参数，和你以为的不一样时，问题在前端。
+
+按钮或菜单没出现，也没有报错，多半是当前账号没有权限，见[权限码](/basics/permission)。
+
+## 查某一次请求
+
+有了 `traceId`，不用复现也能看到那次请求发生了什么：
+
+1. 打开「平台管理 › 系统日志 › 链路追踪」。
+2. 维度选「链路追踪 ID」，粘贴 `traceId`，点搜索。缺省查最近 24 小时，更早的要改时间范围。
+
+页面按时间列出那次请求的访问结果、异常、改了哪些数据、调了哪些外部接口。没有 `traceId` 时，维度可以换成用户名或客户端地址。
+
+::: tip 搜不到
+- 日志是后台成批写入的，刚发生的等几秒再查。
+- 租户和平台各看各的：租户用户的请求，要用那个租户的账号查。
+:::
+
+## 列出实际的接口
+
+接口 404，或者想确认权限码写对没有，列出程序实际登记的操作：
+
+```bash
+dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development -- operations
+```
+
+每行是操作 ID、稳定级别、发布到哪些协议、需要的权限码：
+
+```text
+dicts.list    Stable    Http, Mcp, Ai    permission=settings.dicts.read
+```
+
+- **没有这一行**：看所在包的 `Feature` 类里有没有 `context.AddGeneratedOperations()`，再看这个模块是不是被关掉了。
+- **有这一行，但没有 `Http`**：没有发布成 HTTP 接口，改 `Expose`。
+
+把 `operations` 换成 `pipeline`，会按先后列出请求经过的每个中间件，用来确认自己写的中间件排在哪里。
+
+## 相关
+
+- 按错误码查原因：[常见问题与排查](/reference/troubleshooting)
+- 上线以后怎么看日志、查慢 SQL：[监控与日志](/engineering/monitoring)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/entity
+
+# 实体与建表
+
+一个实体类对应一张表。表名、列名、长度都写在类上，开发时启动后端就会自动建表、补列，不用写建表脚本。
+
+## 写一个实体
+
+放在包的 `Domain/Entities/` 下：
+
+```csharp [Domain/Entities/Widget.cs]
+[SugarTable(TableName = "mypackage_widget", TableDescription = "小部件")]
+[EntityIndex(nameof(TenantId), nameof(Code), IsUnique = true, Name = "ux_mypackage_widget_tenant_id_code")]
+public sealed class Widget : TenantScopedAuditedEntity
+{
+    [SugarColumn(ColumnName = "code", Length = 64, IsNullable = false, ColumnDescription = "编码")]
+    public string Code { get; set; } = string.Empty;
+
+    [SugarColumn(ColumnName = "name", Length = 512, IsNullable = false, ColumnDescription = "名称")]
+    public string Name { get; set; } = string.Empty;
+
+    [SugarColumn(ColumnName = "status", IsNullable = false, ColumnDescription = "状态")]
+    public WidgetStatus Status { get; set; } = WidgetStatus.Active;
+
+    [LongText]
+    [SugarColumn(ColumnName = "remark", IsNullable = true, ColumnDescription = "备注")]
+    public string? Remark { get; set; }
+}
+
+// 只有这个实体用的枚举写在同一个文件里
+public enum WidgetStatus
+{
+    Active = 0,
+    Disabled = 1,
+}
+```
+
+主键、创建人、修改人、软删除这些列来自基类，不用自己写。启动后端，库里就有这张表。示例省略了 `using` 和 XML 文档注释，实际要写。
+
+可照抄的真实例子是 `XiHan.BasicApp.Settings/Domain/Entities/SysDict.cs`。
+
+写错会被架构测试 `EntityMappingTests` 拦下来：
+
+- 表名、列名用小写下划线，每个属性都写 `[SugarColumn]`，说明不能空。
+- `IsNullable` 和 C# 类型一致：`string?` 写 `true`，`string` 写 `false`。
+- 字符串写 `Length`，内容不限长的标 `[LongText]`，两个只用一个；长度校验写在请求上，不写在实体上。
+- 金额用 `decimal`，`Length` 和 `DecimalDigits` 一起写。
+
+## 选哪个基类
+
+先定数据归谁，再定要不要改：
+
+| 数据 | 基类 |
+| --- | --- |
+| 业务数据，每个租户各有一份 | `TenantScopedAuditedEntity` |
+| 同上，但只增不改，如流水、日志 | `TenantScopedRecord` |
+| 平台自己的数据，如租户、套餐 | `AppAuditedEntity` |
+| 平台和租户都能建，如字典、参数 | `AppAuditedEntity`，再实现 `IOwnedByTenant` |
+
+业务数据基本都是第一种。它带 `tenant_id` 列，读写自动限定在当前租户，忘写条件也不会串数据；租户用独立数据库时，表也跟着建过去。
+
+::: warning 平台账号看不到租户数据
+`superadmin` 在平台一侧，不属于任何租户。用它查租户数据，结果总是空；新建则报 `PERSISTENCE_VALIDATION_001`。先在「租户管理 › 租户列表」开通一个租户，再用租户里的账号试，见[多租户](/advanced/multi-tenancy)。
+:::
+
+第四种的 `OwnerTenantId` 由你自己填和过滤：新增时写 `SideRows.SideOf(context)`，按 ID 取出后先核对归属再改。漏了核对，租户就能改到别人的数据，照 `UpdateDict.cs` 的写法做。
+
+各基类带哪些列：
+
+| 列 | `…Entity` | `…Record` | `…AuditedEntity` |
+| --- | --- | --- | --- |
+| `id`、`concurrency_stamp` | 有 | 有 | 有 |
+| `created_at`、`created_by` | | 有 | 有 |
+| `modified_at`、`modified_by` | | | 有 |
+| `is_deleted`、`deleted_at`、`deleted_by` | | | 有 |
+
+要在实体里发领域事件，用 `…AggregateRoot`，列和 `…AuditedEntity` 相同，见[事件](/advanced/events)。
+
+## 哪些值不用自己填
+
+- **主键**：注入 `IIdGenerator<Guid>`，新增时 `Id = ids.NewId()`。它按时间递增，但同一毫秒里生成的几个先后不定，一次写多行又要保持顺序的，自己加一列行号。
+- **创建与修改的时间、操作人、租户**：保存时自动填，更新时也改不了创建信息和租户。
+- **删除**：`RemoveAsync` 只打删除标记，之后普通查询查不到它。
+- **变更记录**：`…AuditedEntity` 的每次写入都记进数据变更日志。写得很频繁或含敏感内容的表，类上加 `[DiffLogIgnored]`。
+
+## 唯一与索引
+
+有软删除的实体，唯一约束用 `[EntityIndex(…, IsUnique = true)]`。它只管没删除的行，所以删掉编码为 `A01` 的记录后，还能再建一条 `A01`。
+
+::: warning 不要给软删除的表写普通唯一索引
+用 `[SugarIndex]` 建的唯一索引把已删除的行也算进去，用户删了再建同名的会一直报重复。
+:::
+
+普通索引用 `[SugarIndex]`，名字以 `ix_` 开头、唯一的以 `ux_` 开头，后面接表名和列名，总长不超过 63：
+
+```csharp
+[SugarIndex("ix_mypackage_widget_tenant_id_status", nameof(TenantId), OrderByType.Asc, nameof(Status), OrderByType.Asc)]
+```
+
+保存时撞上唯一约束会得到 `PERSISTENCE_CONFLICT_003`。想给用户一句明白话，先查一次再保存，返回自己的错误，见[错误处理](/basics/error)。
+
+## 主单和明细
+
+明细单独一张表，用一列存主单的主键，再加一列行号：
+
+```csharp [Domain/Entities/WidgetPart.cs]
+[SugarTable(TableName = "mypackage_widget_part", TableDescription = "小部件的零件")]
+[EntityIndex(nameof(TenantId), nameof(WidgetId), nameof(LineNo), IsUnique = true, Name = "ux_mypackage_widget_part_tenant_id_widget_id_line_no")]
+public sealed class WidgetPart : TenantScopedAuditedEntity
+{
+    [SugarColumn(ColumnName = "widget_id", IsNullable = false, ColumnDescription = "所属小部件")]
+    public Guid WidgetId { get; set; }
+
+    [SugarColumn(ColumnName = "line_no", IsNullable = false, ColumnDescription = "行号")]
+    public int LineNo { get; set; }
+
+    [SugarColumn(ColumnName = "name", Length = 512, IsNullable = false, ColumnDescription = "名称")]
+    public string Name { get; set; } = string.Empty;
+
+    [SugarColumn(ColumnName = "quantity", IsNullable = false, ColumnDescription = "数量")]
+    public int Quantity { get; set; }
+}
+```
+
+两张表之间不建外键，也不用导航属性。一起保存见[事务与并发](/basics/transaction)，查主单时带出明细见[仓储与查询](/basics/query)。
+
+## 改了实体之后
+
+| 改动 | 开发环境 | 正式环境 |
+| --- | --- | --- |
+| 加表、加列 | 重启后端就有 | 升级启动时自动补上 |
+| 改名、改类型、删列、搬数据 | 写升级脚本；数据不要紧就删库重启 | 随版本执行同一份脚本，见[表结构升级](/engineering/schema) |
+
+表里已经有数据时，新加的字符串列和日期列要声明成可空，不然旧行没有值，加列会失败。
+
+开发环境自动建表靠 `XiHan:Persistence:SqlSugar:InitTables`，`appsettings.Development.json` 里已经打开。
+
+## 表或列没有出来
+
+| 现象 | 多半是 |
+| --- | --- |
+| 库里没有这张表 | 包没装进宿主，或 `Feature` 里没有 `AddGeneratedRepositories()` |
+| 启动报 `Unable to resolve service`，后面是 `IRepository<…>` | 同上 |
+| 加了列，库里没有 | 没重启后端，或启动时用的不是 `Development` 环境 |
+| 保存报 `PERSISTENCE_VALIDATION_001` | 用平台账号写了租户数据 |
+
+## 相关
+
+- 给现有功能加一列的完整过程：[给现有功能加一个字段](/tutorial/add-field)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/error
+
+# 错误处理
+
+业务上的失败是返回值，不是异常：操作里 `return Error.Conflict(…)`，前端就能弹出一句翻译好的提示。你要做的是给每种失败起一个错误码、配一句 10 种语言的文案。
+
+## 返回一个错误
+
+以「编码已被占用」为例，一共三处，真实例子看 `SettingsErrors.cs`、`SettingsMessages.cs`。先定错误码和文案键：
+
+::: code-group
+
+```csharp [MyPackageErrors.cs]
+/// <summary>
+/// 编码已被占用
+/// </summary>
+public const string WidgetCodeTaken = "MYPACKAGE_CONFLICT_001";
+```
+
+```csharp [MyPackageMessages.cs]
+/// <summary>
+/// 编码已被占用
+/// </summary>
+public const string WidgetCodeTaken = "mypackage.widget.code_taken";
+```
+
+```json [Localization/zh-CN.json]
+{
+  "mypackage.widget.code_taken": "编码 '{code}' 已被占用。"
+}
+```
+
+:::
+
+再在操作里返回：
+
+```csharp
+return Error.Conflict(MyPackageErrors.WidgetCodeTaken, MyPackageMessages.WidgetCodeTaken, MessageArguments.Of(("code", code)));
+```
+
+文案键要在 10 个区域文件里都写上，漏了架构测试会失败，见[多语言](/basics/i18n)。
+
+## 选哪一种
+
+| 写法 | 状态码 | 什么时候用 |
+| --- | --- | --- |
+| `Error.Validation` | 400 | 填的内容不对 |
+| `Error.NotFound` | 404 | 数据不存在，或不归当前租户 |
+| `Error.Conflict` | 409 | 和现有数据或状态冲突，如重名、已审批 |
+| `Error.Denied` | 403 | 有登录但不允许这么做 |
+| `Error.Unavailable` | 503 | 依赖的服务暂时用不了，稍后可重试 |
+
+错误码的写法是 `<包名大写>_<种类>_<三位编号>`，种类和上表对应，编号在包内不重复。
+
+::: warning 不归自己的数据也返回 NotFound
+返回 Denied 等于告诉对方「这条数据存在」。别的租户的数据，一律当作查不到。
+:::
+
+空值、长度、格式不用自己判断，写在请求类型上就行，不通过时自动返回 400 `KERNEL_VALIDATION_003`，响应的 `errors` 里按字段列出原因：
+
+```csharp
+public sealed record CreateWidgetRequest(
+    [Required, StringLength(64, MinimumLength = 1)] string Code,
+    [Required, StringLength(100, MinimumLength = 1)] string Name);
+```
+
+## 失败往上交
+
+调用别的服务或仓储得到失败时，把 `Error` 原样返回，不用包装：
+
+```csharp
+var added = await widgets.AddAsync(widget, context.CancellationToken).ConfigureAwait(false);
+if (added.IsFailure)
+{
+    return added.Error!;
+}
+```
+
+- 返回失败会回滚这次操作里的所有写入，见[事务与并发](/basics/transaction)。
+- 不要用 `try/catch` 把异常吞掉再返回成功。没料到的异常交给框架，用户看到 500，详情在「平台管理 › 系统日志 › 异常日志」里。
+- `Result<T>` 不能装空值。查不到也算正常的场景，返回 `Result<Maybe<T>>`。
+
+批量操作里单条失败不影响其他条，失败的收进 `BatchResult`，写法见[操作](/basics/operation)。
+
+## 前端收到什么
+
+所有失败都是同一种格式（Problem Details），`detail` 已经按界面语言翻译好：
+
+```json
+{
+  "title": "Conflict",
+  "status": 409,
+  "detail": "编码 'A01' 已被占用。",
+  "code": "MYPACKAGE_CONFLICT_001",
+  "traceId": "8f0c…"
+}
+```
+
+前端的请求失败会抛出 `ApiError`，`message` 就是上面的 `detail`。保存、删除这类动作用 `runWithToast` 包起来，成功和失败都会提示，成功后再刷新列表：
+
+```ts
+import { widgets } from '~/contracts'
+import { runWithToast } from '~/composables'
+
+await runWithToast('save', () => widgets.create({ code: form.code, name: form.name }), reload)
+```
+
+第一个参数是动作：`save`、`delete` 或 `status`，决定成功时说哪句话。
+
+需要按错误分别处理时比较错误码，不要比较文案：
+
+```ts
+import { ApiError } from '~/request'
+
+try {
+  await widgets.create({ code: form.code, name: form.name })
+}
+catch (error) {
+  if (error instanceof ApiError && error.code === 'MYPACKAGE_CONFLICT_001')
+    focusCode()
+  else
+    throw error
+}
+```
+
+## 表单的错误显示在哪
+
+- **前端自己能判断的**（必填、格式）：用 `useFieldErrors` 显示在字段下方，见[编辑表单](/basics/form)。
+- **后端返回的**：一律弹提示，不放在字段下方。
+
+批量操作整体返回 200，失败的在 `failed` 里。用 `throwOnFailed` 把它转成一条错误，否则界面会提示成功：
+
+```ts
+import { throwOnFailed } from '~/request'
+
+await runWithToast('delete', async () => throwOnFailed(await widgets.delete({ ids })), reload)
+```
+
+## 常见的框架错误码
+
+开发时会反复碰到这几个。返回 404 又没有错误码的，是接口本身不存在，多半没重启后端：
+
+| 错误码 | 原因 |
+| --- | --- |
+| `KERNEL_VALIDATION_003` | 字段没通过请求类型上的注解，看 `errors` |
+| `KERNEL_VALIDATION_004` | 没通过请求自己写的 `IValidatableObject` 校验 |
+| `SECURITY_DENIED_001` | 没登录，或令牌已失效 |
+| `SECURITY_DENIED_004` | 缺权限，`detail` 里有要的权限码，见[权限码](/basics/permission) |
+| `PERSISTENCE_VALIDATION_001` | 用平台账号写了租户数据 |
+| `PERSISTENCE_CONFLICT_001` | 数据已被别人改过 |
+| `PERSISTENCE_CONFLICT_003` | 撞上唯一索引 |
+| `PERSISTENCE_UNEXPECTED_001` | 只读操作里写了库 |
+
+失败的响应都带 `traceId`，拿它到「平台管理 › 系统日志 › 链路追踪」里能查到这次请求的全过程。
+
+## 相关
+
+- 设断点、看 SQL、看接口文档：[调试](/basics/debugging)
+- 更多现象和处理办法：[常见问题与排查](/reference/troubleshooting)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/form
+
+# 编辑表单
+
+新建和编辑大多在弹窗里做。`XEditModal` 管标题、保存和加载状态，`XhFormRoot` 管排布与提交，你只写字段、校验和保存。
+
+## 写一个编辑弹窗
+
+接着[列表页](/basics/list-page)的岗位例子，新建与编辑共用一个弹窗：
+
+::: code-group
+
+```vue [components/PositionEditModal.vue]
+<script lang="ts" setup>
+import type { ResponseOf } from '~/contracts'
+import { reactive, ref, useId } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { XEditModal, XInput, XNumberInput } from '~/components'
+import { runWithToast, useFieldErrors } from '~/composables'
+import { positions as positionsApi } from '~/contracts'
+
+type PositionRow = ResponseOf<'positions.list'>['items'][number]
+
+defineOptions({ name: 'PositionEditModal' })
+const emit = defineEmits<{ saved: [] }>()
+const { t } = useI18n()
+
+const open = ref(false)
+const saving = ref(false)
+const editing = ref<PositionRow | null>(null) // null 即新建
+const form = reactive({ code: '', name: '', order: 0 as number | null })
+
+const formId = useId()
+// 返回「字段名 → 错误文案」，没问题的给 false
+const errors = useFieldErrors({
+  root: formId,
+  validate: () => ({
+    name: !form.name.trim() && t('common.messages.field_required', { field: t('organization.positions.fields.name') }),
+    code: !form.code.trim() && t('common.messages.field_required', { field: t('organization.positions.fields.code') }),
+  }),
+})
+
+function start(row: PositionRow | null) {
+  editing.value = row
+  Object.assign(form, { code: row?.code ?? '', name: row?.name ?? '', order: row?.order ?? 0 })
+  errors.clear()
+  open.value = true
+}
+
+async function save() {
+  const body = { name: form.name.trim(), order: form.order ?? 0 }
+  const row = editing.value
+  // 更新是整体替换：表单里没有的字段（状态、说明）要原样带回
+  if (row)
+    await positionsApi.update({ id: row.id, status: row.status, description: row.description, ...body })
+  else
+    await positionsApi.create({ code: form.code.trim(), ...body })
+}
+
+async function onSubmit() {
+  if (!errors.check())
+    return
+  saving.value = true
+  // 成功才执行第三个参数；失败只提示原因，弹窗不关
+  await runWithToast('save', save, () => {
+    open.value = false
+    emit('saved')
+  })
+  saving.value = false
+}
+
+defineExpose({ start })
+</script>
+
+<template>
+  <!-- form-id 让弹窗的保存钮成为这张表单的提交钮 -->
+  <XEditModal
+    v-model:show="open"
+    :title="editing ? t('organization.positions.edit_title') : t('organization.positions.create_title')"
+    :loading="saving"
+    :form-id="formId"
+  >
+    <XhFormRoot :id="formId" class="xh-edit-form-grid" novalidate @submit="onSubmit">
+      <XhFieldRoot :invalid="errors.invalid('name')" required>
+        <XhFieldLabel>{{ t('organization.positions.fields.name') }}</XhFieldLabel>
+        <XhFieldControl>
+          <XInput v-model:value="form.name" name="name" clearable />
+        </XhFieldControl>
+        <XhFieldErrorText>{{ errors.error('name') }}</XhFieldErrorText>
+      </XhFieldRoot>
+      <!-- 编码同样写，编辑时加 :disabled="!!editing"；两列排布，xh-span-2 占一整行 -->
+      <XhFieldRoot class="xh-span-2">
+        <XhFieldLabel>{{ t('organization.positions.fields.order') }}</XhFieldLabel>
+        <XhFieldControl>
+          <XNumberInput v-model:value="form.order" name="order" :min="0" />
+        </XhFieldControl>
+      </XhFieldRoot>
+    </XhFormRoot>
+  </XEditModal>
+</template>
+```
+
+```vue [index.vue]
+<script lang="ts" setup>
+const editorRef = ref<InstanceType<typeof PositionEditModal> | null>(null)
+
+function onAction({ key, row }: SchemaActionPayload) {
+  if (key === 'create')
+    editorRef.value?.start(null)
+  else if (key === 'edit' && row)
+    editorRef.value?.start(row as PositionRow)
+}
+</script>
+
+<template>
+  <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
+    <PositionEditModal ref="editorRef" @saved="schemaPageRef?.reload()" />
+  </SchemaPage>
+</template>
+```
+
+:::
+
+## 校验写在哪，错误显示在哪
+
+- **前端能查出来的**都写进 `validate`，包括几个字段一起看的，如「结束不能早于开始」。提交时显示在字段下方，改对后自动消失。想一离开字段就提示，加 `@focusout="errors.reveal('code')"`。
+- **后端返回的**（编码重复、没有权限）由 `runWithToast` 显示成顶部的轻提示，这句话怎么来的见[错误处理](/basics/error)。
+
+## 选哪个控件
+
+都从 `~/components` 引入，值用 `v-model:value` 绑定：
+
+| 要填什么 | 控件 |
+| --- | --- |
+| 文本、密码、多行 | `XInput`，用 `type` 区分 |
+| 数字 | `XNumberInput` |
+| 下拉框，单选或多选 | `XSelect`，多选写 `multiple` |
+| 选用户、选单据，边输边找 | `XCombobox` |
+| 选部门这类有上下级的 | `XTreeSelect` |
+| 两三个选项一眼看全 | `XSegmented` |
+| 是与否 | `XhSwitch`（用 `v-model:checked`） |
+| 日期、日期区间、时刻 | `XDatePicker`、`XDateRangePicker`、`XTimeField` |
+| 一张图或一个附件 | `XFileRefUpload`，写法见[文件](/advanced/file) |
+
+::: warning
+`XhFieldControl` 里要恰好放一个输入控件。旁边再放个按钮会直接报错，整张表单出不来；按钮放到它外面。
+:::
+
+## 下拉框的选项从哪来
+
+- 固定的几个值：直接写 `options`。
+- 数据字典：`useDictOptions`，见[字典](/advanced/settings)。
+- 别的接口，一次能取完：`useAsyncOptions(loadPositions)`，`loadPositions` 返回 `[{ label, value }]`。
+
+部门是一棵树，给 `XTreeSelect` 用要转一下：
+
+```ts
+type DepartmentNode = ResponseOf<'departments.tree'>['items'][number]
+
+function toOptions(nodes: DepartmentNode[]): TreeSelectOption[] {
+  return nodes.map(node => ({ label: node.department.name, value: node.department.id, children: toOptions(node.children) }))
+}
+const departmentOptions = ref<TreeSelectOption[]>([]) // 类型来自 ~/types
+departmentsApi.tree({ keyword: null }).then(({ items }) => departmentOptions.value = toOptions(items), toastLoadFailed)
+```
+
+## 选用户：边输边查
+
+数据一次取不完时，给 `XCombobox` 写上 `remote`，按输入的字去后端查：
+
+```ts
+const userOptions = ref<SelectOption[]>([]) // 类型来自 ~/types
+
+async function searchUsers(keyword: string) {
+  try {
+    const { items } = await usersApi.list({ page: { index: 1, size: 20 }, filters: [], sorts: [], keyword })
+    userOptions.value = items.map(user => ({ label: user.displayName, value: user.id }))
+  }
+  catch (error) {
+    toastLoadFailed(error)
+  }
+}
+```
+
+```vue
+<XCombobox v-model:value="form.leaderId" remote clearable :options="userOptions" @search="searchUsers" />
+```
+
+- 打开弹窗时先调一次 `searchUsers('')`，不然打字前下拉是空的。
+- 编辑时框里显示一串 ID，是选项里没有已选的那个人，照 `src/modules/organization/views/departments/use-departments.ts` 的 `searchLeaders` 补进去。
+- 使用的人要有 `identity.users.read`，部门树要 `organization.departments.read`，没有会提示没有权限。
+
+## 日期怎么存取
+
+`XDatePicker` 的值是毫秒数，接口要的是 UTC 时间，打开和提交时各转一次；要选到时分加 `show-time`：
+
+```ts
+form.expiresAt = row.expiresAt ? Date.parse(row.expiresAt) : null
+const expiresAt = form.expiresAt === null ? null : new Date(form.expiresAt).toISOString()
+```
+
+## 选了这个，那个跟着变
+
+写在控件的事件里，不要用 `watch`：编辑回填时它也会触发，把原值清掉。
+
+```ts
+// <XTreeSelect :value="form.departmentId" @update:value="changeDepartment" …
+function changeDepartment(id: string | number | null) {
+  form.departmentId = id
+  form.positionId = null
+}
+```
+
+用 `v-if` 藏起来的字段，`validate` 里也要加同样的条件，否则点保存没反应，又看不到错误。
+
+## 主单带几行明细
+
+明细放一个数组，每行给一个自己的 `key`，用下标当 `key`，删中间一行时内容会串：
+
+```ts
+let nextKey = 0
+const newLine = () => ({ key: nextKey++, name: '', quantity: 1 as number | null })
+const lines = ref([newLine()])
+```
+
+写在 `XhFormRoot` 后面：
+
+```vue
+<div v-for="(line, index) in lines" :key="line.key" class="flex gap-2">
+  <XInput v-model:value="line.name" :aria-label="t('orders.line_name')" />
+  <XNumberInput v-model:value="line.quantity" :min="1" :aria-label="t('orders.quantity')" />
+  <XIconButton icon="lucide:x" tone="danger" :label="t('common.actions.delete')" @click="lines.splice(index, 1)" />
+</div>
+<XhButton variant="dashed" size="sm" @click="lines.push(newLine())">{{ t('orders.add_line') }}</XhButton>
+```
+
+主单和明细放进同一个请求提交，后端在一个[事务](/basics/transaction)里存。带逐行标红的完整例子看 `src/modules/access/views/constraint-rules`。
+
+## 给字段加说明
+
+把 `XhFieldLabel` 换成 `XFieldLabel`，说明写在它的 `help` 上，字段名后面会出现一个问号。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/i18n
+
+# 多语言与时区
+
+系统自带 10 种语言：简体中文、繁体中文、英语、日语、韩语、德语、法语、西班牙语、葡萄牙语和俄语。你写的每一句给用户看的话，都放进文案文件，不写死在代码里。10 个文件少翻一句，测试就会失败，所以不会上线后才发现漏了。
+
+文案分两处：后端返回的错误、权限名放后端，页面上的字放前端。
+
+## 后端文案
+
+以「编码已被占用」为例，真实文件看 `XiHan.BasicApp.Settings/Localization`。先在 `<包>Messages.cs` 声明键，再在 10 个区域文件里各写一句：
+
+::: code-group
+
+```csharp [MyPackageMessages.cs]
+/// <summary>
+/// 编码已被占用
+/// </summary>
+public const string WidgetCodeTaken = "mypackage.widget.code_taken";
+```
+
+```json [Localization/zh-CN.json]
+{
+  "mypackage.widget.code_taken": "编码 '{code}' 已被占用。"
+}
+```
+
+```json [Localization/en-US.json]
+{
+  "mypackage.widget.code_taken": "Code '{code}' is already taken."
+}
+```
+
+:::
+
+用在错误里时，占位符按名字给值：
+
+```csharp
+return Error.Conflict(MyPackageErrors.WidgetCodeTaken, MyPackageMessages.WidgetCodeTaken, MessageArguments.Of(("code", code)));
+```
+
+用户收到的就是他界面语言的那一句，操作里不用管现在是哪种语言。要在代码里直接得到翻译好的文字，如批量结果里的失败原因，写 `MyPackageMessages.WidgetCodeTaken.L(("code", code))`。
+
+键只用小写字母、数字、下划线和点，每段以字母开头。
+
+### 新加一个操作要写哪些文案
+
+| 键 | 用在哪 | 要声明常量吗 |
+| --- | --- | --- |
+| `widgets.create.title` | 接口文档的标题 | 不用 |
+| `widgets.create.description` | 接口文档的说明 | 要 |
+| `openapi.tags.widgets.name` 与 `.description` | 资源名，一个资源写一次 | 不用 |
+| `permissions.mypackage.widgets.create.name` 与 `.description` | 授权界面上的名字 | 不用 |
+
+操作 ID 和权限码里的连字符，在键里换成下划线。文件里的键与常量必须正好对上，多写、少写架构测试都会失败，并列出两边的差别。
+
+## 前端文案
+
+写在模块的 `locales/` 下，同样是 10 个文件，按层级嵌套，最外层是模块名：
+
+```ts [src/modules/mypackage/locales/zh-CN.ts]
+export default {
+  mypackage: {
+    widgets: {
+      title: '小部件',
+      deleted: '已删除 {count} 个小部件',
+    },
+  },
+}
+```
+
+页面里用 `useI18n`：
+
+```vue
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+
+const { t } = useI18n()
+</script>
+
+<template>
+  <h2>{{ t('mypackage.widgets.title') }}</h2>
+</template>
+```
+
+组件之外，如普通的 `.ts` 文件，用 `import { $t } from '~/locales'`。「保存」「取消」「删除」这类通用的词已经有了，在 `frontend/packages/locales/langs/zh-CN.ts` 的 `common` 下，先找再写。
+
+`pnpm i18n:check` 检查 10 个文件的键是否一致，以及代码里用到的键是否存在。
+
+::: warning 键要完整写出来
+写成 `` t(`mypackage.widgets.status.${status}`) `` 时检查不到，漏了翻译也不会报。选项少就逐个写全。
+:::
+
+## 语言怎样传到后端
+
+<FeUiLocaleFlowDiagram />
+
+前端的每个请求都带上当前语言，不用自己处理。自己用脚本调接口时加请求头：
+
+```http
+Accept-Language: zh-CN
+```
+
+不带时按 `XiHan:Localization:DefaultLocale` 返回，缺省是英语。
+
+## 显示时间
+
+后端存的和返回的都是 UTC 时间，显示时再换成用户的时区。
+
+- 后端的属性一律用 `DateTimeOffset`，不用 `DateTime`，否则前端显示会差几个小时。
+- 要当前时间时注入 `TimeProvider`，用 `clock.GetUtcNow()`，测试里才能拨时间。
+- 前端用 `formatDate`，它按用户在顶栏「切换时区」或偏好设置里选的时区显示：
+
+```ts
+import { formatDate } from '~/utils'
+
+formatDate(row.createdAt) // 2026-05-01 09:30:00
+formatDate(row.createdAt, 'YYYY-MM-DD')
+```
+
+列表页的字段写 `dataType: 'datetime'` 就会自动换算，不用自己调。
+
+## 按「天」统计时按哪个时区
+
+「今天的订单」对不同时区是不同的一段时间，不能直接用 UTC 的零点。后端注入 `IBusinessClock`，拿到这一天的起止：
+
+```csharp
+var today = await businessClock.DayOfAsync(clock.GetUtcNow(), context).ConfigureAwait(false);
+if (!today.TryGetValue(out var day))
+{
+    return today.Error!;
+}
+
+query = query.Where(w => w.CreatedAt >= day.Start && w.CreatedAt < day.End);
+```
+
+时区取自[系统参数](/advanced/settings)「业务时区」，缺省是 UTC。在「平台管理 › 系统设置 › 参数配置」改成 `Asia/Shanghai` 这样的名字，租户可以设自己的。
+
+## 再加一种语言
+
+前端新建 `frontend/src/languages/hi-IN/`，不用改已有的文件：
+
+- `language.ts`：`export default { name: 'हिन्दी' }`，语言切换器里显示的名字。
+- `shell.ts`：框架自带界面的文案。
+- `mypackage.ts`：某个模块的文案，文件名和模块目录名一致。
+
+可以只翻一部分，没翻的显示英语。后端的文案放进一个资源工程，用 `AddLanguagePack` 登记，再把 `hi-IN` 加进 `XiHan:Localization:Locales`。
+
+## 界面上出现了键名或英文
+
+| 现象 | 多半是 |
+| --- | --- |
+| 显示 `mypackage.widgets.title` 这样的键 | 前端没有这个键，或模块缺 `setup.ts` |
+| 中文界面冒出英文 | 这一句只有英文版，补上中文 |
+| 后端错误显示的是键名加参数 | 区域文件里没有这个键，或占位符的名字对不上 |
+| 时间差 8 小时 | 后端用了 `DateTime`，或前端没用 `formatDate` |
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/list-page
+
+# 列表页
+
+后台大半页面都是「搜索、表格、分页、批量、导入导出」。这里把它们收成一份定义：你声明有哪些字段、数据从哪来，`SchemaPage` 就派生出整页。一个字段只写一次，搜索框、表格列、导出列、导入模板都用它。
+
+## 写一个最小的列表页
+
+以岗位列表为例，接口已经由后端生成好，前端只写这一个文件：
+
+```vue [src/modules/organization/views/positions/index.vue]
+<script lang="ts" setup>
+import type { ListFieldSchema, PageSchema } from '~/components'
+import type { PageQueryMapping } from '~/contracts'
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { SchemaPage } from '~/components'
+import { positions as positionsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
+
+defineOptions({ name: 'OrganizationPositionsView' })
+
+const { t } = useI18n()
+
+// 关键字之外的搜索字段，逐个写明后端按什么比较
+const QUERY: PageQueryMapping = { filters: { status: 'eq' } }
+
+const resource: PageSchema['resource'] = {
+  page: async params => toSchemaPageResult(await positionsApi.list(toPageRequest(params, QUERY)), params),
+}
+
+const fields = computed<ListFieldSchema[]>(() => [
+  // 只用来搜索、不出列的字段写 visible: false
+  { key: 'keyword', title: t('organization.positions.keyword'), dataType: 'string', visible: false, searchable: true },
+  { key: 'name', title: t('organization.positions.fields.name'), dataType: 'string', sortable: true },
+  { key: 'code', title: t('organization.positions.fields.code'), dataType: 'string', sortable: true },
+  {
+    key: 'status',
+    title: t('organization.positions.fields.status'),
+    dataType: 'enum',
+    searchable: true,
+    options: [
+      { label: t('organization.positions.status.active'), value: 'Active' },
+      { label: t('organization.positions.status.disabled'), value: 'Disabled' },
+    ],
+  },
+  { key: 'createdAt', title: t('organization.positions.fields.created_at'), dataType: 'datetime', sortable: true },
+])
+
+const schema = computed<PageSchema>(() => ({
+  pageCode: 'organization.positions', // 每个人的表格设置按它保存，全站唯一
+  pageName: t('organization.positions.title'),
+  rowKey: 'id',
+  fields: fields.value,
+  resource,
+}))
+</script>
+
+<template>
+  <SchemaPage :schema="schema" />
+</template>
+```
+
+文件放好后，在后端[登记页面](/basics/page)，菜单里就会出现它。这时已经能用的有：搜索与重置、分页、点列头排序（可以叠加几列）、列的显隐与拖动排序、列宽、密度、全屏，以及把一组搜索条件存成「条件预设」。这些个人设置存在服务端，换台电脑也在。
+
+<FeBaseSchemaPageDiagram />
+
+## 声明字段：搜索、排序与列宽
+
+`dataType` 决定单元格怎么显示、搜索用什么控件。常用的其他属性：
+
+| 属性 | 作用 |
+| --- | --- |
+| `searchable` / `advancedSearch` | 出现在搜索栏 / 收进「高级搜索」 |
+| `searchRange` / `searchMultiple` | 日期按区间搜 / 选项可多选 |
+| `sortable` | 点列头排序 |
+| `options` / `dictCode` / `optionsLoader` | 选项写死 / 取数据字典 / 异步加载 |
+| `width` / `minWidth` / `fixed` | 列宽与固定列 |
+| `permission` | 没有这个权限码的人看不到这一列 |
+| `render` | 自己画单元格，见下一节 |
+
+区间与多选的字段要在 `QUERY` 里另外登记：
+
+```ts
+const QUERY: PageQueryMapping = {
+  filters: { name: 'contains' }, // 单值：contains、eq、ge、le
+  ranges: ['createdAt'], // 写了 searchRange 的字段
+  multiples: ['status'], // 写了 searchMultiple 的字段
+}
+```
+
+::: warning
+搜索字段没在 `QUERY` 里登记会直接报错，不会悄悄丢掉条件。能搜、能排的字段还要后端的[查询](/basics/query)允许，两边对不上时接口返回错误。
+:::
+
+## 自定义一列怎么显示
+
+给字段写 `render`，返回文字或用 `h` 画出来的内容。状态着色用现成的 `renderTag`，别的组件从 `@xihan-ui/vue` 或 `~/components` 引入：
+
+```ts
+{
+  key: 'status',
+  // …
+  render: row => row.status === 'Active'
+    ? renderTag(t('organization.positions.status.active'), 'success')
+    : renderTag(t('organization.positions.status.disabled'), 'danger'),
+},
+{
+  key: 'avatarFileId',
+  title: t('identity.users.fields.avatar'),
+  dataType: 'string',
+  width: 80,
+  render: row => h(XUserAvatar, { avatar: row.avatarFileId as string | null, name: String(row.displayName), size: 40 }),
+}
+```
+
+`render` 只管页面上怎么显示，导出不受影响。写了它的列不会自动截断长文字，要截断加 `ellipsis: true`。用 `class` 加的样式写在 `<style scoped>` 里要套一层 `:deep()`，否则不生效。
+
+## 打开页面就带上筛选条件
+
+搜索框没有「缺省值」这个属性，分两种情况办：
+
+- **每个人习惯不同**：在搜索栏选好条件，存成「条件预设」并设为默认，以后进来就是它，不用写代码。
+- **这张列表本来就只该看到一部分**：在取数时加上，搜索栏里不出现，用户也去不掉：
+
+```ts
+function buildQuery(params: SchemaQueryParams) {
+  const request = toPageRequest(params, QUERY)
+  return { ...request, filters: [...request.filters, { field: 'status', operator: 'eq', value: 'Active' }] }
+}
+
+const resource: PageSchema['resource'] = {
+  page: async params => toSchemaPageResult(await positionsApi.list(buildQuery(params)), params),
+  export: exportCenter('positions.list', buildQuery), // 导出也用它，不然会比看到的多
+}
+```
+
+这只是显示上的筛选，不能当权限用：不该看到的数据要在后端按[数据权限](/advanced/data-permission)收窄。
+
+## 加新增、编辑、删除按钮
+
+按钮写在 `actions` 里：`scope: 'page'` 放工具栏，`scope: 'row'` 收进每行末尾的「更多」菜单。点击统一从 `@action` 抛出，写了 `confirm` 的会先弹确认框。
+
+```vue
+<script lang="ts" setup>
+// 另外引入：
+// ~/components：deleteConfirmText，类型 SchemaActionPayload、SchemaPageInstance
+// ~/composables：runWithToast；~/request：throwOnFailed；vue：ref
+const schemaPageRef = ref<SchemaPageInstance | null>(null)
+
+const resource: PageSchema['resource'] = {
+  // …
+  remove: async id => throwOnFailed(await positionsApi.delete({ ids: [String(id)] })),
+}
+
+const schema = computed<PageSchema>(() => ({
+  // …
+  actions: [
+    { key: 'create', title: t('organization.positions.actions.create'), scope: 'page', tone: 'brand', icon: 'lucide:plus', permission: 'organization.positions.create' },
+    { key: 'edit', title: t('common.actions.edit'), scope: 'row', icon: 'lucide:pencil', permission: 'organization.positions.update' },
+    {
+      key: 'delete',
+      title: t('common.actions.delete'),
+      scope: 'row',
+      icon: 'lucide:trash-2',
+      tone: 'danger',
+      confirm: true,
+      confirmText: row => deleteConfirmText(t, String(row.name)),
+      permission: 'organization.positions.delete',
+    },
+  ],
+}))
+
+function onAction({ key, row }: SchemaActionPayload) {
+  if (key === 'delete' && row)
+    void runWithToast('delete', () => resource.remove?.(String(row.id)), () => void schemaPageRef.value?.reload())
+}
+</script>
+
+<template>
+  <SchemaPage ref="schemaPageRef" :schema="schema" @action="onAction">
+    <!-- 弹窗、抽屉放在默认插槽里 -->
+  </SchemaPage>
+</template>
+```
+
+没有 `permission` 对应权限的人看不到按钮，后端仍会再校验一次。只在某些行上出现的按钮写 `visible: row => …`。新建和编辑的弹窗见[编辑表单](/basics/form)。
+
+## 点一行打开详情
+
+用 `row-props` 给每一行挂点击事件：
+
+```vue
+<script lang="ts" setup>
+function rowProps(row: object) {
+  return {
+    style: 'cursor: pointer;',
+    onClick: (event: MouseEvent) => {
+      // 点的是勾选框或按钮，不算点这一行
+      if ((event.target as HTMLElement).closest('button, a, [data-part="row-select-trigger"], [data-scope="checkbox"]'))
+        return
+      openDetail(row as PositionRow)
+    },
+  }
+}
+</script>
+
+<template>
+  <SchemaPage :schema="schema" :row-props="rowProps" @action="onAction" />
+</template>
+```
+
+键盘点不到行，同时在行菜单里放一个「查看」按钮。详情内容少就在默认插槽里放弹窗，照 `src/modules/organization/views/positions` 写；内容多就跳到单独的[详情页](/basics/custom-page)。
+
+## 批量删除、批量启停
+
+不用写按钮，给出数据操作和权限码，勾选几行后就会出现在浮条上：
+
+```ts
+const resource: PageSchema['resource'] = {
+  // …
+  remove: async id => throwOnFailed(await positionsApi.delete({ ids: [String(id)] })),
+  updateStatus: async (id, enabled) => { /* 启用或停用这一条 */ },
+}
+
+const schema = computed<PageSchema>(() => ({
+  // …
+  batchRemovable: true,
+  removePermission: 'organization.positions.delete',
+  statusPermission: 'organization.positions.update',
+}))
+```
+
+别的批量操作用 `batchActionButtons` 声明，一份声明同时出行按钮和批量按钮；执行交给 `useBatchAction`，它负责确认、跳过不适用的行、列出哪几条失败和原因：
+
+```ts
+const batch = useBatchAction(() => schemaPageRef.value)
+
+// 放进 actions：...batchActionButtons({ … })
+const disableButtons = batchActionButtons({
+  key: 'disable',
+  title: t('identity.external_parties.action_disable'),
+  tone: 'danger',
+  permission: 'identity.external-parties.update',
+  applicable: row => row.status === 'Active',
+})
+
+function onAction(payload: SchemaActionPayload) {
+  if (payload.key === 'disable') {
+    batch.run<ExternalPartyRow>({
+      title: t('identity.external_parties.action_disable'),
+      tone: 'danger',
+      applicable: row => row.status === 'Active',
+      labelOf: row => row.name,
+      call: ids => externalParties.setStatus({ ids, status: 'Disabled' }),
+    }, payload)
+  }
+}
+```
+
+模板的默认插槽里放一个 `<XBatchActionDialog :controller="batch" />`。一次最多提交 100 条。
+
+## 导出与导入
+
+**导出**：写 `exportPermission` 出现「导出」按钮，再给要导出的字段写 `exportable: true`。资源里加一行 `export`，菜单里就多出「导出中心」的 CSV 与 Excel，由后台导完整份数据；不加时只能在浏览器里导 CSV，最多 5000 条。
+
+```ts
+// import { exportCenter } from '~/contracts'
+export: exportCenter('positions.list', QUERY),
+```
+
+**导入**：给字段写 `importable: true`（必填的再写 `required: true`），资源里写 `create`，工具栏就有「导入」和模板下载。浏览器读 CSV，逐行调用它：
+
+```ts
+create: record => positionsApi.create({
+  code: String(record.code ?? '').trim(),
+  name: String(record.name ?? '').trim(),
+  order: Number(record.order ?? 0),
+}),
+```
+
+数据多、要收 Excel 或要整批校验时改用服务端导入，把 `create` 换成 `importCenter: { businessType: 'users.import' }`。后端怎么写见[导入导出](/advanced/import-export)。
+
+## 换成树表
+
+资源写 `tree` 代替 `page`，一次返回整棵树，子行放在 `children` 里；再指定哪一列显示展开箭头：
+
+```ts
+type DepartmentNode = ResponseOf<'departments.tree'>['items'][number]
+
+// 接口的节点换成表格的行：字段铺平，子节点放进 children
+function toRows(nodes: DepartmentNode[]): Record<string, unknown>[] {
+  return nodes.map(node => ({ ...node.department, children: toRows(node.children) }))
+}
+
+const schema = computed<PageSchema>(() => ({
+  // …
+  tree: { defaultExpandAll: false },
+  fields: [
+    { key: 'name', title: t('organization.departments.fields.name'), dataType: 'string', treeColumn: true },
+    // …
+  ],
+  resource: {
+    tree: async ({ filters }) => toRows((await departmentsApi.tree({ keyword: String(filters.keyword ?? '') })).items),
+  },
+}))
+```
+
+树表不分页，其余写法一样，完整例子看 `src/modules/organization/views/departments`。
+
+## 显示合计
+
+后端在列表响应里多给一个 `totals` 数组，每项是一组合计（例如每个币种一项），键与列表的一行相同。前端给要显示的列写 `inTotals: true`，表格底部就会出现合计行。它是整个查询结果的合计，不只是当前页。
+
+## 插入自己的内容
+
+`SchemaPage` 留了几个插槽，不够用时往里加，不用另起一页：
+
+- 默认插槽：弹窗、抽屉。
+- `#toolbar="{ reload }"`：工具栏右侧的按钮。
+- `#expand="{ row }"`：写了它，每行前面出现展开箭头，点开显示这里的内容。
+
+## 在手机上看
+
+屏幕宽度不超过 767px 时，每一行自动排成一张卡片：操作按钮在卡片顶部，搜索条件收进「高级搜索」，批量按钮收成一个「批量操作」菜单。不用另写代码，想看表格的人可以在「表格设置」里切回去。
+
+## 相关
+
+- [代码生成](/tutorial/code-generation)：从数据表直接生成上面这些文件
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/operation
+
+# 写一个接口：操作
+
+业务接口在这里叫操作：一个类只做一件事，写一次就能同时以 HTTP、gRPC 和 MCP 工具对外提供。路由、参数绑定、鉴权、校验、事务和接口文档都由管道处理，类里只剩业务。
+
+## 最小的例子
+
+新建一个小部件。操作类和它的请求、响应放在 `Operations/<资源>/` 下：
+
+::: code-group
+
+```csharp [Operations/Widgets/CreateWidget.cs]
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = MyPackagePermissions.WidgetsCreate)]
+public sealed class CreateWidget(IRepository<Widget, Guid> widgets, IIdGenerator<Guid> ids)
+    : IOperation<CreateWidgetRequest, WidgetResponse>
+{
+    public const string Id = "widgets.create";
+
+    public async ValueTask<Result<WidgetResponse>> HandleAsync(CreateWidgetRequest request, InvocationContext context)
+    {
+        var widget = new Widget { Id = ids.NewId(), Code = request.Code.Trim(), Name = request.Name.Trim() };
+        var added = await widgets.AddAsync(widget, context.CancellationToken).ConfigureAwait(false);
+
+        // 失败是返回值，原样往上交
+        return added.IsFailure ? added.Error! : WidgetResponse.From(widget);
+    }
+}
+```
+
+```csharp [Operations/Widgets/WidgetContracts.cs]
+public sealed record CreateWidgetRequest(
+    [Required, StringLength(64, MinimumLength = 1)] string Code,
+    [Required, StringLength(100, MinimumLength = 1)] string Name);
+
+public sealed record WidgetResponse(Guid Id, string Code, string Name, DateTimeOffset CreatedAt)
+{
+    public static WidgetResponse From(Widget widget) => new(widget.Id, widget.Code, widget.Name, widget.CreatedAt);
+}
+```
+
+```csharp [MyPackageJsonContext.cs]
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true,
+    NumberHandling = JsonNumberHandling.AllowReadingFromString,
+    UseStringEnumConverter = true)]
+[JsonSerializable(typeof(CreateWidgetRequest))]
+[JsonSerializable(typeof(WidgetResponse))]
+public sealed partial class MyPackageJsonContext : JsonSerializerContext;
+```
+
+:::
+
+写完重启后端，打开 `http://localhost:9710/scalar`，`POST /api/widgets` 已经在里面。可照抄的真实代码在 `XiHan.BasicApp.Settings/Operations/Dicts`。
+
+示例为了好读省略了 `using` 和 XML 文档注释，实际要写，缺注释编译不过。
+
+- 目录和命名空间跟着操作 ID 走：`widgets.create` 放在 `Operations.Widgets`，`dict-items.list` 放在 `Operations.DictItems`。
+- 参数注解（`[Required]`、`[Range]` 等）在进入操作之前就校验，不通过返回 400 `KERNEL_VALIDATION_003` 和逐个字段的原因。跨字段的规则让请求实现 `IValidatableObject`，照 `CreateUserRequest` 写。
+- 每个操作还要有标题和说明的文案，它们是接口文档和操作日志里显示的名字，写法见[多语言与时区](/basics/i18n)。
+
+## 路由怎么来
+
+不写路由，由操作 ID `<资源>.<动词>` 推出来，资源用小写复数，多个单词用连字符：
+
+| 动词 | 请求 | 路由 |
+| --- | --- | --- |
+| `create` | 任意 | `POST /api/widgets`，成功是 201 |
+| `update` | 带 `Id` | `PUT /api/widgets/{id}` |
+| `get` | 带 `Id` | `GET /api/widgets/{id}` |
+| `list` | `PageRequest` | `POST /api/widgets:list` |
+| `delete` | `Ids` 数组 | `DELETE /api/widgets?ids=…&ids=…` |
+| 其他，如 `set-status` | 带 `Id` | `POST /api/widgets/{id}:set-status` |
+| 其他，`ReadOnly = true` | 只有标量字段 | `GET /api/widgets:options` |
+
+请求里叫 `Id` 的字段会进路径，所以引用别的资源时写全名，如 `DictId`。必须用固定地址时（对接约定好的外部系统），用 `HttpRoute = "POST /open/v1/orders"` 指定。
+
+## 谁能调用
+
+三种写法，选一种：
+
+| 写法 | 谁能调 |
+| --- | --- |
+| `Permission = MyPackagePermissions.WidgetsCreate` | 有这个权限码的人，绝大多数操作用它 |
+| `Policy = Policies.Authenticated` | 登录了就行，用于「我的资料」这类只碰本人数据的操作 |
+| 都不写 | 任何人，要登记进 `OperationContractTests` 的匿名白名单，否则测试失败 |
+
+权限码怎么声明见[权限码](/basics/permission)。改密钥、重置他人密码这类敏感操作再加 `StepUpMaxAge = StepUpMaxAges.Sensitive`：距上次验证身份超过 5 分钟，就要求重新验证。
+
+## 同时给 gRPC 和 AI 用
+
+`Expose` 决定发布到哪些协议，必须写，漏写编译报 `XHG004`。查询字典就同时给了网页、MCP 客户端和内置 AI 助手：
+
+```csharp
+[Operation(Id, Expose = Expose.Http | Expose.Mcp | Expose.Ai, Permission = SettingsPermissions.DictsRead)]
+```
+
+换协议不换规则：权限、租户和数据范围都照样生效。超出 `Http` 的操作必须只读，并登记到架构测试 `OperationExposureTests` 的 `_beyondHttp` 表里，防止不小心把写操作交给 AI。
+
+## 分页
+
+列表操作的请求统一用 `PageRequest`，响应统一用 `PageResult<T>`，查询写在 `Queries/` 里：
+
+```csharp
+public ValueTask<Result<PageResult<WidgetResponse>>> HandleAsync(PageRequest request, InvocationContext context)
+    => queries.ListAsync(request, context);
+```
+
+`PageRequest` 带页码（每页最多 500 条，缺省 20）、关键字、最多 32 个筛选和 8 个排序。能筛哪些字段由查询代码决定，见[仓储与查询](/basics/query)。
+
+## 批量
+
+对已有数据的删除、启停只做批量形态，不另写单条的。响应用 `BatchResult`：一条不行不影响其余，HTTP 仍是 200，失败的逐条列在 `failed` 里。
+
+```csharp
+public sealed record WidgetIdsRequest([Required, MinLength(1), MaxLength(100)] IReadOnlyList<Guid> Ids);
+
+// 循环里：不能删的记下原因，继续下一条
+failed.Add(new BatchFailure(id, MyPackageErrors.WidgetNotFound, MyPackageMessages.WidgetNotFound.L(("id", id))));
+// …
+return new BatchResult(succeeded, failed);
+```
+
+完整写法看 `DeleteDicts.cs`。
+
+## 几条会卡住人的规矩
+
+- 接口文档里没有新操作：多半没重启后端，或包没装进宿主，见[能力包](/basics/package)。
+- 新加的请求、响应类型没写进 `JsonContext`，编译报 `XHG002`。
+- 请求写成 `record X(…)` 这种位置记录最省心；写成带属性的类型时用 `set` 不用 `init`，否则没传的字段会丢掉缺省值。
+- 操作里不要再经管道调另一个操作，会报 `PERSISTENCE_VALIDATION_002`；共用的逻辑抽成服务。
+- 文件上传下载、第三方回调、实时连接不是操作，写成普通端点，放在 `XiHan.BasicApp.Host/Endpoints`。
+
+## 相关
+
+- 前端怎么调到它：[契约与请求](/basics/contract)
+- 在页面上试接口、打断点：[调试](/basics/debugging)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/package
+
+# 新建能力包
+
+后端由能力包拼成：一个包管一块业务，自己带着实体、操作、权限和页面，宿主决定装不装。你的业务代码放进自己的包，跟进上游时就不会和内置代码冲突。
+
+已有的包里能放下的功能直接加，出现一块新业务再建包。照抄对象是打印包 `backend/src/XiHan.BasicApp.Printing`：文件少，该有的都有。
+
+## 建工程
+
+目录名、工程名、根命名空间三者相同，放在 `backend/src/` 下：
+
+```xml [backend/src/Acme.MyPackage/Acme.MyPackage.csproj]
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Acme.MyPackage</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../XiHan.BasicApp.Contracts/XiHan.BasicApp.Contracts.csproj" />
+    <ProjectReference Include="../XiHan.BasicApp.Runtime/XiHan.BasicApp.Runtime.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <XiHanFrameworkReference Include="XiHan.Framework.Kernel" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Domain" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Persistence.Abstractions" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Persistence.SqlSugar" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Security.Abstractions" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Localization.Abstractions" />
+    <!-- 生成操作与仓储的登记代码 -->
+    <XiHanFrameworkAnalyzer Include="XiHan.Framework.Kernel.Generators" />
+    <XiHanFrameworkAnalyzer Include="XiHan.Framework.Persistence.Generators" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Localization/*.json" LogicalName="Localization/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
+```
+
+框架程序集用 `XiHanFrameworkReference` 引用，不写版本。
+
+## 写 Feature
+
+`<包>Feature.cs` 是包的入口。没有约定扫描，用到的东西都在 `Configure` 里登记：
+
+```csharp [MyPackageFeature.cs]
+[assembly: AppPackage("MyPackage", AppPackageRanks.Module)]
+
+namespace Acme.MyPackage;
+
+public sealed class MyPackageFeature : IFeature
+{
+    public Manifest Manifest { get; } = new()
+    {
+        Id = AppInfo.ManifestIdPrefix + "mypackage",
+        Package = "Acme.MyPackage",
+        Version = AppInfo.Version,
+        Primitives = 1,
+        Stability = Stability.Preview,
+        Kind = ManifestKind.Capability,
+        Requires =
+        [
+            new CapabilityRequirement(PersistenceCapabilities.Relational, PersistenceCapabilities.Version),
+            new CapabilityRequirement(SecurityCapabilities.Authorization, SecurityCapabilities.Version),
+            new CapabilityRequirement(RuntimeCapabilities.Runtime, RuntimeCapabilities.Version),
+        ],
+        Contributes = new Contributions { Permissions = MyPackagePermissions.All.Select(static p => p.Code).ToList() },
+        Entry = typeof(MyPackageFeature).FullName,
+    };
+
+    public void Configure(FeatureContext context)
+    {
+        context.Services.AddMessageCatalog(MyPackageMessages.Catalog);   // 10 种语言的文案
+        context.Services.AddGeneratedRepositories();                     // 每个实体的 IRepository
+        context.Services.AddScoped<WidgetQueries>();                     // 自己写的服务逐个登记
+        context.Services.AddPermissionCatalog("mypackage", MyPackagePermissions.All);
+        context.Services.AddPageCatalog("mypackage", MyPackagePages.All);
+        foreach (var permission in MyPackagePermissions.All)
+        {
+            context.AddPermission(permission.ToDefinition());
+        }
+
+        context.AddGeneratedOperations();                                // 本包全部操作
+    }
+}
+```
+
+- `AppPackage` 的名字决定包内各文件的前缀（`MyPackagePermissions`、`MyPackagePages` 等），小写后就是权限码与页面码的首段。
+- 业务包一律用 `AppPackageRanks.Module`，稳定级写 `Preview`，包里的操作也写 `Stability = Stability.Preview`。
+- 清单 ID 固定是 `AppInfo.ManifestIdPrefix` 加小写包名，架构测试会核对。
+- 需要的 `using` 照 `PrintingFeature.cs` 抄。
+
+::: warning 注释少写一处就编译不过
+后端把警告当错误：公开的类和成员没有 XML 文档注释（`CS1591`）、多出一个没用到的 `using`，构建都会失败。文档站的示例为了好读省掉了注释，写进仓库时要补上。
+:::
+
+## 装进宿主
+
+1. 把工程加进解决方案（用框架源码联调的话，`backend/XiHanFun.Local.slnx` 也加一份）：
+
+   ```powershell
+   dotnet sln backend/XiHan.BasicApp.slnx add backend/src/Acme.MyPackage
+   ```
+
+2. 在 `backend/src/XiHan.BasicApp.Host/XiHan.BasicApp.Host.csproj` 里加上对它的 `ProjectReference`。
+3. 在 `BasicAppHost.cs` 的 `UseFeature<…>()` 链末尾装上它：`.UseFeature<MyPackageFeature>()`。
+4. 在 `BasicAppOpenApi.cs` 的 `Groups` 里加一组 `Group("mypackage", 160)`，接口文档才会给它单独分组。
+
+列出全部操作，能看到自己的就装上了：
+
+```powershell
+dotnet run --project backend/src/XiHan.BasicApp.Host -- operations
+```
+
+## 文件放哪
+
+根目录放 `<包>` 开头的几个文件：`Feature`、`Permissions`、`Pages`、`Errors`、`Messages`、`JsonContext`，需要配置时再加 `Options`。其余进子目录，只能用下面这些目录名，用了别的架构测试就失败：
+
+| 目录 | 放什么 |
+| --- | --- |
+| `Domain/Entities`、`Domain/Services` | 实体与业务规则 |
+| `Operations/<资源>` | 操作和它的请求、响应 |
+| `Queries` | 分页、联表、投影 |
+| `Handlers`、`Jobs`、`Middleware` | 事件处理、定时任务、管道中间件 |
+| `Infrastructure` | 缓存、对外部系统的封装 |
+| `Seeds`、`Localization` | 初始数据、10 种语言的文案 |
+
+## 能引用谁
+
+只能向下引用，同一层互不引用：
+
+<ArchTierDiagram />
+
+需要别的包的能力时，注入它在 `Contracts` 里的接口，例如读系统参数用 `IConfigValueReader`，发消息用 `IMessageSender`，生成单号用 `INumberGenerator`。反过来要给别的包用，也把接口放进 `Contracts`，在自己的 `Feature` 里登记实现。
+
+## 加一个开关
+
+内置的可选模块都能用 `BasicApp:Modules:<名>:Enabled` 关掉，关了之后操作返回 404，页面与权限码也不再下发。想让自己的包也能关：在 `HostModules.cs` 加一个属性并在 `FromConfiguration` 里读它，宿主里改成 `if (modules.MyPackage) { xihan.UseFeature<MyPackageFeature>(); }`，再把键补进 `appsettings.json` 与 `ConfigurationSchema.json`。
+
+## 漏了一步会看到什么
+
+| 现象 | 漏了哪步 |
+| --- | --- |
+| 操作 404，`operations` 命令里没有 | 宿主没有 `UseFeature`，或没有调用 `AddGeneratedOperations()` |
+| 架构测试报 `Projects that are not packages the Host references` | 没写 `[assembly: AppPackage(…)]`，或宿主没有引用工程 |
+| 架构测试报 `directories not in the whitelist` | 用了上表之外的目录名 |
+| 启动时报 `Unable to resolve service` | 自己写的服务没有在 `Configure` 里登记 |
+| 编译报 `XHG002` | 请求或响应类型没有写进 `JsonContext` |
+
+## 相关
+
+- 从零做完一个功能：[后端教程](/tutorial/backend)
+- 接着写接口：[操作](/basics/operation)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/page-state
+
+# 页面状态
+
+用户选的视图、填了一半的内容、几个页面都要用的数据，该放在哪里？按它要活多久来选：
+
+| 要活多久 | 放在哪 |
+| --- | --- |
+| 离开页面就不要了 | 组件里的 `ref` |
+| 切走标签再回来还在 | 登记页面时写 `keepAlive: true`，见[自定义页面](/basics/custom-page#和标签页怎么配合) |
+| 几个页面同时用，刷新就重新取 | Pinia store |
+| 刷新后还在，只在这台电脑 | `LocalStorage` |
+| 换台电脑登录也还在 | 用户设置，跟着账号走 |
+
+[列表页](/basics/list-page)的列宽、隐藏的列和条件预设已经自动跟着账号走，不用你存。
+
+## 几个页面共用一份数据
+
+例如列表页勾了几个商品，结算页要接着用。在模块里建一个 `store.ts`：
+
+```ts [src/modules/orders/store.ts]
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+
+export interface CartItem { id: string, name: string, quantity: number }
+
+/** 待结算的商品，列表页放进来，结算页读 */
+export const useCartStore = defineStore('orders-cart', () => {
+  const items = ref<CartItem[]>([])
+  const total = computed(() => items.value.reduce((sum, item) => sum + item.quantity, 0))
+
+  /** 放进一件，已经有的加数量 */
+  function add(item: CartItem): void {
+    const existing = items.value.find(x => x.id === item.id)
+    if (existing)
+      existing.quantity += item.quantity
+    else
+      items.value.push({ ...item })
+  }
+
+  /** 清空，退出登录时也会调用 */
+  function $reset(): void {
+    items.value = []
+  }
+
+  return { items, total, add, $reset }
+})
+```
+
+页面里直接取，一处改了，用到它的页面都会变：
+
+```ts
+import { storeToRefs } from 'pinia'
+import { useCartStore } from '../../store'
+
+const cart = useCartStore()
+const { items, total } = storeToRefs(cart) // 数据用 storeToRefs 取，方法直接 cart.add(…)
+```
+
+退出登录不会刷新整个页面，store 里的数据还在内存里。为了不让下一个登录的人看到，在 `setup.ts` 里登记一次清空：
+
+```ts [src/modules/orders/setup.ts]
+import { onSettingSessionReset } from '~/stores'
+import { useCartStore } from './store'
+
+export default function setup(): void {
+  // … 登记文案等
+  onSettingSessionReset(() => useCartStore().$reset())
+}
+```
+
+- 第一个参数是 store 的名字，全站不能重复，用模块名开头。
+- `$reset` 要自己写，Pinia 不会替这种写法的 store 生成。
+- 只有一个页面用的数据不要放进来，留在页面里更好懂。
+- 当前登录的人、权限、站点设置这些已经有了，从 `~/stores` 取，如 `useAuthStore().user`。
+
+聊天就是这样做的，完整例子看 `src/modules/chat/store.ts`。
+
+## 没保存就离开时提醒
+
+填了很久的内容，点错菜单就没了。离开页面有两条路，都要拦：站内跳转用 `onBeforeRouteLeave`，刷新和关闭浏览器用 `beforeunload`。
+
+```ts
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { dialog } from '~/composables'
+
+const form = ref({ title: '', content: '' })
+const saved = ref(JSON.stringify(form.value)) // 取到数据、保存成功后都要更新它
+const dirty = computed(() => JSON.stringify(form.value) !== saved.value)
+
+// 返回 false 就留在本页
+onBeforeRouteLeave(() => !dirty.value || dialog.confirm({
+  badge: 'warning',
+  title: t('orders.unsaved_title'),
+  content: t('orders.unsaved_content'),
+  okText: t('orders.discard'),
+}))
+
+/** 刷新、关闭浏览器：浏览器弹它自己的提示，文字改不了 */
+function preventUnload(event: BeforeUnloadEvent): void {
+  if (dirty.value)
+    event.preventDefault()
+}
+onMounted(() => window.addEventListener('beforeunload', preventUnload))
+onBeforeUnmount(() => window.removeEventListener('beforeunload', preventUnload))
+```
+
+切到别的标签、关掉这个标签都算离开，会问一次；用户选了留下，标签也还在。
+
+页面开了 `keepAlive`，切走并不会丢内容，可以不拦站内跳转。但关掉它的标签，内容就没了，也不会问。
+
+::: tip 同一个页面开了两个标签
+在地址只差 `?id=` 的两个标签之间切换，触发的是 `onBeforeRouteUpdate`，不是 `onBeforeRouteLeave`。没开 `keepAlive` 的页面要把同样的判断再交给它一份。
+:::
+
+弹窗里的表单，把同样的判断放到关闭弹窗的那一步，照 `src/modules/forms/views/templates/components/FormTemplateEditor.vue` 写。
+
+## 记住用户的选择
+
+例如统计页可以看柱状图或折线图，下次打开还是上次选的那种，换台电脑也一样：
+
+```ts
+import { ref } from 'vue'
+import { useUserSettingSync } from '~/components'
+
+type ChartKind = 'bar' | 'line'
+
+const sync = useUserSettingSync('orders.statistics') // 用页面的编码
+const kind = ref<ChartKind>('bar')
+
+// 进页面时取回，没存过或取不到是 undefined
+void sync.hydrate<ChartKind>('chart').then((stored) => {
+  if (stored)
+    kind.value = stored
+})
+
+/** 用户换了一种图：先变，再存；连着点只发最后一次 */
+function changeKind(next: ChartKind): void {
+  kind.value = next
+  sync.save('chart', next)
+}
+```
+
+`'chart'` 是这一页里这项设置的名字，值可以是任何能转成 JSON 的东西，一页的全部设置加起来不超过 26 万字符。`table`、`search`、`views`、`board` 已经被列表页和看板用了，换个名字。不用写后端，存取的接口是现成的。
+
+取回来之前页面先显示缺省的样子，再跳成用户选的。介意这一下闪动，就等 `hydrate` 返回再画。
+
+::: tip 只想记在这台电脑上
+用 `~/utils` 的 `LocalStorage.set(key, value)` 和 `LocalStorage.get(key)`。它不分账号，同一台电脑换人登录也读得到，要分开就把 `useAuthStore().user?.id` 拼进键里。
+:::
+
+全公司统一的开关不要存在这里，用[系统参数](/advanced/settings)。
+
+## 相关
+
+- [自定义页面](/basics/custom-page)：取数、刷新和标签页
+- [实时推送](/advanced/realtime)：别人改了数据，页面马上变
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/page
+
+# 页面、菜单与路由
+
+加一个页面要做两件事：后端登记它的路由和权限，前端在对应位置放一个 Vue 文件。菜单自动出现，前端不写路由表，也不用到界面上新建菜单。
+
+## 后端登记页面
+
+照 `SettingsPages.cs` 写，它对应的前端在 `frontend/src/modules/settings`：
+
+```csharp [MyPackagePages.cs]
+public static class MyPackagePages
+{
+    public static PageDescriptor Widgets { get; } = new(
+        "mypackage.widgets",             // 页面码
+        "/mypackage/widgets",            // 路由
+        "mypackage.widgets.title",       // 标题的文案键，写在前端
+        "lucide:box",                    // 图标
+        100,                             // 同级排序，小的在前
+        MyPackagePermissions.WidgetsRead,
+        directory: MenuDirectories.SystemManagement);
+
+    public static IReadOnlyList<PageDescriptor> All { get; } = [Widgets];
+}
+```
+
+在 `Feature` 里登记一次，以后往 `All` 里加就行：
+
+```csharp [MyPackageFeature.cs]
+context.Services.AddPageCatalog("mypackage", MyPackagePages.All);
+```
+
+- **权限码**：没有它的人看不到菜单，也打不开页面。不填则登录就能看。
+- **目录**：`MenuDirectories` 里是现成的目录，不填就放在菜单最外层。
+- **图标**：用 `lucide:` 开头的名字，见[常用组件与图标](/basics/components)。
+- 路由只能用小写字母、数字和连字符，写错后端会启动失败。
+
+另外还有几个可选参数：`visible: false` 不在菜单里显示但能打开，`keepAlive: true` 切走标签再回来时保留页面状态，`affix: true` 固定在标签栏。
+
+## 前端放页面文件
+
+文件位置由路由决定，去掉开头的斜杠，在包名后面插入 `views`：
+
+| 路由 | 文件 |
+| --- | --- |
+| `/mypackage/widgets` | `frontend/src/modules/mypackage/views/widgets/index.vue` |
+| `/settings/numbering-rules` | `frontend/src/modules/settings/views/numbering-rules/index.vue` |
+
+第一次给这个包写页面时，把模块目录建齐：
+
+```text
+frontend/src/modules/mypackage/
+├─ setup.ts            登记这个模块的文案
+├─ locales/            10 个区域文件
+└─ views/
+   └─ widgets/
+      └─ index.vue
+```
+
+```ts [setup.ts]
+import { registerModuleLocales } from '~/locales'
+
+/** 模块的启动钩子：登记本包文案 */
+export default function setup(): void {
+  registerModuleLocales(import.meta.glob<{ default: Record<string, unknown> }>('./locales/*.ts'))
+}
+```
+
+不用在别处引用这个模块，有 `setup.ts` 就会自动加载。少了 `setup.ts` 或 `locales/`，`pnpm modules:check` 会报出来。
+
+标题键写在前端文案里，菜单和标签页都用它：
+
+```ts [locales/zh-CN.ts]
+export default {
+  mypackage: {
+    widgets: {
+      title: '小部件',
+    },
+  },
+}
+```
+
+页面内容怎么写：带搜索和表格的看[列表页](/basics/list-page)，其他的看[自定义页面](/basics/custom-page)。
+
+## 看到菜单
+
+重启后端，再刷新浏览器。开发环境每次启动都会把登记的页面写进菜单表；正式环境在部署后执行一次种子，见[种子数据](/basics/seed)。
+
+整个过程是这样：
+
+<FeBaseRouteMappingDiagram />
+
+## 菜单也能在界面上改
+
+「平台管理 › 系统权限 › 菜单管理」可以改图标、排序、所属目录、显示和启停。改过的菜单，以后执行种子时会保留这些改动，不会被代码盖回去。
+
+路由、组件路径、标题键和权限码始终以代码为准，每次都会同步。从代码里删掉一个页面，它的菜单也会跟着删掉。
+
+在界面上能新建的是目录、外部链接和内嵌网页。要新建页面，回到代码里登记。
+
+## 从一个页面跳到另一个
+
+用路由地址，要带的数据放在查询参数里。路由里不能写 `/widgets/:id` 这种参数段：
+
+```ts
+import { useRouter } from 'vue-router'
+
+const router = useRouter()
+
+await router.push({ path: '/mypackage/widgets', query: { keyword: 'A01' } })
+```
+
+对方没有这个页面的权限时会看到 403 页面。
+
+登录后先打开哪一页由 `frontend/.env` 的 `VITE_HOME_PATH` 决定；这一页打不开时，用菜单里第一个能看到的页面。
+
+## 页面出不来
+
+| 现象 | 多半是 |
+| --- | --- |
+| 菜单里没有 | 没重启后端，或浏览器没刷新；还没有就是缺权限 |
+| 平台账号看不到，租户账号能看到 | 权限码是只给租户的，见[权限码](/basics/permission) |
+| 点开是 404 页面 | 文件位置和路由对不上，浏览器控制台里会写要找的组件路径 |
+| 点开是 403 页面 | 没有这个页面的权限 |
+| 菜单上显示 `mypackage.widgets.title` | 前端没写这个文案，或 `setup.ts` 没登记 |
+| 改了图标没变化 | 有人在菜单管理里改过它，以界面上的为准 |
+
+后端登记了却没有对应文件，或有文件却没登记，集成测试 `PageViewsTests` 都会报出来。
+
+## 相关
+
+- 前端怎样调后端接口：[契约与请求](/basics/contract)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/permission
+
+# 权限码
+
+权限码控制谁能调某个接口、谁能看到某个菜单和按钮。它在后端声明一次，菜单、角色授权界面和前端的按钮都用同一个码。这篇从声明一个权限码，一直做到前端按它显示按钮。
+
+## 在后端声明
+
+权限码写成 `<包>.<资源>.<动作>`，资源和操作 ID 里的一致。操作 `widgets.create` 的权限码就是 `mypackage.widgets.create`，照 `SettingsPermissions.cs` 写：
+
+```csharp [MyPackagePermissions.cs]
+public static class MyPackagePermissions
+{
+    public const string WidgetsRead = "mypackage.widgets.read";
+    public const string WidgetsCreate = "mypackage.widgets.create";
+    public const string WidgetsUpdate = "mypackage.widgets.update";
+    public const string WidgetsDelete = "mypackage.widgets.delete";
+
+    public static IReadOnlyList<PermissionDescriptor> All { get; } =
+    [
+        new(WidgetsRead, "Read widgets", PermissionScope.Tenant, description: "View widgets."),
+        new(WidgetsCreate, "Create widgets", PermissionScope.Tenant, audited: true, description: "Create widgets."),
+        new(WidgetsUpdate, "Update widgets", PermissionScope.Tenant, audited: true, description: "Edit widgets."),
+        new(WidgetsDelete, "Delete widgets", PermissionScope.Tenant, audited: true, description: "Delete widgets."),
+    ];
+}
+```
+
+- 列表和详情共用 `read`，启停和修改共用 `update`，不用每个操作一个码。需要单独授权的动作，如导出、审核，才另设一个。
+- `audited: true` 表示用到这个权限的调用记进操作日志。写操作都标，读操作不标。
+- `external` 缺省是 `false`，只有打算开放给外部合作方账号的才写 `true`。
+
+`All` 由能力包的 `Feature` 登记，新建包时写一次，以后往 `All` 里加就行，见[能力包](/basics/package)。
+
+## 选平台还是租户
+
+`PermissionScope` 决定哪一侧的账号能用：
+
+| 值 | 谁能用 | 例子 |
+| --- | --- | --- |
+| `Tenant` | 只有租户里的账号 | 订单、合同这类业务数据 |
+| `Platform` | 只有平台账号 | 开通租户、管理套餐 |
+| `Both` | 两侧都行 | 字典、参数、文件 |
+
+::: warning superadmin 看不到自己刚写的菜单
+多半是写成了 `PermissionScope.Tenant`。平台账号有全部权限，也用不了只给租户的权限码，菜单不出现，接口返回 403。换成租户里的账号去看。
+:::
+
+## 用到操作上
+
+```csharp
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = MyPackagePermissions.WidgetsCreate)]
+```
+
+没有权限的人调它，得到 403 和 `SECURITY_DENIED_004`，操作里的代码不会执行。写了没在 `All` 里登记的码，架构测试会报 `is not declared`。
+
+这里只管「能不能做这件事」。「只能看本部门的数据」是另一回事，见[数据权限](/advanced/data-permission)。
+
+## 给它起中文名
+
+授权界面上显示的名字来自文案，10 个区域文件都要加：
+
+```json [Localization/zh-CN.json]
+{
+  "openapi.tags.widgets.name": "小部件",
+  "openapi.tags.widgets.description": "小部件的增删改查。",
+  "permissions.mypackage.widgets.create.name": "新增小部件",
+  "permissions.mypackage.widgets.create.description": "新增小部件。"
+}
+```
+
+键里的连字符换成下划线：`dict-items` 写成 `dict_items`。
+
+## 授给人
+
+重启后端后，新的权限码自动出现在授权界面，不用往数据库里插数据。
+
+- 内置角色 `admin` 和租户管理员拥有全部权限，不用单独授权。
+- 其他人：在「平台管理 › 系统权限 › 角色管理」的「权限分配」里勾上，见[角色与授权](/advanced/authorization)。
+- 租户里的人还要套餐放行。新的权限码不会自动进已有的套餐，漏了这步租户管理员也看不到，见[套餐与配额](/advanced/edition)。
+
+## 前端按它显示按钮
+
+先导出契约，前端才认得新的权限码，见[契约与请求](/basics/contract)。之后在列表页的按钮和行操作上填 `permission`，没权限的人看不到它：
+
+```ts [src/modules/mypackage/views/widgets/index.vue]
+{
+  key: 'create',
+  title: t('mypackage.widgets.create'),
+  permission: 'mypackage.widgets.create',
+  // …
+}
+```
+
+导入、导出、批量删除这些内置按钮用页面上的 `importPermission`、`exportPermission`、`removePermission`、`statusPermission`。
+
+自己写的内容用 `usePermission`：
+
+```vue
+<script setup lang="ts">
+import { usePermission } from '~/hooks'
+
+const { hasPermission } = usePermission()
+</script>
+
+<template>
+  <WidgetStats v-if="hasPermission('mypackage.widgets.read')" />
+</template>
+```
+
+传数组时有其中一个就算有。码写错了 `pnpm permissions:check` 会指出文件和行号，它包含在 `pnpm check` 里。
+
+::: danger 前端隐藏按钮不等于有了权限控制
+隐藏只是让界面干净，别人照样能直接调接口。真正拦住的是操作上的 `Permission`，两边都要写。
+:::
+
+菜单不用在前端判断，登记页面时填上权限码，没权限的人就看不到，见[页面、菜单与路由](/basics/page)。
+
+## 授权了还是看不到
+
+按这个顺序查：
+
+1. 让对方刷新整个页面。前端的权限和菜单只在打开页面时取一次。
+2. 新加进角色的人要重新登录才生效。
+3. 看接口返回的 `detail`，里面写着缺哪个权限码。
+4. 租户账号查套餐有没有放行。
+5. 查权限码的作用侧和账号在不在同一侧。
+
+## 相关
+
+- 一次调用从登录到放行要过几层：[角色与授权](/advanced/authorization)
+- 哪些操作登录就能用、不需要权限码：[操作](/basics/operation)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/query
+
+# 仓储与查询
+
+读写数据有两条路：按主键或简单条件用仓储 `IRepository`；分页列表、联表、统计写成查询类，放在 `Queries/` 里直接用 SqlSugar。两条路都自动限定当前租户、排除已删除的数据。
+
+## 增删改查
+
+每个实体都有自动生成的仓储，构造函数里注入 `IRepository<Widget, Guid>` 就能用：
+
+```csharp
+// 取一条：找不到是空，不是异常
+if (!(await widgets.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var widget))
+{
+    return Error.NotFound(MyPackageErrors.WidgetNotFound, MyPackageMessages.WidgetNotFound, MessageArguments.Of(("id", request.Id)));
+}
+
+widget.Name = request.Name.Trim();
+var updated = await widgets.UpdateAsync(widget, context.CancellationToken).ConfigureAwait(false);
+return updated.IsFailure ? updated.Error! : WidgetResponse.From(widget);
+```
+
+新增用 `AddAsync`，删除用 `RemoveAsync`，一次多条用 `FindManyAsync`、`AddRangeAsync` 等。
+
+## 按条件查一条
+
+```csharp
+var code = request.Code.Trim();
+var found = await widgets.ListAsync(
+    EntityQuery.All<Widget>().Where(new Specification<Widget>(w => w.Code == code)),
+    context.CancellationToken).ConfigureAwait(false);
+var first = found.Count == 0 ? null : found[0];
+```
+
+只想知道有没有，把 `ListAsync` 换成 `CountAsync`。条件里判断可空的日期或数字，写 `!w.DueAt.HasValue`，不写 `w.DueAt == null`。
+
+::: warning ListAsync 最多只给 1000 行
+多出来的不报错，只是读不到。要全部数据用 `ListAllAsync`。
+:::
+
+## 分页列表
+
+写成查询类，操作只转交请求。照 `XiHan.BasicApp.Settings/Queries/DictQueries.cs` 改最快，化简后是这样：
+
+```csharp [Queries/WidgetQueries.cs]
+public sealed class WidgetQueries(SqlSugarUnitOfWork unitOfWork)
+{
+    public async ValueTask<Result<PageResult<WidgetResponse>>> ListAsync(PageRequest request, InvocationContext context)
+    {
+        // 起手固定这一句：当前租户、未删除两个条件已带上
+        var query = await TenantScopedQuery.ForAsync<Widget>(unitOfWork.ConnectionFor(typeof(Widget)), context).ConfigureAwait(false);
+
+        if (!string.IsNullOrWhiteSpace(request.Keyword))
+        {
+            var keyword = request.Keyword.Trim();
+            query = query.Where(w => w.Code.Contains(keyword) || w.Name.Contains(keyword));
+        }
+
+        foreach (var filter in request.Filters)
+        {
+            var filtered = Apply(query, filter);
+            if (!filtered.TryGetValue(out query))
+            {
+                return filtered.Error!;
+            }
+        }
+
+        // 用户没点列头时的缺省顺序；按 request.Sorts 排序的写法见 DictQueries.cs
+        if (request.Sorts.Count == 0)
+        {
+            query = query.OrderBy(w => w.CreatedAt, OrderByType.Desc);
+        }
+
+        var total = new RefAsync<int>();
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
+        return new PageResult<WidgetResponse>(rows.Select(WidgetResponse.From).ToList(), total.Value, request.Page);
+    }
+
+    // 能筛什么在这里列清楚，没列的返回 400
+    private static Result<ISugarQueryable<Widget>> Apply(ISugarQueryable<Widget> query, PageFilter filter)
+    {
+        var value = filter.Value ?? string.Empty;
+        return (filter.Field, filter.Operator) switch
+        {
+            ("name", "contains") => Result.Success(query.Where(w => w.Name.Contains(value))),
+            ("status", "eq") when FilterEnums.One<WidgetStatus>(value) is { } status => Result.Success(query.Where(w => w.Status == status)),
+            _ => Error.Validation(MyPackageErrors.QueryUnsupported, MyPackageMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
+        };
+    }
+}
+```
+
+最后在 `Feature` 里登记 `context.Services.AddScoped<WidgetQueries>()`，漏了启动就报 `Unable to resolve service`。
+
+- **字段名**是响应里的小驼峰。日期用 `FilterTimes.Of(value)` 解析，下拉多选用 `FilterEnums.Of<T>(value)`。
+- **`ToStablePageAsync`** 会在最后补上按主键排序，翻页时不会重复或漏行，自己不要再排主键。
+
+## 列表里带出名称
+
+小部件存的是 `CategoryId`，列表要显示分类名：先取一页，再把这一页的名称一次取回来：
+
+```csharp
+var categoryIds = rows.Select(w => w.CategoryId).Distinct().ToList();
+var names = (await categories.FindManyAsync(categoryIds, context.CancellationToken).ConfigureAwait(false))
+    .ToDictionary(c => c.Id, c => c.Name);
+// 组装响应时取 names.GetValueOrDefault(row.CategoryId)
+```
+
+人名同理，用 `IUserDirectory.FindAsync`。要按分类名筛选或排序时才联表：
+
+```csharp
+var client = unitOfWork.ConnectionFor(typeof(Widget));
+var widgets = await TenantScopedQuery.ForAsync<Widget>(client, context).ConfigureAwait(false);
+var categories = await TenantScopedQuery.ForAsync<WidgetCategory>(client, context).ConfigureAwait(false);
+
+var rows = await widgets.LeftJoin(categories, (w, c) => w.CategoryId == c.Id)
+    .OrderBy((w, c) => c.Name)
+    .Select((w, c) => new WidgetRow { Id = w.Id, Name = w.Name, CategoryName = c.Name })
+    .ToListAsync(context.CancellationToken).ConfigureAwait(false);
+```
+
+::: danger 联的每张表都要起手
+写成 `LeftJoin<WidgetCategory>(…)`、`client.Queryable<T>()` 或 `SqlFunc.Subqueryable<T>()` 都不带条件，会带出别的租户和已删除的数据。
+:::
+
+- 联表后要分页，照 `InboxQueries.cs` 写：自己先按主键排，再调 `ToPageListAsync`，没排的话架构测试会拦。
+- 租户表和平台表不要联：租户用独立库时，两张表不在一个库里。用上面分两次取的写法。
+
+## 主单带明细
+
+不要在循环里逐条查明细。取出这一页主单后，一次取回它们的全部明细再分组：
+
+```csharp
+var widgetIds = rows.Select(w => w.Id).ToList();
+var query = await TenantScopedQuery.ForAsync<WidgetPart>(client, context).ConfigureAwait(false);
+var parts = await query.Where(p => widgetIds.Contains(p.WidgetId)).OrderBy(p => p.LineNo)
+    .ToListAsync(context.CancellationToken).ConfigureAwait(false);
+var partsOf = parts.ToLookup(p => p.WidgetId); // partsOf[id]：没有明细时是空集合
+```
+
+明细表怎么建见[实体](/basics/entity)，主单和明细怎么一起保存见[事务与并发](/basics/transaction)。
+
+## 树
+
+一次取出全部，在内存里组树，真实例子是 `DepartmentTree.cs`：
+
+```csharp
+var query = await TenantScopedQuery.ForAsync<WidgetCategory>(client, context).ConfigureAwait(false);
+var all = await query.OrderBy(c => c.Order).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+var known = all.Select(c => c.Id).ToHashSet();
+// 上级已删除的当作顶层，否则它和下级都不会出现在树上
+var byParent = all.ToLookup(c => c.ParentId is { } parent && known.Contains(parent) ? parent : Guid.Empty);
+
+List<CategoryNode> Build(Guid parent) => byParent[parent].Select(c => new CategoryNode(c.Id, c.Name, Build(c.Id))).ToList();
+return Build(Guid.Empty);
+```
+
+改上级时要拦住「移到自己的下级里」，否则这一枝会从树上消失。
+
+## 写原生 SQL
+
+按状态计数这类统计不用写 SQL，在起手的查询上接 `.GroupBy(w => w.Status).Select(w => new { w.Status, Count = SqlFunc.AggregateCount(w.Id) })`。
+
+SqlSugar 写不出来时再用原生 SQL。租户和未删除的条件**每张表都要自己写**：
+
+```csharp
+var rows = await client.Ado.SqlQueryAsync<WidgetRow>(
+    """
+    select w.id as Id, w.name as Name, c.name as CategoryName
+    from mypackage_widget w
+    left join mypackage_widget_category c on c.id = w.category_id and c.tenant_id = w.tenant_id and c.is_deleted = @deleted
+    where w.tenant_id = @tenantId and w.is_deleted = @deleted
+    """,
+    new { tenantId = context.GetSecurity().Tenant?.Id, deleted = false },
+    context.CancellationToken).ConfigureAwait(false);
+```
+
+值一律走参数，不拼进字符串。列的别名要和属性同名，对不上的那一列是空的，不报错。
+
+## 查出来不对时
+
+| 现象 | 多半是 |
+| --- | --- |
+| 列表是空的，库里明明有 | 登录的是平台账号，而表是租户数据 |
+| 能查到别的租户的数据 | 有一张表没从 `TenantScopedQuery` 起手；或实体是 `IOwnedByTenant`，还要加 `.OwnedByCurrentTenant(context)` |
+| 搜 `abc` 找不到 `ABC` | PostgreSQL 的 `Contains` 区分大小写，编码这类字段存的时候就统一大小写 |
+| 筛选返回 400 | 字段或运算符没写进 `Apply` |
+| 查询里保存，返回 500 | `get`、`list` 和 `ReadOnly` 的操作不能写库 |
+
+想看实际执行的 SQL，见[调试](/basics/debugging)；只看本部门或本人的数据，见[数据权限](/advanced/data-permission)。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/seed
+
+# 种子数据
+
+系统一装好就得有的数据，如内置字典、缺省参数、初始账号，由种子写进数据库。种子可以反复执行，已经有的不会重复写，用户改过的也不会被盖回去。
+
+## 多数情况不用写种子
+
+下面这些只要在能力包里登记，框架自带的种子会替你写库：
+
+| 要什么 | 怎么登记 |
+| --- | --- |
+| 菜单 | 登记页面，见[页面、菜单与路由](/basics/page) |
+| 系统参数 | `context.Services.AddConfigCatalog(…)`，见[参数、字典与编号](/advanced/settings) |
+| 内置字典 | `context.Services.AddDictCatalog(…)`，见下面的例子 |
+
+```csharp [MyPackageFeature.cs]
+context.Services.AddDictCatalog("mypackage",
+[
+    new DictDescriptor("mypackage.widget-color", "小部件颜色", "业务字典", "新建小部件时可选的颜色",
+    [
+        new DictItemDescriptor("red", "红色", IsDefault: true),
+        new DictItemDescriptor("blue", "蓝色"),
+    ]),
+]);
+```
+
+编码要以包名开头，否则后端启动就报错。重启后端，在「平台管理 › 系统设置 › 字典管理」能看到它。以后改了登记里的名称，下次执行时会同步过去。
+
+## 自己写一个
+
+要往自己的表里写初始数据时，在 `Seeds/` 下实现 `ISeeder`。照 `XiHan.BasicApp.Files/Seeds/StorageConfigSeeder.cs` 写，它只有几十行：
+
+```csharp [Seeds/WidgetTypeSeeder.cs]
+/// <summary>
+/// 写入平台缺省的小部件类型
+/// </summary>
+/// <param name="types">类型仓储</param>
+/// <param name="ids">标识生成器</param>
+public sealed class WidgetTypeSeeder(IRepository<WidgetType, Guid> types, IIdGenerator<Guid> ids) : ISeeder
+{
+    /// <inheritdoc />
+    public string Name => "mypackage.widget-types";
+
+    /// <inheritdoc />
+    public int Order => SeedOrders.PlatformData + 40;
+
+    /// <inheritdoc />
+    public async ValueTask<Result> SeedAsync(InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        // 写过就不再写；已删除的也算写过，否则用户删掉的下次又长回来
+        var written = EntityQuery.All<WidgetType>().Where(new Specification<WidgetType>(t => t.Code == "default")) with { IncludeDeleted = true };
+        if (await types.CountAsync(written, context.CancellationToken).ConfigureAwait(false) > 0)
+        {
+            return Result.Success();
+        }
+
+        var type = new WidgetType { Id = ids.NewId(), OwnerTenantId = TenantIds.Platform, Code = "default", Name = "缺省类型" };
+        var added = await types.AddAsync(type, context.CancellationToken).ConfigureAwait(false);
+        return added.IsFailure ? added.Error! : Result.Success();
+    }
+}
+```
+
+再登记：
+
+```csharp [MyPackageFeature.cs]
+context.Services.AddSeeder<WidgetTypeSeeder>();
+```
+
+`Order` 小的先跑。各阶段的起点在 `SeedOrders` 里：账号 100、菜单 400、套餐 500、平台数据 600，自己的包一般用平台数据段，再加一个没人用的偏移。
+
+::: warning 种子里没有当前租户
+种子在平台一侧执行。写租户业务表（`TenantScoped…`）会报 `PERSISTENCE_VALIDATION_001`，能写的只有平台数据，如上面实现了 `IOwnedByTenant` 的类型表。
+:::
+
+## 该写什么，不该写什么
+
+先想清楚用户能不能改这份数据：
+
+- **用户会改的**（缺省存储、消息模板）：只在从没写过时写一次，之后归用户，上面的例子就是这种。
+- **由程序决定的**（内置参数的名称、菜单的路由）：每次都和代码核对，不一致就改回来。先比较再更新，免得每次启动都写一遍，照 `CodeGenTemplateSeeder.cs`。
+
+演示数据、测试数据和某个客户的数据都不放进种子。种子在每个环境都会执行，正式库里也会出现。
+
+## 什么时候执行
+
+开发环境每次启动后端都会执行一遍，由 `BasicApp:Seed:RunOnStartup` 打开。启动日志里每个种子一行：
+
+```text
+Seeder 'mypackage.widget-types' (order 640) completed.
+```
+
+正式环境缺省不随启动执行，部署后手工跑：
+
+```bash
+dotnet XiHan.BasicApp.Host.dll seed
+```
+
+开发时也可以单独跑：
+
+```powershell
+dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development -- seed --only mypackage.widget-types
+```
+
+`--only` 只跑指定的，多个用逗号隔开；`--list` 只列出名字，不写数据，不过开发环境照样会先自动建表。每个种子是一次单独的事务，有一个失败，后面的就不再执行。
+
+## 初始账号
+
+第一次执行时会建超级管理员 `superadmin`，并放进内置角色 `admin`，这个角色拥有全部权限。
+
+- 开发环境的密码在 `appsettings.Development.json` 的 `BasicApp:Seed:SuperAdminPassword`。
+- 正式环境必须自己配这个值，没配时种子报 `IDENTITY_VALIDATION_026`，账号建不出来。
+- 账号建好之后再改这个配置不起作用，改密码到界面上改。
+
+## 执行了却没效果
+
+| 现象 | 多半是 |
+| --- | --- |
+| 日志里没有这个种子 | 没写 `AddSeeder`，或包没装进宿主 |
+| 执行了，数据没变 | 只首写的种子，数据已经存在；要重来就把那一行从库里真正删掉 |
+| 后端启动不了 | 某个种子失败，看日志里 `failed with` 后面的错误码 |
+| 菜单有了，普通账号看不到 | 种子不会给角色授权，见[权限码](/basics/permission) |
+
+## 相关
+
+- 改表结构、搬历史数据：[表结构升级](/engineering/schema)
+- 所有命令：[命令行](/reference/cli)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/theme
+
+# 布局、主题与样式
+
+主色、圆角、底色、字号、控件高矮都是变量，按钮、表格、下拉、对话框、图表全都读它们。改一处，整站跟着换：换个主色，暗色模式下的各档颜色也一起算好，不用逐个组件覆盖样式。
+
+## 换成你的主色和默认外观
+
+打开这个文件，改几个常量：
+
+```ts [frontend/packages/constants/app.ts]
+export const DEFAULT_THEME_COLOR = '#0f766e' // 主色，写完整的 #rrggbb
+export const DEFAULT_THEME = THEME_LIGHT // 或 THEME_DARK、THEME_AUTO（跟随系统）
+export const DEFAULT_LAYOUT_MODE = 'side' // 布局，见下一节
+export const DEFAULT_UI_RADIUS = 0.25 // 圆角，0 到 1，越大越圆
+export const DEFAULT_FONT_SIZE = 14 // 正文字号，其他字号按比例走
+export const DEFAULT_UI_DENSITY: UiDensity = UI_DENSITY_COMFORTABLE // 或 UI_DENSITY_COMPACT，控件更矮、行距更密
+```
+
+保存后打开登录页，按钮已经是新颜色：深浅各档由主色自动算出，按钮上的字是黑是白也按底色选好。
+
+账号只存自己改过的项，没改过的都跟着这里变。登录进去还是另一种颜色，说明这个账号自己选过主色：打开右上角的「偏好设置」，点「重置偏好」再「保存」，就换成新的缺省值了。
+
+::: warning
+主色、圆角、字号在 `frontend/index.html` 里还有一份，页面加载出来之前先用它画第一眼。改了上面的常量，这里要一起改，否则刷新时会闪一下。
+:::
+
+高对比度、色弱模式、图表配色由每个人在「偏好设置」里自己选。
+
+<FeUiThemePipelineDiagram />
+
+## 改系统名和 Logo
+
+在菜单「平台管理 › 系统设置 › 站点设置」里改，保存就生效，不用重新构建。那里有系统名、Logo、浏览器图标、登录页标语和页脚版权；租户也能设置自己的一份，没填的沿用平台的。
+
+站点设置还没取到时，页面用 `frontend/.env` 里的 `VITE_APP_TITLE`、`VITE_APP_LOGO`、`VITE_APP_SUBTITLE`、`VITE_APP_DESCRIPTION`，这几个构建前改好；本地改了要重启 `pnpm dev`。
+
+## 选布局
+
+`DEFAULT_LAYOUT_MODE` 可以填七种，偏好设置的「布局」页里能逐个预览：
+
+| 值 | 名称 | 适合 |
+| --- | --- | --- |
+| `side` | 垂直 | 左侧菜单，层级较深时 |
+| `side_mixed` | 双列 | 一级图标栏加二级菜单，省横向空间 |
+| `top` | 水平 | 菜单少、层级浅 |
+| `mix` | 混合垂直 | 一级在顶部、二级在左侧，模块多时 |
+| `header_mix` | 混合双列 | 顶部一级，左侧两列 |
+| `header_sidebar` | 侧边 | 顶部品牌栏，左侧完整菜单 |
+| `full` | 内容全屏 | 不显示导航 |
+
+侧栏、顶栏、标签栏、面包屑、页脚都能单独开关，它们的缺省值在 `packages/stores/app/layout.ts`。
+
+<FeUiLayoutRegionsDiagram />
+
+## 改底色、边框和状态色
+
+除主色外的颜色在 `variables.css`，亮色写在 `:root`，暗色写在 `.dark`。值是 HSL 的三个分量，不带 `hsl()`：
+
+```css [frontend/packages/design/variables.css]
+:root {
+  --background-deep: 216 20% 95%; /* 页面底色 */
+  --card: 0 0% 100%; /* 卡片、表格 */
+  --border: 240 6% 90%;
+  --success: 142 71% 45%; /* 成功、警告、错误各一个 */
+}
+
+.dark {
+  --background-deep: 220 13% 9%;
+}
+```
+
+改了底色却没变化，多半是「动态取色」开着：它从主色推出一整套底色和边框，盖住这里的值，缺省是开的。想用自己配的底色，把 `packages/stores/app/theme.ts` 里 `themeDynamicColor` 的缺省值从 `true` 改成 `false`，它在 `ref` 和 `bindPersist` 两行各写了一次。成功、警告、错误这几个状态色不受动态取色影响。
+
+## 自己写样式
+
+能用组件就不写样式。要写时，颜色、间距、圆角、字号只取 `--xh-*` 变量，这样换主色、换暗色、调字号时你的页面也跟着变：
+
+```vue
+<template>
+  <section class="plan-card">
+    <h3 class="plan-card__title">
+      {{ title }}
+    </h3>
+  </section>
+</template>
+
+<style scoped>
+.plan-card {
+  padding: var(--xh-space-4);
+  background-color: var(--xh-bg-surface);
+  border: var(--xh-stroke-thin) solid var(--xh-border-default);
+  border-radius: var(--xh-shape-surface);
+  transition: border-color var(--xh-motion-duration-micro) var(--xh-motion-ease-enter);
+}
+
+.plan-card:hover {
+  border-color: var(--xh-border-strong);
+}
+
+.plan-card__title {
+  font-size: var(--xh-font-size-md);
+  color: var(--xh-fg-default);
+}
+</style>
+```
+
+常用的变量：
+
+| 用途 | 变量 |
+| --- | --- |
+| 文字 | `--xh-fg-default`、`--xh-fg-muted`（次要）、`--xh-fg-brand`、`--xh-fg-danger` |
+| 底色 | `--xh-bg-surface`（卡片）、`--xh-bg-subtle`（浅灰块）、`--xh-bg-brand` |
+| 间距 | `--xh-space-1`、`-2`、`-3`、`-4`… |
+| 圆角 | `--xh-shape-control`（按钮、输入框）、`--xh-shape-surface`（卡片）、`--xh-shape-inset`（嵌在里面的小块） |
+| 字号 | `--xh-font-size-xs`、`-sm`、`-md`、`-lg` |
+
+排版类的样式用 Tailwind 更省事，颜色类名也接到了同一套变量上，如 `bg-card`、`text-muted-foreground`、`border-border`：
+
+```vue
+<div class="flex items-center gap-2 text-muted-foreground">
+```
+
+还有几条由检查把关：
+
+- 不写死颜色和像素值，也不写 `--radius` 这类应用内部变量。
+- 方向写逻辑属性：`margin-inline-start`，不写 `margin-left`。
+- 过渡逐个列出属性，不写 `transition: all`。
+
+写完在 `frontend/` 里跑这三个：
+
+```bash
+pnpm lint         # 样式写法
+pnpm px:check     # 有没有新增的像素值
+pnpm token:check  # 有没有写错的变量名
+```
+
+::: warning
+表格列的 `render` 里用 `h()` 画出来的元素不带当前页面的 `scoped` 标记，给它写的样式要包一层 `:deep()`。
+:::
+
+## 在顶栏加一个按钮
+
+模块不用改布局的代码，在自己的 `setup.ts` 里登记就行。聊天的顶栏按钮就是这样加的：
+
+```ts [src/modules/orders/setup.ts]
+import { registerShellExtension } from '~/stores'
+import MyHeaderButton from './components/MyHeaderButton.vue'
+
+export default function setup(): void {
+  registerShellExtension({
+    headerToolbarItems: [MyHeaderButton], // 顶栏右侧
+    overlays: [], // 全局的抽屉、浮层
+  })
+}
+```
+
+按钮要不要显示由组件自己判断，例如没有权限时不渲染。
+
+## 相关
+
+- [常用组件与图标](/basics/components)：先看有没有现成的组件
+- [自定义页面](/basics/custom-page)：不是列表的页面怎么排版
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/basics/transaction
+
+# 事务与并发
+
+写操作自动带事务，不用自己开。这篇讲什么时候提交和回滚、主单和明细怎么一起保存、两个人同时改一条数据怎么办、用户连点两下怎么办。
+
+## 事务自动开关
+
+操作返回成功就提交，返回失败或抛异常就回滚：
+
+```csharp
+public async ValueTask<Result<WidgetResponse>> HandleAsync(CreateWidgetRequest request, InvocationContext context)
+{
+    var added = await widgets.AddAsync(widget, context.CancellationToken).ConfigureAwait(false);
+    if (added.IsFailure)
+    {
+        return added.Error!;
+    }
+
+    var logged = await logs.AddAsync(log, context.CancellationToken).ConfigureAwait(false);
+
+    // 这里返回失败，上面已经写进去的 widget 也一起回滚
+    return logged.IsFailure ? logged.Error! : WidgetResponse.From(widget);
+}
+```
+
+- 保存的结果必须往上交。忽略它继续往下走，遇到「已被别人改过」这类失败，就会对用户报成功而数据没存上。
+- `get`、`list` 和标了 `ReadOnly` 的操作不开写事务，在里面保存会得到 500 `PERSISTENCE_UNEXPECTED_001`。
+- 直接用 SqlSugar 客户端写数据时，先调 `await unitOfWork.EnsureTransactionAsync(context.CancellationToken)`，否则这次写入不在事务里。
+
+## 一次保存主单和明细
+
+写在同一个操作里就在同一个事务里，要么都存上，要么都不存。明细表怎么建见[实体](/basics/entity)：
+
+```csharp
+// 请求里带着明细，每一行的注解也会校验，不通过时错误里写着 parts[0].quantity
+public sealed record WidgetPartInput(
+    [Required, StringLength(100, MinimumLength = 1)] string Name,
+    [Range(1, 9999)] int Quantity);
+
+// 操作里：先存主单，再把它的主键填进明细
+var added = await widgets.AddAsync(widget, context.CancellationToken).ConfigureAwait(false);
+if (added.IsFailure)
+{
+    return added.Error!;
+}
+
+var rows = request.Parts.Select((p, index) => new WidgetPart
+{
+    Id = ids.NewId(),
+    WidgetId = widget.Id,
+    LineNo = index + 1,
+    Name = p.Name.Trim(),
+    Quantity = p.Quantity,
+}).ToList();
+
+// 批量写入每行一个结果，有一行失败就整单失败
+foreach (var outcome in await parts.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false))
+{
+    if (outcome.IsFailure)
+    {
+        return outcome.Error!;
+    }
+}
+```
+
+- **修改**：最省事的是整组替换，先 `RemoveRangeAsync` 删旧明细，再 `AddRangeAsync` 写新的。顺序反了会撞上旧行的唯一索引，得到 `PERSISTENCE_CONFLICT_003`。照 `ConstraintRuleService.cs` 的 `ReplaceItemsAsync` 写。
+- **只改了明细也要更新一次主单**，主单的并发戳才会变，别人同时在改时才拦得住。
+- **删除**：删主单不会自动删明细，自己先删明细再删主单，或者有明细时不让删。
+
+## 提交之后才做的事
+
+发推送、删缓存如果在提交之前就做了，回滚时收不回来。下面几种已经处理好了，在操作里直接调即可：
+
+| 要做的事 | 用什么 |
+| --- | --- |
+| 删缓存 | `CacheInvalidation.RemoveAsync`，见[缓存](/advanced/caching) |
+| 给浏览器推消息 | `IRealtimePush.SendAsync`，提交后发出，回滚就不发 |
+| 触发别的功能、调外部系统 | 发事件，和数据一起提交，见[事件](/advanced/events) |
+
+::: warning 不要在操作里直接调外部接口再保存
+对方已经扣了款，你这边保存失败回滚，两边就对不上了。先存下来、发一个事件，由事件处理去调用，失败会自动重试。
+:::
+
+## 失败了也要存下来的
+
+操作失败会回滚全部写入。登录失败计数这类「正因为失败才要记」的数据，用 `StoreScope` 单独开一个事务，不受外面影响。真实例子是 `LoginAttempts.cs`：
+
+```csharp
+var written = await StoreScope.WriteAsync(scopes, async (services, ct) =>
+{
+    // 在自己的作用域里重新取仓储，不要用外面注入的那个
+    var widgets = services.GetRequiredService<IRepository<Widget, Guid>>();
+    if (!(await widgets.FindAsync(id, ct).ConfigureAwait(false)).TryGetValue(out var widget))
+    {
+        return Result.Success();
+    }
+
+    widget.FailedCount++;
+    return await widgets.UpdateAsync(widget, ct).ConfigureAwait(false);
+}, context.CancellationToken).ConfigureAwait(false);
+written.ThrowIfFailure();
+```
+
+`scopes` 是注入的 `IServiceScopeFactory`。只读的用 `ReadAsync`，写完马上要读到的用 `ReadPrimaryAsync`。
+
+## 两个人同时改同一条
+
+甲打开编辑框，乙先保存了，甲再保存就会盖掉乙的修改。想拦住它，把并发戳随数据带给前端，保存时交回来：
+
+```csharp
+// 响应里带上
+public sealed record WidgetResponse(Guid Id, string Name, string ConcurrencyStamp);
+
+// 修改请求里要求交回
+public sealed record UpdateWidgetRequest(
+    Guid Id,
+    [Required, StringLength(100, MinimumLength = 1)] string Name,
+    [Required, StringLength(64, MinimumLength = 1)] string ConcurrencyStamp);
+
+// 操作里：用前端交回的值覆盖，再保存
+widget.ConcurrencyStamp = request.ConcurrencyStamp;
+var updated = await widgets.UpdateAsync(widget, context.CancellationToken).ConfigureAwait(false);
+```
+
+期间被别人改过，`UpdateAsync` 返回 `PERSISTENCE_CONFLICT_001`，用户看到冲突提示，刷新后重新改。每次保存都会换一个新的戳，`ConcurrencyStamp` 由基类提供，不用自己生成。完整例子看打印模板的 `UpdatePrintTemplate`。
+
+不带并发戳也能保存，结果是后保存的覆盖先保存的。字典这种很少同时改的数据就没有带。
+
+## 同时新建两条一样的
+
+先查有没有、再新增，两个请求可能同时查到「没有」。最后一道防线是唯一索引，后到的那个得到 `PERSISTENCE_CONFLICT_003`，写法见[实体](/basics/entity)。
+
+唯一索引表达不了的规则，如「同一间会议室的时间不能重叠」，用事务锁让它们排队：
+
+```csharp
+// 同一个 key 的调用逐个往下走，事务结束时自动释放
+await TransactionLocks.AcquireAsync(unitOfWork, typeof(Widget), $"room:{roomId}", context.CancellationToken).ConfigureAwait(false);
+```
+
+它只在 PostgreSQL 上加锁，用别的数据库时不会等待，不能当作唯一的保证。
+
+## 重复提交
+
+用户连点两下，或网络重试，同一个请求会到两次。前端的保存按钮在提交中会变成加载状态，挡住大部分；调用方要确保只执行一次，就在请求头里带一个幂等键：
+
+```http
+POST /api/widgets
+baggage: xihan.idempotency-key=3f0c9a52-order-1001
+```
+
+- 同一个人用同一个键再调一次，不会重复执行，直接得到第一次的结果，24 小时内有效。
+- 第一次还没处理完，第二次得到 409 `CACHING_CONFLICT_002`，稍后再试。
+- 第一次返回失败也会记住，改了内容再提交要换一个新的键；抛异常的不算，可以用原来的键重试。
+
+不带这个头就不去重。跑多个实例时要配 Redis，各实例才认得同一个键。保留多久由 `XiHan:Caching:Idempotency:TimeToLiveSeconds` 决定。
+
+## 相关
+
+- 冲突和其他失败怎么显示给用户：[错误处理](/basics/error)
+- 请求从进来到提交经过哪些步骤：[操作管道](/mastery/pipeline)

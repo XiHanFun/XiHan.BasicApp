@@ -1,0 +1,2936 @@
+# 曦寒基础应用 · 「进阶」阶段
+
+共 21 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/access-policy
+
+# 访问策略与权限条件
+
+「只能在公司内网登录」「封掉这个 IP」「给接口限流」「这个角色只有工作时间能导出」，这类限制都在页面上配，不写代码。有两个工具：
+
+- **访问策略**管请求能不能进来，和有没有权限无关。
+- **权限条件**挂在某一条授权上，满足条件时这条授权才算数。
+
+## 只允许在公司内网访问
+
+先从管理员开始，这是风险最高的一批账号：
+
+1. 打开「平台管理 › 系统权限 › 访问策略」，点「从模板新建」，选「管理员只能在办公网访问」。
+2. 编辑条件，把占位的 `203.0.113.0/24` 换成真实的办公网段。要管所有人，就删掉角色那条条件；这时来调接口的外部系统也一起被拦，要给它们的地址另建一条放行策略。
+3. 点「试运行」，填一个外网地址和一个管理员账号，看结果是不是「会拦下这个请求」。
+4. 先放着观察几天。**新建的策略一律只记录**，不会拦人，命中的请求在「平台管理 › 系统日志 › 条件命中日志」里看。
+5. 确认没有误伤，再点「启用拦截」。
+
+启用后，管理员在外网登录会得到 `ACCESS_DENIED_005`，已经登录的再调接口得到 `ACCESS_DENIED_004`。启用时系统会拿你当前的请求试一次，如果会拦下你自己，就报 `ACCESS_VALIDATION_041`，不让启用。
+
+::: tip 本机试不出效果
+本机访问时，后端看到的地址是 `127.0.0.1` 或 `::1`，不是局域网 IP。用「试运行」填地址来验证，不用换网络。
+:::
+
+## 条件怎么写
+
+一条条件是「属性 + 运算符 + 值」。同一组里全部满足才算这组成立，几组之间有一组成立就命中。例如「周末，或工作日 20 点以后」写成两组。
+
+常用的属性：
+
+| 属性 | 说明 |
+| --- | --- |
+| `environment.ip` | 客户端地址，可以填网段 |
+| `environment.geo.country` | 归属地，还有省份、城市、运营商 |
+| `environment.time`、`environment.weekday` | 时刻和星期，周一是 1 |
+| `subject.roleCodes`、`subject.departmentCodes` | 角色编码、部门编码 |
+| `subject.isImpersonating` | 是不是模仿登录 |
+| `resource.permissionCodes`、`resource.operation` | 要调用的权限码、操作 ID |
+
+时间按 `BasicApp:Access:ConditionTimeZone` 算，缺省 `Asia/Shanghai`。前面有反向代理时，先确认后端拿到的是真实 IP，见 [Nginx 与 HTTPS](/engineering/nginx)。
+
+你自己写的操作不用做任何登记，它的操作 ID 和权限码可以直接填进条件。
+
+## 命中之后怎么处理
+
+| 动作 | 效果 |
+| --- | --- |
+| 只记录 | 写一条命中日志 |
+| 拒绝 | 返回 403，错误码 `ACCESS_DENIED_004` |
+| 放行 | 这一层不再拒绝它，用来给拒绝策略开例外 |
+| 限流 | 按地址、用户或开放接口凭证计数，超出返回 429。在策略的行操作里点「设为限流」，填次数和周期 |
+
+平台和租户各有一层。平台的先判，管所有进来的请求；租户的后判，只管自己租户已登录的人。登录时还会带上账号的角色再判一次，不符合的不发令牌。
+
+<AuthPolicyEvaluationDiagram />
+
+## 封掉一个 IP，或自动封禁试密码的
+
+手工封，在「从模板新建」里选「IP 黑名单」，填上地址再启用拦截。要自动封，在系统参数 `access.security.login-auto-ban` 里打开，缺省是关的：
+
+```json
+{ "isEnabled": true, "windowMinutes": 10, "maxFailures": 20, "banMinutes": 30, "maxBanMinutes": 1440 }
+```
+
+意思是：同一个地址 10 分钟里失败 20 次就封 30 分钟，24 小时内再犯时长翻倍，最多封 1440 分钟。被封的地址一切请求都会收到 503 和 `ACCESS_UNAVAILABLE_001`。
+
+在访问策略页点「自动封禁」可以看当前名单并解封。公司出口地址建议先加一条放行策略，命中放行的失败不计数，免得一个人输错把全公司封掉。
+
+## 给一条授权加条件
+
+访问策略对所有人一视同仁。只想限制某个角色的某个权限时，用权限条件：在角色或用户的行操作里点「授权条件」，选一条授权，加条件。
+
+- 挂在**授予**上：满足才授予。例如 `environment.time` 在 9 点到 18 点之间，才能用 `mypackage.orders.export`。
+- 挂在**拒绝**上：满足才拒绝。
+
+不满足时返回 `ACCESS_DENIED_003`。前端按钮照常显示，点了才知道，因为条件和当时的地址、时间有关。
+
+配之前可以点「条件试算」，选人、选权限码、填一个假想的地址和时间，看每条授予走不走得通。内建角色 `admin` 不能挂条件。
+
+::: warning 停用条件等于放宽
+一条授权的条件全部停用后，它就变成无条件生效。想收回权限，去掉授权本身，不要停用条件。
+:::
+
+## 把自己锁在外面了怎么办
+
+在宿主配置里关掉，重启后进去改好再打开：
+
+```json [appsettings.json]
+"BasicApp": {
+  "Access": {
+    "AccessPolicyEnabled": false,          // 访问策略总开关
+    "PermissionConditionMode": "LogOnly"   // 权限条件只记录、不拦截
+  }
+}
+```
+
+被自动封禁的地址不受这个开关影响，等到期，或让别的管理员从别的网络登录后解封。
+
+## 相关
+
+- [角色与授权](/advanced/authorization)：授予、拒绝的合并次序，条件在哪一层生效。
+- [账号安全](/advanced/account-security)：只限制单个账号的登录地址时更简单的做法。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/account-security
+
+# 账号安全
+
+密码会泄露，电脑会忘了锁。系统内置**双因素**登录、敏感操作二次验证、服务端锁屏和登录 IP 白名单。写业务时通常只要做一件事：给删除、重置这类危险操作加上二次验证。
+
+## 给危险操作加二次验证
+
+在操作上写 `StepUpMaxAge`，意思是「最近 5 分钟内验证过身份才能做」：
+
+```csharp [Operations/Orders/DeleteOrders.cs]
+[Operation(Id, Expose = Expose.Http, Permission = MyPermissions.OrdersDelete, StepUpMaxAge = StepUpMaxAges.Sensitive)]
+public sealed class DeleteOrders(IRepository<Order, Guid> orders) : IOperation<OrderIdsRequest, BatchResult>
+{
+    public const string Id = "orders.delete";
+    // …
+}
+```
+
+前端什么都不用写。登录超过 5 分钟后点删除，会弹出「验证身份」对话框，验证完自动重发刚才的请求。现成的例子是 `XiHan.BasicApp.Tenancy` 包里的 `DeleteTenants.cs`。
+
+::: tip 加了却不弹
+刚登录也算刚验证过，5 分钟内不会弹。想马上看到效果，在「平台管理 › 系统权限 › 二次验证规则」里给这个操作设一个更短的时间，最短 30 秒。这个页面也能给没写 `StepUpMaxAge` 的操作加要求，但只能更严，不能放宽代码里的。
+:::
+
+开了双因素的账号用它开着的方式验证；没开的用登录密码，或已验证的邮箱、手机号。连错 5 次，这次登录会被吊销。
+
+两个错误码会在接口里看到：
+
+| 错误码 | 含义 |
+| --- | --- |
+| `SECURITY_DENIED_007` | 要再验证一次身份，状态码 401。自己写客户端时要处理它 |
+| `SECURITY_DENIED_008` | 正在模仿别人，不能做这种操作，要由本人登录后做 |
+
+## 改密码规则
+
+在「平台管理 › 系统设置 › 参数配置」改 `identity.password`，下面是缺省值：
+
+```json
+{
+  "forceChange": false,
+  "minLength": 8,
+  "requireLetter": true,
+  "requireDigit": true,
+  "requireUppercase": false,
+  "requireLowercase": false,
+  "requireSymbol": false,
+  "historyDepth": 3,
+  "expiryDays": 0
+}
+```
+
+| 键 | 含义 |
+| --- | --- |
+| `forceChange` | 密码由别人设置的账号（新建、重置、初始管理员），登录后必须先改密码 |
+| `minLength` | 最短长度，6 到 128 |
+| `historyDepth` | 不能和最近几次的密码相同，`0` 不检查 |
+| `expiryDays` | 多少天后必须换，`0` 不过期 |
+
+保存后，下一次设密码就按新规则查：不符合报 `IDENTITY_VALIDATION_003`，和用过的相同报 `IDENTITY_VALIDATION_004`。已经在用的密码不受影响。全平台共用一份，租户不能单独设。
+
+自己写建账号的功能时，不要直接写密码散列。用 `UserAccountService`，它会检查规则、记历史、让旧会话失效：
+
+```csharp
+var found = await accounts.SecurityOfAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
+if (!found.TryGetValue(out var security))
+{
+    return found.Error!;
+}
+
+// mustChange: true 表示密码不是本人设的，配合 forceChange 使用
+var set = await accounts.SetPasswordAsync(security, password, mustChange: true, context).ConfigureAwait(false);
+if (set.IsFailure)
+{
+    return set.Error!; // 不符合密码规则时，这里带着具体原因
+}
+```
+
+## 密码忘了、账号锁了、手机丢了
+
+| 情况 | 怎么办 |
+| --- | --- |
+| 忘记密码 | 登录页点「忘记密码」，用邮箱收验证码重设；没填邮箱就由管理员点「更多 › 重置密码」 |
+| 密码连错 5 次被锁 | 等 15 分钟自动解开。等不及就重置密码，锁会一起解开；「解锁」按钮管不了这种 |
+| 被管理员锁定 | 只能由管理员点「更多 › 解锁」 |
+| 手机丢了，过不了双因素 | 用恢复码登录；没有恢复码由管理员点「更多 › 重置双因素」 |
+
+「更多」在用户管理每一行的右侧。「忘记密码」要先配好邮件通道，见[消息通知](/advanced/notification)。
+
+## 打开双因素登录
+
+用户自己在「个人中心 › 安全设置 › 两步验证」开启，可以同时开几种：认证器 App、邮箱验证码、短信验证码。开启后记得生成一组恢复码，每个只能用一次。
+
+要强制开启，有两种范围：
+
+- **部分人**：编辑角色，勾上「要求开启双因素」。持有这个角色的人登录后要先开好才能继续。
+- **所有人**：改系统参数 `identity.two-factor`。
+
+```json
+{ "requiredForAll": true, "rememberDeviceDays": 30 }
+```
+
+`rememberDeviceDays` 是登录第二步勾选「记住这台设备」后免验证的天数，写 `0` 就不提供这个选项。改密码或开关双因素后，记住的设备全部作废。
+
+## 锁屏
+
+用户点右上角头像菜单里的「锁屏」，设一个只在这次有效的锁屏密码。
+
+锁屏由服务端执行：锁着的时候，这个会话除了解锁和注销，调什么接口都返回 `IDENTITY_DENIED_002`，绕过页面直接调接口也不行。强制改密、强制开双因素用的是同一套机制，所以看到这个错误码，先看对方是不是还没改密码。
+
+## 限制从哪些地址登录
+
+给单个账号设名单：管理员在用户管理的编辑表单里填「登录 IP 白名单」，用户自己在「个人中心 › 安全设置」里填。每行一个 IP 或网段，如 `10.0.0.0/8`，留空不限。
+
+- 保存后立即生效，不在名单里的会话马上下线，再登录报 `IDENTITY_DENIED_030`。
+- 用户给自己设时，名单必须包含当前的地址，避免把自己锁在外面。
+- 名单写对了却全被拒，多半是前面有反向代理，后端拿到的是代理的 IP，见 [Nginx 与 HTTPS](/engineering/nginx)。
+- 真的都进不去了，把 `BasicApp:Auth:LoginIpAllowListEnabled` 改成 `false` 重启，名单会保留。
+
+要让一批人只能在公司网络里用，不用逐个填，用[访问策略](/advanced/access-policy)。
+
+## 出事时提醒本人
+
+账号被锁定、在新设备或异地登录、双因素被关掉、密码被重置时，系统会给本人发站内信，高危的同时发邮件。开关和频率在系统参数 `identity.security-alerts` 里改：
+
+```json
+{ "email": true, "cooldownMinutes": 15, "twoFactorFailureThreshold": 3 }
+```
+
+`cooldownMinutes` 是同一类提醒的最短间隔，避免有人反复试密码时刷屏；`twoFactorFailureThreshold` 是第二步连错几次就提醒。
+
+## 相关
+
+- [登录与会话](/advanced/authentication)：登录有效期、登录方式与模仿登录。
+- [安全加固](/engineering/security)：上线前要改的密钥、验证码与限流设置。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/auditing
+
+# 审计日志
+
+谁改了这条数据、什么时候改的、为什么失败、调了哪个外部接口，系统都会自动记下来，业务代码不用写日志。每次请求有一个追踪 ID，9 类日志用它串在一起。
+
+## 谁改了这条数据
+
+打开「平台管理 › 系统日志 › 变更日志」，搜这条数据的主键（接口响应里的 `id`）。每次新增、修改、删除是一行：谁改的、什么时候、改了哪些字段，点开能对比变更前和变更后。
+
+在这一行点「追踪」，能看到同一次请求还做了什么。一行都搜不到，看下面「记录改了哪些字段」。
+
+## 这个人今天做了什么
+
+打开「平台管理 › 系统日志 › 链路追踪」，维度选用户名、会话或客户端地址，选好时间范围，页面按时间列出他留下的所有日志。
+
+用户报了错、要查那一次请求时，维度选「链路追踪 ID」，这个 ID 从哪里拿见[调试](/basics/debugging#查某一次请求)。
+
+## 哪些事会被记下来
+
+| 日志 | 什么时候记 |
+| --- | --- |
+| 访问日志 | 每次接口调用，被拒绝的也记 |
+| 操作日志 | 调用了标记为审计的权限所保护的操作 |
+| 变更日志 | 数据新增、修改、删除，带前后值 |
+| 登录日志 | 登录、退出、刷新，失败的也记 |
+| 权限日志 | 角色、用户、套餐的授权变化 |
+| 异常日志 | 代码抛出异常，带堆栈 |
+| 条件命中日志 | 访问策略或权限条件起了作用 |
+| 开放接口日志 | 别的系统用签名调进来 |
+| 出站调用日志 | 我们调别人的接口 |
+
+租户只看得到自己的日志，平台页面上也只有平台自己的。
+
+## 让自己的操作进操作日志
+
+看权限码：登记时带上 `audited: true`，用这个权限码的操作就会记。增删改都应该带，查询不带：
+
+```csharp [MyPackagePermissions.cs]
+new(OrdersUpdate, "Update order", PermissionScope.Tenant, audited: true, description: "Edit orders."),
+```
+
+想在日志里多留一点说明，在操作里加一条细节：
+
+```csharp
+context.AddAuditDetail("reason", request.Reason);
+```
+
+## 记录改了哪些字段
+
+实体继承 `AppAuditedEntity` 就会记，变更前、变更后和变更字段都有。`AppEntity` 不记。
+
+写得很频繁、又不值得留痕的实体，标上 `[DiffLogIgnored]`：
+
+```csharp
+[DiffLogIgnored]
+public sealed class OrderDraft : TenantScopedAuditedEntity
+```
+
+列名里有 `password`、`secret`、`token`、`hash`、`api_key` 等字样的，值会换成 `***`。自己的敏感列照这个规律起名，就不会把原文留在日志里。
+
+::: warning 三种写法不留变更日志
+- 不经仓储，直接用 SqlSugar 的 `Updateable`、`Deleteable` 改数据。
+- 在定时任务、事件处理器里改数据。
+- 调用最后失败了，数据已回滚。
+:::
+
+## 记录调用外部接口
+
+登记 `HttpClient` 时加一句：
+
+```csharp
+context.Services.AddHttpClient("logistics").AddOutboundCallLog();
+```
+
+之后每次调用都会记下地址、状态码、耗时和正文摘要，密码、密钥、令牌这类字段自动遮住。完整的写法见[调用外部接口](/advanced/http-client)。
+
+## 让普通端点也有名字
+
+文件上传这类不是操作的端点，加一个过滤器，访问日志和变更日志才对得上名字；`audited: true` 表示操作日志也记一条，只读的端点写 `false`：
+
+```csharp
+endpoints.MapPost("/api/contracts/{id:guid}/attachments", UploadAsync)
+    .AddEndpointFilter(new AuditedEndpointFilter("contracts.upload", audited: true));
+```
+
+## 日志会不会拖慢业务
+
+不会。日志先放进内存队列，后台成批写库；写库慢了或者出错，业务照常返回。
+
+代价是队列满了会丢掉新来的日志，并在程序日志里留一条警告。缺省能排 10000 条，流量大就调大 `BasicApp:Auditing:QueueCapacity`。
+
+<PlatformAuditPipelineDiagram />
+
+## 日志太多怎么办
+
+- **保留天数**：缺省 180 天，每天凌晨清理。在参数配置里改 `auditing.retention-days`。
+- **不记某些接口**：前端频繁轮询的接口，把操作 ID 写进 `BasicApp:Auditing:AccessLog:Exclude`。
+- **查得慢**：日志每月一张表，查询时选上时间范围，只会扫用得到的那几张。
+
+## 相关
+
+- [监控与日志](/engineering/monitoring)：程序日志、指标和链路接到自己的监控系统
+- [常见问题与排查](/reference/troubleshooting)：按错误码查原因
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/authentication
+
+# 登录与会话
+
+这篇讲写业务时怎么拿到当前用户，以及怎么改登录有效期、接上公司的企业微信或钉钉、打开**通行密钥**（用指纹、面容或设备密码登录，不用输密码）。登录方式都是开关和配置，不用改代码。
+
+## 在操作里取当前用户和租户
+
+身份只从调用上下文取，不要让前端把用户 ID 传上来：
+
+```csharp
+var security = context.GetSecurity();
+
+// 当前用户 ID；主体不是用户账号时（如插件）解析不成 Guid
+if (!Guid.TryParse(security.Principal.Id, out var userId))
+{
+    return Error.Denied(MyErrors.UserOnly, MyMessages.UserOnly);
+}
+
+// 当前租户 ID，平台一侧是 null
+var tenantId = security.Tenant?.Id;
+
+// 要姓名、邮箱时注入 IUserDirectory；多个人一次传进去，别在循环里逐个查
+var found = await users.FindAsync([userId], context.CancellationToken).ConfigureAwait(false);
+var displayName = found.GetValueOrDefault(userId)?.DisplayName;
+```
+
+保存实体时，创建人、修改人和租户会自动填，不用拿这几行去赋值。
+
+前端用 `useUserStore`（从 `~/stores` 导入）：`userInfo` 里有 `basicId`、`nickName`、`tenantId`，`isPlatform` 表示现在是不是在平台一侧。
+
+写了 `Permission` 的操作，进到代码里时一定已经登录。只要求登录、不要求权限的，改写 `Policy = Policies.Authenticated`，见[操作](/basics/operation)。
+
+## 把登录有效期改长
+
+改 `BasicApp:Auth` 的后两项，重启后端。已经登录的人不受打扰，下次续签时按新值算：
+
+```json [appsettings.json]
+"BasicApp": {
+  "Auth": {
+    "AccessTokenMinutes": 120, // 访问令牌，过期后前端自动换新，用户没有感觉
+    "RefreshTokenDays": 7,     // 多久不用要重新登录，每次续签顺延
+    "SessionMaxDays": 30       // 从登录算起的上限，天天用也要重新登录
+  }
+}
+```
+
+想让人「30 天不用重新登录」，要把 `RefreshTokenDays` 改成 `30`，只改 `AccessTokenMinutes` 没有用。`SessionMaxDays` 也要够长，两个时间哪个先到就按哪个。
+
+<ConceptTokenSessionDiagram />
+
+令牌本身撤不回来，能撤回的是会话：每次调用都会核对会话，所以注销、改密、强制下线之后，手里的令牌马上失效，别的实例最迟 30 秒。把有效期改长，不影响随时把人请下线。
+
+## 选择登录方式
+
+在「平台管理 › 系统设置 › 参数配置」改 `identity.login-methods`，列出要开的方式，缺省只有密码。保存后刷新登录页，就能看到新的入口：
+
+```json
+["password", "email", "phone", "passkey"]
+```
+
+- `email`、`phone` 要先配好邮件、短信通道，见[消息通知](/advanced/notification)。手机号要用户先在个人中心验证过。
+- `passkey` 要先配好域名，见下文。
+
+要让外人自己注册，把 `BasicApp:Auth:SelfRegistrationEnabled` 改成 `true` 并重启。注册出来的是平台账号，没有任何角色，要由管理员分配角色才看得到功能。
+
+## 接上企业微信或钉钉登录
+
+以企业微信为例，其他平台只是名字和要填的项不同：
+
+1. 在企业微信后台建一个自建应用，记下 corpid、应用 secret 和 AgentId，并登记回调地址 `https://<后端地址>/api/oauth/wecom/callback`。别的平台把 `wecom` 换成它的 `Name`；后台只让填域名的，填后端的域名。
+2. 在宿主配置里加一项。密钥不要提交，写法见[配置](/basics/configuration)：
+
+```json [appsettings.json]
+"OAuth": {
+  "Enabled": true,
+  "FrontendCallbackUrl": "/#/auth/oauth-callback",
+  "Providers": [
+    { "Name": "wecom", "ClientId": "<corpid>", "ClientSecret": "<应用 secret>", "AgentId": "<AgentId>", "DisplayName": "企业微信" }
+  ]
+}
+```
+
+3. 重启后端，刷新登录页，下方多出「企业微信」按钮。没出现，多半是 `Name` 拼错或 `ClientId` 没填，这样的项会被跳过，不报错。
+4. 每个人先用密码登录一次，在「个人中心 › 账号绑定」绑定，之后就能扫码进来。
+
+第三方登录**不会自动建账号**，没绑定就扫码会得到 `IDENTITY_DENIED_015`。扫完码提示「未能从第三方取得账号信息」，多半是密钥填错，或服务器访问不了对方的接口。
+
+`Name` 可以是 `wecom`、`dingtalk`（钉钉）、`lark`（飞书）、`wechat`（微信）、`qq`、`github`、`gitee`、`gitlab`、`google`、`microsoft`，每家要填什么，`appsettings.json` 的注释里各有一行样子。本机调试时回调地址是 `http://localhost:9100/api/oauth/<Name>/callback`。
+
+## 打开通行密钥
+
+通行密钥绑定域名，要写明前端的地址：
+
+```json [appsettings.json]
+"XiHan": {
+  "Security": {
+    "WebAuthn": {
+      "RelyingPartyId": "admin.example.com",
+      "Origins": [ "https://admin.example.com" ]
+    }
+  }
+}
+```
+
+`Origins` 除 `localhost` 外必须是 https。`RelyingPartyId` 上线后不要换，换了以后已登记的都用不了。开发环境已经配好 `localhost:9100`，直接能试。
+
+用户在「个人中心 › 安全设置 › 通行密钥」添加。用它登录不再要求第二步验证，因为设备已经验过人。
+
+## 登录不上，按错误码查
+
+<AuthLoginGatesDiagram />
+
+| 错误码 | 原因和处理 |
+| --- | --- |
+| `IDENTITY_DENIED_003` | 用户名、密码不对，或租户填错：平台账号留空，租户账号填租户 ID |
+| `IDENTITY_DENIED_004` | 账号被锁定。密码连错 5 次锁 15 分钟，怎么解见[账号安全](/advanced/account-security) |
+| `IDENTITY_DENIED_018` | 账号被停用，在用户管理里启用 |
+| `IDENTITY_DENIED_005` | 租户不存在或已停用 |
+| `IDENTITY_DENIED_019` | 租户已到期，由平台在租户列表里续期 |
+| `IDENTITY_DENIED_016` | 这种登录方式没打开 |
+| `IDENTITY_DENIED_030` | 当前 IP 不在这个账号的登录白名单里 |
+| `IDENTITY_UNAVAILABLE_001` | 一分钟内失败太多次，按提示的秒数等 |
+| `IDENTITY_DENIED_001` | 登录后又被退回登录页：会话到期，或被人下线 |
+
+次数和时长在 `BasicApp:Auth` 里改，如 `MaxFailedAccessAttempts`、`LockoutMinutes`。
+
+## 以某个用户的身份排查问题
+
+用户说「我这里看不到按钮」时，在用户管理里点「更多 › 模仿登录」，就能看到他看到的界面。缺省 30 分钟后自动结束，时长在参数 `identity.impersonation` 里改。
+
+模仿期间，`Principal.Id` 是被模仿的人，审计日志两个人都记。重置密码、改授权这类操作一律被拒。
+
+## 踢人下线，限制只在一处登录
+
+「平台管理 › 系统监控 › 在线用户」列出全部会话，点「强制下线」立即失效，对方的页面会回到登录页。
+
+在用户管理的编辑表单里关掉「允许多端登录」，这个人新登录就会挤掉旧的。允许几台，填「最大登录设备数」。
+
+## 相关
+
+- [账号安全](/advanced/account-security)：密码规则、双因素、二次验证与锁屏。
+- [多租户](/advanced/multi-tenancy)：平台账号和租户账号怎么分，怎样切换租户。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/authorization
+
+# 角色与授权
+
+操作上写了[权限码](/basics/permission)之后，谁能调用由授权决定。这里的特别之处是**多层收窄**：角色给出权限以后，还要依次过拒绝、有效期、套餐、条件等几层，每一层只能拿走权限，不能多给。所以遇到 403，要找的是「哪一层拿走了」。
+
+## 把权限给到一个人
+
+1. 在「平台管理 › 系统权限 › 角色管理」点「新增角色」。
+2. 行操作「权限分配」，把权限码从左侧挪到右侧，保存。
+3. 行操作「角色成员」，把人加进来，保存。已经有角色的话，也可以在用户管理里点「更多 › 分配角色」。
+4. 让对方重新登录，菜单和按钮就出来了。
+
+第 4 步不能省：新加的角色写在令牌里，不重新登录要等下次续签才生效。改角色的权限、把人移出角色则马上生效，对方刷新页面就能看到。
+
+你新登记的权限码会自动出现在「权限分配」里。内建角色 `admin` 持有全部权限，新功能上线后平台管理员直接能用；租户管理员还要等[套餐](/advanced/edition)放行。
+
+## 明明授权了，还是 403
+
+<AuthAuthorizationLayersDiagram />
+
+先看接口返回的错误码，它说明卡在哪一层：
+
+| 错误码 | 卡在哪里 |
+| --- | --- |
+| `SECURITY_DENIED_004` | 没有权限。依次查：角色里有没有；角色停用或到期没有；本人有没有被直接拒绝；租户的套餐放行没有 |
+| `ACCESS_DENIED_003` | 有权限，但这条授权带的条件此刻不满足，如不在工作时间 |
+| `ACCESS_DENIED_004` | 被一条访问策略拦下，与权限无关，见[访问策略](/advanced/access-policy) |
+
+## 在一个操作里按权限走不同分支
+
+多数时候在操作上写 `Permission` 就够了。只有同一个操作里，有权限和没权限的人要得到不同结果时，才注入 `IPermissionChecker` 自己判断。它给出的是过完授予、拒绝与套餐的结果，仓库里 `UpdateUser.cs` 就这么用：
+
+```csharp
+var held = await permissions.HasPermissionAsync(context.GetSecurity(), MyPermissions.OrdersExport, context.CancellationToken).ConfigureAwait(false);
+if (!held.TryGetValue(out var canExport))
+{
+    return held.Error!;
+}
+```
+
+## 同时有授予和拒绝时听谁的
+
+除了授予，还可以明确拒绝一个权限码。合并时按这个次序：
+
+<AuthGrantMergeDiagram />
+
+两条就够记：
+
+- **用户本人的拒绝最大。** 不管角色给了什么，都没有。在用户管理的「更多 › 权限直授」里设。
+- **角色的拒绝只管自己这条链。** 别的角色给的同一个权限还在。
+
+授予、拒绝和角色成员都能设生效时间与到期时间，到点自动开始和结束，适合临时授权。
+
+## 让角色继承另一个角色
+
+「部门经理」要有「员工」的全部权限再多几个，就给「部门经理」设上级「员工」：行操作「设置上级」。以后给「员工」加权限，「部门经理」自动就有。
+
+- 上级的拒绝也会传下来。
+- 停用的上级不再传权限。
+- 数据范围和字段安全不继承，每个角色各设各的。
+- 内建的 `admin` 不参与继承。
+
+## 临时交给别人代办
+
+休假时把权限借出去，用委托，不用改角色。在「平台管理 › 系统权限 › 授权申请」的「权限委托」页签点「新增委托」，选接收人、一个角色或一个权限码、到期时间。
+
+委托到期自动收回，也可以提前撤销。它不会比来源活得更久：委托人自己失去了这个权限，对方也同时失去。接收人不能再转给第三个人；委托角色时，数据范围和字段安全不跟着走。
+
+## 自己申请权限
+
+在同一页的「授权申请」页签点「发起申请」，选要的角色或权限码、写原因，就会发起一条审批流程，通过后自动授权，并按填的有效期到期。它需要开着工作流模块，审批人在流程定义里改，见[工作流](/mastery/workflow)。
+
+## 给客户、供应商开账号
+
+客户也要登录进来查自己的订单时，把他们建成外部账号。
+
+先在「平台管理 › 系统权限 › 外部主体」建一个主体，代表这家公司，再在它的「账号」里把用户挂进去。然后在代码里做两件事。
+
+登记权限码时写 `external: true`。没写的权限码，就算授给外部账号也不生效：
+
+```csharp [MyPackagePermissions.cs]
+new(OrdersRead, "View orders", PermissionScope.Both, external: true),
+```
+
+登记哪一列是「属于哪家公司」，外部账号就只看得到自己公司的行。没登记的实体不会过滤，所以给外部开放的每个实体都要登记：
+
+```csharp [MyPackageFeature.cs]
+context.Services.AddDataScopedEntity<Order, Guid>(ExternalAccounts.PartyDimension, static o => o.CustomerPartyId);
+```
+
+每家公司有一个主账号，它可以在「子账号」页给同事开账号，权限不会超过自己。
+
+授权时报 `ACCESS_VALIDATION_064`，就是这个权限码没有写 `external: true`。
+
+## 防止一个人权限过大
+
+「出纳不能同时是审计」这样的规则，在「平台管理 › 系统权限 › 约束规则」里建：
+
+| 类型 | 管什么 |
+| --- | --- |
+| 静态职责分离 | 一个人不能同时持有同组的几个角色 |
+| 动态职责分离 | 可以都持有，但一次登录里不能同时激活 |
+| 权限互斥 | 一个角色或用户不能同时直接持有同组的几个权限码 |
+| 基数 | 一个角色最多几个成员，或一个人最多几个角色 |
+| 条件 | 指派某个角色时，对方要满足的条件，如必须在某部门 |
+
+触犯时可以拒绝（报 `ACCESS_CONFLICT_012`）、只警告、只记录，或者转成一条授权申请等审批。规则只在改授权的那一刻检查，建规则之前已经有的不会被收回。
+
+## 用代码给角色和授权
+
+上线时就要带上的角色，写成种子，照 `XiHan.BasicApp.Access` 包里的 `PlatformRoleSeeder.cs` 写。运行中指派角色时注入 `RoleAssignmentService` 调 `AssignAsync`，不要直接写 `SysUserRole`：约束规则、权限变更日志和缓存失效都在这个服务里。
+
+`RoleAssignmentService` 在 `Access` 包里，只有比它层级高的包能引用。
+
+## 相关
+
+- [数据权限](/advanced/data-permission)：有权限之后，能看到哪些行、哪些字段。
+- [访问策略与权限条件](/advanced/access-policy)：按地址、时间、部门来限制。
+- [种子数据](/basics/seed)：上线时就带好内置角色。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/bot
+
+# 机器人
+
+业务消息可以发到钉钉、飞书、企业微信和 Telegram 群，正文只写一份。发到 Telegram 的消息还能带按钮：点一下就在群里把事办了，结果回到群里；同一条消息按每个群选的语言发。
+
+## 往群里发一条消息
+
+第一步，在「消息中心 › 消息模板」新增模板：编码 `order-risk`，渠道选机器人，正文写 Markdown：
+
+```md
+**订单需要复核**
+
+订单：{{number}}
+金额：{{amount}}
+```
+
+第二步，在代码里按编码发：
+
+```csharp
+public sealed class OrderRiskNotifier(IBotMessenger bot)
+{
+    public async Task<Result> NotifyAsync(Order order, InvocationContext context)
+    {
+        // 没有默认的机器人，或没有启用的模板，就不用发
+        if (!await bot.CanSendAsync(context, "order-risk").ConfigureAwait(false))
+        {
+            return Result.Success();
+        }
+
+        var queued = await bot.EnqueueAsync(context, new BotMessage(
+            "order-risk",
+            [new("number", order.Number), new("amount", order.Amount.ToString("0.00", CultureInfo.InvariantCulture))])).ConfigureAwait(false);
+        return queued.IsFailure ? queued.Error! : Result.Success();
+    }
+}
+```
+
+消息随当前事务提交，再由后台发出，失败自动重试。发到哪些群由后台配置决定，代码里不写群号。
+
+::: tip 群里没收到
+先看 `CanSendAsync` 是不是返回了 `false`：核对模板的编码、渠道、启用状态，再看有没有默认的机器人。返回 `true` 还是没收到，在后端日志里搜 `attempt 1 failed`，后面就是服务商给的原因，如关键词或加签密钥不对。
+:::
+
+运营在「消息中心 › 通知公告」里勾选机器人渠道，走的是同一条路。
+
+## 接上钉钉、飞书、企业微信
+
+1. 在群里添加自定义机器人，复制它的 Webhook 地址。
+2. 打开「集成中心 › 推送服务 › 机器人配置」，新增一个，粘贴地址；群里启用了加签或关键词的，把密钥或关键词也填上。
+
+每个服务商的第一个机器人自动设为默认，消息只发给默认的那个。平台和租户各配各的，租户里发的消息只进租户自己的群。
+
+## 接上 Telegram
+
+Telegram 机器人由平台统一管理，租户没有。
+
+1. 向 @BotFather 申请机器人，拿到 Token。
+2. 打开「集成中心 › 推送服务 › Telegram 机器人」，新增一个，填 Token、广播群的 ChatId 和管理员的用户 ID。
+3. 打开「平台管理 › 系统设置 › 参数配置」，把 `notification.telegram` 里的 `enabled` 改成 `true`。
+
+ChatId 和用户 ID 不知道时，在群里或私聊里发 `/myid`，机器人会告诉你。
+
+发什么都不回，先看第 3 步做了没有，再看后端日志。有 `conflicts with another consumer (409)`，是同一个 Token 在别处也在用，例如本机和线上共用了一个机器人，换一个。
+
+::: warning 租户里发的消息进不了 Telegram
+只有平台一侧发的消息才进 Telegram 的广播群。订单这类租户里的事要通知平台的群，用 `ITenantScopeRunner` 进到 `TenantIds.Platform` 再调 `EnqueueAsync`，照 `LoginBanAlert.cs` 写。
+:::
+
+缺省用长轮询收消息，本机没有公网地址也能用。上线后想用 Webhook，在同一个参数里填 `webhookBaseUrl`，再在 `notification.telegram.webhook-secret-token` 里填一个密钥。
+
+## 给消息加按钮
+
+按钮有两种：打开网址，和执行一个动作。
+
+```csharp
+new BotMessage(
+    "order-risk",
+    parameters,
+    [
+        BotButton.Link(MyPackageMessages.ViewOrderButton, new Uri($"https://admin.example.com/mypackage/orders?number={order.Number}")),
+        BotButton.Run(MyPackageMessages.HoldOrderButton, HoldOrderAction.ActionCode, $"{tenantId}/{order.Number}", BotButtonStyle.Danger),
+    ])
+```
+
+按钮文字写消息键，发出时按群的语言翻译。按钮只在 Telegram 上显示；其他三家会把链接接在正文后面，动作不显示。
+
+动作写一个 `IBotAction`。它在平台一侧运行，看不到租户的数据，所以上面把租户 ID 一起放进了参数，这里先进到那个租户再改：
+
+```csharp [Bots/HoldOrderAction.cs]
+public sealed class HoldOrderAction(ITenantScopeRunner tenants, IMessageLocalizer localizer) : IBotAction
+{
+    public const string ActionCode = "mypackage.orders.hold";
+
+    public string Code => ActionCode;
+
+    public async ValueTask<Result<string>> RunAsync(BotActionRequest request, InvocationContext context)
+    {
+        var (tenantId, number) = request.Argument.Split('/', 2) is [var first, var second] ? (first, second) : throw new FormatException(request.Argument);
+        var held = await tenants.RunAsync(
+            tenantId,
+            async scoped => await scoped.Services.GetRequiredService<OrderService>().HoldAsync(number, scoped.CancellationToken).ConfigureAwait(false),
+            context.CancellationToken).ConfigureAwait(false);
+        return held.IsSuccess
+            ? localizer.Localize(MyPackageMessages.OrderHeld, request.Language, MessageArguments.Of(("number", number)))
+            : held.Error!;
+    }
+}
+```
+
+在 `Configure` 里登记：
+
+```csharp
+context.Services.AddBotAction<HoldOrderAction>();
+```
+
+返回的那句话会连同处理人一起回到群里，按钮随后去掉。返回失败时数据回滚，原因只弹给点的人看，按钮还能再点。
+
+整段都能照抄的例子是登录封禁告警 `LoginBanAlert.cs`：有地址因为多次登录失败被封，群里收到消息，点「解除封禁」就放行。
+
+::: warning 谁点得动
+动作按钮只有该机器人的管理员点得动，每条消息只受理一次。这里不走后台的权限码，管理员名单就是权限，只填可信的人。
+:::
+
+## 让每个群用自己的语言
+
+同一个编码可以按语言各建一份模板。发的时候先用群里选过的语言，没选过用机器人的「缺省语言」，都没有就用简体中文那份。
+
+群里换语言发 `/language`，会列出 10 种语言的按钮，也可以直接写 `/language en`。群里只有管理员能换。
+
+## 加一个自己的命令
+
+内置命令有 `/start`、`/help`、`/myid`、`/bind`、`/language`。要加 `/stock A001` 这样查库存的，写一个处理器：
+
+```csharp [Bots/StockCommand.cs]
+public sealed class StockCommand(StockQueries stock) : ITelegramCommandHandler
+{
+    public TelegramCommand Command { get; } = new("/stock", MyPackageMessages.StockCommand, AdminOnly: true);
+
+    public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
+    {
+        var text = await stock.DescribeAsync(arguments, context.CancellationToken).ConfigureAwait(false);
+        await context.ReplyAsync(text).ConfigureAwait(false);
+    }
+}
+```
+
+```csharp
+context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
+```
+
+这几个类型在 `XiHan.BasicApp.Notification` 里，业务包要引用它。私聊机器人不需要登录，任何人都能发命令，涉及内部数据的一律写 `AdminOnly: true`。
+
+群里的命令默认不理。自己人的群，把 ChatId 加进机器人的「群组白名单」；客户的群，用下面的群绑定。
+
+## 认出这是哪个客户的群
+
+客户在自己的群里发 `/order` 查订单，机器人得知道这是哪个客户，才能只查他的数据。这种命令不写 `AdminOnly`，否则客户用不了。
+
+1. 在「集成中心 › 推送服务 › Telegram 群绑定」点「生成绑定码」，选机器人和客户。
+2. 把机器人拉进群，在群里发 `/bind 绑定码`。
+3. 回到页面点「确认绑定」。
+
+之后在命令里从 `context.Binding` 取：`OwnerTenantId` 是哪个租户，`OwnerKind` 和 `OwnerKey` 是哪个客户。没绑定的群它是空的。
+
+能选的客户缺省是外部主体（供应商、经销商等）。想绑定自己的业务对象，如项目，就实现 `ITelegramBindingOwner`，用 `AddTelegramBindingOwner` 登记。
+
+## 相关
+
+- [消息通知](/advanced/notification)：站内信、邮件、短信，模板语法也在那里
+- [Webhook](/advanced/webhook)：把事件推给别的系统，而不是发给人看
+- [AI 助手与知识库](/mastery/ai)：群内中英互译要先配好模型
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/caching
+
+# 缓存
+
+读多写少的数据放进缓存，写入后让它失效。BasicApp 的缓存统一走 `ISharedCache`：不配 Redis 时存在本进程内存，配了 Redis 时所有实例共用一份，业务代码不用改。
+
+## 写一个读穿缓存
+
+读的时候先查缓存，没有再查库并写回；写的时候删掉对应的键。参数配置的缓存 `ConfigEntries` 就是这个写法：
+
+```csharp
+public sealed class WidgetEntries(ISharedCache cache, IServiceScopeFactory scopes)
+{
+    private static readonly TimeSpan _timeToLive = TimeSpan.FromMinutes(10);
+
+    // 读：命中即返回，未命中才执行 LoadAsync
+    public async Task<WidgetEntry?> OfAsync(string owner, string code, CancellationToken cancellationToken)
+    {
+        var raw = await cache.GetOrCreateAsync(
+            KeyOf(owner, code),
+            ct => LoadAsync(owner, code, ct),
+            CacheEntryOptions.Expires(_timeToLive),
+            cancellationToken).ConfigureAwait(false);
+
+        // 空串表示「查过，没有」，也进缓存，避免反复查库
+        return raw.Length == 0 ? null : JsonSerializer.Deserialize(raw, MyJsonContext.Default.WidgetEntry);
+    }
+
+    // 写：在写操作里调用，事务结束后才真正删除
+    public ValueTask InvalidateAsync(string owner, string code, CancellationToken cancellationToken)
+        => CacheInvalidation.RemoveAsync(cache, KeyOf(owner, code), cancellationToken);
+
+    private static CacheKey KeyOf(string owner, string code) => new($"mypackage:widgets:{owner}:{code}");
+
+    // 回源：在独立的只读工作单元里读主库
+    private async ValueTask<string> LoadAsync(string owner, string code, CancellationToken cancellationToken)
+        => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
+        {
+            WidgetEntry? entry = /* 用仓储按 owner + code 查一条 */;
+            return entry is null ? string.Empty : JsonSerializer.Serialize(entry, MyJsonContext.Default.WidgetEntry);
+        }, cancellationToken).ConfigureAwait(false);
+}
+```
+
+再到 `<包>Feature.Configure` 登记：
+
+```csharp
+context.Services.AddSingleton<WidgetEntries>();
+context.Services.AddCacheNamespace("mypackage", CacheValueAccess.Editable);
+```
+
+写的时候记住四点：
+
+- **键以包名开头**，如 `mypackage:`，缓存管理按它归类。
+- **值存 JSON 字符串**。进程内缓存存的是对象引用，换成 Redis 才会暴露序列化问题。
+- **回源用 `StoreScope.ReadPrimaryAsync`**，不会读到落后的从库。
+- **失效用 `CacheInvalidation`**，不要直接调 `cache.RemoveAsync`。
+
+## 为什么不能直接删键
+
+写操作还没提交时就删键，别的请求会读到旧数据并写回缓存，这次修改就要等缓存过期才生效。`CacheInvalidation` 在调用里只记下要删的键，等事务提交或回滚之后再删。
+
+<PlatformCacheInvalidationDiagram />
+
+## 选缓存时长
+
+按「能容忍多久不一致」定：
+
+| 数据 | 建议 | 仓库里的例子 |
+| --- | --- | --- |
+| 决定能不能访问 | 30–60 秒 | 会话 30 秒，角色与权限规则 60 秒 |
+| 配置、字典、模板 | 10–30 分钟 | 参数与字典 10 分钟，打印模板 30 分钟 |
+
+正常情况下写入后立即失效，时长只是漏写失效时的上限。
+
+## 在页面上查看和清理
+
+「平台管理 › 系统服务 › 缓存管理」可以按前缀查看、修改和删除缓存。登记命名空间时的第二个参数决定值能不能看：
+
+| `CacheValueAccess` | 含义 | 适合 |
+| --- | --- | --- |
+| `Editable` | 能看能改 | 模板、展示类数据 |
+| `ReadOnly` | 只能看 | 权限、参数 |
+| `Hidden` | 不显示值 | 验证码、登录票据 |
+
+三种都允许删除，删掉后下次读取会重建。
+
+## 启用 Redis
+
+配上 `cache` 绑定即可，用环境变量时：
+
+```bash
+export XiHan__Bindings__cache__value='127.0.0.1:6379,password=<密码>'
+```
+
+- 配了却连不上时启动失败，不会悄悄退回内存。
+- 跑多个实例必须配：否则一台改了，别的实例要等缓存过期，见[多实例集群](/engineering/cluster)。
+- 多个环境共用一个 Redis 时，用 `XiHan:Caching:Redis:KeyPrefix` 区分。
+
+## 相关
+
+- 改了数据要通知别的功能：[事件与后台任务](/advanced/events)
+- 全部缓存配置：[配置项](/reference/configuration)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/data-permission
+
+# 数据权限
+
+权限码只决定能不能用一个功能。打开订单列表后，销售只该看到自己部门的单，成本价只有财务能看：这些由数据权限决定。它**管到行和列**，行叫数据范围，列叫字段安全。
+
+## 让销售只看自己部门的单
+
+一共四步，前两步写代码，后两步在页面上配。
+
+**1. 订单记下归谁、归哪个部门。** 实体加 `OwnerUserId` 和 `DepartmentId` 两列，都是 `Guid`，新建时填上：
+
+```csharp [Operations/Orders/CreateOrder.cs]
+// organization 是注入的 IOrganizationDirectory；路径的第一项是主部门，没有任职时为空
+var path = await organization.LeaderPathAsync(context, userId).ConfigureAwait(false);
+order.OwnerUserId = userId;
+order.DepartmentId = path.Count > 0 ? path[0].DepartmentId : Guid.Empty;
+```
+
+**2. 查询里加上范围：**
+
+```csharp [Queries/OrderQueries.cs]
+// 当前用户能看哪些人、哪些部门的数据
+var decision = await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false);
+var query = (await TenantScopedQuery.ForAsync<Order>(context).ConfigureAwait(false))
+    .ApplyDataScope(decision, static o => o.OwnerUserId, static o => o.DepartmentId);
+// 之后照常加筛选、排序和分页
+```
+
+归属人或部门有一个在范围里，这一行就看得到。没有归属人列的，按创建人过滤：`.ApplyDataScopeByCreator(decision, static o => o.CreatedBy)`。仓库里的例子是 `XiHan.BasicApp.Identity` 包的 `UserQueries.cs`。
+
+**3. 给角色选范围。** 在「平台管理 › 系统权限 › 角色管理」找到「销售」角色，点行操作「数据范围」，选「本部门」。保存后立即生效。
+
+**4. 用一个销售的账号登录看效果。** 不要用 `superadmin` 或租户管理员试，他们本来就看全部。
+
+## 角色的数据范围怎么选
+
+| 选项 | 看得到谁的数据 |
+| --- | --- |
+| 只看自己 | 本人，新建角色缺省是它 |
+| 本部门 | 自己所在的每个部门的成员 |
+| 本部门及子部门 | 再加上全部下级部门 |
+| 自定义部门 | 勾选的部门，每个可以选要不要含下级 |
+| 全部 | 不限，仍只在本租户内 |
+
+一个人有几个角色时取并集，有一个是「全部」就不限。给某个用户单独设数据范围后，只看这份设置，角色的都不算。一个启用的角色都没有、权限全靠直授的人只看得到自己。
+
+<AuthDataScopeDiagram />
+
+## 详情、修改和删除也要拦
+
+只过滤列表不够，知道 ID 的人可以直接调别的接口。取到之后再核对一次，不在范围里就当作不存在：
+
+```csharp
+var decision = await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false);
+// 和列表一样，归属人或部门有一个在范围里就行
+if (!found.TryGetValue(out var order) || !(decision.Allows(order.OwnerUserId) || decision.DepartmentIds.Contains(order.DepartmentId)))
+{
+    return Error.NotFound(MyErrors.OrderNotFound, MyMessages.OrderNotFound, MessageArguments.Of(("id", request.Id)));
+}
+```
+
+每个操作都要写，容易漏。如果只看归属人就够，改在 `<包>Feature.Configure` 里登记一次。这时选「本部门」仍看得到同事的单，只是同事调走后，他的单也跟着看不到了：
+
+```csharp
+context.Services.AddDataScopedEntity<Order, Guid>(DataScopeDimensionCodes.User, static o => o.OwnerUserId);
+```
+
+之后仓储的查、改、删和 `TenantScopedQuery` 都自动带上范围，前面两段代码就不用写了。登记两列时，两列**都**在范围里才看得到，和 `ApplyDataScope` 的「有一个就行」不同。
+
+操作里确实要看全部时（如查重），临时放开并写明原因，原因会记进审计：
+
+```csharp
+using (DataScopeFilter.Suspend(context, "核对订单号是否重复"))
+{
+    // …
+}
+```
+
+## 按门店、区域、客户来限制
+
+实现 `IDataScopeDimension`，告诉系统有哪些可选值：
+
+```csharp [Infrastructure/StoreDimension.cs]
+public sealed class StoreDimension(IRepository<Store, Guid> stores) : IDataScopeDimension
+{
+    public const string Dimension = "mypackage.store";
+
+    public string Code => Dimension;
+
+    public string LabelKey => MyMessages.StoreDimensionLabel; // 名称的消息键
+
+    public async ValueTask<Result<IReadOnlyList<DataScopeDimensionOption>>> SearchAsync(DataScopeDimensionQuery query, InvocationContext context)
+    {
+        var all = await stores.ListAsync(EntityQuery.All<Store>(), context.CancellationToken).ConfigureAwait(false);
+        // 有 Keys 时是回显已选的，否则按关键字搜索
+        return Result.Success<IReadOnlyList<DataScopeDimensionOption>>([.. all
+            .Where(s => query.Keys is { } keys ? keys.Contains(s.Id.ToString("D")) : query.Keyword is not { } word || s.Name.Contains(word, StringComparison.OrdinalIgnoreCase))
+            .Take(query.Limit)
+            .Select(static s => new DataScopeDimensionOption(s.Id.ToString("D"), s.Name))]);
+    }
+}
+```
+
+登记维度，再登记哪个实体的哪一列受它约束：
+
+```csharp
+context.Services.AddDataScopeDimension<StoreDimension>();
+context.Services.AddDataScopedEntity<Order, Guid>(StoreDimension.Dimension, static o => o.StoreId);
+```
+
+重启后，角色和用户的「数据范围」里多出「业务维度 › 门店」，挑几家店，对方就只看得到这几家的订单。不挑就不限；一个人有几个角色时，每个角色都挑了才受限。
+
+## 让成本价这一列只给财务看
+
+先登记订单有哪些读写操作，一个资源写一次，照 `IdentityFieldSecurity.cs` 抄：
+
+```csharp [MyPackageFieldSecurity.cs]
+public static void Register(IServiceCollection services)
+    => services.AddFieldSecurity("mypackage", MyPackageJsonContext.Default, fields => fields
+        .Entity<OrderResponse>("mypackage.orders", "mypackage.orders.title", "mypackage.orders.fields.")
+            .Reads(ListOrders.Id, GetOrder.Id)
+            .Creates(CreateOrder.Id)
+            .Updates<UpdateOrderRequest>(UpdateOrder.Id, static (request, context) => FieldSecurityOriginal.FindAsync<Order>(context, request.Id, OrderResponse.From))
+            .Keyword("code", "customerName")); // 列表的关键字会搜哪些字段
+```
+
+在 `Feature` 里调它，重启。然后在「平台管理 › 系统权限 › 字段安全」点「新增字段规则」，给**财务以外的每个角色**各加一条：选「订单」的「成本价」，读取方式选「完全隐藏」。
+
+- 规则只有「对谁隐藏」，没有「只给谁看」。以后新建的角色也要记得补一条。
+- 几条规则同时命中时取最严的，所以财务不要再兼一个被隐藏的角色。
+- 数字列要能隐藏，响应里得写成 `decimal?`。写成 `decimal` 时，保存规则报 `ACCESS_VALIDATION_016`。
+
+规则保存后，返回结果、导出和编辑都会照办，操作代码不用改。编辑时把打码后的值交回来，会保留原值，不会把星号存进库里。
+
+自己拼文件或消息、不经过操作响应时，才需要手动套用：
+
+```csharp
+var rules = await FieldSecurityQuery.ResolveAsync(context, "mypackage.orders").ConfigureAwait(false);
+var phone = rules.Mask("customerPhone", order.CustomerPhone);
+```
+
+## 看到的不对，先查这几处
+
+| 现象 | 多半是 |
+| --- | --- |
+| 换谁登录都看得到全部 | 用的是平台账号或租户管理员 |
+| 直授了权限却只看得到自己 | 他没有启用的角色。给他分配角色，或单独设数据范围 |
+| 一行都看不到 | 按部门登记了实体，而角色的范围是「只看自己」，没有部门可看 |
+| 列表看不到，用 ID 却查得到 | 详情操作漏了核对 |
+| 筛选、排序报 `ACCESS_DENIED_006` | 这个字段对他打了码，不能拿来筛选，防止一点点猜出来 |
+| 保存报 `ACCESS_DENIED_007` | 这个字段对他只读，却填了新值 |
+
+## 相关
+
+- [组织架构](/advanced/organization)：部门树和「本部门及子部门」从哪里来。
+- [仓储与查询](/basics/query)：查询类的完整写法。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/edition
+
+# 套餐与配额
+
+套餐决定一个租户能用哪些功能、最多多少人、多大存储空间。
+
+## 加了权限码，租户管理员却看不到菜单
+
+现象是：代码写好、后端也重启了，租户管理员的菜单里没有新功能，直接调接口返回 403 和 `SECURITY_DENIED_004`。他明明持有全部权限，原因通常就是套餐没放行。
+
+已有的套餐**不会自动包含新的权限码**，企业版也一样。每上线一个给租户用的功能，做一次：
+
+1. 用平台账号打开「租户管理 › 套餐管理」。
+2. 在要开放的套餐上点「权限白名单」，把新的权限码挪到「已放行」，保存。
+3. 让租户管理员刷新整个页面，菜单就出来了，不用重新登录。
+
+开发时嫌麻烦，可以在「租户列表」编辑自己的测试租户，把套餐清空。不绑套餐的租户不受限制，以后加权限码都直接能用。
+
+::: tip 列表里找不到你的权限码
+白名单只列租户能用的权限码。检查权限码登记时的作用侧，要写 `PermissionScope.Tenant` 或 `PermissionScope.Both`，见[权限码](/basics/permission)。
+:::
+
+## 套餐怎样影响权限
+
+一个租户用户真正有的权限，是「角色给他的」和「套餐放行的」两者都有的那部分：
+
+- 租户管理员持有全部权限，也只能用套餐放行的。
+- 套餐没放行的功能，菜单和按钮不出现，接口返回 403，业务代码不用判断。
+- 换套餐不会动租户里已有的授权。换回来，原来的授权又都在。
+- 平台一侧不受套餐限制。
+
+所以「高级版才有导出」这种需求，不用在代码里判断套餐，给导出一个单独的权限码，只在高级版里放行：
+
+```csharp
+[Operation(Id, Expose = Expose.Http, Permission = MyPermissions.OrdersExport)]
+```
+
+## 内置的四个套餐
+
+首次初始化时写入，之后可以随意改名、改价、改白名单，也可以自己新建：
+
+| 编码 | 放行什么 | 席位 | 存储 |
+| --- | --- | --- | --- |
+| `free` 免费版 | 只有查看（动作是 `read` 的权限码） | 5 | 1 GB |
+| `basic` 基础版 | 再加用户、组织、设置、文件的管理 | 20 | 10 GB |
+| `pro` 专业版 | 再加角色与授权的管理 | 100 | 100 GB |
+| `enterprise` 企业版 | 初始化时已有的全部租户权限 | 不限 | 不限 |
+
+开通租户时不选套餐，用标为「缺省」的那个，初始是免费版。开发和演示时记得选企业版，否则租户里几乎什么都改不了。
+
+价格和计费周期只用来展示，系统没有收款和自动续费。
+
+## 席位和存储怎么算
+
+上限先看租户自己设的，没设再看套餐的，都没有就不限。给某个大客户单独加量，在租户编辑里填「席位上限」「存储上限」，不用新建套餐。
+
+- **席位**：注册在这个租户的用户，加上从别处加进来的成员。运维支持不算。
+- **存储**：这个租户未删除的文件大小之和。
+
+超出后只拦新增：建用户报 `TENANCY_CONFLICT_009`，上传报 `TENANCY_CONFLICT_008`，已有的不受影响。平台账号替租户操作不受限。用平台账号在「租户列表」点「配额核对」，可以列出已经超出的租户。
+
+## 在自己的代码里检查配额
+
+用现成的用户管理和文件服务时，检查已经做好了。自己批量建账号，或在写入之前想先拦下来，注入 `ITenantQuota`：
+
+```csharp
+public sealed class ImportCustomers(ITenantQuota quota) : IOperation<ImportCustomersRequest, ImportCustomersResponse>
+{
+    // …
+    public async ValueTask<Result<ImportCustomersResponse>> HandleAsync(ImportCustomersRequest request, InvocationContext context)
+    {
+        if (context.GetSecurity().Tenant?.Id is { } tenantId)
+        {
+            var allowed = await quota.EnsureSeatsAsync(context, tenantId, request.Items.Count).ConfigureAwait(false);
+            if (allowed.IsFailure)
+            {
+                return allowed.Error!; // 提示里带着已用数和上限
+            }
+        }
+        // …
+    }
+}
+```
+
+存储用 `EnsureStorageAsync(context, tenantId, bytes)`。
+
+如果你的功能把大文件存在自己的地方，没有经过文件服务，实现 `IStorageUsage` 把用量报上来，它会和文件的用量加在一起：
+
+```csharp
+context.Services.AddScoped<IStorageUsage, RecordingStorageUsage>();
+```
+
+## 到期之后会怎样
+
+租户可以设到期时间。到点之后，这个租户的人登录会得到 `IDENTITY_DENIED_019`，已经登录的也续签不了，数据都还在。平台把到期时间改晚，再点「恢复」就能继续用。
+
+缺省在到期前 30、7、1 天各提醒一次，站内信加邮件，租户管理员和平台管理员都会收到。在系统参数 `tenancy.expiry-reminder` 里改：
+
+```json
+{
+  "isEnabled": true,
+  "days": [30, 7, 1],
+  "tenantRoleCodes": ["admin"],
+  "platformRoleCodes": ["admin"],
+  "email": true,
+  "sms": false
+}
+```
+
+租户管理员自己在「租户管理 › 我的订阅」看套餐、到期时间和用量，前提是套餐放行了 `tenancy.subscription.read`，内置的四个都放行了。
+
+## 相关
+
+- [多租户](/advanced/multi-tenancy)：开通租户、共库与独立库。
+- [角色与授权](/advanced/authorization)：套餐之外，还有哪几层会拿走权限。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/events
+
+# 事件与后台任务
+
+保存成功后要通知另一个模块，就发一个领域事件：它和业务数据在同一个事务里保存，提交之后再送给处理方。发的一方不用知道谁在听，处理得慢或失败也不影响这次请求。
+
+## 发一个事件，在另一处处理
+
+以「订单发货后生成账单」为例。仓库里照着抄的例子：用户加进部门时 `Organization` 发出 `MembershipChanged`，`Chat` 的 `MembershipChangedHandler.cs` 收到后把人拉进部门群。
+
+示例省略了 XML 注释，落地时要补上，否则编译报 `CS1591`。先定义事件，它是一个实现 `IDomainEvent` 的 record，主题写成 `basicapp.<包>.<事件>`：
+
+```csharp [OrderShipped.cs]
+public sealed record OrderShipped(Guid OrderId, DateTimeOffset OccurredAt) : IDomainEvent
+{
+    public const string Topic = "basicapp.mypackage.order-shipped";
+}
+```
+
+实体继承 `AppAggregateRoot`（租户数据用 `TenantScopedAggregateRoot`），在方法里记下事件：
+
+```csharp
+public void Ship(DateTimeOffset at)
+{
+    Status = OrderStatus.Shipped;
+    Raise(new OrderShipped(Id, at));
+}
+```
+
+操作里照常改完保存，提交时框架自动把事件发出去：
+
+```csharp
+order.Ship(clock.GetUtcNow());
+var updated = await orders.UpdateAsync(order, context.CancellationToken).ConfigureAwait(false);
+```
+
+处理方实现 `IMessageHandler`。它在新的作用域和事务里运行，带着事件发生时的租户，可以直接注入仓储读写：
+
+```csharp
+public sealed class OrderShippedHandler(BillingService billing) : IMessageHandler
+{
+    public async ValueTask<Result> HandleAsync(MessageDelivery delivery, InvocationContext context)
+    {
+        var shipped = JsonSerializer.Deserialize(delivery.Envelope.Data.Span, MyPackageJsonContext.Default.OrderShipped)!;
+        // 已经有这张订单的账单就直接返回成功
+        return await billing.CreateForOrderAsync(shipped.OrderId, context.CancellationToken).ConfigureAwait(false);
+    }
+}
+```
+
+最后在 `<包>Feature.Configure` 里登记两边，并给包的 JSON 上下文加上 `[JsonSerializable(typeof(OrderShipped))]`：
+
+```csharp
+context.Services.AddDomainEvent(OrderShipped.Topic, OrderShipped.Topic, MyPackageJsonContext.Default.OrderShipped, static e => e.OrderId.ToString());
+context.Services.AddMessageHandler<OrderShippedHandler>(OrderShipped.Topic);
+```
+
+处理方在另一个包里时，把事件 record 放进 `Contracts` 包，主题放进 `Topics`，两个包都能用。
+
+## 处理器没有反应
+
+重启后发一次货，一两秒后账单就该出现。没有的话对着现象查：
+
+| 看到的 | 原因 |
+| --- | --- |
+| 发货直接失败，400 `MESSAGING_VALIDATION_003`，提示「领域事件 … 未登记」 | 漏了 `AddDomainEvent`，这次发货已经整个回滚 |
+| 发货成功，处理器里的断点不进，也没有报错 | 漏了 `AddMessageHandler`，或两边主题不一致；没人订阅的事件会直接丢掉 |
+| 同上，但两边都登记了 | 数据不是经 `IRepository` 写的。直接用 SqlSugar 更新、在自己开的 `StoreScope` 里写，都不会发事件 |
+| 后端日志里有 `was dead-lettered after attempt 3 failed` | 处理器一直失败，冒号后面就是错误码 |
+
+## 写处理器要注意什么
+
+- **同一条消息可能来两次。** 按业务状态判断做没做过，例如先查账单存不存在，重复执行也只有一个结果。
+- **失败会重试。** 返回失败或抛异常都算，缺省一共投递 3 次（`XiHan:Messaging:MaxAttempts`），还不行就进死信，不再自动处理。不值得重试的情况返回 `Result.Success()`。
+- **不同消息不保证先后。** 以处理时库里的数据为准，不要依赖「先收到 A 再收到 B」。
+- **多个实例只有一个处理。** 要让每个实例都收到（如刷新各自内存里的东西），登记时传 `SubscriptionMode.Broadcast`。
+
+必须和主流程一起成功或一起失败的事，不要用事件，直接在同一个操作里调用。
+
+## 选消息代理
+
+事件先写进发件箱表，后台每秒取出来交给消息代理，再由代理送到处理器。发不出去会隔一段时间重试，最多 10 次。
+
+| 代理 | 怎么启用 | 适合 |
+| --- | --- | --- |
+| 进程内（缺省） | 不用配置 | 开发、单实例；进程退出时内存里还没处理的会丢 |
+| RabbitMQ | 配 `queue` 绑定 | 多实例，或不能丢消息 |
+| Redis Streams | 配 `queue` 绑定，类型写 `cache:distributed` | 已经有 Redis，不想再装 RabbitMQ |
+
+```bash
+export XiHan__Bindings__queue__type='queue'
+export XiHan__Bindings__queue__value='amqp://<用户>:<密码>@127.0.0.1:5672'
+```
+
+两种只能配一个，配了却连不上时启动失败。业务代码不用改。发件箱积压太多或有死信时，健康检查项 `messaging.outbox.backlog` 会报降级。
+
+## 让外部系统也能订阅
+
+公开事件可以被 [Webhook](/advanced/webhook) 推给第三方，也可以被[插件](/mastery/plugins)订阅。自带的有新建用户、账号状态变化、部门归属变化、开通租户、审批结束，以及待办的到达、办理、退回、转办等。
+
+把自己的事件公开出去：
+
+1. 事件 record 放进 `Contracts`，主题加到 `Topics`，并在 `PublicEventsJsonContext` 上登记它的序列化。
+2. 在 `PublicEvents.All` 加一项，写上主题、包名、显示名的消息键和英文说明；显示名要在本包的 10 个区域文件里都有。
+3. 在本包的 `Configure` 里调 `context.Services.AddPublicEvent(Topics.…)`。
+4. 重新[导出契约](/basics/contract)，`events.json` 随之更新。
+
+事件里只放 ID 和必要的字段，它会发到系统外面。
+
+## 写一个一直运行的后台循环
+
+要持续做的事（如盯着一个外部队列）写成 `BackgroundService`，用 `context.Services.AddHostedService<OrderSyncLoop>()` 登记：
+
+```csharp
+public sealed partial class OrderSyncLoop(ITenantScopeRunner runner, ILogger<OrderSyncLoop> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false))
+        {
+            // 每一轮新开作用域与事务，经管道执行；失败回滚，下一轮再来
+            var outcome = await runner.RunAsync(
+                TenantIds.Platform,
+                ctx => ctx.Services.GetRequiredService<OrderSync>().RunOnceAsync(ctx),
+                stoppingToken).ConfigureAwait(false);
+            if (outcome.IsFailure)
+            {
+                LogRoundFailed(logger, outcome.Error!.Code);
+            }
+        }
+    }
+
+    [LoggerMessage(Level = LogLevel.Error, Message = "Order sync failed: {Code}.")]
+    private static partial void LogRoundFailed(ILogger logger, string code);
+}
+```
+
+循环在每个实例上都会跑。到点执行一次、或整个集群只能跑一份的，写成[定时任务](/advanced/scheduling)。
+
+## 相关
+
+- 按计划执行、失败重试、看运行历史：[定时任务](/advanced/scheduling)
+- 把事件推给第三方系统：[Webhook](/advanced/webhook)
+- 多实例还要配什么：[多实例集群](/engineering/cluster)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/file
+
+# 文件上传与存储
+
+给单据加附件、上传图片、下载文件，都用现成的上传组件，业务表里只存一个文件 ID。大文件自动分片、断了能接着传；存到本地磁盘还是对象存储，在页面上切换，代码不动。
+
+## 给单据加一个附件
+
+实体加一列存文件 ID：
+
+```csharp
+/// <summary>
+/// 合同扫描件
+/// </summary>
+[SugarColumn(ColumnName = "scan_file_id", IsNullable = true, ColumnDescription = "合同扫描件")]
+public Guid? ScanFileId { get; set; }
+```
+
+表单里放 `XFileRefUpload`，它负责上传、显示文件名和打开，字段值就是文件 ID。图片写 `kind="image"`，会显示预览图：
+
+```vue
+<XhFieldRoot>
+  <XhFieldLabel>{{ t('mypackage.contracts.fields.scan_file') }}</XhFieldLabel>
+  <XFileRefUpload v-model:value="form.scanFileId" kind="file" />
+</XhFieldRoot>
+```
+
+传完保存，在「平台管理 › 文件服务 › 文件管理」里能看到这个文件。使用的人要有上传权限 `files.files.create` 和查看权限 `files.files.read`。
+
+传不上去时看错误码：
+
+| 状态码与错误码 | 原因 |
+| --- | --- |
+| 403 `SECURITY_DENIED_004` | 这个账号没有上传权限 |
+| 400 `FILES_VALIDATION_026` | 扩展名不在允许的类型里，见下面「放行更多文件类型」 |
+| 400 `FILES_VALIDATION_027` | 内容和扩展名对不上，多半是直接改过文件名 |
+| 400 `FILES_VALIDATION_005` | 超过大小上限 |
+| 413，没有错误码 | 被前面的 Nginx 挡了，见 [Nginx 与 HTTPS](/engineering/nginx) |
+| 503 `FILES_UNAVAILABLE_001` | 没有设默认的存储配置 |
+
+::: warning 只存 ID，不要存地址
+下载地址是带签名的，缺省 30 分钟后失效。需要展示时再用文件 ID 换一个新的。
+:::
+
+## 自己写上传按钮
+
+调 `uploadFile`，进度和取消都能接：
+
+```ts
+import { uploadFile } from '~/files'
+
+const file = await uploadFile(picked, {
+  onProgress: percent => progress.value = percent,
+  signal: controller.signal,
+})
+form.scanFileId = file.id
+```
+
+下载时换一个签名地址：
+
+```ts
+import { files } from '~/contracts'
+import { endpointUrl } from '~/request'
+
+const { url } = await files.presign({ id: form.scanFileId, download: true })
+window.location.assign(endpointUrl(url)) // 带附件响应头，浏览器直接下载，页面不会跳走
+```
+
+## 秒传与断点续传怎么工作
+
+<PlatformFileUploadDiagram />
+
+- **秒传**：上传前先算内容摘要，同一个租户里已经有相同内容就直接得到一条新的文件记录，存储里只留一份。200 MB 以内的文件会尝试；摘要要在 HTTPS 或 localhost 下才能算，其他环境直接上传。
+- **分片**：超过 16 MB 的文件切成 8 MB 一片，3 片同时传。用对象存储时直接传到存储，不经过后端。
+- **续传**：断网或刷新页面后再选同一个文件，只补没传完的片。`XFileRefUpload` 会显示「继续上传」；自己调 `uploadFile` 时，收到 `ResumableUploadError` 就让用户重试。一次上传最长保留 24 小时。
+
+传完后端会重新核对大小和内容，对不上就算失败。
+
+## 只让能看单据的人看附件
+
+文件库的权限是整体的：有查看权限就能看所有文件。想让附件跟着单据的权限走，用 `IAttachmentFiles`，文件记上你的来源名，谁能传、谁能看由你判断。
+
+先在 `XiHan.BasicApp.Host/Endpoints` 写一个上传端点，权限用你自己的：
+
+```csharp [Endpoints/ContractEndpoints.cs]
+internal static class ContractEndpoints
+{
+    public static IEndpointRouteBuilder MapContractEndpoints(this IEndpointRouteBuilder endpoints)
+    {
+        endpoints.MapPost("/api/contracts/attachments", UploadAsync)
+            .RequireXiHanPermission(MyPackagePermissions.ContractsCreate)
+            .DisableAntiforgery()
+            .Accepts<IFormFile>("multipart/form-data")
+            .AddEndpointFilter(new AuditedEndpointFilter("contracts.upload", audited: true));
+        return endpoints;
+    }
+
+    private static async Task<IResult> UploadAsync(HttpContext http, IAttachmentFiles attachments, FilesOptions options)
+    {
+        var context = FileEndpoints.ContextOf(http);
+        var read = await FileEndpoints.ReadFormFileAsync(http, options).ConfigureAwait(false);
+        if (!read.TryGetValue(out var upload))
+        {
+            return FileEndpoints.Fail(context, read.Error!);
+        }
+
+        await using var content = upload.File.OpenReadStream();
+        var saved = await attachments.UploadAsync(context, "contract", content, upload.File.FileName, upload.File.ContentType).ConfigureAwait(false);
+        return saved.TryGetValue(out var file)
+            ? Results.Json(file, MyPackageJsonContext.Default.AttachmentFile)
+            : FileEndpoints.Fail(context, saved.Error!);
+    }
+}
+```
+
+在 `BasicAppHost` 里 `MapFileEndpoints()` 旁边调用它。前端用 `useAttachmentUpload` 配 `XAttachmentUpload` 组件，`source` 也写 `contract`。
+
+之后在操作里：
+
+- **保存单据**：用 `FindAsync` 取回文件，核对 `Source` 是 `contract`、`UploadedBy` 是当前用户，再记下 ID。
+- **下载**：先判断能不能看这张单据，再用 `SignAsync` 换地址返回给前端。
+- **删除单据**：用 `DeleteAsync` 一并删掉附件，它只删来源相同的文件。
+
+聊天附件就是这么做的，照着 `ChatEndpoints` 和 `ChatMessageService` 写。
+
+## 存一份用完就删的文件
+
+生成的压缩包、报表这类只留几天的文件，用 `ITemporaryFiles`：
+
+```csharp
+var saved = await temporaryFiles.SaveAsync(context, "mypackage", stream, "对账单.zip", "application/zip", TimeSpan.FromDays(7)).ConfigureAwait(false);
+```
+
+到期就读不到，内容由每小时一次的作业清掉。
+
+## 放行更多文件类型
+
+缺省只收图片、办公文档、压缩包和常见音视频，扩展名和文件内容都会核对。改白名单时要写全，它会替换缺省的：
+
+```json
+"BasicApp": {
+  "Files": {
+    "MaxUploadBytes": 209715200,
+    "Upload": {
+      "AllowedExtensions": [".pdf", ".docx", ".xlsx", ".png", ".jpg", ".dwg"],
+      "AttachmentExtensions": { "contract": [".pdf"] }
+    }
+  }
+}
+```
+
+`MaxUploadBytes` 是单个文件的上限，缺省 100 MB；`AttachmentExtensions` 给某个来源单独设。可执行文件、脚本、HTML 和 SVG 不能放行，写进去会启动失败。
+
+## 换成对象存储
+
+开箱存在本地目录 `App_Data/files`。打开「平台管理 › 文件服务 › 存储配置」，新增一条（AWS S3、阿里云 OSS、腾讯云 COS、MinIO 都行），填好端点、存储桶和密钥，再点「设为默认」。新上传的文件从此存到新的存储，旧文件仍在原处，照常能下载。
+
+- 大文件由浏览器直传存储，存储桶要允许前端域名跨域 `PUT`。
+- 内网的 MinIO 要在 `XiHan:Security:Outbound` 里放行，否则后端连不上。
+- 租户可以加自己的存储配置；没有设默认时，用平台的默认配置。
+- 部署多个实例时不要各用各的本地目录，否则读不到别的实例存的文件，改用对象存储或共享目录。
+
+## 相关
+
+- [导入与导出](/advanced/import-export)：把列表导成表格、批量导入
+- [编辑表单](/basics/form)：把上传组件放进弹窗
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/http-client
+
+# 调用外部接口
+
+业务里要查快递、推 ERP、调支付，都是后端向别人的地址发一次 HTTP 请求。这篇讲客户端怎么登记、失败怎么返回，以及「浏览器能打开，后端却连不上」是怎么回事。
+
+仓库里最简单的例子是 `backend/src/XiHan.BasicApp.Maintenance/Jobs/HttpCallJob.cs`，登记在同包的 `MaintenanceFeature.cs`，可以对照着抄。
+
+## 登记一个客户端
+
+不要自己 `new HttpClient()`。在 `<包>Feature.Configure` 里按名字登记，一个对接方一个名字：
+
+```csharp [MyPackageFeature.cs]
+context.Services.AddHttpClient(ExpressClient.Name, static client => client.Timeout = TimeSpan.FromSeconds(15))
+    .UseSocketsHttpHandler(static (handler, services) => services.GetRequiredService<OutboundAddressPolicy>().Apply(handler))
+    .AddOutboundCallLog();
+context.Services.AddScoped<ExpressClient>();
+```
+
+三样都要写：
+
+- `Timeout`：不写是 100 秒，对方卡住时页面会跟着转一分多钟。
+- `OutboundAddressPolicy`：不许连内网地址，防止有人借你的服务器探测内部服务。
+- `AddOutboundCallLog`：把每次调用记进「出站调用日志」。
+
+## 发请求，把失败返回出去
+
+写一个类包住这个对接方。连不上、超时、对方报错都转成 `Error.Unavailable`，不要让异常直接抛出去，否则用户只看到一句 500：
+
+```csharp [Infrastructure/ExpressClient.cs]
+public sealed record ExpressTrack(string Number, string Status);
+
+public sealed class ExpressClient(IHttpClientFactory clients, MyPackageOptions options)
+{
+    // 与登记时是同一个名字
+    public const string Name = "XiHan.BasicApp.MyPackage.Express";
+
+    public async Task<Result<ExpressTrack>> TrackAsync(string number, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri($"{options.ExpressUrl}/tracks/{Uri.EscapeDataString(number)}"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", options.ExpressKey);
+        try
+        {
+            using var response = await clients.CreateClient(Name).SendAsync(request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                // 对方回了 4xx、5xx：带上状态码，方便判断是谁的问题
+                return Error.Unavailable(MyPackageErrors.ExpressFailed, MyPackageMessages.ExpressFailed, MessageArguments.Of(("status", (int)response.StatusCode)));
+            }
+
+            var track = await response.Content.ReadFromJsonAsync(MyPackageJsonContext.Default.ExpressTrack, cancellationToken).ConfigureAwait(false);
+            return track is null ? Unreachable() : track;
+        }
+        // 用户没有取消却中断了，就是等过了 Timeout
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return Unreachable();
+        }
+        // 连不上、被出站策略拦下，或回的不是 JSON
+        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        {
+            return Unreachable();
+        }
+    }
+
+    private static Error Unreachable() => Error.Unavailable(MyPackageErrors.ExpressUnreachable, MyPackageMessages.ExpressUnreachable);
+}
+```
+
+`ExpressTrack` 要在包的 JSON 上下文里加一行 `[JsonSerializable(typeof(ExpressTrack))]`，漏了编译不过；公开的类型和成员也要补 XML 注释，否则报 `CS1591`。两个错误码和文案怎么加，见[错误处理](/basics/error)。
+
+操作里注入 `ExpressClient`，失败原样返回，页面收到 503 和你写的文案。具体原因不必放进文案，到日志里看。
+
+## 在哪一步调，失败了怎么重试
+
+- **查询类**（查快递、查汇率）：在操作里直接调。
+- **会改对方数据的**（下单、扣款、推 ERP）：先保存自己的数据，再[发一个事件](/advanced/events)，由处理器去调。失败会自动再投，默认一共 3 次。
+- **定时同步的**：写成[定时任务](/advanced/scheduling)，用 `Retry` 设隔多久再试。
+
+不要在请求里写循环重试，用户一直在等，数据库连接也一直占着。
+
+::: warning 超时不等于对方没收到
+重试前先确认对方支持幂等：每次带上同一个业务单号或幂等键，让对方认出是同一笔，否则可能下两次单。
+:::
+
+## 浏览器能打开，后端却连不上
+
+地址是内网的，被 `OutboundAddressPolicy` 拦下了。后端日志里有一条警告：
+
+```text
+The outbound address policy denied the connection to 'erp.corp.local:8080', which resolved to 10.1.3.20.
+```
+
+在 `appsettings.json` 里放行，改完重启：
+
+```json [appsettings.json]
+{
+  "XiHan": {
+    "Security": {
+      "Outbound": {
+        "AllowedHosts": ["erp.corp.local"],
+        "AllowedNetworks": ["10.1.0.0/16"]
+      }
+    }
+  }
+}
+```
+
+- `AllowedHosts` 写主机名，不带 `http://` 和端口，也不支持通配符；`AllowedNetworks` 写网段。两个写一个就够，写错格式后端会启动失败，并指出是哪一项。
+- `AllowPrivateNetwork` 放行全部内网，除非确实需要，否则不要开。
+- 开发环境已经开了 `AllowLoopback`，本机的 `localhost` 能调通；到正式环境它是关着的，对接方就部署在同一台机器上时要自己放行。
+- 登记了策略的客户端不走系统代理。服务器只能经代理上外网时，会连不上。
+
+## 密钥放哪
+
+| 谁来改 | 放哪里 |
+| --- | --- |
+| 部署时定好，很少变 | 配置，正式环境用环境变量，如 `BasicApp__MyPackage__ExpressKey`，写法见[配置](/basics/configuration) |
+| 管理员在页面上改，或每个租户不同 | [系统参数](/advanced/settings)，登记时写 `IsEncrypted: true`，存库是密文，读出来已解密 |
+| 存在自己的业务表里 | 注入 `ISecretProtector`，存之前 `Protect`，用之前 `TryUnprotect` |
+
+不要写进代码，也不要拼在网址的查询串里。
+
+## 看发了什么、对方回了什么
+
+打开「平台管理 › 系统日志 › 出站调用日志」，每次调用一行：地址、状态码、耗时、请求正文、响应正文；没连上的，原因在「异常」列。名字里带密码、密钥、令牌、签名的字段会打码，正文只留前 4096 个字符。
+
+想按订单号查，发请求前加一行，这次调用的「业务键」就是它：
+
+```csharp
+Activity.Current?.SetBaggage(OutboundCalls.BusinessKeyBaggage, order.Number);
+```
+
+::: tip 日志里一条都没有
+先核对 `CreateClient` 的名字和登记的是否一样。名字对不上不会报错，只会拿到一个缺省客户端：没有日志、没有出站限制，超时也回到 100 秒。
+:::
+
+轮询这类每隔几秒就调一次的，不要登记 `AddOutboundCallLog`，会把日志刷满。
+
+## 相关
+
+- [Webhook](/advanced/webhook)：反过来，让对方在事情发生时来通知你
+- [事务与并发](/basics/transaction)：为什么先提交再调外部接口
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/import-export
+
+# 导入与导出
+
+导出几万行也不用写后端：后台以当前用户的身份逐页调用这个列表接口，写成 CSV 或 Excel，页面不用等。导入写一个 `<资源>.import` 操作就行，解析表格、分批、进度和失败行文件都由系统做。
+
+## 导出：给列表资源加一行
+
+```ts
+import { exportCenter } from '~/contracts'
+
+const resource = {
+  page: async params => toSchemaPageResult(await positionsApi.list(toPageRequest(params, QUERY)), params),
+  export: exportCenter('positions.list', QUERY),
+}
+```
+
+字段写 `exportable: true`、页面写 `exportPermission`，工具栏的「导出」菜单里就有「导出中心 · CSV」和「导出中心 · Excel」，可以选仅当前页、查询结果或全部。做完后灵动岛会提示，文件在「平台管理 › 文件服务 › 导出中心」下载，保留 7 天。
+
+因为是以当前用户的身份调列表接口，导出的内容和他在页面上看到的一致：数据范围、字段脱敏都照样生效，不会多导出一行。
+
+几种列表要多说一句：
+
+| 列表的情况 | 写法 |
+| --- | --- |
+| 接口一次返回整份数据，没有分页 | `exportCenter('menus.list', () => ({}), { wholeList: true })` |
+| 总带着页面自己的条件，不该导「全部」 | 加 `{ searchOnly: true }` |
+| 某一列的值是在浏览器里算的 | 加 `{ columnPaths: { lastRun: 'last.startedAt' } }`，写出它在响应里的位置；写 `null` 就不导这一列 |
+
+一次最多写 100 万行，多出来的不会写进文件，完成提示和导出中心会写明只导了多少行、一共多少行。数据更多时按时间分几次导。
+
+::: tip 工具栏没有「导出」
+页面没写 `exportPermission`，或当前账号没有这个权限码。照抄 `frontend/src/modules/access/views/constraint-rules/`：`index.vue` 写了权限码，`constraint-rule.ts` 写了 `exportCenter`。
+:::
+
+## 导入少量数据
+
+几十上百行、每行单独新建就行的，不用写后端：资源里给一个 `create`，浏览器读 CSV 逐行调用，见[列表页](/basics/list-page)。
+
+要收 Excel、行数多、要查重或一次建好几张表，就写下面的批量导入。
+
+## 写一个批量导入操作
+
+操作 ID 必须以 `.import` 结尾。请求里有一个 `Rows`，响应里有一个 `Failed`，名字固定。示例省略了 XML 注释，落地时要补上，否则编译报 `CS1591`：
+
+```csharp [Operations/Products/ImportProducts.cs]
+public sealed record ImportProductRow(string? Code = null, string? Name = null, decimal? Price = null);
+
+public sealed record ImportProductsRequest([Required, MinLength(1), MaxLength(200)] IReadOnlyList<ImportProductRow> Rows);
+
+public sealed record ImportFailure(int Index, string? Field, string Message);
+
+public sealed record ImportProductsResponse(IReadOnlyList<ImportFailure> Failed);
+
+[Operation(Id, Expose = Expose.Http, Permission = MyPackagePermissions.ProductsCreate)]
+public sealed class ImportProducts(IRepository<Product, Guid> products, IIdGenerator<Guid> ids) : IOperation<ImportProductsRequest, ImportProductsResponse>
+{
+    public const string Id = "products.import";
+
+    public async ValueTask<Result<ImportProductsResponse>> HandleAsync(ImportProductsRequest request, InvocationContext context)
+    {
+        // 编码已经被占用的，一次查出来
+        var codes = request.Rows.Select(static r => r.Code?.Trim() ?? string.Empty).ToList();
+        var existing = await products.ListAllAsync(new Specification<Product>(p => codes.Contains(p.Code)), context.CancellationToken).ConfigureAwait(false);
+        var taken = existing.Select(static p => p.Code).ToHashSet(StringComparer.Ordinal);
+
+        var failed = new List<ImportFailure>();
+        var accepted = new List<Product>();
+        for (var index = 0; index < request.Rows.Count; index++)
+        {
+            var row = request.Rows[index];
+            // 加不进集合：库里已有，或这批前面的行用过
+            if (!taken.Add(codes[index]))
+            {
+                failed.Add(new ImportFailure(index, "code", context.Localize(MyPackageMessages.ProductCodeTaken)));
+                continue;
+            }
+
+            accepted.Add(new Product { Id = ids.NewId(), Code = codes[index], Name = row.Name?.Trim() ?? string.Empty, Price = row.Price ?? 0 });
+        }
+
+        foreach (var added in await products.AddRangeAsync(accepted, context.CancellationToken).ConfigureAwait(false))
+        {
+            if (added.IsFailure)
+            {
+                return added.Error!;
+            }
+        }
+
+        return new ImportProductsResponse(failed);
+    }
+}
+```
+
+- `Index` 是这一行在 `Rows` 里的位置，从 0 开始；`Field` 是字段名，整行的问题写 `null`。
+- 个别行有问题时返回成功，把它们列进 `Failed`，其余行照常写入。
+- 返回失败会让整批回滚，这一批每一行都记上同一个原因。只在没有权限、配额不够这类情况下用。
+
+后台每批交来 100 行，前一批写入后才交下一批，所以后面的行能引用前面刚导入的数据。现成的例子是 `ImportUsers`。
+
+## 在页面上接导入
+
+把资源里的 `create` 换成 `importCenter`，再给字段写 `importable: true`：
+
+```ts
+const resource = {
+  // …
+  importCenter: { businessType: 'products.import' },
+}
+
+const fields = [
+  { key: 'code', title: '编码', dataType: 'string', importable: true, required: true },
+  { key: 'name', title: '名称', dataType: 'string', importable: true, required: true },
+  { key: 'price', title: '单价', dataType: 'money', importable: true },
+]
+```
+
+页面再写 `importPermission`，填新建的权限码。导入窗口里会有「下载模板」，表头就是这里的 `title`。
+
+交给操作之前，系统已经把每一格换算好：
+
+- 数字、是否、日期按 `dataType` 转换，日期按用户的显示时区。
+- 有选项或字典的列，填显示文字或值都认。
+- 一格里写多个值的列，加 `valueTypes: { tags: 'List' }`，按逗号、分号、顿号或空格拆成数组。
+- 必填的格子空着、格式不对的行，直接算失败，不会交给你的操作。
+
+点导入就报 400 `FILES_VALIDATION_016`「不是可以导入的批量导入操作」，是 `businessType` 和操作 ID 对不上、没以 `.import` 结尾，或者后端没重启。
+
+导入的列和列表的列对不上时，用 `importFields` 单独列一份。整批共用的值（如初始密码）用 `parameters: () => ({ password })` 一起交给操作，成为请求里的其他字段。
+
+## 失败的行怎么处理
+
+导入完能看到成功和失败的行数。点「下载失败行」得到一个同样格式的文件，里面只有失败的行，每行带着原因，改完直接再导入一次。
+
+一个文件最多 5 万行，大小上限和普通上传相同。
+
+::: warning 发版会打断正在跑的任务
+导出和导入在内存里排队，进程重启后没做完的会标成失败，需要用户重新提交。已经写入的批次不会撤回，靠你的查重保证再导一次不出错。
+:::
+
+## 相关
+
+- [文件上传与存储](/advanced/file)：上传大小、存储位置和临时文件
+- [实时推送](/advanced/realtime)：进度是怎么推到页面上的
+- [仓储与查询](/basics/query)：列表接口本身怎么写
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/multi-tenancy
+
+# 多租户
+
+一套系统同时给多家公司用，每家只看得到自己的数据，一家公司就是一个租户。租户可以**共用一个库，也可以用独立库**，业务代码写法完全一样，开通时再选。
+
+## 先开一个租户来开发
+
+`superadmin` 是平台账号，不属于任何租户。用它看业务页面，列表总是空的，新增会报 `PERSISTENCE_VALIDATION_001`。所以写业务之前先开一个租户，以后都用租户里的账号试：
+
+1. 用 `superadmin` 登录，在「租户管理 › 租户列表」点「开通租户」。
+2. 填租户 ID（如 `contoso`，以后不能改）和名称，套餐选「企业版」。不选会用免费版，里面只能查看。
+3. 点「初始化管理员」，填登录名和初始密码。
+4. 退出，在登录页的「租户」里填 `contoso`，用这个管理员登录。平台账号登录时租户留空。
+
+<AuthTenantProvisionDiagram />
+
+## 让实体属于租户
+
+换一个基类就行：
+
+```csharp [Domain/Entities/Order.cs]
+[SugarTable(TableName = "mypackage_order", TableDescription = "订单")]
+public sealed class Order : TenantScopedAuditedEntity
+{
+    // …业务列，不用写 tenant_id，基类带了
+}
+```
+
+从此仓储和 `TenantScopedQuery.ForAsync<Order>(context)` 只查得到当前租户的行，新增时自动填上租户，忘了加条件也不会串数据。
+
+::: warning 不要绕开这两个入口
+直接用 SqlSugar 的 `Queryable<Order>()` 不会加租户条件。所有查询都从 `TenantScopedQuery.ForAsync` 开始。
+:::
+
+不是所有数据都归租户，先想清楚存在哪里：
+
+| 数据 | 基类 | 存在哪里 |
+| --- | --- | --- |
+| 租户自己的业务数据，绝大多数是这类 | `TenantScoped…` 开头的 | 租户所在的库 |
+| 全系统共用的，如租户、套餐、账号 | `App…` 开头的 | 平台库 |
+| 平台有一份、租户也有自己的，如角色、参数 | `App…` 开头的，再实现 `IOwnedByTenant` | 平台库 |
+
+第三类没有自动过滤，要自己选查哪些，见[仓储与查询](/basics/query)。
+
+用独立库的租户，业务表和账号表不在一个库里，所以**租户的表不要和 `SysUser` 联表**。先查业务数据，再用 `IUserDirectory.FindAsync` 按 ID 一次取齐姓名。
+
+## 取当前租户
+
+```csharp
+var tenantId = context.GetSecurity().Tenant?.Id; // 平台一侧是 null
+```
+
+租户只从登录令牌里来。请求头、参数和域名里的都不算，前端传不进来，也就伪造不了。
+
+## 没有登录用户时，怎么进到某个租户
+
+定时任务运行时没有登录用户，直接查租户的表什么也查不到。注入 `ITenantScopeRunner`，指明进哪个租户：
+
+```csharp
+var done = await runner.RunAsync("contoso", async tenant =>
+{
+    // 服务从 tenant 里取，构造函数注入的那些不属于这个租户
+    var orders = tenant.Services.GetRequiredService<IRepository<Order, Guid>>();
+    // …
+    return Result.Success();
+}, context.CancellationToken).ConfigureAwait(false);
+```
+
+里面是一个新的作用域和事务，返回失败就回滚。停用、到期的租户进不去，会返回失败。
+
+要把所有租户都处理一遍，照[定时任务](/advanced/scheduling)里的写法先列出租户再循环。领域事件的处理器不用这样写，它自动带着事件发生时的租户。
+
+## 给某个租户单独一个库
+
+客户要求数据单独存放、单独备份，或者数据量特别大时，给他独立库。支持 PostgreSQL、MySQL、SQL Server 和 SQLite，可以和平台库不是一种。
+
+1. 在数据库服务器上准备一个账号，它要有建库和建表的权限。库可以先不建。
+2. 点「开通租户」，隔离方式选「独立库」，选数据库类型，填连接串，如 `Host=<主机>;Port=5432;Database=contoso;Username=<用户>;Password=<密码>`。
+3. 保存后会问「现在初始化？」，点确认。系统建库、建表，完成后数据库状态变成「已就绪」。
+4. 再初始化管理员。顺序反了会报 `TENANCY_CONFLICT_014`。
+
+状态是「初始化失败」时，把鼠标移到状态上看原因，编辑租户改好连接串，再点行操作「初始化数据库」，可以反复重试。
+
+用这个租户的账号新建一条业务数据，它只出现在新库里，就说明成了。账号、角色仍在平台库。连接串加密保存，页面和接口都看不到；以后升级系统时，这个库的表结构跟着自动升级，见[表结构升级](/engineering/schema)。
+
+::: warning 开通时就要选好
+独立库初始化之后不能再改，再改报 `TENANCY_CONFLICT_013`。共库的租户已经有业务数据时，也不能改成独立库，因为旧数据不会自动搬过去，这时报 `TENANCY_CONFLICT_019` 并写明是哪张表。审计日志、系统通知和平台群发的通知不算，但改过去之后，之前的不再显示。
+:::
+
+## 让一个人进几个租户
+
+账号注册在哪个租户，就用哪个租户登录，这叫注册地。要让他也能进别的租户，在租户详情的「成员」页签点「添加成员」：
+
+- **成员**：别的租户的用户，占一个席位。
+- **运维支持**：只能是平台账号，进来帮忙排查问题，不占席位。
+
+加进来只是能进入，能做什么仍要给他分配角色。他自己在「个人中心 › 我的租户」点「切换」，不用重新登录。
+
+## 不同域名显示不同品牌
+
+给租户填「自定义域名」并把域名解析过来，用这个域名打开登录页时，就显示这个租户的品牌，并预先填好租户。它只管显示，登录进哪个租户仍看账号。
+
+## 遇到这些错误码时
+
+| 错误码 | 原因 |
+| --- | --- |
+| `PERSISTENCE_VALIDATION_001` | 没进租户就写租户的表：用了平台账号，或种子、定时任务里没有指明租户 |
+| `IDENTITY_DENIED_005` | 登录时租户 ID 填错，或租户已停用 |
+| `IDENTITY_DENIED_006` | 切换租户时，自己不是它的成员 |
+| `RUNTIME_UNAVAILABLE_008` | 503，独立库还没初始化 |
+| `RUNTIME_UNAVAILABLE_007` | 503，独立库的表结构还没升到当前版本 |
+
+## 相关
+
+- [套餐与配额](/advanced/edition)：租户能用哪些功能、多少人、多大空间，到期后会怎样。
+- [实体](/basics/entity)：每种基类带哪些列，索引怎么写。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/notification
+
+# 消息通知
+
+给某个人发一条站内信用 `IInboxDelivery`，可以顺带发邮件和短信；要发到指定的邮箱或手机号，用 `IMessageSender`。两者都随当前事务一起提交，业务回滚了就不会发出去。
+
+## 给用户发一条站内信
+
+订单发货后提醒下单人，直接在操作里写：
+
+```csharp
+public sealed partial class ShipOrder(OrderService orders, IInboxDelivery inbox, ILogger<ShipOrder> logger) : IOperation<ShipOrderRequest, OrderResponse>
+{
+    public async ValueTask<Result<OrderResponse>> HandleAsync(ShipOrderRequest request, InvocationContext context)
+    {
+        // …发货
+        var sent = await inbox.DeliverAsync(context, new InboxMessage(
+            [order.BuyerId],
+            Title: "订单已发货",
+            Content: $"订单 {order.Number} 已由 {order.Carrier} 发出。",
+            Link: $"/mypackage/orders?number={order.Number}",
+            BusinessType: "mypackage.order",
+            BusinessId: order.Id.ToString(),
+            Kind: InboxMessageKind.System)).ConfigureAwait(false);
+        // 提醒发不出去不影响发货，只记日志
+        if (sent.IsFailure)
+        {
+            LogNotDelivered(logger, order.Number, sent.Error!.Code);
+        }
+
+        return OrderResponse.From(order);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Notifying the buyer of order '{Number}' failed: {Code}.")]
+    private static partial void LogNotDelivered(ILogger logger, string number, string code);
+}
+```
+
+提交后，在线的用户马上收到提醒，也能在「消息中心 › 我的消息」里看到。点开消息会跳到 `Link` 指的页面。
+
+::: warning 收件人停用时会返回失败
+收件人全都停用或不存在时，得到 400 `NOTIFICATION_VALIDATION_004`「按投递目标找不到任何正常的接收人」。这时直接 `return sent.Error!`，整次发货都会跟着回滚，所以上面只记日志。仓库里 `WebhookSender.cs` 也是这样写的。
+:::
+
+`Kind` 决定消息的类别，也决定用户能不能关掉它：
+
+| 取值 | 用在 | 用户在「通知偏好」里关了 |
+| --- | --- | --- |
+| `Todo`（缺省） | 待审批、待处理 | 不发 |
+| `System` | 系统提醒、业务进展 | 不发 |
+| `Security` | 改密、异地登录等账号安全 | 照发 |
+
+## 顺带发邮件和短信
+
+加一个参数就行，收件地址取用户账号上的邮箱和手机号：
+
+```csharp
+new InboxMessage(…, AlsoEmail: true, AlsoSms: true)
+```
+
+没配邮件或短信网关时只发站内信，不会报错。
+
+## 发到指定的邮箱或手机号
+
+收件人不是系统用户，或者内容要自己排版时，先建一个模板，再按编码发送。
+
+第一步，在「消息中心 › 消息模板」新增一个：编码 `order-shipped`，渠道选邮件，主题和正文用双花括号写变量：
+
+```html
+<p>您好，订单 {{ number }} 已发货，运单号 {{ tracking }}。</p>
+```
+
+第二步，在代码里发：
+
+```csharp
+var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
+    MessageKind.Email,
+    customer.Email,
+    "order-shipped",
+    [new("number", order.Number), new("tracking", order.TrackingNumber)],
+    BusinessType: "mypackage.order",
+    BusinessId: order.Id.ToString())).ConfigureAwait(false);
+```
+
+- 模板是 Scriban 语法，支持 `if`、`for`。HTML 模板里变量的值会自动转义，用户输入的内容可以放心传。
+- `{{ brand }}` 是系统名称，不用传。
+- 没有启用的模板，返回 503 `NOTIFICATION_UNAVAILABLE_002`；没有启用的邮件或短信配置，返回 503 `NOTIFICATION_UNAVAILABLE_003`。不想让它们挡住业务，先用 `CanSendAsync` 问一下能不能发。
+- 租户可以建同编码的模板，盖过平台的那份，发送时自动选用。
+
+想让模板随代码一起部署，写一个[种子](/basics/seed)，照着 `MessageTemplateSeeder`。
+
+## 配置邮件和短信网关
+
+**邮件**：在「集成中心 › 邮件配置」填 SMTP 地址、端口、账号和发件人。
+
+**短信**：在「集成中心 › 短信配置」选阿里云或腾讯云，填密钥和签名。云厂商只认它自己审核过的模板，所以还要填「模板映射」，把本系统的模板编码对到厂商的模板 ID：
+
+```json
+{ "order-shipped": "SMS_123456789" }
+```
+
+第一份配置会自动设为默认并启用。租户没有自己的配置时，用平台的。
+
+## 没收到时看哪里
+
+打开「消息中心 › 邮件短信」，每条邮件和短信都有状态、重试次数和失败原因，可以重发。
+
+发送失败会自动再试，一共 3 次，第一次隔 30 秒，之后逐次加长。次数和间隔在 `BasicApp:Notification` 里改。
+
+<PlatformMessageDispatchDiagram />
+
+记录缺省保留 180 天，由参数 `notification.retention-days` 决定。
+
+::: warning 验证码不要自己发
+登录、换绑手机这类验证码由系统的验证码功能发送，它负责有效期、次数限制，并且不留下验证码原文。
+:::
+
+## 给很多人发公告
+
+运营发公告不用写代码：在「消息中心 › 通知公告」新增，可以发给全员、角色、部门或指定用户，选站内信、邮件、短信、机器人几个渠道，还能要求确认、登录时弹窗、催办未读的人。平台可以一次发给所有租户。
+
+## 相关
+
+- [机器人](/advanced/bot)：发到钉钉、飞书、企业微信和 Telegram 群
+- [实时推送](/advanced/realtime)：不留记录，只让打开着的页面立刻更新
+- [账号安全](/advanced/account-security)：验证码与双因素认证
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/open-platform
+
+# 开放平台
+
+别的系统要接进来，有两条路：调你的接口，用**签名接口**，密钥不在网络上传，截获了也改不了、重放不了；想用你的账号登录，用 **OAuth 2.0 / OIDC**，你的系统就是身份提供方，对方用现成的 OIDC 库就能接。
+
+## 调通第一个签名接口
+
+1. 登录后打开「个人中心 › 开放接口」，创建凭证，得到 AppKey 和 Secret。Secret 只显示一次。
+2. 把下面的脚本存成 `ping.mjs`，填上两个值，运行 `node ping.mjs`：
+
+```js [ping.mjs]
+import { createHash, createHmac, randomUUID } from 'node:crypto'
+
+const appKey = '<AppKey>'
+const secret = '<Secret>'
+const method = 'GET'
+const path = '/api/open:ping'
+const query = '' // 有参数时按键名排序，如 a=1&b=2
+const body = ''
+
+const contentSign = createHash('sha256').update(body).digest('hex')
+const timestamp = String(Math.floor(Date.now() / 1000))
+const nonce = randomUUID()
+const text = [method, path, query, contentSign, timestamp, nonce].join('\n')
+
+const response = await fetch(`http://localhost:9710${path}${query && `?${query}`}`, {
+  method,
+  headers: {
+    'X-Access-Key': appKey,
+    'X-Timestamp': timestamp,
+    'X-Nonce': nonce,
+    'X-Content-Sign': contentSign,
+    'X-Signature': createHmac('sha256', secret).update(text).digest('hex'),
+  },
+})
+console.log(response.status, await response.text())
+```
+
+返回 200 就通了。`open:echo` 会把你发的请求体原样回给你，用来验证带请求体的签名。
+
+签名的内容是六段文本用换行拼起来：方法、路径、查询串、请求体的 SHA-256、时间戳、随机串。任何一处被改，签名就对不上。
+
+<PlatformOpenApiVerifyDiagram />
+
+## 开放自己的接口
+
+写一个资源段是 `open` 的操作，验签就自动生效：
+
+```csharp [Operations/Open/GetOrder.cs]
+/// <summary>
+/// 给合作方查订单
+/// </summary>
+[Operation(Id, ReadOnly = true, Expose = Expose.Http)]
+public sealed class GetOrder(ITenantScopeRunner tenants) : IOperation<GetOrderRequest, OpenOrderResponse>
+{
+    public const string Id = "open.get-order";
+
+    public async ValueTask<Result<OpenOrderResponse>> HandleAsync(GetOrderRequest request, InvocationContext context)
+    {
+        // 验签通过后，从上下文拿到凭证
+        var credential = context.FindApiCredential().ValueOrThrow();
+
+        OpenOrderResponse? order = null;
+        var outcome = await tenants.RunAsync(credential.HomeTenantId, async scoped =>
+        {
+            var found = await scoped.Services.GetRequiredService<OrderQueries>().FindAsync(request.Number, scoped).ConfigureAwait(false);
+            order = found.TryGetValue(out var value) ? value : null;
+            return found.IsSuccess ? Result.Success() : found.Error!;
+        }, context.CancellationToken).ConfigureAwait(false);
+        return outcome.IsSuccess ? order! : outcome.Error!;
+    }
+}
+```
+
+地址是 `GET /api/open:get-order?number=A001`。两点和普通操作不同：
+
+- **没有登录用户**。凭证只说明是谁在调，不带权限，也不带租户。要查租户的数据，像上面那样进到凭证归属的租户里。
+- **能看什么由你控制**。没有权限码把关，返回哪些数据全看这段代码，只给合作方需要的字段。
+
+不带权限码的操作要登记到架构测试 `OperationContractTests` 的匿名名单里，否则测试不过。
+
+## 限制来源和次数
+
+- **IP 白名单、签名算法**：凭证的主人在「个人中心 › 开放接口」里设。
+- **调用额度**：管理员在「集成中心 › 开放接口 › API 凭证」里给某个凭证单独设；统一的缺省额度改参数 `openplatform.api-credential-rate-limit`。超出返回 429，响应头 `Retry-After` 写着要等几秒。
+
+## 加密请求和响应
+
+内容敏感时，请求体用 AES-CBC 加密后再发，加请求头 `X-Encrypt-Algorithm: AES-CBC`，响应会一起加密。只想加密响应，带 `X-Encrypt-Response: 1`。注意请求体的 SHA-256 按明文算。
+
+成功的响应也带签名，合作方可以用它确认响应没被改过：对「响应的时间戳、请求的随机串、响应体」三段算同样的 HMAC，和响应头 `X-Signature` 比较。
+
+## 验签失败怎么查
+
+打开「集成中心 › 开放接口 › 开放接口日志」，每次调用都有一条，失败的写着原因：
+
+| 状态码与错误码 | 原因 |
+| --- | --- |
+| 403 `OPENPLATFORM_DENIED_001` | 少了请求头，提示里写着少哪个 |
+| 403 `OPENPLATFORM_DENIED_002` | 两边时钟差了 5 分钟以上，对一下服务器时间 |
+| 403 `OPENPLATFORM_DENIED_003` | AppKey 写错，或凭证停用了 |
+| 403 `OPENPLATFORM_DENIED_004` | 来源 IP 不在白名单 |
+| 403 `OPENPLATFORM_DENIED_006` | 请求体的 SHA-256 不对，多半是算完又重新序列化了一次 |
+| 403 `OPENPLATFORM_DENIED_007` | 签名不对：查 Secret、六段的先后、查询串有没有排序 |
+| 409 `OPENPLATFORM_CONFLICT_001` | 随机串用过了，每次请求都要换新的 |
+| 400 `OPENPLATFORM_VALIDATION_001` | 时间戳要用秒，不是毫秒 |
+
+## 让别的应用用你的账号登录
+
+1. 在「集成中心 › 开放接口 › 应用管理」新增应用，填回调地址，范围选 `openid profile email`。
+2. 有后端的应用选「机密客户端」，拿到 Client Secret；网页、手机应用选「公开客户端」，用 PKCE 代替密钥。
+3. 把发现地址交给对方：
+
+```text
+https://<你的域名>/api/oauth2/.well-known/openid-configuration
+```
+
+对方的 OIDC 库读到它，就知道去哪登录、去哪换令牌、怎么验签。
+
+<ConceptOAuthFlowDiagram />
+
+用户第一次登录会看到同意页，自家的应用可以在应用管理里勾「跳过授权确认」。发出去的令牌只证明用户是谁，不能拿来调本系统的接口。
+
+::: warning 上线前固定签发者
+配置 `BasicApp:OpenPlatform:Issuer`，如 `https://admin.example.com/api/oauth2`。不配就取请求的域名，用户换个域名访问，对方会因为签发者不一致而拒绝登录。
+:::
+
+签名用的密钥自动生成，要换时在应用管理的「签名密钥」里轮换，新旧两把会同时公布一段时间，对方不用停机。
+
+## 相关
+
+- [Webhook](/advanced/webhook)：反过来，系统里发生了事主动通知对方
+- [接口约定](/reference/api)：接口地址、分页、错误格式的约定
+- [账号安全](/advanced/account-security)：用微信、GitHub 等账号登录本系统
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/organization
+
+# 组织架构
+
+部门、岗位和任职关系都已经做好，业务里直接查「他的主管是谁」「他在哪个部门」「财务岗上有哪些人」，不用自己建表。每个租户维护自己的一套，平台一侧没有部门。
+
+动手前先把部门和人建好，不然下面这些都查不到东西。
+
+## 先建部门、加人
+
+要用租户里的账号登录，平台账号的菜单里没有部门和岗位。三个页面都在「平台管理 › 系统权限」下：
+
+1. 在「用户管理」点「新建用户」建账号，再用行操作「分配角色」给他角色，没有角色的人登录后看不到菜单。
+2. 在「部门管理」点「新增根部门」，填编码、名称，选好负责人；下级部门在它下面接着建。
+3. 打开部门详情，在「部门成员」里点「添加成员」。一个人第一次加入的部门就是他的主部门。
+4. 要按岗位找人时，在「岗位管理」建岗位，再在「用户管理」的行操作「所属部门」里给他选上。
+
+人多时用「用户管理」的导入，表格里填上部门编码，建账号的同时就有了主部门。还有子部门或成员的部门不能删，不用的改成停用。
+
+## 查一个人的主管、部门，查一个岗位上的人
+
+注入 `Contracts` 包里的 `IOrganizationDirectory`，不用引用 `Organization` 包：
+
+```csharp
+public sealed class OrderApprovers(IOrganizationDirectory organization)
+{
+    // 下单人的直属主管：沿主部门往上，取第一个不是本人的负责人
+    public async Task<Guid?> ManagerOfAsync(InvocationContext context, Guid userId)
+    {
+        var path = await organization.LeaderPathAsync(context, userId).ConfigureAwait(false);
+        return path.FirstOrDefault(s => s.IsActive && s.LeaderUserId is { } leader && leader != userId)?.LeaderUserId;
+    }
+
+    // 财务岗上的所有人
+    public Task<IReadOnlyList<Guid>> FinanceAsync(InvocationContext context)
+        => organization.PositionHoldersAsync(context, ["finance"]);
+}
+```
+
+部门和岗位都按**编码**查。编码在租户内唯一，建好后不能改，可以放心写进配置和流程。
+
+| 方法 | 得到什么 |
+| --- | --- |
+| `LeaderPathAsync` | 从主部门一级级到顶层，每级的负责人 |
+| `DepartmentLeadersAsync` | 几个部门的负责人 |
+| `DepartmentMembersAsync` | 几个部门的成员，不含下级部门 |
+| `PositionHoldersAsync` | 几个岗位上的人 |
+| `PrimaryDepartmentNamesAsync` | 一批用户的主部门名称，列表里补一列时用 |
+| `DepartmentsAsync`、`PositionsAsync` | 全部部门、启用的岗位，做选择器时用 |
+
+新建单据要填部门时，取 `LeaderPathAsync` 的第一项，那就是他的主部门，写法见[数据权限](/advanced/data-permission)。
+
+查出来是空的，按这个顺序看：
+
+- 登录的是不是平台账号。平台一侧没有部门，查什么都是空。
+- 这个人有没有加进部门，部门有没有设负责人。
+- 编码对不对。停用的部门和岗位，按编码查时当作没有。
+
+这些方法返回的都是用户 ID，要名字再用 `IUserDirectory.FindAsync` 一次取齐：账号在平台库，部门可能在租户自己的库里，不能联表。
+
+## 部门、岗位和人怎么连起来
+
+<AuthOrgStructureDiagram />
+
+- 一个人可以在几个部门任职，每个部门各有岗位、工号和职级。
+- 其中恰好有一个主部门。找主管、显示所属部门都看它。
+- 岗位不属于某个部门，「经理」可以在各部门通用。
+
+所以业务表要记部门时，存 `DepartmentId` 一列就行，不要去用户身上找「他的部门」：人会调动，单据要留在原来的部门。
+
+## 查一个部门和它的全部下级
+
+部门树有一张闭包表，每对「上级和下级」各存一行，查下级不用递归。这时要引用 `Organization` 包：
+
+```csharp
+// 某部门及全部下级的 ID，包含它自己
+var ids = await (await TenantScopedQuery.ForAsync<SysDepartmentHierarchy>(context).ConfigureAwait(false))
+    .Where(h => h.AncestorId == departmentId)
+    .Select(h => h.DescendantId)
+    .ToListAsync(context.CancellationToken).ConfigureAwait(false);
+
+query = query.Where(o => ids.Contains(o.DepartmentId));
+```
+
+如果只是想让经理看到本部门及下级的单子，不用自己写，配角色的数据范围就行，见[数据权限](/advanced/data-permission)。
+
+闭包表只由部门的操作维护。导入部门时调 `departments.create`，不要直接往表里插。
+
+## 人员变动时做点什么
+
+两个事件，在处理器里订阅：
+
+| 主题常量 | 什么时候发 | 内容 |
+| --- | --- | --- |
+| `Topics.OrganizationMembershipChanged` | 有人加入或离开部门 | `MembershipChanged(UserId, DepartmentId, Joined, OccurredAt)` |
+| `Topics.OrganizationDepartmentChanged` | 部门改名或换负责人 | `DepartmentChanged(DepartmentId, OccurredAt)` |
+
+```csharp
+context.Services.AddMessageHandler<HandoverOrdersHandler>(Topics.OrganizationMembershipChanged);
+```
+
+处理器的写法见[事件与后台任务](/advanced/events)。内置的部门群就是这样做的：人进了部门就进群，离开就退群。
+
+## 相关
+
+- [工作流](/mastery/workflow)：审批人直接选部门负责人、岗位或主管，不用写代码。
+- [消息通知](/advanced/notification)：按部门发通知。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/realtime
+
+# 实时推送
+
+后端数据变了，让正开着的页面立刻知道，不用轮询。浏览器登录后就和后端保持着一条连接，业务要做的只有两件事：后端推一条，前端收一条。
+
+下面用「订单状态变了，列表自动刷新」走一遍。
+
+## 定一个方法名
+
+方法名是前后端的约定，加在 `RealtimeMethods` 里，并放进 `All`：
+
+```csharp [XiHan.BasicApp.Contracts/Realtime/RealtimeMethods.cs]
+/// <summary>
+/// 订单状态变了
+/// </summary>
+public const string OrderStatusChanged = "OrderStatusChanged";
+
+public static IReadOnlyList<string> All { get; } = [ForceLogout, OrderStatusChanged, ReceiveNotification, TaskProgress, UserSettingChanged];
+```
+
+再定义推送的内容，登记到本包的 JSON 上下文：
+
+```csharp
+public sealed record OrderStatusChangedPayload(Guid OrderId, OrderStatus Status);
+
+[JsonSerializable(typeof(OrderStatusChangedPayload))]
+internal sealed partial class MyPackageJsonContext : JsonSerializerContext;
+```
+
+## 后端推一条
+
+在操作里注入 `IRealtimePush`：
+
+```csharp
+await push.SendAsync(
+    RealtimeHubs.Notification,
+    RealtimeAudience.UsersIn(SideRows.SideOf(context), [order.BuyerId]),
+    RealtimeMethods.OrderStatusChanged,
+    new OrderStatusChangedPayload(order.Id, order.Status),
+    MyPackageJsonContext.Default.OrderStatusChangedPayload,
+    context.CancellationToken).ConfigureAwait(false);
+```
+
+消息先记着，等这次调用成功提交后才发出。所以页面收到推送再去查，一定查得到新数据；调用失败就不发。
+
+发给谁由 `RealtimeAudience` 决定：
+
+| 写法 | 谁收得到 |
+| --- | --- |
+| `UsersIn(侧, 用户)` | 这些人在当前租户里开着的页面，最常用 |
+| `Side(侧)` | 当前租户的所有在线用户 |
+| `Users(用户)` | 这些人在所有租户里开着的页面 |
+| `Sessions(会话)` | 指定的登录会话 |
+
+「侧」是租户 ID，平台是 `platform`，用 `SideRows.SideOf(context)` 取当前的。
+
+::: warning 推送不带数据权限
+`Side` 会发给整个租户，收到的人不一定有权看这条数据。内容只放 ID 和状态，让页面自己去查，查询会按权限过滤。
+:::
+
+## 前端收一条
+
+先重新导出契约，生成前端的方法名常量，做法见[契约与请求](/basics/contract)。然后在页面里订阅：
+
+```vue
+<script setup lang="ts">
+import { onMounted, onUnmounted } from 'vue'
+import { useSignalR } from '~/composables'
+import { RealtimeMethods } from '~/contracts'
+
+const signalR = useSignalR()
+
+function onStatusChanged(payload: { orderId: string, status: string }) {
+  // …刷新列表，或只改这一行
+}
+
+onMounted(() => signalR.on(RealtimeMethods.OrderStatusChanged, onStatusChanged))
+onUnmounted(() => signalR.off(RealtimeMethods.OrderStatusChanged, onStatusChanged))
+</script>
+```
+
+连接由布局建立和重连，页面只管订阅和取消。`off` 一定要带上处理函数，不带会把别处的订阅也取消掉。
+
+开两个浏览器，用下单人的账号开着列表，用另一个账号改状态，列表应该自己变。没反应时：
+
+- 编辑器里 `RealtimeMethods.OrderStatusChanged` 标红：方法名没放进 `All`，或契约没重新导出、生成。
+- 按 F12，在「网络」里筛选 WS，点开 `/hubs/notification` 看「消息」。里面有 `OrderStatusChanged`，是前端没订阅上；没有，是后端没发给这个人，核对受众和这次操作是否成功。
+- `/hubs/notification` 的状态不是 101：连接没建立，线上多半是反向代理没放行，见 [Nginx 与 HTTPS](/engineering/nginx)。
+
+## 断线期间的消息
+
+推送不保存。断线时发生的变化收不到，重连后也不会补发。所以推送只用来「提醒去查」，不能当数据来源。要紧的内容发[站内信](/advanced/notification)，用户什么时候上线都看得到。
+
+重连后想主动刷新一次，监听 `signalR.connected`：
+
+```ts
+watch(signalR.connected, (connected) => {
+  if (connected)
+    void reload()
+})
+```
+
+<FeUiRealtimeLifecycleDiagram />
+
+## 显示一个后台任务的进度
+
+内置的 `TaskProgress` 会显示在页面顶部的灵动岛里，前端不用写代码：
+
+```csharp
+await push.SendAsync(
+    RealtimeHubs.Notification,
+    RealtimeAudience.UsersIn(side, [userId]),
+    RealtimeMethods.TaskProgress,
+    TaskProgressPayload.Running(taskId, "正在同步订单", null, 40),
+    MyPackageJsonContext.Default.TaskProgressPayload,
+    cancellationToken).ConfigureAwait(false);
+```
+
+同一个 `taskId` 更新同一条，结束时发 `TaskProgressPayload.Succeeded(taskId, "正在同步订单", "共 120 条", null)` 或 `Failed(taskId, "正在同步订单", "对方接口超时")`。`TaskProgressPayload` 也要登记到本包的 JSON 上下文。
+
+## 只推给正在看的人
+
+协同编辑、正在输入这类消息，只该发给打开同一份内容的人。这时建一个自己的 Hub，让页面打开时进组：
+
+```csharp [Infrastructure/OrderHub.cs]
+public sealed class OrderHub(RealtimeHubServices realtime) : RealtimeHub(realtime)
+{
+    public async Task WatchOrder(string orderId)
+    {
+        // …先核对这个人能看这张订单
+        await JoinGroupAsync($"order:{orderId}").ConfigureAwait(false);
+    }
+}
+```
+
+```csharp
+context.Services.AddRealtimeHub<OrderHub>("/hubs/orders", ["OrderEditing"], ["WatchOrder"]);
+```
+
+推的时候受众写 `RealtimeAudience.HubGroups([$"order:{orderId}"])`。前端用 `useSignalR('/hubs/orders')` 自己连接，再 `invoke('WatchOrder', id)` 进组，断线重连后要重新进。完整的例子是聊天的 `ChatHub`。
+
+## 部署多个实例
+
+配了 Redis（`cache` 绑定）就自动跨实例。没配时，消息只到处理这次请求的那个实例上的连接。
+
+<PlatformRealtimeBackplaneDiagram />
+
+## 相关
+
+- [灵动岛](/mastery/dynamic-island)：前端自己发进度和提示
+- [多实例集群](/engineering/cluster)：还有哪些能力要靠 Redis 和消息代理
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/scheduling
+
+# 定时任务
+
+每天凌晨对账、每小时清理、到点发提醒，这类按时间自动做的事写成一个作业。登记一次就按计划运行，部署多个实例也只跑一份，运行记录和手动执行都在「任务调度」页面里。
+
+## 写一个作业
+
+照着 `backend/src/XiHan.BasicApp.OpenPlatform/Jobs/OAuthCleanupJob.cs` 写，它最短。实现 `IJob`，把作业名和计划写成常量；作业在自己的作用域和事务里运行，直接注入服务或仓储就能用：
+
+```csharp [Jobs/RateSyncJob.cs]
+public sealed class RateSyncJob(RateService rates) : IJob
+{
+    public const string Name = "mypackage.rates.sync";
+
+    // 每天 03:00 运行
+    public static JobSchedule Schedule { get; } = JobSchedule.FromCron("0 3 * * *", "Asia/Shanghai");
+
+    public async ValueTask<Result> RunAsync(JobRun run, InvocationContext context)
+        => await rates.SyncAsync(context.CancellationToken).ConfigureAwait(false);
+}
+```
+
+在 `<包>Feature.Configure` 里登记：
+
+```csharp
+context.Services.AddJob<RateSyncJob>(new JobName(RateSyncJob.Name), RateSyncJob.Schedule);
+```
+
+重启后端，打开「平台管理 › 系统服务 › 任务调度」，列表里有它了。不用等到凌晨：在这一行点「立即执行」，再打开「执行日志」，看到「执行成功」就是通了。返回失败或抛异常会回滚，执行日志里写着错误码。
+
+| 看到的 | 原因 |
+| --- | --- |
+| 列表里没有它 | 漏了 `AddJob`，或后端没重启 |
+| 启动报 `Job name '…' is invalid` | 名字用了大写、空格等不允许的字符 |
+| 写的 3 点，却在上午 11 点跑 | 没写时区，按 UTC 算了 |
+| 执行成功，但一条数据也没处理 | 作业在平台一侧，看不到租户的数据，见下面「处理每个租户的数据」 |
+
+作业名用小写字母、数字、点、连字符和下划线，第一段会显示成任务分组。页面上的名称和说明写在包的语言文件里，键是 `jobs.<作业名>.title` 和 `jobs.<作业名>.description`，作业名里的连字符换成下划线。
+
+## 换一种计划
+
+| 写法 | 意思 |
+| --- | --- |
+| `JobSchedule.FromCron("*/10 * * * *")` | 每 10 分钟；不写时区按 UTC |
+| `JobSchedule.FromCron("0 0 9 * * MON-FRI", "Asia/Shanghai")` | 6 段写法，第一段是秒：工作日 9:00 |
+| `JobSchedule.Every(TimeSpan.FromMinutes(5))` | 每隔 5 分钟 |
+| `JobSchedule.Manual` | 只在页面或代码里触发 |
+
+周按 0 和 7 都是周日、1 是周一；月末写 `L`，如 `0 2 L * *`。
+
+服务停着的时候错过了时间，恢复后会马上补跑一次，再按计划继续。
+
+## 失败后重试、限制时长
+
+要设置这些时，用 `JobDefinition` 登记：
+
+```csharp
+context.Services.AddJob<RateSyncJob>(new JobDefinition(new JobName(RateSyncJob.Name), RateSyncJob.Schedule, typeof(RateSyncJob))
+{
+    Retry = JobRetryPolicy.Fixed(3, TimeSpan.FromMinutes(1)),   // 失败后隔 1 分钟再试，最多 3 次
+    Timeout = TimeSpan.FromMinutes(10),                         // 超过 10 分钟算失败
+});
+```
+
+不写 `Retry` 就不重试，等下一次计划。上一次还没跑完时，下一次会等它结束，不会同时跑两份。
+
+作业最终失败，会给平台的 `admin` 角色发站内信，邮件可用时一并发邮件。收件角色、多久内不重复告警由参数 `maintenance.job-alert` 决定，在「参数配置」里改。
+
+## 处理每个租户的数据
+
+作业在平台一侧运行，直接查租户的表什么也查不到。先列出启用的租户，再逐个进去处理：
+
+```csharp
+public sealed partial class OrderCloseJob(ITenantStore tenants, ITenantScopeRunner runner, ILogger<OrderCloseJob> logger) : IJob
+{
+    public const string Name = "mypackage.orders.close";
+
+    public async ValueTask<Result> RunAsync(JobRun run, InvocationContext context)
+    {
+        var listed = await tenants.ListAllAsync(context.CancellationToken).ConfigureAwait(false);
+        if (!listed.TryGetValue(out var all))
+        {
+            return listed.Error!;
+        }
+
+        var failures = 0;
+        foreach (var tenant in all.Where(static t => t.IsEnabled && !TenantSchemas.IsPending(t)))
+        {
+            // 每个租户一个独立事务，一家失败不影响别家
+            var closed = await runner.RunAsync(
+                tenant.Id,
+                async ctx => await ctx.Services.GetRequiredService<OrderService>().CloseOverdueAsync(ctx.CancellationToken).ConfigureAwait(false),
+                context.CancellationToken).ConfigureAwait(false);
+            if (closed.IsFailure)
+            {
+                failures++;
+                LogTenantFailed(logger, tenant.Id, closed.Error!.Code);
+            }
+        }
+
+        // 有一家失败，这次运行就记为失败
+        return TenantSides.Outcome(Name, failures);
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Closing overdue orders failed for tenant '{TenantId}': {Code}.")]
+    private static partial void LogTenantFailed(ILogger logger, string tenantId, string code);
+}
+```
+
+`ITenantScopeRunner` 相当于该租户的一次正常调用：领域事件照常派发，停用的租户、独立库还没初始化的租户进不去，所以先过滤掉。
+
+清理日志、删过期文件这类租户停用后也要做的事，用 `TenantSides` 列出各侧，再用 `StoreScope.InSideAsync` 进去，写法见 `TemporaryFilePurgeJob`。这种方式不派发领域事件。
+
+## 从代码里触发，带上参数
+
+耗时的操作可以交给作业做，请求马上返回。注入 `IJobScheduler`，把参数放进 `JsonObject`：
+
+```csharp
+var queued = await scheduler.EnqueueAsync(
+    new JobName(RateSyncJob.Name),
+    new JsonObject { ["currency"] = "USD" },
+    context.CancellationToken).ConfigureAwait(false);
+```
+
+作业里从 `run.Data` 取：
+
+```csharp
+var currency = run.Data?["currency"]?.GetValue<string>();
+```
+
+`EnqueueAsync` 由任意一个实例执行，不等结果。
+
+::: warning 入队不跟着当前事务
+`EnqueueAsync` 立刻生效，作业可能在当前操作提交之前就开始跑，查不到刚写的数据。作业要用这次写入的数据时，改为[发一个领域事件](/advanced/events)，它在提交之后才送达。
+:::
+
+## 在页面上调整
+
+「任务调度」页可以立即执行、启用停用、看每次的执行日志，也能修改计划。改过的计划重启后仍然有效，点「恢复代码计划」回到代码里的写法。
+
+页面上还能新建作业：选一个代码里登记过的任务类型，或者用内置的「HTTP 调用」，按计划请求一个地址，返回 2xx 算成功。地址缺省只能是公网；要调内网，在 `XiHan:Security:Outbound` 里放行。
+
+## 部署多个实例时
+
+调度信息存在数据库里，同一个触发只会被一个实例抢到，不用额外配置。
+
+想让某些实例只处理请求、不跑作业，给它们的 `XiHan:Hosting:Roles` 去掉 `worker`。至少留一个带 `worker` 的实例，否则作业没有人跑。
+
+想让每个实例都各跑一份（如刷新本机缓存），登记时写 `RunOnEveryInstance = true`。
+
+## 相关
+
+- [事件与后台任务](/advanced/events)：提交后再处理的事，以及常驻的后台循环
+- [参数、字典与编号](/advanced/settings)：把保留天数、开关做成能在页面上改的参数
+- [多实例集群](/engineering/cluster)：各实例怎么分工
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/settings
+
+# 参数、字典与编号
+
+下拉框的选项、自动生成的单据号、管理员能自己改的限额和开关，都不用自己建表。选项放进字典，单据号交给编号规则，可调的取值放进参数，业务包注入 `Contracts` 里的一个接口就能用。
+
+## 读一个参数
+
+先在 `<包>Feature.Configure` 登记，键以包名开头：
+
+```csharp
+context.Services.AddConfigCatalog("mypackage",
+[
+    new ConfigDescriptor(
+        Key: "mypackage.credit-limit",
+        Name: "信用额度",
+        Group: "订单",
+        DataType: ConfigDataType.Number,
+        DefaultValue: "1000",
+        Description: "单个客户未结清订单的金额上限",
+        AllowTenantOverride: true),
+]);
+```
+
+再注入 `IConfigValueReader` 读它：
+
+```csharp
+public sealed class CreditPolicy(IConfigValueReader configs)
+{
+    public async ValueTask<Result<decimal>> LimitAsync(InvocationContext context)
+    {
+        var configured = await configs.GetAsync("mypackage.credit-limit", context).ConfigureAwait(false);
+        if (!configured.TryGetValue(out var value))
+        {
+            return configured.Error!;
+        }
+
+        // 没有生效的参数（还没播种，或被停用）时，用代码里的缺省
+        return value.TryGetValue(out var text)
+            ? decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture)
+            : 1000m;
+    }
+}
+```
+
+登记的参数由[种子](/basics/seed)写进数据库：开发环境重启后端就会写，其他环境部署后跑一次 `seed` 命令。然后在「平台管理 › 系统设置 › 参数配置」里能搜到它，页面上改完立即生效，不用重启。
+
+读的时候依次取：租户自己的值、平台的值、缺省值。
+
+::: tip 页面上改了，代码读到的还是老值
+读不到参数不会报错，`GetAsync` 只告诉你「没有」。先核对代码里的键和登记的是否一字不差，再看参数有没有停用、租户是不是另有自己的同键参数。
+
+登记的缺省值和 `DataType` 对不上时，播种会以 `SETTINGS_VALIDATION_002` 失败，开发环境下后端起不来。
+:::
+
+登记时还有几个常用选项：
+
+| 选项 | 作用 |
+| --- | --- |
+| `DataType` | 保存时按类型校验，可选 `Text`、`Number`、`Boolean`、`Json`、`Array` |
+| `AllowTenantOverride` | 租户可以建同键参数覆盖平台的值 |
+| `IsEncrypted` | 值加密存库，页面不回显，用于密钥 |
+| `Accepts` | 保存时再核对一次取值，写错会影响关键功能的参数才需要 |
+
+几个取值总是一起用时，合成一个 `Json` 参数，解析成一个 record，仓库里的 `SubAccountSettings` 就是这样写的。部署时才定、运营不会改的，放进[配置文件](/basics/configuration)而不是参数。
+
+## 下拉框的选项从哪来
+
+代码要按取值走不同分支的用枚举，见[编辑表单](/basics/form)；只用来分类和显示、运营会增减的用字典。
+
+字典可以直接在「平台管理 › 系统设置 › 字典管理」里新增，业务依赖它时在代码里登记。现成的例子是报表分类：后端 `ReportService.Categories`，前端 `ReportMetadataModal.vue`。
+
+```csharp
+context.Services.AddDictCatalog("mypackage",
+[
+    new DictDescriptor("mypackage.order-types", "订单类型", "订单", "新建订单时选的类型",
+    [
+        new DictItemDescriptor("retail", "零售", IsDefault: true),
+        new DictItemDescriptor("wholesale", "批发"),
+    ]),
+]);
+```
+
+前端用 `useDictOptions` 取选项，同一本字典在一次会话里只请求一次：
+
+```vue
+<script setup lang="ts">
+import { computed } from 'vue'
+import { XSelect } from '~/components'
+import { useDictOptions } from '~/composables'
+
+const orderType = defineModel<string | null>('value', { default: null })
+const items = useDictOptions('mypackage.order-types')
+
+// 停用的项不能再选；旧数据已经用了它时留着，才能显示名称
+const options = computed(() => items.value
+  .filter(item => !item.disabled || item.value === orderType.value)
+  .map(item => ({ label: item.label, value: item.value, disabled: item.disabled })))
+</script>
+
+<template>
+  <XSelect v-model:value="orderType" :options="options" clearable />
+</template>
+```
+
+下拉框是空的，看有没有弹出提示：
+
+| 看到的 | 原因 |
+| --- | --- |
+| 「字典「…」的选项加载失败」，接口返回 404 `SETTINGS_NOTFOUND_002` | 编码写错，或登记后还没重启播种 |
+| 没有提示，选项为空 | 字典停用了，或里面还没有字典项 |
+| 刚在页面上加的项没出现 | 前端在一次会话里只取一次，刷新页面 |
+
+业务表里存的是项编码（`retail`），不存名称。后端保存前核对一下编码还能不能用：
+
+```csharp
+// dicts 是注入的 IDictItemReader，PlatformItemsAsync 只读平台的字典
+var items = await dicts.PlatformItemsAsync("mypackage.order-types", context.CancellationToken).ConfigureAwait(false);
+var valid = items.Any(i => !i.Disabled && i.Code == request.OrderType);
+```
+
+## 单据号自动生成
+
+先在「平台管理 › 系统设置 › 业务编号」新增一条规则，例如编码 `order`、前缀 `ORD`、日期格式 `yyyyMMdd`、流水 4 位、每天重置。然后在新建订单的操作里取号：
+
+```csharp
+var orderId = ids.NewId();
+var issued = await numbers.GenerateAsync(
+    new NumberRequest("order", $"order:{orderId:N}", BusinessType: "order", BusinessId: orderId.ToString()),
+    context).ConfigureAwait(false);
+if (!issued.TryGetValue(out var allocation))
+{
+    return issued.Error!;
+}
+
+var orderNo = allocation.Numbers[0]; // ORD-20261226-0001
+```
+
+`numbers` 是注入的 `INumberGenerator`。第二个参数是幂等键：同一个键重复取，拿到的还是原来那个号，所以一张单据用一个键。保存一张订单，再到「业务编号」那一行点「发号记录」，能看到发出的号。
+
+取不到号时看错误码：
+
+| 错误码 | 原因 |
+| --- | --- |
+| `SETTINGS_NOTFOUND_004` | 没有这条规则；或者只有平台建了，但没勾「租户可用」 |
+| `SETTINGS_CONFLICT_010` | 规则停用了 |
+| `SETTINGS_CONFLICT_011` | 这个周期的流水用完了，位数给少了，新建一条位数更多的规则 |
+
+用之前先知道这几点：
+
+- **号不会重复，但可能有空洞。** 取号在独立事务里提交，订单后来保存失败，这个号也不回收。
+- **规则时区缺省是 UTC。** 日期段和每天重置都按它算，在国内用要改成 `Asia/Shanghai`，否则每天早上 8 点才换日期。
+- **发过号后格式就冻结。** 要换前缀或位数，停用旧规则、新建一条。
+- **租户先用自己的同编码规则**，没有再用平台上勾选了「租户可用」的那条，此时所有租户共用一条流水。
+
+发号方式按量选：
+
+| 方式 | 特点 | 适合 |
+| --- | --- | --- |
+| 严格连续（缺省） | 每次发号都锁住规则，并发时排队 | 发票、凭证 |
+| 号段 | 一次取一段放在内存里发，不排队；重启会跳号 | 订单号、流水号 |
+
+## 按业务日统计
+
+日报、每日限额这类按「天」算的功能，不要用 UTC 日期。注入 `IBusinessClock` 取当天的起止时刻：
+
+```csharp
+var today = await businessClock.DayOfAsync(clock.GetUtcNow(), context).ConfigureAwait(false);
+if (!today.TryGetValue(out var day))
+{
+    return today.Error!;
+}
+
+// day.Date 是业务日；查询用 CreatedAt >= day.Start && CreatedAt < day.End
+```
+
+它按参数 `settings.business-time-zone`（业务时区）切日，缺省 UTC，租户可以改成自己的。
+
+## 相关
+
+- 登记的参数和字典什么时候写进库：[种子数据](/basics/seed)
+- 自己的数据也想缓存：[缓存](/advanced/caching)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/advanced/webhook
+
+# Webhook
+
+把系统里发生的事推给别的系统，如新建了用户、审批结束了，叫出站；对方有事通知我们，叫入站，比如支付平台告诉你「钱到了」。两个方向都在这篇。
+
+## 把事件推给对方
+
+不用写代码。打开「集成中心 › 开放接口 › Webhook 订阅」新增一个：
+
+1. 填对方的接收地址。
+2. 选要推的事件，比如「用户已创建」「审批已结束」。
+3. 保存后把签名密钥交给对方，它只显示一次。
+
+用户也可以在「个人中心 › Webhook 订阅」里建自己的。
+
+事件发生后，对方会收到这样一个 `POST`：
+
+```json
+{
+  "id": "0193c1f2a7b87c1e9d5e4f3a2b1c0d9e",
+  "type": "basicapp.workflow.approval-completed",
+  "time": "2026-12-01T08:30:00+00:00",
+  "data": { }
+}
+```
+
+`data` 是事件的内容。列表里没有你要的事件，就自己加一个公开事件，写法见[事件与后台任务](/advanced/events)，加好就能在这里订阅。
+
+## 对方怎么核对签名
+
+把这段交给接收方。它用密钥对「时间戳、换行、请求体」算一遍 HMAC-SHA256，和请求头比较：
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+function verify(headers, rawBody, secret) {
+  const timestamp = headers['x-timestamp']
+  // 超过 5 分钟的当作重放，不收
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300)
+    return false
+  const expected = createHmac('sha256', secret).update(`${timestamp}\n${rawBody}`).digest()
+  const actual = Buffer.from(headers['x-signature'] ?? '', 'hex')
+  return actual.length === expected.length && timingSafeEqual(actual, expected)
+}
+```
+
+`rawBody` 要用收到的原文，解析成对象再转回字符串，签名就对不上了。
+
+::: warning 同一个事件可能收到多次
+对方处理完了但响应超时，我们会再推一次。让接收方按请求头 `X-Event-Id` 去重。
+:::
+
+## 对方没收到怎么办
+
+响应 2xx 算成功，10 秒没响应算失败。失败后隔 1 分钟、5 分钟、30 分钟、2 小时、6 小时各再试一次。
+
+一直失败的订阅会自动停用，并通知所属账号；修好后手动启用。
+
+每次推送的响应和失败原因都在「集成中心 › 开放接口 › Webhook 投递」里，可以重推。重试间隔和超时在 `BasicApp:OpenPlatform:Webhooks` 里改。
+
+保存时报 400 `OPENPLATFORM_VALIDATION_018`，是推送地址写了内网 IP，防止有人借它访问内部服务。确实要推内网，把主机加到 `XiHan:Security:Outbound:AllowedHosts` 再重启。开发环境放行了 `localhost`，可以先推给自己本机的程序试。
+
+## 接收第三方的回调
+
+以支付平台的到账通知为例，写一个接收方，做三件事：验签、决定调哪个操作、按对方的格式回话。先在工程文件里加上 `<XiHanFrameworkReference Include="XiHan.Framework.Protocols.Webhooks" />`。
+
+```csharp [Webhooks/PaymentWebhookReceiver.cs]
+public sealed class PaymentWebhookReceiver(PaymentOptions options) : IWebhookReceiver
+{
+    public const string Kind = "payment";
+
+    public long MaxBodyBytes => 64 * 1024;
+
+    public WebhookProcessing Processing => WebhookProcessing.Dispatch;
+
+    public ValueTask<Result> VerifyAsync(InboundWebhook webhook, CancellationToken cancellationToken)
+    {
+        var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(options.Secret), webhook.Body.Span);
+        var verified = webhook.Header("X-Pay-Signature").TryGetValue(out var provided)
+            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(provided), Encoding.UTF8.GetBytes(Convert.ToHexStringLower(expected)));
+        return ValueTask.FromResult(verified
+            ? Result.Success()
+            : Result.Failure(Error.Denied(WebhooksErrors.SignatureInvalid, WebhooksMessages.SignatureInvalid, MessageArguments.Of(("kind", webhook.Kind)))));
+    }
+
+    public ValueTask<Result<WebhookDispatch>> DispatchAsync(InboundWebhook webhook, CancellationToken cancellationToken)
+    {
+        var notice = JsonSerializer.Deserialize(webhook.Body.Span, MyPackageJsonContext.Default.PaymentNotice);
+        // 不关心的通知直接算成功，对方不会再推
+        Result<WebhookDispatch> dispatch = notice is not { Status: "paid" }
+            ? WebhookDispatch.Ignore
+            : WebhookDispatch.Invoke(MarkPaid.Id, new MarkPaidRequest(notice.OrderNumber), MyPackageJsonContext.Default.MarkPaidRequest) with
+            {
+                Tenant = webhook.Subpath,
+                BusinessKey = notice.OrderNumber,
+            };
+        return ValueTask.FromResult(dispatch);
+    }
+
+    public async ValueTask WriteAckAsync(HttpResponse response, WebhookAck ack, CancellationToken cancellationToken)
+    {
+        response.StatusCode = ack.IsSuccess ? StatusCodes.Status200OK : StatusCodes.Status500InternalServerError;
+        await response.WriteAsync(ack.IsSuccess ? "success" : "fail", cancellationToken).ConfigureAwait(false);
+    }
+}
+```
+
+在 `Configure` 里登记，并写明它能用哪些权限码：
+
+```csharp
+context.Services.AddWebhookReceiver<PaymentWebhookReceiver>(PaymentWebhookReceiver.Kind);
+context.Services.AddWebhookReceiverPermissions(PaymentWebhookReceiver.Kind, PermissionScope.Tenant, MyPackagePermissions.OrdersPay);
+```
+
+回调地址是 `https://<你的域名>/webhooks/payment/<租户 ID>`，把它填到支付平台。最后一段放什么由你定，这里拿来区分租户，代码里用 `webhook.Subpath` 取。各租户的商户密钥不同时，验签也按它取对应的密钥。
+
+`MarkPaid` 就是一个普通操作，照常走权限、事务和审计。对方可能推好几次，所以它要能重复执行：订单已经是「已付款」就直接返回成功。
+
+调不通时看返回，或「入站 Webhook」里那一条的错误码：
+
+| 看到的 | 原因 |
+| --- | --- |
+| 404 `PROTOCOLS_NOTFOUND_005` | 漏了 `AddWebhookReceiver`，或地址里的 `payment` 写错了 |
+| `PROTOCOLS_DENIED_003` | 验签没过，先核对密钥，再核对对方是按哪段原文算的 |
+| `SECURITY_DENIED_` 开头 | 漏了 `AddWebhookReceiverPermissions`，或作用侧写反了 |
+| 启动报 `is not in the permission catalog` | 声明的权限码还没登记，见[权限码](/basics/permission) |
+
+## 处理要很久时
+
+对方通常只等几秒。`Processing` 改成 `WebhookProcessing.Defer`，验签通过就先回成功，再在后台处理。
+
+## 回调处理失败怎么补
+
+收到的每一条都存了原文。打开「集成中心 › 开放接口 › 入站 Webhook」，能看到请求头、请求体、验签结果和失败原因。改好代码后点「重放」，会用原文再处理一次，不用请对方重推。
+
+原文缺省留 30 天，由参数 `openplatform.inbound-webhooks.retention-days` 决定。
+
+接收地址是公开的，担心被刷，把 `BasicApp:InboundWebhooks:RateLimit:Enabled` 设为 `true`，按来源地址限流。
+
+## 相关
+
+- [开放平台](/advanced/open-platform)：让对方主动来调你的接口
+- [调用外部接口](/advanced/http-client)：主动去调对方的接口

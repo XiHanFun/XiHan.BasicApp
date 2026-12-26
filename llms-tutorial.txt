@@ -1,0 +1,1726 @@
+# 曦寒基础应用 · 「入门」阶段
+
+共 5 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/tutorial/add-field
+
+# 给现有功能加一个字段
+
+表里加一列，新增和编辑时能填，列表上能看到：这多半是你拿到项目后的第一处改动。这里给「岗位管理」加一个「英文名称」，从数据库一直改到页面。换成别的功能、别的字段，步骤一样。
+
+先照[快速上手](/start/quick-start)把前后端跑起来，并开好租户 `demo`。用租户账号登录，打开「平台管理 › 系统权限 › 岗位管理」，随便建两个岗位，后面看旧数据会怎样。
+
+## 先找到要改的文件
+
+不用全局搜，看浏览器地址就行。岗位管理的地址是 `/#/organization/positions`，前一段是包名，后一段是页面：
+
+| 要改的 | 在哪 |
+| --- | --- |
+| 数据库表 | `backend/src/XiHan.BasicApp.Organization/Domain/Entities/SysPosition.cs` |
+| 接口 | `backend/src/XiHan.BasicApp.Organization/Operations/Positions/` |
+| 页面 | `frontend/src/modules/organization/views/positions/` |
+| 页面上的字 | `frontend/src/modules/organization/locales/` |
+
+不确定页面用的是哪个接口，按 `F12` 打开「网络」再刷新，能看到 `positions:list`，它对应 `Operations/Positions/ListPositions.cs`。
+
+## 1. 表里加一列
+
+在实体里加一个属性：
+
+```csharp [Domain/Entities/SysPosition.cs]
+    public string Name { get; set; } = string.Empty;
+
+    // [!code ++:6]
+    /// <summary>
+    /// 英文名称
+    /// </summary>
+    [SugarColumn(ColumnName = "english_name", Length = 512, IsNullable = true, ColumnDescription = "英文名称")]
+    public string? EnglishName { get; set; }
+
+    /// <summary>
+    /// 状态
+    /// </summary>
+```
+
+停掉后端（`Ctrl + C`）再启动，不用写建表脚本。
+
+**应该看到**：数据库的 `sys_position` 表多了 `english_name` 列，旧的两行是空的。页面还没有变化。
+
+**没看到**：
+
+- 启动失败，日志里有 `23502: column "english_name" of relation "sys_position" contains null values`：写成了 `string` 加 `IsNullable = false`。表里已有数据时，新加的字符串列必须可空。
+- 编译报 `CS1591`：漏了 `/// <summary>` 注释，公开的成员都要写。
+
+## 2. 接口收发这个字段
+
+现在库里有列，接口还不认识它。请求和响应都在一个文件里，四处要加：
+
+```csharp [Operations/Positions/PositionResponse.cs]
+/// <param name="Name">名称</param>
+// [!code ++:1]
+/// <param name="EnglishName">英文名称</param>
+/// <param name="Status">状态</param>
+// …
+    string Code,
+    string Name,
+    string? EnglishName, // [!code ++]
+    OrganizationStatus Status,
+// …
+        return new PositionResponse(position.Id, position.Code, position.Name, position.Status, position.Order, position.Description, position.CreatedAt); // [!code --]
+        return new PositionResponse(position.Id, position.Code, position.Name, position.EnglishName, position.Status, position.Order, position.Description, position.CreatedAt); // [!code ++]
+// …
+/// <param name="Description">说明</param>
+// [!code ++:1]
+/// <param name="EnglishName">英文名称</param>
+public sealed record CreatePositionRequest(
+// …
+    [StringLength(512)] string? Description = null); // [!code --]
+    [StringLength(512)] string? Description = null, // [!code ++]
+    [StringLength(128)] string? EnglishName = null); // [!code ++]
+// …
+/// <param name="Status">状态</param>
+// [!code ++:1]
+/// <param name="EnglishName">英文名称</param>
+public sealed record UpdatePositionRequest(
+// …
+    OrganizationStatus Status = OrganizationStatus.Active); // [!code --]
+    OrganizationStatus Status = OrganizationStatus.Active, // [!code ++]
+    [StringLength(128)] string? EnglishName = null); // [!code ++]
+```
+
+再在新增和修改时把它存下来：
+
+::: code-group
+
+```csharp [CreatePosition.cs]
+            Name = request.Name.Trim(),
+            EnglishName = Texts.Trimmed(request.EnglishName), // [!code ++]
+            Order = request.Order,
+```
+
+```csharp [UpdatePosition.cs]
+        position.Name = request.Name.Trim();
+        position.EnglishName = Texts.Trimmed(request.EnglishName); // [!code ++]
+        position.Order = request.Order;
+```
+
+:::
+
+最后的 `= null` 不能省，它表示这个字段可以不传。
+
+重启后端，打开 <http://localhost:9710/scalar>，搜 `positions.create`。
+
+**应该看到**：请求和响应里都有 `englishName`，说明是你写的「英文名称」。C# 里是 `EnglishName`，到了接口自动变成 `englishName`。
+
+**没看到**：
+
+- 编译报 `CS7036`，指着 `PositionResponse.cs`：参数加了，`From` 里没传。
+- 编译报 `CS1573`：漏了 `/// <param name="EnglishName">`。
+- 编译报 `MSB3027`，说文件被占用：后端没停就重新编译了。
+- 接口文档里还是没有：后端还在跑旧代码，重启它。
+
+::: warning 提示保存成功，值却没存进去
+多半是 `UpdatePosition.cs` 或 `CreatePosition.cs` 忘了赋值，这种漏改编译不会报错。后端没重启也一样：旧接口不认识新字段，会直接忽略，照样返回成功。
+:::
+
+## 3. 让前端认得新字段
+
+前端的接口类型是生成的，不用手写。**先停掉后端**，在仓库根目录导出契约，再生成代码：
+
+```powershell
+dotnet run --project backend/src/XiHan.BasicApp.Host -- contracts export --out "$PWD/frontend/contracts"
+```
+
+```powershell
+cd frontend; pnpm gen:contracts
+```
+
+**应该看到**：`frontend/packages/contracts/types.ts` 里多了几处 `englishName`。然后把后端重新启动。
+
+## 4. 写上 10 种语言的名字
+
+`frontend/src/modules/organization/locales/` 下有 10 个文件，每个都要加一行。加在 `positions` 的 `fields` 里，不是上面 `departments` 的：
+
+```ts [locales/zh-CN.ts]
+      fields: {
+        code: '岗位编码',
+        name: '岗位名称',
+        english_name: '英文名称', // [!code ++]
+        status: '状态',
+```
+
+| 文件 | `english_name` |
+| --- | --- |
+| `zh-CN.ts` | 英文名称 |
+| `zh-TW.ts` | 英文名稱 |
+| `en-US.ts` | English Name |
+| `ja-JP.ts` | 英語名 |
+| `ko-KR.ts` | 영문 이름 |
+| `de-DE.ts` | Englischer Name |
+| `fr-FR.ts` | Nom anglais |
+| `es-ES.ts` | Nombre en inglés |
+| `pt-BR.ts` | Nome em inglês |
+| `ru-RU.ts` | Английское название |
+
+文案的键用下划线，写 `english_name`；接口字段用驼峰，写 `englishName`。
+
+加完在 `frontend/` 执行 `pnpm i18n:check`，应看到「通过」。漏了哪个文件，它会点名。
+
+## 5. 改页面
+
+先改取数和保存的部分。同一个文件里七处，每处一行：
+
+```ts [use-positions.ts]
+export interface PositionForm {
+  code: string
+  name: string
+  englishName: string // [!code ++]
+  order: null | number
+// …
+    code: '',
+    name: '',
+    englishName: '', // [!code ++]
+    order: 0,
+// …
+        id: row.id,
+        name: row.name,
+        englishName: row.englishName ?? null, // 启用 / 停用时原样带回 // [!code ++]
+        order: row.order,
+// …
+      name: String(record.name ?? '').trim(),
+      englishName: blankToNull(String(record.englishName ?? '')), // 从文件导入 // [!code ++]
+      order: typeof record.order === 'number'
+// …
+      name: row.name,
+      englishName: row.englishName ?? '', // 打开编辑弹窗时回填 // [!code ++]
+      order: row.order,
+// …
+          id: current.id,
+          name: form.name.trim(),
+          englishName: blankToNull(form.englishName), // 保存修改 // [!code ++]
+          order: form.order ?? 0,
+// …
+          code: form.code.trim(),
+          name: form.name.trim(),
+          englishName: blankToNull(form.englishName), // 保存新增 // [!code ++]
+          order: form.order ?? 0,
+```
+
+再改页面本身，三处：列表的一列、详情里的一项、弹窗里的一个输入框。
+
+```vue [index.vue]
+    minWidth: 180,
+    order: 1,
+  },
+  // [!code ++:9]
+  {
+    key: 'englishName',
+    title: t('organization.positions.fields.english_name'),
+    dataType: 'string',
+    importable: true,
+    exportable: true,
+    minWidth: 160,
+    order: 1.5,
+  },
+  {
+    key: 'code',
+// …
+              <XhDescriptionsValue>{{ detail.code }}</XhDescriptionsValue>
+            </XhDescriptionsItem>
+            <!-- [!code ++:4] -->
+            <XhDescriptionsItem>
+              <XhDescriptionsLabel>{{ t('organization.positions.fields.english_name') }}</XhDescriptionsLabel>
+              <XhDescriptionsValue>{{ orDash(detail.englishName) }}</XhDescriptionsValue>
+            </XhDescriptionsItem>
+// …
+          <XhFieldErrorText>{{ positionErrors.error('code') }}</XhFieldErrorText>
+        </XhFieldRoot>
+        <!-- [!code ++:6] -->
+        <XhFieldRoot>
+          <XhFieldLabel>{{ t('organization.positions.fields.english_name') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="editor.form.englishName" name="englishName" :maxlength="128" clearable />
+          </XhFieldControl>
+        </XhFieldRoot>
+```
+
+启用 / 停用那一处最容易漏。修改接口是整份覆盖的，少带一个字段，点一次「启用/停用」就把它清空了，编译和页面都不会提示。
+
+## 6. 看效果
+
+启动后端，在 `frontend/` 执行 `pnpm dev`，回到岗位管理。逐个点一遍：
+
+1. 列表多了「英文名称」一列，旧岗位显示 `-`。
+2. 新增一个岗位，填上英文名称，保存后列表里能看到。
+3. 点「更多 › 编辑」，刚才填的值还在。改掉再保存，列表跟着变。
+4. 点「更多 › 查看」，详情里也有这一项。
+5. 点「更多 › 启用/停用」，英文名称**没有被清空**。
+6. 导出一份，文件里有这一列；导入模板里也多了一列。
+
+| 看到的现象 | 漏了哪里 |
+| --- | --- |
+| 列名显示成 `organization.positions.fields.english_name` | 文案没加，或加到了 `departments` 里 |
+| 保存成功，列表里还是 `-` | `use-positions.ts` 的保存那两处；都写了就看第 2 步 |
+| 编辑弹窗里是空的，一保存就没了 | `use-positions.ts` 的回填 |
+| 停用后值没了 | `use-positions.ts` 的「原样带回」 |
+| `pnpm check` 报 `Property 'englishName' does not exist` | 第 3 步没做 |
+| `pnpm check` 报 `Property 'englishName' is missing` | `use-positions.ts` 的初值，或第 8 步的测试没改 |
+
+## 7. 让它能搜、能排序
+
+想在搜索框里输入英文名也能搜到，点列头能排序，要在后端放行：
+
+::: code-group
+
+```csharp [Queries/PositionQueries.cs]
+    private const string FieldName = "name";
+    private const string FieldEnglishName = "englishName"; // [!code ++]
+// …
+            query = query.Where(p => p.Code.Contains(keyword) || p.Name.Contains(keyword)); // [!code --]
+            query = query.Where(p => p.Code.Contains(keyword) || p.Name.Contains(keyword) || p.EnglishName!.Contains(keyword)); // [!code ++]
+// …
+                FieldName => query.OrderBy(p => p.Name, direction),
+                FieldEnglishName => query.OrderBy(p => p.EnglishName, direction), // [!code ++]
+```
+
+```csharp [OrganizationFieldSecurity.cs]
+                .Keyword("code", "name")); // [!code --]
+                .Keyword("code", "name", "englishName")); // [!code ++]
+```
+
+```ts [index.vue]
+    title: t('organization.positions.fields.english_name'),
+    dataType: 'string',
+    sortable: true, // [!code ++]
+    importable: true,
+```
+
+:::
+
+第二个文件告诉系统关键字会搜到哪些字段。漏了它，管理员对某些人隐藏了英文名称，他们仍能靠搜索猜出来。
+
+只改前端、没改 `PositionQueries.cs`，点列头会提示「不支持按 'englishName' 排序。」
+
+搜 `manager` 找不到 `Manager` 不是写错了：PostgreSQL 的搜索区分大小写。
+
+## 8. 提交前
+
+有两份现成的测试写死了岗位有哪些字段，不改会变红。前一份在前端模块里，后一份在 `backend/test/XiHan.BasicApp.Integration.Tests/`：
+
+::: code-group
+
+```ts [tests/views/positions/use-positions.spec.ts]
+        return json(200, position('p-1', 'manager', { order: 5, description: 'Leads a team' })) // [!code --]
+        return json(200, position('p-1', 'manager', { englishName: 'Manager', order: 5, description: 'Leads a team' })) // [!code ++]
+// …
+      body: {
+        name: 'MANAGER',
+        englishName: 'Manager', // 停用后还在 // [!code ++]
+        order: 5,
+// …
+      name: 'Team Manager',
+      englishName: null, // [!code ++]
+      order: 3,
+// …
+    name: 'Manager',
+    englishName: '', // [!code ++]
+    order: 0,
+```
+
+```csharp [FieldSecurityTests.cs]
+        Assert.Equal(["code", "name", "status", "order", "description", "createdAt"], positions.GetProperty("fields").EnumerateArray().Select(static f => f.GetProperty("name").GetString())); // [!code --]
+        Assert.Equal(["code", "name", "englishName", "status", "order", "description", "createdAt"], positions.GetProperty("fields").EnumerateArray().Select(static f => f.GetProperty("name").GetString())); // [!code ++]
+```
+
+:::
+
+停掉后端，等上一条跑完再跑下一条：
+
+```powershell
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Class OrganizationTests,FieldSecurityTests
+```
+
+```powershell
+pwsh -File backend/scripts/Test-Project.ps1 Architecture
+```
+
+```powershell
+cd frontend; pnpm test modules/organization
+```
+
+```powershell
+pnpm check
+```
+
+改别的功能时，在 `backend/test` 里搜它的接口地址，如 `/api/positions`，搜到的测试类就是要跑的。
+
+都通过后，连同 `frontend/contracts` 和 `frontend/packages/contracts` 里生成的文件，放进**同一次提交**，漏了 CI 会失败。
+
+正式环境也会自动补上这一列，前提是发布时改了版本号，见[表结构升级](/engineering/schema)。
+
+## 相关
+
+- 必填、下拉框、日期这些字段怎么写：[编辑表单](/basics/form)
+- 列的显示、筛选和导出：[列表页](/basics/list-page)
+- 从头做一个新功能：[第一个功能：后端](/tutorial/backend)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/tutorial/backend
+
+# 第一个功能：后端
+
+从零做一个「仓库管理」：能新增、编辑、删除、搜索仓库，每个租户只看得到自己的。这一篇写后端，做完能在接口文档里看到五个接口；[下一篇](/tutorial/frontend)接着做页面。
+
+开始前先照[快速上手](/start/quick-start)把项目跑起来，并开好一个租户。要动到的文件都在这张图里：
+
+<GuideFeatureFileMapDiagram />
+
+代码可以原样复制。为了好读，这里省掉了版权头和 XML 文档注释，而仓库要求每个公开的类和成员都写，缺了编译报 `CS1591`。第 1 步的工程文件里有一行临时放行，补注释的事留到[提交之前](#提交之前)。
+
+## 1. 建工程
+
+业务代码放进自己的包，包名换成你公司的前缀，这里用 `Acme.Wms`。以后合并上游更新时，自己的包不会和内置代码冲突。
+
+```xml [backend/src/Acme.Wms/Acme.Wms.csproj]
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Acme.Wms</RootNamespace>
+    <!-- 跟着教程做时先放行缺少的注释，提交前删掉这一行 -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../XiHan.BasicApp.Contracts/XiHan.BasicApp.Contracts.csproj" />
+    <ProjectReference Include="../XiHan.BasicApp.Runtime/XiHan.BasicApp.Runtime.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <XiHanFrameworkReference Include="XiHan.Framework.Kernel" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Domain" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Persistence.Abstractions" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Persistence.SqlSugar" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Security.Abstractions" />
+    <XiHanFrameworkReference Include="XiHan.Framework.Localization.Abstractions" />
+    <!-- 编译时生成操作与仓储的登记代码 -->
+    <XiHanFrameworkAnalyzer Include="XiHan.Framework.Kernel.Generators" />
+    <XiHanFrameworkAnalyzer Include="XiHan.Framework.Persistence.Generators" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Localization/*.json" LogicalName="Localization/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
+```
+
+先编译一次，确认工程建对了：
+
+```powershell
+dotnet build backend/src/Acme.Wms
+```
+
+**应该看到**「已成功生成」。做完第 2 到第 5 步，每步都可以再编译一次，都应该成功，出错时就只用查刚写的那几行。
+
+下面各步的文件路径都从 `backend/src/Acme.Wms/` 算起。
+
+## 2. 定义表
+
+一个实体就是一张表。继承 `TenantScopedAuditedEntity`，主键、租户、创建与修改人、软删除这些列都自带，只写业务列：
+
+```csharp [Domain/Entities/Warehouse.cs]
+using SqlSugar;
+using XiHan.BasicApp.Contracts.Entities;
+using XiHan.Framework.Persistence.Abstractions;
+
+namespace Acme.Wms.Domain.Entities;
+
+[SugarTable(TableName = "wms_warehouse", TableDescription = "仓库")]
+[EntityIndex(nameof(TenantId), nameof(Code), IsUnique = true, Name = "ux_wms_warehouse_tenant_id_code")]
+public sealed class Warehouse : TenantScopedAuditedEntity
+{
+    [SugarColumn(ColumnName = "code", Length = 64, IsNullable = false, ColumnDescription = "仓库编码")]
+    public string Code { get; set; } = string.Empty;
+
+    [SugarColumn(ColumnName = "name", Length = 128, IsNullable = false, ColumnDescription = "名称")]
+    public string Name { get; set; } = string.Empty;
+
+    [SugarColumn(ColumnName = "address", Length = 256, IsNullable = true, ColumnDescription = "地址")]
+    public string? Address { get; set; }
+
+    [SugarColumn(ColumnName = "status", IsNullable = false, ColumnDescription = "状态")]
+    public WarehouseStatus Status { get; set; } = WarehouseStatus.Active;
+}
+
+public enum WarehouseStatus
+{
+    Active = 0,
+    Disabled = 1,
+}
+```
+
+`EntityIndex` 保证同一个租户里编码不重复，删掉的仓库不占编码。不用写建表语句，开发环境启动时会照实体建表。
+
+## 3. 声明权限码、页面、错误码和文案键
+
+包根目录放四个文件，文件名都以包名 `Wms` 开头：
+
+::: code-group
+
+```csharp [WmsPermissions.cs]
+using XiHan.BasicApp.Contracts.Security;
+
+namespace Acme.Wms;
+
+public static class WmsPermissions
+{
+    public const string WarehousesRead = "wms.warehouses.read";
+    public const string WarehousesCreate = "wms.warehouses.create";
+    public const string WarehousesUpdate = "wms.warehouses.update";
+    public const string WarehousesDelete = "wms.warehouses.delete";
+
+    // Tenant：租户才有的权限；audited：记进操作日志
+    public static IReadOnlyList<PermissionDescriptor> All { get; } =
+    [
+        new(WarehousesRead, "Read warehouses", PermissionScope.Tenant, description: "View warehouses."),
+        new(WarehousesCreate, "Create warehouses", PermissionScope.Tenant, audited: true, description: "Create warehouses."),
+        new(WarehousesUpdate, "Update warehouses", PermissionScope.Tenant, audited: true, description: "Edit, enable or disable warehouses."),
+        new(WarehousesDelete, "Delete warehouses", PermissionScope.Tenant, audited: true, description: "Delete warehouses."),
+    ];
+}
+```
+
+```csharp [WmsPages.cs]
+using XiHan.BasicApp.Contracts.Pages;
+
+namespace Acme.Wms;
+
+public static class WmsPages
+{
+    // 依次是：页面码、路由、标题键、图标、排序、看这个页面要的权限
+    public static PageDescriptor Warehouses { get; } = new("wms.warehouses", "/wms/warehouses", "wms.warehouses.title", "lucide:warehouse", 100, WmsPermissions.WarehousesRead);
+
+    public static IReadOnlyList<PageDescriptor> All { get; } = [Warehouses];
+}
+```
+
+```csharp [WmsErrors.cs]
+namespace Acme.Wms;
+
+public static class WmsErrors
+{
+    public const string QueryUnsupported = "WMS_VALIDATION_001";
+    public const string WarehouseNotFound = "WMS_NOTFOUND_001";
+    public const string WarehouseCodeTaken = "WMS_CONFLICT_001";
+}
+```
+
+```csharp [WmsMessages.cs]
+using XiHan.Framework.Localization.Abstractions.Messages;
+
+namespace Acme.Wms;
+
+public static class WmsMessages
+{
+    public const string CatalogName = "basicapp.wms";
+
+    public const string ListDescription = "warehouses.list.description";
+    public const string GetDescription = "warehouses.get.description";
+    public const string CreateDescription = "warehouses.create.description";
+    public const string UpdateDescription = "warehouses.update.description";
+    public const string DeleteDescription = "warehouses.delete.description";
+
+    public const string WarehouseNotFound = "wms.warehouse.not_found";
+    public const string WarehouseCodeTaken = "wms.warehouse.code_taken";
+    public const string FilterUnsupported = "wms.query.filter_unsupported";
+    public const string SortUnsupported = "wms.query.sort_unsupported";
+
+    private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(WmsMessages)));
+
+    public static MessageCatalog Catalog => _catalog.Value;
+}
+```
+
+:::
+
+权限码第一段是包名，第二段是资源名。资源名 `warehouses` 接下来会一直用到：操作 ID、接口地址和目录都跟着它。
+
+## 4. 写请求和响应
+
+一个资源的请求、响应放在一个文件里。长度、必填这些规则写成注解，进操作之前就会检查：
+
+```csharp [Operations/Warehouses/WarehouseContracts.cs]
+using System.ComponentModel.DataAnnotations;
+using Acme.Wms.Domain.Entities;
+
+namespace Acme.Wms.Operations.Warehouses;
+
+public sealed record WarehouseResponse(Guid Id, string Code, string Name, string? Address, WarehouseStatus Status, DateTimeOffset CreatedAt)
+{
+    public static WarehouseResponse From(Warehouse warehouse)
+        => new(warehouse.Id, warehouse.Code, warehouse.Name, warehouse.Address, warehouse.Status, warehouse.CreatedAt);
+}
+
+public sealed record CreateWarehouseRequest(
+    [Required, RegularExpression("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")] string Code,
+    [Required, StringLength(128, MinimumLength = 1)] string Name,
+    [StringLength(256)] string? Address = null);
+
+public sealed record GetWarehouseRequest(Guid Id);
+
+// 编码定了就不改，所以这里没有它
+public sealed record UpdateWarehouseRequest(
+    Guid Id,
+    [Required, StringLength(128, MinimumLength = 1)] string Name,
+    [StringLength(256)] string? Address = null,
+    WarehouseStatus Status = WarehouseStatus.Active);
+
+public sealed record WarehouseIdsRequest([Required, MinLength(1), MaxLength(100)] IReadOnlyList<Guid> Ids);
+```
+
+## 5. 写列表查询
+
+分页、筛选、排序放在 `Queries/`。能筛选和排序的字段一个个写明，前端传了别的就返回 400：
+
+```csharp [Queries/WarehouseQueries.cs]
+using Acme.Wms.Domain.Entities;
+using Acme.Wms.Operations.Warehouses;
+using SqlSugar;
+using XiHan.BasicApp.Contracts.Paging;
+using XiHan.BasicApp.Runtime.Queries;
+using XiHan.Framework.Persistence.SqlSugar;
+using XiHan.Framework.Primitives;
+
+namespace Acme.Wms.Queries;
+
+public sealed class WarehouseQueries(SqlSugarUnitOfWork unitOfWork)
+{
+    public async ValueTask<Result<PageResult<WarehouseResponse>>> ListAsync(PageRequest request, InvocationContext context)
+    {
+        // 从这里起手的查询，已经只剩本租户、没删除的行
+        var query = await TenantScopedQuery.ForAsync<Warehouse>(unitOfWork.ConnectionFor(typeof(Warehouse)), context).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(request.Keyword))
+        {
+            var keyword = request.Keyword.Trim();
+            query = query.Where(w => w.Code.Contains(keyword) || w.Name.Contains(keyword));
+        }
+
+        foreach (var filter in request.Filters)
+        {
+            var filtered = Apply(query, filter);
+            if (!filtered.TryGetValue(out query))
+            {
+                return filtered.Error!;
+            }
+        }
+
+        // 没指定排序时按编码
+        if (request.Sorts.Count == 0)
+        {
+            query = query.OrderBy(w => w.Code, OrderByType.Asc);
+        }
+
+        foreach (var sort in request.Sorts)
+        {
+            var direction = sort.Descending ? OrderByType.Desc : OrderByType.Asc;
+            var sorted = sort.Field switch
+            {
+                "code" => query.OrderBy(w => w.Code, direction),
+                "name" => query.OrderBy(w => w.Name, direction),
+                "createdAt" => query.OrderBy(w => w.CreatedAt, direction),
+                _ => null,
+            };
+            if (sorted is null)
+            {
+                return Error.Validation(WmsErrors.QueryUnsupported, WmsMessages.SortUnsupported, MessageArguments.Of(("field", sort.Field)));
+            }
+
+            query = sorted;
+        }
+
+        var total = new RefAsync<int>();
+        var rows = await query.ToStablePageAsync(request.Page, total, context.CancellationToken).ConfigureAwait(false);
+        return new PageResult<WarehouseResponse>(rows.Select(WarehouseResponse.From).ToList(), total.Value, request.Page);
+    }
+
+    private static Result<ISugarQueryable<Warehouse>> Apply(ISugarQueryable<Warehouse> query, PageFilter filter)
+    {
+        var value = filter.Value ?? string.Empty;
+        return (filter.Field, filter.Operator) switch
+        {
+            ("name", "contains") => Result.Success(query.Where(w => w.Name.Contains(value))),
+            ("status", "eq") when FilterEnums.One<WarehouseStatus>(value) is { } status => Result.Success(query.Where(w => w.Status == status)),
+            _ => Error.Validation(WmsErrors.QueryUnsupported, WmsMessages.FilterUnsupported, MessageArguments.Of(("field", filter.Field), ("operator", filter.Operator))),
+        };
+    }
+}
+```
+
+## 6. 写五个操作
+
+一个操作是一个类，对应一个接口。`Permission` 写它要的权限码，没有权限的人进不到这里：
+
+::: code-group
+
+```csharp [Operations/Warehouses/CreateWarehouse.cs]
+using Acme.Wms.Domain.Entities;
+using XiHan.BasicApp.Contracts;
+using XiHan.Framework.Domain.Specifications;
+using XiHan.Framework.Kernel.Operations;
+using XiHan.Framework.Persistence.Abstractions.Identifiers;
+using XiHan.Framework.Persistence.Abstractions.Queries;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
+using XiHan.Framework.Primitives;
+
+namespace Acme.Wms.Operations.Warehouses;
+
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WmsPermissions.WarehousesCreate)]
+public sealed class CreateWarehouse(IRepository<Warehouse, Guid> warehouses, IIdGenerator<Guid> ids) : IOperation<CreateWarehouseRequest, WarehouseResponse>
+{
+    public const string Id = "warehouses.create";
+
+    public async ValueTask<Result<WarehouseResponse>> HandleAsync(CreateWarehouseRequest request, InvocationContext context)
+    {
+        // 编码在本租户内不能重复；仓储只查本租户，不用自己写租户条件
+        var code = request.Code.Trim();
+        var sameCode = EntityQuery.All<Warehouse>().Where(new Specification<Warehouse>(w => w.Code == code));
+        if (await warehouses.CountAsync(sameCode, context.CancellationToken).ConfigureAwait(false) > 0)
+        {
+            return Error.Conflict(WmsErrors.WarehouseCodeTaken, WmsMessages.WarehouseCodeTaken, MessageArguments.Of(("code", code)));
+        }
+
+        var warehouse = new Warehouse
+        {
+            Id = ids.NewId(),
+            Code = code,
+            Name = request.Name.Trim(),
+            Address = Texts.Trimmed(request.Address),
+        };
+        var added = await warehouses.AddAsync(warehouse, context.CancellationToken).ConfigureAwait(false);
+        return added.IsFailure ? added.Error! : WarehouseResponse.From(warehouse);
+    }
+}
+```
+
+```csharp [Operations/Warehouses/UpdateWarehouse.cs]
+using Acme.Wms.Domain.Entities;
+using XiHan.BasicApp.Contracts;
+using XiHan.Framework.Kernel.Operations;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
+using XiHan.Framework.Primitives;
+
+namespace Acme.Wms.Operations.Warehouses;
+
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WmsPermissions.WarehousesUpdate)]
+public sealed class UpdateWarehouse(IRepository<Warehouse, Guid> warehouses) : IOperation<UpdateWarehouseRequest, WarehouseResponse>
+{
+    public const string Id = "warehouses.update";
+
+    public async ValueTask<Result<WarehouseResponse>> HandleAsync(UpdateWarehouseRequest request, InvocationContext context)
+    {
+        if (!(await warehouses.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var warehouse))
+        {
+            return Error.NotFound(WmsErrors.WarehouseNotFound, WmsMessages.WarehouseNotFound, MessageArguments.Of(("id", request.Id)));
+        }
+
+        // 按请求整份覆盖：地址没填就是清空
+        warehouse.Name = request.Name.Trim();
+        warehouse.Address = Texts.Trimmed(request.Address);
+        warehouse.Status = request.Status;
+        var updated = await warehouses.UpdateAsync(warehouse, context.CancellationToken).ConfigureAwait(false);
+        return updated.IsFailure ? updated.Error! : WarehouseResponse.From(warehouse);
+    }
+}
+```
+
+```csharp [Operations/Warehouses/DeleteWarehouses.cs]
+using Acme.Wms.Domain.Entities;
+using XiHan.BasicApp.Contracts.Batch;
+using XiHan.Framework.Kernel.Operations;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
+using XiHan.Framework.Primitives;
+
+namespace Acme.Wms.Operations.Warehouses;
+
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WmsPermissions.WarehousesDelete)]
+public sealed class DeleteWarehouses(IRepository<Warehouse, Guid> warehouses) : IOperation<WarehouseIdsRequest, BatchResult>
+{
+    public const string Id = "warehouses.delete";
+
+    public async ValueTask<Result<BatchResult>> HandleAsync(WarehouseIdsRequest request, InvocationContext context)
+    {
+        var found = (await warehouses.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static w => w.Id);
+        var succeeded = new List<Guid>();
+        var failed = new List<BatchFailure>();
+        foreach (var id in request.Ids.Distinct())
+        {
+            // 找不到的记进失败清单，不影响其余的
+            if (!found.TryGetValue(id, out var warehouse))
+            {
+                failed.Add(new BatchFailure(id, WmsErrors.WarehouseNotFound, WmsMessages.WarehouseNotFound.L(("id", id))));
+                continue;
+            }
+
+            // 写库失败就整批返回失败，已删的会回滚
+            var removed = await warehouses.RemoveAsync(warehouse, context.CancellationToken).ConfigureAwait(false);
+            if (removed.IsFailure)
+            {
+                return removed.Error!;
+            }
+
+            succeeded.Add(id);
+        }
+
+        return new BatchResult(succeeded, failed);
+    }
+}
+```
+
+```csharp [Operations/Warehouses/GetWarehouse.cs]
+using Acme.Wms.Domain.Entities;
+using XiHan.Framework.Kernel.Operations;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
+using XiHan.Framework.Primitives;
+
+namespace Acme.Wms.Operations.Warehouses;
+
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WmsPermissions.WarehousesRead)]
+public sealed class GetWarehouse(IRepository<Warehouse, Guid> warehouses) : IOperation<GetWarehouseRequest, WarehouseResponse>
+{
+    public const string Id = "warehouses.get";
+
+    public async ValueTask<Result<WarehouseResponse>> HandleAsync(GetWarehouseRequest request, InvocationContext context)
+        => (await warehouses.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var warehouse)
+            ? WarehouseResponse.From(warehouse)
+            : Error.NotFound(WmsErrors.WarehouseNotFound, WmsMessages.WarehouseNotFound, MessageArguments.Of(("id", request.Id)));
+}
+```
+
+```csharp [Operations/Warehouses/ListWarehouses.cs]
+using Acme.Wms.Queries;
+using XiHan.BasicApp.Contracts.Paging;
+using XiHan.Framework.Kernel.Operations;
+using XiHan.Framework.Primitives;
+
+namespace Acme.Wms.Operations.Warehouses;
+
+[Operation(Id, Stability = Stability.Preview, Expose = Expose.Http, Permission = WmsPermissions.WarehousesRead)]
+public sealed class ListWarehouses(WarehouseQueries queries) : IOperation<PageRequest, PageResult<WarehouseResponse>>
+{
+    public const string Id = "warehouses.list";
+
+    public ValueTask<Result<PageResult<WarehouseResponse>>> HandleAsync(PageRequest request, InvocationContext context)
+        => queries.ListAsync(request, context);
+}
+```
+
+:::
+
+- 失败用返回值表达，写 `return Error.NotFound(…)`，不抛异常。
+- 不用开事务。返回失败时，这次调用里写的东西全部回滚。
+
+这时编译会报 5 个 `XHG002`，说请求类型没有登记，**是正常的**，第 8 步补上就好。报的是 `XHG004` 才要改：有个操作漏写了 `Expose`。
+
+接口地址由操作 ID 得出，这五个分别是：
+
+| 操作 ID | 接口 |
+| --- | --- |
+| `warehouses.list` | `POST /api/warehouses:list` |
+| `warehouses.get` | `GET /api/warehouses/{id}` |
+| `warehouses.create` | `POST /api/warehouses` |
+| `warehouses.update` | `PUT /api/warehouses/{id}` |
+| `warehouses.delete` | `DELETE /api/warehouses?ids=…` |
+
+## 7. 写文案
+
+错误提示、接口说明和权限名都从文案文件里取。先写中文：
+
+```json [Localization/zh-CN.json]
+{
+  "warehouses.list.title": "查询仓库",
+  "warehouses.list.description": "分页列出仓库，支持关键字、筛选与排序。",
+  "warehouses.get.title": "获取仓库详情",
+  "warehouses.get.description": "取仓库详情。",
+  "warehouses.create.title": "新增仓库",
+  "warehouses.create.description": "新增仓库（编码租户内唯一）。",
+  "warehouses.update.title": "修改仓库",
+  "warehouses.update.description": "修改仓库的名称、地址与状态。",
+  "warehouses.delete.title": "删除仓库",
+  "warehouses.delete.description": "批量删除仓库，不存在的逐项返回失败。",
+  "wms.warehouse.not_found": "仓库 '{id}' 不存在。",
+  "wms.warehouse.code_taken": "仓库编码 '{code}' 已被占用。",
+  "wms.query.filter_unsupported": "不支持筛选 '{field} {operator}'。",
+  "wms.query.sort_unsupported": "不支持按 '{field}' 排序。",
+  "openapi.groups.wms.name": "仓储",
+  "openapi.groups.wms.description": "仓库与库存。",
+  "openapi.tags.warehouses.name": "仓库",
+  "openapi.tags.warehouses.description": "仓库的增删改查。",
+  "permissions.wms.warehouses.read.name": "查看仓库",
+  "permissions.wms.warehouses.read.description": "查看仓库。",
+  "permissions.wms.warehouses.create.name": "新增仓库",
+  "permissions.wms.warehouses.create.description": "新增仓库。",
+  "permissions.wms.warehouses.update.name": "修改仓库",
+  "permissions.wms.warehouses.update.description": "修改、启用或停用仓库。",
+  "permissions.wms.warehouses.delete.name": "删除仓库",
+  "permissions.wms.warehouses.delete.description": "删除仓库。"
+}
+```
+
+系统有 10 种语言，10 个文件的键要完全一样。先复制出另外九份，之后再逐个翻译：
+
+```powershell
+cd backend/src/Acme.Wms/Localization; 'en-US','zh-TW','ja-JP','ko-KR','de-DE','fr-FR','es-ES','pt-BR','ru-RU' | ForEach-Object { Copy-Item zh-CN.json "$_.json" }; cd ../../../..
+```
+
+## 8. 登记到 Feature
+
+没有自动扫描，包里有什么都在 `WmsFeature.cs` 里登记；请求和响应的类型列进 `WmsJsonContext.cs`：
+
+::: code-group
+
+```csharp [WmsFeature.cs]
+using Acme.Wms.Queries;
+using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Pages;
+using XiHan.BasicApp.Contracts.Security;
+using XiHan.BasicApp.Runtime;
+using XiHan.Framework.Kernel.Hosting;
+using XiHan.Framework.Localization.Abstractions;
+using XiHan.Framework.Persistence.Abstractions;
+using XiHan.Framework.Primitives;
+using XiHan.Framework.Primitives.Manifests;
+using XiHan.Framework.Security.Abstractions;
+
+[assembly: AppPackage("Wms", AppPackageRanks.Module)]
+
+namespace Acme.Wms;
+
+public sealed class WmsFeature : IFeature
+{
+    public Manifest Manifest { get; } = new()
+    {
+        Id = AppInfo.ManifestIdPrefix + "wms",
+        Package = "Acme.Wms",
+        Version = AppInfo.Version,
+        Primitives = 1,
+        Stability = Stability.Preview,
+        Kind = ManifestKind.Capability,
+        Requires =
+        [
+            new CapabilityRequirement(PersistenceCapabilities.Relational, PersistenceCapabilities.Version),
+            new CapabilityRequirement(SecurityCapabilities.Authorization, SecurityCapabilities.Version),
+            new CapabilityRequirement(RuntimeCapabilities.Runtime, RuntimeCapabilities.Version),
+        ],
+        Contributes = new Contributions { Permissions = WmsPermissions.All.Select(static p => p.Code).ToList() },
+        Entry = typeof(WmsFeature).FullName,
+    };
+
+    public void Configure(FeatureContext context)
+    {
+        context.Services.AddMessageCatalog(WmsMessages.Catalog);
+        context.Services.AddGeneratedRepositories();        // 每个实体的 IRepository
+        context.Services.AddScoped<WarehouseQueries>();     // 自己写的服务逐个登记
+        context.Services.AddPermissionCatalog("wms", WmsPermissions.All);
+        context.Services.AddPageCatalog("wms", WmsPages.All);
+        foreach (var permission in WmsPermissions.All)
+        {
+            context.AddPermission(permission.ToDefinition());
+        }
+
+        context.AddGeneratedOperations();                   // 本包全部操作
+    }
+}
+```
+
+```csharp [WmsJsonContext.cs]
+using System.Text.Json.Serialization;
+using Acme.Wms.Operations.Warehouses;
+using XiHan.BasicApp.Contracts.Batch;
+using XiHan.BasicApp.Contracts.Paging;
+
+namespace Acme.Wms;
+
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true,
+    NumberHandling = JsonNumberHandling.AllowReadingFromString,
+    UseStringEnumConverter = true)]
+[JsonSerializable(typeof(PageRequest))]
+[JsonSerializable(typeof(PageResult<WarehouseResponse>))]
+[JsonSerializable(typeof(WarehouseResponse))]
+[JsonSerializable(typeof(GetWarehouseRequest))]
+[JsonSerializable(typeof(CreateWarehouseRequest))]
+[JsonSerializable(typeof(UpdateWarehouseRequest))]
+[JsonSerializable(typeof(WarehouseIdsRequest))]
+[JsonSerializable(typeof(BatchResult))]
+public sealed partial class WmsJsonContext : JsonSerializerContext;
+```
+
+:::
+
+再编译一次 `backend/src/Acme.Wms`，**应该看到**「已成功生成」，`XHG002` 没有了。
+
+- 还有 `XHG002`：报错里点名的类型没列进 `WmsJsonContext`。
+- 报 `IDE0005`，说 `using` 是不需要的：先别删 `using`，多半是 `Configure` 里漏抄了用到它的那一行。
+
+## 9. 装进宿主
+
+包写好了，还要告诉宿主装上它。先停掉正在运行的后端，再加进解决方案：
+
+```powershell
+dotnet sln backend/XiHan.BasicApp.slnx add --solution-folder 3.Optional backend/src/Acme.Wms
+```
+
+再改 `backend/src/XiHan.BasicApp.Host/` 下的三个文件，各加一行：
+
+::: code-group
+
+```xml [XiHan.BasicApp.Host.csproj]
+<!-- 和其他 ProjectReference 放在一起 -->
+<ProjectReference Include="../Acme.Wms/Acme.Wms.csproj" />
+```
+
+```csharp [BasicAppHost.cs]
+// AddXiHan 那一段的末尾，AI 模块的判断之后
+xihan.UseFeature<Acme.Wms.WmsFeature>();
+```
+
+```csharp [BasicAppOpenApi.cs]
+// Groups 列表的最后，接口文档里单独成一组
+Group("wms", 160),
+```
+
+:::
+
+## 10. 跑起来看
+
+先列一遍操作：
+
+```powershell
+dotnet run --project backend/src/XiHan.BasicApp.Host -- operations
+```
+
+**应该看到**：输出里有五行 `warehouses.*`，说明装上了。再启动后端：
+
+```powershell
+dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development
+```
+
+**应该看到**：<http://localhost:9710/scalar> 里多了「仓储」一组，下面有五个接口；数据库里多了 `wms_warehouse` 表。
+
+不对的时候照现象找，这些都是漏掉一行时真实的报错：
+
+| 现象 | 原因 |
+| --- | --- |
+| 编译报 `MSB3027`，说文件被占用 | 后端还开着，先停掉 |
+| 编译报 `CS0246`，找不到 `Acme` | `XiHan.BasicApp.Host.csproj` 没引用这个工程 |
+| 不报错，但没有 `warehouses.*` | `BasicAppHost.cs` 没写 `UseFeature`，或 `Configure` 里没有 `AddGeneratedOperations()` |
+| 启动就退出，`Unable to resolve service … IRepository` | 没有 `AddGeneratedRepositories()` |
+| 启动就退出，`Unable to resolve service … WarehouseQueries` | 没有 `AddScoped<WarehouseQueries>()` |
+| 启动就退出，`Operations reference unregistered permission codes` | 没有写 `AddPermission` 的那段循环 |
+| 接口跑到了「其他」一组 | `BasicAppOpenApi.cs` 没加 `Group` |
+| 错误提示变成 `wms.warehouse.code_taken (code=SH-01)` | 没有 `AddMessageCatalog()` |
+| 接口返回 401 | 正常，还没登录 |
+
+## 提交之前
+
+1. 删掉工程文件里 `NoWarn` 那一行，给公开的类和成员补上 XML 文档注释，源文件开头补上版权头。写法照抄 `backend/src/XiHan.BasicApp.Printing`。
+2. 把另外九种语言翻译好。
+3. 跑架构测试，它会查出漏掉的文案键、放错的目录和不合格式的注释：
+
+   ```powershell
+   pwsh -File backend/scripts/Test-Project.ps1 Architecture
+   ```
+
+   报 `LocalizationFiles_CoverAllTenLocales…`，就是 10 个语言文件少了一个，或者键没对上。
+
+给接口写测试的方法见[测试](/engineering/testing)。
+
+## 相关
+
+- 接着做页面：[第一个功能：前端](/tutorial/frontend)
+- 批量、事务、只读这些写法：[操作](/basics/operation)
+- 平台一侧的表、更多索引写法：[实体与建表](/basics/entity)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/tutorial/code-generation
+
+# 代码生成
+
+在数据库里建好一张表，导入，点几下配置，就得到一个完整的功能：后端的实体、接口、权限码、菜单和 10 种语言的文案，前端的列表页和编辑弹窗，连导入导出都有。
+
+生成的代码和前两篇手写的是同一种写法，直接提交进仓库，照样过架构测试和 `pnpm check`。表改了可以再生成一次，你自己写的部分不会被盖掉。
+
+<ToolCodegenFlowDiagram />
+
+下面用「客户管理」走一遍。
+
+## 1. 建表
+
+只写主键和业务列。租户、创建人、软删除这些列不用写，装上生成的代码后启动时会自动补上。表和列的注释会变成页面标题和字段标签，要写好。下面是 PostgreSQL 的写法：
+
+```sql
+create table crm_customer (
+  id           uuid primary key,
+  code         varchar(64)  not null,
+  name         varchar(128) not null,
+  phone        varchar(32),
+  credit_limit numeric(18, 2) not null default 0,
+  status       integer not null default 0,
+  remark       varchar(500)
+);
+comment on table crm_customer is '客户表';
+comment on column crm_customer.code is '客户编码';
+comment on column crm_customer.name is '客户名称';
+comment on column crm_customer.phone is '电话';
+comment on column crm_customer.credit_limit is '信用额度';
+comment on column crm_customer.status is '状态';
+comment on column crm_customer.remark is '备注';
+```
+
+## 2. 导入并配置
+
+用平台账号登录，打开「平台管理 › 在线开发 › 代码生成」。
+
+1. 点「导入数据库表」，数据源用缺省的「本系统主库」，选中 `crm_customer`，点「导入」。
+2. 在这一行点「更多 › 编辑」，改下面几项，其余不动：
+
+   | 字段 | 填什么 |
+   | --- | --- |
+   | 实体类名 | `Customer`，缺省会带上表前缀，成了 `CrmCustomer` |
+   | 命名空间 | `Acme.Crm`，它也是新包的名字 |
+   | 模块名 | `Crm` |
+   | 生成目标 | 新建包 |
+   | 生成方式 | 生成到项目 |
+   | 包含操作 | 在缺省的增删改、导入导出之外，加上「状态切换」 |
+
+3. 点「更多 › 列配置」，给 `code` 勾上「唯一」。哪些列必填、出现在列表、能搜索、用什么控件，已经按类型和列名猜好，在这里改。
+
+表名都带 `crm_` 这样的前缀时，把它加进 `BasicApp:CodeGeneration:TablePrefixes`，写成 `sys_,crm_`，类名就不会再带上它。
+
+## 3. 生成
+
+先点「更多 › 预览产物」看看会写出哪些文件，标着「不覆盖」的只在第一次写。没问题就点「更多 › 生成到项目」。代码直接写进当前仓库：
+
+```text
+backend/src/Acme.Crm/               新的后端包
+frontend/src/modules/crm/           新的前端模块
+backend/_registration/customers.md  接下来要手动登记的几行
+```
+
+没有「生成到项目」这个按钮，是因为生成方式还是「生成并下载」，那样得到的是一个压缩包。直接写进项目只在开发环境可用，由 `BasicApp:CodeGeneration:EnableGenerateToProject` 控制，开发配置里已经打开。
+
+## 4. 登记，跑起来
+
+打开 `backend/_registration/customers.md`，照着改四处，和[后端篇](/tutorial/backend)的「装进宿主」一样：
+
+::: code-group
+
+```xml [XiHan.BasicApp.slnx]
+<Project Path="src/Acme.Crm/Acme.Crm.csproj" />
+```
+
+```xml [XiHan.BasicApp.Host.csproj]
+<ProjectReference Include="../Acme.Crm/Acme.Crm.csproj" />
+```
+
+```csharp [BasicAppHost.cs]
+xihan.UseFeature<Acme.Crm.CrmFeature>();
+```
+
+```csharp [BasicAppOpenApi.cs]
+Group("crm", 200),
+```
+
+:::
+
+然后更新契约，写法见[前端篇](/tutorial/frontend)第 1 步，再重启后端，在租户的套餐里放行「客户」。用租户账号登录，左侧就有「客户」页面，新增、编辑、停用、搜索、导入导出都能用。
+
+登记完把 `backend/_registration` 删掉，不用提交。非中文的文案里，表名和字段名仍是中文，提交前翻译一下。
+
+## 再加一张表到同一个包
+
+包级文件只在新建包时写一次。第二张表这样配：「生成目标」选「加入已有包」，「命名空间」和「模块名」填已有包的，如 `Acme.Crm`、`Crm`。
+
+这时登记文件里列的是要合进已有文件的代码：权限码、页面、错误码、文案键、`JsonContext`、`Feature`，还有前后端各 10 份文案。逐段贴过去，注意两点：
+
+- 错误码的 `NNN` 接着包里同类的往后编。
+- 贴进 C# 文件的公开成员要自己补 XML 注释，否则编译报 `CS1591`。
+
+## 表改了以后
+
+比如加一列邮箱：
+
+1. 在数据库里加上这一列，写好注释。
+2. 点「更多 › 同步表结构」，新列会进到列配置里，你改过的配置保留。
+3. 再点一次「更多 › 生成到项目」，实体、接口、查询和页面都有了邮箱。
+4. 在 `frontend/src/modules/crm/locales/` 的 10 个文件里，给 `fields` 加上 `email`。漏了的话 `pnpm check` 会指出缺哪个键。
+5. 更新契约。
+
+::: warning 提示「勾了状态切换，但没有选了启停枚举……」
+代码装进系统后第一次同步，`status` 列的 C# 类型会变成 `CustomerStatus`，再生成就报这个错。在列配置里把它改回 `int` 再生成，以后同步不会再动它。
+:::
+
+再次生成时，只覆盖 `*.Generated.cs` 和 `*.schema.generated.ts`，所以这两种文件不要手改。自己的代码写在这些地方：
+
+| 想做什么 | 改哪个文件 |
+| --- | --- |
+| 列表固定只看某些数据 | `Queries/CustomerQueries.cs` 的 `Customize` |
+| 保存前多做一次检查 | `Operations/Customers/CreateCustomer.cs`、`UpdateCustomer.cs` |
+| 给实体加方法 | `Domain/Entities/Customer.cs` |
+| 改列、按钮、搜索项 | 前端 `views/customers/customers.schema.ts` |
+| 改页面布局 | 前端 `views/customers/index.vue` |
+
+## 其他形状的表
+
+- **树形数据**，如分类：「模板类型」选「树表」，指定「树父列」和「树显示列」。
+- **一主多子**，如订单和明细：两张表都导入，在子表上把「模板类型」选成「主从表」，指定「主表」和「子表外键列」。
+- **下拉框**：在列配置里选「选项来源」，可以是系统字典、枚举、写死的几个值，或另一张导入过的表。
+- **别的库里的表**：先在「数据源」页签加上那个库，导入时选它。
+- **只想看看数据**：不用生成代码，点「更多 › 运行时数据」就能按列配置查这张表，只读。系统自己的表不能这样看。
+- **想换一种代码风格**：在「模板」页签停用那份内置模板，再新建一份自己的。内置模板不能改，原文在 `backend/src/XiHan.BasicApp.CodeGeneration/Seeds/Templates/`，可以拷过来当起点。
+
+## 相关
+
+- 看懂生成的代码每一块是做什么的：[第一个功能：后端](/tutorial/backend)
+- 正式环境的表怎么跟着变：[表结构升级](/engineering/schema)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/tutorial/frontend
+
+# 第一个功能：前端
+
+接着[后端篇](/tutorial/backend)做「仓库管理」的页面：带搜索、排序、分页的列表，加上新增、编辑和删除。请求函数和类型由后端契约生成，表格由一份字段声明派生，要写的主要是两个文件和一份文案。
+
+除了导出契约，下面的命令都在 `frontend/` 目录执行；文件路径从 `frontend/src/modules/wms/` 算起。
+
+## 1. 更新契约
+
+先让前端认得后端新加的接口。**停掉后端**，不然编译时会报 `MSB3027` 文件被占用。然后在仓库根目录导出契约，再生成前端代码：
+
+```powershell
+dotnet run --project backend/src/XiHan.BasicApp.Host -- contracts export --out "$PWD/frontend/contracts"
+```
+
+```powershell
+cd frontend; pnpm gen:contracts
+```
+
+**应该看到**：`packages/contracts/operations.ts` 里有五行 `warehouses.*`。没有就是后端还没装上这个包，回上一篇第 9 步。
+
+现在可以写 `import { warehouses } from '~/contracts'` 了，五个操作和它们的类型都在里面。以后每次改了后端的请求、响应或权限码，都要重做这一步。
+
+## 2. 建模块目录
+
+`src/modules/` 下一个目录对应后端一个包，目录名是小写包名。先放启动文件和中文文案：
+
+::: code-group
+
+```ts [setup.ts]
+import { registerModuleLocales } from '~/locales'
+
+/** 仓储包的启动钩子：登记本包文案 */
+export default function setup(): void {
+  registerModuleLocales(import.meta.glob<{ default: Record<string, unknown> }>('./locales/*.ts'))
+}
+```
+
+```ts [locales/zh-CN.ts]
+export default {
+  wms: {
+    warehouses: {
+      title: '仓库管理',
+      create_title: '新增仓库',
+      edit_title: '编辑仓库',
+      keyword: '关键字',
+      keyword_placeholder: '编码或名称',
+      actions: {
+        create: '新增仓库',
+      },
+      fields: {
+        code: '编码',
+        name: '名称',
+        address: '地址',
+        status: '状态',
+        created_at: '创建时间',
+      },
+      status: {
+        active: '启用',
+        disabled: '停用',
+      },
+    },
+  },
+}
+```
+
+:::
+
+`wms.warehouses.title` 就是后端 `WmsPages` 里登记的标题键，菜单和标签页都用它。
+
+和后端一样，10 种语言的键要一致，先复制出另外九份，之后再翻译：
+
+```powershell
+cd src/modules/wms/locales; 'en-US','zh-TW','ja-JP','ko-KR','de-DE','fr-FR','es-ES','pt-BR','ru-RU' | ForEach-Object { Copy-Item zh-CN.ts "$_.ts" }; cd ../../../..
+```
+
+执行 `pnpm i18n:check`，**应该看到**「通过」。少了文件或少了键，它会逐个点名。
+
+## 3. 取数据与保存
+
+把和接口打交道的部分放进 `use-warehouses.ts`，页面只管显示：
+
+```ts [views/warehouses/use-warehouses.ts]
+import type { SchemaQueryParams, SchemaResource } from '~/components'
+import type { PageQueryMapping, ResponseOf } from '~/contracts'
+import { computed, reactive, ref } from 'vue'
+import { toPageRequest, toSchemaPageResult, warehouses as warehousesApi } from '~/contracts'
+import { throwOnFailed } from '~/request'
+import { blankToNull } from '~/utils'
+
+export type WarehouseRow = ResponseOf<'warehouses.list'>['items'][number]
+export type WarehouseStatus = WarehouseRow['status']
+
+/** 搜索字段按什么比较，要在后端 WarehouseQueries 支持的范围里 */
+const WAREHOUSE_QUERY: PageQueryMapping = {
+  filters: { status: 'eq' },
+}
+
+/** 列表页的数据源：怎么取一页、怎么删一行 */
+export function warehousesResource(): SchemaResource<WarehouseRow> {
+  return {
+    page: async (params: SchemaQueryParams) => toSchemaPageResult(
+      await warehousesApi.list(toPageRequest(params, WAREHOUSE_QUERY)),
+      params,
+    ),
+    // 批量接口部分失败时也返回成功，throwOnFailed 把失败的挑出来报错
+    remove: async id => throwOnFailed(await warehousesApi.delete({
+      ids: [
+        String(id),
+      ],
+    })),
+  }
+}
+
+/** 新增与编辑共用的弹窗 */
+export function useWarehouseEditor() {
+  const open = ref(false)
+  const submitting = ref(false)
+  const editing = ref<WarehouseRow | null>(null)
+  const form = reactive({
+    code: '',
+    name: '',
+    address: '',
+    status: 'Active' as WarehouseStatus,
+  })
+  const isEdit = computed(() => editing.value !== null)
+
+  /** 打开弹窗：给了行就是编辑，没给就是新增 */
+  function start(row: WarehouseRow | null = null) {
+    editing.value = row
+    form.code = row?.code ?? ''
+    form.name = row?.name ?? ''
+    form.address = row?.address ?? ''
+    form.status = row?.status ?? 'Active'
+    open.value = true
+  }
+
+  /** 保存：成功才关弹窗，失败抛给页面提示 */
+  async function submit(): Promise<void> {
+    submitting.value = true
+    try {
+      const name = form.name.trim()
+      const address = blankToNull(form.address)
+      if (editing.value) {
+        await warehousesApi.update({
+          id: editing.value.id,
+          name,
+          address,
+          status: form.status,
+        })
+      }
+      else {
+        await warehousesApi.create({
+          code: form.code.trim(),
+          name,
+          address,
+        })
+      }
+      open.value = false
+    }
+    finally {
+      submitting.value = false
+    }
+  }
+
+  return {
+    open,
+    submitting,
+    form,
+    isEdit,
+    start,
+    submit,
+  }
+}
+```
+
+## 4. 写页面
+
+后端登记的路由是 `/wms/warehouses`，所以文件放在 `views/warehouses/index.vue`：
+
+```vue [views/warehouses/index.vue]
+<script lang="ts" setup>
+import type { WarehouseRow, WarehouseStatus } from './use-warehouses'
+import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
+import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot } from '@xihan-ui/vue'
+import { computed, ref, useId } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { deleteConfirmText, renderTag, SchemaPage, XEditModal, XInput, XSelect } from '~/components'
+import { runWithToast, useFieldErrors } from '~/composables'
+import { useWarehouseEditor, warehousesResource } from './use-warehouses'
+
+defineOptions({ name: 'WmsWarehousesView' })
+
+const { t } = useI18n()
+const resource = warehousesResource()
+const editor = useWarehouseEditor()
+const page = ref<SchemaPageInstance | null>(null)
+
+/** SchemaPage 的行类型是宽的，用到时转成本页的行 */
+const asRow = (row: object) => row as WarehouseRow
+
+function statusLabel(status: WarehouseStatus): string {
+  return status === 'Active'
+    ? t('wms.warehouses.status.active')
+    : t('wms.warehouses.status.disabled')
+}
+
+const statusOptions = computed(() => (['Active', 'Disabled'] as const).map(value => ({
+  label: statusLabel(value),
+  value,
+})))
+
+/** 一个字段声明一次，搜索框和表格列都从这里来 */
+const fields = computed<ListFieldSchema[]>(() => [
+  // 只用来搜索、不出列
+  {
+    key: 'keyword',
+    title: t('wms.warehouses.keyword'),
+    dataType: 'string',
+    visible: false,
+    searchable: true,
+    searchPlaceholder: t('wms.warehouses.keyword_placeholder'),
+  },
+  {
+    key: 'code',
+    title: t('wms.warehouses.fields.code'),
+    dataType: 'string',
+    sortable: true,
+    minWidth: 140,
+  },
+  {
+    key: 'name',
+    title: t('wms.warehouses.fields.name'),
+    dataType: 'string',
+    sortable: true,
+    minWidth: 180,
+  },
+  {
+    key: 'address',
+    title: t('wms.warehouses.fields.address'),
+    dataType: 'string',
+    minWidth: 220,
+  },
+  {
+    key: 'status',
+    title: t('wms.warehouses.fields.status'),
+    dataType: 'enum',
+    searchable: true,
+    options: statusOptions.value,
+    render: row => renderTag(statusLabel(asRow(row).status), asRow(row).status === 'Active'
+      ? 'success'
+      : 'danger'),
+    width: 100,
+  },
+  {
+    key: 'createdAt',
+    title: t('wms.warehouses.fields.created_at'),
+    dataType: 'datetime',
+    sortable: true,
+    minWidth: 170,
+  },
+])
+
+const schema = computed<PageSchema>(() => ({
+  pageCode: 'wms.warehouses',
+  pageName: t('wms.warehouses.title'),
+  rowKey: 'id',
+  fields: fields.value,
+  resource: resource as unknown as PageSchema['resource'],
+  batchRemovable: true,
+  removePermission: 'wms.warehouses.delete',
+  // 没有对应权限的人看不到按钮
+  actions: [
+    {
+      key: 'create',
+      title: t('wms.warehouses.actions.create'),
+      scope: 'page',
+      tone: 'brand',
+      icon: 'lucide:plus',
+      permission: 'wms.warehouses.create',
+    },
+    {
+      key: 'edit',
+      title: t('common.actions.edit'),
+      scope: 'row',
+      icon: 'lucide:pencil',
+      permission: 'wms.warehouses.update',
+    },
+    {
+      key: 'delete',
+      title: t('common.actions.delete'),
+      scope: 'row',
+      tone: 'danger',
+      icon: 'lucide:trash-2',
+      permission: 'wms.warehouses.delete',
+      confirm: true,
+      confirmText: row => deleteConfirmText(t, asRow(row).name),
+    },
+  ],
+}))
+
+/** 弹窗的保存按钮靠这个 id 找到表单 */
+const formId = useId()
+const required = (field: string) => t('common.messages.field_required', { field })
+
+/** 前端查出的问题显示在字段下方，没问题的给 false */
+const errors = useFieldErrors({
+  root: formId,
+  validate: () => ({
+    code: !editor.isEdit.value && !editor.form.code.trim() && required(t('wms.warehouses.fields.code')),
+    name: !editor.form.name.trim() && required(t('wms.warehouses.fields.name')),
+  }),
+})
+
+function reload() {
+  void page.value?.reload()
+}
+
+function openEditor(row: WarehouseRow | null = null) {
+  errors.clear()
+  editor.start(row)
+}
+
+/** 按钮点击都到这里，删除已经确认过了 */
+function onAction({ key, row }: SchemaActionPayload) {
+  if (key === 'create')
+    openEditor()
+  else if (key === 'edit' && row)
+    openEditor(asRow(row))
+  else if (key === 'delete' && row)
+    void runWithToast('delete', () => resource.remove?.(asRow(row).id), reload)
+}
+
+/** 成功提示并刷新列表；后端拒绝时提示原因，弹窗不关 */
+async function onSubmit() {
+  if (errors.check())
+    await runWithToast('save', () => editor.submit(), reload)
+}
+</script>
+
+<template>
+  <SchemaPage ref="page" :schema="schema" @action="onAction">
+    <XEditModal
+      v-model:show="editor.open.value"
+      :title="editor.isEdit.value ? t('wms.warehouses.edit_title') : t('wms.warehouses.create_title')"
+      :loading="editor.submitting.value"
+      :form-id="formId"
+    >
+      <XhFormRoot :id="formId" class="xh-edit-form-grid" @submit="onSubmit">
+        <XhFieldRoot :invalid="errors.invalid('code')" :required="!editor.isEdit.value">
+          <XhFieldLabel>{{ t('wms.warehouses.fields.code') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="editor.form.code" name="code" :disabled="editor.isEdit.value" />
+          </XhFieldControl>
+          <XhFieldErrorText>{{ errors.error('code') }}</XhFieldErrorText>
+        </XhFieldRoot>
+        <XhFieldRoot :invalid="errors.invalid('name')" required>
+          <XhFieldLabel>{{ t('wms.warehouses.fields.name') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="editor.form.name" name="name" />
+          </XhFieldControl>
+          <XhFieldErrorText>{{ errors.error('name') }}</XhFieldErrorText>
+        </XhFieldRoot>
+        <XhFieldRoot v-if="editor.isEdit.value">
+          <XhFieldLabel>{{ t('wms.warehouses.fields.status') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XSelect v-model:value="editor.form.status" name="status" :options="statusOptions" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot class="xh-span-2">
+          <XhFieldLabel>{{ t('wms.warehouses.fields.address') }}</XhFieldLabel>
+          <XhFieldControl>
+            <XInput v-model:value="editor.form.address" name="address" />
+          </XhFieldControl>
+        </XhFieldRoot>
+      </XhFormRoot>
+    </XEditModal>
+  </SchemaPage>
+</template>
+```
+
+不用注册路由，也不用改菜单，两样都由后端登记的页面生成。
+
+执行 `pnpm type-check`，**应该看到**没有任何报错。报 `not assignable to parameter of type 'never'`，说明契约里没有这几个接口，回第 1 步。
+
+## 5. 让租户看到它
+
+仓库的权限码是给租户的，平台账号 `superadmin` 看不到这个菜单。租户能用哪些功能又由套餐决定，新功能要先放行一次：
+
+1. 重启后端，它会把新页面写进菜单。
+2. 用 `superadmin` 登录，打开「租户管理 › 套餐管理」，在租户所用套餐（如企业版）那一行点「更多 › 权限白名单」。
+3. 左边勾上「仓库」，点中间的 `›` 移到「已放行」，保存。
+4. 退出，用租户账号登录。
+
+**应该看到**：左侧出现「仓库管理」，点开就能新增、搜索、编辑和删除。试一下重复的编码：保存时提示「仓库编码 'SH-01' 已被占用。」，弹窗不关。这句话来自后端的文案文件。
+
+不对的时候照现象找：
+
+| 现象 | 原因 |
+| --- | --- |
+| 「权限白名单」里找不到「仓库」 | 后端没重启，或 `WmsFeature` 里没有 `AddPermissionCatalog` |
+| 菜单里没有「仓库管理」，直接输地址是「页面不存在」 | 套餐没放行，或者登录的是平台账号；都对就看 `WmsFeature` 里有没有 `AddPageCatalog` |
+| 菜单有，点开是「页面不存在」 | 文件不在 `views/warehouses/index.vue`，浏览器控制台会写出它在找哪个文件 |
+| 菜单有，点了没反应，还停在原来的页面 | 页面代码加载失败，多半是契约没更新或 `import` 写错。控制台不会报错，执行 `pnpm type-check` 看原因 |
+| 菜单和列名显示成 `wms.warehouses.title` | 少了 `setup.ts`，或文案里没有这个键 |
+| 提示「搜索字段 status 没有登记后端筛选运算符」 | `WAREHOUSE_QUERY` 里没写这个字段 |
+
+## 提交之前
+
+先补上版权头，再跑全部门禁：
+
+```powershell
+node scripts/check-headers.mjs --write
+```
+
+```powershell
+pnpm check
+```
+
+它会查类型、排版、文案、权限码和契约是否一致。排版问题用 `pnpm lint:fix` 自动修。契约和生成的文件跟后端代码一起提交。
+
+## 相关
+
+- 加导入导出、批量操作，换成树表：[列表页](/basics/list-page)
+- 更多字段控件、下拉选项从哪来：[编辑表单](/basics/form)
+- 下一张表不想手写：[代码生成](/tutorial/code-generation)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/tutorial/your-project
+
+# 创建你的项目
+
+项目在本机跑起来以后，先做四件事把它变成你自己的：建自己的仓库、换上名字和 Logo、关掉用不到的模块、定好业务代码放哪。做法只有一个原则：**内置的代码尽量不动，自己的东西都放在新文件里**，这样以后还能合并上游的新版本。
+
+## 建自己的仓库
+
+克隆下来的仓库，`origin` 指向的是主仓库。把它改名叫 `upstream` 留着取更新，再加上你自己的：
+
+```bash
+git remote rename origin upstream
+git remote add origin <你的仓库地址>
+git push -u origin main
+```
+
+`main` 上都是正式版，从它开始最稳。`dev` 是主仓库的开发分支，会有没发布的改动。
+
+项目用 MIT 许可证，可以商用和闭源，保留根目录的 `LICENSE` 和源文件开头的版权声明就行。
+
+## 换上名字和 Logo
+
+大部分不用改代码。用 `superadmin` 登录，打开「平台管理 › 系统设置 › 站点设置」，能改系统名、Logo、浏览器图标、登录页标语、页脚版权和备案号，保存后就生效。每个租户还可以在自己的站点设置里换成自己的品牌。
+
+页面刚打开、设置还没取到的那一瞬间，用的是前端里写的缺省值，一起改掉：
+
+```ini [frontend/.env]
+VITE_APP_TITLE=<你的系统名>
+VITE_APP_META_DESCRIPTION=<给搜索引擎看的一句话>
+VITE_APP_LOGO=/logo.png
+```
+
+Logo 图片放进 `frontend/public/`。正式环境的值写在 `.env.production`，照 `.env.example` 复制一份。
+
+剩下几处指向本项目的链接：
+
+| 在哪看到 | 怎么改 |
+| --- | --- |
+| 左侧「帮助中心」里的官方文档、GitHub、Gitee | 「平台管理 › 系统权限 › 菜单管理」里改地址或停用 |
+| 关于页、登录页和工作台上的文档与源码链接 | `frontend/packages/constants/project.ts` |
+| 主题色、圆角、缺省布局 | `frontend/packages/constants/app.ts` |
+
+::: warning 这些名字不要改
+`XiHan.BasicApp.*` 的工程名、目录名和命名空间，全局替换以后，每次合并上游都会到处冲突。`AppInfo.cs` 里的 `Name` 还参与加密，上线后改了它，已经加密保存的密钥就解不开了。用户看不到这些名字，留着就好。
+:::
+
+## 关掉用不到的模块
+
+下面九个模块可以单独关，在 `backend/src/XiHan.BasicApp.Host/appsettings.json` 里改成 `false`，重启后端：
+
+```json [appsettings.json]
+"BasicApp": {
+  "Modules": {
+    "Workbench": { "Enabled": true },
+    "Printing": { "Enabled": true },
+    "Reporting": { "Enabled": true },
+    "Chat": { "Enabled": false },
+    "Forms": { "Enabled": true },
+    "Workflow": { "Enabled": true },
+    "CodeGeneration": { "Enabled": true },
+    "AI": { "Enabled": false },
+    "Plugins": { "Enabled": false }
+  }
+}
+```
+
+依次是工作台、打印、报表、聊天、表单、流程、代码生成、AI 和插件。关掉后接口、菜单和权限码都不再出现，前端不用跟着改。每个模块能做什么见[功能一览](/start/features)。
+
+- 关掉工作台时，把 `frontend/.env` 的 `VITE_HOME_PATH` 留空，登录后会打开菜单里的第一个页面。
+- 只关不删。把整个目录删掉，下次合并上游时它们又会冲突着回来。
+
+## 业务代码放哪
+
+新建自己的包，用你公司的名字开头，不要往内置的包里加：
+
+```text
+backend/src/Acme.Wms/            后端：一块业务一个包
+frontend/src/modules/wms/        前端：目录名是小写包名
+```
+
+内置文件只需要在宿主里加几行登记，合并时即使冲突也一眼能看懂。照着[第一个功能：后端](/tutorial/backend)做一遍就会了，表已经建好的话用[代码生成](/tutorial/code-generation)更快。
+
+内置功能少一个字段、少一个按钮，可以直接改它的代码，做法见[给现有功能加一个字段](/tutorial/add-field)。改动越小、越集中，以后越好合并。
+
+框架和组件库是 NuGet 包和 npm 包，不在这个仓库里，跟着上游一起升级，不用单独管。
+
+## 每次发布改版本号
+
+发布前把 `backend/Directory.Build.props` 里的 `<Version>` 加上去。正式环境靠它判断要不要补新的表和列，忘了改，新功能的表就建不出来。
+
+版本号在现有的基础上往上加，不要从 `1.0.0` 重新开始：比库里版本低的升级脚本不会执行，细节见[表结构升级](/engineering/schema)。
+
+## 跟进上游
+
+想要新版本的功能和修复时，取下标签，合并进来：
+
+```bash
+git fetch upstream --tags
+git merge v<新版本号>
+```
+
+容易冲突的只有你登记过的宿主文件、`<Version>` 和生成的契约。契约冲突时不用手工合，任选一边，合完重新生成一次。合并后要检查什么、数据库怎么跟着升，见[版本升级](/engineering/upgrade)。
+
+隔得越久差得越多，建议跟着正式版走，一次合一两个版本。

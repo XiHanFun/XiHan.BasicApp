@@ -6,128 +6,127 @@
 
 ## 机读资产
 
-- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 99 页正文
-- [llms-backend.txt](https://basicapp.docs.xihanfun.com/llms-backend.txt): 35 页后端手册
-- [llms-frontend.txt](https://basicapp.docs.xihanfun.com/llms-frontend.txt): 15 页前端手册
-- [llms-deployment.txt](https://basicapp.docs.xihanfun.com/llms-deployment.txt): 15 页部署
-- 每页 Markdown：把站点地址后缀成 `.md`，如 https://basicapp.docs.xihanfun.com/ai/agents.md
+- [llms-full.txt](https://basicapp.docs.xihanfun.com/llms-full.txt): 全部 91 页正文
+- [llms-start.txt](https://basicapp.docs.xihanfun.com/llms-start.txt): 6 页「开始」阶段
+- [llms-tutorial.txt](https://basicapp.docs.xihanfun.com/llms-tutorial.txt): 5 页「入门」阶段
+- [llms-basics.txt](https://basicapp.docs.xihanfun.com/llms-basics.txt): 19 页「基础」阶段
+- [llms-advanced.txt](https://basicapp.docs.xihanfun.com/llms-advanced.txt): 21 页「进阶」阶段
+- [llms-mastery.txt](https://basicapp.docs.xihanfun.com/llms-mastery.txt): 15 页「精通」阶段
+- [llms-engineering.txt](https://basicapp.docs.xihanfun.com/llms-engineering.txt): 17 页「工程」阶段
+- [llms-reference.txt](https://basicapp.docs.xihanfun.com/llms-reference.txt): 6 页「参考」阶段
+- 每页 Markdown：把站点地址后缀成 `.md`，如 https://basicapp.docs.xihanfun.com/advanced/access-policy.md
+
+## 总览
+
+- [更新日志](https://basicapp.docs.xihanfun.com/changelog): 本页记录各版本中使用者与运维可感知的变化，每条标注 新增 / 修复 / 优化 / 调整 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
+- [曦寒基础应用](https://basicapp.docs.xihanfun.com/): XiHan.BasicApp 文档
 
 ## 开始
 
-- [接口对接指南](https://basicapp.docs.xihanfun.com/api-guide): 本页说明如何经 HTTP 调用后端，适合前端以外的对接方与集成开发者。
-- [更新日志](https://basicapp.docs.xihanfun.com/changelog): 本页记录各版本中使用者与运维可感知的变化，每条标注 新增 / 修复 / 优化 / 调整 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
-- [配置参考](https://basicapp.docs.xihanfun.com/configuration): 本页列出宿主与前端的全部配置项：键、缺省值与含义，供开发、部署与运维时查阅。
-- [部署](https://basicapp.docs.xihanfun.com/deployment): 本章讲怎样把 XiHan.BasicApp 放到服务器上长期运行：选哪种部署形态、上线前要准备什么、怎么初始化与升级、怎样监控与备份。
-- [开发环境](https://basicapp.docs.xihanfun.com/dev-environment): 本页说明参与后端或前端开发要装哪些工具、框架怎么引用、本机要起哪些中间件，以及端口与常用命令。
-- [常见问题](https://basicapp.docs.xihanfun.com/faq): 本页收集本机运行、登录、权限与接口联调中最常遇到的问题，适合第一次跑起来的开发者与日常排查。
-- [功能清单](https://basicapp.docs.xihanfun.com/features): 本页按缺省菜单的分区列出现有功能，适合评估功能覆盖。
-- [快速开始](https://basicapp.docs.xihanfun.com/getting-started): 用最短的命令在本机跑起后端与前端，并以初始超级管理员登录。
-- [曦寒基础应用](https://basicapp.docs.xihanfun.com/): XiHan.BasicApp 文档
-- [应用简介](https://basicapp.docs.xihanfun.com/introduction): XiHan.BasicApp 是曦寒生态的多租户中后台应用：后端基于 XiHan.Framework，按「能力包 + 操作契约」组织；前端基于 XiHan.UI，接口层由后端导出的契约生成。
-- [系统概述](https://basicapp.docs.xihanfun.com/overview): 本页从部署形态、整体架构、能力包分层、一次请求的路径与技术栈几个角度建立全局认识，适合开始读代码之前的开发者与做架构评审的人。
-- [功能预览](https://basicapp.docs.xihanfun.com/preview): 本页给出界面截图，以及在本机把主要页面走一遍的路线，适合想先直观看看界面的读者。
-- [目录结构与代码地图](https://basicapp.docs.xihanfun.com/project-structure): 本页按仓库实际目录逐个说明每个目录放什么，并列出常见改动对应的代码位置，适合开始修改代码之前查阅。
-- [为什么是曦寒](https://basicapp.docs.xihanfun.com/why-xihan): 开源中后台不少。
-- [设计取舍](https://basicapp.docs.xihanfun.com/why): 本页逐条说明本项目的架构选择：要解决什么问题、怎么做、付出什么代价、什么情况下不适合。
+- [核心概念](https://basicapp.docs.xihanfun.com/start/concepts): 读代码和后面的文章时，会反复碰到能力包、操作、权限码、契约、平台与租户这几个词。
+- [特色与功能](https://basicapp.docs.xihanfun.com/start/features): 用户、角色、菜单、字典、日志这些后台必备的功能都有，清单在本页后半部分。
+- [简介](https://basicapp.docs.xihanfun.com/start/introduction): XiHan.BasicApp（曦寒基础应用）是一套开箱即用的中后台开发框架，后端用 .NET，前端用 Vue。
+- [快速上手](https://basicapp.docs.xihanfun.com/start/quick-start): 从零开始，在自己电脑上跑起后端和前端，登录进后台，再开一个租户看看公司用户眼里是什么样。
+- [目录结构](https://basicapp.docs.xihanfun.com/start/structure): 拿到仓库后最常问的是「我想改这个，去哪个文件」。
+- [为什么是曦寒](https://basicapp.docs.xihanfun.com/start/why): 同类的后台框架不少。
 
-## 学习路线
+## 入门
 
-- [新手路线](https://basicapp.docs.xihanfun.com/guide/beginner): 本页给第一次用 BasicApp、要做一个小型项目的开发者：一个团队、一个数据库、单实例部署。
-- [二次开发路线](https://basicapp.docs.xihanfun.com/guide/customization): 本页按「想改什么」列出 BasicApp 的扩展点，每一项写清改哪里、改多少、有什么风险，适合要在 BasicApp 之上做自己产品的开发者。
-- [动手加一个业务功能](https://basicapp.docs.xihanfun.com/guide/first-feature): 本页从空白开始加一个「仓库」功能：新建能力包 `XiHan.BasicApp.Inventory`，带仓库的增删改查五个操作、四个权限码和一个租户侧的列表页。
-- [大型项目路线](https://basicapp.docs.xihanfun.com/guide/large-project): 本页给项目变大以后的团队：多个业务域、几个团队并行开发、要按租户售卖或给个别客户做物理隔离、单个实例扛不住。
+- [给现有功能加一个字段](https://basicapp.docs.xihanfun.com/tutorial/add-field): 表里加一列，新增和编辑时能填，列表上能看到：这多半是你拿到项目后的第一处改动。
+- [第一个功能：后端](https://basicapp.docs.xihanfun.com/tutorial/backend): 从零做一个「仓库管理」：能新增、编辑、删除、搜索仓库，每个租户只看得到自己的。
+- [代码生成](https://basicapp.docs.xihanfun.com/tutorial/code-generation): 在数据库里建好一张表，导入，点几下配置，就得到一个完整的功能：后端的实体、接口、权限码、菜单和 10 种语言的文案，前端的列表页和编辑弹窗，连导入导出都有。
+- [第一个功能：前端](https://basicapp.docs.xihanfun.com/tutorial/frontend): 接着后端篇做「仓库管理」的页面：带搜索、排序、分页的列表，加上新增、编辑和删除。
+- [创建你的项目](https://basicapp.docs.xihanfun.com/tutorial/your-project): 项目在本机跑起来以后，先做四件事把它变成你自己的：建自己的仓库、换上名字和 Logo、关掉用不到的模块、定好业务代码放哪。
 
-## 概念
+## 基础
 
-- [RBAC、ABAC 与数据权限](https://basicapp.docs.xihanfun.com/concepts/access-control): 访问控制回答的是「谁、在什么情况下、能对哪些数据做什么」。
-- [中后台应用](https://basicapp.docs.xihanfun.com/concepts/admin-console): 中后台应用是给内部人员与客户管理员使用的业务系统：登录之后在菜单里找到功能，在列表里查、在表单里改、在流程里审批。
-- [JWT、OAuth 2.0 与 OIDC](https://basicapp.docs.xihanfun.com/concepts/authentication): 认证回答「你是谁」，授权回答「你能做什么」。
-- [集群与水平扩展](https://basicapp.docs.xihanfun.com/concepts/cluster): 一台机器撑不住，或者不能接受「这台机器一停，系统就停」，就要把应用部署成多个实例。
-- [配置中心与服务发现](https://basicapp.docs.xihanfun.com/concepts/config-center): 同一份程序要跑在开发、测试、生产等多套环境里，连接串、密钥、开关各不相同；实例多了以后，还要考虑配置怎么统一下发、改了能不能不重启。
-- [容器与编排](https://basicapp.docs.xihanfun.com/concepts/containers): 容器把应用连同它的运行库打成一个镜像，在任何装了容器运行时的机器上都以同样的方式跑起来。
-- [前后端分离开发](https://basicapp.docs.xihanfun.com/concepts/frontend-backend-separation): 前后端分离是把「页面怎么画」和「数据怎么算」拆成两个独立的程序：前端是浏览器里运行的单页应用，后端只提供接口，两者之间靠一份接口契约协作。
-- [HTTPS 与证书](https://basicapp.docs.xihanfun.com/concepts/https): HTTPS 是跑在 TLS 加密连接上的 HTTP。
-- [概念总览](https://basicapp.docs.xihanfun.com/concepts/): 本站的概念页讲 BasicApp 这类多租户中后台应用会用到的应用层与部署层概念。
-- [多租户 SaaS](https://basicapp.docs.xihanfun.com/concepts/multi-tenancy): 多租户是让一套部署同时服务多个客户（租户），而每个租户只看得到自己的数据。
-- [WebSocket 与 SignalR](https://basicapp.docs.xihanfun.com/concepts/realtime): HTTP 是「客户端问、服务端答」，服务端没法主动开口。
-- [反向代理与负载均衡](https://basicapp.docs.xihanfun.com/concepts/reverse-proxy): 生产环境里，浏览器几乎从不直接连到应用进程：中间隔着一层或几层代理，负责 HTTPS、按路径分发、在多个实例之间分摊流量。
+- [常用组件与图标](https://basicapp.docs.xihanfun.com/basics/components): 按钮、确认框、消息提示、弹窗里的表格、图标，后台页面反复要用的都有现成的，外观和交互全站一致。
+- [配置](https://basicapp.docs.xihanfun.com/basics/configuration): 后端的配置都在 `backend/src/XiHan.BasicApp.Host/appsettings.json`，前端的在 `frontend/.env`。
+- [契约与请求](https://basicapp.docs.xihanfun.com/basics/contract): 前端调后端不用手写接口地址和类型。
+- [自定义页面](https://basicapp.docs.xihanfun.com/basics/custom-page): 详情页、统计页、多页签的页面套不进列表页，就自己写一个 Vue 文件。
+- [调试](https://basicapp.docs.xihanfun.com/basics/debugging): 写功能时每天都会遇到：接口想单独试一下、断点没进来、查出来的数据不对、页面报错不知道原因。
+- [实体与建表](https://basicapp.docs.xihanfun.com/basics/entity): 一个实体类对应一张表。
+- [错误处理](https://basicapp.docs.xihanfun.com/basics/error): 业务上的失败是返回值，不是异常：操作里 `return Error.Conflict(…)`，前端就能弹出一句翻译好的提示。
+- [编辑表单](https://basicapp.docs.xihanfun.com/basics/form): 新建和编辑大多在弹窗里做。
+- [多语言与时区](https://basicapp.docs.xihanfun.com/basics/i18n): 系统自带 10 种语言：简体中文、繁体中文、英语、日语、韩语、德语、法语、西班牙语、葡萄牙语和俄语。
+- [列表页](https://basicapp.docs.xihanfun.com/basics/list-page): 后台大半页面都是「搜索、表格、分页、批量、导入导出」。
+- [写一个接口：操作](https://basicapp.docs.xihanfun.com/basics/operation): 业务接口在这里叫操作：一个类只做一件事，写一次就能同时以 HTTP、gRPC 和 MCP 工具对外提供。
+- [新建能力包](https://basicapp.docs.xihanfun.com/basics/package): 后端由能力包拼成：一个包管一块业务，自己带着实体、操作、权限和页面，宿主决定装不装。
+- [页面状态](https://basicapp.docs.xihanfun.com/basics/page-state): 用户选的视图、填了一半的内容、几个页面都要用的数据，该放在哪里？按它要活多久来选：
+- [页面、菜单与路由](https://basicapp.docs.xihanfun.com/basics/page): 加一个页面要做两件事：后端登记它的路由和权限，前端在对应位置放一个 Vue 文件。
+- [权限码](https://basicapp.docs.xihanfun.com/basics/permission): 权限码控制谁能调某个接口、谁能看到某个菜单和按钮。
+- [仓储与查询](https://basicapp.docs.xihanfun.com/basics/query): 读写数据有两条路：按主键或简单条件用仓储 `IRepository`；分页列表、联表、统计写成查询类，放在 `Queries/` 里直接用 SqlSugar。
+- [种子数据](https://basicapp.docs.xihanfun.com/basics/seed): 系统一装好就得有的数据，如内置字典、缺省参数、初始账号，由种子写进数据库。
+- [布局、主题与样式](https://basicapp.docs.xihanfun.com/basics/theme): 主色、圆角、底色、字号、控件高矮都是变量，按钮、表格、下拉、对话框、图表全都读它们。
+- [事务与并发](https://basicapp.docs.xihanfun.com/basics/transaction): 写操作自动带事务，不用自己开。
 
-## AI 辅助开发
+## 进阶
 
-- [For Agents](https://basicapp.docs.xihanfun.com/ai/agents): 本页说明用 Claude Code、Codex、Cursor、GitHub Copilot 等 AI 编程工具开发 BasicApp 时，怎样让生成的代码符合项目约定，适用于借助 AI 工具做二次开发的开发者。
-- [LLMs.txt](https://basicapp.docs.xihanfun.com/ai/llms): 本页说明文档站在构建时产出的机读资产及其用法，适用于为 AI 工具提供项目文档的开发者，以及维护本站文档的人。
-- [MCP Server](https://basicapp.docs.xihanfun.com/ai/mcp): 本页说明宿主自带的 MCP 服务与开发时可用的 MCP 服务端，适用于把 BasicApp 接入 AI 客户端，或用 AI 工具开发 BasicApp 的开发者。
+- [访问策略与权限条件](https://basicapp.docs.xihanfun.com/advanced/access-policy): 「只能在公司内网登录」「封掉这个 IP」「给接口限流」「这个角色只有工作时间能导出」，这类限制都在页面上配，不写代码。
+- [账号安全](https://basicapp.docs.xihanfun.com/advanced/account-security): 密码会泄露，电脑会忘了锁。
+- [审计日志](https://basicapp.docs.xihanfun.com/advanced/auditing): 谁改了这条数据、什么时候改的、为什么失败、调了哪个外部接口，系统都会自动记下来，业务代码不用写日志。
+- [登录与会话](https://basicapp.docs.xihanfun.com/advanced/authentication): 这篇讲写业务时怎么拿到当前用户，以及怎么改登录有效期、接上公司的企业微信或钉钉、打开通行密钥（用指纹、面容或设备密码登录，不用输密码）。
+- [角色与授权](https://basicapp.docs.xihanfun.com/advanced/authorization): 操作上写了权限码之后，谁能调用由授权决定。
+- [机器人](https://basicapp.docs.xihanfun.com/advanced/bot): 业务消息可以发到钉钉、飞书、企业微信和 Telegram 群，正文只写一份。
+- [缓存](https://basicapp.docs.xihanfun.com/advanced/caching): 读多写少的数据放进缓存，写入后让它失效。
+- [数据权限](https://basicapp.docs.xihanfun.com/advanced/data-permission): 权限码只决定能不能用一个功能。
+- [套餐与配额](https://basicapp.docs.xihanfun.com/advanced/edition): 套餐决定一个租户能用哪些功能、最多多少人、多大存储空间。
+- [事件与后台任务](https://basicapp.docs.xihanfun.com/advanced/events): 保存成功后要通知另一个模块，就发一个领域事件：它和业务数据在同一个事务里保存，提交之后再送给处理方。
+- [文件上传与存储](https://basicapp.docs.xihanfun.com/advanced/file): 给单据加附件、上传图片、下载文件，都用现成的上传组件，业务表里只存一个文件 ID。
+- [调用外部接口](https://basicapp.docs.xihanfun.com/advanced/http-client): 业务里要查快递、推 ERP、调支付，都是后端向别人的地址发一次 HTTP 请求。
+- [导入与导出](https://basicapp.docs.xihanfun.com/advanced/import-export): 导出几万行也不用写后端：后台以当前用户的身份逐页调用这个列表接口，写成 CSV 或 Excel，页面不用等。
+- [多租户](https://basicapp.docs.xihanfun.com/advanced/multi-tenancy): 一套系统同时给多家公司用，每家只看得到自己的数据，一家公司就是一个租户。
+- [消息通知](https://basicapp.docs.xihanfun.com/advanced/notification): 给某个人发一条站内信用 `IInboxDelivery`，可以顺带发邮件和短信；要发到指定的邮箱或手机号，用 `IMessageSender`。
+- [开放平台](https://basicapp.docs.xihanfun.com/advanced/open-platform): 别的系统要接进来，有两条路：调你的接口，用签名接口，密钥不在网络上传，截获了也改不了、重放不了；想用你的账号登录，用 OAuth 2.0 / OIDC，你的系统就是身份提供方，对方用现成的 OIDC 库就能接。
+- [组织架构](https://basicapp.docs.xihanfun.com/advanced/organization): 部门、岗位和任职关系都已经做好，业务里直接查「他的主管是谁」「他在哪个部门」「财务岗上有哪些人」，不用自己建表。
+- [实时推送](https://basicapp.docs.xihanfun.com/advanced/realtime): 后端数据变了，让正开着的页面立刻知道，不用轮询。
+- [定时任务](https://basicapp.docs.xihanfun.com/advanced/scheduling): 每天凌晨对账、每小时清理、到点发提醒，这类按时间自动做的事写成一个作业。
+- [参数、字典与编号](https://basicapp.docs.xihanfun.com/advanced/settings): 下拉框的选项、自动生成的单据号、管理员能自己改的限额和开关，都不用自己建表。
+- [Webhook](https://basicapp.docs.xihanfun.com/advanced/webhook): 把系统里发生的事推给别的系统，如新建了用户、审批结束了，叫出站；对方有事通知我们，叫入站，比如支付平台告诉你「钱到了」。
 
-## 后端手册
+## 精通
 
-- [访问策略与权限条件](https://basicapp.docs.xihanfun.com/backend/access-policy): 本页说明访问策略、登录失败自动封禁与权限条件：它们各管什么、怎样求值、怎么写与试算，以及命中记录。
-- [AI 能力](https://basicapp.docs.xihanfun.com/backend/ai): 本页说明 AI 模块的提供商、Provider 目录、提示词、知识库、助手、操作作为工具与模块开关，适用于接入或配置模型的后端与前端开发者。
-- [约束规则与审批](https://basicapp.docs.xihanfun.com/backend/approval): 本页讲两件相关的事：业务单据怎样经 `IWorkflowBusinessHandler` 接进审批流；以及 Access 包里的约束规则、会话角色激活与授权申请——授权申请是审批业务接入的参照实现，约束规则的「需审批」也经它落地。
-- [统一认证](https://basicapp.docs.xihanfun.com/backend/authentication): 统一认证回答「这次调用是谁发起的」：Identity 包管账号、各种登录方式、令牌与会话、双因素、通行密钥、第三方登录、锁屏与模仿登录，框架只校验它签出的令牌。
-- [缓存与异步](https://basicapp.docs.xihanfun.com/backend/caching): 本页讲 BasicApp 后端怎么用缓存、怎么让缓存和数据库保持一致，以及「调用里只登记、提交之后再执行」的几种异步机制。
-- [在线聊天](https://basicapp.docs.xihanfun.com/backend/chat): 本页说明在线聊天的会话与消息规则、语音与视频通话、推送、附件、部门群同步、聊天审计、策略参数与保留清理，适用于后端与前端开发者。
-- [命令行](https://basicapp.docs.xihanfun.com/backend/cli): 宿主程序 `XiHan.BasicApp.Host` 同时是 BasicApp 的命令行工具：参数以命令名开头时，它用与线上完全相同的装配执行一条命令后退出，不监听端口。
-- [代码生成](https://basicapp.docs.xihanfun.com/backend/code-generation): 本页讲代码生成的全部功能：数据源、表与列配置、模板、预览、三种交付方式、生成历史、零代码运行时，以及生成出来的代码长什么样、怎样接进工程、怎样验证模板没有落后。
-- [契约导出与生成](https://basicapp.docs.xihanfun.com/backend/contracts): 本页讲前后端之间的契约怎样从后端代码导出、怎样生成前端的调用层，以及本地与 CI 的两道门禁怎样保证两边不走样。
-- [数据模型](https://basicapp.docs.xihanfun.com/backend/data-model): 本页说明 BasicApp 的实体怎么分到平台库与租户库、核心实体之间的关系、各包有哪些实体、框架自带哪些表，以及索引与唯一性规则，适用于要了解表结构归属或新增实体的后端开发者。
-- [数据权限与字段安全](https://basicapp.docs.xihanfun.com/backend/data-permission): 本页说明数据范围与字段安全：它们管什么、怎样求值、在哪里套用、怎么登记与配置。
-- [数据库配置](https://basicapp.docs.xihanfun.com/backend/database): 本页讲 BasicApp 的数据层：支持哪些库，平台库怎么连，读写分离与 SQL 日志怎么配，租户独立库怎么接，代码里怎么访问数据，表怎么建出来，测试用什么库。
-- [开发流程](https://basicapp.docs.xihanfun.com/backend/development): 本页以 Settings 包的「新建参数」（`configs.create`）为例，走一遍在后端新增一个接口的完整步骤：从定契约到导出给前端。
-- [实体基类](https://basicapp.docs.xihanfun.com/backend/entity): BasicApp 的每个实体都从 `XiHan.BasicApp.Contracts/Entities/` 里的一组基类派生：选对基类，主键、并发戳、审计时间与操作人、软删除、租户列就都有了，仓储会自动维护它们。
-- [文件与存储](https://basicapp.docs.xihanfun.com/backend/file): 本页讲文件怎么落到存储里、怎么上传和下载，以及导出中心、导入任务与临时文件这几项建在文件之上的能力。
-- [表单与发起中心](https://basicapp.docs.xihanfun.com/backend/forms): 本页说明零代码表单的模板与版本、流程怎样绑定表单与设置字段权限、发起中心与办理时的表单，以及服务端的校验范围，适用于搭建审批流程的运营与接入流程的开发者。
-- [健康与可观测性](https://basicapp.docs.xihanfun.com/backend/health-observability): 本页讲后端自带的健康项、维护模式、服务监控、链路关联与弹性限制在功能上怎么工作，以及开发者怎么接入。
-- [架构总览](https://basicapp.docs.xihanfun.com/backend/introduction): BasicApp 后端是一个按业务域拆成能力包的 .NET 10 单体应用：每个包用一个 `Feature` 类显式登记自己的一切，宿主 `XiHan.BasicApp.Host` 把它们装到一起，所有业务都以「操作」的形式经同一条内核管道执行。
-- [日志审计](https://basicapp.docs.xihanfun.com/backend/logging): 本页讲 BasicApp 记哪几类业务日志、各自回答什么问题、怎么写入与查询、怎么用链路追踪把它们串起来，以及保留清理。
-- [消息通知](https://basicapp.docs.xihanfun.com/backend/messaging): 本页讲 Notification 包怎么把一条消息送到人：站内通知与收件箱、消息模板，以及邮件、短信、群机器人、Telegram 机器人几条通道。
-- [多租户 SaaS](https://basicapp.docs.xihanfun.com/backend/multi-tenancy): 本页说明租户的标识与上下文、租户目录、开通流程、成员、套餐与配额，适用于后端开发者与平台运维人员。
-- [开放平台](https://basicapp.docs.xihanfun.com/backend/open-api): 本页讲 OpenPlatform 包（Tier 2）提供的四种对外接入方式：它们各自适合什么场景、安全上怎么设计、怎么配置与扩展，以及多实例下的行为。
-- [组织架构](https://basicapp.docs.xihanfun.com/backend/organization): 本页说明 Organization 包（Tier 1，依赖 Identity 与 Tenancy）提供的部门、岗位与部门成员：它们怎么建模、能做什么、别的包怎样使用。
-- [新增能力包](https://basicapp.docs.xihanfun.com/backend/package): 当一块业务大到有自己的实体、权限与页面时，把它做成一个独立的能力包，而不是塞进现有的包里。
-- [权限管理](https://basicapp.docs.xihanfun.com/backend/permission): 权限管理回答「这个人能不能调用这个操作」：每个操作声明一个权限码，Access 包在框架的授予判定之上，按 Deny、有效期、作用侧、套餐与权限条件逐层收窄。
-- [插件](https://basicapp.docs.xihanfun.com/backend/plugins): 本页说明插件包的格式、脚本页面、扩展点、签名与可信发布者、安装前的核对、授予、升级与回退、启用与加载、插件的页面与接口文档、卸载、操作与权限和模块开关，适用于运营插件的平台管理员与编写插件的开发者。
-- [打印模板](https://basicapp.docs.xihanfun.com/backend/printing): 本页说明打印模板的作用域、数据源登记、操作与权限和模块开关，适用于接入单据打印的后端与前端开发者。
-- [实时推送](https://basicapp.docs.xihanfun.com/backend/realtime): 本页讲 Realtime 包怎么把服务端的变化推到浏览器：Hub 的登记、推送方法与受众、「提交后才推」的语义、在线状态，以及多实例下推送怎么跨实例送达。
-- [报表与数据大屏](https://basicapp.docs.xihanfun.com/backend/reporting): 本页说明报表的作用域与版本、数据集登记与按调用方取数、操作与权限、分类字典、导出和模块开关，适用于要做报表、给自建包登记数据集，或在业务页面里嵌报表的后端与前端开发者。
-- [请求生命周期](https://basicapp.docs.xihanfun.com/backend/request-lifecycle): 一次调用从进入宿主到返回响应，要先过宿主的 ASP.NET Core 中间件，再过 XiHan 的内核管道，最后才执行操作。
-- [定时任务](https://basicapp.docs.xihanfun.com/backend/scheduling): 本页讲作业怎么登记、在多实例里怎么只跑一次、内建了哪些作业，以及运行时怎么暂停、改计划、立即执行。
-- [系统设置](https://basicapp.docs.xihanfun.com/backend/settings): 本页讲参数配置、字典、业务编号与站点设置这几类「运行时可调」的数据：它们各自解决什么问题、平台与租户怎么共享与覆盖、代码怎么读，以及多实例下的行为。
-- [表结构升级](https://basicapp.docs.xihanfun.com/backend/upgrade): 本页讲库的表结构怎样建出来、怎样随程序一起升级：哪些改动要写升级脚本、脚本怎么写，升级在多个节点下怎样安全执行，失败了怎么恢复，以及版本与升级记录在哪里看。
-- [工作台](https://basicapp.docs.xihanfun.com/backend/workbench): 工作台是登录后的落点：一块可拖放的看板，摆着各能力包贡献的统计、图表与列表。
-- [工作流](https://basicapp.docs.xihanfun.com/backend/workflow): 工作流把一件要多人、多步完成的事画成流程图，由引擎推着走：谁来办、按什么条件走哪条路、超时怎么办、办完写回哪里。
+- [AI 助手与知识库](https://basicapp.docs.xihanfun.com/mastery/ai): 接上一个大模型，就能在聊天里和 AI 助手对话。
+- [单据接入审批](https://basicapp.docs.xihanfun.com/mastery/approval): 自己的单据实现一个接口就能走审批：提交时发起流程，通过后改单据状态，两边在同一个事务里。
+- [聊天与音视频通话](https://basicapp.docs.xihanfun.com/mastery/chat): 系统自带一套站内即时通讯：单聊、群聊、跟着组织架构走的部门群、和 AI 助手对话，还有语音通话、视频通话与屏幕共享。
+- [数据库](https://basicapp.docs.xihanfun.com/mastery/database): PostgreSQL、MySQL 和 SQL Server 都能用在正式环境。
+- [设计器在前端怎么接](https://basicapp.docs.xihanfun.com/mastery/designers): 流程、表单、打印、报表四款设计器都能放进你自己的页面：可以只放「填表」「看图」的部分，也可以放整个设计器，再加上自己的按钮和属性编辑器。
+- [灵动岛](https://basicapp.docs.xihanfun.com/mastery/dynamic-island): 上传、导出、同步这类要等一会儿的事，进度显示在屏幕顶部中间的一枚小胶囊里。
+- [表单与发起中心](https://basicapp.docs.xihanfun.com/mastery/forms): 请假、领用、用车这类申请，不建表、不写代码就能上线：表单在设计器里拖出来，绑定到流程，员工在发起中心填写提交。
+- [欢迎页与页面引导](https://basicapp.docs.xihanfun.com/mastery/onboarding): 新人第一次打开一个页面，气泡一步步指给他看搜索在哪、按钮在哪；系统升级后第一次登录，先放一段新版亮点。
+- [操作管道](https://basicapp.docs.xihanfun.com/mastery/pipeline): 想在每个请求前后做点事，比如统一拦一下、记一笔，写一个中间件插进操作管道。
+- [编写插件](https://basicapp.docs.xihanfun.com/mastery/plugin-development): 插件是一个独立的小程序，通过 gRPC 和主程序对话。
+- [插件](https://basicapp.docs.xihanfun.com/mastery/plugins): 不改主程序、不重新部署，上传一个包就能加接口、页面、权限码、工作台小组件和审批业务。
+- [打印模板](https://basicapp.docs.xihanfun.com/mastery/printing): 单据怎么排版交给使用的人：在设计器里拖字段、画表格、放条码，保存后立即生效，不用改代码、不用发版。
+- [报表与数据大屏](https://basicapp.docs.xihanfun.com/mastery/reporting): 登记一个数据集之后，明细表、分组报表、交叉表和图表看板都在页面上拖出来，同一张看板还能直接投到大屏上。
+- [工作台](https://basicapp.docs.xihanfun.com/mastery/workbench): 工作台是登录后的第一页，由一块块小组件拼成，每个人自己增减、排序、调宽度。
+- [工作流](https://basicapp.docs.xihanfun.com/mastery/workflow): 审批流程在画布上拖出来就能跑，改流程不用改代码、不用重新部署。
 
-## 前端手册
+## 工程
 
-- [常用组件](https://basicapp.docs.xihanfun.com/frontend/components): 本应用的界面组件来自两层：XiHan.UI 提供全部通用组件（`Xh*` 部件），`packages/components`（别名 `~/components`）在它之上做了一层薄封装与业务组合，统一表单控件的写法、编辑弹窗的外壳和几类反复出现的业务件。
-- [设计器接入](https://basicapp.docs.xihanfun.com/frontend/designers): 本页说明 BasicApp 前端怎样接入打印、流程、表单与报表四款设计器，它们共用的接线，以及前后端的分工。
-- [开发流程](https://basicapp.docs.xihanfun.com/frontend/development): 本页以设置模块的参数页（`/settings/configs`）为例，讲前端新增一个页面从后端契约到门禁的完整步骤。
-- [灵动岛](https://basicapp.docs.xihanfun.com/frontend/dynamic-island): 灵动岛是屏幕顶部正中常驻的深色胶囊，用来呈现进行中的任务、刚完成的结果和需要一直看得见的状态（网络或实时连接断开、模仿登录）。
-- [页面引导](https://basicapp.docs.xihanfun.com/frontend/guide): 页面引导用 XiHan.UI 的 Tour 组件逐步高亮界面上的区域与按钮：遮罩盖住页面，高亮框落在目标上，旁边的气泡讲它做什么，底部有上一步、下一步与跳过。
-- [国际化与时区](https://basicapp.docs.xihanfun.com/frontend/i18n): 前端与后端共用同一组 10 种区域：界面文案在前端，接口返回的错误与说明由后端按请求的区域翻译好；时间一律以 UTC 往返，显示时按用户选的应用时区换算。
-- [字体图标](https://basicapp.docs.xihanfun.com/frontend/icon): 应用里的图标统一写成 Iconify 的 `集合:名称` 字符串（如 `lucide:users`），由 `Icon` 组件从本地安装的图标集离线渲染。
-- [框架简介](https://basicapp.docs.xihanfun.com/frontend/introduction): BasicApp 的前端是一套契约驱动的 Vue 管理端：壳层与通用能力在 `frontend/packages`，业务页面按能力包放在 `frontend/src/modules`，接口、权限码与推送方法名从后端导出的契约生成，菜单与路由由后端下发。
-- [权限与脱敏](https://basicapp.docs.xihanfun.com/frontend/permission): 本页说明前端如何使用后端下发的权限、行上的能力位与字段安全结果，适用于前端开发者。
-- [实时通信](https://basicapp.docs.xihanfun.com/frontend/realtime): 前端经 `@microsoft/signalr` 连两个 Hub：后端 Realtime 包的通知 Hub（壳层负责），以及聊天模块自己连的聊天 Hub `/hubs/chat`。
-- [契约与请求](https://basicapp.docs.xihanfun.com/frontend/request): 前端没有手写的接口层：后端导出一份 `openapi.json`，生成器把它变成 `~/contracts` 里的调用函数与类型，运行时客户端 `~/request` 负责拼请求、放请求头、解错误和刷新令牌。
-- [菜单与路由](https://basicapp.docs.xihanfun.com/frontend/routing): BasicApp 的业务路由不写在前端：后端各能力包登记页面，`auth.permissions` 按当前账号的权限下发菜单树，前端把菜单树装成动态路由，再按组件路径精确找到 `src/modules` 里的视图文件。
-- [Schema 驱动页面](https://basicapp.docs.xihanfun.com/frontend/schema-page): 本页说明列表页引擎 SchemaPage 的页面定义、资源适配器、导入导出与个人设置，适用于编写列表页的前端开发者。
-- [布局与主题](https://basicapp.docs.xihanfun.com/frontend/theme): 前端的外观由三部分拼成：XiHan.UI 的语义令牌决定组件怎么画，应用令牌与令牌桥决定这套令牌取什么值，偏好设置让每个用户在此之上调明暗、主色、圆角、密度与布局，并跨设备同步。
-- [新版欢迎页](https://basicapp.docs.xihanfun.com/frontend/welcome): 新版欢迎页是登录后首次进入一条新的版本线时出现一次的全屏欢迎层：各国问候由沙粒依次聚成又吹散，接着是欢迎主画面（标志与主版本号由沙粒循环聚散）、分章的亮点导览和收尾，操作都在页面底部。
+- [用 AI 辅助开发](https://basicapp.docs.xihanfun.com/engineering/ai): 仓库自带一份给 AI 看的开发规范和 9 个技能，用 Claude Code、Codex、Cursor 这类工具打开就能按项目的写法改代码。
+- [备份与恢复](https://basicapp.docs.xihanfun.com/engineering/backup): 要备份的一共三样：数据库、数据目录、环境文件。
+- [多实例集群](https://basicapp.docs.xihanfun.com/engineering/cluster): 一台后端扛不住，或者不想因为一台机器出问题就停服时，跑多个实例。
+- [部署总览](https://basicapp.docs.xihanfun.com/engineering/deploy): 手里有一台服务器和一个域名，照这几篇就能把 BasicApp 放上线。
+- [Docker Compose](https://basicapp.docs.xihanfun.com/engineering/docker): 仓库根目录的 `docker-compose.yml` 把 PostgreSQL、后端和前端编排在一起，建表和初始数据也会自动完成。
+- [Linux](https://basicapp.docs.xihanfun.com/engineering/linux): 不用容器时，后端由 systemd 托管，前端由 Nginx 托管。
+- [监控与日志](https://basicapp.docs.xihanfun.com/engineering/monitoring): 先接上健康检查，出问题时才能第一时间知道；再学会看日志，知道问题出在哪。
+- [配置中心 Nacos](https://basicapp.docs.xihanfun.com/engineering/nacos): 实例多了以后，改一项配置要登录每台机器。
+- [Nginx 与 HTTPS](https://basicapp.docs.xihanfun.com/engineering/nginx): 前面放一个 Nginx，做三件事：托管前端文件、把后端路径转发给 9710、对外提供 HTTPS。
+- [开发流程](https://basicapp.docs.xihanfun.com/engineering/process): 一次改动从建分支到提交，按这里的顺序走一遍，推上去后 CI 基本不会红。
+- [表结构升级](https://basicapp.docs.xihanfun.com/engineering/schema): 加表、加字段、加索引不用写 SQL。
+- [安全加固](https://basicapp.docs.xihanfun.com/engineering/security): BasicApp 的缺省设置偏严，大部分不用动。
+- [联调框架与组件库](https://basicapp.docs.xihanfun.com/engineering/source-debugging): 平时后端用 NuGet 上的 XiHan.Framework，前端用 npm 上的 XiHan.UI，单独克隆本仓库就能开发。
+- [测试](https://basicapp.docs.xihanfun.com/engineering/testing): 后端用集成测试验证接口，前端用 Vitest 验证逻辑，另有一套端到端冒烟走完整流程。
+- [通话中继 TURN](https://basicapp.docs.xihanfun.com/engineering/turn): 聊天里的语音、视频和屏幕共享由两端浏览器直接连接，不经过后端。
+- [版本升级](https://basicapp.docs.xihanfun.com/engineering/upgrade): 换新版本就是换程序再重启，表结构会在启动时自动跟上。
+- [Windows](https://basicapp.docs.xihanfun.com/engineering/windows): 服务器只能用 Windows Server 时，后端和前端都放进 IIS，各占一个域名，下面用 `api.example.com` 和 `admin.example.com`，两个都先解析到这台服务器。
 
-## 部署
+## 参考
 
-- [备份与恢复](https://basicapp.docs.xihanfun.com/deployment/backup): 本页说明要备份哪些数据、怎么保证库与文件对得上、怎么还原和验证，适用于部署与运维人员。
-- [多实例集群](https://basicapp.docs.xihanfun.com/deployment/cluster): 把后端扩成多个相同的实例，前面放一个负载均衡，一台挂了别的接着服务，吞吐也能随实例数增加。
-- [Docker Compose 一体部署](https://basicapp.docs.xihanfun.com/deployment/docker-compose): 仓库根的 `docker-compose.yml` 在一台机器上起一整套单实例环境：PostgreSQL、表结构升级与种子、后端、由 Nginx 托管的前端。
-- [首次初始化与表结构升级](https://basicapp.docs.xihanfun.com/deployment/initialization): 新库上线前要做两件事：按实体建出全部表（表结构升级），再写入初始数据（种子）。
-- [Linux 原生部署](https://basicapp.docs.xihanfun.com/deployment/linux): 不用容器，直接在 Linux 上运行发布产物：后端由 systemd 托管，前端静态文件由 Nginx 托管并反代后端。
-- [日志](https://basicapp.docs.xihanfun.com/deployment/logging): 本页说明后端运行日志的去向、格式与级别调整，SQL 诊断日志，以及审计日志在容量与保留上要注意的事，适用于部署与运维人员。
-- [健康检查与监控](https://basicapp.docs.xihanfun.com/deployment/monitoring): 本页说明后端的三个探针、健康项与降级、服务监控页，以及追踪、指标的导出，适用于部署与运维人员。
-- [配置中心 Nacos](https://basicapp.docs.xihanfun.com/deployment/nacos): Nacos 是一个开源的配置中心与服务注册中心。
-- [反向代理与 HTTPS](https://basicapp.docs.xihanfun.com/deployment/nginx): 正式环境由 Nginx 站在最前面：托管前端的构建产物，把后端路径同源反代到宿主的 9710，并终止 TLS。
-- [部署前准备](https://basicapp.docs.xihanfun.com/deployment/prerequisites): 本页列出部署前要定下来的事：机器与系统、运行环境、端口、要接哪些中间件，以及配置与密钥怎么提供。
-- [安全加固](https://basicapp.docs.xihanfun.com/deployment/security): 本页是生产部署的安全清单：网络暴露面、密钥与密钥环、反向代理、账号与登录、出站连接、插件与数据库账号，适用于部署与运维人员。
-- [故障排查](https://basicapp.docs.xihanfun.com/deployment/troubleshooting): 本页按现象列出部署后常见的问题：在日志或响应里看到什么、为什么、怎么处理，适用于部署与运维人员。
-- [语音视频通话中继](https://basicapp.docs.xihanfun.com/deployment/turn): 聊天里的语音、视频与屏幕共享走 WebRTC，媒体在两端的浏览器之间直连；两端打不通时，要有一台 TURN 服务器替它们转发。
-- [版本升级](https://basicapp.docs.xihanfun.com/deployment/upgrade): 本页说明把已部署的 BasicApp 换到新版本的通用流程：升级前的准备、表结构怎么升、多节点怎么协调、失败了怎么回退，适用于部署与运维人员。
-- [Windows 部署](https://basicapp.docs.xihanfun.com/deployment/windows): 服务器只能用 Windows Server 时，后端用 IIS 进程内托管，前端由 IIS 的静态站点托管。
+- [接口约定](https://basicapp.docs.xihanfun.com/reference/api): 手机 App、小程序、脚本或别的系统要调这里的接口，从这一页开始：先照着做到调通第一个接口，后面是所有接口通用的规则，分页、报错、重试都一样，学会一个就会调其余的。
+- [命令行](https://basicapp.docs.xihanfun.com/reference/cli): 后端程序除了启动服务，还能建表、写入种子数据、导出接口契约、列出全部接口。
+- [配置项](https://basicapp.docs.xihanfun.com/reference/configuration): 想调一个参数，却不知道键叫什么、写在哪、不写会怎样，在这一页按关键词搜。
+- [数据表](https://basicapp.docs.xihanfun.com/reference/data-model): 按能力包列出全部数据表，用来查某份数据存在哪张表。
+- [概念速览](https://basicapp.docs.xihanfun.com/reference/glossary): 多租户、JWT、反向代理、消息队列……后台项目里绕不开的名词，每个用几句话讲明白，再说它在本项目里对应什么。
+- [常见问题与排查](https://basicapp.docs.xihanfun.com/reference/troubleshooting): 后端启动报错、登录不上、菜单不出来、接口 401 / 403 / 404、线上打不开，都在这里。

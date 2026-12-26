@@ -1,0 +1,2440 @@
+# 曦寒基础应用 · 「精通」阶段
+
+共 15 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/ai
+
+# AI 助手与知识库
+
+接上一个大模型，就能在聊天里和 AI 助手对话。助手可以先查你的公司文档再回答，也可以调用系统里已有的查询接口和外部的 MCP 服务。查系统数据时始终以提问人的身份执行：他看不到的数据，助手也拿不到。
+
+## 接哪家的模型，地址和密钥填在哪
+
+只要提供「兼容 OpenAI」接口的都能接。先到厂商的控制台拿三样东西：接口地址（base_url）、API 密钥、模型名。然后用平台账号登录，进「AI 中心 › AI 提供商 › 新增提供商」：
+
+| 字段 | 填什么 |
+| --- | --- |
+| 编码 | 自己起，如 `deepseek`，建后不能改 |
+| 厂商 | 选一个或直接输入 |
+| 聊天模型 | 模型名，如 `deepseek-flash` |
+| 嵌入模型 | 要做知识库才填，先留空 |
+| 端点地址 | 上面的 base_url，如 `https://api.deepseek.com`，后面不用加 `/chat/completions`；只有厂商是 OpenAI 时能留空 |
+| API 密钥 | 加密存储，之后不再显示 |
+| 默认提供商 | 第一个就打开，助手没指定提供商时用它 |
+
+保存后点行操作里的「测试连接」，它真的发一句话给模型。提示「连接测试通过」就是接好了；没通过时，提示里带着原因：
+
+| 原因里写着 | 怎么办 |
+| --- | --- |
+| `HTTP 401` | 密钥不对或过期，编辑时重新填 |
+| `Status: 404 (Not Found)` | 端点地址不对，多半是少了或多了 `/v1` 这一段 |
+| `model_not_found`、`does not exist` | 模型名写错，照厂商文档核对 |
+| `The outbound address policy does not allow connecting to` | 模型在内网或本机，被出站地址策略拦下了。在 `XiHan:Security:Outbound:AllowedNetworks` 里写上它的网段，如 `["10.1.0.0/16"]`；和后端同一台机器就打开 `AllowLoopback` |
+
+自己部署的 vLLM、Ollama 也一样接，地址通常以 `/v1` 结尾。
+
+## 建一个助手，跟它说句话
+
+进「AI 中心 › AI 助手 › 新增助手」，填编码与名称，**关掉「挂知识库」**，其余留空。保存后到顶栏的聊天里点「发起聊天 › AI 助手」，选中它发一句话，回复会逐字出来。
+
+想改它的身份和语气，到「AI 中心 › AI 提示词」建一条，再在助手的「提示词编码」里选上。「带入历史条数」越大，它记得越多，也越费 Token。
+
+没有回复时，看聊天里的报错：
+
+- **没有设置默认的 AI Provider**：提供商没有「设为默认」，助手里也没选。
+- **知识库存储不可用**：没配向量库却开着「挂知识库」，关掉，或照下一节配好。
+- **助手回复生成失败**：模型中途断了，具体原因在后端日志里，搜 `Generating an assistant reply failed`。
+
+提供商、提示词和助手都由平台配，租户直接用。租户的人看得到助手却发不出消息，是套餐没放行聊天的发送，见[聊天](/mastery/chat)。
+
+## 让助手回答公司文档里的内容
+
+需要两样：一个会算向量的**嵌入模型**，和一个存向量的 Qdrant。
+
+**1. 起 Qdrant。** 用 Compose 部署的，把 `docker-compose.yml` 里带 `qdrant` 的几处注释去掉。本机开发单独起一个：
+
+```bash
+docker run -d --name qdrant -p 6334:6334 qdrant/qdrant:v1.15.1
+```
+
+**2. 配嵌入模型。** 有的厂商只有聊天模型，这时再新增一个提供商，填上「嵌入模型」，如阿里云百炼的 `text-embedding-v4`。点「测试连接」，记下提示里的维度。
+
+**3. 告诉后端**，改完重启：
+
+```json [appsettings.json]
+{
+  "XiHan": { "AI": { "Knowledge": { "Dimensions": 1024, "EmbeddingProvider": "bailian" } } },
+  "BasicApp": { "AI": { "Qdrant": { "Host": "localhost", "Port": 6334 } } }
+}
+```
+
+`Dimensions` 填刚才记下的维度，`EmbeddingProvider` 填那个提供商的编码；默认提供商自己就有嵌入模型时不用写。
+
+**4. 放文档。** 在「AI 中心 › AI 知识库 › 摄取文档」粘贴正文，或选 `.txt`、`.md` 文件。Word 和 PDF 不能直接读，先转成文本。状态变成「已索引」才算放进去。
+
+**5. 试一下。** 到「检索试玩」提个问题，能看到命中的片段，再打开助手的「挂知识库」去问它。
+
+状态是「失败」时，看「失败原因」一列，处理完点「重建索引」：
+
+| 失败原因 | 怎么办 |
+| --- | --- |
+| 嵌入是 1024 维，而知识库配置为 1536 维 | 把 `Dimensions` 改成前一个数，重启 |
+| `EmbeddingModel is required` | 用到的提供商没有嵌入模型，补上第 3 步的 `EmbeddingProvider` |
+| 知识库存储不可用 | Qdrant 没起来，或后端没读到它的地址 |
+| 短文档能放，长文档报 AI Provider 不可用 | 整篇的片段是一次发出去的，超过了厂商一次能收的条数。`text-embedding-v4` 一次最多 10 条，约 9000 字，把文档拆小，或调大 `XiHan:AI:Knowledge:ChunkSize` |
+
+平台和每个租户各有一份知识库，互相看不到，助手查的是提问人所在那一侧的。以后换嵌入模型，要给已有文档重建索引；维度也变了的，先删掉 Qdrant 里原来的集合。
+
+<ModuleAiRagFlowDiagram />
+
+## 让助手查系统里的数据
+
+编辑助手，在「可用工具」里勾选，例如 `departments_tree`（部门树）。之后问「研发部下面有哪些小组」，模型会自己去调它。提问人没有权限的，模型收到的是「拒绝」。
+
+工具就是[操作](/basics/operation)，可以照抄 `DepartmentTree.cs`。把自己写的查询给助手用，分三步：
+
+**1. 声明时加上 `Expose.Mcp | Expose.Ai`：**
+
+```csharp [Operations/Widgets/ListWidgets.cs]
+[Operation(Id, Expose = Expose.Http | Expose.Mcp | Expose.Ai, Permission = WarehousePermissions.WidgetsRead)]
+```
+
+**2. 写好描述。** 模型靠它判断什么时候该调，写在各区域的消息文件里：
+
+```json [Localization/zh-CN.json]
+{ "widgets.list.description": "分页列出仓库里的物料，可按编码与名称搜索，返回库存数量。" }
+```
+
+**3. 登记到暴露面清单。** 在架构测试 `OperationExposureTests` 的 `_beyondHttp` 里加一行，漏了 CI 会报 `Operations whose Expose differs from the operation table`：
+
+```csharp
+["widgets.list"] = DirectoryRead,
+```
+
+重启后它以 `widgets_list` 出现在「可用工具」里。只有只读操作能登记，所以助手改不了系统里的数据。外部 AI 客户端也能调用它，接法见[用 AI 辅助开发](/engineering/ai)。
+
+## 让助手用外部的 MCP 服务
+
+天气、地图、别的业务系统，只要提供 MCP 地址，就能接进来给助手用。
+
+**1. 登记服务。** 用平台账号登录，进「AI 中心 › MCP 服务 › 新增 MCP 服务」，照对方的文档填：
+
+| 字段 | 填什么 |
+| --- | --- |
+| 编码 | 自己起，如 `weather`，会成为工具名的前缀，建后不能改 |
+| 地址 | 对方给的 MCP 地址，如 `https://mcp.example.com/mcp` |
+| 密钥放在哪 | 文档写 `Authorization: Bearer …` 的选第一种请求头；写 `X-API-Key` 这类的选「自定义请求头」；写在网址里 `?key=…` 的选「地址参数」，这时「地址」里不要再带密钥 |
+| 密钥 | 加密存储，之后不再显示 |
+| 开放给租户 | 关着时，只有平台用户提问才能用到它的工具 |
+
+保存后点「测试连接」。没通过时按提示里的原因处理：`401` 或 `403` 是密钥不对，或放错了地方；`404` 是地址不对；`outbound address policy` 是对方在内网，照[第一节的表](#接哪家的模型-地址和密钥填在哪)放开网段。
+
+**2. 拉取并放行工具。** 点「查看工具 › 拉取工具」，看过说明与参数，再放行要用的。说明是对方写的，会原样交给模型。标着「可能会改数据」的，是对方没有声明只读，放行时要再确认一次；放行之后，模型调用它不会再问提问的人。
+
+**3. 给助手勾上。** 编辑助手，在「可用工具」里选「服务名 · 工具名」。
+
+**4. 给提问的人权限。** 在角色里授予「使用外部工具」（`ai.mcp-tools.execute`）。没有这项权限的人照样能和助手聊天，只是助手用不上外部工具。
+
+之后停用服务、收回放行或收回权限，下一次提问就生效，助手照常回答。对方改了工具的说明或参数，下次拉取时会退回未放行，要重新看过。
+
+用之前要知道：
+
+- 模型填进参数里的内容会发给对方。同一个助手又开了「挂知识库」或勾了系统自带的工具时，查到的内部数据可能一起发出去，表单里会提醒，但不会拦。
+- 只支持固定的密钥，要跳转登录授权的服务接不了；以子进程方式启动的（stdio）也接不了。
+- 服务的「超时」要比模型提供商的短，否则工具还没等到结果，回复就先超时了。
+- 每次调用都记在「出站调用日志」里，客户端是 `ai.mcp`，密钥不会写进去。
+
+## 在自己的功能里调模型
+
+注入 `IAIChat`，比如给一段文字写摘要：
+
+```csharp
+using Microsoft.Extensions.AI;
+using XiHan.Framework.AI.Abstractions.Chat;
+using XiHan.Framework.Primitives;
+
+public sealed class SummaryWriter(IAIChat chat)
+{
+    public async ValueTask<Result<string>> WriteAsync(string text, CancellationToken cancellationToken)
+    {
+        // 不写 Provider 就用默认提供商
+        var completed = await chat.CompleteAsync(new AIChatRequest
+        {
+            Messages =
+            [
+                new ChatMessage(ChatRole.System, "用三句话概括用户给出的内容。"),
+                new ChatMessage(ChatRole.User, text),
+            ],
+        }, cancellationToken).ConfigureAwait(false);
+
+        return completed.TryGetValue(out var response) ? response.Text : completed.Error!;
+    }
+}
+```
+
+模型连不上时返回失败，不抛异常。只要翻译的话，直接用现成的 `ITextTranslator`。
+
+## 不想让某些内容发给模型
+
+打开 `XiHan:AI:Guardrails:Enabled`，内置规则会拦常见的提示注入，`BlockedKeywords` 里的词出现即拒绝。助手的回复还要过聊天的敏感词。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/approval
+
+# 单据接入审批
+
+自己的单据实现一个接口就能走审批：提交时发起流程，通过后改单据状态，两边在同一个事务里。待办、转办、催办和审批轨迹都是现成的。
+
+下面用报销单走一遍。示例省略了 `using` 和 XML 注释，落地时要补上。
+
+## 1. 准备单据
+
+自己带一个状态，审批结论就写在它上面：
+
+```csharp [Domain/Entities/SysExpense.cs]
+[SugarTable(TableName = "sys_expense", TableDescription = "报销单")]
+public sealed class SysExpense : TenantScopedAuditedEntity
+{
+    [SugarColumn(ColumnName = "title", Length = 128, IsNullable = false, ColumnDescription = "事由")]
+    public string Title { get; set; } = string.Empty;
+
+    [SugarColumn(ColumnName = "amount", Length = 18, DecimalDigits = 2, IsNullable = false, ColumnDescription = "金额")]
+    public decimal Amount { get; set; }
+
+    [SugarColumn(ColumnName = "status", IsNullable = false, ColumnDescription = "状态")]
+    public ExpenseStatus Status { get; set; } = ExpenseStatus.Pending;
+}
+
+public enum ExpenseStatus { Pending = 1, Approved = 2, Rejected = 3, Withdrawn = 4 }
+```
+
+## 2. 审批通过后改单据状态
+
+写一个处理器，流程有结论时会调用它。现成的例子是 `PermissionRequestApprovalHandler`：
+
+```csharp [Infrastructure/ExpenseApprovalHandler.cs]
+public sealed class ExpenseApprovalHandler(SideRows rows) : IWorkflowBusinessHandler
+{
+    public const string Code = "expense"; // 也是流程编码
+
+    public WorkflowBusinessDescriptor Descriptor { get; } = new(
+        Code,
+        NameKey: "expense.business_name",
+        FormComponent: "expense/expense-approval/index",
+        Variables: [new("amount", "expense.variable_amount", "number")],
+        Outcomes: [],
+        DefaultDefinition: DefaultFlow);
+
+    // 通过或驳回
+    public ValueTask<Result> OnOutcomeAsync(WorkflowBusinessOutcome outcome, InvocationContext context)
+        => FinishAsync(outcome.BusinessId, outcome.Outcome == "approved" ? ExpenseStatus.Approved : ExpenseStatus.Rejected, context);
+
+    // 在审批中心撤回，或被管理员取消
+    public ValueTask<Result> OnAbortedAsync(WorkflowBusinessAborted aborted, InvocationContext context)
+        => FinishAsync(aborted.BusinessId, ExpenseStatus.Withdrawn, context);
+
+    // 办理、转办、撤回之前，返回失败就办不了
+    public ValueTask<Result> OnTaskCompletingAsync(WorkflowBusinessTask task, InvocationContext context) => new(Result.Success());
+    public ValueTask<Result> OnChangingAsync(WorkflowBusinessChange change, InvocationContext context) => new(Result.Success());
+
+    // 审批人看到的单据内容
+    public async ValueTask<Result<string>> GetFormDataAsync(string businessId, InvocationContext context)
+    {
+        var found = await FindAsync(businessId, context).ConfigureAwait(false);
+        return found.TryGetValue(out var expense)
+            ? JsonSerializer.Serialize(ExpenseResponse.From(expense), ExpenseJsonContext.Default.ExpenseResponse)
+            : found.Error!;
+    }
+
+    private async ValueTask<Result> FinishAsync(string businessId, ExpenseStatus status, InvocationContext context)
+    {
+        var found = await FindAsync(businessId, context).ConfigureAwait(false);
+        // 重试时会再调一次，有结论的不动
+        if (found.TryGetValue(out var expense) && expense.Status == ExpenseStatus.Pending)
+        {
+            expense.Status = status;
+            await rows.UpdateAsync(expense, context.CancellationToken).ConfigureAwait(false);
+        }
+
+        return found.ToResult();
+    }
+
+    private async Task<Result<SysExpense>> FindAsync(string businessId, InvocationContext context)
+    {
+        var found = await rows.FindAsync<SysExpense>(SideRows.SideOf(context), Guid.Parse(businessId), context.CancellationToken).ConfigureAwait(false);
+        return found.TryGetValue(out var expense) ? expense : Error.NotFound("EXPENSE_NOTFOUND_001", "expense.not_found");
+    }
+
+    // 第一次提交时自动建好并发布，之后在界面上改
+    private const string DefaultFlow = """
+    {
+      "name": "expense", "displayName": "报销审批",
+      "nodes": [
+        { "id": "start", "activityType": "Start" },
+        { "id": "approve", "activityType": "UserTask", "displayName": "管理员审批",
+          "properties": { "AssigneeRules": [{ "type": "Role", "values": ["admin"] }] } },
+        { "id": "approved", "activityType": "End", "properties": { "Outcome": "approved" } },
+        { "id": "rejected", "activityType": "End", "properties": { "Outcome": "rejected" } }
+      ],
+      "transitions": [
+        { "id": "t1", "sourceNodeId": "start", "targetNodeId": "approve" },
+        { "id": "t2", "sourceNodeId": "approve", "targetNodeId": "approved", "condition": "outcome == 'approved'" },
+        { "id": "t3", "sourceNodeId": "approve", "targetNodeId": "rejected", "isDefault": true }
+      ]
+    }
+    """;
+}
+```
+
+## 3. 提交时发起
+
+```csharp [Operations/Expenses/Submit.cs]
+public sealed record SubmitExpenseRequest(string Title, decimal Amount);
+
+public sealed record ExpenseResponse(Guid Id, string Title, decimal Amount, ExpenseStatus Status, DateTimeOffset CreatedAt)
+{
+    public static ExpenseResponse From(SysExpense e) => new(e.Id, e.Title, e.Amount, e.Status, e.CreatedAt);
+}
+
+[Operation(Id, Expose = Expose.Http, Permission = ExpensePermissions.ExpensesCreate)]
+public sealed class SubmitExpense(SideRows rows, IIdGenerator<Guid> ids, IEnumerable<IWorkflowBusinessService> workflows)
+    : IOperation<SubmitExpenseRequest, ExpenseResponse>
+{
+    public const string Id = "expenses.create";
+
+    public async ValueTask<Result<ExpenseResponse>> HandleAsync(SubmitExpenseRequest request, InvocationContext context)
+    {
+        // 工作流模块关掉时取不到
+        if (workflows.FirstOrDefault() is not { } workflow)
+        {
+            return Error.Unavailable("EXPENSE_UNAVAILABLE_001", "expense.approval_unavailable");
+        }
+
+        var expense = new SysExpense { Id = ids.NewId(), TenantId = SideRows.SideOf(context), Title = request.Title, Amount = request.Amount };
+        await rows.InsertAsync(expense, context.CancellationToken).ConfigureAwait(false);
+        var started = await workflow.StartAsync(
+            new WorkflowBusinessStartRequest(
+                ExpenseApprovalHandler.Code, expense.Id.ToString(), $"报销：{expense.Title}",
+                new JsonObject { ["amount"] = expense.Amount }),
+            context).ConfigureAwait(false);
+
+        // 失败时单据一起回滚
+        return started.IsSuccess ? ExpenseResponse.From(expense) : started.Error!;
+    }
+}
+```
+
+在 `ExpenseFeature.Configure` 登记，并给 `ExpenseJsonContext` 加上这两个 record：
+
+```csharp
+context.Services.AddWorkflowBusiness<ExpenseApprovalHandler>();
+```
+
+提交一张，用管理员账号在「审批中心 › 待我审批」点「办理」「同意」，单据状态就变成 `Approved`。不对时看提示：
+
+| 看到什么 | 原因 |
+| --- | --- |
+| 审批业务 'expense' 没有登记 | 漏了 `AddWorkflowBusiness` |
+| 审批流程发起即故障 | 没有人持有 `admin` 角色 |
+| 找不到单据视图组件 | 前端组件路径和 `FormComponent` 对不上 |
+
+换审批人、按金额加一级（条件写 `amount > 5000`），都在「流程定义」里给「报销审批」点「新版本」改。结束节点都要选「流程结果」，不能用「终止」。
+
+## 驳回后改了再提交
+
+先把状态改回审批中，再用同一个单据 ID 发起。漏了改状态，下一次的结论就写不回来：
+
+```csharp
+expense.Amount = request.Amount;
+expense.Status = ExpenseStatus.Pending;
+await rows.UpdateAsync(expense, context.CancellationToken).ConfigureAwait(false);
+// 接着调 StartAsync，参数和第一次提交时一样
+```
+
+上一次审批还没结束就发起，会提示「已有未结束的实例」，要先撤回。
+
+## 审批人能看到单据内容
+
+建 `FormComponent` 指向的组件，`data` 是 `GetFormDataAsync` 返回的内容：
+
+```vue [frontend/src/modules/expense/views/expense-approval/index.vue]
+<script setup lang="ts">
+defineProps<{ businessId: string, data: { title: string, amount: number }, mode: 'approve' | 'view' }>()
+</script>
+
+<template>
+  <p>{{ data.title }}：{{ data.amount }}</p>
+</template>
+```
+
+要让审批人补填内容，用 `defineExpose({ getVariables })` 交出返回对象的函数，办理时一并提交。
+
+## 撤回和显示进度
+
+```csharp
+// 在业务页撤回：不会回调 OnAbortedAsync，单据状态自己改
+await workflow.WithdrawAsync(ExpenseApprovalHandler.Code, id.ToString(), "不报了", context).ConfigureAwait(false);
+```
+
+列表上要显示卡在谁那里，把这一页的单据 ID 交给 `ProgressAsync`，一次取齐。
+
+## 相关
+
+- 画流程、选审批人、处理故障：[工作流](/mastery/workflow)
+- 不写代码，用表单做一张申请单：[表单与发起中心](/mastery/forms)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/chat
+
+# 聊天与音视频通话
+
+系统自带一套站内即时通讯：单聊、群聊、跟着组织架构走的部门群、和 AI 助手对话，还有语音通话、视频通话与屏幕共享。它默认开启，不用另外部署聊天服务器。
+
+## 开始聊天
+
+入口有两个：顶栏的聊天按钮打开浮动面板，「消息中心 › 在线聊天」是整页。点「发起聊天」选一种会话：
+
+| 会话 | 谁能进 | 特点 |
+| --- | --- | --- |
+| 单聊 | 任意两个人 | 两人之间只有一个会话，谁发起都一样 |
+| 群聊 | 群主与管理员拉人 | 可转让群主、设管理员、禁言、发公告、解散 |
+| 部门群 | 本部门的成员 | 进出部门自动进出群，群主就是部门负责人，名称随部门 |
+| AI 助手 | 自己 | 要先[配好助手](/mastery/ai) |
+
+消息支持文本、图片、文件和最长 60 秒的语音，可以回复、表情回应、置顶、搜索、逐条或合并转发。自己发的消息 2 分钟内能撤回，文本 5 分钟内能编辑。
+
+聊天按租户隔离：租户的人只能和同租户的人聊，平台账号只能和平台账号聊。
+
+想一个人先试试，用两个浏览器（或一个开无痕窗口）登录两个平台账号，互发一条，对面不刷新就能看到。要刷新才出来的，是实时推送没连上，多半是反向代理没有转发 `/hubs/`，见[Nginx 与 HTTPS](/engineering/nginx)。
+
+## 看不到聊天，或者只能看不能发
+
+按权限码查。聊天有 7 个，平台和租户都能授：
+
+| 权限码 | 管什么 |
+| --- | --- |
+| `chat.chat-conversations.read` | 看到聊天入口、打开会话；没有它，整个聊天都不出现 |
+| `chat.chat-messages.read` | 看消息、搜索、下载附件 |
+| `chat.chat-messages.send` | 发送、撤回、编辑、转发、上传附件 |
+| `chat.chat-conversations.manage` | 建群与管理群 |
+| `chat.chat-calls.read`、`chat.chat-calls.call` | 接打电话，两个一起给 |
+| `chat.chat-audit.read` | 聊天审计 |
+
+::: warning 租户管理员也发不了消息
+内置的免费版、基础版、专业版套餐只放行聊天的「读」，所以持有全部权限的管理员也发不出去。在「租户管理 › 套餐管理」点「权限白名单」，把发送、管理与通话的权限码放行，见[套餐与配额](/advanced/edition)。
+:::
+
+## 设置敏感词、保留天数与通话人数
+
+在「平台管理 › 系统设置 › 参数配置」里改 `chat.policy`，值是一段 JSON：
+
+```json
+{
+  "retentionDays": 365,
+  "sensitiveWords": ["内部代号"],
+  "callRingSeconds": 60,
+  "callMaxVoiceParticipants": 8,
+  "callMaxVideoParticipants": 6
+}
+```
+
+| 键 | 作用 | 可取范围 |
+| --- | --- | --- |
+| `retentionDays` | 消息与通话记录保留几天 | 1–3650 |
+| `sensitiveWords` | 发送和编辑的正文含有其中任何一个就拒绝，不分大小写 | 词的列表 |
+| `callRingSeconds` | 响铃多久没人接算未接听 | 10–300 |
+| `callMaxVoiceParticipants` | 语音通话人数上限，含发起人 | 2–12 |
+| `callMaxVideoParticipants` | 视频通话与屏幕共享的人数上限 | 2–8 |
+
+- 保留天数只认平台的值，其余几项租户可以建同名参数覆盖。
+- 过期的消息每天 4 点由内建作业 `chat.messages.cleanup` 清理，不再被引用的附件一起删掉。
+- 值写错时，发消息会报「聊天策略参数 chat.policy 不是合法的 JSON，或其中有取值越界」，清理也停下来。改对就恢复，不会按错误的天数删数据。
+
+## 打电话
+
+单聊里点语音或视频按钮就能呼叫；群聊和部门群里先勾选要邀请的人，其他成员在通话结束前可以自己加入。
+
+音视频在浏览器之间直接传（WebRTC），服务端只管「谁叫了谁、谁接了」和转发建立连接用的信令：
+
+<ModuleChatFlowDiagram />
+
+所以同一个局域网里什么都不用配，跨网络才要在后端配两样：STUN 帮两端找到对方，仍打不通的走 TURN 中继。
+
+```json [appsettings.json]
+"BasicApp": {
+  "Chat": {
+    "Calls": {
+      "StunUrls": [ "stun:turn.example.com:3478" ],
+      "TurnUrls": [ "turn:turn.example.com:3478?transport=udp" ],
+      "TurnSecret": "<密钥>",
+      "TurnCredentialLifetime": "01:00:00"
+    }
+  }
+}
+```
+
+`TurnSecret` 只留在服务端，浏览器拿到的是按它现签的限时账号。中继服务器怎么装、怎么确认它通了，见[通话中继 TURN](/engineering/turn)。
+
+多人通话是每两个人之间一条连接，人越多每个人的上行带宽压力越大，所以人数上限不宜往上调。
+
+## 电话打不通，看提示查
+
+| 看到的 | 原因 | 怎么办 |
+| --- | --- | --- |
+| 会话里没有通话按钮 | 缺 `chat.chat-calls.call`，或者这是 AI 助手会话 | 授权，租户还要套餐放行 |
+| 无法使用麦克风或摄像头 | 用 `http://` 加 IP 打开的页面，浏览器不给设备；或者点过「拒绝」 | 换成 HTTPS 或 `localhost`，在地址栏里重新允许 |
+| 对方不在线，暂时无法接听 | 对方没开着页面。他明明开着，就是他的实时推送没连上 | 照本文开头的办法，先让消息能即时到 |
+| 一直「连接中…」，约 30 秒后「没能连上，请检查网络」 | 双方已接通，但两端浏览器之间不通 | 没配 STUN / TURN 就配上；配了的，按 TURN 那篇检查端口和密钥 |
+| 通着通着中断了 | 断网超过 8 秒，或者对方关了页面 | 重新打 |
+| 后端启动不了，提示 `TurnSecret` is required | 写了 `TurnUrls` 没写密钥 | 补上 |
+
+## 从业务页面打开聊天
+
+在自己的页面上放一个「联系 TA」按钮，点了进到与对方的单聊：
+
+```ts
+import { useRouter } from 'vue-router'
+import { useChatStore } from '@/modules/chat/store'
+
+const router = useRouter()
+const chatStore = useChatStore()
+
+/** 打开与这个用户的单聊，没有就新建 */
+async function contact(userId: string) {
+  await chatStore.startSingleConversation(userId)
+  await router.push('/chat/conversations')
+}
+```
+
+按钮按 `chat.chat-conversations.read` 控制显示。要由系统给人发提醒，用[消息通知](/advanced/notification)，不要用聊天。
+
+## 审计聊天内容
+
+「消息中心 › 聊天审计」能查到本租户（或平台一侧）的全部消息、通话记录、附件与会话成员，不必是会话成员，解散了的群也看得到。撤回的消息只剩一条记录，正文不保留。这个权限很敏感，只给专门的审计角色。
+
+## 关掉聊天
+
+不需要时在配置里关掉，重启后端。菜单、权限码、接口与顶栏按钮一起消失，已有数据留在库里：
+
+```json [appsettings.json]
+"BasicApp": { "Modules": { "Chat": { "Enabled": false } } }
+```
+
+## 相关
+
+- 让助手能回答、能查数据：[AI 助手与知识库](/mastery/ai)
+- 消息怎么实时推到浏览器：[实时推送](/advanced/realtime)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/database
+
+# 数据库
+
+PostgreSQL、MySQL 和 SQL Server 都能用在正式环境。同一套代码、同一套集成测试，在这三种库上各跑一遍才算通过，所以换库只改连接配置，不用改业务代码。
+
+没有特别的理由就用 PostgreSQL：它是缺省的，开发环境也用它。
+
+## 换成 MySQL 或 SQL Server 要改什么
+
+只改 `XiHan:Bindings:db` 里的两个值：`provider` 是库的类型，`value` 是连接串。本机开发改 `backend/src/XiHan.BasicApp.Host/appsettings.Development.json`：
+
+```json [appsettings.Development.json]
+"db": {
+  "type": "connection:relational",
+  "value": "Server=127.0.0.1;Port=3306;Database=xihan_basicapp;User ID=root;Password=<密码>;CharSet=utf8mb4",
+  "provider": "mysql"
+}
+```
+
+保存后重启后端。开发环境会自己建库、建表、写入内置账号，能用内置账号登录就换好了。
+
+正式环境用环境变量写，三种库分别是：
+
+::: code-group
+
+```ini [PostgreSQL]
+XiHan__Bindings__db__type=connection:relational
+XiHan__Bindings__db__provider=postgresql
+XiHan__Bindings__db__value=Host=127.0.0.1;Port=5432;Database=xihan_basicapp;Username=xihan;Password=<密码>;Maximum Pool Size=200
+```
+
+```ini [MySQL]
+XiHan__Bindings__db__type=connection:relational
+XiHan__Bindings__db__provider=mysql
+XiHan__Bindings__db__value=Server=127.0.0.1;Port=3306;Database=xihan_basicapp;User ID=xihan;Password=<密码>;CharSet=utf8mb4;Maximum Pool Size=200
+```
+
+```ini [SQL Server]
+XiHan__Bindings__db__type=connection:relational
+XiHan__Bindings__db__provider=sqlserver
+XiHan__Bindings__db__value=Server=127.0.0.1,1433;Database=xihan_basicapp;User ID=xihan;Password=<密码>;TrustServerCertificate=True;Max Pool Size=200
+```
+
+:::
+
+正式环境要先建一个账号和一个空库再启动，用数据库的管理员执行：
+
+::: code-group
+
+```sql [PostgreSQL]
+CREATE USER xihan PASSWORD '<密码>';
+CREATE DATABASE xihan_basicapp OWNER xihan;
+```
+
+```sql [MySQL]
+CREATE DATABASE xihan_basicapp CHARACTER SET utf8mb4;
+CREATE USER 'xihan'@'%' IDENTIFIED BY '<密码>';
+GRANT ALL PRIVILEGES ON xihan_basicapp.* TO 'xihan'@'%';
+```
+
+```sql [SQL Server]
+CREATE DATABASE xihan_basicapp;
+ALTER DATABASE xihan_basicapp SET READ_COMMITTED_SNAPSHOT ON;
+CREATE LOGIN xihan WITH PASSWORD = '<密码>';
+GO
+USE xihan_basicapp;
+CREATE USER xihan FOR LOGIN xihan;
+ALTER ROLE db_owner ADD MEMBER xihan;
+```
+
+:::
+
+启动后表会自动建好，内置账号和菜单照[首次初始化](/engineering/deploy#首次初始化)写入。想让它自己建库，打开 `BasicApp:Schema:CreateDatabase`，连接用的账号要有建库权限。
+
+换库是从空库重新开始，**已有的数据不会跟着过去**，要搬得自己用迁移工具。所以上线前就定好用哪一种。
+
+## 换完启动不了
+
+| 日志里写着 | 原因 |
+| --- | --- |
+| `Database provider '…' is not supported` | `provider` 写错了，只认 `postgresql`、`mysql`、`sqlserver`、`oracle`、`sqlite` |
+| `Schema upgrade failed:` 后面是数据库自己的报错 | 照后面那句查：地址和端口、账号密码、库建了没有、账号有没有建表权限 |
+| 同上，后面是 `Keyword not supported: …` | 连接串和 `provider` 不是同一种库，多半是只改了连接串。不写 `provider` 时一律按 PostgreSQL 去连 |
+
+## 各种库要注意什么
+
+- **账号一直要有建表权限。** 不只是升级时：审计日志按月分表，每个月第一次写入都会建新表。
+- **PostgreSQL**：14 以上。服务器设的是什么时区都不影响，时间一律按 UTC 存。
+- **MySQL**：8.0.13 以上，更早的版本建不出软删除表的唯一索引。字符集要用 `utf8mb4`，否则存不进表情。自动建库用的就是它，手工建库要自己选好。
+- **SQL Server**：要打开快照读，否则读会等写，可能一直等到超时。空库会自动打开；库里已经有表又没打开时，启动失败并在日志里给出要执行的语句：
+
+  ```sql
+  ALTER DATABASE [xihan_basicapp] SET READ_COMMITTED_SNAPSHOT ON WITH ROLLBACK IMMEDIATE
+  ```
+
+- **SQLite**：只适合跑测试，不要用在正式环境。
+- **Oracle**：`provider` 写 `oracle` 也能连，但它不在自动测试的范围里，要用得自己先完整测一遍。
+
+## 数据多了变慢，先调哪里
+
+按这个顺序，前面的见效快、代价小：
+
+1. **找出慢的那条 SQL。** 超过 1 秒的缺省就写进运行日志，搜 `Slow SQL took`。想抓得更细，把 `BasicApp:Database:SlowSqlThresholdMilliseconds` 调小。
+2. **给它加索引。** 租户条件是每次查询都带的，所以租户表的索引把 `TenantId` 放第一列，后面跟筛选的列，最后是排序的列。写法见[实体与建表](/basics/entity#唯一与索引)。
+3. **看是不是在循环里查库。** 列表要显示关联的名称时，先收集这一页的 ID，用 `FindManyAsync` 一次取回。写很多行用 `AddRangeAsync`，不要逐条 `AddAsync`。
+4. **少读一点。** 正文、JSON 这类长文本，列表里用 `Select` 只取要显示的列，照抄 `InboundWebhookQueries`。
+5. **别在大表上模糊搜索。** `Contains` 用不上普通索引。要求先选时间范围，或者改成精确匹配。
+6. **缓存读得多、改得少的。** 见[缓存](/advanced/caching)。
+7. **还不够，再加从库**，见下一节。
+
+一直在涨的多半是各类日志，它们已经按月分表，到期自动清理。库占的空间太大，就把[日志的保留天数](/advanced/auditing#日志太多怎么办)调短。
+
+## 读的压力大，加从库
+
+在平台库旁边加几个只读的从库，写进配置：
+
+```json [appsettings.Production.json]
+{
+  "BasicApp": {
+    "Database": {
+      "Replicas": [
+        { "ConnectionString": "Host=10.0.0.12;Database=xihan_basicapp;Username=xihan;Password=<密码>", "HitRate": 10 },
+        { "ConnectionString": "Host=10.0.0.13;Database=xihan_basicapp;Username=xihan;Password=<密码>", "HitRate": 20 }
+      ]
+    }
+  }
+}
+```
+
+主库到从库的复制由数据库自己做，后端只负责分流：
+
+- `list`、`get` 和标了 `ReadOnly` 的操作读从库，按 `HitRate` 的比例分，上面第二个从库分到的是第一个的两倍。
+- 会写数据的操作，里面的读也走主库，所以刚写进去的读得到。
+- 判断权限用的数据始终读主库，收回的权限不会因为复制慢而晚生效。
+- 某个从库连不上时自动摘掉，剩下的继续分；全都不行就读主库。
+
+::: warning 保存后列表可能还是旧的
+用户点保存后页面会马上刷新列表，这次读的是从库。复制慢一点，他就看不到刚才的修改。让复制延迟稳定在几十毫秒以内，或者给延迟敏感的查询改用 `StoreScope.ReadPrimaryAsync`。
+:::
+
+租户独立库不配从库，它们的读写都在自己的库上。
+
+## 租户独立库
+
+<ArchDatabaseTopologyDiagram />
+
+一个实体落在哪个库，由它的基类决定：用 `TenantScoped*` 基类的是租户数据，跟着租户走；其余的（账号、角色、菜单、字典等）始终在平台库。开通步骤和怎么选见[多租户](/advanced/multi-tenancy)。多出这些库之后要考虑的是：
+
+- **两边的表不能联表**，也不在同一个事务里。先查业务数据，再按 ID 去平台库批量取名称。
+- **跨租户统计要逐个租户去查**，一条 SQL 查不全。
+- **连接数按库算。** 每个独立库各有一个连接池，租户多时在连接串里把 `Maximum Pool Size` 设小。
+- **备份要逐个做**，见[备份与恢复](/engineering/backup)。
+
+某个独立库连不上，只影响这个租户，其他租户照常使用。
+
+## 自己写 SQL 时
+
+仓储和 SqlSugar 的查询会按库生成各自的写法。手写 SQL 就得自己照顾三种库的差别，而且不带租户条件，尽量不写。非写不可时：
+
+- 用 `client.CurrentConnectionConfig.DbType` 区分库，各写一份。
+- 参数一律用 `SugarParameter` 传，不拼字符串。
+- 事务锁 `TransactionLocks` 只在 PostgreSQL 上起作用，别的库靠唯一索引防重复。
+
+改列名、改类型、搬数据的脚本也是每种库各一份，放在哪、怎么写见[表结构升级](/engineering/schema)。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/designers
+
+# 设计器在前端怎么接
+
+流程、表单、打印、报表四款设计器都能放进你自己的页面：可以只放「填表」「看图」的部分，也可以放整个设计器，再加上自己的按钮和属性编辑器。存到哪、谁能改由你的页面决定。
+
+设计器本身怎么用，看[流程](/mastery/workflow)、[表单](/mastery/forms)、[打印](/mastery/printing)、[报表](/mastery/reporting)各自的文章。
+
+## 在页面里显示一张表单
+
+设计好的表单是一段 JSON，交给 `<xh-form-renderer>` 就能填：
+
+```vue [OrderForm.vue]
+<script setup lang="ts">
+import type { XhFormRenderer } from '~/designers/form'
+import { ref, watch } from 'vue'
+import { ensureFormRenderer, parseFormDocument } from '~/designers/form'
+
+/** schema 是表单模板的 JSON */
+const props = defineProps<{ schema: string }>()
+
+ensureFormRenderer() // 登记元素，重复调用没关系
+
+const renderer = ref<XhFormRenderer | null>(null)
+
+watch([renderer, () => props.schema], ([element, json]) => {
+  if (element)
+    element.schema = parseFormDocument(json)
+}, { flush: 'post' })
+
+/** 校验通过返回填的值，不通过返回 null，并停在第一个有问题的字段 */
+function collect() {
+  const element = renderer.value
+  return element?.validate().valid ? element.getFormData() : null
+}
+
+defineExpose({ collect })
+</script>
+
+<template>
+  <xh-form-renderer ref="renderer" />
+</template>
+```
+
+它不是 Vue 组件，而是浏览器原生的自定义元素，所以写法有两点不同：对象类的数据拿到元素后用 `element.xxx = …` 赋值，事件的内容从 `event.detail` 里取。四款都是这样。
+
+## 要用哪一个元素
+
+| | 设计 | 只看或只填 |
+| --- | --- | --- |
+| 流程 | `<xh-flow-designer>` | `<xh-flow-viewer>`，可以给节点着色显示走到哪 |
+| 表单 | `<xh-form-designer>` | `<xh-form-renderer>` |
+| 报表 | `<xh-report-designer>` | `<xh-report-viewer>` |
+| 打印 | `<xh-print-designer>` | 不用元素，调 `previewPrintByCode(模板编码, 数据)` |
+
+每个元素用之前调一次对应的 `ensure…`，它负责登记元素，并让界面语言跟着系统走。这些函数和类型都从应用里的这几个入口取，不要直接引 npm 上的设计器包：
+
+- 流程、表单：`~/designers/flow`、`~/designers/form`；设计器在 `~/designers/flow-designer`、`~/designers/form-designer`
+- 打印：`~/printing`；设计器在 `~/printing/designer`
+- 报表：`~/reporting`、`~/reporting/viewer`；设计器在 `~/reporting/designer`
+
+设计器的入口单独分开，是因为它体积大：只填表、看图的页面不要引，打开会快很多。
+
+<FeDesignerWiringDiagram />
+
+## 放一个完整的设计器
+
+下面把表单设计器放进页面，能改、能存：
+
+```vue [OrderFormEditor.vue]
+<script setup lang="ts">
+import type { FormDesignerEventMap, XhFormDesigner } from '~/designers/form-designer'
+import { ref, watch } from 'vue'
+import { toast } from '~/composables'
+import { DesignerMenubarTitle } from '~/designers'
+import { parseFormDocument } from '~/designers/form'
+import { ensureFormDesigner } from '~/designers/form-designer'
+import { useDesignerSettings } from '~/designers/settings'
+
+const props = defineProps<{ id: string, name: string, schema: string, save: (json: string) => Promise<void> }>()
+const emit = defineEmits<{ close: [] }>()
+
+ensureFormDesigner()
+
+const designer = ref<XhFormDesigner | null>(null)
+const dirty = ref(false)
+// 面板布局、主题这些个人设置跟着账号走；参数是所在页面的编码
+const settings = useDesignerSettings('orders.forms')
+const { ready } = settings
+
+watch(designer, (element) => {
+  if (!element)
+    return
+  settings.attach(element)
+  element.schema = parseFormDocument(props.schema)
+}, { flush: 'post' })
+
+function onDirtyChange(event: Event) {
+  dirty.value = (event as FormDesignerEventMap['dirty-change']).detail.dirty
+}
+
+async function onSave() {
+  const element = designer.value
+  if (!element)
+    return
+  // 有错误就不存；警告不拦
+  if (element.validate().some(issue => issue.severity === 'error')) {
+    toast.warning('还有没改好的问题，请看问题列表')
+    return
+  }
+  await props.save(JSON.stringify(element.schema))
+  element.markSaved() // 存成功后才调，告诉设计器没有未保存的修改了
+}
+</script>
+
+<template>
+  <xh-form-designer
+    v-if="ready"
+    ref="designer"
+    class="order-form-editor"
+    :closable="true"
+    :draft-key="id"
+    @dirty-change="onDirtyChange"
+    @settings-change="settings.onSettingsChange"
+    @save="onSave"
+    @close="emit('close')"
+  >
+    <DesignerMenubarTitle :name="name" code="ORDER" />
+  </xh-form-designer>
+</template>
+
+<style scoped>
+.order-form-editor {
+  height: 100%;
+}
+</style>
+```
+
+几处容易漏的：
+
+- `v-if="ready"`：等个人设置取回来再显示，否则新手引导每次都会弹。
+- `draft-key`：没存就关掉页面时，草稿留在本机，下次打开能接着改。每份文档要用不同的值。
+- 设计器会占满外层的高度，外层要有确定的高度。通常放在全屏弹窗里。
+
+完整的做法，包括关闭前确认、离开页面拦截、发布，看 `src/modules/forms/views/templates/components/FormTemplateEditor.vue`。
+
+## 页面上什么都没有
+
+设计器和渲染器出不来时，页面上没有任何提示，按这个顺序查：
+
+1. 有没有调对应的 `ensure…`。没调，浏览器不认识这个标签，页面上就是空的。
+2. 外层有没有高度。在浏览器里选中这个元素，高度是 0 就是它。
+3. 赋值是不是早了。元素还没渲染出来时 `ref` 是空的，要像上面那样在 `watch` 里等它。
+
+## 加一个自己的按钮
+
+「保存」「撤销」是自带的。「发布」这类你自己的动作写成一个扩展，挂到设计器上：
+
+```ts
+import type { FormDesignerExtension } from '~/designers/form-designer'
+import { SendIcon } from '~/designers'
+
+const extension: FormDesignerExtension = {
+  id: 'orders.form',
+  commands: [{
+    id: 'orders.form.publish',
+    label: () => t('orders.forms.publish'),
+    icon: SendIcon,
+    placement: ['menubar:file', 'toolbar'], // 「文件」菜单和工具栏都放
+    enabled: () => !saving.value,
+    run: () => publish(),
+  }],
+}
+
+// 放在上面 watch 里，赋 schema 之前
+element.extensions = [extension]
+```
+
+::: warning
+扩展对象只建一次，不要每次渲染都新建，否则设计器会当成卸下重装。`enabled` 依赖的状态变了，调一下 `element.requestUpdate()`，按钮才会跟着变灰或变亮。
+:::
+
+## 用 Vue 组件当属性编辑器
+
+右侧属性面板里的某一项想换成自己的控件，比如从系统里选人，把 Vue 组件包一层：
+
+```ts
+import { getCurrentInstance, h } from 'vue'
+import { createVuePropertyEditor } from '~/designers'
+
+// 在 setup 里取，组件里才能用多语言和 Pinia
+const appContext = getCurrentInstance()?.appContext ?? null
+
+const editor = createVuePropertyEditor(appContext, context => h(MyUserPicker, {
+  'value': context.value,
+  'onUpdate:value': (value: string) => {
+    context.setValue(value)
+    context.commit() // 记成一步，可以撤销
+  },
+}))
+```
+
+再写进扩展的 `editors.byControl` 或 `editors.byTarget`，说明它替换哪一项。流程设计器里的「办理人」和「连线条件」就是这样做的，见 `src/modules/workflow/views/definitions/designer/workflow-extension.ts`。
+
+## 按人控制字段能不能改
+
+同一张表单，不同的人能改的字段不一样时，渲染器建好后套一遍权限，提交时只取能改的字段：
+
+```ts
+import { applyFormAccess, pickWritable } from '~/designers/form'
+
+// <xh-form-renderer @ready="onReady">
+applyFormAccess(event.detail.controller, document, access)
+
+// 提交时
+const values = pickWritable(element.getFormData(), document, access)
+```
+
+这只是让界面好用，后端收到后要按同一份权限再查一遍。单据走审批时这些都已经接好，见[单据接入审批](/mastery/approval)。
+
+## 相关
+
+- [自定义页面](/basics/custom-page)：放设计器的页面怎么登记
+- [联调框架与组件库](/engineering/source-debugging)：改设计器自己的代码
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/dynamic-island
+
+# 灵动岛
+
+上传、导出、同步这类要等一会儿的事，进度显示在屏幕顶部中间的一枚小胶囊里。它不挡操作，换页面也还在；同时有几件事时，点开就能看到全部。
+
+想先看看效果，到「文件管理」页传一个大文件。前端一个函数就能用上，后端的后台任务也能把进度推到这里。
+
+## 显示一段进度
+
+开始时拿到一个句柄，过程中更新它，最后告诉它成功还是失败：
+
+```ts
+import { islandStart } from '~/composables'
+import { uploadFile } from '~/files'
+
+async function upload(file: File) {
+  const task = islandStart(`demo:upload:${file.name}`, '正在上传', {
+    detail: file.name, // 副标题
+    icon: 'lucide:upload',
+    progress: 0, // 不写就是一直转圈
+  })
+  try {
+    await uploadFile(file, { onProgress: percent => task.setProgress(percent) })
+    task.success('上传完成')
+  }
+  catch (error) {
+    task.error('上传失败', { detail: (error as Error).message })
+  }
+}
+```
+
+第一个参数是这件事的 ID：同一个 ID 再次调用，更新的是原来那条，不会多出一条。所以同类的几件事要能并排显示，ID 里就得带上能区分的东西，这里用的是文件名。
+
+::: warning
+每一次 `islandStart` 都要走到 `success`、`error`、`info` 或 `dismiss`，出错的分支也一样，否则胶囊会一直转下去。
+:::
+
+成功的消息停 1.6 秒，信息 2.4 秒，失败 3.2 秒，用 `duration` 可以改。鼠标停在上面时不计时。文件管理页的上传就是这样写的，看 `src/modules/files/views/library/index.vue` 的 `handleUploadRequest`。
+
+<FeUiIslandStateDiagram />
+
+## 加上内容和按钮
+
+第三个参数除了副标题、图标和进度，还可以放内容块和按钮。它们在胶囊展开后显示：
+
+```ts
+const task = islandStart('orders:reconcile', '正在对账', {
+  progress: 25,
+  blocks: [
+    { type: 'metric', value: 128, unit: '笔', caption: '已核对' },
+    { type: 'progress', value: 3, max: 12, label: '渠道', valueText: '3 / 12' },
+  ],
+  actions: [
+    { key: 'stop', label: '停止', tone: 'danger', handler: () => controller.abort() },
+  ],
+})
+
+// 只改其中几项，没写的保持原样
+task.patch({ label: '正在核对退款', progress: 60 })
+```
+
+常用的几项：
+
+| 字段 | 作用 |
+| --- | --- |
+| `blocks` | 内容块：`text`、`metric` 大号数字、`progress` 进度条、`list`、`grid`、`media` 图片、`custom` 自己的组件 |
+| `actions` | 按钮；点了之后这一条就关掉，想留着写 `keepOpen: true` |
+| `link` | 点整条跳到站内的哪个页面，要做别的事用 `onClick` |
+| `leading`、`trailing` | 左右两侧放什么：图标、头像、进度环、短文字、计时 |
+| `alert` | 要不要自动展开一下。带了副标题或内容块时缺省会展开，写 `false` 就只留胶囊 |
+
+用户看到的有三种样子：平时是胶囊，有新内容时自动展开成卡片，过一会儿收回；点开胶囊是面板，列出正在进行的全部事情。
+
+<FeUiIslandViewsDiagram />
+
+## 显示一条常驻状态
+
+断网、正在模仿登录这类要一直看得见的状态，用 `islandStatus`。它不会自己消失，由你收尾：
+
+```ts
+import { islandStatus } from '~/composables'
+
+const status = islandStatus('orders:readonly', '系统正在盘点，暂不能下单', {
+  icon: 'lucide:lock',
+})
+
+// 盘点结束后
+status.success('盘点结束，可以下单了')
+```
+
+不想显示结果就调 `status.dismiss()`，直接撤掉。
+
+## 推送后台任务的进度
+
+任务在后端跑，前端不用写代码：后端推一条 `TaskProgress` 给发起的人，灵动岛自己接住。同一个 `taskId` 更新同一条；用户刷新页面后，没跑完的那条还在，收到下一次推送就接着走。
+
+```csharp
+await push.SendAsync(
+    RealtimeHubs.Notification,
+    RealtimeAudience.UsersIn(side, [userId]),
+    RealtimeMethods.TaskProgress,
+    TaskProgressPayload.Running(taskId, "正在对账", detail: "3 / 12", progress: 25),
+    OrdersJsonContext.Default.TaskProgressPayload,
+    cancellationToken);
+```
+
+结束时推 `TaskProgressPayload.Succeeded(taskId, label, detail, link)` 或 `Failed(taskId, label, detail)`。`link` 填站内路径，用户点一下就到结果页。`push` 从哪来、收件人怎么选、`OrdersJsonContext` 怎么登记，见[实时推送](/advanced/realtime)。
+
+::: warning
+`SendAsync` 在操作里调用时，要等事务提交才发出去。想让进度一格一格地动，把活放到[后台作业](/advanced/scheduling)里，分步执行，每步推一次。
+:::
+
+列表页的导入导出、文件上传、通知发布都已经接好，直接能看到效果。
+
+## 什么时候不该用它
+
+- 用户点一下马上有结果的（保存、删除），用[轻提示](/basics/components)。
+- 必须回答才能往下走的，用确认框。
+- 需要留着以后再看的消息，发[站内通知](/advanced/notification)。
+
+用户可以在「偏好设置 › 通用」里关掉灵动岛。关掉后进度和常驻状态都不显示，成功与失败改用轻提示，你的代码不用改。
+
+## 相关
+
+- [列表页](/basics/list-page)：打开导出后，进度自动显示在灵动岛里
+- [实时推送](/advanced/realtime)：推送自己定义的消息
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/forms
+
+# 表单与发起中心
+
+请假、领用、用车这类申请，不建表、不写代码就能上线：表单在设计器里拖出来，绑定到流程，员工在发起中心填写提交。提交的内容会由后端按同一份表单再核对一遍，绕过页面直接调接口也填不进不合规的数据。
+
+## 做一张请假单给领导审批
+
+用租户账号登录来做，平台一侧选不到部门和领导。先照[工作流](/mastery/workflow)的开头建好部门、填上负责人，再往下走。
+
+**1. 新建表单。** 打开「流程中心 › 表单模板」，点「新增模板」，模板编码填 `leave-request`，模板名称填「请假申请」。编码创建后不能改，流程靠它找到表单。
+
+**2. 拖字段。** 点「设计」，从左侧物料拖进画布，在右侧属性里改「标签」和「数据键」：
+
+| 物料 | 标签 | 数据键 | 规则 |
+| --- | --- | --- | --- |
+| 下拉选择 | 请假类型 | `type` | 必填；选项的值填 `annual`、`sick` |
+| 数字 | 天数 | `days` | 必填；范围 1 到 30 |
+| 多行文本 | 事由 | `reason` | 必填；长度不超过 200 |
+
+数据键就是数据里的字段名，流程条件里也用它，起一个看得懂的英文名。按 Ctrl / ⌘ + S 保存；有错误时存不了，按「问题」列表改好即可。
+
+**3. 发布表单。** 回到列表点「发布」，「已发布版本」变成 v1。只保存不发布，流程里选不到它。
+
+**4. 绑定到流程。** 打开「流程定义」，新建流程，编码填 `leave-form`，名称填「请假」，「审批业务」不选。在设计器里点「表单设置」，表单模板选「请假申请」；再照工作流那篇画一个「领导审批」和两个「结束」，保存并发布。
+
+**5. 填表发起。** 打开「流程中心 › 发起中心」，在「请假」这一项点「发起」，填好点「提交」，提示已发起。
+
+**6. 领导审批。** 换领导的账号，在「审批中心 › 待我审批」点「办理」，看到的就是这张填好的表，点「同意」。发起人在「我发起的」里看到结果是通过。
+
+做到这里没有写一行代码。提交时提示「审批流程发起即故障」，是没找到审批人：发起人没有部门，或部门没设负责人。表单会一起回滚，补好再提交一次。
+
+## 发起中心里找不到流程
+
+发起中心只列当前用户能发起的流程，逐条对：
+
+- 流程已经发布，并且绑定了表单。没绑表单的只能由管理员在「流程定义」里点「发起」。
+- 表单模板没有被停用。
+- 他在可发起的范围里。范围在「表单设置」里按角色、部门、用户选，三项都不填就是所有人。
+- 页面提示「表单模块未启用」时，把 `BasicApp:Modules:Forms:Enabled` 设为 `true` 再重启后端。
+
+反过来，在「流程定义」里发起绑了表单的流程，会提示「请从发起中心发起」。
+
+## 流程里用表单的数据
+
+表单的每个字段都是一个流程变量，连线条件直接写数据键：
+
+```text
+days > 3
+type == 'sick' && days > 1
+```
+
+条件里写错数据键，流程走到那里会停在故障，报「引用了未知变量」。待办标题也能用这些数据，审批人不点开就知道是什么事：
+
+```text
+请假 {{ days }} 天：{{ reason }}
+```
+
+## 领导不同意，怎么改了再提交
+
+领导点「驳回」，这张申请就结束了，要重新填一张。只是天数填多了这类小问题，请领导点「退回」，目标选「发起人（改过后重新提交）」。
+
+发起人的「待我审批」里会出现一条标着「待重新提交」的待办，打开就能在原来的表上改，点「重新提交」后领导再审一次。能改哪些字段，和发起时一样。
+
+## 决定每一步能改哪些字段
+
+「表单设置」的「字段权限」按节点设置，有可写、只读、隐藏三种：
+
+- **开始节点**管发起时，不设就是可写。
+- **人工任务**管办理时，不设就是只读。比如让人事在审批时填「实际天数」，就在人事节点把它设为可写，在开始节点设为隐藏。
+
+审批人改了可写字段，点「同意」时一起保存，后面的条件用的是新值；点「驳回」不保存。隐藏的字段不会发给浏览器，改只读字段的请求会被后端拒绝。
+
+## 按选择显示字段
+
+让「就诊医院」只在请病假时出现：
+
+1. 拖一个单行文本，数据键 `hospital`，在属性里勾上「隐藏」。
+2. 打开「联动规则」，加一条「显示」，条件写 `type == 'sick'`。
+3. 需要必填时再加一条「必填」，条件相同。
+
+联动还能启用、禁用字段，或用「赋值」算出一个值，如 `days * 200`。
+
+::: warning 联动和表达式规则只在页面上生效
+后端会核对类型、选项、必填、长度、范围和正则，但不执行联动和表达式规则。带联动的字段，后端也不核对必填。关系到钱和权限的限制，不要只写在这两种规则里，应放进流程条件或审批节点。
+:::
+
+## 收附件
+
+拖一个「文件」，在属性里设「最多几个」和「收哪些类型」，如 `.pdf, image/*`。子表里也能放。
+
+- 选了文件就开始上传，传完才能提交。提交后附件跟着单据保存，审批人点文件名就能打开。
+- 不用给谁加文件权限：能填这个字段的人就能传，看得到这个字段的人就能打开。
+- 传了却没提交的，24 小时后自动清掉。审批时从表单里去掉的附件只是不再显示，文件仍留着。
+
+除了字段自己设的类型，还要过系统的上传白名单和大小上限。想给流程表单单独设白名单，在 `Upload:AttachmentExtensions` 里用来源 `workflow-form`，见[文件上传与下载](/advanced/file#放行更多文件类型)。
+
+::: tip 设计器的预览不会上传
+在预览里选文件只看得到样子，要试上传就发布后从「发起中心」走一遍。
+:::
+
+## 选项取自用户、部门或字典
+
+选人、选部门不用逐项手填。选中下拉，在属性的「选项来源」里选一个：
+
+| 来源 | 列出什么 | 单据里存的值 |
+| --- | --- | --- |
+| 用户 | 本租户在用的用户 | 用户 ID |
+| 部门 | 本租户启用的部门，平台一侧没有 | 部门编码 |
+| 某个字典 | 启用的字典项 | 字典项编码 |
+
+- 流程条件按存的值写，如 `dept == 'rd'`。
+- 用户多时用「可输入下拉」，输入姓名或登录名来找。下拉一次最多列 200 人。
+- 部门和有上下级的字典，用「级联选择」「树选择」按层级展开，用普通下拉则写成「总部 / 研发部」。
+- 人离职、部门或字典项停用后不能再选，已经填过的单据照样显示名称，也能继续审批。
+- 来源不存在，或字典停用了，发布表单时会报错并写明是哪个字段。
+- 提交时后端会核对选的值在不在来源里。「可提及文本」存的是整段正文，不核对。
+
+::: warning 登录的人都能查到这些选项
+不管有没有这张表单，登录的人都能调接口查到本租户的用户姓名与登录名、部门和字典项，查不到联系方式。不想让所有人看到的内容，不要做成选项来源。
+:::
+
+### 加自己的来源
+
+比如让表单能选客户：在自己的包里实现 `IFormOptionSource`。
+
+```csharp
+public sealed class CustomerOptionSource(CustomerQueries customers) : IFormOptionSource
+{
+    public string Kind => "customers";
+
+    // 设计器里列出来的来源
+    public Task<IReadOnlyList<FormOptionSourceInfo>> SourcesAsync(InvocationContext context)
+        => Task.FromResult<IReadOnlyList<FormOptionSourceInfo>>([new(Kind, "客户")]);
+
+    // 能选的，按关键字查，不含停用的
+    public Task<IReadOnlyList<FormOption>> ListAsync(string argument, string? keyword, InvocationContext context)
+        => customers.SearchAsync(keyword, context);
+
+    // 按值找回名称，停用的也要给，Disabled 写 true
+    public Task<IReadOnlyList<FormOption>> FindAsync(string argument, IReadOnlyCollection<string> values, InvocationContext context)
+        => customers.FindAsync(values, context);
+}
+```
+
+在包的 `Feature` 里登记，设计器的下拉里就多出「客户」，前端不用改：
+
+```csharp
+context.Services.AddScoped<IFormOptionSource, CustomerOptionSource>();
+```
+
+## 修改已经在用的表单
+
+改完草稿再点一次「发布」，然后回到流程：流程记的是表单的某个版本，不会自动跟着变。给流程点「新版本」，在「表单设置」里点「应用」升到最新的表单，再发布流程。已经提交的申请仍按提交时的版本显示。
+
+不想再让人用时点「启用 / 停用」。停用后才能「删除」，删掉不能恢复。这两种情况下，用它的流程都不能再发起，已经提交的申请照常查看和审批。
+
+## 什么时候该写代码
+
+这种表单的数据跟着流程走，没有自己的列表页，也不能单独查询统计。需要列表、导出、和别的表关联时，建自己的单据再[接入审批](/mastery/approval)。
+
+## 相关
+
+- 用生成器做一个带列表页的功能：[代码生成](/tutorial/code-generation)
+- 在自己的页面里用表单渲染器：[设计器接入](/mastery/designers)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/onboarding
+
+# 欢迎页与页面引导
+
+新人第一次打开一个页面，气泡一步步指给他看搜索在哪、按钮在哪；系统升级后第一次登录，先放一段新版亮点。两样都是现成的，看过一次就不再打扰，记录跟着账号走，换一台电脑也不会重播。
+
+你要做的只是写清楚介绍什么。
+
+## 给列表页加引导
+
+搜索、列设置、分页这些通用的东西，列表页自带介绍。本页特有的几步写在 `schema` 的 `guide` 里：
+
+```ts [index.vue]
+import { schemaGuideTarget, SchemaPage } from '~/components'
+
+const schema = computed<PageSchema>(() => ({
+  pageCode: 'organization.positions',
+  // …
+  guide: {
+    version: 1,
+    steps: [
+      {
+        id: 'create',
+        target: schemaGuideTarget.action('create'), // 指向某个操作按钮
+        titleKey: 'organization.positions.guide.create.title',
+        descriptionKey: 'organization.positions.guide.create.description',
+      },
+      {
+        id: 'status',
+        target: schemaGuideTarget.column('status'), // 指向某一列的表头
+        titleKey: 'organization.positions.guide.status.title',
+        descriptionKey: 'organization.positions.guide.status.description',
+        placement: 'bottom',
+      },
+    ],
+  },
+}))
+```
+
+指向哪里有四种写法：`action(key)` 按钮、`column(key)` 表头、`cell(key)` 第一行的单元格、`rowActions()` 行尾的「更多」。不写 `target`，气泡就显示在屏幕中间。
+
+不用操心有没有权限、列有没有被隐藏：此刻不在页面上的那一步会自动跳过，一步都不剩就整段不播。所以某一步没出现，先看它指的按钮或列是不是真在页面上，`key` 有没有写错。
+
+步骤改了、想让看过的人再看一次，把 `version` 加一。
+
+标题和说明填的是文案键，写在模块的 `locales/` 里，见[多语言与时区](/basics/i18n)。照抄的例子是用户管理，`src/modules/identity/views/users/index.vue`。
+
+## 给其他页面加引导
+
+不是 `SchemaPage` 的页面，在要指的元素上写 `data-guide`，再登记一次：
+
+```vue [index.vue]
+<script lang="ts" setup>
+import { ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { usePageGuide } from '~/composables'
+
+defineOptions({ name: 'OrdersBoardPage' })
+
+const { t } = useI18n()
+const root = ref<HTMLElement | null>(null)
+const loaded = ref(false) // 数据回来后置为 true
+
+usePageGuide({
+  root: () => root.value,
+  ready: () => loaded.value,
+  chapters: () => [{
+    key: 'page:orders.board', // page: 加页面编码，看没看过按它记
+    version: 1,
+    title: () => t('orders.board.title'),
+    steps: () => [
+      {
+        id: 'publish',
+        target: 'orders-publish',
+        titleKey: 'orders.board.guide.publish.title',
+        descriptionKey: 'orders.board.guide.publish.description',
+      },
+    ],
+  }],
+})
+</script>
+
+<template>
+  <div ref="root">
+    <XhButton data-guide="orders-publish">
+      {{ t('orders.board.publish') }}
+    </XhButton>
+  </div>
+</template>
+```
+
+`data-guide` 写在按钮本身上，不要写在外面的容器上，否则高亮框会比按钮大一圈。`ready` 返回 `true` 之前不会开始播。
+
+::: tip 本地看不到引导
+开发环境缺省把引导和欢迎页都关了，免得每次都弹。在 `frontend/.env.development.local` 里写 `VITE_APP_GUIDE=true`、`VITE_APP_WELCOME=true`，重启 `pnpm dev`。
+:::
+
+## 引导什么时候播，怎么再看一遍
+
+第一次进页面、数据加载完就自动播。欢迎页开着、有公告没看完、屏幕锁着的时候先等着。看完、跳过、按 Esc 都算看过；没看完就换了页，下次进来还会播。
+
+想再看一遍：
+
+- 本页的：点标签栏右侧的「页面引导」图标。
+- 顶栏、侧栏这些的：「帮助中心 › 项目概览」里的「界面导览」。
+
+<FeUiGuideFlowDiagram />
+
+## 在欢迎页里加一屏
+
+用户登录后第一次遇到新版本，会全屏看到欢迎页：先问候，再逐屏介绍亮点，每屏左边是说明、右边是一段演示。要介绍你的功能，在模块的 `setup.ts` 里登记一屏：
+
+```ts [src/modules/orders/setup.ts]
+import { registerModuleLocales } from '~/locales'
+import { registerWelcomeHighlights } from '~/stores'
+
+export default function setup(): void {
+  registerModuleLocales(import.meta.glob<{ default: Record<string, unknown> }>('./locales/*.ts'))
+  registerWelcomeHighlights({
+    release: '1.4', // 你的版本号的前两段
+    key: 'orders',
+    order: 10, // 小的在前
+    icon: 'lucide:shopping-cart',
+    categoryKey: 'orders.welcome.category',
+    titleKey: 'orders.welcome.title',
+    descriptionKey: 'orders.welcome.description',
+    pointKeys: ['orders.welcome.point_batch', 'orders.welcome.point_export'],
+    demo: () => import('./components/OrdersWelcomeDemo.vue'),
+    page: 'orders.list', // 看不到这个页面的人，也看不到这一屏
+    action: { labelKey: 'orders.welcome.action', to: '/orders/list' },
+  })
+}
+```
+
+`demo` 是一个普通的 Vue 组件，放什么都行：几块色块的动画、一张截图、缩小的界面。它只用来看，点不了，读屏软件也会跳过。现成的例子在 `src/modules/workbench/components/WorkbenchWelcomeDemo.vue`。
+
+用户会看到哪一版，按 `frontend/package.json` 里的版本号来定：在登记过亮点、又不高于当前版本的里面取最新的一版，只放这一版的内容。所以只改最后一段的小版本不会再弹；要弹，就用新的 `release` 登记几屏。
+
+::: warning
+项目自带的亮点也登记了自己的 `release`。你把版本号改成自己的（比如从 `1.0.0` 开始）之后，它们比当前版本高，就不会出现了。
+:::
+
+按 Esc 或点「跳过」随时能关。想重看，点「帮助中心 › 项目概览」里的「新版亮点」。
+
+<FeUiWelcomeStructureDiagram />
+
+## 关掉它们
+
+```ini [frontend/.env.production]
+VITE_APP_WELCOME=false
+VITE_APP_GUIDE=false
+```
+
+`.env.production` 照 `.env.example` 建。两个互不影响，关掉后重看的入口也一起收起。
+
+## 相关
+
+- [列表页](/basics/list-page)：`schema` 的其他写法
+- [自定义页面](/basics/custom-page)：不是列表的页面怎么写
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/pipeline
+
+# 操作管道
+
+想在每个请求前后做点事，比如统一拦一下、记一笔，写一个中间件插进操作管道。登录、权限、校验、事务和审计也都在这条管道里，所以操作里不用写它们，最后才轮到你的 `HandleAsync`。
+
+## 先看是不是已经有了
+
+| 想做的事 | 现成的办法 |
+| --- | --- |
+| 知道谁在什么时候调了什么 | 每次调用都已经记进[审计日志](/advanced/auditing) |
+| 只许公司内网访问、封掉某个 IP | 在页面上配[访问策略](/advanced/access-policy) |
+| 危险操作前再输一次密码 | 在页面上配[二次验证](/advanced/account-security) |
+| 保存成功后删缓存、推消息、发事件 | [提交之后才做的事](/basics/transaction#提交之后才做的事) |
+| 只有一个操作要这样 | 直接写在这个操作里 |
+
+都不是，而且很多操作都要，再往下写中间件。
+
+## 在每个请求前后加一段逻辑
+
+以「盘点期间库存只能查、不能改」为例。中间件拿到调用上下文和下一步，要拦就写下结果直接返回，不拦就接着往下走：
+
+```csharp [Middleware/StocktakingMiddleware.cs]
+using Microsoft.Extensions.Configuration;
+using XiHan.Framework.Kernel.Operations;
+using XiHan.Framework.Kernel.Pipeline;
+using XiHan.Framework.Primitives;
+
+namespace Acme.MyPackage.Middleware;
+
+public sealed class StocktakingMiddleware(IConfiguration configuration) : IPipelineMiddleware
+{
+    public async ValueTask InvokeAsync(InvocationContext context, PipelineStep nextStep)
+    {
+        // 作业、消息处理和文件上传等端点也走这条管道，它们不是操作，取不到描述
+        var frozen = context.FindOperation().TryGetValue(out var operation)
+            && operation.Id.StartsWith("stocks.", StringComparison.Ordinal)
+            && !operation.Contract.IsReadOnly
+            && configuration.GetValue("BasicApp:MyPackage:Stocktaking", false);
+
+        if (frozen)
+        {
+            context.SetOutcome(Error.Conflict(MyPackageErrors.Stocktaking, MyPackageMessages.Stocktaking));
+            return;
+        }
+
+        await nextStep(context).ConfigureAwait(false);
+    }
+}
+```
+
+在包的 `Configure` 里登记，说明放在哪个阶段、排在谁后面。不登记就毫无反应，也没有报错：
+
+```csharp [MyPackageFeature.cs]
+context.AddMiddleware<StocktakingMiddleware>(PipelineStage.Authorize);
+context.Pipeline.After<StocktakingMiddleware, AuthorizationMiddleware>();
+```
+
+最后用这条命令打印实际顺序，看它在不在、排得对不对：
+
+```bash
+dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development -- pipeline
+```
+
+```text
+authorize    XiHan.Framework.Security.Abstractions.Authorization.AuthorizationMiddleware
+authorize    Acme.MyPackage.Middleware.StocktakingMiddleware
+```
+
+写的时候注意两点：
+
+- 每个请求都会经过它。先判断和自己有没有关系，没有就马上往下走；要查库的结果先缓存。
+- 要拒绝就用 `SetOutcome` 写[错误](/basics/error)，不要抛异常。抛出来的一律变成 500。
+
+想照抄，拦截的看 `XiHan.BasicApp.Access` 里的 `StepUpRuleMiddleware.cs`，五十来行；登记的写法在同一个包的 `AccessFeature.cs` 末尾。
+
+## 加上以后启动不了，或者全都报错
+
+| 看到的 | 原因 | 怎么改 |
+| --- | --- | --- |
+| 启动失败，`Cannot consume scoped service … from singleton …` | 中间件是单例，构造函数里却注入了仓储这类作用域服务 | 在方法里用 `context.Services.GetRequiredService<T>()` 取 |
+| 启动失败，`KERNEL_PIPELINE_003`，`is already registered` | 同一个中间件登记了两次 | 删掉一处 |
+| 能启动，但每次调用都失败，`references unregistered middleware` | `After`、`Before` 里写的中间件没有登记 | 改成管道里有的 |
+| 能启动，但每次调用都失败，`are not in the same stage` | 两个中间件不在同一阶段，阶段之间的先后本来就固定 | 去掉这句 `After` |
+
+第一种只在开发环境启动时检查，后两种启动时看不出来。所以加完先在本机启动一次，再跑一遍上面的 `pipeline` 命令，指错了它会直接报出来。
+
+## 一次调用经过哪些阶段
+
+阶段和顺序是固定的，HTTP、gRPC、MCP、定时作业和消息处理都走这一条：
+
+<ArchPipelineDiagram />
+
+| 阶段 | 做什么 | 没通过时 |
+| --- | --- | --- |
+| 观测 | 链路追踪、指标、审计日志、兜住异常 | |
+| 弹性 | 超时、限流、熔断，在 `XiHan:Kernel:Resilience` 下配 | 429、503、504 |
+| 认证 | 认出是谁，核对会话还有没有效，开放接口验签 | 令牌无效 401，会话被踢下线 403 |
+| 租户 | 确定属于哪个租户，判访问策略，独立库没就绪就挡下 | 403、429、503 |
+| 授权 | 权限码、权限条件、二次验证 | 没登录或要二次验证 401，没权限 403 |
+| 校验 | 请求体的格式与字段规则，到这一步才读请求体 | 400 |
+| 幂等 | 同一个幂等键只执行一次，重复的回放上次的结果 | 409（上一次还没做完） |
+| 事务 | 开工作单元，成功提交，失败回滚 | |
+| 处理 | 字段级权限，然后是你的 `HandleAsync` | |
+
+管道像洋葱，进去时从上到下，出来时从下到上。所以越靠前的阶段看到的越多：没登录被拒的调用，观测阶段照样记得到；而事务提交失败时，排在它外面的都能看到最终的失败结果。
+
+## 该放在哪个阶段
+
+| 想做的事 | 放哪里 |
+| --- | --- |
+| 记录每次调用，包括被拒的 | `Observe` |
+| 按来源或租户挡掉 | `Tenant`，排在 `TenantResolutionMiddleware` 之后 |
+| 有权限也还要再看一个条件 | `Authorize`，排在 `AuthorizationMiddleware` 之后 |
+| 提交成功之后才做 | `Transaction`，排在 `UnitOfWorkMiddleware` 之前 |
+| 和操作在同一个事务里读写 | `Handle` |
+
+「提交之后」要排在工作单元之前，是因为它得包在事务外面，等 `nextStep` 返回时事务已经结束：
+
+```csharp [Middleware/StockChangedMiddleware.cs]
+public async ValueTask InvokeAsync(InvocationContext context, PipelineStep nextStep)
+{
+    await nextStep(context).ConfigureAwait(false);
+
+    // 走到这里已经提交或回滚；回滚时结果是失败
+    if (context.FindOutcome().TryGetValue(out var outcome) && outcome.IsSuccess)
+    {
+        logger.LogInformation("Stock changed by {Principal}", context.GetSecurity().Principal.Id);
+    }
+}
+```
+
+```csharp [MyPackageFeature.cs]
+context.AddMiddleware<StockChangedMiddleware>(PipelineStage.Transaction, Placement.Beginning);
+context.Pipeline.Before<StockChangedMiddleware, UnitOfWorkMiddleware>();
+```
+
+::: warning 依赖别人的结果就写明先后
+要用当前用户、租户这类由别的中间件产生的东西，一定用 `After` 声明，两者还得在同一阶段。不声明时，同一阶段里不同包的先后不代表依赖关系。
+:::
+
+## 管道外面还有一层
+
+HTTP 请求进管道之前，先经过 ASP.NET Core 自己的中间件：还原客户端地址、安全响应头、跨域、升级期间的 503。这一段写在 `BasicAppHost.Map` 里。
+
+<ArchCallPathDiagram />
+
+要改响应头、处理 Cookie 这类只和 HTTP 有关的事，才在那里加。和业务有关的都放管道里，否则 gRPC、MCP 和作业就绕过去了。
+
+少数端点不进管道，比如接口文档、第三方登录跳转、实时推送和入站 Webhook。它们拿不到当前用户，也没有自动事务，权限要自己处理。
+
+## 操作里不要再调操作
+
+一次调用只有一个工作单元。在操作里拿 `IOperationInvoker` 用同一个上下文去调另一个操作，会直接失败。两个操作要共用的逻辑，抽成一个服务，分别注入。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/plugin-development
+
+# 编写插件
+
+插件是一个独立的小程序，通过 gRPC 和主程序对话。它不引用本系统的任何包，所以拿不到源码也能写；协议只有一个 `plugin.proto`，能跑 gRPC 的语言都行。
+
+这里用 C# 从空工程做一个客户管理插件，最后得到能安装的 `.xhplugin` 包。完整版在 `backend/samples/CrmPlugin`，卡住时对照。要不要写成插件，先看[插件还是能力包](/mastery/plugins#给客户单独加功能用插件还是能力包)。
+
+## 建工程
+
+找一个仓库外的目录，把与业务无关的文件从示例里拿来：
+
+```powershell
+$app = 'D:/code/XiHan.BasicApp'   # 改成本仓库所在的目录
+$sample = "$app/backend/samples/CrmPlugin"
+
+dotnet new web -n CrmPlugin -f net10.0
+dotnet add CrmPlugin package Google.Protobuf
+dotnet add CrmPlugin package Grpc.AspNetCore.Server
+dotnet add CrmPlugin package Grpc.Tools
+
+Copy-Item "$sample/Protocol" CrmPlugin -Recurse
+'Program', 'PluginListener', 'PluginState', 'SessionGuard', 'CrmPluginService', 'Customer', 'CustomerStore' |
+  ForEach-Object { Copy-Item "$sample/$_.cs" CrmPlugin -Force }
+```
+
+这些文件负责和主程序握手、只接受它打来的调用，不用改。只有 `Program.cs` 要删掉 `DiscountStore`、`ActivityStore`、`HostCallbacks` 三行登记。再在工程文件里加上：
+
+```xml [CrmPlugin.csproj]
+<ItemGroup>
+  <Protobuf Include="Protocol/plugin.proto" GrpcServices="Both" Access="Internal" />
+  <!-- 清单、文案和页面放在包的根上，不跟着程序发布 -->
+  <Content Update="*.json;locales/*.json;pages/*.json" CopyToPublishDirectory="Never" />
+</ItemGroup>
+```
+
+## 写两份清单
+
+一份给框架看，说明这是什么插件；一份给本系统看，说明权限码和页面。
+
+::: code-group
+
+```json [xihan.manifest.json]
+{
+  "id": "xihan.contoso.crm",
+  "package": "CrmPlugin",
+  "version": "1.0.0",
+  "primitives": "1",
+  "stability": "experimental",
+  "kind": "plugin",
+  "isolation": "out-of-process",
+  "requires": [{ "id": "kernel.plugins", "version": "1" }],
+  "contributes": {
+    "operations": ["crm-customers.list", "crm-customers.create"],
+    "permissions": ["crm.crm-customers.read", "crm.crm-customers.create"],
+    "health": ["crm"]
+  },
+  "activation": ["onStartup"],
+  "entry": "CrmPlugin"
+}
+```
+
+```json [basicapp.plugin.json]
+{
+  "pluginApi": "1",
+  "name": "crm",
+  "publisher": "contoso",
+  "runtimes": ["win-x64", "linux-x64"],
+  "permissions": [
+    { "code": "crm.crm-customers.read", "scope": "Tenant" },
+    { "code": "crm.crm-customers.create", "scope": "Tenant", "audited": true }
+  ],
+  "pages": [
+    {
+      "code": "crm.customers",
+      "route": "/plugins/crm/customers",
+      "titleKey": "crm.customers.title",
+      "icon": "lucide:contact",
+      "permission": "crm.crm-customers.read",
+      "view": { "kind": "schema", "file": "pages/customers.json" }
+    }
+  ]
+}
+```
+
+:::
+
+框架清单的 `id` 固定写成 `xihan.<发布者>.<名字>`。其余名字都从短名 `crm` 起：操作写 `crm-<资源>.<动词>`，权限码写 `crm.<资源>.<动作>`，页面路由写 `/plugins/crm/<页>`。
+
+## 声明并处理操作
+
+握手时把操作报给主程序，之后调用都进 `Invoke`。`CrmPluginService.cs` 换掉下面这两个方法，管生命周期与健康的，连同它们用到的，原样留着。其余只留 `Create`、`ToJson`、`Success` 和 `Failure`，构造函数里也去掉刚才删的那三个类型：
+
+```csharp [CrmPluginService.cs]
+public override Task<HandshakeResponse> Handshake(HandshakeRequest request, ServerCallContext context)
+{
+    state.TryAdvance(LifecycleState.Declared, LifecycleState.Resolved);
+    var response = new HandshakeResponse { ProtocolVersion = 1, Primitives = 1, Manifest = state.ManifestJson };
+    response.Operations.Add(Declare("crm-customers.list", "crm.crm-customers.read", "{}"));
+    response.Operations.Add(Declare("crm-customers.create", "crm.crm-customers.create", """{"name":{"type":"string","maxLength":64}}"""));
+    response.Catalogs.Add(CrmCatalog.Create());
+    return Task.FromResult(response);
+}
+
+private static OperationDeclaration Declare(string id, string permission, string properties)
+    => new() { Id = id, Stability = "experimental", Expose = { "http" }, Permission = permission, RequestSchema = $$"""{"type":"object","properties":{{properties}}}""" };
+
+public override Task<InvokeResponse> Invoke(InvokeRequest request, ServerCallContext context)
+{
+    // 租户只认主程序交来的，没有就是平台
+    var tenant = request.Metadata?.Baggage.GetValueOrDefault("xihan.tenant") ?? string.Empty;
+    var payload = request.Payload.IsEmpty ? [] : JsonNode.Parse(request.Payload.ToStringUtf8())!.AsObject();
+    return Task.FromResult(request.Operation switch
+    {
+        "crm-customers.list" => Success(new JsonObject { ["items"] = new JsonArray([.. customers.List(tenant).Select(ToJson)]) }),
+        "crm-customers.create" => Create(tenant, payload),
+        _ => throw new RpcException(new Grpc.Core.Status(StatusCode.Unimplemented, request.Operation)),
+    });
+}
+```
+
+登录、权限、套餐和审计已经由主程序处理完，插件只要管好一件事：**数据按 `tenant` 分开**。
+
+失败不抛异常，用示例里的 `Failure("CRM_VALIDATION_001", "crm.customer.name_required", null)` 返回错误码和文案的键，主程序按用户的语言翻译。
+
+文案写在握手带去的目录里，`en-US` 必须有，分组名、说明和每个资源的名称也不能少：
+
+```csharp [CrmCatalog.cs]
+using XiHan.Framework.Plugins.Protocol.V1;
+
+namespace CrmPlugin;
+
+internal static class CrmCatalog
+{
+    public static MessageCatalog Create()
+    {
+        var english = new LocaleTemplates { Locale = "en-US" };
+        english.Templates.Add(new Dictionary<string, string>
+        {
+            ["openapi.groups.crm.name"] = "CRM",
+            ["openapi.groups.crm.description"] = "Customers kept per tenant.",
+            ["openapi.tags.crm_customers.name"] = "Customers",
+            ["crm.customer.name_required"] = "The customer name is required.",
+        });
+        return new MessageCatalog { Name = "crm", Locales = { english } };
+    }
+}
+```
+
+## 加一个页面
+
+增删改查不用写前端，一份描述就够；修改和删除同样用 `update`、`delete` 绑上操作：
+
+::: code-group
+
+```json [pages/customers.json]
+{
+  "list": "crm-customers.list",
+  "create": "crm-customers.create",
+  "columns": [{ "key": "name", "titleKey": "crm.customers.name" }],
+  "form": [{ "key": "name", "labelKey": "crm.customers.name", "required": true }]
+}
+```
+
+```json [locales/zh-CN.json]
+{ "crm": { "customers": { "title": "客户", "name": "名称" } } }
+```
+
+:::
+
+10 种语言的文件都要有，没翻译的先放英文，语言列表照示例的 `locales/`。缺了，上传时报「缺少区域 … 的前端文案」。
+
+## 打包并签名
+
+```powershell
+foreach ($rid in 'win-x64', 'linux-x64') {
+  dotnet publish CrmPlugin -c Release -r $rid --self-contained false -o "pkg/runtimes/$rid"
+}
+'xihan.manifest.json', 'basicapp.plugin.json', 'locales', 'pages' |
+  ForEach-Object { Copy-Item "CrmPlugin/$_" pkg -Recurse }
+Compress-Archive pkg/* crm.zip
+Rename-Item crm.zip crm.xhplugin
+
+$cli = "$app/backend/src/XiHan.BasicApp.Host"
+dotnet run --project $cli -- plugins keygen "$PWD/contoso.pem"
+dotnet run --project $cli -- plugins sign "$PWD/crm.xhplugin" --key "$PWD/contoso.pem"
+```
+
+`keygen` 只做一次，打印出的公钥交给平台登记为受信任的发布者。`contoso.pem` 是私钥，丢了就签不出平台认得的包。
+
+然后按[插件](/mastery/plugins)装上并启用。这里的权限码都是租户用的，所以要在套餐里放行，再**用租户账号登录**，才能在「插件应用」下看到「客户」。
+
+上传时报「包的根上与当前平台的运行时目录里都有 …」，是清单和文案被发布进了 `runtimes/`，照上面的工程文件关掉。装上了却没跑起来，按[错误码](/mastery/plugins#启用了却没加载成功)查。
+
+## 接进系统的其他地方
+
+都是在 `basicapp.plugin.json` 里多写一项，示例里各有一个能运行的：
+
+| 想做什么 | 怎么写 | 看示例的 |
+| --- | --- | --- |
+| 工作台小组件 | `extends` 加 `workbench.widget`，绑一个取数操作 | `crm.recent` |
+| 打印数据源 | `extends` 加 `printing.data-source`，指向字段定义 | `prints/customer.json` |
+| 单据走审批 | `extends` 加 `workflow.business`，给出取单据与回写结论的操作 | `SubmitAsync` |
+| 收系统事件 | `events` 写主题，握手时加订阅，处理 `HandleEvent` | `HandleEvent` |
+| 调系统的操作 | `callbacks` 写权限码，框架清单的 `permissions` 加 `capability:kernel.pipeline` | `HostCallbacks.cs` |
+| 自己写页面 | 页面的 `view.kind` 写 `script`，用 `pnpm plugin:build` 构建 | `frontend/pages/board.vue` |
+
+升级时改大 `version` 重新打包。短名和 `id` 不能变，变了就是另一个插件。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/plugins
+
+# 插件
+
+不改主程序、不重新部署，上传一个包就能加接口、页面、权限码、工作台小组件和审批业务。每个插件跑在自己的进程里：它崩了主程序照常服务，它要读什么数据、收什么事件，也都得平台先批准。
+
+## 给客户单独加功能用插件还是能力包
+
+先看这个功能归谁写、怎么上线：
+
+| 情况 | 用哪种 |
+| --- | --- |
+| 自己的团队写，跟主程序一起发版 | [能力包](/basics/package)。直接用实体、仓储、事务和组件，调试也简单 |
+| 只给某几个租户用 | 还是能力包，只在他们的套餐里放行权限码就行，别人看不到 |
+| 每个客户各部署一套，个别客户有定制 | 插件。主程序保持同一份代码，定制的部分装在那个客户那里 |
+| 第三方或客户自己写，拿不到源码 | 插件 |
+| 不能停机，要随时装上和撤下 | 插件 |
+
+插件的代价是：数据它自己存，不和主程序在同一个库、同一个事务里；每次调用多一次本机 gRPC 往返。决定要写了，看[编写插件](/mastery/plugin-development)。
+
+## 安装一个插件
+
+用平台账号登录，进「平台管理 › 系统服务 › 插件管理」：
+
+1. 点「安装插件」，把 `.xhplugin` 包拖进去。系统先核对，这时不运行插件的任何代码。
+2. 看核对报告：签名是否受信任、带来哪些操作、权限码和页面、要哪些授予。必需的授予随安装一起批准，可选的自己勾。
+3. 点「安装」。装好是停用的，在列表里点「启用 / 停用」打开。
+4. 「运行状态」变成「就绪」就是跑起来了。有权限的人刷新页面，能在「插件应用」目录下看到它。
+
+## 装好了，菜单里却没有
+
+按这个顺序查：
+
+1. **列表里的「状态」和「运行状态」。** 刚装好是停用的；启用了但不是「就绪」，看下一节。
+2. **是不是用平台账号在找。** 插件的功能多半是给租户用的，平台的超级管理员也看不到。打开详情的「贡献」页，「作用侧」写着「租户」的，要用租户的账号登录。
+3. **租户的套餐放行了没有。** 插件的权限码缺省不在任何套餐里，租户管理员也看不到，直接调接口是 403。到「租户管理 › 套餐管理」点「权限白名单」加上，见[套餐与配额](/advanced/edition)。
+4. **这个人的角色有没有权限。** 租户管理员放行后就能看到，其他人要由管理员在角色里授权。
+5. **刷新页面。** 已经打开的页面不会自己长出新菜单。
+
+## 启用了却没加载成功
+
+「最近错误」一列有错误码，详细原因在后端日志里，插件自己输出的错误也在。处理完，停用再启用一次就会重试。
+
+| 错误码 | 原因 | 怎么办 |
+| --- | --- | --- |
+| `PLUGINS_UNAVAILABLE_102` | 包文件从存储里丢了，或者内容和上传时不一样 | 升版本号重新上传 |
+| `PLUGINS_UNAVAILABLE_107` | 解包目录不能写，提示里写着是哪个目录 | 见「部署时注意」 |
+| `PLUGINS_DENIED_102` | 包没有签名 | 见「只装信得过的包」 |
+| `PLUGINS_DENIED_103`、`PLUGINS_DENIED_104` | 签名的公钥不受信任；`104` 是带前端脚本的包 | 把发布者的公钥写进配置 |
+| `PLUGINS_UNEXPECTED_002` | 插件进程一启动就退出 | 看日志里它的报错，例如服务器没装它要的运行时 |
+| `PLUGINS_TIMEOUT_001` | 没在限定时间内应答 | 看日志，机器太忙就重试 |
+| `PLUGINS_VALIDATION_003` | 插件启动后没按约定报出自己的地址，常见的是先往标准输出打了日志 | 作者把日志改写到标准错误 |
+| `PLUGINS_VALIDATION_004` | 插件报上来的操作和清单里写的不一致 | 作者改成一致 |
+| `PLUGINS_VALIDATION_108` | 缺 `en-US` 的分组名、说明或资源名称 | 作者照日志里的键补上 |
+
+## 只装信得过的包
+
+正式环境缺省只收有签名、而且发布者受信任的包。向发布者要来名字和公钥，写进配置后重启：
+
+```json [appsettings.Production.json]
+{
+  "BasicApp": {
+    "Plugins": {
+      "TrustedPublishers": [
+        { "Name": "contoso", "PublicKey": "<发布者的公钥>" }
+      ]
+    }
+  }
+}
+```
+
+`Name` 要和包里写的发布者一致。同一个发布者可以写多条，换密钥时新旧并存。
+
+<ModulePluginTrustDiagram />
+
+- 每次加载前都按当前配置再判一次：删掉某个公钥，用它签的插件下次加载就会失败。
+- 签过名又被改动的包一律拒绝，没有开关能放行。
+- 开发环境缺省放行没签名的包。其他环境要放行，把 `BasicApp:Plugins:AllowUnsigned` 设为 `true`。
+- 自带前端脚本的插件例外：任何环境都必须有受信任的签名。
+
+## 看懂要批准的授予
+
+| 授予 | 批准后插件能做什么 |
+| --- | --- |
+| `callback:<权限码>` | 拿着这个权限码回调系统里的操作 |
+| `event:<主题>` | 收到这个公开事件，例如有新用户建好了 |
+| `ui:script` | 在浏览器里运行自带的页面脚本 |
+| `config:<配置节>` | 读取这一节配置 |
+| `binding:<名称>` | 拿到这个绑定的连接信息 |
+| `capability:<能力>` | 使用框架能力，如 `kernel.pipeline` 是回调系统操作的前提 |
+| `data-scope:all` | 可选。回调时看到租户的全部数据；不批准时，按数据范围过滤的查询什么都查不到 |
+
+批准前重点看两类：
+
+- **`callback:`** 是插件自己的身份，和当前是谁在操作无关。只给信得过的插件批准写数据的权限码。
+- **`ui:script`** 的脚本以当前登录用户的身份运行，这个用户在页面上能做的它都能做。
+
+授予可以在详情的「授予」页里改，保存后插件按新的授予重新加载。
+
+::: warning 进程隔离不是沙箱
+插件看不到主程序的内存和环境变量，但它的进程和后端用同一个系统账号运行，这个账号能读写的文件它都能读写，包括配置文件。来源不明的包不要装。
+:::
+
+## 升级与换回
+
+在行操作里点「升级」，上传新版本的包。报告会列出和当前版本相比多了什么、少了什么，授予按新版本重新批准。
+
+启用着的插件马上换成新版本。新版本起不来时自动退回原来的版本，错误码留在列表里。
+
+想主动换回去，打开详情的「版本」页，选一个以前的版本点「换到这个版本」。传过的版本号不能再传，改了内容就要升版本号。
+
+去掉的页面，菜单也随之删掉，你对那个菜单改过的名称和位置不会保留。去掉的权限码先留着授权，换回以前的版本照样生效。
+
+## 停用与卸载
+
+停用只是停掉进程、收回页面与接口，角色和套餐里的授权都留着，再启用就恢复。
+
+卸载会删掉全部版本，并清掉各处对它权限码的授权。对话框里先列出会清掉哪些角色、用户、套餐和菜单，确认后不能恢复。插件存在它自己那里的业务数据，系统管不到。
+
+## 部署时注意
+
+- **平台要对得上。** 在 Windows 上能装的包，到 Linux 服务器上可能提示「没有本服务器运行时 'linux-x64' 的可执行文件」，要作者补上这个平台的产物。
+- **解包目录要能写。** 缺省是后端目录下的 `App_Data/plugins`。官方镜像里不用改；自己部署时，运行账号对程序目录没有写权限的，用环境变量 `BasicApp__Plugins__CacheDirectory` 指到能写的位置。目录丢了没关系，会重新解出来。
+- **插件反复崩溃**时自动重启，10 分钟内最多 5 次，超过就停在失败状态，停用再启用可以重来。次数在 `XiHan:Plugins:OutOfProcess` 下调。
+- **多实例**共用文件存储即可，每个实例各起一份插件进程。启停和升级会广播给其他实例；没配消息队列时，其他实例最多晚 60 秒跟上。
+- 有插件没加载成功时，健康检查里的 `basicapp.plugins` 变成降级，后端照常服务。
+
+不需要插件时，把 `BasicApp:Modules:Plugins:Enabled` 设为 `false`，整个模块都不装配。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/printing
+
+# 打印模板
+
+单据怎么排版交给使用的人：在设计器里拖字段、画表格、放条码，保存后立即生效，不用改代码、不用发版。业务代码只登记有哪些字段，打印时把数据传进去。
+
+给单据加一个打印按钮分三步：登记字段、画一张模板、在页面上加按钮。
+
+## 1. 登记有哪些字段
+
+打印数据源告诉设计器这张单据有哪些字段，并给一份样例。以报销单为例：
+
+```csharp [Infrastructure/ExpensePrintDataSource.cs]
+public static class ExpensePrintDataSource
+{
+    public static PrintDataSourceDefinition Definition { get; } = new(
+        "expense.expense",
+        "报销单",
+        [
+            new("title", "事由"),
+            new("amount", "金额", InputType: "number"),
+            new("no", "单号条码", PrintFieldKinds.Barcode),
+            new("items", "明细", PrintFieldKinds.Table, Columns:
+            [
+                new("name", "项目"),
+                new("amount", "金额", InputType: "number"),
+            ]),
+        ],
+        // 样例：设计和预览时用，字段名要和上面对得上
+        """
+        {
+          "title": "上海出差",
+          "amount": 1280.5,
+          "no": "EX20260001",
+          "items": [{ "name": "高铁票", "amount": 553 }, { "name": "住宿", "amount": 727.5 }]
+        }
+        """);
+}
+```
+
+在 `Configure` 里登记：
+
+```csharp
+context.Services.AddPrintDataSource(ExpensePrintDataSource.Definition);
+```
+
+字段种类有文本（不写就是它）、`Image`、`Barcode`、`QrCode` 和 `Table`，只有表格要写列。编码重复或样例不是 JSON 时，后端启动失败，日志里写着是哪个数据源。
+
+数据源只描述字段，不查数据，真正打印的数据由页面传入。用[代码生成](/tutorial/code-generation)做功能时勾选打印，这段代码会一起生成。
+
+## 2. 画一张模板
+
+重启后端，然后：
+
+1. 打开「平台管理 › 打印服务 › 打印模板」，点「新增模板」。模板编码填 `expense`，页面靠它找到模板，创建后不能改；「数据源」选「报销单」。下拉里没有，就是漏了上一步的登记。
+2. 保存后设计器自动打开。把字段从左侧拖到纸上，设置纸张大小，保存。以后要改，点这一行的「设计」。
+3. 点「样例预览」，弹窗里是刚才登记的样例。改几个值再打印，看看长内容、多行明细时排得怎么样。
+
+不选数据源就是自由模板，字段名自己填，适合标签、告示这类不对应单据的内容。
+
+## 3. 在页面上加打印按钮
+
+在列表页的 `actions` 里加一个行按钮，它会出现在每行末尾的「更多」菜单里：
+
+```ts [frontend/src/modules/expense/views/expenses/index.vue]
+{ key: 'print', title: t('expense.expenses.print'), scope: 'row', icon: 'lucide:printer', permission: 'printing.print-templates.use' },
+```
+
+`@action` 收到 `print` 时调用下面这个函数。`actions` 和 `@action` 的写法见[列表页](/basics/list-page)：
+
+```ts
+import { toast } from '~/composables'
+import { expenses } from '~/contracts'
+import { previewPrintByCode } from '~/printing'
+
+async function printRow(row: { id: string }) {
+  try {
+    // 列表里没有明细，先取整张单据
+    const expense = await expenses.get({ id: row.id })
+    // 第一个参数是模板编码，第二个参数的字段名与数据源一致
+    await previewPrintByCode('expense', {
+      title: expense.title,
+      amount: expense.amount,
+      no: expense.no,
+      items: expense.items,
+    }, { title: `报销单 ${expense.no}` })
+  }
+  catch (error) {
+    toast.danger((error as Error).message)
+  }
+}
+```
+
+点「更多 › 打印」，浏览器弹出打印对话框，可以选打印机，也可以另存为 PDF，`title` 就是缺省的文件名。不对时：
+
+| 看到什么 | 原因 |
+| --- | --- |
+| 「更多」里没有打印 | 当前账号没有 `printing.print-templates.use`，它和管理模板是分开的权限 |
+| 找不到可用的打印模板 'expense' | 编码写错、模板已停用，或平台的模板没勾「允许租户使用」 |
+| 有一栏是空的 | 传入的字段名和数据源登记的不一致 |
+
+一次打印多张时，第二个参数传数组，每个元素从新的一页开始，只弹一次对话框。
+
+<ModulePrintDataFlowDiagram />
+
+## 不弹对话框，直接出纸
+
+仓库发货、收银这类要连续出单的场景，在电脑上装好并运行[打印客户端](https://print.docs.xihanfun.com/guide/client)，页面改用 `directPrintByCode`：
+
+```ts
+import { toast } from '~/composables'
+import { directPrintByCode } from '~/printing'
+
+const job = await directPrintByCode('expense', data, { copies: 2 })
+toast.success(`已发送到 ${job.printerName || '默认打印机'}`)
+```
+
+- 首次打印时客户端会弹窗询问是否允许这个网站，允许一次即可。
+- 不指定 `printerName` 时，先用这台电脑为该模板记住的打印机，没有再用客户端的默认打印机。`listPrinters()` 列出打印机，`setPreferredPrinter('expense', 名称)` 记住一台。
+- 连续调用会排队逐个打印。返回成功表示任务已交给系统的打印队列，不代表纸已经出来。
+- 没装客户端、打印机脱机时会抛出异常并说明原因，不会改成弹出浏览器打印。需要这种退路时，在 `catch` 里自己调 `previewPrintByCode`。
+
+设计好后先点「样例直打」试一张，确认纸张和边距对得上。
+
+## 每个租户用自己的版式
+
+平台新增模板时勾选「允许租户使用」，所有租户都能用它打印。某个租户想改版式，用同一个编码新建自己的模板并启用，它打印时就用自己的；停用后又回到平台的。页面代码不用变。
+
+一定要用某一侧的模板时，传 `scope: 'Tenant'` 或 `scope: 'Global'`，找不到就报错。
+
+## 相关
+
+- 把设计器放进自己的页面：[设计器接入](/mastery/designers)
+- 导出表格而不是打印：[导入导出](/advanced/import-export)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/reporting
+
+# 报表与数据大屏
+
+登记一个数据集之后，明细表、分组报表、交叉表和图表看板都在页面上拖出来，同一张看板还能直接投到大屏上。取数走查看人自己的权限和数据范围，同一张报表，不同的人看到的只是自己有权看的行。
+
+## 让报表取到自己的表
+
+报表自己不查库，要先把表登记成一个**数据集**，写明有哪些字段、谁能看。以报销单为例，直接复用列表页的查询：
+
+```csharp [Queries/ExpenseReportDataset.cs]
+public sealed class ExpenseReportDataset(ExpenseQueries expenses) : IReportDataset
+{
+    public static ReportDatasetDefinition Definition { get; } = new(
+        "expense.expenses",                 // 编码，全局唯一
+        "报销单",
+        PermissionScope.Both,               // 平台和租户都能用
+        [ExpensePermissions.ExpensesRead],  // 查看人要有的权限码
+        [
+            // 字段名与列表返回的 JSON 属性名一致
+            new("title", ReportFieldTypes.Text, "事由"),
+            new("amount", ReportFieldTypes.Number, "金额"),
+            new("status", ReportFieldTypes.Text, "状态"),
+            new("createdAt", ReportFieldTypes.DateTime, "提交时间"),
+        ],
+        [
+            // 参数：查看报表时可以填的筛选条件
+            new("from", ReportFieldTypes.Date, "起始日期"),
+            new("to", ReportFieldTypes.Date, "结束日期"),
+            new("status", ReportFieldTypes.Text, "状态", Multiple: true, Options: Enum.GetNames<ExpenseStatus>()),
+        ],
+        new ReportDatasetTimeRange("from", "to", MaxDays: 366, DefaultDays: 30));
+
+    public ValueTask<Result<ReportDatasetRows>> QueryAsync(ReportDatasetQuery query, InvocationContext context)
+    {
+        // 报表参数换成列表页的筛选条件
+        var filters = new List<PageFilter>(query.TimeRange!.Filters("createdAt"));
+        if (query.Texts("status") is { Count: > 0 } statuses)
+        {
+            filters.Add(new PageFilter("status", "in", string.Join(',', statuses)));
+        }
+
+        // 逐页调用列表查询，看得到哪些行与列表页一致
+        return ReportDatasetRows.FromPagesAsync(
+            query,
+            ExpenseJsonContext.Default.ExpenseResponse,
+            page => expenses.ListAsync(new PageRequest { Page = page, Filters = filters }, context));
+    }
+}
+```
+
+`ExpenseQueries.ListAsync` 就是列表页用的那个查询，写法见[查询与分页](/basics/query)。在 `Configure` 里登记：
+
+```csharp
+context.Services.AddReportDataset<ExpenseReportDataset>(ExpenseReportDataset.Definition);
+```
+
+重启后端，新建报表时「数据集」下拉里就有「报销单」了。不对时：
+
+| 看到什么 | 原因 |
+| --- | --- |
+| 启动失败，日志里有 `Report dataset 'expense.expenses' …` | 字段重名、权限码没登记等，后半句写明是哪一处 |
+| 下拉里没有 | 漏了 `AddReportDataset`，或当前账号没有它要的权限码 |
+| 有一列全是空的 | 字段名和返回的 JSON 属性名不一致，注意首字母小写 |
+| 比列表页少很多行 | 两个日期都不填时只取最近 30 天 |
+
+框架在调用 `QueryAsync` 前已核对权限和参数，并把日期换成起止时间，跨度超过 366 天会被拒绝。仓库里可以照抄的还有 `LoginLogReportDataset`（登录日志）和 `UserReportDataset`（用户，带字段脱敏）。
+
+## 做一张报表
+
+1. 打开「平台管理 › 报表开发 › 报表设计」，点「新增报表」。填报表编码（如 `expense-overview`，创建后不能改）和报表名称，「主体种类」选「看板」，「数据集」选「报销单」。
+2. 点「设计」。把物料拖到网格上：指标卡的度量放 `amount`，就是报销总额；柱线图的维度放 `status`、度量放 `amount`，就是各状态的金额。
+3. 看板用到别的数据集时，点「数据集」勾选。
+4. 点「预览」看真实数据，保存后点「发布」。打开旁边的「报表中心」就能看到它；没发布的不会列出来。查看的人看到的总是最近发布的版本，草稿怎么改都不影响他们。
+5. 发错了就打开「版本记录」，把之前那一版「恢复为草稿」，再发布一次。
+
+四种主体按要看的东西选：
+
+| 主体种类 | 适合 |
+| --- | --- |
+| 明细表 | 逐行列出数据 |
+| 分组报表 | 按字段分组，每组带小计 |
+| 交叉表 | 行、列各放一个维度，如「部门 × 月份」 |
+| 看板 | 图表和指标卡，点一块筛选其他块，能上大屏 |
+
+## 查看、导出和投屏
+
+- **报表中心**按分类列出已发布的报表，没有数据集权限的不会列出。分类在字典「报表分类」里维护。「下载 Excel」导出屏幕上的结果，「全部数据交给导出中心」在后台导出全部明细。要给别人直接打开某一张，发 `/reporting/report-center?report=expense-overview`。
+- **数据大屏**列出已发布的看板，可以全屏。在报表的编辑弹窗里填「刷新间隔」，大屏就按这个秒数自动取数。
+
+能看报表的人需要两样权限：`reporting.reports.view`，以及报表用到的每个数据集自己的权限码。
+
+## 自己汇总再返回
+
+数据量大时，在数据库里汇总好再交给报表，比逐行取回快得多：
+
+```csharp
+public sealed record ExpenseStatusRow(string Status, decimal Amount);
+
+public async ValueTask<Result<ReportDatasetRows>> QueryAsync(ReportDatasetQuery query, InvocationContext context)
+{
+    var amounts = await rows.Query<SysExpense>(SideRows.SideOf(context))
+        .GroupBy(e => e.Status)
+        .Select(e => new { e.Status, Amount = SqlFunc.AggregateSum(e.Amount) })
+        .ToListAsync(context.CancellationToken).ConfigureAwait(false);
+
+    var items = amounts.Select(a => new ExpenseStatusRow(a.Status.ToString(), a.Amount)).ToList();
+    return ReportDatasetRows.Of(items.Skip(query.Offset).Take(query.Limit), ExpenseJsonContext.Default.ExpenseStatusRow, items.Count);
+}
+```
+
+这样写要自己限定当前一侧，也要自己套[数据权限](/advanced/data-permission)；返回的类型记得加进 `ExpenseJsonContext`。
+
+::: warning 行数超过上限会报错，不会悄悄截断
+一次取数最多 20000 行（`BasicApp:Reporting:MaxRows`）。截断的结果算出来的合计是错的，所以宁可报错。遇到时缩短时间范围，或改成上面的汇总写法。导出中心逐页取数，不受这个上限限制。
+:::
+
+## 平台做好的报表给所有租户用
+
+平台新增报表时勾选「开放给租户」，租户就能在自己的报表中心里看到它，查出来的是租户自己的数据。租户想要不同的版式，用同一个报表编码新建一张，看到的就换成自己的。
+
+## 相关
+
+- 把几个数字放到登录后的首页：[工作台](/mastery/workbench)
+- 导出中心怎么工作：[导入导出](/advanced/import-export)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/workbench
+
+# 工作台
+
+工作台是登录后的第一页，由一块块小组件拼成，每个人自己增减、排序、调宽度。任何能力包都能往里放小组件：标题、图标和数据都由后端给出，前端不用改代码。
+
+## 加自己的统计卡片
+
+「今日统计」里可以多一格自己的数字。以报销包为例，显示待审批的张数：
+
+```csharp [Infrastructure/ExpenseWidgets.cs]
+public sealed class ExpenseWidgets(SideRows rows) : IWorkbenchWidgetProvider
+{
+    private const string Pending = "expense.pending"; // 以包名开头，全局不重复
+
+    public IReadOnlyList<WorkbenchWidget> Widgets { get; } =
+    [
+        new(Pending, WorkbenchWidgetKind.Metric, ExpensePermissions.ExpensesRead,
+            new WorkbenchWidgetDisplay("expense.widgets.pending.title", null, "lucide:receipt", 3)),
+    ];
+
+    public async ValueTask<Result<WorkbenchWidgetData>> GetAsync(string key, WorkbenchWidgetQuery query, InvocationContext context)
+    {
+        // 只取当前一侧（本租户或平台）的数据，工作台不会替你加条件
+        var pending = rows.Query<SysExpense>(SideRows.SideOf(context)).Where(e => e.Status == ExpenseStatus.Pending);
+        var total = await pending.Clone().CountAsync(context.CancellationToken).ConfigureAwait(false);
+        return new WorkbenchWidgetData(Value: total);
+    }
+}
+```
+
+在 `<包>Feature.Configure` 里登记，再把标题的键写进本包的 `Localization/*.json`（见[多语言](/basics/i18n)）：
+
+```csharp
+context.Services.AddScoped<IWorkbenchWidgetProvider, ExpenseWidgets>();
+```
+
+重启后端、刷新工作台，「今日统计」末尾就多出一格，前端不用改，用户也不用手动添加。不对时：
+
+| 看到什么 | 检查什么 |
+| --- | --- |
+| 没有这一格 | 漏了登记；或当前账号没有 `expense.expenses.read`，租户里还要套餐放行 |
+| 标题是一串键名 | `Localization` 里没写这个键 |
+| 数字是 `-` | 取数报错了，看后端日志 |
+
+## 放一块列表
+
+想列出最近五张，就在同一个类里再加一个小组件：
+
+```csharp
+// Widgets 里加一行，Latest = "expense.latest"；最后的 4 是缺省宽度，整行分 12 格
+new(Latest, WorkbenchWidgetKind.List, ExpensePermissions.ExpensesRead,
+    new WorkbenchWidgetDisplay("expense.widgets.latest.title", "expense.widgets.latest.description", "lucide:receipt", 4)),
+```
+
+```csharp
+// GetAsync 里，返回总数之前
+if (key == Latest)
+{
+    var latest = await pending.OrderBy(e => e.CreatedAt, OrderByType.Desc).Take(5).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+    return new WorkbenchWidgetData(
+        Value: total,
+        Items: [.. latest.Select(e => new WorkbenchItem(e.Id.ToString(), e.Title, null, e.CreatedAt, "/expense/expenses"))]);
+}
+```
+
+列表和图表单独占一块，每个人自己决定放不放：重启后在工作台点「自定义 › 添加小组件」选中它，再点「完成」保存。
+
+## 选一种形态
+
+| `WorkbenchWidgetKind` | 要填的数据 | 显示成 |
+| --- | --- | --- |
+| `List` | `Value` 是总数，`Items` 是条目 | 条目列表，`Link` 以 `/` 开头即可点击跳转 |
+| `Metric` | `Value`，可加昨日的值 `Previous` | 「今日统计」里的一格，悬停显示昨日的值 |
+| `Chart` | `Series`：横轴与一条或多条线 | 折线图 |
+| `Chart` | `Slices`：每一份的键、值与名称 | 环形占比图 |
+
+折线图的数据长这样，每条线的值要和横轴一样多：
+
+```csharp
+return new WorkbenchWidgetData(Series: new WorkbenchSeries(
+    ["12-01", "12-02", "12-03"],
+    [new WorkbenchLine("金额", [120, 80, 260])]));
+```
+
+占比图只给 `Slices`，每一份依次写键、值和显示的名称，不写名称就显示键：
+
+```csharp
+return new WorkbenchWidgetData(Slices: [
+    new WorkbenchSlice("travel", 1200, "差旅"),
+    new WorkbenchSlice("office", 300, "办公")]);
+```
+
+「最近几天」由前端带在 `query` 里：`query.Days` 是天数，`query.StartOfRange(now)` 是起点，`query.Local(utc)` 把 UTC 的 `DateTime` 换成查看人的本地时间。按它们分天，结果和查看人的日历一致。
+
+## 加上「查看全部」，并默认出现在看板上
+
+想让列表不用添加、默认就在看板上、标题栏带「查看全部」，改由前端模块登记。先把后端的 `Display` 去掉：
+
+```csharp
+new(Latest, WorkbenchWidgetKind.List, ExpensePermissions.ExpensesRead)
+```
+
+再在模块的 `setup.ts` 里写：
+
+```ts [frontend/src/modules/expense/setup.ts]
+import { registerWorkbenchWidget } from '~/stores'
+
+registerWorkbenchWidget({
+  key: 'expense-latest',
+  dataKey: 'expense.latest', // 后端的键
+  titleKey: 'expense.latest_widget.title',
+  descKey: 'expense.latest_widget.desc',
+  emptyKey: 'expense.latest_widget.empty',
+  icon: 'lucide:receipt',
+  defaultSpan: 4,
+  page: 'expense.expenses', // 看不到这个页面的人也看不到小组件
+  moreLink: '/expense/expenses',
+})
+```
+
+三个文案键写进模块的 `locales/<区域>.ts`。审批中心的「我的待办」就是这么做的，见 `frontend/src/modules/workflow/setup.ts`。已经保存过布局的用户不受影响，仍要自己添加。
+
+## 画自己的图表
+
+折线图和占比图不够用时，在工作台模块里写一个组件。照着「存储占用」抄最快，它由三处组成：
+
+1. 后端 `FilesWidgets`：登记 `files.storage-mix`，不带 `Display`，返回 `Slices`（一组键和值）。
+2. 组件 `frontend/src/modules/workbench/views/dashboard/components/charts/StorageMixWidget.vue`：用 `useWidgetData('files.storage-mix')` 取数，外面套 `ChartWidget`，加载中、出错和空数据都由它处理。
+3. 同目录上一层的 `index.ts`：在 `WIDGETS` 里加一行，写上键、文案键、图标、宽度、组件和权限码。
+
+<ModuleWorkbenchWidgetsDiagram />
+
+## 布局存在哪
+
+- 点「自定义」后可以拖动排序、拖边缘调宽度，点「完成」才保存；「恢复默认」回到缺省布局。
+- 布局跟着账号走，换电脑也在。不想同步时，在「偏好设置 › 通用 › 同步」里关掉「仪表盘看板」，布局就只留在这台浏览器。
+- 工作台是可选模块，把 `BasicApp:Modules:Workbench:Enabled` 设为 `false` 即关闭，登录后直接打开第一个有权限的页面。
+
+## 相关
+
+- 让小组件的数据做成图表、分组和大屏：[报表与数据大屏](/mastery/reporting)
+- 插件也能贡献小组件：[编写插件](/mastery/plugin-development)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/mastery/workflow
+
+# 工作流
+
+审批流程在画布上拖出来就能跑，改流程不用改代码、不用重新部署。审批人直接从部门、岗位、角色和上下级关系里找，人员调动后流程不用跟着改。
+
+## 做一条给领导审批的流程
+
+**先准备人。** 用租户账号登录，不要用 `superadmin`：平台一侧没有部门，选不到领导。还没有租户就照[快速上手](/start/quick-start)开一个，套餐选企业版。
+
+1. 在「平台管理 › 系统权限 › 用户管理」给领导建一个账号。
+2. 打开旁边的「部门管理」，点「新增根部门」，把领导填进「负责人」。
+3. 在部门详情的「部门成员」里点「添加成员」，把自己加进来。第一次加入的部门就是主部门，找领导只看主部门。
+
+**再画流程。**
+
+4. 打开「流程中心 › 流程定义」，点「新建定义」，流程编码填 `leave`，流程名称填「请假」，「审批业务」不选。
+5. 在这一行点「设计」，拖入一个「人工任务」和两个「结束」，照下表连线：
+
+| 从 | 到 | 连线的条件 |
+| --- | --- | --- |
+| 开始 | 人工任务「领导审批」 | 不填 |
+| 领导审批 | 结束「已通过」 | `outcome == 'approved'` |
+| 领导审批 | 结束「已驳回」 | `outcome == 'rejected'` |
+
+6. 选中「领导审批」，「受理人规则」加一条「发起人的上级」。两个结束节点的「流程结果」分别选通过和驳回。
+7. 保存，回到列表点「推演」，发起人不填就是你自己。结果里「领导审批」的受理人是领导的名字，规则就配对了。推演不会真的发起。
+8. 点「发布」。
+
+**跑一遍。** 在这一行点「发起」。换领导的账号登录，在「流程中心 › 审批中心 › 待我审批」里点「办理」，再点「同意」。换回自己的账号，「我发起的」里这条已经完成，结果是通过。
+
+想让员工自己填表发起，接着看[表单与发起中心](/mastery/forms)；想让业务单据走审批，看[单据接入审批](/mastery/approval)。
+
+## 发起了，领导却没收到
+
+到「流程中心 › 流程实例」看这条的状态。「已故障」时打开详情看故障信息：
+
+| 看到什么 | 怎么办 |
+| --- | --- |
+| 没有解析出指派人 | 发起人没有部门，或部门没设负责人、负责人已停用。补好后点「重试」 |
+| 没有匹配的出边 | 少画了一条线，常见的是没画驳回。这一条只能取消，用「新版本」补上再发起 |
+| 引用了未知变量 | 条件里用的变量发起时没传。在流程属性的「启动变量」里加上，勾选必填 |
+
+在「流程定义」里点「发起」时，当场就出的错（如没找到审批人）会直接提示原因。走到后面的节点才出的错不会提示，要到这里看。
+
+## 审批人设成部门负责人
+
+看你要的是谁：
+
+| 要找的人 | 选哪条规则 |
+| --- | --- |
+| 发起人自己的领导 | 发起人的上级，填 2 就是领导的领导。发起人自己是负责人时，自动往上找 |
+| 固定某个部门的负责人，如财务部 | 部门负责人 |
+| 一级级往上都要批 | 发起人的逐级上级，通过规则选「依次审批」 |
+| 某个部门里的任何人 | 部门成员，不含下级部门 |
+| 持有某角色、某岗位的人 | 角色、岗位 |
+
+可以加多条，找到的人合并去重。再定三件事：
+
+- **通过规则**：任一人通过、全部通过（会签），或依次审批。
+- **没有受理人时**：缺省报错。建议选「转交兜底受理人」，兜底规则填管理员角色，流程就不会因为部门没设负责人而停住。
+- **超时（秒）**：到点没人办，以 `timeout` 为结果往下走，要给它画一条条件为 `outcome == 'timeout'` 的线。
+
+## 超过 3 天再加一级
+
+在流程属性的「启动变量」里加 `days`，勾选必填。把「领导审批」通过后的线改接到一个「条件分支」，从它连出两条：
+
+- 到人工任务「人事审批」，条件 `days > 3`。
+- 到「已通过」，勾选「默认分支」。
+
+发起时在「启动变量」里填 `{ "days": 5 }`，漏填会提示「变量 'days' 必填」。条件里还能写 `&&`、`||` 和 `len`、`contains`、`round` 等函数。待办标题用双花括号取变量：
+
+```text
+请假 {{ days }} 天
+```
+
+除了审批，还有「HTTP 请求」「延时」「并行分支」「子流程」「等待信号」等节点可用。
+
+## 驳回后怎么改了再提交
+
+「驳回」会让流程走到「已驳回」结束，要重新发起一条。只是想让他改一改，领导应该点**「退回」**，目标选「发起人（改过后重新提交）」。发起人会收到通知，在「待我审批」里看到标着「待重新提交」的一条，打开改好，点「重新提交」，流程从头再走。
+
+其他办理动作：转办、加签、减签；点错了，在下一步还没人办之前可以「撤销审批」。发起人可以「撤回申请」和「催办」，两次催办至少隔 30 分钟（`BasicApp:Workflow:UrgeCooldownMinutes`）。休假前在「代理设置」里指定代理人，新到的待办会自动转给他。
+
+## 修改已经发布的流程
+
+已发布的不能改。点「新版本」得到一份草稿，改好再发布：之后发起的用新版本，正在跑的按原来的走完。审批人离职了，在「流程实例」里用「改派」换人。
+
+<ModuleWorkflowLifecycleDiagram />
+
+## 加一种自己的受理人规则
+
+内置的「部门成员」不含下级部门。想要「部门及下级部门成员」，在自己的包里实现 `IAssigneeProvider`：
+
+```csharp [Infrastructure/DepartmentTreeAssigneeProvider.cs]
+public sealed class DepartmentTreeAssigneeProvider(IOrganizationDirectory organization, IUserDirectory users) : IAssigneeProvider
+{
+    public string RuleType => "DepartmentTree";
+
+    // 发布流程时校验参数
+    public Result Validate(AssigneeRule rule)
+        => rule.Values.Count > 0
+            ? Result.Success()
+            : Error.Validation("MYPACKAGE_VALIDATION_001", "mypackage.assignee_department_required");
+
+    // 流程走到节点时解析，返回用户 ID
+    public async ValueTask<Result<IReadOnlyList<string>>> ResolveAsync(AssigneeResolution resolution, CancellationToken cancellationToken)
+    {
+        var context = resolution.Activity.Invocation;
+        var all = await organization.DepartmentsAsync(context).ConfigureAwait(false);
+
+        // 选中的部门，再逐层补上下级
+        var picked = all.Where(d => resolution.Rule.Values.Contains(d.Code)).ToList();
+        for (var i = 0; i < picked.Count; i++)
+        {
+            var parent = picked[i].Id;
+            picked.AddRange(all.Where(d => d.ParentId == parent && !picked.Contains(d)).ToList());
+        }
+
+        var members = await organization.DepartmentMembersAsync(context, [.. picked.Select(d => d.Code)]).ConfigureAwait(false);
+
+        // 只留当前一侧在用的账号
+        var side = resolution.Instance.TenantId ?? TenantIds.Platform;
+        var active = await users.ActiveInSideAsync(side, members, cancellationToken).ConfigureAwait(false);
+        return Result.Success<IReadOnlyList<string>>([.. members.Where(active.Contains).Select(id => id.ToString())]);
+    }
+}
+```
+
+工程里加上 `<XiHanFrameworkReference Include="XiHan.Framework.Workflow.Abstractions" />`，在 `Configure` 里登记：
+
+```csharp
+context.Services.AddAssigneeProvider<DepartmentTreeAssigneeProvider>();
+```
+
+再让设计器认识它，名称写在 10 个区域文件的 `workflow.designer.rule.department_tree`：
+
+```ts [frontend/src/modules/workflow/views/definitions/designer/assignee-rules.ts]
+{ type: 'DepartmentTree', labelKey: 'department_tree', editor: 'departments' },
+```
+
+漏了后端登记，发布流程时会在节点上标出「指派规则类型 'DepartmentTree' 未登记」。查数据出错时要返回失败，不要返回空列表：空列表会被当成「没有受理人」来处理。

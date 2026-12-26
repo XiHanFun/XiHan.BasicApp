@@ -1,0 +1,2547 @@
+# 曦寒基础应用 · 「工程」阶段
+
+共 17 页。索引见 https://basicapp.docs.xihanfun.com/llms.txt
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/ai
+
+# 用 AI 辅助开发
+
+仓库自带一份给 AI 看的开发规范和 9 个技能，用 Claude Code、Codex、Cursor 这类工具打开就能按项目的写法改代码。应用本身也是一个 MCP 服务，AI 客户端可以带着你的账号查用户、部门和待办，看得到什么由你的权限决定。
+
+## 让 AI 改代码
+
+用 AI 工具打开**仓库根目录**，直接说要做什么。它会先读根目录的 `AGENTS.md`，里面写了目录结构、常用命令、架构约束和禁止事项。
+
+说清楚这几样，结果会好很多：
+
+- **做什么，给谁用**：是平台用，还是租户用。
+- **照着哪个现有功能**：指一个相近的包或页面，比描述风格管用。
+- **做到哪一步**：只写后端，还是连页面、测试一起。
+
+例如：
+
+```text
+给「岗位」加一个「是否关键岗位」字段：列表能筛选，编辑表单能改，默认否。
+照着岗位现有的「状态」字段写，前后端和测试一起做，做完跑受影响的测试。
+```
+
+```text
+在 plans/ 写一份「客户回访」功能的方案，先不要写代码。
+要有操作 ID、权限码、页面路由、表结构和错误码，参考 Printing 包的规模。
+```
+
+<RefAgentWorkflowDiagram />
+
+AI 写错了也不容易混进来：操作没写 `Expose` 编译不过，权限码没登记、文案缺语言会被架构测试拦下，生成的契约没提交过不了 CI。让它自己跑这些检查，根据报错改到通过。
+
+::: warning Windows 上克隆后先看一眼 CLAUDE.md
+`CLAUDE.md` 是指向 `AGENTS.md` 的符号链接，`.claude/skills` 指向 `.agents/skills`。如果打开 `CLAUDE.md` 只看到一行 `AGENTS.md`，说明 Git 没有还原符号链接，Claude Code 就读不到规范和技能。打开 Windows 的开发者模式，在 Git Bash 里重新取一遍：
+
+```bash
+git config core.symlinks true
+rm CLAUDE.md .claude/skills
+git checkout -- CLAUDE.md .claude/skills
+```
+:::
+
+## 仓库里有哪些技能
+
+技能是某一类任务的详细做法，放在 `.agents/skills/`。支持技能的工具会按任务自动加载，也可以点名，如「用 backend-development 技能加一个操作」。
+
+| 技能 | 什么时候用 |
+| --- | --- |
+| `backend-development` | 写后端：能力包、操作、权限、实体、种子 |
+| `frontend-development` | 写前端：列表页、表单、文案、样式 |
+| `fullstack-contracts` | 改接口、权限码、页面登记，前后端要对上 |
+| `test-review` | 检查测试有没有真的测到东西 |
+| `commit-msg` | 按暂存的改动写提交信息 |
+| `create-pr` | 写 PR 标题与说明，按要求创建 |
+| `issue-reply` | 分析 Issue，起草回复 |
+| `changelog-collect` | 整理两个版本之间的变化 |
+| `version-release` | 准备并发布一个版本 |
+
+换成自己的项目后，把团队的约定直接写进 `AGENTS.md`，把常做的任务写成新的技能：建一个目录，里面放 `SKILL.md`，开头写 `name` 和 `description`，`description` 说明什么时候用它。
+
+## 让 AI 客户端连上应用
+
+应用在 `/mcp` 提供 MCP 服务，和接口用同一个端口，不用另外启动。以 Claude Code 为例，在项目根目录建 `.mcp.json`：
+
+```json [.mcp.json]
+{
+  "mcpServers": {
+    "basicapp": {
+      "type": "http",
+      "url": "http://localhost:9710/mcp",
+      "headers": { "Authorization": "Bearer ${BASICAPP_TOKEN}" }
+    }
+  }
+}
+```
+
+`BASICAPP_TOKEN` 是登录得到的访问令牌，怎么用命令行取见[接口约定](/reference/api)。把它放在环境变量里，不要写进文件。连上以后问一句「系统里有哪些用户」，AI 就会去调 `users_list`。
+
+先用 `curl` 确认服务是通的，列出工具不需要登录：
+
+```bash
+curl http://localhost:9710/mcp \
+  -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+- **AI 能看到的和你一样多**。每次调用都走和页面相同的权限、租户与数据范围检查，没权限时返回 `SECURITY_DENIED_004`。
+- **只能查，不能改**。自带的 15 个工具全部只读，覆盖用户、部门、岗位、字典、权限、待办与知识库检索。
+- **工具列得出来，一调就失败**：返回 `SECURITY_DENIED_001` 是没带上令牌，`SECURITY_DENIED_003` 是令牌过期。令牌缺省 120 分钟过期，重新取一个再连。
+- 网页里的 AI 客户端会带上来源地址，要先把它加进 `XiHan:Protocols:Mcp:AllowedOrigins`，否则返回 403。桌面和命令行工具不用。
+
+## 把自己的操作给 AI 用
+
+在操作的特性上加 `Expose.Mcp` 就多一个工具，参数和说明从请求类型与文案自动生成：
+
+```csharp
+[Operation(Id, Expose = Expose.Http | Expose.Mcp, Permission = WidgetPermissions.WidgetsRead)]
+public sealed class ListWidgets : IOperation<PageRequest, PageResult<WidgetResponse>>
+{
+    public const string Id = "widgets.list";   // 工具名是 widgets_list
+    // …
+}
+```
+
+再到 `backend/test/XiHan.BasicApp.Architecture.Tests/OperationExposureTests.cs` 的 `_beyondHttp` 里登记这个操作，不登记架构测试会失败。只允许只读操作：动词是 `get`、`list`，或者写明 `ReadOnly = true`。
+
+想让应用里的 [AI 助手](/mastery/ai)也能调用它，再加上 `Expose.Ai`。
+
+## 让 AI 读这份文档
+
+文档站为 AI 准备了纯文本版本，把地址发给它就行：
+
+| 地址 | 内容 |
+| --- | --- |
+| [`/llms.txt`](https://basicapp.docs.xihanfun.com/llms.txt) | 目录：每篇的标题、地址与一句话摘要 |
+| `/llms-basics.txt` 等 | 一个阶段的全部文章，还有 `start`、`tutorial`、`advanced`、`mastery`、`engineering`、`reference` |
+| `/llms-full.txt` | 全站正文 |
+| 文章地址加 `.md` | 单篇，如 `/basics/operation.md` |
+
+内容多会挤占 AI 的上下文，一般先给 `llms.txt` 让它自己挑，或者直接给要用的那一篇。每篇文章的正文上方也有「取本页 Markdown」的链接。
+
+写页面用到的组件、写后端用到的框架能力，也有同样的目录：[XiHan.UI](https://ui.docs.xihanfun.com/llms.txt)、[XiHan.Framework](https://framework.docs.xihanfun.com/llms.txt)。AI 编出不存在的组件或方法时，把对应的地址给它。
+
+## 相关
+
+- 应用里的 AI 助手、知识库与提供商配置：[AI 助手与知识库](/mastery/ai)
+- 操作怎么写、`Expose` 的全部取值：[操作](/basics/operation)
+- 不经网络、以子进程方式提供 MCP：[命令行](/reference/cli)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/backup
+
+# 备份与恢复
+
+要备份的一共三样：数据库、数据目录、环境文件。前两样每天自动备份，环境文件改动后另存一份。
+
+## 备份什么
+
+| 内容 | 在哪里 | 丢了会怎样 |
+| --- | --- | --- |
+| 数据库 | 平台库；有独立库租户时，还有他们各自的库 | 全部业务数据没了 |
+| `files`、`blobs` | 数据目录，Compose 里是 `backend-data` 卷 | 上传的文件没了；用 S3 存储的不在这里 |
+| `keys` | 同上 | 库里加密保存的内容全部解不开 |
+| 环境文件或 `.env` | 服务器上，不在仓库里 | 换了新密钥后，所有人要重新登录 |
+
+::: danger 不要漏掉 keys
+`keys` 里是数据保护密钥。存储的访问密钥、AI 模型密钥、机器人和短信的密钥、双因素验证、独立库租户的连接串，都用它加密后存在库里。只恢复数据库、没有它，这些都要逐个重新填，绑定了认证器的人也通不过验证。
+:::
+
+Redis 里是缓存和临时状态，不用备份。
+
+## 每天自动备份
+
+Docker Compose 部署用这个脚本，本地保留 14 天：
+
+```bash [/opt/xihan-basicapp/backup.sh]
+#!/bin/sh
+set -eu
+cd /opt/xihan-basicapp           # docker-compose.yml 所在目录
+dest=/backup/xihan-basicapp
+ts=$(date +%Y%m%d-%H%M%S)
+mkdir -p "$dest"
+
+# 先库后文件
+docker compose exec -T db pg_dump -U xihan -d xihan_basicapp -Fc > "$dest/db-$ts.dump"
+docker run --rm -v xihan-basicapp_backend-data:/data:ro -v "$dest":/backup \
+  alpine tar czf "/backup/data-$ts.tgz" -C /data .
+
+find "$dest" -name 'db-*.dump' -mtime +14 -delete
+find "$dest" -name 'data-*.tgz' -mtime +14 -delete
+```
+
+先手动跑一遍，确认两个文件都在、都不是空的，数据包里有 `keys` 下的密钥文件：
+
+```bash
+sh /opt/xihan-basicapp/backup.sh
+ls -lh /backup/xihan-basicapp
+tar tzf /backup/xihan-basicapp/data-*.tgz | grep keys/    # 能看到 ./keys/key-….xml
+```
+
+::: warning 数据包只有几十字节
+多半是卷名不对。Docker 遇到不存在的卷会悄悄新建一个空的，不报错。用 `docker volume ls` 核对，把脚本里的 `xihan-basicapp_backend-data` 换成实际的名字。
+:::
+
+没问题就让它每天凌晨两点半执行，`crontab -e` 加上一行：
+
+```text
+30 2 * * * sh /opt/xihan-basicapp/backup.sh >> /var/log/xihan-backup.log 2>&1
+```
+
+不用容器时，把中间两条换成：
+
+```bash
+pg_dump -h 127.0.0.1 -U xihan -d xihan_basicapp -Fc > "$dest/db-$ts.dump"
+tar czf "$dest/data-$ts.tgz" -C /var/lib/xihan-basicapp files keys blobs
+```
+
+`pg_dump` 的密码放进执行账号的 `~/.pgpass`，不要写在脚本里。报 `server version mismatch`，是 `pg_dump` 比数据库老，装上同版本或更新的客户端。
+
+备份文件里有全部数据和密钥，要限制谁能读，并且再复制一份到别的机器或对象存储：放在同一台机器上，硬盘坏了就一起没了。
+
+## 为什么先库后文件
+
+备份期间可能有人在上传或删除。先导出数据库，最坏的情况是备份里多出几个没有记录的文件，没有影响。反过来，就会有记录找不到文件。
+
+<DeployOpsBackupWindowDiagram />
+
+要两边完全一致，就先停掉后端再备份，或者用存储层的快照同时拍两个卷。
+
+## 恢复
+
+以 Docker Compose 为例，两份备份要取同一个时间点的：
+
+```bash
+docker compose stop backend
+
+# 重建库并导入
+docker compose exec -T db dropdb -U xihan xihan_basicapp
+docker compose exec -T db createdb -U xihan xihan_basicapp
+docker compose exec -T db pg_restore -U xihan -d xihan_basicapp --no-owner --exit-on-error < db-<时间>.dump
+
+# 还原数据卷
+docker run --rm -v xihan-basicapp_backend-data:/data -v "$PWD":/backup \
+  alpine sh -c "rm -rf /data/* && tar xzf /backup/data-<时间>.tgz -C /data"
+
+docker compose up -d
+```
+
+`.env` 里的两把密钥也用原来的值。启动后访问 `/health/ready`，再登录看几个页面、打开几个附件。会遇到这几种情况：
+
+- `dropdb` 报 `is being accessed by other users`：还有程序连着库，先停掉，或给它加上 `--force`。
+- 页面正常，但开了双因素的人登录不了、存储配置连不上，日志里有 `was not found in the key ring`：`keys` 没还原，或不是同一份备份里的。
+- 备份来自**更早的版本**：启动时会自动升级表结构，和正常[升级](/engineering/upgrade)一样。
+- 备份来自**更新的版本**：应用会拒绝启动，要换成与备份相同或更新的程序。
+
+## 恢复到测试环境时小心
+
+备份里的东西都是正式环境的，后端一启动就会照常工作：没发完的邮件和短信会继续发，定时任务会照常跑，Webhook 会推给真实的对方，独立库租户的连接串也指向正式库。
+
+先在网络上把测试环境和外部、和正式库隔开，再启动后端。用完把数据删掉。
+
+## 定期试着恢复一次
+
+没有恢复过的备份不能算数。每隔一段时间，在另一台机器上照上面的步骤走一遍，记下花了多久。平时至少看一眼最新的备份能不能读：
+
+```bash
+docker compose exec -T db pg_restore --list < db-<时间>.dump | head
+```
+
+## 用别的数据库
+
+MySQL 用 `mysqldump --single-transaction`，SQL Server 用 `BACKUP DATABASE`。用了 AI 知识库的话，Qdrant 的数据可以不备份，丢了就在知识库页面逐篇点「重建索引」。数据目录和密钥的要求不变。
+
+## 相关
+
+- 数据库和独立库租户的关系：[多租户](/advanced/multi-tenancy)
+- 每个数据目录对应的配置：[部署总览](/engineering/deploy)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/cluster
+
+# 多实例集群
+
+一台后端扛不住，或者不想因为一台机器出问题就停服时，跑多个实例。它们共用一个数据库、一个 Redis 和一份文件，前面由 Nginx 分流，业务代码不用改。
+
+<DeployClusterTopologyDiagram />
+
+先按[部署总览](/engineering/deploy)跑通一台，再照下面加实例。
+
+## 每个实例都要配的
+
+```ini
+# 共享缓存、分布式锁、实时推送的转发，都用它
+XiHan__Bindings__cache__type=cache:distributed
+XiHan__Bindings__cache__value=<redis 地址>:6379,password=<密码>
+
+# 消息代理。下面是用同一个 Redis 的写法，用 RabbitMQ 时 type 写 queue，value 写 amqp://…
+XiHan__Bindings__queue__type=cache:distributed
+XiHan__Bindings__queue__value=<redis 地址>:6379,password=<密码>
+
+# 表结构升级交给发布流程单独做，见下文
+BasicApp__Schema__AutoUpgrade=false
+```
+
+除此之外，这几样在所有实例上必须完全一样：
+
+| 要一致的 | 怎么做 | 不一致会怎样 |
+| --- | --- | --- |
+| 两把密钥 | 同一份环境文件 | 换到另一个实例就要重新登录，文件地址失效 |
+| 数据保护密钥 `BasicApp:DataProtection:KeysDirectory` | 指到同一个共享目录 | 一个实例加密的内容，别的实例解不开 |
+| 上传的文件 | 共享目录，或在「平台管理 › 文件服务 › 存储配置」里用 S3 兼容存储 | 时而能打开文件，时而找不到 |
+| 模块开关等其他配置 | 同一份环境文件，或用[配置中心](/engineering/nacos) | 同一个菜单有时打得开有时打不开 |
+
+共享目录用 NFS 这类网络盘，把 `files`、`keys`、`blobs` 三个都放进去。插件的解包目录留在各自本机，它会自己从文件存储里取。
+
+::: warning 少了哪个都不会报错
+没配 Redis 时每个实例各用各的缓存，表现为改了权限有的请求生效、有的不生效；没配消息代理时，强制下线这类要通知所有实例的动作只在当前实例生效。
+:::
+
+## Nginx 怎么分流
+
+在 [Nginx 与 HTTPS](/engineering/nginx) 的配置前面加两个上游，再把 `/hubs/` 指到第二个，其余后端路径指到第一个：
+
+```nginx
+upstream backend {
+    zone backend 64k;
+    least_conn;
+    server 10.0.0.11:9710;
+    server 10.0.0.12:9710;
+}
+
+# 实时推送要固定落在同一个实例上
+upstream backend_hubs {
+    zone backend_hubs 64k;
+    ip_hash;
+    server 10.0.0.11:9710;
+    server 10.0.0.12:9710;
+}
+
+# location /api/ 等：proxy_pass http://backend;
+# location /hubs/：  proxy_pass http://backend_hubs;
+```
+
+- 实时推送先协商、再连接，是两次请求。落到不同实例上时第二次会返回 404，所以要按客户端地址固定。
+- 前面还有 CDN 或负载均衡时，Nginx 看到的都是同一个地址，要先用 [realip 模块](https://nginx.org/en/docs/http/ngx_http_realip_module.html)还原客户端地址，否则连接会挤到一个实例上。
+- 后端要监听内网地址，并把 Nginx 登记为受信代理：
+
+```ini
+Kestrel__Endpoints__Http__Url=http://10.0.0.11:9710
+BasicApp__ForwardedHeaders__KnownProxies__0=10.0.0.5
+```
+
+- 每个实例都有自己的数据库连接池，加实例时同步调大数据库的最大连接数。
+
+## 确认加成功了
+
+1. 逐个访问 `http://<实例地址>:9710/health/ready`，都是 `{"status":"pass","state":"Ready"}`。
+2. 退出再登录几次，都能成功；上传一个文件，刷新几次都能打开。
+3. 停掉一个实例。页面顶上可能短暂出现「实时连接已断开，重连中…」，随后恢复，其他操作照常。
+
+不对的时候，多半是上面的某一样没配齐：
+
+| 现象 | 漏了什么 |
+| --- | --- |
+| 验证码明明输对了，却时常提示错误或已过期 | 没配 Redis，取验证码和登录落在了不同实例上 |
+| 时不时被要求重新登录 | 两个实例的 `Jwt:Secret` 不一样 |
+| 日志里有 `was not found in the key ring` | 数据保护密钥没指到同一个共享目录 |
+| 附件时而能打开、时而 404 | 上传目录没共享 |
+| 控制台里 `/hubs/notification?id=…` 返回 404 | `/hubs/` 没有按客户端固定实例 |
+
+## 后台任务会不会重复执行
+
+不会，不用为它单独留一台：
+
+| 任务 | 多个实例下怎么分工 |
+| --- | --- |
+| 定时任务 | 每次到点只由一个实例领取执行 |
+| 流程的到期提醒、超时处理 | 同一时刻只有一个实例轮询，它挂了由别的接手 |
+| 领域事件的处理器 | 一条消息只交给一个实例；登记成广播的每个实例都收 |
+| 邮件、短信、机器人消息 | 按条领取，一条只发一次 |
+| 审计日志、导入导出 | 谁接到请求谁执行 |
+
+自己写的 `BackgroundService` 每个实例都会跑，只该跑一份的改成[定时任务](/advanced/scheduling)。
+
+## 发布新版本
+
+最稳妥的是停一小会儿：
+
+1. 停掉全部实例。
+2. 用新版本的程序执行一次 `schema upgrade` 和 `seed`，读同一份配置。
+3. 启动全部实例。
+
+想不停服，先用新程序跑一次 `schema plan`。结果里没有脚本要执行，只是加表加列，说明还没换的实例也能在新结构上工作，可以逐台换：
+
+1. 执行 `schema upgrade` 和 `seed`。期间正在运行的实例会对请求返回 503，结束后自动恢复。
+2. 在 Nginx 的上游里给第一个实例加上 `down` 并重新加载，停掉它、换程序、启动。
+3. `/health/ready` 返回 200 后去掉 `down`，再换下一个。
+
+只改配置时，也按第 2、3 步逐台重启。
+
+停一个实例时，它上面的实时连接会断开，前端会自动重连到别的实例。正在它上面跑的导入导出会记为中断，要重新发起，别的实例上的不受影响；实例被强制结束时，几分钟后才会记上。
+
+应用停止时最多用 30 秒收尾，而 Docker 缺省 10 秒就强制结束，用容器时把它放长：
+
+```yaml [docker-compose.yml]
+  backend:
+    stop_grace_period: 40s
+```
+
+::: details 不关 AutoUpgrade 行不行
+行，第一个启动的实例升级，其余的等它，最多等 10 分钟。但每次启动都要短暂占一下升级锁，正在运行的实例恰好检查到时，会返回约 10 秒的 503。升级锁和失败处理见[表结构升级](/engineering/schema)。
+:::
+
+## 在 Kubernetes 上
+
+上面的要求都一样，对应到 Kubernetes 是这几处：
+
+- 表结构升级和种子做成一个 Job，先于 Deployment 执行，镜像的参数分别写 `schema upgrade` 和 `seed`。
+- `files`、`keys`、`blobs` 放在能多节点读写的卷上，容器里的路径是 `/app/data`。
+- `/hubs/` 在 Ingress 或 Service 上开会话亲和。
+- 探针和停机宽限见[监控与日志](/engineering/monitoring)。
+- 密钥用 Secret 注入成环境变量。`db`、`cache`、`queue` 三个连接也可以按 Service Binding 规范挂成目录，用 `SERVICE_BINDING_ROOT` 指过去。
+
+## 查询多的时候加只读从库
+
+```ini
+BasicApp__Database__Replicas__0__ConnectionString=Host=<从库地址>;Port=5432;Database=xihan_basicapp;Username=<用户>;Password=<密码>
+BasicApp__Database__Replicas__0__HitRate=10
+```
+
+列表这类只读查询会分到从库，写入照旧走主库。登录状态、角色与权限固定读主库，不受同步延迟影响；其他数据刚保存完就刷新，可能短暂看到旧值。从库断开会自动摘除，恢复后加回，但同步落后不会摘除，要另外监控。
+
+只有平台库能配从库，独立库的租户不走这里。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/deploy
+
+# 部署总览
+
+手里有一台服务器和一个域名，照这几篇就能把 BasicApp 放上线。一套 BasicApp 由三样东西组成：一个后端进程、一份前端静态文件、一个关系数据库，前面放 Nginx 对外提供 HTTPS。
+
+## 按这个顺序走
+
+1. 看完下面的「动手前」，选一种方式把后端跑起来。
+2. 照 [Nginx 与 HTTPS](/engineering/nginx) 接上域名和证书。
+3. 回到本文末尾做上线前检查。
+
+<DeploySingleModesDiagram />
+
+| 你的情况 | 看这篇 |
+| --- | --- |
+| 拿不准，或者想先跑起来看看 | [Docker Compose](/engineering/docker)，一条命令起全套 |
+| Linux 服务器，不用容器 | [Linux](/engineering/linux)，systemd 托管 |
+| 只能用 Windows Server | [Windows](/engineering/windows)，IIS 托管 |
+| 要高可用，或一台机器扛不住 | 先按上面任一种跑通一台，再看[多实例集群](/engineering/cluster) |
+
+用 Docker Compose 的话，看完「动手前」就可以过去：数据库、必填配置和初始化都写在编排里了。
+
+## 动手前
+
+- **服务器用 x64 的。** 后端一个实例按 1 核、512 MB 内存起步，数据库另算；要在服务器上构建镜像或前端，内存还得更多。
+- **域名解析到服务器的公网 IP。** 用 `ping admin.example.com` 看到的应是这个 IP。服务器在中国大陆时，域名要先备案，否则会被云厂商拦下。
+- **放行 80 和 443。** 云服务器要在控制台的安全组里放行，系统自己开了防火墙的也要放行，两处缺一处都打不开。
+
+## 准备数据库和中间件
+
+只有数据库是必需的，其余按需要配：
+
+| 中间件 | 什么时候要 | 不配时 |
+| --- | --- | --- |
+| PostgreSQL 14+，或 MySQL、SQL Server | 必需 | 启动失败 |
+| Redis | 跑多个实例 | 缓存存在本进程内存 |
+| RabbitMQ 或 Redis Streams | 跑多个实例，或不能丢消息 | 消息在本进程内派发，进程退出时没处理完的会丢 |
+| Qdrant | 用 AI 知识库 | 知识库不可用，其他功能照常 |
+| S3 兼容的对象存储 | 文件多，或多实例又没有共享盘 | 文件存在本机目录 |
+| coturn | 跨网络语音、视频通话 | 只有能直连的两端能通话 |
+
+PostgreSQL 装好后，建一个账号和一个归它所有的空库：
+
+```bash
+sudo -u postgres psql -c "CREATE USER xihan PASSWORD '<密码>'"
+sudo -u postgres psql -c "CREATE DATABASE xihan_basicapp OWNER xihan"
+```
+
+连接串里的 `Maximum Pool Size` 是每个实例最多开的连接数，PostgreSQL 的 `max_connections` 缺省只有 100，要调到比它大。用别的库看[数据库](/mastery/database)。
+
+## 端口
+
+| 端口 | 谁在用 | 对谁开放 |
+| --- | --- | --- |
+| 443、80 | Nginx | 公网 |
+| 9710 | 后端 HTTP | 只给 Nginx。缺省只监听本机，镜像里监听全部地址 |
+| 9711 | 后端 gRPC | 缺省只监听本机，内网服务要调用时再开放 |
+| 5432、6379、5672、6334 | PostgreSQL、Redis、RabbitMQ、Qdrant | 只给后端 |
+| 3478 和一段 UDP 端口 | coturn | 公网，见[通话中继 TURN](/engineering/turn) |
+
+Nginx 在另一台机器上时，用 `Kestrel:Endpoints:Http:Url` 把监听地址改成 `http://<内网地址>:9710`。
+
+## 必填的配置
+
+下面几项缺一样都起不来或没法登录，用环境变量写是这样：
+
+```ini
+# 平台库；provider 可以是 postgresql、mysql、sqlserver
+XiHan__Bindings__db__type=connection:relational
+XiHan__Bindings__db__provider=postgresql
+XiHan__Bindings__db__value=Host=127.0.0.1;Port=5432;Database=xihan_basicapp;Username=xihan;Password=<密码>;Maximum Pool Size=200
+
+# 两把密钥，至少 32 字节，各用 openssl rand -base64 48 生成一个
+XiHan__Security__Jwt__Secret=<随机串>
+XiHan__ObjectStorage__SignedUrls__Secret=<另一个随机串>
+
+# superadmin 的初始密码，至少 8 位、有字母有数字；只在第一次执行 seed 时使用
+BasicApp__Seed__SuperAdminPassword=<初始密码>
+```
+
+也可以写成 JSON：把程序目录里的 `appsettings.ProductionExample.json` 复制成 `appsettings.Production.json`，照注释填写。两种写法谁优先见[配置](/basics/configuration)，全部配置项见[配置项](/reference/configuration)。
+
+## 把数据放到程序目录外面
+
+下面四个目录后端要能写。缺省位置大多在程序目录里，换版本时容易误删，正式环境都指到单独的数据目录：
+
+| 配置 | 放什么 | 丢了会怎样 |
+| --- | --- | --- |
+| `BasicApp:Files:LocalRootPath` | 上传的文件 | 文件没了 |
+| `BasicApp:DataProtection:KeysDirectory` | 数据保护密钥 | 库里加密保存的密码、密钥都解不开 |
+| `XiHan:ObjectStorage:FileSystem:RootPath` | 框架的文件系统存储 | 里面的文件没了 |
+| `BasicApp:Plugins:CacheDirectory` | 插件的解包目录 | 没影响，会重新解包 |
+
+## 首次初始化
+
+在程序目录里执行两条命令，建表并写入初始数据，然后才启动服务：
+
+```bash
+dotnet XiHan.BasicApp.Host.dll schema upgrade   # 建表
+dotnet XiHan.BasicApp.Host.dll seed             # 写入权限、菜单、字典和 superadmin
+```
+
+<DeploySingleInitSequenceDiagram />
+
+第一条会输出一行带 `"applied"` 的 JSON，第二条输出 `{"status":"completed",…}`，就是成功了。两条都可以重复执行。漏了第二条，服务能启动，但没有账号可登录。
+
+失败时照输出里的文字找原因，改好再执行一次：
+
+| 输出里有 | 原因 |
+| --- | --- |
+| `The JWT secret must be at least 32 bytes`、`SignedUrls:Secret is required` | 密钥没填，或不到 32 字节 |
+| `must provide the platform database connection string` | 没读到数据库连接。多半是变量名写错，分节要用两个下划线 |
+| `Failed to connect to 127.0.0.1:5432` | 数据库没启动，或地址、端口不对 |
+| `28P01: password authentication failed` | 数据库的用户名或密码不对 |
+| `3D000: database "…" does not exist` | 空库还没建 |
+| `42501: permission denied for schema public` | 账号不能建表，把库的所有者改成它 |
+| `IDENTITY_VALIDATION_026`、`IDENTITY_VALIDATION_003` | 初始密码没填，或太简单 |
+| `Failed to connect to Redis` | 填了 Redis 却连不上；不用就把那几项删掉 |
+
+## 上线前检查
+
+接好域名后，用浏览器从头走一遍：
+
+| 做什么 | 应看到 | 不对时 |
+| --- | --- | --- |
+| 打开 `https://你的域名/health/ready` | `{"status":"pass","state":"Ready"}` | 502 是后端没起来；证书告警是域名和证书对不上 |
+| 用 `superadmin` 登录，租户留空 | 进入工作台 | 验证码图片加载失败，是 `/api/` 没转发到后端 |
+| 在「个人中心 › 安全设置」改密码 | 提示成功 | 初始密码写在配置文件里，一定要改 |
+| 在「平台管理 › 文件服务 › 文件管理」传一个大于 16 MiB 的文件 | 列表里出现它 | 413 是 Nginx 的大小限制没放开，`/blobs/` 也要写 |
+| 按 F12，网络面板筛选 WS，刷新页面 | `/hubs/notification` 的状态是 101 | 连接失败是 `/hubs/` 少了协议升级的头 |
+| 看「平台管理 › 系统日志 › 登录日志」里自己的 IP | 你的公网 IP | 是 Nginx 的地址，说明没登记受信代理 |
+
+这几样都在 [Nginx 与 HTTPS](/engineering/nginx) 里改。都对了，再设好[定时备份](/engineering/backup)，照[安全加固](/engineering/security)过一遍，就可以交给别人用了。其他现象到[常见问题与排查](/reference/troubleshooting)查。
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/docker
+
+# Docker Compose
+
+仓库根目录的 `docker-compose.yml` 把 PostgreSQL、后端和前端编排在一起，建表和初始数据也会自动完成。从一台空的 Linux 服务器开始，做完这几步就能在浏览器里登录。
+
+## 1. 装 Docker
+
+按[官方步骤](https://docs.docker.com/engine/install/)装 Docker Engine 和 Compose 插件，装完确认两条都有输出：
+
+```bash
+docker version
+docker compose version
+```
+
+国内服务器常常拉不到 Docker Hub 的镜像，先照云厂商的说明配好镜像加速。
+
+## 2. 取代码，改 .env
+
+以下都以 root 执行，普通账号先 `sudo -i`：
+
+```bash
+git clone https://github.com/XiHanFun/XiHan.BasicApp.git /opt/xihan-basicapp
+cd /opt/xihan-basicapp
+cp .env.example .env
+openssl rand -base64 48    # 执行两次，得到两把密钥
+vi .env
+```
+
+GitHub 连不上时用 `https://gitee.com/XiHanFun/XiHan.BasicApp.git`。一定要改的是这四项：
+
+| 变量 | 怎么填 |
+| --- | --- |
+| `POSTGRES_PASSWORD` | 只用字母和数字，`;`、`$` 会破坏连接串 |
+| `JWT_SECRET`、`SIGNED_URLS_SECRET` | 上面生成的两把密钥，各用各的 |
+| `SUPERADMIN_PASSWORD` | 管理员的初始密码，至少 8 位，有字母有数字 |
+
+数据库密码和初始密码只在第一次启动时写进数据库，之后再改 `.env` 不会跟着变，所以启动前就要改好。
+
+## 3. 启动
+
+```bash
+docker compose up -d --build
+docker compose ps -a
+```
+
+第一次要下载依赖、构建两个镜像，会久一些。做完后 `init` 是 `Exited (0)`，`db`、`backend`、`frontend` 都是 `Up`。再确认后端已经就绪：
+
+```bash
+curl http://localhost:8080/health/ready    # {"status":"pass","state":"Ready"}
+```
+
+<DeployComposeTopologyDiagram />
+
+`init` 负责建表和写初始数据，每次 `up` 都先跑一遍，成功后后端才启动。
+
+## 4. 登录
+
+浏览器打开 `http://服务器IP:8080`，租户留空，用 `superadmin` 和 `.env` 里的初始密码登录，看到工作台就成了。到「个人中心 › 安全设置」把密码改掉。
+
+网页打不开、而上一步的 `curl` 正常，是云服务器的安全组没放行 8080。只在试用时临时放行，正式访问走下面的 HTTPS。
+
+## 没起来时
+
+看哪个容器不对，再看它的日志，后端没启动多半要看 `init`：
+
+```bash
+docker compose logs init
+docker compose logs backend
+```
+
+| 看到 | 原因和处理 |
+| --- | --- |
+| `service "init" didn't complete successfully` | `init` 失败了，原因在它的日志里 |
+| `The JWT secret must be at least 32 bytes` | `.env` 没建，或密钥太短 |
+| `28P01: password authentication failed` | 启动过一次之后又改了 `POSTGRES_PASSWORD`。还没有数据就 `docker compose down -v` 重来，否则改回原来的密码 |
+| `IDENTITY_VALIDATION_003` | 初始密码太简单，改了再 `up` |
+| `port is already allocated`、`address already in use` | 端口被占，改 `.env` 里的 `FRONTEND_PORT`、`BACKEND_PORT` |
+| `Pool overlaps with other one` | 网段 `172.30.0.0/24` 被占。换一个，`docker-compose.yml` 里两处一起改 |
+| 构建时 `NU1301` | 连不上 nuget.org，改用下面[发布好的镜像](#用发布好的镜像) |
+| 构建时 `exit code: 137` | 内存不够，加交换分区再构建 |
+
+其他错误码的含义见[部署总览](/engineering/deploy)。后端日志里有一条 `missed their heartbeat` 的警告是正常的，那是 `init` 退出留下的。
+
+## 5. 接上域名和 HTTPS
+
+先把端口收回本机。Docker 映射的端口会绕过 ufw，不收回的话谁都能跳过 HTTPS 直接访问：
+
+```ini [.env]
+FRONTEND_PORT=127.0.0.1:8080
+BACKEND_PORT=127.0.0.1:9710
+```
+
+执行 `docker compose up -d`，然后在宿主机上照 [Nginx 与 HTTPS](/engineering/nginx) 做，有两处不同：跳过「构建前端」；`location /` 换成转发到 8080。
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+}
+```
+
+`/api/`、`/blobs/`、`/hubs/` 等后端路径仍然直接转给 `127.0.0.1:9710`，不要图省事全部交给 8080：多过一层 Nginx，后端会以为访问用的是 HTTP。
+
+完成后回到[部署总览](/engineering/deploy)做上线前检查。
+
+## 改后端配置
+
+其他配置加在 `docker-compose.yml` 的 `x-backend-env` 里，键名用双下划线分节。`init` 和 `backend` 共用这一份：
+
+```yaml [docker-compose.yml]
+x-backend-env: &backend-env
+  # …原有的
+  BasicApp__Modules__AI__Enabled: "false"
+```
+
+改完执行 `docker compose up -d`，只重建变了的容器。
+
+前端的标题、Logo 等在构建时写入，照 `frontend/.env.example` 建一份 `frontend/.env.production`，再 `docker compose up -d --build frontend`。
+
+## 加上 Redis、RabbitMQ 或 Qdrant
+
+编排里已经写好，只是注释着。以 Redis 为例，取消两处注释再 `docker compose up -d`：
+
+```yaml [docker-compose.yml]
+x-backend-env: &backend-env
+  XiHan__Bindings__cache__type: cache:distributed
+  XiHan__Bindings__cache__value: redis:6379
+
+services:
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    networks:
+      - basicapp
+```
+
+Qdrant 还要取消文件末尾 `qdrant-data` 卷的注释。
+
+## 用发布好的镜像
+
+不想在服务器上编译后端，就建一份覆盖文件，换成 GitHub 上发布的镜像：
+
+```yaml [docker-compose.override.yml]
+services:
+  init:
+    image: ghcr.io/xihanfun/xihan-basicapp:<版本号>
+    build: !reset null
+  backend:
+    image: ghcr.io/xihanfun/xihan-basicapp:<版本号>
+    build: !reset null
+```
+
+```bash
+docker compose pull init backend
+docker compose up -d --build    # 只构建前端
+```
+
+发布的只有后端镜像，支持 linux/amd64；前端仍在本地构建，仓库代码要与镜像是同一个版本。你改过后端代码的话，就继续用本地构建，或者推到自己的镜像仓库。
+
+## 日常命令
+
+```bash
+docker compose logs -f backend        # 看后端日志
+docker compose restart backend        # 只重启后端
+docker compose down                   # 停掉并删除容器，数据还在
+docker compose exec backend dotnet XiHan.BasicApp.Host.dll schema plan   # 预览表结构升级
+```
+
+::: danger 不要随手加 -v
+`docker compose down -v` 会连数据卷一起删，数据库和上传的文件都没了。
+:::
+
+数据在两个卷里：`db-data` 是数据库，`backend-data` 是上传的文件和加密用的密钥，两个都要[备份](/engineering/backup)。
+
+## 换 PostgreSQL 大版本
+
+不同大版本的数据文件不通用，直接改镜像标签，启动会失败，或者得到一个空库。要先导出、再导入。
+
+趁原来的数据库还在运行，停掉后端并导出：
+
+```bash
+docker compose stop backend
+docker compose exec -T db pg_dump -U xihan -d xihan_basicapp -Fc > upgrade.dump
+docker compose down
+```
+
+在 `docker-compose.yml` 里改 `db` 的镜像标签，再给它换一个新卷名，如 `db-data-new`，`db` 服务和文件末尾的 `volumes` 两处都改。原来的卷留着当退路。
+
+然后把数据导入新库，启动全部服务：
+
+```bash
+docker compose up -d --wait db
+docker compose exec -T db pg_restore -U xihan -d xihan_basicapp --no-owner --exit-on-error < upgrade.dump
+docker compose up -d
+```
+
+## 相关
+
+- 换应用的新版本：[版本升级](/engineering/upgrade)
+- 跨网络的语音视频通话：[通话中继 TURN](/engineering/turn)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/linux
+
+# Linux
+
+不用容器时，后端由 systemd 托管，前端由 Nginx 托管。这一篇从一台装好系统的服务器开始，做到后端随开机启动、健康检查通过，再交给 Nginx 接域名。
+
+## 准备
+
+服务器上装两样东西：PostgreSQL 14 以上，建好[一个账号和一个空库](/engineering/deploy)；ASP.NET Core 10 运行时，[按发行版安装](https://learn.microsoft.com/zh-cn/dotnet/core/install/linux)。然后确认：
+
+```bash
+dotnet --list-runtimes                                     # 要有 Microsoft.AspNetCore.App 10.x
+psql -h 127.0.0.1 -U xihan -d xihan_basicapp -c "select 1"  # 输入密码后能返回 1
+```
+
+再建一个运行账号和几个目录：
+
+```bash
+sudo useradd --system --home-dir /var/lib/xihan-basicapp --shell /usr/sbin/nologin basicapp
+sudo install -d /opt/xihan-basicapp /etc/xihan-basicapp /var/www/xihan-basicapp
+sudo install -d -o basicapp -g basicapp -m 750 /var/lib/xihan-basicapp /var/lib/xihan-basicapp/{files,keys,blobs,plugins}
+```
+
+<DeploySingleLinuxLayoutDiagram />
+
+程序、配置、数据分开放，换版本时只动 `/opt/xihan-basicapp`。
+
+## 发布并上传
+
+在开发机或构建机上发布，Windows 上发布的也能用：
+
+```bash
+dotnet publish backend/src/XiHan.BasicApp.Host -c Release -o ./publish/basicapp
+rsync -a --delete ./publish/basicapp/ <用户>@<服务器>:/tmp/basicapp/
+```
+
+Windows 上没有 rsync，换成 `scp -r ./publish/basicapp <用户>@<服务器>:/tmp/`，上传前先删掉服务器上的 `/tmp/basicapp`。
+
+再在服务器上放到位：
+
+```bash
+sudo rsync -a --delete /tmp/basicapp/ /opt/xihan-basicapp/
+sudo chown -R root:root /opt/xihan-basicapp
+```
+
+::: details 服务器上不想装 .NET
+发布时加 `-r linux-x64 --self-contained`，运行时会一起带上。下文的 `dotnet XiHan.BasicApp.Host.dll` 都换成 `./XiHan.BasicApp.Host`，传到服务器后先给它执行权限：`sudo chmod +x /opt/xihan-basicapp/XiHan.BasicApp.Host`。
+:::
+
+## 写配置
+
+```ini [/etc/xihan-basicapp/basicapp.env]
+# 平台库
+XiHan__Bindings__db__type=connection:relational
+XiHan__Bindings__db__provider=postgresql
+XiHan__Bindings__db__value='Host=127.0.0.1;Port=5432;Database=xihan_basicapp;Username=xihan;Password=<密码>;Maximum Pool Size=200'
+
+# 两把密钥，各用 openssl rand -base64 48 生成
+XiHan__Security__Jwt__Secret='<随机串>'
+XiHan__ObjectStorage__SignedUrls__Secret='<另一个随机串>'
+
+# 只在第一次执行 seed 时使用
+BasicApp__Seed__SuperAdminPassword='<初始密码>'
+
+# 数据都放到 /var/lib/xihan-basicapp
+BasicApp__Files__LocalRootPath=/var/lib/xihan-basicapp/files
+BasicApp__DataProtection__KeysDirectory=/var/lib/xihan-basicapp/keys
+XiHan__ObjectStorage__FileSystem__RootPath=/var/lib/xihan-basicapp/blobs
+BasicApp__Plugins__CacheDirectory=/var/lib/xihan-basicapp/plugins
+```
+
+带分号、空格的值要用单引号包起来：这个文件除了 systemd 读，下面还要在 shell 里载入。里面有密钥，把权限收紧：
+
+```bash
+sudo chown root:basicapp /etc/xihan-basicapp/basicapp.env
+sudo chmod 640 /etc/xihan-basicapp/basicapp.env
+```
+
+## 初始化
+
+以运行账号执行，建表并写入初始数据：
+
+```bash
+sudo -u basicapp bash -c 'set -a; . /etc/xihan-basicapp/basicapp.env; set +a; cd /opt/xihan-basicapp && dotnet XiHan.BasicApp.Host.dll schema upgrade'
+sudo -u basicapp bash -c 'set -a; . /etc/xihan-basicapp/basicapp.env; set +a; cd /opt/xihan-basicapp && dotnet XiHan.BasicApp.Host.dll seed'
+```
+
+第一条会输出一行带 `"applied"` 的 JSON，第二条输出 `{"status":"completed",…}`。输出的是错误码时，对照[部署总览](/engineering/deploy)里的表改配置，改好再执行，两条都可以重复跑。
+
+不要用 root 执行，否则生成的密钥文件归 root，服务启动后读不到。
+
+## 用 systemd 托管
+
+```ini [/etc/systemd/system/xihan-basicapp.service]
+[Unit]
+Description=XiHan BasicApp
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=basicapp
+Group=basicapp
+WorkingDirectory=/opt/xihan-basicapp
+ExecStart=/usr/bin/dotnet /opt/xihan-basicapp/XiHan.BasicApp.Host.dll
+EnvironmentFile=/etc/xihan-basicapp/basicapp.env
+Restart=always
+RestartSec=10
+# 应用要 30 秒收尾：处理完手上的请求和消息
+KillSignal=SIGINT
+TimeoutStopSec=35
+SyslogIdentifier=xihan-basicapp
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`WorkingDirectory` 不能省，`appsettings.json` 从当前目录读。启动并检查：
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now xihan-basicapp
+curl -fsS http://127.0.0.1:9710/health/ready    # {"status":"pass","state":"Ready"}
+```
+
+日志都在 journald 里：
+
+```bash
+journalctl -u xihan-basicapp -f                     # 跟踪
+journalctl -u xihan-basicapp --since "10 min ago"   # 最近十分钟
+```
+
+改了环境文件后执行 `sudo systemctl restart xihan-basicapp`。
+
+正常启动时，日志末尾有 `Now listening on: http://localhost:9710`。起不来就看最后的错误：
+
+```bash
+systemctl status xihan-basicapp
+journalctl -u xihan-basicapp -n 100 --no-pager
+```
+
+| 看到 | 原因 |
+| --- | --- |
+| `status=203/EXEC` | `ExecStart` 里的路径不对，用 `which dotnet` 核对；自包含的程序还要有执行权限 |
+| `Failed to load environment files` | `EnvironmentFile` 的路径写错了 |
+| `Startup aborted: schema upgrade failed` | 连不上库，或[表结构升级](/engineering/schema)出错，原因写在同一行后面 |
+| `Access to the path '…' is denied` | 数据目录不归 `basicapp`，或还有目录指在程序目录里 |
+| `address already in use` | 9710 被占，常见的是 Supervisor 或手动启动的那份还在跑 |
+
+## 已经在用 Supervisor
+
+仓库里有现成的 `backend/deploy/xihan-basicapp.ini`，目录、账号和环境文件都与上面一致，放进去就能用：
+
+```bash
+# RHEL 系放 /etc/supervisord.d/xihan-basicapp.ini
+sudo cp xihan-basicapp.ini /etc/supervisor/conf.d/xihan-basicapp.conf
+sudo supervisorctl reread
+sudo supervisorctl update
+```
+
+它和 systemd 只能启用一个，否则两份进程抢同一个端口。
+
+## 接上前端和 HTTPS
+
+后端只监听本机的 9710，现在还不能从浏览器访问。接着照 [Nginx 与 HTTPS](/engineering/nginx) 构建前端、配上域名和证书，再回到[部署总览](/engineering/deploy)做上线前检查。
+
+## 相关
+
+- 换新版本：[版本升级](/engineering/upgrade)
+- 起不来时怎么查：[常见问题与排查](/reference/troubleshooting)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/monitoring
+
+# 监控与日志
+
+先接上健康检查，出问题时才能第一时间知道；再学会看日志，知道问题出在哪。这两样不用装任何东西，要看指标和调用链时再接 OpenTelemetry。
+
+## 它现在正常吗
+
+```bash
+curl http://127.0.0.1:9710/health/ready    # {"status":"pass","state":"Ready"}
+```
+
+| 地址 | 回答什么 | 不正常时 |
+| --- | --- | --- |
+| `/health/startup` | 启动完了没有 | 503 |
+| `/health/ready` | 能不能接请求 | 503 |
+| `/health/live` | 进程有没有坏掉、要不要重启 | 503 |
+
+返回 502 或连不上，是进程没起来，或正在升级表结构；去看下面的运行日志。
+
+监控系统定时取 `/health/ready`，除了看状态码，还要看 `state`。数据库断开这类情况是 `Degraded`：状态码仍是 200，应用还在运行，但有东西坏了。只看状态码会漏掉。
+
+哪一项坏了、原因是什么，在「平台管理 › 系统监控 › 服务监控」里看，那里还有 CPU、内存和磁盘。最常见的几项：
+
+| 健康项 | 降级说明 |
+| --- | --- |
+| `persistence.sqlsugar.database` | 平台库连不上 |
+| `caching.redis.connection` | Redis 断开 |
+| `messaging.outbox.backlog` | 消息积压超过 1000 条或 5 分钟，或者有处理失败、不再重试的消息 |
+| `objectstorage.store.<名称>` | 某个文件存储连不上 |
+| `basicapp.schema` | 有租户的独立库没升级成功，见[表结构升级](/engineering/schema) |
+| `basicapp.plugins` | 有插件加载失败 |
+
+## 让平台自动处理
+
+Kubernetes 用三个探针，停机宽限要比应用的 30 秒收尾长一点：
+
+```yaml
+spec:
+  terminationGracePeriodSeconds: 35
+  containers:
+    - name: backend
+      startupProbe:
+        httpGet: { path: /health/startup, port: 9710 }
+        periodSeconds: 10
+        failureThreshold: 30     # 给表结构升级留 5 分钟
+      readinessProbe:
+        httpGet: { path: /health/ready, port: 9710 }
+        periodSeconds: 10
+      livenessProbe:
+        httpGet: { path: /health/live, port: 9710 }
+        periodSeconds: 10
+```
+
+应用升级完表结构才开始监听，在那之前端口是不通的。启动探针给的时间太短，会在升级途中把它杀掉。
+
+Docker Compose 的镜像里没有 `curl`，用 bash 自带的网络功能检查：
+
+```yaml [docker-compose.yml]
+  backend:
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9710 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          grep -q '"status":"pass"' <&3
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+```
+
+## 看日志
+
+<DeployOpsLogFlowDiagram />
+
+日志有两份，用处不同：
+
+- **运行日志**：程序自己的输出，只写到控制台，不写文件。用 `docker compose logs -f backend` 或 `journalctl -u xihan-basicapp -f` 看，启动失败、连不上依赖都在这里。
+- **审计日志**：谁在什么时候做了什么、哪里报了异常，存在数据库里，在「平台管理 › 系统日志」里查，见[审计日志](/advanced/auditing)。
+
+一次正常的启动，运行日志末尾有 `Now listening on`。出问题时先搜这几句：
+
+| 日志里有 | 说明 |
+| --- | --- |
+| `Startup aborted` | 启动中断了，原因写在同一行后面 |
+| `Application state is 'Degraded'`、`changed from … to Degraded` | 某个依赖坏了，写着是哪一项 |
+| `SQL failed` | SQL 执行出错，附带那条 SQL |
+
+用户反馈某个操作报错时，先到「异常日志」按时间和账号找，再从「链路追踪」看那次请求前后发生了什么。
+
+要送进日志平台时，把控制台输出换成一行一条的 JSON：
+
+```ini
+Logging__Console__FormatterName=json
+Logging__Console__FormatterOptions__UseUtcTimestamp=true
+Logging__Console__FormatterOptions__TimestampFormat=yyyy-MM-ddTHH:mm:ss.fffK
+```
+
+排查时可以临时调低级别，看完改回去，量很大：
+
+```ini
+Logging__LogLevel__XiHan=Debug
+```
+
+::: warning 容器日志要限制大小
+Docker 缺省不清理容器日志，时间长了会占满磁盘。给后端加上：
+
+```yaml [docker-compose.yml]
+  backend:
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+```
+:::
+
+## 查慢 SQL
+
+执行超过 1 秒的 SQL 和执行出错的 SQL，缺省就会写进运行日志，搜 `Slow SQL took` 和 `SQL failed`。都在 `BasicApp:Database` 下调：
+
+| 配置 | 缺省 | 说明 |
+| --- | --- | --- |
+| `SlowSqlThresholdMilliseconds` | `1000` | 超过多少毫秒算慢 |
+| `LogSql` | `false` | 记下每一条 SQL，只在排查时短时间打开 |
+
+## 接 OpenTelemetry
+
+已经有 Grafana、Jaeger 这类平台时，配一个接收地址，调用链、指标和日志会一起发过去：
+
+```ini
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+XiHan__Observability__OpenTelemetry__ServiceName=basicapp-prod
+```
+
+没配地址就什么都不发。请求量大时用 `XiHan__Observability__OpenTelemetry__SamplingRatio=0.1` 只采一部分。最有用的两个指标是 `xihan.invocations`（调用次数）和 `xihan.invocation.duration`（耗时），按操作分组就能看出哪个接口慢、哪个在报错。
+
+## 该设哪些告警
+
+| 看什么 | 什么时候告警 |
+| --- | --- |
+| `/health/ready` | 不通，或者 `state` 不是 `Ready` |
+| 磁盘 | 数据库和数据目录所在的盘，用到八成 |
+| 证书 | 到期前两周 |
+| 备份 | 当天没有产生新文件，或者大小明显变小 |
+
+定时任务失败会自动给平台管理员发站内信，配了邮件时同时发邮件。收件的角色和发送间隔在系统参数「作业失败告警」里改。
+
+## 审计日志会不会越来越大
+
+不会，过期的每天自动删，保留几天、哪些不记，见[审计日志](/advanced/auditing#日志太多怎么办)。日志按月分表，每个月第一次写入时建新表，所以应用用的数据库账号要一直有建表权限。
+
+## 相关
+
+- 按现象查原因：[常见问题与排查](/reference/troubleshooting)
+- 开发时按一个追踪 ID 查到底：[调试](/basics/debugging)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/nacos
+
+# 配置中心 Nacos
+
+实例多了以后，改一项配置要登录每台机器。接上 [Nacos](https://nacos.io)，配置集中放在一处，各实例启动时去取。只有一两台机器时没有必要，环境文件更简单。
+
+BasicApp 自带 Nacos 支持，不用装包也不用写代码，配上地址就生效，2.x 和 3.x 都能用。
+
+## 接上已有的 Nacos
+
+给每个实例加上连接信息：
+
+```ini
+XiHan__Configuration__Nacos__ServerAddresses=https://nacos.example.com
+XiHan__Configuration__Nacos__Tenant=basicapp-prod
+XiHan__Configuration__Nacos__Group=XIHAN_BASICAPP
+XiHan__Configuration__Nacos__UserName=basicapp
+XiHan__Configuration__Nacos__Password=<应用账号密码>
+```
+
+- `Tenant` 填命名空间的 ID，不是名称。一个环境一个命名空间，测试和正式就不会混。
+- 有多个 Nacos 节点时，地址用逗号隔开。
+- 带账号时地址要用 `https`。只在内网且确认链路安全时，才加上 `XiHan__Configuration__Nacos__AllowInsecureHttp=true` 改用 `http`。
+
+然后在 Nacos 里新建一份配置，Data ID 固定是 `xihan-basicapp.json`，格式选 JSON，内容和 `appsettings.json` 同样的结构，只写要改的项：
+
+```json [xihan-basicapp.json]
+{
+  "BasicApp": {
+    "ApiDocs": { "Enabled": false },
+    "Modules": { "AI": { "Enabled": false } }
+  },
+  "Logging": {
+    "LogLevel": { "Default": "Information", "Microsoft.AspNetCore": "Warning" }
+  }
+}
+```
+
+<DeployNacosTopologyDiagram />
+
+重启实例，能正常起来就说明取到了：取不到时应用会启动失败。想再确认一下，在 Nacos 里把 `Microsoft.AspNetCore` 改成 `Information`：不用重启，半分钟内日志里会出现每个请求的记录。看完改回去。
+
+## 哪些放进 Nacos，哪些不放
+
+Nacos 的优先级最高，同一项会盖过环境变量和命令行。所以两边不要重复写，免得改了环境变量却不起作用。
+
+| 放进 Nacos | 留在环境文件里 |
+| --- | --- |
+| 模块开关、跨域、日志级别、限流、登录锁定等各实例一致的设置 | 数据库连接串、两把密钥、初始密码、第三方登录的密钥 |
+| | 每台机器不同的：监听地址、受信代理、数据目录 |
+| | Nacos 自己的地址和账号 |
+
+密钥不放进去，是因为能看这份配置的人都能看到明文，历史版本里也会一直留着。
+
+## 改了之后要不要重启
+
+| 改了什么 | 什么时候生效 |
+| --- | --- |
+| `Logging:LogLevel` | 马上。2.x 几秒内，3.x 最多 30 秒 |
+| 其他所有配置 | 重启实例后 |
+
+应用在启动时把配置读一遍，运行中不再看。多个实例逐台重启就不会停服，见[多实例集群](/engineering/cluster)。重启期间前后两份配置同时在用，模块开关这类影响菜单的改动放在没人用的时候做。
+
+## 从零装一个 Nacos
+
+单机跑一个 3.x，数据放在卷里：
+
+```bash
+docker run -d --name nacos --restart unless-stopped \
+  -p 127.0.0.1:8848:8848 -p 127.0.0.1:8081:8080 \
+  -e MODE=standalone \
+  -e NACOS_AUTH_ENABLE=true \
+  -e NACOS_AUTH_TOKEN='<openssl rand -base64 48 的输出>' \
+  -e NACOS_AUTH_IDENTITY_KEY='<随机串>' \
+  -e NACOS_AUTH_IDENTITY_VALUE='<另一个随机串>' \
+  -e JVM_XMS=512m -e JVM_XMX=512m -e JVM_XMN=256m \
+  -v nacos-data:/home/nacos/data \
+  nacos/nacos-server:v3.3.1
+```
+
+8848 是应用用的端口，后端在别的机器上时换成内网地址，不要对公网开放。8081 是控制台。启动后设管理员密码，再建命名空间和一个只读账号给应用用：
+
+```bash
+N=http://127.0.0.1:8848/nacos
+curl -X POST $N/v3/auth/user/admin --data-urlencode 'password=<管理员密码>'
+
+TOKEN=$(curl -s -X POST $N/v3/auth/user/login -d username=nacos \
+  --data-urlencode 'password=<管理员密码>' | sed -E 's/.*"accessToken":"([^"]+)".*/\1/')
+H="Authorization: Bearer $TOKEN"
+
+# 命名空间
+curl -X POST -H "$H" $N/v3/admin/core/namespace \
+  -d namespaceId=basicapp-prod -d namespaceName=basicapp-prod -d namespaceDesc=BasicApp
+
+# 应用账号，对这个命名空间只读
+curl -X POST -H "$H" $N/v3/auth/user -d username=basicapp --data-urlencode 'password=<应用账号密码>'
+curl -X POST -H "$H" $N/v3/auth/role -d role=basicapp-reader -d username=basicapp
+curl -X POST -H "$H" $N/v3/auth/permission -d role=basicapp-reader \
+  --data-urlencode 'resource=basicapp-prod:*:*' -d action=r
+
+# 发布配置，内容取自本地文件；以后在控制台里改也行
+curl -X POST -H "$H" $N/v3/admin/cs/config -d dataId=xihan-basicapp.json \
+  -d groupName=XIHAN_BASICAPP -d namespaceId=basicapp-prod -d type=json \
+  --data-urlencode content@xihan-basicapp.json
+```
+
+::: warning 用 2.x 时要多给一条权限
+应用账号除了自己的命名空间，还要对公共命名空间有读权限，资源写 `:*:*`。少了它启动时能读到配置，但之后的改动收不到，标准错误里反复出现 `listen failed with status 403`。
+:::
+
+## Nacos 出问题时会怎样
+
+运行中断开没有影响：继续用最后一份配置，并一直重试，恢复后自动接上。启动时取不到则直接启动失败，不会带着本地的值跑起来，免得你以为改动已经生效。所以 Nacos 维护期间不要重启应用。
+
+启动失败时，日志最后有 `Remote configuration namespace 'xihan-basicapp.json' could not be loaded`，括号里是原因：
+
+| 错误码 | 怎么办 |
+| --- | --- |
+| `CONFIGURATION_NOTFOUND_001` | 没有这份配置。核对 Data ID、分组，以及命名空间填的是不是 ID |
+| `CONFIGURATION_UNAVAILABLE_001` | 连不上，或账号密码、权限不对。看上一行 `Nacos:` 开头的说明 |
+| `CONFIGURATION_VALIDATION_001` | 内容不是合法的 JSON，常见的是少了引号或括号 |
+
+提示 `Nacos credentials would be sent in clear text` 时，把地址换成 `https`，或者按上文允许 `http`。这些都写到标准错误，用 `docker logs` 或 `journalctl` 能看到。
+
+## 相关
+
+- 环境变量、配置文件之间谁覆盖谁：[配置](/basics/configuration)
+- 每一项的含义：[配置项](/reference/configuration)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/nginx
+
+# Nginx 与 HTTPS
+
+前面放一个 Nginx，做三件事：托管前端文件、把后端路径转发给 9710、对外提供 HTTPS。前后端共用一个域名，不用配跨域。下面以 `admin.example.com` 为例，后端与 Nginx 在同一台机器上，并且 `curl http://127.0.0.1:9710/health/ready` 已经能返回 `pass`。
+
+## 装 Nginx
+
+```bash
+sudo apt install nginx rsync                 # RHEL 系用 dnf
+sudo systemctl enable --now nginx
+sudo ufw allow 80/tcp && sudo ufw allow 443/tcp   # 开了 ufw 才需要
+```
+
+浏览器打开 `http://admin.example.com`，看到 Nginx 的欢迎页，说明域名和端口都通了。一直转圈打不开，是云安全组没放行 80，或域名还没解析过来。
+
+## 构建前端
+
+用 Docker Compose 部署的跳过这一节，前端已经在容器里。其他情况在装了 Node 24 和 pnpm 11 的机器上构建，再传到服务器：
+
+```bash
+cd frontend
+pnpm install --no-frozen-lockfile
+pnpm build    # 产物在 dist/
+```
+
+把 `dist/` 里的文件放到服务器的 `/var/www/xihan-basicapp/`，在服务器上构建的可以直接同步：
+
+```bash
+sudo rsync -a --delete dist/ /var/www/xihan-basicapp/
+```
+
+前后端同一个域名时不用写后端地址。要换标题、Logo，照 `.env.example` 建一份 `.env.production` 再构建，并把里面的 `VITE_API_BASE_URL` 留空。
+
+## 签发证书
+
+先只配 80 端口：一段给 Let's Encrypt 验证用，其余跳转到 HTTPS。
+
+```nginx [/etc/nginx/conf.d/xihan-basicapp.conf]
+server {
+    listen 80;
+    listen [::]:80;
+    server_name admin.example.com;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+```
+
+装好 [certbot](https://certbot.eff.org/instructions)，然后签发：
+
+```bash
+sudo mkdir -p /var/www/letsencrypt
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot certonly --webroot -w /var/www/letsencrypt -d admin.example.com \
+  --deploy-hook "systemctl reload nginx"
+```
+
+看到 `Successfully received certificate` 就成了，之后会自动续期，续好了重新加载 Nginx。签发失败时看输出：
+
+- `NXDOMAIN`：域名没有解析记录。
+- `Timeout during connect`：80 端口从公网访问不到，查安全组和防火墙。
+- `Invalid response … 404`：请求没走到上面这段配置，多半是 Nginx 没重新加载，或 `server_name` 写错。
+
+已经有证书的跳过这一步，下面换成自己的文件路径。证书文件里要把中间证书也拼进去，否则电脑上正常、部分手机会报不受信任。
+
+## 配置站点
+
+几个路径用的转发头一样，先放进一个公共文件：
+
+```nginx [/etc/nginx/xihan-proxy.conf]
+proxy_http_version 1.1;
+proxy_set_header Host              $host;
+proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_set_header X-Forwarded-Host  $host;
+```
+
+再往站点配置里追加 443：
+
+```nginx [/etc/nginx/conf.d/xihan-basicapp.conf]
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;                      # Nginx 1.25.1 之前写成 listen 443 ssl http2
+    server_name admin.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/admin.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/admin.example.com/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    root  /var/www/xihan-basicapp;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # 接口、文件上传下载、第三方登录
+    location /api/ {
+        include /etc/nginx/xihan-proxy.conf;
+        client_max_body_size 100m;
+        proxy_pass http://127.0.0.1:9710;
+    }
+
+    # 本机存储的文件地址，大文件的分片也传到这里
+    location /blobs/ {
+        include /etc/nginx/xihan-proxy.conf;
+        client_max_body_size 100m;
+        proxy_pass http://127.0.0.1:9710;
+    }
+
+    # 实时推送，长连接
+    location /hubs/ {
+        include /etc/nginx/xihan-proxy.conf;
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 300s;
+        proxy_pass http://127.0.0.1:9710;
+    }
+
+    # 第三方平台的回调
+    location /webhooks/ {
+        include /etc/nginx/xihan-proxy.conf;
+        proxy_pass http://127.0.0.1:9710;
+    }
+
+    location /health/ {
+        proxy_pass http://127.0.0.1:9710;
+    }
+}
+```
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+curl -fsS https://admin.example.com/health/ready    # {"status":"pass","state":"Ready"}
+```
+
+浏览器打开 `https://admin.example.com`，应看到登录页，地址栏没有证书告警。
+
+## 不对的时候
+
+先看 `/var/log/nginx/error.log` 的最后几行：
+
+| 现象 | 日志里有 | 怎么办 |
+| --- | --- | --- |
+| 502 | `connect() failed (111: Connection refused)` | 后端没起来，或还在升级表结构 |
+| 502 | `(13: Permission denied) while connecting to upstream` | RHEL 系执行 `sudo setsebool -P httpd_can_network_connect 1` |
+| 传文件报 413 | `client intended to send too large body` | `/api/` 和 `/blobs/` 都要写 `client_max_body_size` |
+| 仍是 Nginx 欢迎页 | 没有 | `server_name` 和访问的域名不一致，或没重新加载 |
+| 登录页能开，验证码出不来 | 没有 | `/api/` 那段没写对，请求被当成前端文件处理了 |
+
+实时推送单独看：登录后按 F12，在网络面板筛选 WS 再刷新，`/hubs/notification` 的状态应是 101。控制台里出现 `Failed to start the transport 'WebSockets'`，是 `/hubs/` 少了 `Upgrade` 和 `Connection` 两个头，或外面还有一层代理没开 WebSocket。这时会退回别的方式接收消息，功能看着正常，但更慢、更占连接。
+
+## 每个路径为什么要单独写
+
+<DeploySingleNginxRoutesDiagram />
+
+- **`/api/` 和 `/blobs/` 都要放开大小限制。** Nginx 缺省只收 1 MB，超过就返回 413。16 MiB 以内的文件走 `/api/`，更大的切片后走 `/blobs/`，漏了后一个就只有大文件传不上去。这个值不小于 `BasicApp:Files:MaxUploadBytes`，缺省 100 MB。
+- **`/hubs/` 是长连接。** 要允许协议升级，读超时也要放长，否则会被 Nginx 中途断开。
+- **其他后端路径不要转发。** `/events`、`/operations.proto`、`/openapi.json`、`/scalar` 只给内网用。要让外部的 AI 客户端连进来时，才另加一段 `/mcp`。
+
+::: warning 只用 HTTP 时有些功能用不了
+浏览器只在 HTTPS 或 localhost 下开放麦克风、摄像头和通行密钥。内网临时用 HTTP，可以把 443 那几段 `location` 直接写进 80 的 `server`，但通话和通行密钥登录不可用。
+:::
+
+## 让后端拿到真实 IP
+
+登录日志、访问策略和限流都按客户端 IP 判断。登录后看「平台管理 › 系统日志 › 登录日志」，IP 应是你的公网地址；看到的是 Nginx 的地址，就是没登记。后端只相信本机转发来的头，Nginx 在另一台机器上时把它写进后端配置，再重启后端：
+
+```ini
+BasicApp__ForwardedHeaders__KnownProxies__0=10.0.0.5
+# 或者整个网段
+BasicApp__ForwardedHeaders__KnownNetworks__0=10.0.0.0/24
+```
+
+Nginx 前面还有一层负载均衡时，把那一层的地址也登记上，并把 `BasicApp__ForwardedHeaders__ForwardLimit` 设为 `2`。不要图省事写成 `0.0.0.0/0`，那样谁都能伪造自己的 IP。网段要写成 `10.0.0.0/24` 这样末尾是 0 的形式，写成 `10.0.0.5/24` 后端会启动失败，提示 `is not a CIDR network`。
+
+## 经 CDN 回源
+
+域名走 CDN 时，改成读 CDN 写入客户端地址的那个头：
+
+```ini
+BasicApp__ForwardedHeaders__ClientIpHeader=CF-Connecting-IP
+```
+
+| 服务商 | 头名 |
+| --- | --- |
+| Cloudflare | `CF-Connecting-IP` |
+| 腾讯云 EdgeOne | `EO-Connecting-IP` |
+| 阿里云 CDN | `Ali-Cdn-Real-Ip` |
+
+同时在防火墙里只放行 CDN 的回源网段。否则绕过 CDN 直接访问源站的人，可以自己带上这个头冒充任意 IP。
+
+## 固定对外地址
+
+第三方登录的回调地址和开放平台的签发者，缺省按当前请求的域名推出。有多个域名能访问到后端时，把它们写死：
+
+```ini
+BasicApp__Auth__OAuth__CallbackBaseUrl=https://admin.example.com
+BasicApp__OpenPlatform__Issuer=https://admin.example.com/api/oauth2
+```
+
+对外不是 443 端口时，还要把公共文件里 `Host` 和 `X-Forwarded-Host` 的 `$host` 换成 `$http_host`，否则推出来的地址会少了端口。
+
+## 相关
+
+- HSTS 等安全响应头：[安全加固](/engineering/security)
+- 多台后端的负载均衡写法：[多实例集群](/engineering/cluster)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/process
+
+# 开发流程
+
+一次改动从建分支到提交，按这里的顺序走一遍，推上去后 CI 基本不会红。
+
+## 从哪条分支开始
+
+小改动直接在 `dev` 上做。新功能，或者同时有几件事在做，就给每件事开一个 worktree，目录互相独立，不用来回切分支：
+
+```bash
+git worktree add -b feat/<名字> .claude/worktrees/<名字> dev
+```
+
+分支按用途起名：
+
+| 前缀 | 用途 |
+| --- | --- |
+| `feat/<名字>` | 新功能、增强，以及重构、性能、文档、测试 |
+| `fix/<名字>` | 修缺陷 |
+| `issue/<编号>` | 处理某个 GitHub Issue |
+| `pr/<编号>-review` | 拉别人的 PR 下来审 |
+
+`main` 和 `preview` 只在发版时由 `dev` 快进，不要直接往上提交。
+
+新 worktree 里没有依赖，先还原再干活：
+
+```bash
+dotnet restore backend/XiHan.BasicApp.slnx
+cd frontend && pnpm install --no-frozen-lockfile
+```
+
+仓库不提交前端锁文件，加 `--frozen-lockfile` 会直接失败。
+
+## 新功能先写方案
+
+改动只有几处就跳过这一步。做一个完整的新功能时，先在 `plans/` 写一份 `<功能>方案.md`，把下面几样定下来再写代码：
+
+- 操作 ID、请求与响应的字段
+- 权限码，给平台用还是给租户用
+- 页面的路由与组件路径
+- 新增的表和字段
+- 失败时返回哪些错误码
+
+这几样前后端都要用，写到一半再改，两边都得返工。功能做完后，把用法写进 `docs/`，方案文件删掉。
+
+## 按这个顺序改
+
+1. **后端**：实体 → 操作 → 权限码 → 页面登记 → 文案。
+2. **后端测试**：写或改对应的集成测试，跑通。
+3. **导出契约**：后端的接口变了就要做，见下一节。
+4. **前端**：页面、文案、测试。
+5. **文档**：用法变了，同时改 `docs/`。
+
+同一个功能的后端、前端、契约生成物、测试与文档放进同一个提交。照着做一遍可以看[第一个功能：后端](/tutorial/backend)。
+
+## 接口变了，重新导出契约
+
+动过下面任何一样，都要重新导出：操作、请求或响应的字段、权限码、页面登记、实时推送的方法。
+
+```bash
+# 仓库根目录
+dotnet run --project backend/src/XiHan.BasicApp.Host -- contracts export --out "$PWD/frontend/contracts"
+cd frontend && pnpm gen:contracts
+```
+
+`git status` 里应该能看到 `frontend/contracts/` 与 `frontend/packages/contracts/` 有变化，和后端改动一起提交。漏了这一步，CI 的「契约漂移门禁」会失败；生成的文件不要手改，下次导出就会被覆盖。
+
+::: warning --out 要写绝对路径
+`dotnet run` 以 Host 工程目录为当前目录，写成 `--out frontend/contracts` 会导出到 `backend/src/XiHan.BasicApp.Host/frontend/contracts`，前端拿到的还是旧契约。
+:::
+
+## 提交前检查
+
+先跑测试，通过了再跑门禁，不要同时跑。只跑改到的部分，完整的一遍交给 CI，怎么单独跑见[测试](/engineering/testing)。
+
+::: code-group
+
+```bash [后端]
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Class UsersHttpTests
+pwsh -File backend/scripts/Test-Project.ps1 Architecture
+dotnet build backend/XiHan.BasicApp.slnx -c Release
+```
+
+```bash [前端]
+cd frontend
+pnpm test modules/identity
+pnpm check
+pnpm build
+```
+
+:::
+
+后端的 Release 构建把警告当错误，有一条警告就不通过。前端的 `pnpm check` 依次跑十项，遇到第一个失败就停：
+
+| 检查 | 失败时怎么改 |
+| --- | --- |
+| `type-check` | 修类型错误 |
+| `lint` | 先跑 `pnpm lint:fix`，剩下的手工改 |
+| `px:check` | 样式里写了裸 `px`，换成 XiHan.UI 的令牌 |
+| `token:check` | 用了不存在的 `--xh-*` 令牌，检查拼写 |
+| `i18n:check` | 10 个语言文件的键不一致，补齐缺的 |
+| `modules:check` | 模块目录缺 `setup.ts`、`locales/` 或 `views/` |
+| `tests:check` | 测试没放在 `tests/` 下，或没用 `.spec.ts` 结尾 |
+| `headers:check` | 缺版权头，跑 `node scripts/check-headers.mjs --write` 补上 |
+| `contracts:check` | 契约改了没重新生成，跑 `pnpm gen:contracts` |
+| `permissions:check` | 代码里写了契约中没有的权限码 |
+
+改了页面，还要在浏览器里实际看一遍：亮色与暗色、窄屏、只用键盘操作。
+
+## 写提交信息
+
+只写一行，格式是 `<type>(<scope>): <中文说明>`，说明不超过 40 个字，讲这次改动的结果：
+
+```text
+feat(notification): 换语言只用 /language，去掉消息下的语言按钮
+fix(settings): 站点图片的匿名地址只出四种图片类型并带沙箱 CSP
+```
+
+- **type**：`feat`、`fix`、`refactor`、`perf`、`docs`、`style`、`test`、`build`、`ci`、`chore`、`revert`。
+- **scope**：`backend`、`frontend`、`docs`、`ci`，或能力包的短名，如 `identity`、`workflow`。前后端一起改的功能写包名。
+- 改了接口、权限码、表结构或公开的配置键，别人升级要动手的，在冒号前加 `!`，如 `feat(files)!: …`。
+
+40 个字写不下，多半是把几件事放进了一个提交，拆开再提。
+
+## 提 PR
+
+PR 提到 `dev`，按模板填写变更类型、影响范围与自测清单，模板在 `.github/PULL_REQUEST_TEMPLATE.md`。只改 `docs/` 不会触发 CI，改了代码会跑下面五项。
+
+## CI 红了
+
+点开失败的那一项，日志里有具体的测试类或检查名，在本机单独跑它：
+
+| 失败的任务 | 本机怎么重现 |
+| --- | --- |
+| 后端构建、测试与架构门禁 | 有编译警告就跑 Release 构建；测试失败就用 `Test-Project.ps1` 跑日志里的那个类 |
+| 集成测试（库名 1/3） | 只在这种数据库上失败。设好 `XIHAN_TEST_DB` 再跑那个类，见[测试](/engineering/testing) |
+| 契约漂移门禁 | 接口改了没重新导出，照上面「接口变了」一节做一遍，提交生成的文件 |
+| 前端门禁、单测与构建 | `pnpm check` 会停在同一项；单测失败就 `pnpm test <包>` |
+| 端到端冒烟 | 在任务页面下载 `e2e-report`，里面有失败时的截图和操作轨迹 |
+
+自己没动过的地方红了，先看 `dev` 最近一次 CI，可能本来就是红的。
+
+## 相关
+
+- 改了实体要不要写升级脚本：[表结构升级](/engineering/schema)
+- 让 AI 按这套流程干活：[用 AI 辅助开发](/engineering/ai)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/schema
+
+# 表结构升级
+
+加表、加字段、加索引不用写 SQL。改好实体，新版本第一次启动时会自动把缺的补上，升级完才开始接请求。只有改名、改类型、删字段和搬数据，才需要写一个脚本。
+
+## 加字段：只改实体
+
+```csharp
+[SugarColumn(ColumnName = "website", Length = 256, IsNullable = true, ColumnDescription = "官网")]
+public string? Website { get; set; }
+```
+
+- 开发环境每次启动都会补上，重启后端就能看到新列。
+- 正式环境在**应用版本号变了之后**第一次启动时补。发布前记得改 `backend/Directory.Build.props` 里的 `<Version>`，这是最容易漏的一步：版本号没变，新加的列不会建出来，页面打不开，日志里是 `42703: column … does not exist`。
+- 表里已经有数据时，新加的字符串和日期字段要允许为空，否则加列会失败，日志里是 `contains null values`。
+- 自动升级只加不减：从实体里删掉的字段，库里的列还在；改了长度或类型，库里也不会跟着变。
+
+## 什么时候要写脚本
+
+| 改动 | 要不要脚本 |
+| --- | --- |
+| 加表、加列、加索引 | 不要 |
+| 改列名、改表名 | 要。不写的话会多出一个空的新列，原来的数据留在旧列里 |
+| 改类型、改长度、可空改成必填 | 要 |
+| 删列、删表、删索引 | 要 |
+| 按规则填充或搬动已有数据 | 要 |
+
+## 写一个脚本
+
+以客户表的 `phone` 改名为 `mobile` 为例。在宿主工程的 `Schema` 目录里，按「版本号 / 库类型」建目录，版本号是这次要发布的版本：
+
+```sql [Schema/<版本号>/postgresql/0001-customer-mobile.sql]
+-- 客户表的 phone 改名为 mobile
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns
+               WHERE table_schema = current_schema()
+                 AND table_name = 'crm_customer' AND column_name = 'phone') THEN
+        ALTER TABLE crm_customer RENAME COLUMN phone TO mobile;
+    END IF;
+END
+$$;
+```
+
+写的时候记住这几点：
+
+- **先判断再改。** 脚本可能因为中途失败被重新执行，已经改过的要能跳过。
+- **每种在用的库各写一份**，目录名是 `postgresql`、`mysql`、`sqlserver`。只部署在一种库上时写一份就行。
+- **脚本先跑，补表补列在后。** 所以可以在脚本里改名、填数据，剩下的新列和新索引交给自动补。
+- **文件按文件名排序执行**，用 `0001-`、`0002-` 开头。
+- **租户独立库的表**，脚本放在库类型目录下的 `tenant/` 里。
+
+仓库里 `Schema` 目录下有现成的例子，加列、回填、改成必填、删索引都有，三种库的写法可以对照着看。
+
+::: warning 版本号比库里低的脚本不会执行
+升级时只执行比库里记录的结构版本更高的目录，这个版本在「版本管理」页上能看到。你的项目自己从 `1.0.0` 重新编号时要留意，目录名仍要比它大。新建的库直接按实体建成最新结构，不跑任何脚本。
+:::
+
+## 先预览，再执行
+
+`schema plan` 只看不改，列出要执行的脚本、要建的表和要加的列：
+
+```bash
+dotnet XiHan.BasicApp.Host.dll schema plan      # 预览
+dotnet XiHan.BasicApp.Host.dll schema upgrade   # 执行
+```
+
+执行成功会输出一行 JSON，`applied` 里列着这次做的每一步；没有可做的就是空的 `[]`。
+
+也可以在「平台管理 › 系统服务 › 版本管理」里点「预览升级」。每一步执行了什么 SQL、花了多久、在哪台机器上，记在同一目录下的「升级记录」里。
+
+大表改类型会锁表。上线前先把正式库的备份还原到测试环境，跑一遍看耗时。
+
+## 升级时别的实例会怎样
+
+多个实例同时启动时，只有一个执行升级，其余的等它，最多等 10 分钟。已经在运行的实例会暂停服务，对请求返回 503，升级完自动恢复，见[多实例集群](/engineering/cluster)。
+
+## 失败了怎么办
+
+- **平台库失败**：应用启动中断，日志里有 `Startup aborted: schema upgrade failed` 和具体原因。改好脚本或数据后重新启动，会从失败的那个版本接着跑。
+- **某个租户的独立库失败**：应用照常启动，只有这个租户不可用。处理好原因后，在「版本管理」里点它的「重试升级」。
+- **启动卡住，日志反复出现 `Another node is upgrading the database schema; waiting.`**：上次升级到一半进程被杀，锁还占着，30 分钟后自动失效。等不及就用下面的命令放锁。
+- **提示库的版本比应用新**（`RUNTIME_VALIDATION_004`）：库已经被更新的版本升级过，换回那个版本，或还原升级前的备份。
+
+平台库的锁没放开时，所有页面都返回 503，要用命令放。先看锁在谁手里，确认那个实例真的停了，再带上它的名字放开：
+
+```bash
+dotnet XiHan.BasicApp.Host.dll schema release-lock            # 只看，输出里的 node 是占着锁的实例
+dotnet XiHan.BasicApp.Host.dll schema release-lock <实例名>   # 放开
+```
+
+名字对不上就不放，退出码 5：锁可能刚换了人，重新看一次。正在升级的实例不要放它的锁，两个实例一起改表会把结构改坏。
+
+租户独立库的锁不影响别人，在「版本管理」里点「释放升级锁」就行。
+
+PostgreSQL 和 SQL Server 的脚本出错会整个回滚；MySQL 改表结构没法回滚，已经执行的部分会留下，这也是脚本要先判断再改的原因。表结构只能往前升，没有降级，所以升级前一定要[备份](/engineering/backup)。
+
+## 不想在启动时自动升级
+
+数据库由专人管理时，关掉自动升级，由他们在发布前执行：
+
+```ini
+BasicApp__Schema__AutoUpgrade=false
+```
+
+关掉后应用启动时不再检查结构，忘了执行 `schema upgrade` 就会在用到新列时报错。执行升级的数据库账号要有建表、改表的权限；MySQL 的脚本如果用到临时存储过程，还要 `CREATE ROUTINE` 和 `ALTER ROUTINE`。
+
+## 相关
+
+- 换新版本的完整步骤：[版本升级](/engineering/upgrade)
+- 从后端到页面加一个字段：[给现有功能加一个字段](/tutorial/add-field)
+- 实体和列怎么写：[实体](/basics/entity)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/security
+
+# 安全加固
+
+BasicApp 的缺省设置偏严，大部分不用动。上线前要做的是：把端口关好、把示例密钥换掉、把 HTTPS 配齐。先照清单过一遍，每一项的做法在后面。
+
+- [ ] 公网只能访问 80 和 443
+- [ ] `.env` 或环境文件里没有 `change-me` 这类示例值
+- [ ] `superadmin` 改过密码，开了双因素
+- [ ] 全站 HTTPS，加上安全响应头
+- [ ] 登录日志里看到的是真实 IP
+- [ ] 应用用的数据库账号不是超级用户
+- [ ] 备份能恢复，且别人读不到
+
+## 只对外开放 80 和 443
+
+<DeployOpsExposureDiagram />
+
+后端的 9710 要是能从公网直接访问，就绕过了 Nginx 上的 HTTPS、大小限制和响应头。用 Docker Compose 时，在 `.env` 里把端口收回本机：
+
+```ini
+FRONTEND_PORT=127.0.0.1:8080
+BACKEND_PORT=127.0.0.1:9710
+```
+
+改完从自己的电脑上试一下，应该连不上：
+
+```bash
+curl --connect-timeout 5 http://<服务器公网 IP>:9710/health/ready
+```
+
+数据库、Redis、RabbitMQ、Qdrant、Nacos 都只在内网开放，并且都设上密码。
+
+接口文档 `/openapi.json` 和 `/scalar` 不要求登录，正式环境缺省关闭，不要为了方便打开 `BasicApp:ApiDocs:Enabled`。
+
+## 换掉示例密钥
+
+应用只检查两把密钥的长度，不检查是不是示例值，忘了换也能启动。别人知道 JWT 密钥，就能伪造任何人的登录状态。
+
+```bash
+openssl rand -base64 48    # JWT_SECRET 和 SIGNED_URLS_SECRET 各生成一个
+```
+
+怀疑密钥泄露时要更换，影响如下：
+
+| 换哪个 | 影响 |
+| --- | --- |
+| JWT 密钥 | 所有人重新登录 |
+| 签名地址密钥 | 已经发出去的文件链接失效 |
+| 数据保护密钥（`keys` 目录） | **不要直接换**，库里加密保存的内容会全部解不开 |
+
+`keys` 目录里的文件没有再加密，拿到它和数据库就能解开所有密文。只让运行账号能读，备份也要同样保护。
+
+## 加上安全响应头
+
+写进 Nginx 的 443 站点：
+
+```nginx
+server_tokens off;
+add_header Strict-Transport-Security "max-age=31536000" always;
+add_header X-Frame-Options "DENY" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+```
+
+重新加载后执行 `curl -I https://你的域名`，返回里应有这几行。某个 `location` 里自己写了 `add_header` 的话，外面这几行对它不生效，要在里面再写一遍。
+
+第一行 HSTS 让浏览器以后只用 HTTPS 访问，先把 `max-age` 写小一点试几天，确认没问题再加长。要把系统嵌进别的网站时，不要加 `X-Frame-Options`。
+
+## 登录防护
+
+这些缺省都开着：
+
+| 防护 | 缺省 | 配置（`BasicApp:Auth` 下） |
+| --- | --- | --- |
+| 图形验证码 | 开 | `CaptchaEnabled` |
+| 连续输错密码锁定 | 5 次锁 15 分钟 | `MaxFailedAccessAttempts`、`LockoutMinutes` |
+| 登录频率 | 60 秒内同一账号 5 次、同一 IP 30 次 | `LoginThrottleAccountLimit`、`LoginThrottleIpLimit` |
+| 自助注册 | 关 | `SelfRegistrationEnabled` |
+
+按 IP 的限制要[拿得到真实 IP](/engineering/nginx) 才有用，否则所有人看起来都是 Nginx 的地址，一个人输错会连累其他人。密码长度、复杂度和有效期在系统参数里改，见[账号安全](/advanced/account-security)。
+
+日常运维不要共用 `superadmin`，给每个人建自己的账号，只分配需要的权限，出了事才查得到人。
+
+## 不让后端被当成跳板
+
+Webhook、AI 模型、对象存储这些地方，都能在页面上填一个地址让后端去访问。为了不让人借此探测内网，后端缺省只能连公网地址。
+
+确实要连内网服务，比如自建的 MinIO 或本地模型，只放行那一个：
+
+```ini
+XiHan__Security__Outbound__AllowedHosts__0=minio
+XiHan__Security__Outbound__AllowedNetworks__0=10.1.0.0/16
+```
+
+不要用 `AllowPrivateNetwork=true` 把整个内网都放开。被拦下时日志里有 `The outbound address policy denied the connection`。
+
+## 数据库账号
+
+- 单独建一个账号给应用用，不用 `postgres` 或 `sa`。
+- 让它拥有自己的库，能建表、改表。升级表结构和每月新建日志表都要用，只给增删改查会在某个月初突然写不进日志。
+- 不用给建库权限，空库由管理员先建好。
+
+## 用不到的功能关掉
+
+```ini
+BasicApp__Modules__Plugins__Enabled=false
+BasicApp__Modules__CodeGeneration__Enabled=false
+```
+
+- **插件**在服务器上运行代码。要用的话，正式环境缺省只收签过名的包，不要打开 `BasicApp:Plugins:AllowUnsigned`，做法见[插件](/mastery/plugins)。
+- **代码生成**是开发工具，正式环境一般用不上。
+
+其他模块的开关见[配置项](/reference/configuration)。
+
+## 相关
+
+- 开放接口给第三方时的签名和限制：[开放平台](/advanced/open-platform)
+- 备份放哪、怎么恢复：[备份与恢复](/engineering/backup)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/source-debugging
+
+# 联调框架与组件库
+
+平时后端用 NuGet 上的 XiHan.Framework，前端用 npm 上的 XiHan.UI，单独克隆本仓库就能开发。要进框架源码打断点，或者试一个还没发布的修复时，才需要按这篇把它们换成本地源码。
+
+先把用得到的仓库克隆到同一个上级目录：
+
+```text
+XiHanFun/
+├─ XiHan.BasicApp/
+├─ XiHan.Framework/    # 联调后端框架
+└─ XiHan.UI/           # 联调前端组件库
+```
+
+## 联调 XiHan.Framework
+
+后端有两份解决方案，打开哪一份就决定了用包还是用源码：
+
+| 解决方案 | 框架从哪来 |
+| --- | --- |
+| `backend/XiHan.BasicApp.slnx` | NuGet 包，日常开发、CI 与镜像都用它 |
+| `backend/XiHanFun.Local.slnx` | 同级目录的框架源码 |
+
+打开 `backend/props/framework.props`，找到 `XiHanFrameworkCommit`，这是当前包版本对应的框架提交。把框架检出到这个提交，规范是子模块，要一起取下来：
+
+```bash
+git clone --recurse-submodules https://github.com/XiHanFun/XiHan.Framework.git
+cd XiHan.Framework
+git checkout <XiHanFrameworkCommit 的值>
+git submodule update --init
+```
+
+再用 `backend/XiHanFun.Local.slnx` 打开、还原并启动 Host。框架工程会出现在解决方案里，可以直接打断点、改代码。
+
+不用 IDE 时，在命令行里构建这份解决方案：
+
+```bash
+dotnet build backend/XiHanFun.Local.slnx
+```
+
+`dotnet run --project …` 只构建单个工程，用的还是 NuGet 包。要用源码启动，加上参数：
+
+```bash
+dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development -p:UseXiHanFrameworkSource=true
+```
+
+构建输出里出现 `XiHan.Framework.Kernel -> …`，路径落在 `XiHan.Framework` 目录下，就说明用上了源码。
+
+::: warning 两份解决方案来回切换后要重新还原
+同一个工程在包和源码之间切换，不还原就会编译报错，或者用着上一次的框架。Visual Studio 会自动还原，命令行要先执行 `dotnet restore <解决方案>`。
+:::
+
+框架放在别的目录时，用 `-p:XiHanFrameworkSrc=<框架目录>/framework/src/` 指定，末尾的斜杠不能少。
+
+### 改完框架以后
+
+BasicApp 只能依赖已经发布的框架。顺序是：框架的改动先提交并发包，再回到 `backend/props/framework.props`，把 `XiHanFrameworkPackageVersion` 和 `XiHanFrameworkCommit` 一起改成新的。只在源码联调下才能编译的代码不要提交，CI 用的是包，会失败。
+
+新增能力包时，两份解决方案都要登记这个工程，漏了一份，用那一份打开的人就看不到它。
+
+## 联调 XiHan.UI
+
+前端通过包管理器的 `overrides` 把组件库指到本地目录。
+
+### 1. 构建组件库
+
+各包对外给的是 `dist/`，没构建过就没有内容：
+
+```bash
+cd ../XiHan.UI/ui
+pnpm install
+pnpm build
+```
+
+### 2. 把依赖指到本地
+
+在 `frontend/pnpm-workspace.yaml` 末尾临时加上 `overrides`。前端直接用到的包要一起指过去，只指 `vue` 一个，页面上会同时跑着两份组件库内核：
+
+```yaml
+overrides:
+  '@xihan-ui/backgrounds': link:../../XiHan.UI/ui/packages/features/backgrounds
+  '@xihan-ui/code-highlight': link:../../XiHan.UI/ui/packages/features/code-highlight
+  '@xihan-ui/core': link:../../XiHan.UI/ui/packages/engine/core
+  '@xihan-ui/designer-kit': link:../../XiHan.UI/ui/packages/features/designer-kit
+  '@xihan-ui/designer-shell': link:../../XiHan.UI/ui/packages/features/designer-shell
+  '@xihan-ui/expression': link:../../XiHan.UI/ui/packages/engine/expression
+  '@xihan-ui/headless': link:../../XiHan.UI/ui/packages/engine/headless
+  '@xihan-ui/icons': link:../../XiHan.UI/ui/packages/design/icons
+  '@xihan-ui/markdown': link:../../XiHan.UI/ui/packages/features/markdown
+  '@xihan-ui/motion': link:../../XiHan.UI/ui/packages/engine/motion
+  '@xihan-ui/pointer': link:../../XiHan.UI/ui/packages/engine/pointer
+  '@xihan-ui/sound': link:../../XiHan.UI/ui/packages/features/sound
+  '@xihan-ui/styles': link:../../XiHan.UI/ui/packages/design/styles
+  '@xihan-ui/tokens': link:../../XiHan.UI/ui/packages/design/tokens
+  '@xihan-ui/viz': link:../../XiHan.UI/ui/packages/engine/viz
+  '@xihan-ui/vue': link:../../XiHan.UI/ui/packages/adapters/vue
+  '@xihan-ui/web-components': link:../../XiHan.UI/ui/packages/adapters/web-components
+  '@xihan-ui/xlsx': link:../../XiHan.UI/ui/packages/features/xlsx
+```
+
+### 3. 重新安装并启动
+
+在 `frontend/` 下执行：
+
+```bash
+pnpm install --no-frozen-lockfile
+pnpm dev
+```
+
+之后每改一次组件库的源码，都要重新构建改到的包，再重启 `pnpm dev`。只刷新页面看不到变化，开发服务器不监听仓库外的构建产物：
+
+```bash
+# 在 XiHan.UI/ui 下，只构建改到的包
+pnpm --filter @xihan-ui/headless build
+```
+
+组件库有问题就在 XiHan.UI 里修，不要在 BasicApp 里写样式或逻辑去绕开：组件库升级后，绕开的写法往往会变成新的问题。
+
+### 换回发布版
+
+`overrides` 不要提交。用完撤掉 `pnpm-workspace.yaml` 的改动，再清掉依赖重装：
+
+```bash
+git checkout frontend/pnpm-workspace.yaml
+cd frontend
+pnpm run reinstall
+```
+
+直接 `pnpm install` 不够：本机的锁文件里还留着本地路径，会报 `ERR_PNPM_LOCAL_SUBDEP_NOT_ALLOWED`。`pnpm run reinstall` 会连锁文件一起删掉。
+
+## 相关
+
+- 平时怎么打断点、看 SQL 与日志：[调试](/basics/debugging)
+- 跟进新的框架与组件库版本：[版本升级](/engineering/upgrade)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/testing
+
+# 测试
+
+后端用集成测试验证接口，前端用 Vitest 验证逻辑，另有一套端到端冒烟走完整流程。这篇讲怎么单独跑其中一部分，以及怎么给新功能补测试。
+
+## 只跑改到的部分
+
+集成测试每个用例都会启动一次完整的后端，全部一起跑会占满机器，启动也会超时。所以本机的脚本要求写明跑哪一部分，全部测试由 CI 来跑。
+
+::: code-group
+
+```bash [后端]
+# 仓库根目录，需要 PowerShell 7（pwsh）
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Class UsersHttpTests
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Method UsersHttpTests.Create_RequiresAuthentication_ThenPermission_ThenTenant
+pwsh -File backend/scripts/Test-Project.ps1 Architecture
+```
+
+```bash [前端]
+# 在 frontend/ 下
+pnpm test --list               # 看有哪些包
+pnpm test modules/identity     # 跑一个包
+pnpm test identity -- -t 新增   # 只跑名字里有「新增」的用例
+pnpm test:watch components     # 改代码自动重跑
+pnpm exec vitest run src/modules/files/tests/api.spec.ts   # 只跑一个文件
+```
+
+:::
+
+- 后端脚本会先构建再跑；刚构建过可以加 `-NoBuild`。`-Class` 只写类名，多个用逗号隔开。
+- 前端 `files`、`printing`、`reporting` 在 `packages` 和 `modules` 里都有，要写全，如 `modules/files`。
+- 前后端测试不要同时跑，也不要一边测试一边构建，机器忙时后端启动会超时。
+
+**不知道跑哪个类**：在 `backend/test/XiHan.BasicApp.Integration.Tests` 里搜改到的接口地址。例如改了字典，搜 `/api/dicts`，找到 `SettingsDictsTests`，就跑它。一个也搜不到，说明还没有测试，照下一节补一个。
+
+::: warning 直接用 dotnet test 会失败
+终端里执行 `dotnet test`，只会看到「运行 ComputeRunArguments 目标失败」。这不是代码的问题，是仓库故意拦下的，换成上面的脚本就行。Visual Studio 的测试资源管理器不受影响，在里面点单个用例运行即可。
+:::
+
+## 给接口写一个集成测试
+
+集成测试启动真实的后端，用 HTTP 请求接口，再检查状态码和响应。测试放在 `backend/test/XiHan.BasicApp.Integration.Tests`，一个功能一个类：
+
+```csharp [UserNameTests.cs]
+using System.Net;
+using XiHan.BasicApp.Integration.Tests.Infrastructure;
+
+namespace XiHan.BasicApp.Integration.Tests;
+
+public sealed class UserNameTests : IDisposable
+{
+    // 每个用例一个临时 SQLite 库，不用装数据库
+    private readonly TestDatabase _database = new();
+
+    public void Dispose() => _database.Dispose();
+
+    [Fact]
+    public async Task Create_RejectsAnonymous_AndDuplicateName()
+    {
+        // 启动后端并跑完种子，拿到平台超管与租户 contoso 管理员的令牌
+        var (server, _, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        const string alice = """{"userName":"alice.w","displayName":"Alice"}""";
+
+        // 没登录：401
+        var (anonymous, _) = await server.SendAsync(
+            BasicAppTestServer.Request(HttpMethod.Post, "/api/users", alice));
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+
+        // 租户管理员：建在自己的租户里
+        var (created, user) = await server.SendAsync(
+            BasicAppTestServer.Request(HttpMethod.Post, "/api/users", alice, tenant));
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        Assert.Equal("contoso", user.GetProperty("homeTenantId").GetString());
+
+        // 重名：409，错误码是约定的那一个
+        var (duplicate, error) = await server.SendAsync(
+            BasicAppTestServer.Request(HttpMethod.Post, "/api/users", alice, tenant));
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal("IDENTITY_CONFLICT_001", error.GetProperty("code").GetString());
+    }
+}
+```
+
+一个新接口至少覆盖这几种情况：没登录、没权限、正常调用、每一个业务错误码；数据分租户的，再加一条「别的租户看不到」。
+
+`Infrastructure/` 里还有这些现成的工具：
+
+| 需要 | 用什么 |
+| --- | --- |
+| 指定用户、租户和角色的令牌 | `TestTokens.Issue("bob", "acme", "viewer")`，先调 `server.SeedDefaultsAsync()` |
+| 租户里的成员、部门、岗位与流程 | `SampleTenant.CreateAsync(server, platform)` |
+| 改某个配置 | `BasicAppTestServer.StartAsync(连接串, settings: [new("BasicApp:Modules:Chat:Enabled", "false")])` |
+| 控制当前时间 | `ManualClock` |
+
+## 换成真实的数据库或中间件
+
+测试缺省用 SQLite。设好环境变量，同一个类就跑在真实的库上：
+
+```powershell
+$env:XIHAN_TEST_DB = 'postgresql'
+$env:XIHAN_TEST_POSTGRES = 'Host=127.0.0.1;Port=5432;Username=postgres;Password=<密码>'
+pwsh -File backend/scripts/Test-Project.ps1 Integration -Class UserNameTests
+```
+
+- `XIHAN_TEST_DB` 可以是 `sqlite`、`postgresql`、`mysql`、`sqlserver`、`oracle`，后几种的连接串分别写在 `XIHAN_TEST_MYSQL`、`XIHAN_TEST_SQLSERVER`、`XIHAN_TEST_ORACLE`。
+- 用到中间件的用例读 `XIHAN_TEST_REDIS`、`XIHAN_TEST_RABBITMQ`、`XIHAN_TEST_S3`、`XIHAN_TEST_QDRANT`，没设就显示为跳过，不算失败。
+
+写了复杂查询或直接写了 SQL，值得在 PostgreSQL 上再跑一遍，SQLite 比正式库宽松。
+
+## 架构测试报错了
+
+架构测试检查写法，不检查业务。新增操作、实体、权限码或文案后容易遇到：
+
+| 失败的测试类 | 多半是 |
+| --- | --- |
+| `OperationContractTests` | 权限码没登记，或匿名操作没进白名单 |
+| `OperationExposureTests` | 操作发布到了 gRPC 或 MCP，没登记到清单 |
+| `EntityMappingTests` | 实体少写了表名、列名、长度或说明 |
+| `PackageStructureTests` | 10 个区域文件的键不一致，或错误码写法不对 |
+| `TierDependencyTests` | 引用了同层或上层的包 |
+| `ConfigurationSchemaTests` | 改了 `appsettings.json`，没同步 `ConfigurationSchema.json` |
+| `XmlDocumentationTests` | 注释格式不对，如 `<summary>` 没写成三行 |
+
+报错信息会列出具体是哪个类型或哪个键。改代码去满足它，不要改测试里的清单来绕过。
+
+## 写前端测试
+
+测试放在所属包或模块的 `tests/` 目录，按被测文件的路径摆放，文件名以 `.spec.ts` 结尾。接口用 `vi.spyOn` 换掉生成的客户端：
+
+```ts [src/modules/access/tests/views/permissions/use-permissions.spec.ts]
+import { beforeEach, expect, it, vi } from 'vitest'
+import { permissionsResource } from '@/modules/access/views/permissions/use-permissions'
+import { permissions } from '~/contracts'
+
+beforeEach(() => {
+  vi.spyOn(permissions, 'list').mockResolvedValue({ items: catalog }) // catalog 是准备好的数据
+})
+
+it('按关键字筛选', async () => {
+  const page = await permissionsResource().page!({ page: 1, pageSize: 10, filters: { keyword: 'GRANT' } })
+  expect(page.items.map(item => item.code)).toEqual(['access.roles.grant'])
+})
+```
+
+界面语言固定是简体中文，各模块的文案已经装好，可以直接断言译文。样式和布局测不出来，改了页面要在浏览器里看。
+
+## 跑端到端冒烟
+
+冒烟用真实浏览器操作登录、开通租户、成员申请与审批、聊天、导入等流程。改了登录、菜单、路由或这些页面时跑一遍：
+
+```bash
+cd frontend
+pnpm exec playwright install chromium   # 只有第一次需要
+pnpm e2e
+pnpm e2e login.spec.ts                  # 只跑一个文件
+```
+
+- 它自己启动后端（9730 端口）和前端（9130 端口），不影响正在开发的 9710 与 9100。
+- 需要本机有 PostgreSQL，自动建库 `xihan_basicapp_e2e`。账号密码不是 `postgres` / `postgres` 时，把完整连接串写进环境变量 `E2E_DATABASE`。
+- 失败时的截图和操作轨迹用 `pnpm exec playwright show-report` 查看。
+
+## 相关
+
+- 测试通过后还要跑哪些检查：[开发流程](/engineering/process)
+- 用断点和日志查问题：[调试](/basics/debugging)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/turn
+
+# 通话中继 TURN
+
+聊天里的语音、视频和屏幕共享由两端浏览器直接连接，不经过后端。两个人在同一个局域网时不用做任何配置；跨网络时往往打不通，就需要一台 TURN 服务器在中间转发。这一篇用开源的 coturn 搭一台。
+
+<DeployTurnPathDiagram />
+
+## 准备
+
+- **站点必须是 HTTPS。** 浏览器在普通 HTTP 页面上不给用麦克风和摄像头，见 [Nginx 与 HTTPS](/engineering/nginx)。
+- 一台有公网地址的 Linux 服务器，可以和应用同一台。
+- 一个解析到它的域名，下面用 `turn.example.com`。
+
+## 跟 Docker Compose 一起部署
+
+编排里已经写好了 coturn，只是注释着。先在 `.env` 里打开三个变量，密钥用 `openssl rand -hex 32` 生成：
+
+```ini [.env]
+TURN_HOST=turn.example.com
+TURN_EXTERNAL_IP=203.0.113.10
+TURN_SECRET=<随机串>
+```
+
+再到 `docker-compose.yml` 取消两处注释：`x-backend-env` 里 `BasicApp__Chat__Calls__` 开头的四行，以及文件后面的 `coturn` 服务。最后放行端口并启动：
+
+```bash
+sudo ufw allow 3478
+sudo ufw allow 49160:49200/udp
+docker compose up -d
+```
+
+云服务器还要在安全组里放行同样的端口：3478 的 UDP 和 TCP，以及 49160–49200 的 UDP。
+
+## 单独部署
+
+应用不在 Docker 里，或者想把中继放到另一台机器上时，直接运行 coturn：
+
+```bash
+docker run -d --name coturn --restart unless-stopped --network host \
+  coturn/coturn:4-alpine \
+  --use-auth-secret --static-auth-secret=<随机串> \
+  --realm=turn.example.com --external-ip=203.0.113.10 \
+  --listening-port=3478 --min-port=49160 --max-port=49200 \
+  --fingerprint --no-cli --no-tls --no-dtls
+```
+
+然后告诉后端它在哪里，密钥两边要一样，改完重启后端：
+
+```ini
+BasicApp__Chat__Calls__StunUrls__0=stun:turn.example.com:3478
+BasicApp__Chat__Calls__TurnUrls__0=turn:turn.example.com:3478?transport=udp
+BasicApp__Chat__Calls__TurnUrls__1=turn:turn.example.com:3478?transport=tcp
+BasicApp__Chat__Calls__TurnSecret=<随机串>
+```
+
+配了 `TurnUrls` 却没写 `TurnSecret` 时，后端启动失败。
+
+## 确认能用
+
+1. 在 Chrome 里登录，按 F12 打开网络面板，发起一次通话，找到 `chat-calls:ice-servers` 这个请求。返回里应有 `turn:` 地址、`username` 和 `credential`；`iceServers` 是空的，说明后端没读到配置。
+2. 打开 [Trickle ICE](https://webrtc.github.io/samples/src/content/peerconnection/trickle-ice/) 测试页，填入上面的地址、用户名和凭据，点「Gather candidates」。结果里有类型为 `relay` 的一行，就说明中继通了。
+3. 用两个不同的网络打一次电话，比如一端用手机热点。
+
+通话不正常时，按现象查。coturn 的日志用 `docker logs coturn` 看，编排里的用 `docker compose logs coturn`：
+
+| 现象 | 原因 |
+| --- | --- |
+| 提示「当前浏览器不支持语音与视频通话」 | 页面是用 HTTP 打开的，或浏览器太旧 |
+| 提示「无法使用麦克风或摄像头」 | 浏览器里没给这个网站权限 |
+| 同一个办公室能通，换网络就「连接失败」 | 中继没起作用，看下面几条 |
+| 测试页没有 `relay`，coturn 日志里什么都没有 | 请求没到，3478 没放行 |
+| 有 `relay` 但通话连不上 | 中继端口段没放行，或 `external-ip` 不是公网地址 |
+| coturn 日志里有 `message integrity does not match` | 两边的密钥不一样 |
+| coturn 日志里有 `timestamp is in the past` | 临时账号过期，两台机器的时间没对准 |
+
+## 密钥为什么不会泄露
+
+`TurnSecret` 只在后端和 coturn 两处。浏览器每次通话前向后端要一份临时账号，用户名里带着到期时间，密码是用密钥算出来的签名，coturn 用同一把密钥验算。缺省一小时过期，用 `BasicApp:Chat:Calls:TurnCredentialLifetime` 改，写成 `01:00:00` 这样的格式。
+
+## 不让它变成进内网的入口
+
+中继会替外部的人访问它所在网络里的地址。在 coturn 的参数里加上这几条，禁止转发到私有网段：
+
+```text
+--denied-peer-ip=10.0.0.0-10.255.255.255
+--denied-peer-ip=172.16.0.0-172.31.255.255
+--denied-peer-ip=192.168.0.0-192.168.255.255
+--no-multicast-peers
+```
+
+## 按人数估算端口和带宽
+
+- **端口**：每路中继占一个端口，一端可能同时占好几个。上面只开了 41 个，够少量通话；人多时把 `--max-port` 调大，防火墙跟着放行。
+- **带宽**：每一路音视频进出各占一份。语音一路几十 kbps，视频和屏幕共享一路从几百 kbps 到几 Mbps。多人通话时每个人都要给其他每个人发一路，6 个人的视频里有一个人走中继，按每路 1 Mbps 算，中继进出各要约 10 Mbps。
+
+## 网络只放行 TLS 时
+
+有些公司网络只允许加密的出站连接。给 `turn.example.com` 签一张证书并挂进容器，去掉 `--no-tls`，加上：
+
+```text
+--tls-listening-port=5349
+--cert=/etc/coturn/certs/fullchain.pem
+--pkey=/etc/coturn/certs/privkey.pem
+```
+
+再放行 5349 的 TCP，并在后端加一条地址：
+
+```ini
+BasicApp__Chat__Calls__TurnUrls__2=turns:turn.example.com:5349?transport=tcp
+```
+
+证书续期后要重启 coturn。
+
+## 相关
+
+- 通话的用法和权限：[聊天与音视频通话](/mastery/chat)
+- 编排里的其他服务：[Docker Compose](/engineering/docker)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/upgrade
+
+# 版本升级
+
+换新版本就是换程序再重启，表结构会在启动时自动跟上。真正要当心的只有一件事：结构升级之后退不回去，所以先备份。
+
+<DeployOpsUpgradeFlowDiagram />
+
+## 升级前
+
+1. **看[更新日志](/changelog)里的「升级须知」。** 从当前版本到目标版本，中间每个版本的都要看。可以直接升到最新，不用一个一个升。
+2. **备份数据库和数据目录**，见[备份与恢复](/engineering/backup)。
+3. **挑一个没人用的时间。** 升级期间服务不可用，数据多或跨的版本多时会久一些。
+
+想知道会改哪些表，用新版本的程序执行 `schema plan` 预览，只看不改。
+
+## Docker Compose
+
+更新代码，重新构建并启动：
+
+```bash
+git pull
+docker compose build
+docker compose up -d
+docker compose logs -f init backend
+```
+
+用发布的镜像时，把覆盖文件里的版本号改成新的，再执行 `docker compose pull init backend`，代替上面的后端构建。
+
+`init` 会先升级表结构、写入新版本的菜单和权限，成功后后端才启动。日志里先后看到这两行，就是升好了：
+
+```text
+Database schema upgraded from <原结构版本> to <新结构版本> (2 steps).
+{"status":"completed", …}
+```
+
+没有升级脚本的版本，前后两个结构版本是一样的。`init` 失败时后端不会起来，网站也打不开，原因在它的日志里，含义见[表结构升级](/engineering/schema)。
+
+## Linux
+
+先在构建机上发布新版本并传到服务器，再停服务、换程序：
+
+```bash
+sudo systemctl stop xihan-basicapp
+sudo rsync -a --delete /tmp/basicapp/ /opt/xihan-basicapp/
+sudo chown -R root:root /opt/xihan-basicapp
+
+# 升级表结构，写入新版本的菜单和权限
+sudo -u basicapp bash -c 'set -a; . /etc/xihan-basicapp/basicapp.env; set +a; cd /opt/xihan-basicapp && dotnet XiHan.BasicApp.Host.dll schema upgrade && dotnet XiHan.BasicApp.Host.dll seed'
+
+sudo systemctl start xihan-basicapp
+```
+
+`seed` 不要漏。只重启的话表结构会自动升级，但新增的菜单、权限和字典不会出现，除非打开了 `BasicApp:Seed:RunOnStartup`。它可以重复执行，在后台改过的参数值、套餐等都会保留。
+
+Windows 上的做法一样，换程序的命令见 [Windows](/engineering/windows)。
+
+## 前端一起换
+
+前后端要是同一个版本。只换后端的话，页面会调用到已经改掉的接口。
+
+```bash
+cd frontend
+pnpm install --no-frozen-lockfile && pnpm build
+sudo rsync -a --delete dist/ /var/www/xihan-basicapp/
+```
+
+已经打开的页面会自己发现新版本，弹窗提示用户刷新。
+
+## 升级后确认
+
+1. `/health/ready` 返回 `{"status":"pass","state":"Ready"}`。升级途中它不通，网页打不开或显示 502，是正常的。`state` 是 `Degraded` 时，到「平台管理 › 系统监控 › 服务监控」看是哪一项。
+2. 「平台管理 › 系统服务 › 版本管理」里所有库的状态都是「最新」。有租户独立库是「升级失败」的，处理后点「重试升级」。
+3. 登录，走一遍最常用的几个功能，看看新菜单有没有出来。`superadmin` 也看不到，是漏了 `seed`；只有别人看不到，给他的角色分配新权限，租户用户还要先把新权限加进所用的套餐。
+4. 当天晚上的自动备份照常产生了新文件。
+
+## 出了问题怎么退回去
+
+表结构没有降级。老程序遇到更新过的库会拒绝启动，报 `RUNTIME_VALIDATION_004`，所以只换回程序不行，要连数据一起退：
+
+1. 停掉后端。
+2. 用升级前的备份还原数据库和数据目录。
+3. 换回原来的程序或镜像，启动。
+
+升级之后新产生的数据会丢。因此先判断能不能就地修好，比如脚本报错多半是个别数据不符合要求，改完重新启动就会接着升。
+
+## 改过源码的项目
+
+你的项目是从主仓库改出来的话，升级就是把新版本合并进来：
+
+```bash
+git fetch upstream --tags
+git merge v<新版本号>
+```
+
+合并后按顺序检查：
+
+- 重新[生成前端契约](/basics/contract)，不要手工合并 `frontend/contracts` 和生成的代码。
+- 后端构建、前端 `pnpm check` 都通过。
+- 看 `Schema` 目录里新来的脚本版本号，是不是比你库里的结构版本低。低的不会执行，要把内容挪到更高的版本目录里。
+- 在还原了正式数据的测试环境里先升一遍。
+
+## 相关
+
+- 脚本怎么写、升级锁怎么工作：[表结构升级](/engineering/schema)
+- 多个实例怎么逐台换：[多实例集群](/engineering/cluster)
+
+---
+
+来源：https://basicapp.docs.xihanfun.com/engineering/windows
+
+# Windows
+
+服务器只能用 Windows Server 时，后端和前端都放进 IIS，各占一个域名，下面用 `api.example.com` 和 `admin.example.com`，两个都先解析到这台服务器。能装 Docker 或 WSL 的话，优先按 [Docker Compose](/engineering/docker) 或 [Linux](/engineering/linux) 部署，那两种更省事。
+
+::: warning IIS 托管不在自动化测试范围里
+上线前在一套相同的环境里走一遍：登录、上传大于 16 MiB 的文件、收一条实时消息，再重启一次应用池。
+:::
+
+## 装 IIS 和 .NET
+
+用管理员身份打开 PowerShell：
+
+```powershell
+Install-WindowsFeature Web-Server, Web-WebSockets, Web-AppInit -IncludeManagementTools
+```
+
+再装 ASP.NET Core 10 的 [Hosting Bundle](https://learn.microsoft.com/zh-cn/aspnet/core/host-and-deploy/iis/hosting-bundle)，然后重启 IIS：
+
+```powershell
+net stop was /y
+net start w3svc
+```
+
+先装了 Hosting Bundle 后装 IIS 的，要重新运行一次安装包选修复。装完执行 `dotnet --list-runtimes`，应有 `Microsoft.AspNetCore.App 10.x`。数据库另行准备，先建好一个账号和归它所有的空库。
+
+## 放程序
+
+```text
+D:\xihan-basicapp\
+├─ site\    后端程序，后端站点指向这里
+├─ data\    files\ keys\ blobs\ plugins\，要备份
+└─ www\     前端文件，前端站点指向这里
+```
+
+在开发机上发布，再拷过去：
+
+```powershell
+dotnet publish backend/src/XiHan.BasicApp.Host -c Release -o .\publish\basicapp
+robocopy .\publish\basicapp D:\xihan-basicapp\site /MIR /XF app_offline.htm appsettings.Production.json
+New-Item -ItemType Directory -Force D:\xihan-basicapp\data, D:\xihan-basicapp\www
+```
+
+`/MIR` 会删掉目标里多出来的文件，`/XF` 列出的两个除外，下面写的配置才不会被覆盖。
+
+## 写配置
+
+```json [D:\xihan-basicapp\site\appsettings.Production.json]
+{
+  "XiHan": {
+    "Bindings": {
+      "db": {
+        "type": "connection:relational",
+        "provider": "postgresql",
+        "value": "Host=<库地址>;Port=5432;Database=xihan_basicapp;Username=xihan;Password=<密码>;Maximum Pool Size=200"
+      }
+    },
+    "Security": { "Jwt": { "Secret": "<至少 32 字节的随机串>" } },
+    "ObjectStorage": {
+      "SignedUrls": { "Secret": "<另一个随机串>" },
+      "FileSystem": { "RootPath": "D:\\xihan-basicapp\\data\\blobs" }
+    }
+  },
+  "BasicApp": {
+    "Seed": { "SuperAdminPassword": "<初始密码>" },
+    "Files": { "LocalRootPath": "D:\\xihan-basicapp\\data\\files" },
+    "DataProtection": { "KeysDirectory": "D:\\xihan-basicapp\\data\\keys" },
+    "Plugins": { "CacheDirectory": "D:\\xihan-basicapp\\data\\plugins" },
+    "Cors": { "AllowedOrigins": [ "https://admin.example.com" ] }
+  }
+}
+```
+
+路径里的反斜杠要写两个。各项的含义见[部署总览](/engineering/deploy)。
+
+## 建应用池并授权
+
+```powershell
+Import-Module WebAdministration
+
+# 应用池：无托管代码、常驻、不因空闲停止、不定时回收
+New-WebAppPool -Name XiHanBasicApp
+Set-ItemProperty IIS:\AppPools\XiHanBasicApp -Name managedRuntimeVersion -Value ""
+Set-ItemProperty IIS:\AppPools\XiHanBasicApp -Name startMode -Value AlwaysRunning
+Set-ItemProperty IIS:\AppPools\XiHanBasicApp -Name processModel.idleTimeout -Value ([TimeSpan]::Zero)
+Set-ItemProperty IIS:\AppPools\XiHanBasicApp -Name recycling.periodicRestart.time -Value ([TimeSpan]::Zero)
+
+# 权限：程序目录只读，数据目录可写，配置文件只给管理员和应用池
+icacls D:\xihan-basicapp\site /grant "IIS AppPool\XiHanBasicApp:(OI)(CI)RX"
+icacls D:\xihan-basicapp\data /grant "IIS AppPool\XiHanBasicApp:(OI)(CI)M"
+icacls D:\xihan-basicapp\site\appsettings.Production.json /inheritance:r /grant:r "Administrators:F" "SYSTEM:F" "IIS AppPool\XiHanBasicApp:R"
+```
+
+## 初始化
+
+建表并写入初始数据：
+
+```powershell
+cd D:\xihan-basicapp\site
+dotnet .\XiHan.BasicApp.Host.dll schema upgrade
+dotnet .\XiHan.BasicApp.Host.dll seed
+```
+
+第一条会输出一行带 `"applied"` 的 JSON，第二条输出 `{"status":"completed",…}`。输出的是错误码时，对照[部署总览](/engineering/deploy)里的表改配置，再重新执行。
+
+## 建后端站点
+
+```powershell
+New-Website -Name XiHanBasicApp-Api -PhysicalPath D:\xihan-basicapp\site -ApplicationPool XiHanBasicApp -HostHeader api.example.com -Port 80
+Set-ItemProperty IIS:\Sites\XiHanBasicApp-Api -Name applicationDefaults.preloadEnabled -Value $true
+Invoke-RestMethod http://api.example.com/health/ready    # status 是 pass，state 是 Ready
+```
+
+应用池常驻和站点预加载一定要设。IIS 缺省等有人访问才启动程序，空闲 20 分钟又停掉，定时任务、消息发送这些后台工作会跟着停。
+
+再在 IIS 管理器里给站点加 `https` 绑定，选好证书，浏览器打开 `https://api.example.com/health/ready` 能看到同样的内容后，删掉 `http` 绑定。
+
+## 放前端
+
+前端是另一个静态站点，与后端用两个域名：
+
+1. 在 `frontend/.env.production` 写上后端地址 `VITE_API_BASE_URL=https://api.example.com`。
+2. 执行 `pnpm install --no-frozen-lockfile` 和 `pnpm build`，把 `dist\` 里的文件拷到 `D:\xihan-basicapp\www`。
+3. 新建站点 `admin.example.com` 指向这个目录。同样加上 `https` 绑定。它的地址要写在后端的 `Cors:AllowedOrigins` 里，上面的配置已经带上。
+
+浏览器打开 `https://admin.example.com`，用 `superadmin` 登录，看到工作台就通了。验证码出不来、控制台里有 `blocked by CORS policy`，是 `AllowedOrigins` 和地址栏里的不一致，协议、域名、端口都要一样，末尾不带斜杠。
+
+最后回到[部署总览](/engineering/deploy)做上线前检查。
+
+前后端不同域名时，浏览器不会带上设备标识：每次登录都算新设备，两步验证的「记住这台设备」不起作用。介意的话合成一个域名，另装 IIS 的 URL Rewrite 和 Application Request Routing，把[这几个路径](/engineering/nginx)转发给后端站点。
+
+## 更新程序
+
+放一个 `app_offline.htm`，IIS 会停掉程序、释放文件，拷完删掉它就自动启动新版本：
+
+```powershell
+New-Item D:\xihan-basicapp\site\app_offline.htm -ItemType File -Force
+robocopy .\publish\basicapp D:\xihan-basicapp\site /MIR /XF app_offline.htm appsettings.Production.json
+
+# 升级表结构，写入新版本的菜单和权限
+cd D:\xihan-basicapp\site
+dotnet .\XiHan.BasicApp.Host.dll schema upgrade
+dotnet .\XiHan.BasicApp.Host.dll seed
+
+Remove-Item D:\xihan-basicapp\site\app_offline.htm
+```
+
+升级前要备份，见[版本升级](/engineering/upgrade)。
+
+## 起不来时看哪里
+
+启动失败的原因在 Windows 事件日志的「应用程序」里，来源是 `IIS AspNetCore Module V2`：
+
+```powershell
+Get-WinEvent -LogName Application -MaxEvents 20 | Where-Object ProviderName -like "*AspNetCore*" | Format-List TimeCreated, Message
+```
+
+| 页面显示 | 原因 |
+| --- | --- |
+| 500.19 | 没装 Hosting Bundle，或装在 IIS 之前 |
+| 500.30 | 程序启动时出错：连不上库、密钥太短、表结构升级失败等 |
+| 500.31 | 没有 ASP.NET Core 10 运行时 |
+
+事件日志不够用时，临时把 `site\web.config` 里的 `stdoutLogEnabled` 改成 `true`，建好应用池能写的 `site\logs`，查完改回来。
+
+## 不能用的两种方式
+
+- **注册成 Windows 服务**：程序没有接入服务的启动协议，注册后会启动超时。
+- **进程外托管**：`web.config` 里的 `hostingModel` 保持 `inprocess`，改成 `outofprocess` 后 IIS 找不到程序监听的端口。
+
+进程内托管时 `Kestrel` 配置不起作用，也就没有 9711 的 gRPC 端口。要用 gRPC 就部署在 Linux 或容器里。
