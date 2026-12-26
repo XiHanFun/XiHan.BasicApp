@@ -180,7 +180,7 @@ XiHan.BasicApp 是基于 XiHan.Framework 的 .NET 10 后端与基于 XiHan.UI �
 - 演示分支：`demo` 长期存在，只用来部署公开的演示环境，在 `dev` 之上多带演示种子（`BasicApp:Seed:EnableDemoData`）、只读演示（`BasicApp:Demo:ReadOnly`）、演示站点文档与演示用的缺省配置。这些只提交到 `demo`；`dev`、`preview`、`main`、`release/*` 只带正式种子与配置，不加任何演示数据、演示开关或演示账号。日常改动照常进 `dev`，再在 `demo` 上 `git merge dev` 带过去（新加的页面在 `demo` 上补演示数据）；`demo` 不合回 `dev`，不打版本标签。
 - 基线默认是当前开发分支；热修复以对应 `hotfix/v<主版本>` 为基线，用户指定 `release/*` 时以其为准。工具从 `main` 或 `origin/main` 切出且还没有提交时，用 `git merge --ff-only <开发分支>` 对齐；不能快进就停下说明，不 reset。
 - 一个 worktree 只承载一项任务、一条分支。并行任务会改到同一操作或 DTO、权限码、页面登记种子或同一版本的 `Schema/<版本>` 脚本时，先说明冲突风险再动手。
-- 新 worktree 没有还原结果、`node_modules` 和被 gitignore 的本地配置（如 `frontend/.env.local`）：后端先执行 `dotnet restore backend/XiHan.BasicApp.slnx`（用 NuGet 包，不需要框架检出），前端在 `frontend/` 执行 `pnpm install --no-frozen-lockfile`。
+- 新 worktree 没有还原结果、`node_modules` 和被 gitignore 的本地配置（如 `frontend/.env.development.local`）：后端先执行 `dotnet restore backend/XiHan.BasicApp.slnx`（用 NuGet 包，不需要框架检出），前端在 `frontend/` 执行 `pnpm install --no-frozen-lockfile`。
 - worktree 分支的合并、推送、创建 PR 以及 worktree 和分支的删除，只在用户明确要求时执行。
 
 ## 注释与文档
