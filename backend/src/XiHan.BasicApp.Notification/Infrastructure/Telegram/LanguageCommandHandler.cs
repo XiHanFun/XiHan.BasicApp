@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Microsoft.Extensions.Logging;
-using XiHan.BasicApp.Contracts.Notification;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 
@@ -44,13 +44,13 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
         // 不带参数：只看不改，任何人都行
         if (arguments.Count == 0)
         {
-            await context.ReplyAsync(CurrentText(context), TelegramNotifier.Markdown, replyMarkup: TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
+            await context.ReplyTemplateAsync(NotificationBotTemplates.LanguageCurrent, Named(context.Language), TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
             return;
         }
 
         if (!CanChange(context))
         {
-            await context.ReplyAsync(context.Text(NotificationMessages.TelegramCommandAdminOnly)).ConfigureAwait(false);
+            await context.ReplyTemplateAsync(NotificationBotTemplates.CommandAdminOnly).ConfigureAwait(false);
             return;
         }
 
@@ -59,13 +59,17 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
         // 认不出的语言：回一条写法说明，附上按钮让人直接点
         if (!clear && language is null)
         {
-            await context.ReplyAsync(context.Text(NotificationMessages.TelegramLanguageUnknown, ("language", BotText.Escape(arguments[0]))), TelegramNotifier.Markdown, replyMarkup: TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
+            await context.ReplyTemplateAsync(NotificationBotTemplates.LanguageUnknown, MessageArguments.Of(("language", arguments[0])), TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
             return;
         }
 
-        await context.ReplyAsync(await ChangeAsync(context, language).ConfigureAwait(false)
-            ? context.Text(NotificationMessages.TelegramLanguageChanged, ("language", BotLanguages.NameOf(context.Language)))
-            : context.Text(NotificationMessages.TelegramInternalError)).ConfigureAwait(false);
+        if (!await ChangeAsync(context, language).ConfigureAwait(false))
+        {
+            await context.ReplyAsync(context.Text(NotificationMessages.TelegramInternalError)).ConfigureAwait(false);
+            return;
+        }
+
+        await context.ReplyTemplateAsync(NotificationBotTemplates.LanguageChanged, Named(context.Language)).ConfigureAwait(false);
     }
 
     /// <inheritdoc />
@@ -92,7 +96,8 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
         }
 
         // 按钮所在的那条就地换成新语言，当前语言的按钮随之去掉
-        await context.Notifier.EditMessageTextAsync(context.Bot, context.Update.ChatId, context.Update.MessageId, CurrentText(context), TelegramNotifier.Markdown, TelegramKeyboard.Languages(CallbackAction, language), context.CancellationToken).ConfigureAwait(false);
+        var current = (await context.RenderAsync(NotificationBotTemplates.LanguageCurrent, Named(language)).ConfigureAwait(false)).ValueOrThrow();
+        await context.Notifier.EditMessageTextAsync(context.Bot, context.Update.ChatId, context.Update.MessageId, current, TelegramNotifier.Markdown, TelegramKeyboard.Languages(CallbackAction, language), context.CancellationToken).ConfigureAwait(false);
         context.SetCallbackAnswer(context.Text(NotificationMessages.TelegramLanguageChanged, ("language", BotLanguages.NameOf(language))));
     }
 
@@ -104,11 +109,11 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
     private static bool CanChange(TelegramContext context) => !context.Update.IsGroupOrChannel || context.IsAdmin;
 
     /// <summary>
-    /// 当前语言与改法的说明
+    /// 模板变量：语言的本地名称
     /// </summary>
-    /// <param name="context">上下文</param>
-    /// <returns>Markdown</returns>
-    private static string CurrentText(TelegramContext context) => context.Text(NotificationMessages.TelegramLanguageCurrent, ("language", BotLanguages.NameOf(context.Language)));
+    /// <param name="language">语言代码</param>
+    /// <returns>变量</returns>
+    private static IReadOnlyDictionary<string, object?> Named(string language) => MessageArguments.Of(("language", BotLanguages.NameOf(language)));
 
     /// <summary>
     /// 存下会话的语言，并让这次处理余下的文字用新语言

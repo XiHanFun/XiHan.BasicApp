@@ -815,45 +815,9 @@ public static class NotificationMessages
     public const string BotButtonDetails = "notification.bot.button_details";
 
     /// <summary>
-    /// 机器人对 <c>/start</c> 的回复
-    /// </summary>
-    /// <remarks>
-    /// 参数 <c>bot</c>（机器人用户名）
-    /// </remarks>
-    public const string TelegramStart = "notification.telegram.start";
-
-    /// <summary>
-    /// 机器人对 <c>/help</c> 的回复的标题
-    /// </summary>
-    public const string TelegramHelpTitle = "notification.telegram.help_title";
-
-    /// <summary>
-    /// 机器人对 <c>/myid</c> 的回复
-    /// </summary>
-    /// <remarks>
-    /// 参数 <c>chatId</c>、<c>userId</c>；按 Markdown 发出
-    /// </remarks>
-    public const string TelegramMyId = "notification.telegram.my_id";
-
-    /// <summary>
-    /// 命令不在机器人的命令白名单里
-    /// </summary>
-    public const string TelegramCommandDisabled = "notification.telegram.command_disabled";
-
-    /// <summary>
-    /// 命令只给机器人的管理员
-    /// </summary>
-    public const string TelegramCommandAdminOnly = "notification.telegram.command_admin_only";
-
-    /// <summary>
     /// 按钮只给机器人的管理员
     /// </summary>
     public const string TelegramCallbackAdminOnly = "notification.telegram.callback_admin_only";
-
-    /// <summary>
-    /// 没有处理器接手时的兜底回复
-    /// </summary>
-    public const string TelegramFallback = "notification.telegram.fallback";
 
     /// <summary>
     /// 处理消息时出错
@@ -891,77 +855,12 @@ public static class NotificationMessages
     public const string TelegramLanguageDescription = "notification.telegram.language_description";
 
     /// <summary>
-    /// <c>/bind</c> 没带绑定码
-    /// </summary>
-    public const string TelegramBindUsage = "notification.telegram.bind_usage";
-
-    /// <summary>
-    /// <c>/bind</c> 不是在群里发的
-    /// </summary>
-    public const string TelegramBindGroupOnly = "notification.telegram.bind_group_only";
-
-    /// <summary>
-    /// <c>/bind</c> 已记下、等管理员确认
-    /// </summary>
-    public const string TelegramBindRequested = "notification.telegram.bind_requested";
-
-    /// <summary>
-    /// 管理员确认了绑定
-    /// </summary>
-    /// <remarks>
-    /// 发到绑定的群里，按 Markdown 发出
-    /// </remarks>
-    public const string TelegramBindConfirmed = "notification.telegram.bind_confirmed";
-
-    /// <summary>
-    /// 管理员解除了已生效的绑定
-    /// </summary>
-    /// <remarks>
-    /// 发到原来绑定的群里，按 Markdown 发出
-    /// </remarks>
-    public const string TelegramBindRemoved = "notification.telegram.bind_removed";
-
-    /// <summary>
-    /// 管理员没有确认、直接取消了绑定请求
-    /// </summary>
-    /// <remarks>
-    /// 发到提交请求的群里，按 Markdown 发出
-    /// </remarks>
-    public const string TelegramBindCancelled = "notification.telegram.bind_cancelled";
-
-    /// <summary>
-    /// 绑定码不对、用过或过期
-    /// </summary>
-    public const string TelegramBindCodeInvalid = "notification.telegram.bind_code_invalid";
-
-    /// <summary>
-    /// 本群已有待确认或已生效的绑定
-    /// </summary>
-    public const string TelegramBindChatTaken = "notification.telegram.bind_chat_taken";
-
-    /// <summary>
-    /// 机器人对不带参数的 <c>/language</c> 的回复
-    /// </summary>
-    /// <remarks>
-    /// 参数 <c>language</c>（语言的本地名称）；按 Markdown 发出，带参数的命令写进反引号里
-    /// </remarks>
-    public const string TelegramLanguageCurrent = "notification.telegram.language_current";
-
-    /// <summary>
-    /// 会话的语言换好了
+    /// 点按钮换好语言后弹出的提示
     /// </summary>
     /// <remarks>
     /// 参数 <c>language</c>（语言的本地名称）
     /// </remarks>
     public const string TelegramLanguageChanged = "notification.telegram.language_changed";
-
-    /// <summary>
-    /// <c>/language</c> 带的语言认不出
-    /// </summary>
-    /// <remarks>
-    /// 参数 <c>language</c>（发来的写法）；按 Markdown 发出，带参数的命令写进反引号里
-    /// </remarks>
-    public const string TelegramLanguageUnknown = "notification.telegram.language_unknown";
 
     /// <summary>
     /// 按钮对应的消息记录、模板或动作已经没有了
@@ -975,14 +874,6 @@ public static class NotificationMessages
     /// 参数 <c>name</c>（处理人）
     /// </remarks>
     public const string TelegramButtonHandled = "notification.telegram.button_handled";
-
-    /// <summary>
-    /// 动作做完后回到群里的结果
-    /// </summary>
-    /// <remarks>
-    /// 参数 <c>result</c>、<c>name</c>（处理人）；按 Markdown 发出
-    /// </remarks>
-    public const string TelegramButtonDone = "notification.telegram.button_done";
 
     private static readonly Lazy<MessageCatalog> _catalog = new(static () => MessageCatalog.FromEmbeddedResources(CatalogName, typeof(NotificationMessages)));
 

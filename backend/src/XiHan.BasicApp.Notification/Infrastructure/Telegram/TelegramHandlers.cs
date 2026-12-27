@@ -6,8 +6,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts;
-using XiHan.BasicApp.Notification.Domain.Entities;
-using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.Framework.Caching.Abstractions.Stores;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Localization.Abstractions.Messages;
@@ -412,28 +410,38 @@ public sealed class TelegramContext
             : await _notifier.SendTextAsync(Bot, Update.ChatId, text, null, parseMode, replyMarkup, CancellationToken).ConfigureAwait(false);
 
     /// <summary>
+    /// 按模板回复当前消息（引用它）
+    /// </summary>
+    /// <param name="templateCode">模板编码</param>
+    /// <param name="values">变量的名字与值</param>
+    /// <returns>结果；没发为 <see langword="null"/></returns>
+    public Task<TelegramApiResult?> ReplyTemplateAsync(string templateCode, params ReadOnlySpan<(string Name, object? Value)> values) => ReplyTemplateAsync(templateCode, MessageArguments.Of(values));
+
+    /// <summary>
+    /// 按模板回复当前消息（引用它），可以带按钮
+    /// </summary>
+    /// <remarks>
+    /// 渲染不出来即抛出，由分发器记日志并回一句出错提示；随程序发布的模板总有正文，不会走到这一步
+    /// </remarks>
+    /// <param name="templateCode">模板编码</param>
+    /// <param name="values">变量</param>
+    /// <param name="replyMarkup">按钮</param>
+    /// <returns>结果；没发为 <see langword="null"/></returns>
+    public async Task<TelegramApiResult?> ReplyTemplateAsync(string templateCode, IReadOnlyDictionary<string, object?> values, JsonObject? replyMarkup = null)
+        => await ReplyAsync((await RenderAsync(templateCode, values).ConfigureAwait(false)).ValueOrThrow(), TelegramNotifier.Markdown, replyMarkup).ConfigureAwait(false);
+
+    /// <summary>
     /// 按绑定与会话语言渲染一个机器人模板
     /// </summary>
     /// <remarks>
-    /// 找最近一级启用的同编码模板：群绑定所属侧的，没有取平台的；没绑定的群与私聊只看平台的。同一级里挑会话语言的那份，没有取缺省语言的
-    /// 渲染出来的是 Markdown，回复时把解析模式给 <c>markdown</c>
+    /// 从群绑定的所属侧找起，没绑定的群与私聊只看平台的，怎么挑见 <see cref="BotTemplates.RenderAsync"/>
+    /// 渲染出来的是 Markdown，自己发出时把解析模式给 <see cref="TelegramNotifier.Markdown"/>
     /// </remarks>
     /// <param name="templateCode">模板编码</param>
-    /// <param name="parameters">参数</param>
-    /// <returns>正文；都没有即 <c>NOTIFICATION_UNAVAILABLE_002</c>，渲染失败即 <c>NOTIFICATION_VALIDATION_007</c></returns>
-    public async Task<Result<string>> RenderAsync(string templateCode, IReadOnlyDictionary<string, string?> parameters)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(templateCode);
-        ArgumentNullException.ThrowIfNull(parameters);
-        var templates = Invocation.Services.GetRequiredService<MessageTemplateService>();
-        var template = await templates.ResolveAsync(Binding?.OwnerTenantId ?? TenantIds.Platform, TemplateChannel.Bot, templateCode, Language, CancellationToken).ConfigureAwait(false);
-        if (template is null)
-        {
-            return Error.Unavailable(NotificationErrors.TemplateMissing, NotificationMessages.TemplateMissing, MessageArguments.Of(("code", templateCode)));
-        }
-
-        return BotMarkdown.Render(template.Content, template.ContentFormat, parameters);
-    }
+    /// <param name="values">变量</param>
+    /// <returns>正文；没登记又没有启用的模板即 <c>NOTIFICATION_UNAVAILABLE_002</c>，渲染失败即 <c>NOTIFICATION_VALIDATION_007</c></returns>
+    public Task<Result<string>> RenderAsync(string templateCode, IReadOnlyDictionary<string, object?> values)
+        => Invocation.Services.GetRequiredService<BotTemplates>().RenderAsync(Binding?.OwnerTenantId ?? TenantIds.Platform, Language, templateCode, values, CancellationToken);
 
     /// <summary>
     /// 取当前用户在这个会话里的状态

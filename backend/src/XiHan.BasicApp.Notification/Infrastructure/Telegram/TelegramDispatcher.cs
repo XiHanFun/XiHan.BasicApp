@@ -205,13 +205,13 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             // 命令不在机器人的白名单里，或只给管理员而发的人不是，都回一句提示后结束
             if (!found.Route.IsAllowed(bot.AllowedCommands))
             {
-                await context.ReplyAsync(context.Text(NotificationMessages.TelegramCommandDisabled)).ConfigureAwait(false);
+                await context.ReplyTemplateAsync(NotificationBotTemplates.CommandDisabled).ConfigureAwait(false);
                 return;
             }
 
             if (found.Route.Command.AdminOnly && !context.IsAdmin)
             {
-                await context.ReplyAsync(context.Text(NotificationMessages.TelegramCommandAdminOnly)).ConfigureAwait(false);
+                await context.ReplyTemplateAsync(NotificationBotTemplates.CommandAdminOnly).ConfigureAwait(false);
                 return;
             }
 
@@ -233,7 +233,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         // 11. 兜底
         if (fallback && update.ChatId != 0)
         {
-            await context.ReplyAsync(context.Text(NotificationMessages.TelegramFallback)).ConfigureAwait(false);
+            await context.ReplyTemplateAsync(NotificationBotTemplates.Fallback).ConfigureAwait(false);
         }
     }
 

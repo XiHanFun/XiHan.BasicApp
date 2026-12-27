@@ -73,7 +73,7 @@ public sealed class TelegramButtonTests : IDisposable
 
         // 动作失败：原因弹给点的人看，占住的一起回滚，可以再点
         ApproveAction.Refusals = 1;
-        Assert.Equal((true, "The binding code is invalid or has expired. Generate a new one in the admin console."), Alert(await ClickAsync(server, Admin, approve)));
+        Assert.Equal((true, "The delivery targets resolve to no active recipients."), Alert(await ClickAsync(server, Admin, approve)));
 
         // 做成了：去掉动作按钮（链接留着），用群的语言回一句结果
         var done = await ClickAsync(server, Admin, approve);
@@ -299,7 +299,7 @@ public sealed class TelegramButtonTests : IDisposable
             if (Refusals > 0)
             {
                 Refusals--;
-                return ValueTask.FromResult<Result<string>>(Error.Conflict("TEST_CONFLICT_001", NotificationMessages.TelegramBindCodeInvalid));
+                return ValueTask.FromResult<Result<string>>(Error.Conflict("TEST_CONFLICT_001", NotificationMessages.NoRecipients));
             }
 
             Runs++;

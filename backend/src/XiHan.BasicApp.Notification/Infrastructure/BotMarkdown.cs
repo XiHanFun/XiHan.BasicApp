@@ -2,7 +2,9 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.Framework.Primitives;
 
@@ -41,6 +43,151 @@ public static partial class BotMarkdown
         // 机器人只认 Markdown：HTML 的渲染完再转，参数值里编码过的尖括号随之还原
         return html ? Of(text, format) ?? string.Empty : text.Trim();
     }
+
+    /// <summary>
+    /// 按模板渲染正文，变量的值按字面显示
+    /// </summary>
+    /// <remarks>
+    /// 格式只由模板决定：值写在反引号里就是等宽字，写在链接的地址里就是地址，写在别处的转义，里面的 Markdown 记号都不生效
+    /// </remarks>
+    /// <param name="template">模板源文</param>
+    /// <param name="format">模板的正文格式</param>
+    /// <param name="values">变量，取值见 <see cref="BotTemplates.RenderAsync"/>；空串与没给一样算没有值</param>
+    /// <returns>Markdown；渲染失败即 <c>NOTIFICATION_VALIDATION_007</c></returns>
+    public static Result<string> RenderLiteral(string template, NotificationContentFormat format, IReadOnlyDictionary<string, object?> values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var html = format == NotificationContentFormat.Html;
+        if (!TemplateRenderer.TryRenderMarked(template, values, html, out var marked, out var error))
+        {
+            return Error.Validation(NotificationErrors.TemplateInvalid, NotificationMessages.TemplateInvalid, MessageArguments.Of(("detail", error ?? string.Empty)));
+        }
+
+        return Fill(html ? Of(marked, format) ?? string.Empty : marked).Trim();
+    }
+
+    /// <summary>
+    /// 把带记号的正文里的变量值写成 Markdown
+    /// </summary>
+    /// <param name="marked">渲染结果，变量的值两头带记号</param>
+    /// <returns>没有记号的 Markdown</returns>
+    private static string Fill(string marked)
+    {
+        var result = new StringBuilder(marked.Length + 32);
+        // 正在几个反引号围起来的代码里，不在为 0；是不是在链接的地址里
+        var fence = 0;
+        var address = false;
+        for (var i = 0; i < marked.Length;)
+        {
+            var current = marked[i];
+            if (current == TemplateRenderer.ValueStart && marked.IndexOf(TemplateRenderer.ValueEnd, i) is var end and > 0)
+            {
+                var value = marked[(i + 1)..end];
+                result.Append(fence > 0 ? InCode(value, fence) : address ? InAddress(value) : BotText.Escape(value));
+                i = end + 1;
+                continue;
+            }
+
+            if (current == '`')
+            {
+                // 一样长的一串反引号才算收尾；后面没有收尾的那一串只是普通字符
+                var run = Run(marked, i);
+                fence = fence == run ? 0 : fence == 0 && Closes(marked, i + run, run) ? run : fence;
+                result.Append(marked, i, run);
+                i += run;
+                continue;
+            }
+
+            // 模板里转义过的字符不开头也不收尾
+            if (fence == 0 && current == '\\' && i + 1 < marked.Length && marked[i + 1] != TemplateRenderer.ValueStart)
+            {
+                result.Append(marked, i, 2);
+                i += 2;
+                continue;
+            }
+
+            if (fence == 0)
+            {
+                address = address ? current is not (')' or '\n') : current == '(' && i > 0 && marked[i - 1] == ']';
+            }
+
+            result.Append(current);
+            i++;
+        }
+
+        return result.ToString();
+    }
+
+    /// <summary>
+    /// 从这里起连着几个反引号
+    /// </summary>
+    /// <param name="text">正文</param>
+    /// <param name="start">第一个反引号的位置</param>
+    /// <returns>个数</returns>
+    private static int Run(string text, int start)
+    {
+        var end = start;
+        while (end < text.Length && text[end] == '`')
+        {
+            end++;
+        }
+
+        return end - start;
+    }
+
+    /// <summary>
+    /// 后面有没有一样长的一串反引号来收尾
+    /// </summary>
+    /// <param name="text">正文</param>
+    /// <param name="start">从哪里找起</param>
+    /// <param name="length">开头那串的长度</param>
+    /// <returns>有为真；变量的值里的不算</returns>
+    private static bool Closes(string text, int start, int length)
+    {
+        for (var i = start; i < text.Length;)
+        {
+            if (text[i] == TemplateRenderer.ValueStart && text.IndexOf(TemplateRenderer.ValueEnd, i) is var end and > 0)
+            {
+                i = end + 1;
+                continue;
+            }
+
+            if (text[i] != '`')
+            {
+                i++;
+                continue;
+            }
+
+            var run = Run(text, i);
+            if (run == length)
+            {
+                return true;
+            }
+
+            i += run;
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 写在代码里的值
+    /// </summary>
+    /// <param name="value">值</param>
+    /// <param name="fence">围住它的反引号个数；不到 3 个是行内代码，不能跨行</param>
+    /// <returns>去掉反引号的值，行内的换行并成空格</returns>
+    private static string InCode(string value, int fence)
+    {
+        var text = value.Replace("`", string.Empty, StringComparison.Ordinal);
+        return fence < 3 ? text.ReplaceLineEndings(" ") : text;
+    }
+
+    /// <summary>
+    /// 写在链接地址里的值
+    /// </summary>
+    /// <param name="value">值</param>
+    /// <returns>会截断地址的字符换成百分号编码</returns>
+    private static string InAddress(string value) => AddressBreaks().Replace(value, static m => Uri.HexEscape(m.Value[0]));
 
     /// <summary>
     /// 把通知正文转成 Markdown
@@ -131,6 +278,12 @@ public static partial class BotMarkdown
     /// </summary>
     [GeneratedRegex(@"\n{3,}", Options, 1000)]
     private static partial Regex BlankLines();
+
+    /// <summary>
+    /// 会截断链接地址的字符
+    /// </summary>
+    [GeneratedRegex(@"[ \t\r\n()<>\\]", RegexOptions.CultureInvariant, 1000)]
+    private static partial Regex AddressBreaks();
 
     /// <summary>
     /// Markdown 的图片

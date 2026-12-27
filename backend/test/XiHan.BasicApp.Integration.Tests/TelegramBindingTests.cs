@@ -144,7 +144,7 @@ public sealed partial class TelegramBindingTests : IDisposable
         await WaitAsync(() => _api.RichTexts().Count > 1);
         Assert.Equal((-100400L, "Binding complete. An administrator has confirmed it."), _api.RichTexts()[^1]);
         Assert.Equal(["platform|test.party|hq|platform Headquarters"], Texts(await DeliverAsync(server, Message(12, -100400, 4004, "/who"))));
-        Assert.Equal(["none|||platform -"], Texts(await DeliverAsync(server, Message(13, 4004, 4004, "/who", chatType: "private"))));
+        Assert.Equal(["none|||platform \\-"], Texts(await DeliverAsync(server, Message(13, 4004, 4004, "/who", chatType: "private"))));
 
         // 一个群只绑一个主体：别的租户拿码来绑已生效的群不认
         var fabrikamCode = (await IssueAsync(server, fabrikam, botId, "f1")).Body;
@@ -260,7 +260,11 @@ public sealed partial class TelegramBindingTests : IDisposable
     private static string Message(long updateId, long chatId, long userId, string text, string chatType = "supergroup", string? title = null)
         => JsonSerializer.Serialize(new { update_id = updateId, message = new { message_id = 10, chat = new { id = chatId, type = chatType, title }, from = new { id = userId }, text } });
 
-    private static List<string?> Texts(IEnumerable<JsonObject> calls) => calls.Where(static c => c.ContainsKey("text")).Select(static c => c["text"]?.GetValue<string>()).ToList();
+    // 纯文本与富消息都算，富消息里换行前的两个空格去掉
+    private static List<string?> Texts(IEnumerable<JsonObject> calls) => calls
+        .Select(static c => c["text"]?.GetValue<string>() ?? c["rich_message"]?["markdown"]?.GetValue<string>().Replace("  \n", "\n", StringComparison.Ordinal))
+        .Where(static t => t is not null)
+        .ToList();
 
     private static async Task WaitAsync(Func<bool> condition)
     {
@@ -310,11 +314,12 @@ public sealed partial class TelegramBindingTests : IDisposable
             }
         }
 
+        // 发送循环发到群里的；引用了别的消息的是对命令的回复，不算
         public List<(long ChatId, string Text)> RichTexts()
         {
             lock (Calls)
             {
-                return Calls.Where(static c => c.Method == "sendRichMessage").Select(static c => (c.Payload["chat_id"]!.GetValue<long>(), c.Payload["rich_message"]!["markdown"]!.GetValue<string>())).ToList();
+                return Calls.Where(static c => c.Method == "sendRichMessage" && !c.Payload.ContainsKey("reply_parameters")).Select(static c => (c.Payload["chat_id"]!.GetValue<long>(), c.Payload["rich_message"]!["markdown"]!.GetValue<string>())).ToList();
             }
         }
 
@@ -455,7 +460,7 @@ public sealed partial class TelegramBindingTests : IDisposable
         public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
         {
             var binding = context.Binding;
-            var rendered = await context.RenderAsync("tg-who", new Dictionary<string, string?> { ["name"] = binding?.OwnerName ?? "-" });
+            var rendered = await context.RenderAsync("tg-who", new Dictionary<string, object?> { ["name"] = binding?.OwnerName ?? "-" });
             await context.ReplyAsync($"{binding?.OwnerTenantId ?? "none"}|{binding?.OwnerKind}|{binding?.OwnerKey}|{(rendered.TryGetValue(out var text) ? text : rendered.Error!.Code)}");
         }
     }

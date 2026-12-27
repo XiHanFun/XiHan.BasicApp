@@ -49,6 +49,9 @@ public static partial class BotText
     /// <summary>
     /// 有格式含义的记号
     /// </summary>
-    [GeneratedRegex(@"[\\`*_\[\]<>|~=$#&]", RegexOptions.CultureInvariant, 1000)]
+    /// <remarks>
+    /// 后两段是行首才有含义的：列表与分隔线的横线、加号，有序列表数字后面的点与括号
+    /// </remarks>
+    [GeneratedRegex(@"[\\`*_\[\]<>|~=$#&]|(?<=^[ \t]*)[-+](?=[-\s]|$)|(?<=^[ \t]*[0-9]{1,9})[.)](?=\s|$)", RegexOptions.CultureInvariant | RegexOptions.Multiline, 1000)]
     private static partial Regex Special();
 }

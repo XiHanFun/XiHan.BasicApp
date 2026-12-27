@@ -30,14 +30,14 @@ public sealed partial class BindCommandHandler(ILogger<BindCommandHandler> logge
         // 绑定的是群：不在群里发的只回一句提示
         if (context.Update.ChatType is not ("group" or "supergroup"))
         {
-            await context.ReplyAsync(context.Text(NotificationMessages.TelegramBindGroupOnly)).ConfigureAwait(false);
+            await context.ReplyTemplateAsync(NotificationBotTemplates.BindGroupOnly).ConfigureAwait(false);
             return;
         }
 
         // 没带绑定码，回一条用法说明
         if (arguments.Count == 0)
         {
-            await context.ReplyAsync(context.Text(NotificationMessages.TelegramBindUsage)).ConfigureAwait(false);
+            await context.ReplyTemplateAsync(NotificationBotTemplates.BindUsage).ConfigureAwait(false);
             return;
         }
 
@@ -63,12 +63,12 @@ public sealed partial class BindCommandHandler(ILogger<BindCommandHandler> logge
         }
 
         // 按核对结果回复：已记下等管理员确认、这个群已被占用，其余是码不对、用过或过期
-        await context.ReplyAsync(context.Text(outcome switch
+        await context.ReplyTemplateAsync(outcome switch
         {
-            TelegramBindRequestOutcome.Requested => NotificationMessages.TelegramBindRequested,
-            TelegramBindRequestOutcome.ChatTaken => NotificationMessages.TelegramBindChatTaken,
-            _ => NotificationMessages.TelegramBindCodeInvalid,
-        })).ConfigureAwait(false);
+            TelegramBindRequestOutcome.Requested => NotificationBotTemplates.BindRequested,
+            TelegramBindRequestOutcome.ChatTaken => NotificationBotTemplates.BindChatTaken,
+            _ => NotificationBotTemplates.BindCodeInvalid,
+        }).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -65,7 +65,11 @@ public sealed class TelegramTests : IDisposable
         return _api.Calls.Skip(before).Select(static c => c.Payload).ToList();
     }
 
-    private static List<string?> Texts(IEnumerable<JsonObject> calls) => calls.Where(static c => c.ContainsKey("text")).Select(static c => c["text"]?.GetValue<string>()).ToList();
+    // 纯文本与富消息都算，富消息里换行前的两个空格去掉
+    private static List<string?> Texts(IEnumerable<JsonObject> calls) => calls
+        .Select(static c => c["text"]?.GetValue<string>() ?? c["rich_message"]?["markdown"]?.GetValue<string>().Replace("  \n", "\n", StringComparison.Ordinal))
+        .Where(static t => t is not null)
+        .ToList();
 
     // 长轮询在后台线程里记调用：读的时候与记录同一把锁
     private bool Polled()
@@ -80,7 +84,7 @@ public sealed class TelegramTests : IDisposable
     {
         lock (_api.Calls)
         {
-            return _api.Calls.Any(c => c.Method == "sendMessage" && c.Payload["chat_id"]!.GetValue<long>() == chatId);
+            return _api.Calls.Any(c => c.Method is "sendMessage" or "sendRichMessage" && c.Payload["chat_id"]!.GetValue<long>() == chatId);
         }
     }
 
@@ -155,7 +159,7 @@ public sealed class TelegramTests : IDisposable
 
         // /start：欢迎语用 getMe 的用户名，引用触发消息；同一个 update 只处理一次
         var start = Assert.Single(await DeliverAsync(server, Message(1, 1001, 1001, "/start@ops_bot")));
-        Assert.Equal(("你好，欢迎使用 ops_bot！发送 /help 查看可用命令。", 10), (start["text"]!.GetValue<string>(), start["reply_parameters"]!["message_id"]!.GetValue<int>()));
+        Assert.Equal(("你好，欢迎使用 ops\\_bot！发送 /help 查看可用命令。", 10), (start["rich_message"]!["markdown"]!.GetValue<string>(), start["reply_parameters"]!["message_id"]!.GetValue<int>()));
         Assert.Empty(await DeliverAsync(server, Message(1, 1001, 1001, "/start")));
 
         // 每条回调都进入站报文：验签不过、处理失败与成功的各有结果，业务键是「机器人:update_id」，密钥头打码
@@ -177,7 +181,7 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal(callsBeforeReplay, _api.Calls.Count);
 
         // /help：非管理员不列只给管理员的；/myid；发给别的机器人的命令不处理
-        Assert.Equal([$"可用命令：{Environment.NewLine}/ask - 问{Environment.NewLine}/start - 开始使用机器人{Environment.NewLine}/help - 查看帮助{Environment.NewLine}/myid - 查看我的 Telegram Id{Environment.NewLine}/bind - 用绑定码绑定本群{Environment.NewLine}/language - 查看或更换语言"], Texts(await DeliverAsync(server, Message(2, 2002, 2002, "/h"))));
+        Assert.Equal(["**可用命令：**\n/ask - 问\n/start - 开始使用机器人\n/help - 查看帮助\n/myid - 查看我的 Telegram Id\n/bind - 用绑定码绑定本群\n/language - 查看或更换语言"], Texts(await DeliverAsync(server, Message(2, 2002, 2002, "/h"))));
         Assert.Contains("/secret - 管理员", Texts(await DeliverAsync(server, Message(3, 1001, 1001, "/help")))[0], StringComparison.Ordinal);
         // 两个 ID 用等宽字发出，点一下就能复制
         var myId = Assert.Single(await DeliverAsync(server, Message(4, -100500, 2002, "/id", "supergroup")));
@@ -216,7 +220,7 @@ public sealed class TelegramTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, $"/api/telegram-bots/{botId}", new { name = "ops", adminUsers = "1001", allowedGroupChatIds = "-100500", allowedCommands = "start,help", enableFallbackReply = true, broadcastChatIds = "-100777" }, platform)).Status);
         Assert.True(await manager.RefreshAsync(CancellationToken.None));
         Assert.Equal(["该命令未开启。"], Texts(await DeliverAsync(server, Message(18, 2002, 2002, "/myid"))));
-        Assert.Equal([$"可用命令：{Environment.NewLine}/start - 开始使用机器人{Environment.NewLine}/help - 查看帮助"], Texts(await DeliverAsync(server, Message(19, 2002, 2002, "/help"))));
+        Assert.Equal(["**可用命令：**\n/start - 开始使用机器人\n/help - 查看帮助"], Texts(await DeliverAsync(server, Message(19, 2002, 2002, "/help"))));
 
         // 出站：5xx 与 429 重试后成功记一条审计；400 不重试、最终失败记一条并私发管理员告警
         var ops = server.Services.GetRequiredService<TelegramRuntime>().Find("ops")!;
