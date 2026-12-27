@@ -14,6 +14,7 @@
 - 代码或接口里写了旧编码的要跟着改：`auth-email-login-code`、`auth-email-verification-code`、`auth-password-reset`、`auth-welcome`、`notification-email` 依次改为 `email-login-code`、`email-verification-code`、`email-password-reset`、`email-welcome`、`email-notification`，`notification-bot`、`auth-login-ban` 改为 `bot-notification`、`bot-login-ban`，短信的见上一条
 - 二次开发的后端：`IBotAction` 返回的结果改按 Markdown 显示，里面的 `*`、`_` 会被当成格式，来路不定的文字用 `BotText.Escape` 包一下
 - 二次开发的后端：Telegram 命令里 `context.RenderAsync` 的参数改成 `IReadOnlyDictionary<string, object?>`，值按字面显示、里面的 `*`、`_` 不再当格式，值本身是 Markdown 的用 `new BotMarkup(…)` 包一下；自带命令的消息键（如 `notification.telegram.start`）挪进了机器人模板
+- 二次开发的后端：逐个租户处理的作业，`TenantSides.Outcome(作业名, 失败数)` 换成 `sides.OutcomeAsync(作业名, failures, 取消令牌)`，失败用 `SweepFailures.Add(租户 ID, 错误或异常)` 记，写法见[定时任务](./advanced/scheduling#处理每个租户的数据)
 - 调用接口的：消息模板的 `isHtml` 换成 `contentFormat`（`Text`、`Markdown`、`Html`），新建与修改时不给即按渠道的缺省
 :::
 
@@ -31,6 +32,9 @@
 - **优化** 消息模板的内容改在单独的大弹窗里编辑，Html 有代码高亮，Markdown 有实时预览
 - **优化** 编辑 Telegram 机器人时，管理员用户、群组白名单与广播群一个 ID 一个标签，能一次粘贴多个，填错的当场指出来；命令白名单改成从现有命令里多选
 - **优化** 下拉候选统一成名称在上、编码或账号在下：新建作业的任务类型先看到中文名称，部门、租户成员与流程里选人都是姓名在上、`@账号` 在下
+- **优化** 逐个租户处理的定时任务失败时，告警站内信、任务详情与执行日志直接写明是哪个租户、什么原因，不再只说「详情看日志」
+- **优化** 顶栏「切换时区」列出全部时区，和偏好设置里的一样多，能搜索；时区目录补上 UTC
+- **优化** 偏好设置里的「语言」「时区」改叫「界面语言」「界面时区」，和用户资料里的「语言」区分开
 - **优化** 首次打开网站更快：启动时只下载通用图标集，第三方登录等少数页面的品牌图标用到时再下载
 - **修复** 下拉里的候选多到要滚动时，名称与下面那行说明不再挤在一起；说明太长时显示省略号，不再把下拉撑出横向滚动
 - **修复** 打开公告内容或代码模板的编辑弹窗后马上打字，敲空格会把弹窗关掉、写的内容丢失；现在打开就能直接写

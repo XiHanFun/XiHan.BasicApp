@@ -2606,7 +2606,7 @@ context.Services.AddJob<RateSyncJob>(new JobDefinition(new JobName(RateSyncJob.N
 作业在平台一侧运行，直接查租户的表什么也查不到。先列出启用的租户，再逐个进去处理：
 
 ```csharp
-public sealed partial class OrderCloseJob(ITenantStore tenants, ITenantScopeRunner runner, ILogger<OrderCloseJob> logger) : IJob
+public sealed partial class OrderCloseJob(ITenantStore tenants, TenantSides sides, ITenantScopeRunner runner, ILogger<OrderCloseJob> logger) : IJob
 {
     public const string Name = "mypackage.orders.close";
 
@@ -2618,7 +2618,7 @@ public sealed partial class OrderCloseJob(ITenantStore tenants, ITenantScopeRunn
             return listed.Error!;
         }
 
-        var failures = 0;
+        var failures = new SweepFailures();
         foreach (var tenant in all.Where(static t => t.IsEnabled && !TenantSchemas.IsPending(t)))
         {
             // 每个租户一个独立事务，一家失败不影响别家
@@ -2628,13 +2628,13 @@ public sealed partial class OrderCloseJob(ITenantStore tenants, ITenantScopeRunn
                 context.CancellationToken).ConfigureAwait(false);
             if (closed.IsFailure)
             {
-                failures++;
+                failures.Add(tenant.Id, closed.Error!);
                 LogTenantFailed(logger, tenant.Id, closed.Error!.Code);
             }
         }
 
-        // 有一家失败，这次运行就记为失败
-        return TenantSides.Outcome(Name, failures);
+        // 有一家失败，这次运行就记为失败，失败原因里写明是哪家、为什么
+        return await sides.OutcomeAsync(Name, failures, context.CancellationToken).ConfigureAwait(false);
     }
 
     [LoggerMessage(Level = LogLevel.Warning, Message = "Closing overdue orders failed for tenant '{TenantId}': {Code}.")]
@@ -2642,9 +2642,19 @@ public sealed partial class OrderCloseJob(ITenantStore tenants, ITenantScopeRunn
 }
 ```
 
+失败后，「执行日志」的详情和告警的站内信里直接看得到原因，最多列 5 处，其余只写还有几处：
+
+```text
+后台作业 'mypackage.orders.close' 有 2 处没有处理成功：
+示例公司 (demo)：[ORDERS_CONFLICT_003] 订单已经关闭
+华东分部 (east)：ArgumentNullException: Value cannot be null. (Parameter 'value')
+```
+
+抛出异常的要看堆栈，登录那个租户，在「平台管理 › 系统日志 › 异常日志」里按时间找。
+
 `ITenantScopeRunner` 相当于该租户的一次正常调用：领域事件照常派发，停用的租户、独立库还没初始化的租户进不去，所以先过滤掉。
 
-清理日志、删过期文件这类租户停用后也要做的事，用 `TenantSides` 列出各侧，再用 `StoreScope.InSideAsync` 进去，写法见 `TemporaryFilePurgeJob`。这种方式不派发领域事件。
+清理日志、删过期文件这类租户停用后也要做的事，用 `TenantSides` 列出各侧，再用 `StoreScope.InSideAsync` 进去，写法见 `TemporaryFilePurgeJob`。这种方式不派发领域事件，抛出的异常也不进「异常日志」，堆栈在服务日志里。
 
 ## 从代码里触发，带上参数
 
