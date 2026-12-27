@@ -309,9 +309,9 @@
   "notification.telegram.bind_requested": "Solicitação recebida. Ela terá efeito quando um administrador confirmar no painel de administração.",
   "notification.telegram.bind_code_invalid": "O código é inválido ou expirou. Gere um novo no painel de administração.",
   "notification.telegram.bind_chat_taken": "Este grupo já está vinculado ou aguardando confirmação. Desvincule-o primeiro no painel de administração.",
-  "notification.telegram.language_current": "Idioma atual: {language}\nMude com os botões abaixo ou envie /language com um código de idioma (por exemplo, /language en-US). /language auto restaura o padrão.",
+  "notification.telegram.language_current": "Idioma atual: {language}\nMude com os botões abaixo ou envie /language com um código de idioma (por exemplo, `/language en-US`). `/language auto` restaura o padrão.",
   "notification.telegram.language_changed": "O idioma foi alterado para {language}.",
-  "notification.telegram.language_unknown": "Idioma “{language}” desconhecido. Escolha um nos botões abaixo ou envie /language com um código de idioma (por exemplo, /language en-US).",
+  "notification.telegram.language_unknown": "Idioma “{language}” desconhecido. Escolha um nos botões abaixo ou envie /language com um código de idioma (por exemplo, `/language en-US`).",
   "notification.telegram.button_expired": "Este botão não funciona mais.",
   "notification.telegram.button_handled": "Já tratado por {name}.",
   "notification.telegram.button_done": "{result}\nTratado por: {name}"

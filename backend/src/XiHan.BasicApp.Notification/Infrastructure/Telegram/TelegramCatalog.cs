@@ -4,6 +4,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.Framework.Localization.Abstractions.Messages;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
@@ -403,7 +404,7 @@ public sealed class HelpCommandHandler : ITelegramCommandHandler
 /// 内置 <c>/myid</c>（别名 <c>/id</c>）：会话与用户 ID
 /// </summary>
 /// <remarks>
-/// 不带千分位
+/// 两个 ID 用等宽字发出，在 Telegram 里点一下就复制；不带千分位
 /// </remarks>
 public sealed class MyIdCommandHandler : ITelegramCommandHandler
 {
@@ -415,9 +416,10 @@ public sealed class MyIdCommandHandler : ITelegramCommandHandler
     {
         ArgumentNullException.ThrowIfNull(context);
         // 先转成文字再填进去，免得按区域格式化出千分位
-        await context.ReplyAsync(context.Text(
+        var text = context.Text(
             NotificationMessages.TelegramMyId,
-            ("chatId", context.Update.ChatId.ToString(CultureInfo.InvariantCulture)),
-            ("userId", context.Update.UserId.ToString(CultureInfo.InvariantCulture)))).ConfigureAwait(false);
+            ("chatId", BotText.Code(context.Update.ChatId.ToString(CultureInfo.InvariantCulture))),
+            ("userId", BotText.Code(context.Update.UserId.ToString(CultureInfo.InvariantCulture))));
+        await context.ReplyAsync(text, TelegramNotifier.Markdown).ConfigureAwait(false);
     }
 }

@@ -309,9 +309,9 @@
   "notification.telegram.bind_requested": "已收到綁定請求，管理員在後台確認後生效。",
   "notification.telegram.bind_code_invalid": "綁定碼無效或已過期，請在管理後台重新產生。",
   "notification.telegram.bind_chat_taken": "本群組已經綁定（或正在等待確認），請先在管理後台解綁再重新綁定。",
-  "notification.telegram.language_current": "目前語言：{language}\n點下面的按鈕更換，或傳送 /language 加語言代碼（如 /language en-US）；/language auto 恢復預設。",
+  "notification.telegram.language_current": "目前語言：{language}\n點下面的按鈕更換，或傳送 /language 加語言代碼（如 `/language en-US`）；`/language auto` 恢復預設。",
   "notification.telegram.language_changed": "語言已換成{language}。",
-  "notification.telegram.language_unknown": "不認識語言「{language}」。點下面的按鈕選擇，或傳送 /language 加語言代碼（如 /language en-US）。",
+  "notification.telegram.language_unknown": "不認識語言「{language}」。點下面的按鈕選擇，或傳送 /language 加語言代碼（如 `/language en-US`）。",
   "notification.telegram.button_expired": "這個按鈕已失效。",
   "notification.telegram.button_handled": "已由 {name} 處理。",
   "notification.telegram.button_done": "{result}\n處理人：{name}"

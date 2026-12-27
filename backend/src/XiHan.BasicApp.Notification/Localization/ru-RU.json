@@ -309,9 +309,9 @@
   "notification.telegram.bind_requested": "Запрос на привязку получен. Он вступит в силу, когда администратор подтвердит его в панели управления.",
   "notification.telegram.bind_code_invalid": "Код недействителен или истёк. Создайте новый в панели управления.",
   "notification.telegram.bind_chat_taken": "Группа уже привязана или ожидает подтверждения. Сначала отвяжите её в панели управления.",
-  "notification.telegram.language_current": "Текущий язык: {language}\nСмените его кнопками ниже или отправьте /language с кодом языка (например, /language en-US). /language auto возвращает язык по умолчанию.",
+  "notification.telegram.language_current": "Текущий язык: {language}\nСмените его кнопками ниже или отправьте /language с кодом языка (например, `/language en-US`). `/language auto` возвращает язык по умолчанию.",
   "notification.telegram.language_changed": "Язык изменён: {language}.",
-  "notification.telegram.language_unknown": "Неизвестный язык «{language}». Выберите его кнопкой ниже или отправьте /language с кодом языка (например, /language en-US).",
+  "notification.telegram.language_unknown": "Неизвестный язык «{language}». Выберите его кнопкой ниже или отправьте /language с кодом языка (например, `/language en-US`).",
   "notification.telegram.button_expired": "Эта кнопка больше не работает.",
   "notification.telegram.button_handled": "Уже обработал: {name}.",
   "notification.telegram.button_done": "{result}\nОбработал: {name}"

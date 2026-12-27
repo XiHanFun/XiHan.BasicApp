@@ -309,9 +309,9 @@
   "notification.telegram.bind_requested": "連携リクエストを受け付けました。管理者が管理画面で承認すると有効になります。",
   "notification.telegram.bind_code_invalid": "連携コードが無効か、期限が切れています。管理画面で発行し直してください。",
   "notification.telegram.bind_chat_taken": "このグループは既に連携済みか、承認待ちです。管理画面で解除してからやり直してください。",
-  "notification.telegram.language_current": "現在の言語：{language}\n下のボタンで変更するか、/language に言語コードを付けて送信してください（例：/language en-US）。/language auto で既定に戻します。",
+  "notification.telegram.language_current": "現在の言語：{language}\n下のボタンで変更するか、/language に言語コードを付けて送信してください（例：`/language en-US`）。`/language auto` で既定に戻します。",
   "notification.telegram.language_changed": "言語を{language}に変更しました。",
-  "notification.telegram.language_unknown": "言語「{language}」は認識できません。下のボタンで選ぶか、/language に言語コードを付けて送信してください（例：/language en-US）。",
+  "notification.telegram.language_unknown": "言語「{language}」は認識できません。下のボタンで選ぶか、/language に言語コードを付けて送信してください（例：`/language en-US`）。",
   "notification.telegram.button_expired": "このボタンは無効になりました。",
   "notification.telegram.button_handled": "{name} が対応済みです。",
   "notification.telegram.button_done": "{result}\n対応者：{name}"

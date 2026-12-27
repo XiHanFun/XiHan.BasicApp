@@ -826,7 +826,7 @@ public static class NotificationMessages
     /// 机器人对 <c>/myid</c> 的回复
     /// </summary>
     /// <remarks>
-    /// 参数 <c>chatId</c>、<c>userId</c>
+    /// 参数 <c>chatId</c>、<c>userId</c>；按 Markdown 发出
     /// </remarks>
     public const string TelegramMyId = "notification.telegram.my_id";
 
@@ -914,7 +914,7 @@ public static class NotificationMessages
     /// 机器人对不带参数的 <c>/language</c> 的回复
     /// </summary>
     /// <remarks>
-    /// 参数 <c>language</c>（语言的本地名称）
+    /// 参数 <c>language</c>（语言的本地名称）；按 Markdown 发出，带参数的命令写进反引号里
     /// </remarks>
     public const string TelegramLanguageCurrent = "notification.telegram.language_current";
 
@@ -930,7 +930,7 @@ public static class NotificationMessages
     /// <c>/language</c> 带的语言认不出
     /// </summary>
     /// <remarks>
-    /// 参数 <c>language</c>（发来的写法）
+    /// 参数 <c>language</c>（发来的写法）；按 Markdown 发出，带参数的命令写进反引号里
     /// </remarks>
     public const string TelegramLanguageUnknown = "notification.telegram.language_unknown";
 
@@ -951,7 +951,7 @@ public static class NotificationMessages
     /// 动作做完后回到群里的结果
     /// </summary>
     /// <remarks>
-    /// 参数 <c>result</c>、<c>name</c>（处理人）
+    /// 参数 <c>result</c>、<c>name</c>（处理人）；按 Markdown 发出
     /// </remarks>
     public const string TelegramButtonDone = "notification.telegram.button_done";
 

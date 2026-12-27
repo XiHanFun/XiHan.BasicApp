@@ -179,7 +179,9 @@ public sealed class TelegramTests : IDisposable
         // /help：非管理员不列只给管理员的；/myid；发给别的机器人的命令不处理
         Assert.Equal([$"可用命令：{Environment.NewLine}/ask - 问{Environment.NewLine}/start - 开始使用机器人{Environment.NewLine}/help - 查看帮助{Environment.NewLine}/myid - 查看我的 Telegram Id{Environment.NewLine}/bind - 用绑定码绑定本群{Environment.NewLine}/language - 查看或更换语言"], Texts(await DeliverAsync(server, Message(2, 2002, 2002, "/h"))));
         Assert.Contains("/secret - 管理员", Texts(await DeliverAsync(server, Message(3, 1001, 1001, "/help")))[0], StringComparison.Ordinal);
-        Assert.Equal(["ChatId：-100500\nUserId：2002"], Texts(await DeliverAsync(server, Message(4, -100500, 2002, "/id", "supergroup"))));
+        // 两个 ID 用等宽字发出，点一下就能复制
+        var myId = Assert.Single(await DeliverAsync(server, Message(4, -100500, 2002, "/id", "supergroup")));
+        Assert.Equal("ChatId：`-100500`  \nUserId：`2002`", myId["rich_message"]!["markdown"]!.GetValue<string>());
         Assert.Empty(await DeliverAsync(server, Message(5, 2002, 2002, "/myid@other_bot")));
 
         // 群组白名单：不在白名单的群静默丢弃，常驻命令例外；白名单里的群认不出的消息兜底回复
@@ -224,7 +226,7 @@ public sealed class TelegramTests : IDisposable
         Assert.True((await notifier.SendTextAsync(ops, 5005, "retried")).Ok);
         _api.Fail("sendMessage", 400, 1);
         Assert.False((await notifier.SendTextAsync(ops, 6006, "refused")).Ok);
-        Assert.Contains(_api.Calls, static c => c.Method == "sendMessage" && c.Payload["chat_id"]!.GetValue<long>() == 1001 && c.Payload["text"]!.GetValue<string>().StartsWith("消息发送失败告警\nBot: ops\nChatId: 6006\nApi: sendMessage\nError: ", StringComparison.Ordinal));
+        Assert.Contains(_api.Calls, static c => c.Method == "sendRichMessage" && c.Payload["chat_id"]!.GetValue<long>() == 1001 && c.Payload["rich_message"]!["markdown"]!.GetValue<string>().StartsWith("消息发送失败告警  \nBot: ops  \nChatId: `6006`  \nApi: sendMessage  \nError: `", StringComparison.Ordinal));
         var audits = await SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<IRepository<SysTelegramMessage, Guid>>().ListAsync(EntityQuery.All<SysTelegramMessage>(), ctx.CancellationToken));
         var retried = Assert.Single(audits, static a => a.ChatId == 5005);
         Assert.Equal((true, "sendMessage", "text", "None", "retried"), (retried.Success, retried.ApiMethod, retried.MessageType, retried.ParseMode, retried.Content));
@@ -242,9 +244,9 @@ public sealed class TelegramTests : IDisposable
             Assert.Equal((title == "Kicked" ? MessageSendStatus.Failed : MessageSendStatus.Success, 1), (settled.Status, settled.Attempts));
         }
 
-        var rich = _api.Calls.Where(static c => c.Method == "sendRichMessage").Select(static c => c.Payload).ToList();
+        var rich = _api.Calls.Where(static c => c.Method == "sendRichMessage" && c.Payload["chat_id"]!.GetValue<long>() == -100777).Select(static c => c.Payload).ToList();
         Assert.Equal(["**Kicked**  \n  \nv6 [notes](https://example.com)", "**Release**  \n  \nv6 [notes](https://example.com)"], rich.Select(static p => p["rich_message"]!["markdown"]!.GetValue<string>()));
-        Assert.All(rich, static p => Assert.Equal((-100777L, false, false), (p["chat_id"]!.GetValue<long>(), p.ContainsKey("text"), p.ContainsKey("parse_mode"))));
+        Assert.All(rich, static p => Assert.Equal((false, false), (p.ContainsKey("text"), p.ContainsKey("parse_mode"))));
 
         // 关掉总开关：删 Webhook，之后收到的 Update 不处理
         // 根地址是令牌的去向：只有改系统参数的权限，指不到没放行的主机

@@ -150,7 +150,7 @@ public interface IBotAction
     /// </summary>
     /// <param name="request">这次点击</param>
     /// <param name="context">平台一侧的一次独立调用</param>
-    /// <returns>回到群里的一句结果，用 <see cref="BotActionRequest.Language"/> 写；失败的原因弹给点的人看</returns>
+    /// <returns>回到群里的一句结果，用 <see cref="BotActionRequest.Language"/> 写，按 Markdown 显示（填进去的内容见 <see cref="BotText"/>）；失败的原因弹给点的人看</returns>
     ValueTask<Result<string>> RunAsync(BotActionRequest request, InvocationContext context);
 }
 
