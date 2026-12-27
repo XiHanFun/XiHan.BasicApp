@@ -1205,6 +1205,7 @@ export default {
       hint: 'Нажмите, чтобы перейти; перетащите, чтобы изменить порядок; × — удалить.',
     },
     timezone: {
+      label: 'Часовой пояс',
       switch_success: 'Часовой пояс изменён: {timezone}',
       search: 'Поиск часового пояса',
     },
@@ -1784,8 +1785,8 @@ export default {
       title: 'Общие',
       sync_title: 'Синхронизация',
       update_title: 'Обновления',
-      language: 'Язык',
-      timezone: 'Часовой пояс',
+      language: 'Язык интерфейса',
+      timezone: 'Часовой пояс интерфейса',
       dynamic_title: 'Динамический заголовок',
       dynamic_island: 'Динамический остров',
       notify_sound: 'Звук уведомлений',

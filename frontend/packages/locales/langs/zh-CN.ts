@@ -1205,6 +1205,7 @@ export default {
       hint: '点击导航到对应页面；拖拽可排序；× 移除收藏',
     },
     timezone: {
+      label: '时区',
       switch_success: '已切换时区：{timezone}',
       search: '搜索时区',
     },
@@ -1784,8 +1785,8 @@ export default {
       title: '通用',
       sync_title: '同步',
       update_title: '更新',
-      language: '语言',
-      timezone: '时区',
+      language: '界面语言',
+      timezone: '界面时区',
       dynamic_title: '动态标题',
       dynamic_island: '灵动岛',
       notify_sound: '消息提示音',
@@ -2405,7 +2406,7 @@ export default {
         description: '切换界面显示的语言，共十种可选。',
       },
       timezone: {
-        title: '显示时区',
+        title: '界面时区',
         description: '页面上的时间都按这里选的时区显示，跨时区协作不用自己换算。',
       },
       theme: {

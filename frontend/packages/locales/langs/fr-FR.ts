@@ -1205,6 +1205,7 @@ export default {
       hint: 'Cliquez pour naviguer ; glissez pour réordonner ; × pour retirer.',
     },
     timezone: {
+      label: 'Fuseau horaire',
       switch_success: 'Fuseau horaire changé : {timezone}',
       search: 'Rechercher un fuseau horaire',
     },
@@ -1784,8 +1785,8 @@ export default {
       title: 'Général',
       sync_title: 'Synchronisation',
       update_title: 'Mises à jour',
-      language: 'Langue',
-      timezone: 'Fuseau horaire',
+      language: 'Langue de l\'interface',
+      timezone: 'Fuseau horaire de l\'interface',
       dynamic_title: 'Titre dynamique',
       dynamic_island: 'Dynamic Island',
       notify_sound: 'Son de notification',

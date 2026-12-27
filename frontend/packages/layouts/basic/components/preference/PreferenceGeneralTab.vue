@@ -12,7 +12,7 @@ import LocaleSwitcher from '~/components/common/LocaleSwitcher.vue'
 import TimezoneSwitcher from '~/components/common/TimezoneSwitcher.vue'
 
 /**
- * 偏好设置的通用页：语言、时区、动态标题、各类设置的跨端同步开关与检查更新
+ * 偏好设置的通用页：界面语言、界面时区、动态标题、各类设置的跨端同步开关与检查更新
  */
 defineOptions({ name: 'PreferenceGeneralTab' })
 const props = defineProps<{ appStore: ReturnType<typeof useAppStore> }>()
@@ -32,7 +32,7 @@ const { t } = useI18n()
       </div>
       <div class="pref-row">
         <span>{{ t('preference.general.timezone') }}</span>
-        <TimezoneSwitcher variant="select" apply size="sm" :select-width="190" />
+        <TimezoneSwitcher variant="select" apply size="sm" :select-width="220" />
       </div>
       <div class="pref-row">
         <div class="flex gap-1 items-center">

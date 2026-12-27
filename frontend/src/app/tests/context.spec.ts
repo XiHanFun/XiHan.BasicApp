@@ -104,6 +104,21 @@ describe('应用上下文：壳层接口接到契约操作', () => {
     expect(useAppContext().shellRoutes).toMatchObject({ controlCenter: '/control-center', profile: '/profile', inbox: '/notification/inbox' })
   })
 
+  it('时区目录：浏览器的清单里没有 UTC 就补在最前，已有的不重复', async () => {
+    const listed = vi.spyOn(Intl, 'supportedValuesOf')
+    onTestFinished(() => listed.mockRestore())
+
+    listed.mockReturnValue(['Asia/Kolkata', 'Asia/Shanghai'])
+    expect((await useAppContext().apis.timeZoneApi.options()).map(zone => [zone.id, zone.baseUtcOffsetMinutes])).toEqual([
+      ['UTC', 0],
+      ['Asia/Kolkata', 330],
+      ['Asia/Shanghai', 480],
+    ])
+
+    listed.mockReturnValue(['Asia/Shanghai', 'UTC'])
+    expect((await useAppContext().apis.timeZoneApi.options()).map(zone => zone.id)).toEqual(['Asia/Shanghai', 'UTC'])
+  })
+
   it('收件箱：只看未读走 pending 筛选，条目换成壳层的字段名；标已读发 ids，横幅取 items', async () => {
     const calls: Call[] = []
     const item = {

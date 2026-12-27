@@ -1205,6 +1205,7 @@ export default {
       hint: 'クリックで該当ページへ移動、ドラッグで並べ替え、× で削除',
     },
     timezone: {
+      label: 'タイムゾーン',
       switch_success: 'タイムゾーンを切り替えました：{timezone}',
       search: 'タイムゾーンを検索',
     },
@@ -1784,8 +1785,8 @@ export default {
       title: '一般',
       sync_title: '同期',
       update_title: 'アップデート',
-      language: '言語',
-      timezone: 'タイムゾーン',
+      language: '表示言語',
+      timezone: '表示タイムゾーン',
       dynamic_title: '動的タイトル',
       dynamic_island: 'ダイナミックアイランド',
       notify_sound: '通知音',

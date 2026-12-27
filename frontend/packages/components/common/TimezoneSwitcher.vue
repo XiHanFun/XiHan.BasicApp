@@ -5,12 +5,12 @@
 
 <script setup lang="ts">
 import type { Placement, Size } from '@xihan-ui/core'
-import type { MenuNode } from '@xihan-ui/headless'
-import { XhMenuRoot } from '@xihan-ui/vue'
-import { computed, onMounted } from 'vue'
+import { XhPopoverContent, XhPopoverPositioner, XhPopoverRoot, XhPopoverTitle, XhPopoverTrigger } from '@xihan-ui/vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast, useTimezoneOptions } from '~/composables'
 import { useAppStore } from '~/stores'
+import TimezonePicker from './TimezonePicker.vue'
 import XCombobox from './XCombobox.vue'
 
 /**
@@ -18,7 +18,7 @@ import XCombobox from './XCombobox.vue'
  *
  * - variant=select：行内可搜索下拉（个人中心）。四百多条目录必须能筛，故用 combobox 而非 select；
  *   输入框文字、本地筛选、空态与加载态都交给 XCombobox
- * - variant=dropdown：触发器 + 菜单（顶栏），触发器经默认插槽传入
+ * - variant=dropdown：触发器 + 浮层（顶栏），触发器经默认插槽传入；浮层里是同一份完整目录，带搜索框
  * 选项取自 useTimezoneOptions 的共享目录（顶栏 / 个人中心 / 编号规则同一份），不在此另行硬编码
  * - apply=true：即时切换应用时区（appStore.appTimezone：界面上的时间随之按该时区显示）并提示；否则受控，仅 emit（如编号规则的时区字段）
  */
@@ -35,7 +35,7 @@ const props = withDefaults(defineProps<{
   size?: Size
   /** 下拉框宽度（数字按 px 处理） */
   selectWidth?: number | string
-  /** 菜单弹出位置 */
+  /** 浮层弹出位置 */
   placement?: Placement
   /** 禁用（仅 select 形态）；不写时随外层 Field / Form 走 */
   disabled?: boolean
@@ -54,7 +54,7 @@ const emit = defineEmits<{
 const appStore = useAppStore()
 const { t } = useI18n()
 
-const { commonOptions, loading, ensureLoaded, withCurrent } = useTimezoneOptions()
+const { loading, ensureLoaded, withCurrent } = useTimezoneOptions()
 
 onMounted(() => {
   void ensureLoaded()
@@ -65,12 +65,17 @@ const current = computed(() => (props.apply
   ? appStore.appTimezone
   : (props.value ?? appStore.appTimezone)))
 
-// select 形态给完整目录（可搜索，供编号规则等需要任意时区的场景）；
-// dropdown 形态是顶栏点开即选，只给常用几条，四百多条没法用
-const selectOptions = computed(() => withCurrent(current.value).map(zone => ({ value: zone.value, label: zone.label })))
-const dropdownOptions = computed<MenuNode[]>(() =>
-  commonOptions.value.map(zone => ({ value: zone.value, label: zone.label })),
-)
+/** 完整目录；当前值不在目录里时补在最前 */
+const zones = computed(() => withCurrent(current.value))
+const selectOptions = computed(() => zones.value.map(zone => ({ value: zone.value, label: zone.label })))
+
+/** 顶栏浮层开合 */
+const open = ref(false)
+
+/** 读屏名：切换应用时区时与偏好设置那一行同名，作普通字段用时只叫「时区」 */
+const label = computed(() => (props.apply
+  ? t('preference.general.timezone')
+  : t('header.timezone.label')))
 
 const selectStyle = computed(() =>
   props.selectWidth == null
@@ -100,6 +105,12 @@ function onSelect(next: unknown) {
     choose(next)
   }
 }
+
+/** 顶栏浮层里选了一条：收起浮层，换了别的时区才切换 */
+function onPick(timezone: string) {
+  open.value = false
+  onSelect(timezone)
+}
 </script>
 
 <template>
@@ -113,29 +124,30 @@ function onSelect(next: unknown) {
     :size="size"
     :style="selectStyle"
     :placeholder="t('header.timezone.search')"
-    :aria-label="t('preference.general.timezone')"
+    :aria-label="label"
     @update:value="onSelect"
   />
-  <XhMenuRoot
-    v-else
-    trigger-as-child
-    :collection="dropdownOptions"
-    :placement="placement"
-    @item-select="(details: { value: string }) => choose(details.value)"
-  >
-    <template #trigger>
+  <!-- 四百多条只在打开时才渲染，收起后卸掉；下次打开重新定位到当前时区 -->
+  <XhPopoverRoot v-else v-model:open="open" :placement="placement" lazy-mount unmount-on-exit>
+    <XhPopoverTrigger as-child>
       <slot />
-    </template>
-    <template #item="node">
-      <span :class="{ 'timezone-item--active': node.value === current }">{{ node.label }}</span>
-    </template>
-  </XhMenuRoot>
+    </XhPopoverTrigger>
+    <XhPopoverPositioner>
+      <XhPopoverContent class="timezone-panel">
+        <XhPopoverTitle class="sr-only">
+          {{ label }}
+        </XhPopoverTitle>
+        <TimezonePicker :options="zones" :value="current" :loading="loading" @select="onPick" />
+      </XhPopoverContent>
+    </XhPopoverPositioner>
+  </XhPopoverRoot>
 </template>
 
 <style scoped>
-/* 当前项高亮：主色 + 加粗 */
-.timezone-item--active {
-  color: var(--xh-fg-brand);
-  font-weight: 600;
+/* 宽度放得下最长的时区名带偏移，窄屏不超出视口；高度上限放宽到清单与搜索框都露出，滚动只在清单里 */
+.timezone-panel {
+  --xh-popover-max-w: 28rem;
+  --xh-popover-max-h: 40rem;
+  inline-size: min(28rem, calc(100vw - var(--xh-space-6)));
 }
 </style>

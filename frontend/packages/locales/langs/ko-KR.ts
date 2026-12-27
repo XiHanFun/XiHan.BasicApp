@@ -1205,6 +1205,7 @@ export default {
       hint: '클릭하면 해당 페이지로 이동, 드래그로 정렬, ×로 삭제',
     },
     timezone: {
+      label: '시간대',
       switch_success: '시간대를 변경했어요: {timezone}',
       search: '시간대 검색',
     },
@@ -1784,8 +1785,8 @@ export default {
       title: '일반',
       sync_title: '동기화',
       update_title: '업데이트',
-      language: '언어',
-      timezone: '시간대',
+      language: '표시 언어',
+      timezone: '표시 시간대',
       dynamic_title: '동적 제목',
       dynamic_island: '다이내믹 아일랜드',
       notify_sound: '메시지 알림음',

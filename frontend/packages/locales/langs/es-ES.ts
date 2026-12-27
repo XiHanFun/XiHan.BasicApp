@@ -1205,6 +1205,7 @@ export default {
       hint: 'Clic para navegar; arrastre para reordenar; × para quitar.',
     },
     timezone: {
+      label: 'Zona horaria',
       switch_success: 'Zona horaria cambiada: {timezone}',
       search: 'Buscar zonas horarias',
     },
@@ -1784,8 +1785,8 @@ export default {
       title: 'General',
       sync_title: 'Sincronización',
       update_title: 'Actualizaciones',
-      language: 'Idioma',
-      timezone: 'Zona horaria',
+      language: 'Idioma de la interfaz',
+      timezone: 'Zona horaria de la interfaz',
       dynamic_title: 'Título dinámico',
       dynamic_island: 'Isla dinámica',
       notify_sound: 'Sonido de notificación',

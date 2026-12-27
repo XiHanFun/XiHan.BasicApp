@@ -1205,6 +1205,7 @@ export default {
       hint: 'Klicken zum Navigieren; ziehen zum Neuanordnen; × zum Entfernen.',
     },
     timezone: {
+      label: 'Zeitzone',
       switch_success: 'Zeitzone gewechselt: {timezone}',
       search: 'Zeitzonen suchen',
     },
@@ -1784,8 +1785,8 @@ export default {
       title: 'Allgemein',
       sync_title: 'Synchronisierung',
       update_title: 'Updates',
-      language: 'Sprache',
-      timezone: 'Zeitzone',
+      language: 'Sprache der Oberfläche',
+      timezone: 'Zeitzone der Oberfläche',
       dynamic_title: 'Dynamischer Titel',
       dynamic_island: 'Dynamic Island',
       notify_sound: 'Benachrichtigungston',

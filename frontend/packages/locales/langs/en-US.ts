@@ -1205,6 +1205,7 @@ export default {
       hint: 'Click to navigate; drag to reorder; × to remove.',
     },
     timezone: {
+      label: 'Timezone',
       switch_success: 'Timezone switched: {timezone}',
       search: 'Search timezones',
     },
@@ -1784,8 +1785,8 @@ export default {
       title: 'General',
       sync_title: 'Sync',
       update_title: 'Updates',
-      language: 'Language',
-      timezone: 'Timezone',
+      language: 'Interface Language',
+      timezone: 'Interface Timezone',
       dynamic_title: 'Dynamic Title',
       dynamic_island: 'Dynamic Island',
       notify_sound: 'Notification Sound',
