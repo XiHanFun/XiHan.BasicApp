@@ -4,6 +4,9 @@
 using System.ComponentModel.DataAnnotations;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
+using XiHan.BasicApp.Notification.Infrastructure.Telegram;
+using XiHan.Framework.Localization.Abstractions.Messages;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Notification.Operations.TelegramBots;
 
@@ -114,4 +117,40 @@ public sealed record UpdateTelegramBotRequest(
     /// </summary>
     /// <returns>内容</returns>
     public TelegramBotDraft ToDraft() => new(Name, Token, AdminUsers, AllowedGroupChatIds, AllowedCommands, EnableFallbackReply, EnableTranslation, BroadcastChatIds, IsEnabled, Order, Remark, Language);
+}
+
+/// <summary>
+/// <c>telegram-bots.options</c> 的请求
+/// </summary>
+public sealed record TelegramBotOptionsRequest;
+
+/// <summary>
+/// 编辑机器人时的选项
+/// </summary>
+/// <param name="Commands">登记的命令（按登记顺序）</param>
+public sealed record TelegramBotOptionsResponse(IReadOnlyList<TelegramBotCommandResponse> Commands);
+
+/// <summary>
+/// 一条能放进白名单的命令
+/// </summary>
+/// <param name="Name">主命令（不带斜杠，与白名单里存的写法一致）</param>
+/// <param name="Aliases">别名（不带斜杠），写进白名单与主命令等效</param>
+/// <param name="Description">说明；没有即为空</param>
+/// <param name="AdminOnly">是否只给管理员</param>
+public sealed record TelegramBotCommandResponse(string Name, IReadOnlyList<string> Aliases, string? Description, bool AdminOnly)
+{
+    /// <summary>
+    /// 由登记的命令转出
+    /// </summary>
+    /// <param name="route">命令路由</param>
+    /// <param name="context">调用上下文，说明按它的语言翻译</param>
+    /// <returns>响应</returns>
+    public static TelegramBotCommandResponse From(TelegramCommandRoute route, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(route);
+        ArgumentNullException.ThrowIfNull(context);
+        // 说明可能是消息键也可能是原文，不是消息键的原样返回
+        var description = string.IsNullOrWhiteSpace(route.Command.Description) ? null : context.Localize(route.Command.Description);
+        return new(route.Command.Name.TrimStart('/'), [.. route.Aliases.Select(static a => a.TrimStart('/'))], description, route.Command.AdminOnly);
+    }
 }

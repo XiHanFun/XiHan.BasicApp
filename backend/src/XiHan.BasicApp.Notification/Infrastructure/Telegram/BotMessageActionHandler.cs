@@ -107,7 +107,18 @@ public sealed partial class BotMessageActionHandler(ITenantScopeRunner runner, I
         LogActionDone(logger, code, context.Bot.Name, context.Update.UserId);
         message.HandledAt = clock.GetUtcNow();
         await context.Notifier.EditMessageReplyMarkupAsync(context.Bot, context.Update.ChatId, context.Update.MessageId, TelegramKeyboard.Of(message), context.CancellationToken).ConfigureAwait(false);
-        await context.ReplyAsync(context.Text(NotificationMessages.TelegramButtonDone, ("result", reply), ("name", handledBy))).ConfigureAwait(false);
+        await context.ReplyAsync(context.Text(NotificationMessages.TelegramButtonDone, ("result", reply), ("name", OperatorOf(context.Update))), TelegramNotifier.Markdown).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 回到群里的处理人：名字按字面显示，用户 ID 用等宽字
+    /// </summary>
+    /// <param name="update">这次点击</param>
+    /// <returns>Markdown；没有名字的只有用户 ID</returns>
+    private static string OperatorOf(TelegramUpdate update)
+    {
+        var id = BotText.Code(update.UserId.ToString(CultureInfo.InvariantCulture));
+        return string.IsNullOrEmpty(update.UserName) ? id : $"{BotText.Escape(update.UserName)} ({id})";
     }
 
     /// <summary>

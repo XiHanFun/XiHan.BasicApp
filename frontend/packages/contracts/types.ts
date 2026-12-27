@@ -11514,6 +11514,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/telegram-bots:options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Telegram bot options
+         * @description List the bot commands registered by the packages, to choose from when editing the command whitelist.
+         *
+         *     Requires permission notification.telegram-bots.read (Read Telegram bots).
+         */
+        get: operations["telegram-bots.options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/telegram-chat-bindings": {
         parameters: {
             query?: never;
@@ -17898,8 +17920,8 @@ export interface components {
             subject?: string | null;
             /** @description 正文 */
             content: string;
-            /** @description 正文是 HTML */
-            isHtml: boolean;
+            /** @description 正文格式 */
+            contentFormat: components["schemas"]["NotificationContentFormat"];
             /** @description 说明 */
             description?: string | null;
             /** @description 是否启用 */
@@ -20488,6 +20510,17 @@ export interface components {
             key: string;
             /** @description 显示名 */
             label: string;
+        };
+        /** @description 一条能放进白名单的命令 */
+        TelegramBotCommandResponse: {
+            /** @description 主命令（不带斜杠，与白名单里存的写法一致） */
+            name: string;
+            /** @description 别名（不带斜杠），写进白名单与主命令等效 */
+            aliases: string[];
+            /** @description 说明；没有即为空 */
+            description?: string | null;
+            /** @description 是否只给管理员 */
+            adminOnly: boolean;
         };
         /** @description 一个 Telegram 机器人（令牌不回显） */
         TelegramBotResponse: {
@@ -42667,8 +42700,8 @@ export interface operations {
                     content: string;
                     /** @description 主题（邮件） */
                     subject?: string | null;
-                    /** @description 正文是 HTML */
-                    isHtml?: boolean;
+                    /** @description 正文格式；不给即按渠道的缺省：邮件 HTML、机器人 Markdown、其余纯文本 */
+                    contentFormat?: components["schemas"]["NotificationContentFormat"] | null;
                     /** @description 说明 */
                     description?: string | null;
                     /** @description 是否启用 */
@@ -42712,8 +42745,8 @@ export interface operations {
                         subject?: string | null;
                         /** @description 正文 */
                         content: string;
-                        /** @description 正文是 HTML */
-                        isHtml: boolean;
+                        /** @description 正文格式 */
+                        contentFormat: components["schemas"]["NotificationContentFormat"];
                         /** @description 说明 */
                         description?: string | null;
                         /** @description 是否启用 */
@@ -42822,8 +42855,8 @@ export interface operations {
                         subject?: string | null;
                         /** @description 正文 */
                         content: string;
-                        /** @description 正文是 HTML */
-                        isHtml: boolean;
+                        /** @description 正文格式 */
+                        contentFormat: components["schemas"]["NotificationContentFormat"];
                         /** @description 说明 */
                         description?: string | null;
                         /** @description 是否启用 */
@@ -42884,8 +42917,8 @@ export interface operations {
                     content: string;
                     /** @description 主题 */
                     subject?: string | null;
-                    /** @description 正文是 HTML */
-                    isHtml?: boolean;
+                    /** @description 正文格式；不给即按渠道的缺省：邮件 HTML、机器人 Markdown、其余纯文本 */
+                    contentFormat?: components["schemas"]["NotificationContentFormat"] | null;
                     /** @description 说明 */
                     description?: string | null;
                     /** @description 是否启用 */
@@ -42927,8 +42960,8 @@ export interface operations {
                         subject?: string | null;
                         /** @description 正文 */
                         content: string;
-                        /** @description 正文是 HTML */
-                        isHtml: boolean;
+                        /** @description 正文格式 */
+                        contentFormat: components["schemas"]["NotificationContentFormat"];
                         /** @description 说明 */
                         description?: string | null;
                         /** @description 是否启用 */
@@ -58400,6 +58433,38 @@ export interface operations {
                         /** Format: int64 */
                         total: number;
                         page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-bots.options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 编辑机器人时的选项 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 登记的命令（按登记顺序） */
+                        commands: components["schemas"]["TelegramBotCommandResponse"][];
                     };
                 };
             };

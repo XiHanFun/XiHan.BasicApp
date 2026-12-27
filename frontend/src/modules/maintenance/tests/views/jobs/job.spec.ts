@@ -417,7 +417,7 @@ describe('任务调度：登记来源与作业类型筛选', () => {
     ])
   })
 
-  it('新建作业的类型候选取自 GET jobs:types：第一行登记键，第二行名称，没配名称的只有一行', async () => {
+  it('新建作业的类型候选取自 GET jobs:types：第一行名称，第二行登记键，没配名称的只写登记键', async () => {
     const calls = stub({
       items: [
         { key: 'auditing.retention', title: '日志保留清理' },
@@ -425,7 +425,7 @@ describe('任务调度：登记来源与作业类型筛选', () => {
       ],
     })
     expect(await loadJobTypeOptions()).toEqual([
-      { label: 'auditing.retention', value: 'auditing.retention', description: '日志保留清理' },
+      { label: '日志保留清理', value: 'auditing.retention', description: 'auditing.retention' },
       { label: 'plugin.sync', value: 'plugin.sync' },
     ])
     expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/jobs:types', body: undefined })

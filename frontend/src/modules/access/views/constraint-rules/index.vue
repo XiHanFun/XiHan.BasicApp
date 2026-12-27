@@ -442,7 +442,11 @@ async function openEdit(row: ConstraintRuleRow) {
     })
     items.value = toItemModels(current.items)
     groups.value = toGroups(current.conditions, catalog.value)
-    seededOptions.value = current.items.map(item => ({ value: item.targetId, label: item.targetName ?? item.targetId, description: item.targetCode ?? undefined }))
+    seededOptions.value = current.items.map(item => ({
+      value: item.targetId,
+      label: item.targetName ?? item.targetId,
+      description: targetCodeText(item),
+    }))
     targetOptions.value = [...seededOptions.value]
     fieldErrors.clear()
     modalVisible.value = true
@@ -535,6 +539,15 @@ async function onSubmit() {
   finally {
     submitting.value = false
   }
+}
+
+/** 回填目标的第二行，与检索出来的候选同一写法：用户写「@登录名」，角色与权限写编码；取不到编码就不写 */
+function targetCodeText(item: { targetCode?: null | string }): string | undefined {
+  if (!item.targetCode)
+    return undefined
+  return form.targetType === 'User'
+    ? `@${item.targetCode}`
+    : item.targetCode
 }
 
 /** 按表单当前的目标类型检索候选 */

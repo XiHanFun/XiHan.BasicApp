@@ -125,7 +125,7 @@ export function buildArtifactTree(entries: readonly { artifact: Artifact, index:
   return sort(roots)
 }
 
-/** 文件类型图标（只用离线预载的 lucide / mdi 图标集） */
+/** 文件类型图标（只用离线图标集 lucide / mdi，mdi 首次显示时才下载） */
 export function fileIconOf(fileName: string): string {
   switch (fileName.slice(fileName.lastIndexOf('.') + 1).toLowerCase()) {
     case 'cs':

@@ -13,25 +13,25 @@ minimumReleaseAgeExclude:
   - '@xihan-report/core@1.2.2'
   - '@xihan-report/designer@1.2.2'
   - '@xihan-report/runtime@1.2.2'
-  - '@xihan-ui/backgrounds@6.3.3'
-  - '@xihan-ui/code-highlight@6.3.3'
-  - '@xihan-ui/core@6.3.3'
-  - '@xihan-ui/designer-kit@6.3.3'
-  - '@xihan-ui/designer-shell@6.3.3'
-  - '@xihan-ui/expression@6.3.3'
-  - '@xihan-ui/headless@6.3.3'
-  - '@xihan-ui/icons@6.3.3'
-  - '@xihan-ui/markdown@6.3.3'
-  - '@xihan-ui/motion@6.3.3'
-  - '@xihan-ui/pointer@6.3.3'
-  - '@xihan-ui/position@6.3.3'
-  - '@xihan-ui/sound@6.3.3'
-  - '@xihan-ui/styles@6.3.3'
-  - '@xihan-ui/tokens@6.3.3'
-  - '@xihan-ui/viz@6.3.3'
-  - '@xihan-ui/vue@6.3.3'
-  - '@xihan-ui/web-components@6.3.3'
-  - '@xihan-ui/xlsx@6.3.3'
+  - '@xihan-ui/backgrounds@6.3.4'
+  - '@xihan-ui/code-highlight@6.3.4'
+  - '@xihan-ui/core@6.3.4'
+  - '@xihan-ui/designer-kit@6.3.4'
+  - '@xihan-ui/designer-shell@6.3.4'
+  - '@xihan-ui/expression@6.3.4'
+  - '@xihan-ui/headless@6.3.4'
+  - '@xihan-ui/icons@6.3.4'
+  - '@xihan-ui/markdown@6.3.4'
+  - '@xihan-ui/motion@6.3.4'
+  - '@xihan-ui/pointer@6.3.4'
+  - '@xihan-ui/position@6.3.4'
+  - '@xihan-ui/sound@6.3.4'
+  - '@xihan-ui/styles@6.3.4'
+  - '@xihan-ui/tokens@6.3.4'
+  - '@xihan-ui/viz@6.3.4'
+  - '@xihan-ui/vue@6.3.4'
+  - '@xihan-ui/web-components@6.3.4'
+  - '@xihan-ui/xlsx@6.3.4'
   - md-editor-v3@7.2.0
 
 trustPolicy: no-downgrade
@@ -55,10 +55,10 @@ catalog:
   '@iconify-json/carbon': ^1.2.30
   '@iconify-json/ep': ^1.2.4
   '@iconify-json/heroicons': ^1.2.3
-  '@iconify-json/lucide': ^1.2.168
+  '@iconify-json/lucide': ^1.2.169
   '@iconify-json/mdi': ^1.2.3
   '@iconify-json/simple-icons': ^1.2.107
-  '@iconify-json/tabler': ^1.2.53
+  '@iconify-json/tabler': ^1.2.54
   '@iconify/vue': ^5.0.6
   '@microsoft/signalr': ^11.0.0
   '@playwright/test': ^1.66.1
@@ -88,27 +88,27 @@ catalog:
   '@xihan-report/core': ^1.2.2
   '@xihan-report/designer': ^1.2.2
   '@xihan-report/runtime': ^1.2.2
-  '@xihan-ui/backgrounds': ^6.3.3
-  '@xihan-ui/code-highlight': ^6.3.3
-  '@xihan-ui/core': ^6.3.3
-  '@xihan-ui/designer-kit': ^6.3.3
-  '@xihan-ui/designer-shell': ^6.3.3
-  '@xihan-ui/expression': ^6.3.3
-  '@xihan-ui/headless': ^6.3.3
-  '@xihan-ui/icons': ^6.3.3
-  '@xihan-ui/markdown': ^6.3.3
-  '@xihan-ui/motion': ^6.3.3
-  '@xihan-ui/pointer': ^6.3.3
-  '@xihan-ui/sound': ^6.3.3
-  '@xihan-ui/styles': ^6.3.3
-  '@xihan-ui/tokens': ^6.3.3
-  '@xihan-ui/viz': ^6.3.3
-  '@xihan-ui/vue': ^6.3.3
-  '@xihan-ui/web-components': ^6.3.3
-  '@xihan-ui/xlsx': ^6.3.3
+  '@xihan-ui/backgrounds': ^6.3.4
+  '@xihan-ui/code-highlight': ^6.3.4
+  '@xihan-ui/core': ^6.3.4
+  '@xihan-ui/designer-kit': ^6.3.4
+  '@xihan-ui/designer-shell': ^6.3.4
+  '@xihan-ui/expression': ^6.3.4
+  '@xihan-ui/headless': ^6.3.4
+  '@xihan-ui/icons': ^6.3.4
+  '@xihan-ui/markdown': ^6.3.4
+  '@xihan-ui/motion': ^6.3.4
+  '@xihan-ui/pointer': ^6.3.4
+  '@xihan-ui/sound': ^6.3.4
+  '@xihan-ui/styles': ^6.3.4
+  '@xihan-ui/tokens': ^6.3.4
+  '@xihan-ui/viz': ^6.3.4
+  '@xihan-ui/vue': ^6.3.4
+  '@xihan-ui/web-components': ^6.3.4
+  '@xihan-ui/xlsx': ^6.3.4
   cross-env: ^10.1.0
   dayjs: ^1.11.23
-  dompurify: ^3.5.1
+  dompurify: ^3.5.2
   emoji-mart: ^5.6.0
   eslint: ^10.17.0
   eslint-plugin-format: ^2.0.1
@@ -116,20 +116,20 @@ catalog:
   md-editor-v3: ^7.2.0
   monaco-editor: ^0.58.0
   openapi-typescript: ^7.13.0
-  oxlint: ^1.98.0
+  oxlint: ^1.99.0
   papaparse: ^5.7.2
   pinia: ^4.1.1
   pinyin-pro: ^3.29.5
   postcss-html: ^2.0.1
   prettier: ^3.10.3
-  stylelint: ^18.2.0
+  stylelint: ^18.3.0
   tailwindcss: ^4.3.5
   # 留在 6.x：TypeScript 7 不带 JS 编译器 API（没有 typescript/lib/tsc，主入口只导出版本号），vue-tsc 与 openapi-typescript 都靠它，typescript-eslint 的 peer 也止于 6.0；替代 vue-tsc 的 @vue/content-mapper 出正式版、另两者支持 7 后再升
   typescript: ^6.0.3
   unplugin-vue-components: ^32.1.0
-  vite: ^8.4.4
+  vite: ^8.4.6
   vitest: ^5.1.2
   vue: ^3.5.48
-  vue-i18n: ^11.5.2
-  vue-router: ^5.7.6
-  vue-tsc: ^3.4.3
+  vue-i18n: ^11.6.0
+  vue-router: ^5.7.7
+  vue-tsc: ^3.4.5

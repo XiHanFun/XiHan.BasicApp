@@ -35,7 +35,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.doUnmock('@iconify-json/ep')
-  vi.doUnmock('@iconify-json/mdi')
+  vi.doUnmock('@iconify-json/lucide')
   vi.resetModules()
 })
 
@@ -144,32 +144,28 @@ describe('loadIconNames 查找与回退', () => {
 })
 
 describe('setupIconifyOffline 预载范围', () => {
-  it('预载 lucide / tabler / mdi / simple-icons 四个运行期常用图标集', async () => {
+  it('启动只预载 lucide，应用要等预载下载完才挂载', async () => {
     await setupIconifyOffline()
 
-    expect(registeredPrefixes().sort()).toEqual([
-      'lucide',
-      'mdi',
-      'simple-icons',
-      'tabler',
-    ])
-  })
-
-  it('simple-icons 必须在预载之列，第三方登录品牌 logo 离线渲染依赖它', async () => {
-    await setupIconifyOffline()
-
-    expect(registeredPrefixes()).toContain('simple-icons')
-  })
-
-  it('carbon / ep / heroicons 不预载，等首次用到再装', async () => {
-    await setupIconifyOffline()
-
-    const prefixes = registeredPrefixes()
-    expect(prefixes).not.toContain('carbon')
-    expect(prefixes).not.toContain('ep')
-    expect(prefixes).not.toContain('heroicons')
+    expect(registeredPrefixes()).toEqual(['lucide'])
     expect(isIconSetLoaded('lucide')).toBe(true)
-    expect(isIconSetLoaded('carbon')).toBe(false)
+  })
+
+  it('simple-icons 不预载，第三方登录品牌 logo 首次用到时再装', async () => {
+    await setupIconifyOffline()
+    expect(isIconSetLoaded('simple-icons')).toBe(false)
+
+    await loadIconSet('simple-icons')
+
+    expect(registeredPrefixes()).toEqual(['lucide', 'simple-icons'])
+    expect(isIconSetLoaded('simple-icons')).toBe(true)
+  })
+
+  it('除 lucide 外收录的图标集都不预载，等首次用到再装', async () => {
+    await setupIconifyOffline()
+
+    const loaded = ICON_SET_META.map(meta => meta.prefix).filter(isIconSetLoaded)
+    expect(loaded).toEqual(['lucide'])
   })
 
   it('预载的图标集都在元数据清单内，不存在未登记的隐式依赖', async () => {
@@ -179,14 +175,15 @@ describe('setupIconifyOffline 预载范围', () => {
     expect(registeredPrefixes().filter(prefix => !known.has(prefix))).toEqual([])
   })
 
-  it('单个图标包加载失败时其余照常预载，整体不抛错', async () => {
+  it('预载的图标包加载失败时不抛错，应用照常启动', async () => {
     vi.resetModules()
-    vi.doMock('@iconify-json/mdi', () => {
+    vi.doMock('@iconify-json/lucide', () => {
       throw new Error('chunk 加载失败')
     })
     const mod: OfflineModule = await import('~/iconify/offline')
 
     await expect(mod.setupIconifyOffline()).resolves.toBeUndefined()
-    expect(registeredPrefixes().sort()).toEqual(['lucide', 'simple-icons', 'tabler'])
+    expect(addCollection).not.toHaveBeenCalled()
+    expect(mod.isIconSetLoaded('lucide')).toBe(false)
   })
 })

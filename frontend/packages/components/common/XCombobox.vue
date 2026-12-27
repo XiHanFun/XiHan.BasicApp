@@ -37,7 +37,7 @@ import { useControlAttrs } from './control-attrs'
  * 1. 值类型。选中值一律是 `string[]`，按 String(value) 建映射，收上来再还原成原类型（同 XSelect）
  * 2. 输入框文字。由本组件受控：没在打字时显示选中项的文字（选项晚到、换语言后跟着变），
  *    打字时显示打的字；收起或失焦即复位，不留半截筛选串
- * 3. 筛选。缺省按文字（含副文本）在本地筛；remote 时不筛，候选全由调用方据 search 换
+ * 3. 筛选。缺省按文字（含附注与副文本）在本地筛；remote 时不筛，候选全由调用方据 search 换
  * 4. 检索。打字停顿后发出 search，同一串不重复发；清空、选中后回到空串也会发一次，供远程换回缺省清单
  * 5. 自填。allowCustomValue 时候选只是建议：回车或失焦把打的字本身收为选中值（取值是字符串）
  *
@@ -47,8 +47,8 @@ import { useControlAttrs } from './control-attrs'
 defineOptions({ name: 'XCombobox', inheritAttrs: false })
 
 const props = withDefaults(defineProps<{
-  /** 选项；description 是第 2 行副文本，同样参与本地筛选 */
-  options?: ReadonlyArray<{ label: string, value: string | number, description?: string, disabled?: boolean }>
+  /** 选项；hint 是跟在文字后面的附注（如别名），只在候选里显示，不进已选标签；description 是第 2 行副文本；两者同样参与本地筛选 */
+  options?: ReadonlyArray<{ label: string, value: string | number, hint?: string, description?: string, disabled?: boolean }>
   /** 选中值：单选传标量，多选传数组 */
   value?: string | number | Array<string | number> | null
   multiple?: boolean
@@ -171,6 +171,9 @@ const collection = computed(() => {
   const nodes = props.options.map(option => ({
     value: String(option.value),
     label: option.label,
+    ...(option.hint
+      ? { hint: option.hint }
+      : {}),
     ...(option.description
       ? { description: option.description }
       : {}),
@@ -182,7 +185,11 @@ const collection = computed(() => {
   if (props.remote || needle === '') {
     return nodes
   }
-  return nodes.filter(node => node.label.toLowerCase().includes(needle) || node.description?.toLowerCase().includes(needle))
+  return nodes.filter(node => [
+    node.label,
+    node.hint,
+    node.description,
+  ].some(text => text?.toLowerCase().includes(needle)))
 })
 
 const emptyText = computed(() => props.empty ?? (keyword.value === ''
@@ -287,7 +294,10 @@ function onInputBlur(event: FocusEvent): void {
     <XhComboboxPositioner>
       <XhComboboxContent>
         <XhComboboxItem v-for="node in collection" :key="node.value" :value="node.value">
-          <XhComboboxItemText>{{ node.label }}</XhComboboxItemText>
+          <XhComboboxItemText>
+            {{ node.label }}
+            <span v-if="node.hint" class="ms-1 text-caption text-fg-muted">{{ node.hint }}</span>
+          </XhComboboxItemText>
           <XhComboboxItemDescription v-if="node.description">
             {{ node.description }}
           </XhComboboxItemDescription>

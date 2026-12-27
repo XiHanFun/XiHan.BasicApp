@@ -240,7 +240,7 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
       // 等结果时又搜了一次：这份已经过期，丢掉
       if (seq !== leaderSeq)
         return
-      const options: UserOption[] = result.items.map(user => ({ label: user.displayName, value: user.id, description: user.userName }))
+      const options: UserOption[] = result.items.map(user => ({ label: user.displayName, value: user.id, description: `@${user.userName}` }))
       // 选中的负责人不在新结果里就补到最前
       const selected = leaderOptions.value.find(option => option.value === form.leaderUserId)
       if (selected && !options.some(option => option.value === selected.value))
@@ -295,7 +295,7 @@ export function useDepartmentEditor(tree: Ref<DepartmentRow[]>) {
     // 等结果时可能已经换了部门、改选了负责人，或检索已带出他：都不再补
     if (editing.value?.id === departmentId && form.leaderUserId === userId && !leaderOptions.value.some(option => option.value === userId)) {
       leaderOptions.value = [
-        { label: user.displayName, value: user.id, description: user.userName },
+        { label: user.displayName, value: user.id, description: `@${user.userName}` },
         ...leaderOptions.value,
       ]
     }
@@ -527,7 +527,7 @@ export function useMembershipEditor() {
           : Promise.resolve(null),
       ])
       if (usersPage)
-        userOptions.value = usersPage.items.map(user => ({ label: user.displayName, value: user.id, description: user.userName }))
+        userOptions.value = usersPage.items.map(user => ({ label: user.displayName, value: user.id, description: `@${user.userName}` }))
       if (positionsPage) {
         const options: SelectOption[] = positionsPage.items.map(position => ({ label: position.name, value: position.id }))
         // 原岗位停用后不在结果里，补进来才显示得出名字，也不会被误清掉

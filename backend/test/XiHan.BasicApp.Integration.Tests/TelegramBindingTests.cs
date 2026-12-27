@@ -26,7 +26,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 夹具登记绑定主体类型 <c>test.party</c>（每侧几个主体）与命令 <c>/who</c>（回显绑定上下文与按绑定渲染的模板）：
-/// 管理员给本侧的主体生成绑定码，群里 <c>/bind</c> 转为待确认，确认后生效、视同在群组白名单里；码只认一次、过期不认；模板按「绑定的所属侧 → 平台」找最近一级；
+/// 管理员给本侧的主体生成绑定码，群里 <c>/bind</c> 转为待确认，确认后生效、视同在群组白名单里；码只认一次、过期不认；确认、解绑与取消请求后群里各收到一句，用群选过的语言；模板按「绑定的所属侧 → 平台」找最近一级；
 /// 各侧只看得到、只确认与解绑自己的，一个群只能绑一个主体，解绑即失效
 /// 选主：两个实例只有持有领导租约的那个启动机器人并轮询，持有者的租约过期后另一个接手、原来的停下，交出租约后又能被拿回
 /// </remarks>
@@ -110,8 +110,9 @@ public sealed partial class TelegramBindingTests : IDisposable
         });
         Assert.Equal(["绑定码无效或已过期，请在管理后台重新生成。"], Texts(await DeliverAsync(server, Message(7, -100300, 3003, "/bind " + expiring.GetProperty("code").GetString()))));
 
-        // 待确认的群还不算绑定
+        // 待确认的群还不算绑定，也还没收到「绑定成功」
         Assert.Empty(await DeliverAsync(server, Message(8, -100100, 3003, "/who")));
+        Assert.Empty(_api.RichTexts());
 
         // 跨侧：别的租户与平台看不到、确认不了、解绑不了
         Assert.Empty(await ListAsync(server, fabrikam));
@@ -124,7 +125,11 @@ public sealed partial class TelegramBindingTests : IDisposable
         var (confirmedStatus, confirmed) = await SendAsync(server, HttpMethod.Post, "/api/telegram-chat-bindings:confirm", new { ids = new[] { bindingId } }, contoso);
         Assert.True(confirmedStatus == HttpStatusCode.OK, confirmed.ToString());
         Assert.Equal([bindingId], confirmed.GetProperty("succeeded").EnumerateArray().Select(static i => i.GetString()).ToList());
+
+        // 租户确认的，也由平台的机器人发到那个群；没确认成的不发
+        await WaitAsync(() => _api.RichTexts().Count > 0);
         Assert.Equal("NOTIFICATION_CONFLICT_010", FailedCode(await SendAsync(server, HttpMethod.Post, "/api/telegram-chat-bindings:confirm", new { ids = new[] { bindingId } }, contoso)));
+        Assert.Equal([(-100100L, "绑定成功，管理员已确认。")], _api.RichTexts());
         Assert.Equal(["contoso|test.party|c1|platform Contoso Shanghai"], Texts(await DeliverAsync(server, Message(9, -100100, 3003, "/who"))));
         Assert.Equal(HttpStatusCode.Created, (await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "tg-who", channel = "Bot", name = "Who", content = "contoso {{ name }}" }, contoso)).Status);
         Assert.Equal(["contoso|test.party|c1|contoso Contoso Shanghai"], Texts(await DeliverAsync(server, Message(10, -100100, 3003, "/who"))));
@@ -132,7 +137,12 @@ public sealed partial class TelegramBindingTests : IDisposable
         // 平台一侧的绑定只取平台的模板；私聊没有绑定
         var platformCode = (await IssueAsync(server, platform, botId, "hq")).Body;
         Assert.Equal(["已收到绑定请求，管理员在后台确认后生效。"], Texts(await DeliverAsync(server, Message(11, -100400, 4004, platformCode.GetProperty("command").GetString()!))));
+        Assert.True((await server.Services.GetRequiredService<TelegramChatLanguages>().SetAsync(Guid.Parse(botId), -100400, "en-US", CancellationToken.None)).IsSuccess);
         Assert.Empty(FailedCodes(await SendAsync(server, HttpMethod.Post, "/api/telegram-chat-bindings:confirm", new { ids = new[] { platformCode.GetProperty("id").GetString() } }, platform)));
+
+        // 群里选过语言的，用那种语言
+        await WaitAsync(() => _api.RichTexts().Count > 1);
+        Assert.Equal((-100400L, "Binding complete. An administrator has confirmed it."), _api.RichTexts()[^1]);
         Assert.Equal(["platform|test.party|hq|platform Headquarters"], Texts(await DeliverAsync(server, Message(12, -100400, 4004, "/who"))));
         Assert.Equal(["none|||platform -"], Texts(await DeliverAsync(server, Message(13, 4004, 4004, "/who", chatType: "private"))));
 
@@ -140,11 +150,20 @@ public sealed partial class TelegramBindingTests : IDisposable
         var fabrikamCode = (await IssueAsync(server, fabrikam, botId, "f1")).Body;
         Assert.Equal(["本群已经绑定（或正在等待确认），先在管理后台解绑再重新绑定。"], Texts(await DeliverAsync(server, Message(14, -100100, 5005, "/bind " + fabrikamCode.GetProperty("code").GetString()))));
 
-        // 解绑即失效（缓存随提交失效），群又能用别的码绑
-        Assert.Empty(FailedCodes(await SendAsync(server, HttpMethod.Delete, $"/api/telegram-chat-bindings?ids={bindingId}", null, contoso)));
+        // 解绑即失效（缓存随提交失效），群里收到一句；一起作废的没用掉的码没有群，不发；群又能用别的码绑
+        Assert.Empty(FailedCodes(await SendAsync(server, HttpMethod.Delete, $"/api/telegram-chat-bindings?ids={expiringId}&ids={bindingId}", null, contoso)));
+        await WaitAsync(() => _api.RichTexts().Count > 2);
+        Assert.Equal((-100100L, "本群的绑定已被管理员解除。"), _api.RichTexts()[^1]);
         Assert.Empty(await DeliverAsync(server, Message(15, -100100, 3003, "/who")));
         Assert.Equal(["已收到绑定请求，管理员在后台确认后生效。"], Texts(await DeliverAsync(server, Message(16, -100100, 5005, "/bind " + fabrikamCode.GetProperty("code").GetString()))));
-        Assert.Equal("AwaitingConfirmation", Assert.Single(await ListAsync(server, fabrikam)).GetProperty("status").GetString());
+        var requested = Assert.Single(await ListAsync(server, fabrikam));
+        Assert.Equal("AwaitingConfirmation", requested.GetProperty("status").GetString());
+
+        // 没确认就解绑：群里收到的是请求被取消，前后一共四句
+        Assert.Empty(FailedCodes(await SendAsync(server, HttpMethod.Delete, $"/api/telegram-chat-bindings?ids={requested.GetProperty("id").GetString()}", null, fabrikam)));
+        await WaitAsync(() => _api.RichTexts().Count > 3);
+        Assert.Equal((-100100L, "绑定请求已被管理员取消。"), _api.RichTexts()[^1]);
+        Assert.Equal(4, _api.RichTexts().Count);
     }
 
     [Fact]
@@ -288,6 +307,14 @@ public sealed partial class TelegramBindingTests : IDisposable
             lock (Calls)
             {
                 return Calls.Select(static c => c.Method).ToList();
+            }
+        }
+
+        public List<(long ChatId, string Text)> RichTexts()
+        {
+            lock (Calls)
+            {
+                return Calls.Where(static c => c.Method == "sendRichMessage").Select(static c => (c.Payload["chat_id"]!.GetValue<long>(), c.Payload["rich_message"]!["markdown"]!.GetValue<string>())).ToList();
             }
         }
 

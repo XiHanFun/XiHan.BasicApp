@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Localization.Abstractions.Messages;
@@ -33,7 +34,11 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// <param name="logger">日志</param>
 public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime runtime, IServiceScopeFactory scopes, TelegramOptions options, IMessageLocalizer localizer, TimeProvider clock, ILogger<TelegramNotifier> logger)
 {
-    private const string Markdown = "Markdown";
+    /// <summary>
+    /// 解析模式：Markdown
+    /// </summary>
+    public const string Markdown = "Markdown";
+
     private const string RichMessage = "rich_message";
 
     /// <summary>
@@ -360,13 +365,12 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     /// <param name="cancellationToken">取消令牌</param>
     private async Task AlertAdminsAsync(TelegramBot bot, long chatId, string method, TelegramApiResult failure, CancellationToken cancellationToken)
     {
-        var text = string.Create(CultureInfo.InvariantCulture, $"{localizer.Localize(NotificationMessages.TelegramSendFailed, bot.Language, null)}\nBot: {bot.Name}\nChatId: {chatId}\nApi: {method}\nError: {failure.Description}");
+        var text = string.Create(CultureInfo.InvariantCulture, $"{localizer.Localize(NotificationMessages.TelegramSendFailed, bot.Language, null)}\nBot: {BotText.Escape(bot.Name)}\nChatId: {BotText.Code(chatId.ToString(CultureInfo.InvariantCulture))}\nApi: {method}\nError: {BotText.Code(failure.Description)}");
         // 没发出去的就是给这个管理员的，告警也到不了他，跳过
         foreach (var admin in bot.AdminUsers.Where(a => a != chatId))
         {
-            var payload = new JsonObject { ["chat_id"] = admin, ["text"] = text };
             // 告警失败不再告警，免得越发越多
-            await SendAsync(bot, admin, "sendMessage", "text", text, null, payload, null, null, null, alert: false, cancellationToken).ConfigureAwait(false);
+            await SendAsync(bot, admin, "sendRichMessage", "text", text, Markdown, Worded(admin, text, Markdown), null, null, null, alert: false, cancellationToken).ConfigureAwait(false);
         }
     }
 

@@ -743,6 +743,7 @@ export const operationPermission: Partial<Record<OperationId, Permission>> = {
   'telegram-bots.delete': 'notification.telegram-bots.delete',
   'telegram-bots.get': 'notification.telegram-bots.read',
   'telegram-bots.list': 'notification.telegram-bots.read',
+  'telegram-bots.options': 'notification.telegram-bots.read',
   'telegram-bots.update': 'notification.telegram-bots.update',
   'telegram-chat-bindings.confirm': 'notification.telegram-chat-bindings.confirm',
   'telegram-chat-bindings.create': 'notification.telegram-chat-bindings.create',

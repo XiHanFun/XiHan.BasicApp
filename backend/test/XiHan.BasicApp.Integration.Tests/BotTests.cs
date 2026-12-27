@@ -130,6 +130,15 @@ public sealed class BotTests : IDisposable
         await CreatedAsync(server, "/api/telegram-bots", new { name = "idle", token = TelegramToken, broadcastChatIds = "-100999", isEnabled = false }, platform);
         Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Post, "/api/telegram-bots:list", "{}", tenant)).Status);
 
+        // 命令白名单的选项：登记的命令（不带斜杠，与存下来的写法一致）带着别名与翻译过的说明；租户取不到
+        var (optionsStatus, options) = await SendAsync(server, HttpMethod.Get, "/api/telegram-bots:options", null, platform);
+        Assert.True(optionsStatus == HttpStatusCode.OK, options.ToString());
+        var commands = options.GetProperty("commands").EnumerateArray().ToDictionary(static c => c.GetProperty("name").GetString()!, StringComparer.Ordinal);
+        Assert.Equal(["start", "help", "myid", "bind", "language"], commands.Keys);
+        Assert.Equal(["h"], commands["help"].GetProperty("aliases").EnumerateArray().Select(static a => a.GetString()).ToList());
+        Assert.All(commands.Values, static c => Assert.DoesNotContain("notification.telegram", c.GetProperty("description").GetString()!, StringComparison.Ordinal));
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAsync(server, HttpMethod.Get, "/api/telegram-bots:options", null, tenant)).Status);
+
         // 发布：本侧每个服务商的缺省机器人与（平台一侧）每个启用的 Telegram 机器人的每个广播群各收到同一份 Markdown（标题加粗，正文与链接）
         var notification = await CreatedAsync(server, "/api/notifications", new { title = "Release", content = "v6 is out", link = "/notification/inbox", deliveryChannels = _withBot }, platform);
         Assert.Equal(["InApp", "Bot"], notification.GetProperty("deliveryChannels").EnumerateArray().Select(static c => c.GetString()).ToList());

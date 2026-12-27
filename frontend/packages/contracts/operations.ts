@@ -591,6 +591,7 @@ export const routes = {
   'telegram-bots.delete': { method: 'DELETE', template: '/api/telegram-bots', path: [], query: ['ids'], success: 200 },
   'telegram-bots.get': { method: 'GET', template: '/api/telegram-bots/{id}', path: ['id'], query: [], success: 200 },
   'telegram-bots.list': { method: 'POST', template: '/api/telegram-bots:list', path: [], query: [], success: 200 },
+  'telegram-bots.options': { method: 'GET', template: '/api/telegram-bots:options', path: [], query: [], success: 200 },
   'telegram-bots.update': { method: 'PUT', template: '/api/telegram-bots/{id}', path: ['id'], query: [], success: 200 },
   'telegram-chat-bindings.confirm': { method: 'POST', template: '/api/telegram-chat-bindings:confirm', path: [], query: [], success: 200 },
   'telegram-chat-bindings.create': { method: 'POST', template: '/api/telegram-chat-bindings', path: [], query: [], success: 201 },
@@ -1684,6 +1685,7 @@ export const telegramBots = {
   delete: (request: RequestOf<'telegram-bots.delete'>, options?: CallOptions) => invoke<RequestOf<'telegram-bots.delete'>, ResponseOf<'telegram-bots.delete'>>('telegram-bots.delete', routes['telegram-bots.delete'], request, options),
   get: (request: RequestOf<'telegram-bots.get'>, options?: CallOptions) => invoke<RequestOf<'telegram-bots.get'>, ResponseOf<'telegram-bots.get'>>('telegram-bots.get', routes['telegram-bots.get'], request, options),
   list: (request: RequestOf<'telegram-bots.list'>, options?: CallOptions) => invoke<RequestOf<'telegram-bots.list'>, ResponseOf<'telegram-bots.list'>>('telegram-bots.list', routes['telegram-bots.list'], request, options),
+  options: (request: RequestOf<'telegram-bots.options'>, options?: CallOptions) => invoke<RequestOf<'telegram-bots.options'>, ResponseOf<'telegram-bots.options'>>('telegram-bots.options', routes['telegram-bots.options'], request, options),
   update: (request: RequestOf<'telegram-bots.update'>, options?: CallOptions) => invoke<RequestOf<'telegram-bots.update'>, ResponseOf<'telegram-bots.update'>>('telegram-bots.update', routes['telegram-bots.update'], request, options),
 }
 

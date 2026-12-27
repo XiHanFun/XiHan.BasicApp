@@ -4,18 +4,18 @@
 -->
 
 <script lang="ts" setup>
-import type { TelegramBotForm, TelegramBotRow } from './telegram-bot'
+import type { TelegramBotCommand, TelegramBotForm, TelegramBotIdField, TelegramBotRow } from './telegram-bot'
 import type { ListFieldSchema, PageSchema, SchemaActionPayload, SchemaPageInstance } from '~/components'
 import type { SelectOption } from '~/types'
 import { XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFormRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
+import { renderTag, SchemaPage, XCombobox, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, XTagsInput } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
 import { telegramBots as telegramBotsApi } from '~/contracts'
 import { errorText } from '~/utils'
 import { BOT_LANGUAGE_OPTIONS, botLanguageLabel, enabledLabel, enabledOptions } from '../../labels'
-import { emptyTelegramBotForm, MAX_TRANSLATED_LENGTH, telegramBotProblems, telegramBotResource, toCreateBody, toTelegramBotForm, toUpdateBody } from './telegram-bot'
+import { commandOptions, emptyTelegramBotForm, ID_SEPARATORS, MAX_TRANSLATED_LENGTH, telegramBotProblems, telegramBotResource, toCreateBody, toMainCommands, toTelegramBotForm, toUpdateBody } from './telegram-bot'
 
 defineOptions({ name: 'NotificationTelegramBotsView' })
 
@@ -235,12 +235,49 @@ const fieldErrors = useFieldErrors({
   root: editFormId,
 })
 
+/** 登记的命令，命令白名单从里面选；还没取到为 null */
+const commands = ref<null | TelegramBotCommand[]>(null)
+const loadingCommands = ref(false)
+/** 选项里只有主命令，存的是别名时按主命令显示 */
+const selectedCommands = computed(() => toMainCommands(commands.value, form.allowedCommands))
+const allowedCommandOptions = computed(() => commandOptions(t, commands.value, selectedCommands.value))
+
+/** 取登记的命令：每次打开弹窗都取，换过语言后说明也跟着换；取不到只提示，其余字段照样能改 */
+async function loadCommands() {
+  loadingCommands.value = true
+  try {
+    const options = await telegramBotsApi.options({})
+    commands.value = options.commands
+  }
+  catch (error) {
+    toast.danger(errorText(error) || t('notification.telegram_bots.message.load_commands_failed'))
+  }
+  finally {
+    loadingCommands.value = false
+  }
+}
+
+/** ID 清单增删一条：成了标签就算填完，当场查出不是整数的 */
+function changeIds(field: TelegramBotIdField, ids: string[]) {
+  form[field] = ids
+  fieldErrors.reveal(field)
+}
+
+/** 命令白名单换了选择：多选给的是数组，清空是 null */
+function changeCommands(value: Array<number | string> | null | number | string) {
+  form.allowedCommands = Array.isArray(value)
+    ? value.map(String)
+    : []
+  fieldErrors.reveal('allowedCommands')
+}
+
 /** 打开新建弹窗：表单、令牌占位与报错都回到初始 */
 function openCreate() {
   Object.assign(form, emptyTelegramBotForm())
   editingHasToken.value = false
   fieldErrors.clear()
   modalVisible.value = true
+  void loadCommands()
 }
 
 /** 打开编辑弹窗，按最新详情回填 */
@@ -253,6 +290,7 @@ async function openEdit(row: TelegramBotRow) {
     editingHasToken.value = current.hasToken
     fieldErrors.clear()
     modalVisible.value = true
+    void loadCommands()
   }
   catch (error) {
     toast.danger(errorText(error) || t('notification.telegram_bots.message.load_detail_failed'))
@@ -330,33 +368,37 @@ async function removeRow(row: TelegramBotRow) {
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('token') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="fieldErrors.invalid('adminUsers')" class="xh-span-2" @focusout="fieldErrors.reveal('adminUsers')">
-          <XhFieldLabel>{{ t('notification.telegram_bots.form.admin_users') }}</XhFieldLabel>
+        <XhFieldRoot :invalid="fieldErrors.invalid('adminUsers')" class="xh-span-2">
+          <XFieldLabel :help="t('notification.telegram_bots.form.admin_users_hint')">
+            {{ t('notification.telegram_bots.form.admin_users') }}
+          </XFieldLabel>
           <XhFieldControl>
-            <XInput v-model:value="form.adminUsers" name="adminUsers" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.admin_users_placeholder')" />
+            <XTagsInput :value="form.adminUsers" name="adminUsers" :delimiter="ID_SEPARATORS" add-on-paste blur-behavior="add" :placeholder="t('notification.telegram_bots.form.admin_users_placeholder')" @update:value="changeIds('adminUsers', $event)" />
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('adminUsers') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="fieldErrors.invalid('allowedGroupChatIds')" class="xh-span-2" @focusout="fieldErrors.reveal('allowedGroupChatIds')">
-          <XhFieldLabel>{{ t('notification.telegram_bots.form.allowed_group_chat_ids') }}</XhFieldLabel>
+        <XhFieldRoot :invalid="fieldErrors.invalid('allowedGroupChatIds')" class="xh-span-2">
+          <XFieldLabel :help="t('notification.telegram_bots.form.allowed_group_chat_ids_hint')">
+            {{ t('notification.telegram_bots.form.allowed_group_chat_ids') }}
+          </XFieldLabel>
           <XhFieldControl>
-            <XInput v-model:value="form.allowedGroupChatIds" name="allowedGroupChatIds" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.allowed_group_chat_ids_placeholder')" />
+            <XTagsInput :value="form.allowedGroupChatIds" name="allowedGroupChatIds" :delimiter="ID_SEPARATORS" add-on-paste blur-behavior="add" :placeholder="t('notification.telegram_bots.form.allowed_group_chat_ids_placeholder')" @update:value="changeIds('allowedGroupChatIds', $event)" />
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('allowedGroupChatIds') }}</XhFieldErrorText>
         </XhFieldRoot>
         <XhFieldRoot :invalid="fieldErrors.invalid('allowedCommands')" class="xh-span-2">
           <XhFieldLabel>{{ t('notification.telegram_bots.form.allowed_commands') }}</XhFieldLabel>
           <XhFieldControl>
-            <XInput v-model:value="form.allowedCommands" name="allowedCommands" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.allowed_commands_placeholder')" />
+            <XCombobox :value="selectedCommands" name="allowedCommands" multiple clearable :loading="loadingCommands" :options="allowedCommandOptions" :placeholder="t('notification.telegram_bots.form.allowed_commands_placeholder')" @update:value="changeCommands" />
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('allowedCommands') }}</XhFieldErrorText>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="fieldErrors.invalid('broadcastChatIds')" class="xh-span-2" @focusout="fieldErrors.reveal('broadcastChatIds')">
+        <XhFieldRoot :invalid="fieldErrors.invalid('broadcastChatIds')" class="xh-span-2">
           <XFieldLabel :help="t('notification.telegram_bots.form.broadcast_chat_ids_hint')">
             {{ t('notification.telegram_bots.form.broadcast_chat_ids') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XInput v-model:value="form.broadcastChatIds" name="broadcastChatIds" clearable :max-length="500" :placeholder="t('notification.telegram_bots.form.broadcast_chat_ids_placeholder')" />
+            <XTagsInput :value="form.broadcastChatIds" name="broadcastChatIds" :delimiter="ID_SEPARATORS" add-on-paste blur-behavior="add" :placeholder="t('notification.telegram_bots.form.broadcast_chat_ids_placeholder')" @update:value="changeIds('broadcastChatIds', $event)" />
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('broadcastChatIds') }}</XhFieldErrorText>
         </XhFieldRoot>

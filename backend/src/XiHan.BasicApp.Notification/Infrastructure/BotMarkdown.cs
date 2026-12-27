@@ -12,7 +12,7 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// 机器人消息的正文
 /// </summary>
 /// <remarks>
-/// 机器人渠道的模板一律写 Markdown，钉钉、飞书、企业微信与 Telegram 共用一份，各通道用自己平台的 Markdown 消息发出
+/// 钉钉、飞书、企业微信与 Telegram 共用一份模板，各通道用自己平台的 Markdown 消息发出，所以 HTML 的模板先转成 Markdown
 /// </remarks>
 public static partial class BotMarkdown
 {
@@ -22,18 +22,24 @@ public static partial class BotMarkdown
     /// 按模板渲染正文
     /// </summary>
     /// <param name="template">模板源文</param>
+    /// <param name="format">模板的正文格式</param>
     /// <param name="parameters">参数；空串与没给一样算没有值</param>
     /// <returns>Markdown；渲染失败即 <c>NOTIFICATION_VALIDATION_007</c></returns>
-    public static Result<string> Render(string template, IEnumerable<KeyValuePair<string, string?>> parameters)
+    public static Result<string> Render(string template, NotificationContentFormat format, IEnumerable<KeyValuePair<string, string?>> parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
         // 模板语言里空串为真，换成空值才能用「if 变量」判断有没有；尖括号后垫一个零宽空格，值里带的标签只当文字显示
         var values = parameters
             .Select(static p => new KeyValuePair<string, string?>(p.Key, string.IsNullOrEmpty(p.Value) ? null : p.Value.Replace("<", "<\u200b", StringComparison.Ordinal)))
             .ToList();
-        return TemplateRenderer.TryRender(template, values, html: false, out var text, out var error)
-            ? text.Trim()
-            : Error.Validation(NotificationErrors.TemplateInvalid, NotificationMessages.TemplateInvalid, MessageArguments.Of(("detail", error ?? string.Empty)));
+        var html = format == NotificationContentFormat.Html;
+        if (!TemplateRenderer.TryRender(template, values, html, out var text, out var error))
+        {
+            return Error.Validation(NotificationErrors.TemplateInvalid, NotificationMessages.TemplateInvalid, MessageArguments.Of(("detail", error ?? string.Empty)));
+        }
+
+        // 机器人只认 Markdown：HTML 的渲染完再转，参数值里编码过的尖括号随之还原
+        return html ? Of(text, format) ?? string.Empty : text.Trim();
     }
 
     /// <summary>

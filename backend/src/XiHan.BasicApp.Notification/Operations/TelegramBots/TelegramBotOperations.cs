@@ -4,6 +4,7 @@
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Notification.Domain.Services;
+using XiHan.BasicApp.Notification.Infrastructure.Telegram;
 using XiHan.BasicApp.Notification.Operations.Messaging;
 using XiHan.BasicApp.Notification.Queries;
 using XiHan.Framework.Kernel.Operations;
@@ -52,6 +53,32 @@ public sealed class GetTelegramBot(TelegramBotService service) : IOperation<Mess
         ArgumentNullException.ThrowIfNull(context);
         var found = await service.FindAsync(request.Id, context.CancellationToken).ConfigureAwait(false);
         return found.TryGetValue(out var bot) ? TelegramBotResponse.From(bot) : found.Error!;
+    }
+}
+
+/// <summary>
+/// 编辑机器人时的选项
+/// </summary>
+/// <remarks>
+/// <c>GET /api/telegram-bots:options</c>：各包登记的命令，命令白名单从里面选；说明按请求的语言给出
+/// </remarks>
+/// <param name="commands">登记的命令处理器</param>
+[Operation(Id, ReadOnly = true, Expose = Expose.Http, Permission = NotificationPermissions.TelegramBotsRead)]
+public sealed class GetTelegramBotOptions(IEnumerable<ITelegramCommandHandler> commands) : IOperation<TelegramBotOptionsRequest, TelegramBotOptionsResponse>
+{
+    /// <summary>
+    /// 操作 ID
+    /// </summary>
+    public const string Id = "telegram-bots.options";
+
+    /// <inheritdoc />
+    public ValueTask<Result<TelegramBotOptionsResponse>> HandleAsync(TelegramBotOptionsRequest request, InvocationContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        // 命令名与别名的规整、去重都由目录做，和收到命令时比对白名单用的是同一套写法
+        var catalog = new TelegramCatalog(commands, [], [], [], [], [], []);
+        var items = catalog.Routes.Select(r => TelegramBotCommandResponse.From(r, context)).ToList();
+        return ValueTask.FromResult(Result.Success(new TelegramBotOptionsResponse(items)));
     }
 }
 

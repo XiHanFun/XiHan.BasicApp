@@ -107,21 +107,21 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
                 <p style='margin:24px 0 0;font-size:12px;color:#9ca3af;'>演示租户 · 由人力资源部与信息中心发出，请勿直接回复</p>
               </div>
             </div>
-            """, true, "覆盖平台同编码模板。变量：title=通知标题, content=通知内容, link=链接, brand=品牌名", true, 50, null, 120),
+            """, NotificationContentFormat.Html, "覆盖平台同编码模板。变量：title=通知标题, content=通知内容, link=链接, brand=品牌名", true, 50, null, 120),
         new(DemoRoster.TenantId, MessageTemplateCodes.Welcome, TemplateChannel.Email, "注册欢迎邮件（演示租户）", "欢迎加入演示租户", """
             <p>{{user_name}}，您好！</p>
             <p>欢迎加入演示租户。请先在「个人中心」完善资料、修改初始密码，再到「工作台」查看待办与通知。</p>
             <p style='color:#9ca3af;'>人力资源部</p>
-            """, true, "覆盖平台同编码模板。变量：user_name=姓名, brand=品牌名", true, 30, null, 118),
-        new(DemoRoster.TenantId, NotificationService.SmsTemplate, TemplateChannel.Sms, "系统通知短信（演示租户）", null, "【演示租户】您有一条新通知：{{title}}，请登录工作台查看。", false, "覆盖平台同编码模板。变量：title=通知标题", true, 55, null, 116),
-        new(DemoRoster.TenantId, MessageTemplateCodes.EmailLoginCode, TemplateChannel.Email, "登录验证码邮件（演示租户，已停用）", "【演示租户】登录验证码 {{code}}", "<p>您的登录验证码是 <strong>{{code}}</strong>，{{minutes}} 分钟内有效。</p>", true, "停用的覆盖：发送时退回平台同编码模板", false, 10, "样式未通过品牌审核，先停用。", 75),
-        new(DemoRoster.TenantId, "demo-weekly-report", TemplateChannel.Email, "周报提醒邮件", "【{{brand}}】请于周五 18:00 前提交本周周报", "<p>{{user_name}}，您好：</p><p>本周周报还未提交，请在周五 18:00 前到「工作台 › 周报」填写。</p>", true, "变量：user_name=姓名, brand=品牌名", true, 100, null, 64),
-        new(DemoRoster.TenantId, "demo-meeting-reminder", TemplateChannel.Sms, "会议提醒短信（已停用）", null, "【演示租户】{{meeting}} 将于 {{time}} 开始，地点 {{room}}，请准时参加。", false, "变量：meeting=会议名称, time=开始时间, room=会议室", false, 110, "改用站内通知提醒，短信停用。", 52),
-        new(DemoRoster.TenantId, "demo-release-bot", TemplateChannel.Bot, "版本发布机器人消息", null, "**版本发布：{{title}}**{{ if content }}\n\n{{content}}{{ end }}", false, "正文写 Markdown。变量：title=版本与标题, content=发布说明", true, 120, null, 40),
-        new(TenantIds.Platform, "platform-tenant-expiring", TemplateChannel.Email, "租户到期提醒邮件", "【{{brand}}】{{tenant_name}} 将于 {{days}} 天后到期", "<p>{{tenant_name}} 的管理员，您好：</p><p>贵租户的服务将于 {{days}} 天后到期，到期后成员将无法登录。如需续费请联系客户经理。</p>", true, "变量：tenant_name=租户名称, days=剩余天数, brand=品牌名", true, 70, null, 150),
-        new(TenantIds.Platform, "platform-maintenance-sms", TemplateChannel.Sms, "维护通知短信（已停用）", null, "【{{brand}}】平台将于 {{time}} 进行维护，预计 {{minutes}} 分钟。", false, "变量：time=开始时间, minutes=时长, brand=品牌名", false, 80, "维护通知改走站内信与机器人。", 140),
-        new(TenantIds.Platform, "platform-incident-bot", TemplateChannel.Bot, "故障通报机器人消息", null, "**故障通报：{{title}}**\n\n影响范围：{{scope}}\n处理人：{{owner}}", false, "正文写 Markdown。变量：title=故障标题, scope=影响范围, owner=处理人", true, 90, null, 130),
-        new(SampleTenantId, NotificationService.EmailTemplate, TemplateChannel.Email, "系统通知邮件（示例科技）", "【示例科技】{{title}}", "<h3>{{title}}</h3><div style='white-space:pre-wrap;'>{{content}}</div><p style='color:#9ca3af;'>示例科技有限公司 · IT 部</p>", true, "覆盖平台同编码模板。变量：title=通知标题, content=通知内容", true, 50, null, 100),
+            """, NotificationContentFormat.Html, "覆盖平台同编码模板。变量：user_name=姓名, brand=品牌名", true, 30, null, 118),
+        new(DemoRoster.TenantId, NotificationService.SmsTemplate, TemplateChannel.Sms, "系统通知短信（演示租户）", null, "【演示租户】您有一条新通知：{{title}}，请登录工作台查看。", NotificationContentFormat.Text, "覆盖平台同编码模板。变量：title=通知标题", true, 55, null, 116),
+        new(DemoRoster.TenantId, MessageTemplateCodes.EmailLoginCode, TemplateChannel.Email, "登录验证码邮件（演示租户，已停用）", "【演示租户】登录验证码 {{code}}", "<p>您的登录验证码是 <strong>{{code}}</strong>，{{minutes}} 分钟内有效。</p>", NotificationContentFormat.Html, "停用的覆盖：发送时退回平台同编码模板", false, 10, "样式未通过品牌审核，先停用。", 75),
+        new(DemoRoster.TenantId, "demo-weekly-report", TemplateChannel.Email, "周报提醒邮件", "【{{brand}}】请于周五 18:00 前提交本周周报", "<p>{{user_name}}，您好：</p><p>本周周报还未提交，请在周五 18:00 前到「工作台 › 周报」填写。</p>", NotificationContentFormat.Html, "变量：user_name=姓名, brand=品牌名", true, 100, null, 64),
+        new(DemoRoster.TenantId, "demo-meeting-reminder", TemplateChannel.Sms, "会议提醒短信（已停用）", null, "【演示租户】{{meeting}} 将于 {{time}} 开始，地点 {{room}}，请准时参加。", NotificationContentFormat.Text, "变量：meeting=会议名称, time=开始时间, room=会议室", false, 110, "改用站内通知提醒，短信停用。", 52),
+        new(DemoRoster.TenantId, "demo-release-bot", TemplateChannel.Bot, "版本发布机器人消息", null, "**版本发布：{{title}}**{{ if content }}\n\n{{content}}{{ end }}", NotificationContentFormat.Markdown, "正文写 Markdown。变量：title=版本与标题, content=发布说明", true, 120, null, 40),
+        new(TenantIds.Platform, "platform-tenant-expiring", TemplateChannel.Email, "租户到期提醒邮件", "【{{brand}}】{{tenant_name}} 将于 {{days}} 天后到期", "<p>{{tenant_name}} 的管理员，您好：</p><p>贵租户的服务将于 {{days}} 天后到期，到期后成员将无法登录。如需续费请联系客户经理。</p>", NotificationContentFormat.Html, "变量：tenant_name=租户名称, days=剩余天数, brand=品牌名", true, 70, null, 150),
+        new(TenantIds.Platform, "platform-maintenance-sms", TemplateChannel.Sms, "维护通知短信（已停用）", null, "【{{brand}}】平台将于 {{time}} 进行维护，预计 {{minutes}} 分钟。", NotificationContentFormat.Text, "变量：time=开始时间, minutes=时长, brand=品牌名", false, 80, "维护通知改走站内信与机器人。", 140),
+        new(TenantIds.Platform, "platform-incident-bot", TemplateChannel.Bot, "故障通报机器人消息", null, "**故障通报：{{title}}**\n\n影响范围：{{scope}}\n处理人：{{owner}}", NotificationContentFormat.Markdown, "正文写 Markdown。变量：title=故障标题, scope=影响范围, owner=处理人", true, 90, null, 130),
+        new(SampleTenantId, NotificationService.EmailTemplate, TemplateChannel.Email, "系统通知邮件（示例科技）", "【示例科技】{{title}}", "<h3>{{title}}</h3><div style='white-space:pre-wrap;'>{{content}}</div><p style='color:#9ca3af;'>示例科技有限公司 · IT 部</p>", NotificationContentFormat.Html, "覆盖平台同编码模板。变量：title=通知标题, content=通知内容", true, 50, null, 100),
     ];
 
     private static readonly TelegramPlan[] _telegram =
@@ -300,7 +300,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
                 Name = plan.Name,
                 Subject = plan.Subject,
                 Content = plan.Content,
-                IsHtml = plan.IsHtml,
+                ContentFormat = plan.ContentFormat,
                 Description = plan.Description,
                 IsEnabled = plan.IsEnabled,
                 Order = plan.Order,
@@ -715,13 +715,13 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
     /// <param name="Name">名称</param>
     /// <param name="Subject">主题（短信与机器人为空）</param>
     /// <param name="Content">正文</param>
-    /// <param name="IsHtml">是否 HTML</param>
+    /// <param name="ContentFormat">正文格式</param>
     /// <param name="Description">说明，写明可用的变量</param>
     /// <param name="IsEnabled">是否启用</param>
     /// <param name="Order">排序</param>
     /// <param name="Remark">备注</param>
     /// <param name="CreatedDaysAgo">创建距今的天数</param>
-    private sealed record TemplatePlan(string Owner, string Code, TemplateChannel Channel, string Name, string? Subject, string Content, bool IsHtml, string? Description, bool IsEnabled, int Order, string? Remark, int CreatedDaysAgo);
+    private sealed record TemplatePlan(string Owner, string Code, TemplateChannel Channel, string Name, string? Subject, string Content, NotificationContentFormat ContentFormat, string? Description, bool IsEnabled, int Order, string? Remark, int CreatedDaysAgo);
 
     /// <summary>
     /// 一个演示 Telegram 机器人

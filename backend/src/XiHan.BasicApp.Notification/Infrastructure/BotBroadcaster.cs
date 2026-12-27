@@ -89,7 +89,7 @@ public sealed class BotBroadcaster(
             var template = MessageTemplateService.Pick(versions, target.Language)!;
             if (!contents.TryGetValue(template.Language, out var text))
             {
-                var rendered = BotMarkdown.Render(template.Content, values);
+                var rendered = BotMarkdown.Render(template.Content, template.ContentFormat, values);
                 if (!rendered.TryGetValue(out text))
                 {
                     return rendered.Error!;

@@ -841,7 +841,7 @@ public static class AccessMessages
     /// 在群里解除封禁的结果
     /// </summary>
     /// <remarks>
-    /// 参数 <c>ip</c>
+    /// 参数 <c>ip</c>；按 Markdown 发出
     /// </remarks>
     public const string LoginBanLifted = "access.login_ban.lifted";
 

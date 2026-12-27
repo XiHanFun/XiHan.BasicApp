@@ -28,13 +28,13 @@ import {
 } from '@xihan-ui/vue'
 import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { renderTag, SchemaPage, statusConfirmText, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, yesNoText } from '~/components'
+import { htmlPlainText, renderTag, SchemaPage, statusConfirmText, XCodeEditor, XContentEditorField, XEditModal, XFieldLabel, XInput, XMdEditor, XNumberInput, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
-import { TemplateChannel as CHANNELS, messageTemplates as templatesApi } from '~/contracts'
+import { TemplateChannel as CHANNELS, NotificationContentFormat as CONTENT_FORMATS, messageTemplates as templatesApi } from '~/contracts'
 import { useAuthStore } from '~/stores'
 import { errorText } from '~/utils'
-import { BOT_LANGUAGE_OPTIONS, botLanguageLabel, enabledLabel, enabledOptions, templateChannelLabel } from '../../labels'
-import { canOverrideTemplate, emptyTemplateForm, hasLanguage, hasSubject, isEmailChannel, isOwnTemplate, templateProblems, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from './template'
+import { BOT_LANGUAGE_OPTIONS, botLanguageLabel, contentFormatLabel, enabledLabel, enabledOptions, templateChannelLabel } from '../../labels'
+import { canOverrideTemplate, defaultContentFormat, emptyTemplateForm, hasLanguage, hasSubject, isOwnTemplate, templateProblems, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from './template'
 
 defineOptions({ name: 'NotificationTemplatesView' })
 
@@ -58,6 +58,10 @@ const asRow = (row: object) => row as TemplateRow
 const channelOptions = computed<SelectOption[]>(() => CHANNELS.map(channel => ({
   label: templateChannelLabel(t, channel),
   value: channel,
+})))
+const contentFormatOptions = computed<SelectOption[]>(() => CONTENT_FORMATS.map(format => ({
+  label: contentFormatLabel(t, format),
+  value: format,
 })))
 const statusOptions = computed<SelectOption[]>(() => enabledOptions(t))
 
@@ -135,12 +139,12 @@ const fields = computed<ListFieldSchema[]>(() => [
       : 'neutral'),
   },
   {
-    key: 'isHtml',
-    title: t('notification.templates.col_is_html'),
+    key: 'contentFormat',
+    title: t('notification.templates.col_content_format'),
     dataType: 'enum',
-    width: 80,
+    width: 110,
     order: 16,
-    render: row => yesNoText(asRow(row).isHtml),
+    render: row => contentFormatLabel(t, asRow(row).contentFormat),
   },
   {
     key: 'description',
@@ -296,8 +300,6 @@ const modalTitle = computed(() => {
     ? t('notification.templates.override_title')
     : t('notification.templates.add_title')
 })
-/** 邮件才有「HTML 正文」开关 */
-const emailChannel = computed(() => isEmailChannel(form.channel))
 /** 邮件与站内通知才有主题一栏 */
 const subjectChannel = computed(() => hasSubject(form.channel))
 /** 机器人渠道才分语言 */
@@ -307,7 +309,7 @@ const subjectLabel = computed(() => form.channel === 'InApp'
   ? t('notification.templates.form_notice_title')
   : t('notification.templates.form_subject'))
 /** 正文的写法说明：机器人渠道写 Markdown，其余只讲变量 */
-const contentHint = computed(() => form.channel === 'Bot'
+const contentHint = computed(() => form.channel === 'Bot' && form.contentFormat === 'Markdown'
   ? t('notification.templates.form_content_hint_bot')
   : t('notification.templates.form_content_hint'))
 /** 编码、渠道与语言是否锁住：编辑与覆盖都不许改，改了就不是同一份模板 */
@@ -353,9 +355,10 @@ async function openEdit(row: TemplateRow) {
   }
 }
 
-/** 换渠道；语言、主题与 HTML 开关随渠道显示或收起 */
+/** 换渠道；语言与主题随渠道显示或收起，正文格式换成新渠道的缺省，之后可以自己改 */
 function changeChannel(value: unknown) {
   form.channel = value as TemplateChannel
+  form.contentFormat = defaultContentFormat(form.channel)
 }
 
 /** 保存：新建（含覆盖平台模板）或整体修改，成功才关弹窗 */
@@ -432,7 +435,7 @@ async function removeRow(row: TemplateRow) {
             <XSelect :value="form.channel" name="channel" :disabled="codeLocked" :options="channelOptions" @update:value="changeChannel" />
           </XhFieldControl>
         </XhFieldRoot>
-        <XhFieldRoot :invalid="fieldErrors.invalid('name')" :class="{ 'xh-span-2': languageChannel }" required>
+        <XhFieldRoot :invalid="fieldErrors.invalid('name')" :class="{ 'xh-span-2': !languageChannel }" required>
           <XhFieldLabel>{{ t('notification.templates.form_name') }}</XhFieldLabel>
           <XhFieldControl>
             <XInput v-model:value="form.name" name="name" clearable :max-length="128" :placeholder="t('notification.templates.form_name_placeholder')" />
@@ -448,6 +451,14 @@ async function removeRow(row: TemplateRow) {
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot>
+          <XFieldLabel :help="t('notification.templates.form_content_format_hint')">
+            {{ t('notification.templates.form_content_format') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XSelect v-model:value="form.contentFormat" name="contentFormat" :options="contentFormatOptions" />
+          </XhFieldControl>
+        </XhFieldRoot>
+        <XhFieldRoot>
           <XhFieldLabel>{{ t('notification.templates.form_order') }}</XhFieldLabel>
           <XhFieldControl>
             <XNumberInput v-model:value="form.order" name="order" :min="0" :max="100000" />
@@ -456,23 +467,48 @@ async function removeRow(row: TemplateRow) {
         <XhFieldRoot v-if="subjectChannel" class="xh-span-2">
           <XhFieldLabel>{{ subjectLabel }}</XhFieldLabel>
           <XhFieldControl>
-            <XInput v-model:value="form.subject" name="subject" clearable :max-length="256" :placeholder="emailChannel ? t('notification.templates.form_subject_placeholder') : undefined" />
+            <XInput v-model:value="form.subject" name="subject" clearable :max-length="256" :placeholder="form.channel === 'Email' ? t('notification.templates.form_subject_placeholder') : undefined" />
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot :invalid="fieldErrors.invalid('content')" class="xh-span-2" required>
           <XFieldLabel :help="contentHint">
             {{ t('notification.templates.form_content') }}
           </XFieldLabel>
-          <XhFieldControl>
-            <XInput v-model:value="form.content" name="content" type="textarea" show-count :max-length="100000" :autosize="{ minRows: 6, maxRows: 16 }" :placeholder="t('notification.templates.form_content_placeholder')" />
+          <XhFieldControl :as-child="false">
+            <XContentEditorField
+              v-model="form.content"
+              :title="t('notification.templates.form_content_modal_title')"
+              :placeholder="t('notification.templates.form_content_placeholder')"
+              :edit-text="t('notification.notifications.form_content_edit')"
+              :confirm-text="t('common.actions.confirm')"
+              :cancel-text="t('common.actions.cancel')"
+              :count-label="(count: number) => t('notification.notifications.form_content_count', { count })"
+              :plain-text="form.contentFormat === 'Html' ? htmlPlainText : undefined"
+            >
+              <template #editor="{ value, update }">
+                <!-- HTML 写源码：富文本编辑器会清掉整页排版用的标签与内联样式 -->
+                <XCodeEditor
+                  v-if="form.contentFormat === 'Html'"
+                  :value="value"
+                  language="html"
+                  height="100%"
+                  :aria-label="t('notification.templates.form_content')"
+                  @update:value="update"
+                />
+                <XMdEditor v-else-if="form.contentFormat === 'Markdown'" editor-id="message-template-content-editor" :model-value="value" @update:model-value="update" />
+                <XInput
+                  v-else
+                  :value="value"
+                  type="textarea"
+                  :max-length="100000"
+                  :placeholder="t('notification.templates.form_content_placeholder')"
+                  :aria-label="t('notification.templates.form_content')"
+                  @update:value="update"
+                />
+              </template>
+            </XContentEditorField>
           </XhFieldControl>
           <XhFieldErrorText>{{ fieldErrors.error('content') }}</XhFieldErrorText>
-        </XhFieldRoot>
-        <XhFieldRoot v-if="emailChannel">
-          <XhFieldLabel>{{ t('notification.templates.form_is_html') }}</XhFieldLabel>
-          <XhFieldControl>
-            <XhSwitch v-model:checked="form.isHtml" name="isHtml" />
-          </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot v-if="!form.id">
           <XhFieldLabel>{{ t('notification.templates.form_is_enabled') }}</XhFieldLabel>
@@ -511,6 +547,10 @@ async function removeRow(row: TemplateRow) {
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.templates.detail_channel') }}</XhDescriptionsLabel>
               <XhDescriptionsValue>{{ templateChannelLabel(t, currentDetail.channel) }}</XhDescriptionsValue>
+            </XhDescriptionsItem>
+            <XhDescriptionsItem>
+              <XhDescriptionsLabel>{{ t('notification.templates.col_content_format') }}</XhDescriptionsLabel>
+              <XhDescriptionsValue>{{ contentFormatLabel(t, currentDetail.contentFormat) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem v-if="hasLanguage(currentDetail.channel)">
               <XhDescriptionsLabel>{{ t('notification.templates.col_language') }}</XhDescriptionsLabel>

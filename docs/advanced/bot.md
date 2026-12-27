@@ -9,9 +9,11 @@
 ```md
 **订单需要复核**
 
-订单：{{number}}
+订单：`{{number}}`
 金额：{{amount}}
 ```
+
+编号、地址这类别人要复制的内容写进反引号里，在 Telegram 里点一下就复制。
 
 第二步，在代码里按编码发：
 
@@ -57,7 +59,7 @@ Telegram 机器人由平台统一管理，租户没有。
 2. 打开「集成中心 › 推送服务 › Telegram 机器人」，新增一个，填 Token、广播群的 ChatId 和管理员的用户 ID。
 3. 打开「平台管理 › 系统设置 › 参数配置」，把 `notification.telegram` 里的 `enabled` 改成 `true`。
 
-ChatId 和用户 ID 不知道时，在群里或私聊里发 `/myid`，机器人会告诉你。
+ChatId 和用户 ID 不知道时，在群里或私聊里发 `/myid`，机器人会告诉你，点一下 ID 就能复制。
 
 发什么都不回，先看第 3 步做了没有，再看后端日志。有 `conflicts with another consumer (409)`，是同一个 Token 在别处也在用，例如本机和线上共用了一个机器人，换一个。
 
@@ -100,7 +102,7 @@ public sealed class HoldOrderAction(ITenantScopeRunner tenants, IMessageLocalize
             async scoped => await scoped.Services.GetRequiredService<OrderService>().HoldAsync(number, scoped.CancellationToken).ConfigureAwait(false),
             context.CancellationToken).ConfigureAwait(false);
         return held.IsSuccess
-            ? localizer.Localize(MyPackageMessages.OrderHeld, request.Language, MessageArguments.Of(("number", number)))
+            ? localizer.Localize(MyPackageMessages.OrderHeld, request.Language, MessageArguments.Of(("number", BotText.Code(number))))
             : held.Error!;
     }
 }
@@ -112,7 +114,7 @@ public sealed class HoldOrderAction(ITenantScopeRunner tenants, IMessageLocalize
 context.Services.AddBotAction<HoldOrderAction>();
 ```
 
-返回的那句话会连同处理人一起回到群里，按钮随后去掉。返回失败时数据回滚，原因只弹给点的人看，按钮还能再点。
+返回的那句话按 Markdown 显示，会连同处理人一起回到群里，按钮随后去掉。编号用 `BotText.Code` 包起来，点一下就能复制；用户填的文字用 `BotText.Escape`，里面的 `*`、`_` 才不会变成格式。返回失败时数据回滚，原因只弹给点的人看，按钮还能再点。
 
 整段都能照抄的例子是登录封禁告警 `LoginBanAlert.cs`：有地址因为多次登录失败被封，群里收到消息，点「解除封禁」就放行。
 
@@ -143,11 +145,15 @@ public sealed class StockCommand(StockQueries stock) : ITelegramCommandHandler
 }
 ```
 
+回复缺省是纯文本；要写 Markdown，第二个参数给 `TelegramNotifier.Markdown`。
+
 ```csharp
 context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
 ```
 
 这几个类型在 `XiHan.BasicApp.Notification` 里，业务包要引用它。私聊机器人不需要登录，任何人都能发命令，涉及内部数据的一律写 `AdminOnly: true`。
+
+登记后，编辑机器人时的「命令白名单」里就能选到它。白名单不选即不限，已经选过几个的，要把新命令也选上才能用。
 
 群里的命令默认不理。自己人的群，把 ChatId 加进机器人的「群组白名单」；客户的群，用下面的群绑定。
 
@@ -157,7 +163,7 @@ context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
 
 1. 在「集成中心 › 推送服务 › Telegram 群绑定」点「生成绑定码」，选机器人和客户。
 2. 把机器人拉进群，在群里发 `/bind 绑定码`。
-3. 回到页面点「确认绑定」。
+3. 回到页面点「确认绑定」，几秒内群里会收到「绑定成功」。以后在这里解绑，群里也会收到通知。
 
 之后在命令里从 `context.Binding` 取：`OwnerTenantId` 是哪个租户，`OwnerKind` 和 `OwnerKey` 是哪个客户。没绑定的群它是空的。
 

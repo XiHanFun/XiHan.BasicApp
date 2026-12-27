@@ -67,10 +67,14 @@ public sealed class SysMessageTemplate : AppAuditedEntity, IOwnedByTenant
     public string Content { get; set; } = string.Empty;
 
     /// <summary>
-    /// 正文是 HTML（邮件）
+    /// 正文格式
     /// </summary>
-    [SugarColumn(ColumnName = "is_html", IsNullable = false, ColumnDescription = "正文是 HTML（邮件）")]
-    public bool IsHtml { get; set; }
+    /// <remarks>
+    /// 新建时不选即按渠道的缺省：邮件是 HTML，机器人是 Markdown，短信与站内通知是纯文本
+    /// 邮件只有 HTML 按网页发出，其余照原文发；机器人一律按 Markdown 发出，HTML 的先转成 Markdown
+    /// </remarks>
+    [SugarColumn(ColumnName = "content_format", IsNullable = false, ColumnDescription = "正文格式")]
+    public NotificationContentFormat ContentFormat { get; set; } = NotificationContentFormat.Html;
 
     /// <summary>
     /// 说明（可用变量等）
@@ -114,7 +118,7 @@ public enum TemplateChannel
     InApp = 1,
 
     /// <summary>
-    /// 邮件（有主题，正文可以是 HTML）
+    /// 邮件（有主题，正文缺省是 HTML）
     /// </summary>
     Email = 2,
 
@@ -127,10 +131,10 @@ public enum TemplateChannel
     Sms = 4,
 
     /// <summary>
-    /// 机器人（纯文本，不用主题）
+    /// 机器人（正文缺省是 Markdown，不用主题）
     /// </summary>
     /// <remarks>
-    /// 钉钉、飞书、企业微信与 Telegram 共用，正文写 Markdown，按语言各写一份；通知发到机器人时按 <c>notification-bot</c> 渲染
+    /// 钉钉、飞书、企业微信与 Telegram 共用，按语言各写一份；通知发到机器人时按 <c>notification-bot</c> 渲染
     /// </remarks>
     Bot = 8,
 }

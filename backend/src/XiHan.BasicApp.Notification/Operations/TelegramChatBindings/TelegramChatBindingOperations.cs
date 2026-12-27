@@ -75,7 +75,7 @@ public sealed class CreateTelegramChatBinding(TelegramChatBindingService service
 /// 批量确认群里提交的绑定
 /// </summary>
 /// <remarks>
-/// <c>POST /api/telegram-chat-bindings:confirm</c>：只有待确认的能确认（<c>NOTIFICATION_CONFLICT_010</c>），群已有生效的绑定 <c>011</c>
+/// <c>POST /api/telegram-chat-bindings:confirm</c>：只有待确认的能确认（<c>NOTIFICATION_CONFLICT_010</c>），群已有生效的绑定 <c>011</c>；确认后机器人在群里回一句「绑定成功」
 /// </remarks>
 /// <param name="service">绑定服务</param>
 [Operation(Id, Expose = Expose.Http, Permission = NotificationPermissions.TelegramChatBindingsConfirm)]
@@ -91,7 +91,7 @@ public sealed class ConfirmTelegramChatBindings(TelegramChatBindingService servi
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return await service.ConfirmAsync(SideRows.SideOf(context), request.Ids, context.CancellationToken).ConfigureAwait(false);
+        return await service.ConfirmAsync(SideRows.SideOf(context), request.Ids, context).ConfigureAwait(false);
     }
 }
 
@@ -99,7 +99,7 @@ public sealed class ConfirmTelegramChatBindings(TelegramChatBindingService servi
 /// 批量解绑（含作废没用掉的绑定码）
 /// </summary>
 /// <remarks>
-/// <c>DELETE /api/telegram-chat-bindings?ids=</c>
+/// <c>DELETE /api/telegram-chat-bindings?ids=</c>：已在群里提交过的，机器人在群里说一声；没用掉的绑定码直接作废
 /// </remarks>
 /// <param name="service">绑定服务</param>
 [Operation(Id, Expose = Expose.Http, Permission = NotificationPermissions.TelegramChatBindingsDelete)]
@@ -115,7 +115,7 @@ public sealed class DeleteTelegramChatBindings(TelegramChatBindingService servic
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        return await service.DeleteAsync(SideRows.SideOf(context), request.Ids, context.CancellationToken).ConfigureAwait(false);
+        return await service.DeleteAsync(SideRows.SideOf(context), request.Ids, context).ConfigureAwait(false);
     }
 }
 

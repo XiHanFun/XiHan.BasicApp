@@ -891,7 +891,7 @@ describe('useMemberEditor', () => {
       },
     })
     expect(editor.userOptions.value).toEqual([
-      { label: 'carol', value: 'u-7', description: 'Carol · fabrikam' },
+      { label: 'Carol', value: 'u-7', description: '@carol · fabrikam' },
     ])
     expect(await editor.submit()).toBe(false)
 
@@ -1088,9 +1088,9 @@ describe('转移所有权', () => {
       member('m-5', 'Bob', { userId: 'u-b', homeTenantId: 'fabrikam', displayName: 'Bobby' }),
     ] as never[]
     expect(ownerCandidates(users, roster, '', 'u-0', now)).toEqual([
-      { label: 'erin', value: 'u-2', description: 'Erin · contoso' },
-      { label: 'alice', value: 'u-a', description: 'alice · fabrikam' },
-      { label: 'Bob', value: 'u-b', description: 'Bobby · fabrikam' },
+      { label: 'Erin', value: 'u-2', description: '@erin · contoso' },
+      { label: 'alice', value: 'u-a', description: '@alice · fabrikam' },
+      { label: 'Bobby', value: 'u-b', description: '@Bob · fabrikam' },
     ])
     expect(ownerCandidates([], roster, ' bobb ', 'u-0', now).map(o => o.value)).toEqual(['u-b'])
     expect(isOwnerCandidate(roster[0]!, 'u-0', now)).toBe(true)

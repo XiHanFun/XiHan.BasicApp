@@ -77,9 +77,9 @@ public sealed class TelegramButtonTests : IDisposable
 
         // 做成了：去掉动作按钮（链接留着），用群的语言回一句结果
         var done = await ClickAsync(server, Admin, approve);
-        Assert.Equal(["editMessageReplyMarkup", "sendMessage", "answerCallbackQuery"], done.Select(static c => c.Method));
+        Assert.Equal(["editMessageReplyMarkup", "sendRichMessage", "answerCallbackQuery"], done.Select(static c => c.Method));
         Assert.Equal(["View details"], Keyboard(done[0].Payload).SelectMany(static r => r).Select(static b => b["text"]!.GetValue<string>()));
-        Assert.Equal("v7 approved (en-US)\nHandled by: Ann Lee (1001)", done[1].Payload["text"]!.GetValue<string>());
+        Assert.Equal("v7 approved (en-US)\nHandled by: Ann Lee (`1001`)", TextOf(done[1].Payload));
 
         // 再点：告诉他谁处理过了，动作不重复执行
         Assert.Equal((true, "Already handled by Ann Lee (1001)."), Alert(await ClickAsync(server, Admin, approve)));
@@ -103,15 +103,16 @@ public sealed class TelegramButtonTests : IDisposable
 
         // 看：谁都行，给出其余语言的按钮；改：群里只有机器人管理员
         var shown = Assert.Single(await SayAsync(server, Group, Member, "/language")).Payload;
-        Assert.StartsWith(chinese, shown["text"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.StartsWith(chinese, TextOf(shown), StringComparison.Ordinal);
+        Assert.Contains("`/language en-US`", TextOf(shown), StringComparison.Ordinal);
         Assert.DoesNotContain(Keyboard(shown).SelectMany(static r => r), static b => b["callback_data"]!.GetValue<string>() == "lang:zh-CN");
         Assert.Equal("该命令仅管理员可用。", await ReplyAsync(server, Group, Member, "/language en-US"));
-        Assert.StartsWith("不认识语言「xx」", await ReplyAsync(server, Group, Admin, "/lang xx"), StringComparison.Ordinal);
+        Assert.StartsWith("不认识语言「x\\_x」", await ReplyAsync(server, Group, Admin, "/lang x_x"), StringComparison.Ordinal);
         Assert.Equal("Language changed to English.", await ReplyAsync(server, Group, Admin, "/lang EN-us"));
 
         // 之后这个群的提示与通知都用英文，别的会话照旧
-        Assert.StartsWith("ChatId: ", await ReplyAsync(server, Group, Member, "/myid"), StringComparison.Ordinal);
-        Assert.StartsWith("ChatId：", await ReplyAsync(server, Member, Member, "/myid"), StringComparison.Ordinal);
+        Assert.StartsWith("ChatId: `", await ReplyAsync(server, Group, Member, "/myid"), StringComparison.Ordinal);
+        Assert.StartsWith("ChatId：`", await ReplyAsync(server, Member, Member, "/myid"), StringComparison.Ordinal);
         await EnqueueAsync(server, "Weekly");
         Assert.Equal("Notice: **Weekly**", TextOf(await WaitAsync("sendRichMessage")));
 
@@ -119,7 +120,7 @@ public sealed class TelegramButtonTests : IDisposable
         Assert.Equal((true, "Only administrators can do this."), Alert(await ClickAsync(server, Member, "lang:ja-JP")));
         var changed = await ClickAsync(server, Member, "lang:ja-JP", chatId: Member);
         Assert.Equal(["editMessageText", "answerCallbackQuery"], changed.Select(static c => c.Method));
-        Assert.Contains("日本語", changed[0].Payload["text"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("日本語", TextOf(changed[0].Payload), StringComparison.Ordinal);
 
         // 清除设置即跟着机器人的缺省语言走；机器人改了缺省语言，没设过的会话跟着变
         Assert.Equal("语言已换成简体中文。", await ReplyAsync(server, Group, Admin, "/language auto"));
@@ -143,14 +144,14 @@ public sealed class TelegramButtonTests : IDisposable
         Assert.Equal("IDENTITY_DENIED_003", (await LoginFromAsync(server, attacker, "ghost-1", "wrong")).Body.GetProperty("code").GetString());
         Assert.Equal("IDENTITY_DENIED_003", (await LoginFromAsync(server, attacker, "ghost-2", "wrong")).Body.GetProperty("code").GetString());
         var alert = await WaitAsync("sendRichMessage");
-        Assert.Equal($"**登录失败过多，已自动封禁**\n\n地址：{attacker}\n原因：10 分钟内登录失败 2 次\n时长：5 分钟，到期自动解封", TextOf(alert));
+        Assert.Equal($"**登录失败过多，已自动封禁**\n\n地址：`{attacker}`\n原因：10 分钟内登录失败 2 次\n时长：5 分钟，到期自动解封", TextOf(alert));
         var lift = Keyboard(alert)[0][0];
         Assert.Equal(("解除封禁", "danger"), (lift["text"]!.GetValue<string>(), lift["style"]!.GetValue<string>()));
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await LoginFromAsync(server, attacker, "superadmin", "SuperAdmin@123")).Status);
 
         // 群里点一下：立即可登录，并在群里说明谁解的
         var done = await ClickAsync(server, Admin, lift["callback_data"]!.GetValue<string>());
-        Assert.Equal($"已解除对 {attacker} 的封禁。\n处理人：Ann Lee (1001)", done.Single(static c => c.Method == "sendMessage").Payload["text"]!.GetValue<string>());
+        Assert.Equal($"已解除对 `{attacker}` 的封禁。\n处理人：Ann Lee (`1001`)", TextOf(done.Single(static c => c.Method == "sendRichMessage").Payload));
         Assert.Equal(HttpStatusCode.OK, (await LoginFromAsync(server, attacker, "superadmin", "SuperAdmin@123")).Status);
 
         // 已经在后台解封的：点按钮只说没封着
@@ -227,7 +228,10 @@ public sealed class TelegramButtonTests : IDisposable
         });
 
     private async Task<string> ReplyAsync(BasicAppTestServer server, long chatId, long userId, string text)
-        => Assert.Single(await SayAsync(server, chatId, userId, text)).Payload["text"]!.GetValue<string>();
+    {
+        var payload = Assert.Single(await SayAsync(server, chatId, userId, text)).Payload;
+        return payload.ContainsKey("rich_message") ? TextOf(payload) : payload["text"]!.GetValue<string>();
+    }
 
     private static object Person(long userId) => userId == Admin ? new { id = userId, first_name = "Ann", last_name = "Lee" } : new { id = userId, first_name = "Bob", last_name = "Ray" };
 
@@ -245,11 +249,14 @@ public sealed class TelegramButtonTests : IDisposable
     /// <summary>
     /// 等发送循环发出一条
     /// </summary>
+    /// <remarks>
+    /// 引用了别的消息的是对命令与按钮的回复，不算
+    /// </remarks>
     private async Task<JsonObject> WaitAsync(string method, int skip = 0)
     {
         for (var attempt = 0; attempt < 100; attempt++)
         {
-            if (_api.Snapshot().Where(c => c.Method == method).Skip(skip).Select(static c => c.Payload).FirstOrDefault() is { } payload)
+            if (_api.Snapshot().Where(c => c.Method == method && !c.Payload.ContainsKey("reply_parameters")).Skip(skip).Select(static c => c.Payload).FirstOrDefault() is { } payload)
             {
                 return payload;
             }

@@ -113,12 +113,11 @@ public sealed class LiftLoginBanAction(LoginBans bans, IMessageLocalizer localiz
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var arguments = MessageArguments.Of(("ip", request.Argument));
         // 失败计数的键带窗口长度，所以要读参数；读不出按缺省，封禁本身照样解得开
         var configured = await LoginDefense.SettingsAsync(context).ConfigureAwait(false);
         var settings = configured.TryGetValue(out var current) ? current : LoginAutoBanSettings.Default;
         return await bans.LiftAsync(request.Argument, settings, context.CancellationToken).ConfigureAwait(false)
-            ? localizer.Localize(AccessMessages.LoginBanLifted, request.Language, arguments)
-            : Error.NotFound(AccessErrors.LoginBanNotFound, AccessMessages.LoginBanNotFound, arguments);
+            ? localizer.Localize(AccessMessages.LoginBanLifted, request.Language, MessageArguments.Of(("ip", BotText.Code(request.Argument))))
+            : Error.NotFound(AccessErrors.LoginBanNotFound, AccessMessages.LoginBanNotFound, MessageArguments.Of(("ip", request.Argument)));
     }
 }

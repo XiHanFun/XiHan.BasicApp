@@ -6,7 +6,7 @@
 import type { Translate } from '../../labels'
 import type { SchemaQueryParams, SchemaResource } from '~/components'
 import type { FieldProblems } from '~/composables'
-import type { PageQueryMapping, RequestOf, ResponseOf, TemplateChannel } from '~/contracts'
+import type { NotificationContentFormat, PageQueryMapping, RequestOf, ResponseOf, TemplateChannel } from '~/contracts'
 import { exportCenter, messageTemplates as templatesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { blankToNull } from '~/utils'
@@ -20,9 +20,13 @@ export const TEMPLATE_QUERY: PageQueryMapping = {
   filters: { isEnabled: 'eq' },
 }
 
-/** HTML 正文只对邮件有意义：其余渠道的正文按纯文本渲染 */
-export function isEmailChannel(channel: TemplateChannel): boolean {
-  return channel === 'Email'
+/** 换渠道时带出的正文格式：邮件 HTML，机器人 Markdown，短信与站内通知纯文本；带出后可以自己改 */
+export function defaultContentFormat(channel: TemplateChannel): NotificationContentFormat {
+  switch (channel) {
+    case 'Email': return 'Html'
+    case 'Bot': return 'Markdown'
+    default: return 'Text'
+  }
 }
 
 /** 只有机器人渠道分语言：同一个编码可以每种语言各一份，发到哪个群就用那个群的语言 */
@@ -55,14 +59,14 @@ export interface TemplateForm {
   name: string
   subject: string
   content: string
-  isHtml: boolean
+  contentFormat: NotificationContentFormat
   description: string
   isEnabled: boolean
   order: null | number
   remark: string
 }
 
-/** 新建时的初值：邮件渠道、纯文本正文、启用 */
+/** 新建时的初值：邮件渠道及其缺省格式、启用 */
 export function emptyTemplateForm(): TemplateForm {
   return {
     id: null,
@@ -72,7 +76,7 @@ export function emptyTemplateForm(): TemplateForm {
     name: '',
     subject: '',
     content: '',
-    isHtml: false,
+    contentFormat: defaultContentFormat('Email'),
     description: '',
     isEnabled: true,
     order: 100,
@@ -90,7 +94,7 @@ export function toTemplateForm(row: TemplateRow): TemplateForm {
     name: row.name,
     subject: row.subject ?? '',
     content: row.content,
-    isHtml: row.isHtml,
+    contentFormat: row.contentFormat,
     description: row.description ?? '',
     isEnabled: row.isEnabled,
     order: row.order,
@@ -125,7 +129,7 @@ export function templateProblems(t: Translate, form: TemplateForm): FieldProblem
 
 /**
  * 新建与修改共用的内容，正文不裁剪：Scriban 的空白有意义
- * 短信与机器人不带主题，只有邮件按 HTML 渲染
+ * 短信与机器人不带主题
  */
 function draft(form: TemplateForm) {
   return {
@@ -134,7 +138,7 @@ function draft(form: TemplateForm) {
     subject: hasSubject(form.channel)
       ? blankToNull(form.subject)
       : null,
-    isHtml: isEmailChannel(form.channel) && form.isHtml,
+    contentFormat: form.contentFormat,
     description: blankToNull(form.description),
     isEnabled: form.isEnabled,
     order: form.order ?? 0,

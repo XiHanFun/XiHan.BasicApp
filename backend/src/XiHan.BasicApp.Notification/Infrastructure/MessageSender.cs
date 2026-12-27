@@ -121,7 +121,8 @@ public sealed class MessageSender(
             return completed.Error!;
         }
 
-        if (!TemplateRenderer.TryRender(template.Content, parameters, template.IsHtml, out var content, out var contentError))
+        var html = template.ContentFormat == NotificationContentFormat.Html;
+        if (!TemplateRenderer.TryRender(template.Content, parameters, html, out var content, out var contentError))
         {
             return Invalid(contentError);
         }
@@ -147,7 +148,7 @@ public sealed class MessageSender(
                 ToEmail = message.To.Trim(),
                 Subject = Texts.Clip(subject.Trim(), 512),
                 Content = content,
-                IsHtml = template.IsHtml,
+                IsHtml = html,
                 TemplateCode = template.Code,
                 MaxAttempts = options.MaxAttempts,
                 BusinessType = message.BusinessType,

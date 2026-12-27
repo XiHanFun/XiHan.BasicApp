@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Microsoft.Extensions.Logging;
+using XiHan.BasicApp.Contracts.Notification;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 
@@ -43,7 +44,7 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
         // 不带参数：只看不改，任何人都行
         if (arguments.Count == 0)
         {
-            await context.ReplyAsync(CurrentText(context), replyMarkup: TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
+            await context.ReplyAsync(CurrentText(context), TelegramNotifier.Markdown, replyMarkup: TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
             return;
         }
 
@@ -58,7 +59,7 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
         // 认不出的语言：回一条写法说明，附上按钮让人直接点
         if (!clear && language is null)
         {
-            await context.ReplyAsync(context.Text(NotificationMessages.TelegramLanguageUnknown, ("language", arguments[0])), replyMarkup: TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
+            await context.ReplyAsync(context.Text(NotificationMessages.TelegramLanguageUnknown, ("language", BotText.Escape(arguments[0]))), TelegramNotifier.Markdown, replyMarkup: TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
             return;
         }
 
@@ -91,7 +92,7 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
         }
 
         // 按钮所在的那条就地换成新语言，当前语言的按钮随之去掉
-        await context.Notifier.EditMessageTextAsync(context.Bot, context.Update.ChatId, context.Update.MessageId, CurrentText(context), null, TelegramKeyboard.Languages(CallbackAction, language), context.CancellationToken).ConfigureAwait(false);
+        await context.Notifier.EditMessageTextAsync(context.Bot, context.Update.ChatId, context.Update.MessageId, CurrentText(context), TelegramNotifier.Markdown, TelegramKeyboard.Languages(CallbackAction, language), context.CancellationToken).ConfigureAwait(false);
         context.SetCallbackAnswer(context.Text(NotificationMessages.TelegramLanguageChanged, ("language", BotLanguages.NameOf(language))));
     }
 
@@ -106,7 +107,7 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
     /// 当前语言与改法的说明
     /// </summary>
     /// <param name="context">上下文</param>
-    /// <returns>文字</returns>
+    /// <returns>Markdown</returns>
     private static string CurrentText(TelegramContext context) => context.Text(NotificationMessages.TelegramLanguageCurrent, ("language", BotLanguages.NameOf(context.Language)));
 
     /// <summary>

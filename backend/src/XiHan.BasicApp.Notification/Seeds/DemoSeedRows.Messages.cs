@@ -88,7 +88,8 @@ internal static partial class DemoSeedRows
         }
 
         // 渲染失败不算种子失败，只是没有这条记录；主题只有邮件要渲染
-        if (!TemplateRenderer.TryRender(template.Content, values, template.IsHtml, out var content, out _))
+        var html = template.ContentFormat == NotificationContentFormat.Html;
+        if (!TemplateRenderer.TryRender(template.Content, values, html, out var content, out _))
         {
             return Maybe.None<DemoRendered>();
         }
@@ -99,7 +100,7 @@ internal static partial class DemoSeedRows
             return Maybe.None<DemoRendered>();
         }
 
-        return Maybe.Some(new DemoRendered(template.Code, subject?.Trim(), content, template.IsHtml, values));
+        return Maybe.Some(new DemoRendered(template.Code, subject?.Trim(), content, html, values));
     }
 
     /// <summary>

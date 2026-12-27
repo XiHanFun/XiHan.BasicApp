@@ -291,6 +291,11 @@ public static class NotificationMessages
     public const string GetTelegramBotDescription = "telegram_bots.get.description";
 
     /// <summary>
+    /// 操作 <c>telegram-bots.options</c> 的说明
+    /// </summary>
+    public const string GetTelegramBotOptionsDescription = "telegram_bots.options.description";
+
+    /// <summary>
     /// 操作 <c>telegram-bots.create</c> 的说明
     /// </summary>
     public const string CreateTelegramBotDescription = "telegram_bots.create.description";
@@ -826,7 +831,7 @@ public static class NotificationMessages
     /// 机器人对 <c>/myid</c> 的回复
     /// </summary>
     /// <remarks>
-    /// 参数 <c>chatId</c>、<c>userId</c>
+    /// 参数 <c>chatId</c>、<c>userId</c>；按 Markdown 发出
     /// </remarks>
     public const string TelegramMyId = "notification.telegram.my_id";
 
@@ -901,6 +906,30 @@ public static class NotificationMessages
     public const string TelegramBindRequested = "notification.telegram.bind_requested";
 
     /// <summary>
+    /// 管理员确认了绑定
+    /// </summary>
+    /// <remarks>
+    /// 发到绑定的群里，按 Markdown 发出
+    /// </remarks>
+    public const string TelegramBindConfirmed = "notification.telegram.bind_confirmed";
+
+    /// <summary>
+    /// 管理员解除了已生效的绑定
+    /// </summary>
+    /// <remarks>
+    /// 发到原来绑定的群里，按 Markdown 发出
+    /// </remarks>
+    public const string TelegramBindRemoved = "notification.telegram.bind_removed";
+
+    /// <summary>
+    /// 管理员没有确认、直接取消了绑定请求
+    /// </summary>
+    /// <remarks>
+    /// 发到提交请求的群里，按 Markdown 发出
+    /// </remarks>
+    public const string TelegramBindCancelled = "notification.telegram.bind_cancelled";
+
+    /// <summary>
     /// 绑定码不对、用过或过期
     /// </summary>
     public const string TelegramBindCodeInvalid = "notification.telegram.bind_code_invalid";
@@ -914,7 +943,7 @@ public static class NotificationMessages
     /// 机器人对不带参数的 <c>/language</c> 的回复
     /// </summary>
     /// <remarks>
-    /// 参数 <c>language</c>（语言的本地名称）
+    /// 参数 <c>language</c>（语言的本地名称）；按 Markdown 发出，带参数的命令写进反引号里
     /// </remarks>
     public const string TelegramLanguageCurrent = "notification.telegram.language_current";
 
@@ -930,7 +959,7 @@ public static class NotificationMessages
     /// <c>/language</c> 带的语言认不出
     /// </summary>
     /// <remarks>
-    /// 参数 <c>language</c>（发来的写法）
+    /// 参数 <c>language</c>（发来的写法）；按 Markdown 发出，带参数的命令写进反引号里
     /// </remarks>
     public const string TelegramLanguageUnknown = "notification.telegram.language_unknown";
 
@@ -951,7 +980,7 @@ public static class NotificationMessages
     /// 动作做完后回到群里的结果
     /// </summary>
     /// <remarks>
-    /// 参数 <c>result</c>、<c>name</c>（处理人）
+    /// 参数 <c>result</c>、<c>name</c>（处理人）；按 Markdown 发出
     /// </remarks>
     public const string TelegramButtonDone = "notification.telegram.button_done";
 

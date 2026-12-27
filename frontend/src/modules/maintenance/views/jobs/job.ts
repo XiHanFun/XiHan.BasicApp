@@ -193,7 +193,7 @@ export function sourceOptions(t: Translate): { label: string, value: JobSource }
   }))
 }
 
-/** 新建作业里类型的候选：登记键是值与标签，名称是第二行（没配名称的不带）；jobs.types 已按序数排好 */
+/** 新建作业里类型的候选：名称在上、登记键在下，没配名称的只写登记键；jobs.types 已按序数排好 */
 export interface JobTypeOption {
   label: string
   value: string
@@ -204,10 +204,10 @@ export interface JobTypeOption {
 export async function loadJobTypeOptions(): Promise<JobTypeOption[]> {
   const { items } = await jobsApi.types({})
   return items.map(type => ({
-    label: type.key,
+    label: type.title || type.key,
     value: type.key,
     ...(type.title
-      ? { description: type.title }
+      ? { description: type.key }
       : {}),
   }))
 }

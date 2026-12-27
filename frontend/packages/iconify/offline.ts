@@ -5,7 +5,7 @@
 
 /**
  * Iconify 离线图标集
- * 启动时预载常用的四个图标集，其余图标集在首次渲染到它的图标时（或图标选择器切到它时）再装
+ * 启动时只预载 lucide，其余图标集在首次渲染到它的图标时（或图标选择器切到它时）再装
  */
 import { addCollection } from '@iconify/vue/offline'
 import { reactive } from 'vue'
@@ -36,15 +36,10 @@ const PACKAGE_LOADERS: Record<IconPackageName, () => Promise<IconifyJSON>> = {
 }
 
 /**
- * 启动预载：lucide（通用）、tabler（部分页面）、mdi（品牌等图标）、simple-icons（登录页与绑定页的第三方登录 logo）
- * 这几个先于挂载装好，首屏图标不必等加载后再重挂
+ * 启动预载：只有 lucide（菜单、按钮等通用图标），先于挂载装好，首屏图标不必等加载后再重挂
+ * 应用要等这里全部下载完才挂载，图标集又大（simple-icons 压缩后近 2 MB），只在少数页面用到的不放进来
  */
-const PRELOAD_ICON_PACKAGES: IconPackageName[] = [
-  'lucide',
-  'tabler',
-  'mdi',
-  'simple-icons',
-]
+const PRELOAD_ICON_PACKAGES: IconPackageName[] = ['lucide']
 
 /** 已装好的图标集；Icon 读它，图标集装好后对应的图标重新挂载 */
 const loadedSets = reactive(new Set<string>())

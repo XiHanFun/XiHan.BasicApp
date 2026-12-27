@@ -361,7 +361,7 @@ describe('useDepartmentEditor', () => {
       },
     })
     expect(editor.leaderOptions.value).toEqual([
-      { label: 'Alice', value: 'u-7', description: 'alice' },
+      { label: 'Alice', value: 'u-7', description: '@alice' },
     ])
     Object.assign(editor.form, { code: 'ops', name: 'Ops', leaderUserId: 'u-7' })
     expect(await editor.submit()).toBe(true)
@@ -398,7 +398,7 @@ describe('useDepartmentEditor', () => {
     })
     // 现任负责人按用户详情放进候选，与检索结果同样显示显示名与登录名
     await vi.waitFor(() => expect(editor.leaderOptions.value).toEqual([
-      { label: 'Leader', value: 'u-9', description: 'leader' },
+      { label: 'Leader', value: 'u-9', description: '@leader' },
     ]))
     expect(calls[0]).toMatchObject({ method: 'GET', url: '/api/users/u-9' })
     calls.length = 0
@@ -611,7 +611,7 @@ describe('useMembershipEditor', () => {
     const editor = useMembershipEditor()
     await editor.startCreate('d-2', { users: true, positions: true })
     expect(editor.userOptions.value).toEqual([
-      { label: 'Carol', value: 'u-2', description: 'carol' },
+      { label: 'Carol', value: 'u-2', description: '@carol' },
     ])
     expect(calls.find(c => c.url === '/api/users:list')!.body).toMatchObject({
       filters: [
