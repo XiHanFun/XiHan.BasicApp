@@ -82,7 +82,8 @@ var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
     BusinessId: order.Id.ToString())).ConfigureAwait(false);
 ```
 
-- 模板是 Scriban 语法，支持 `if`、`for`。HTML 模板里变量的值会自动转义，用户输入的内容可以放心传。
+- 正文格式随渠道带出：邮件是 HTML，短信与站内通知是纯文本，机器人是 Markdown，可以自己改。邮件只有 HTML 会排版，另外两种照原文发出；机器人一律按 Markdown 显示，HTML 会先转成 Markdown。
+- 模板是 Scriban 语法，支持 `if`、`for`。选了 HTML 的，变量的值会自动转义，用户输入的内容可以放心传。
 - `{{ brand }}` 是系统名称，不用传。
 - 没有启用的模板，返回 503 `NOTIFICATION_UNAVAILABLE_002`；没有启用的邮件或短信配置，返回 503 `NOTIFICATION_UNAVAILABLE_003`。不想让它们挡住业务，先用 `CanSendAsync` 问一下能不能发。
 - 租户可以建同编码的模板，盖过平台的那份，发送时自动选用。

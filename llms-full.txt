@@ -10,6 +10,26 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
+## 未发布
+
+::: tip 升级须知
+- 表结构有变化，启动时自动升级：消息模板的 `is_html` 列换成 `content_format`。关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./reference/cli)
+- 库是 MySQL 的：升级脚本要临时建一个存储过程，连接账号要有 `CREATE ROUTINE`、`ALTER ROUTINE` 与 `EXECUTE` 权限
+- 二次开发的后端：`IBotAction` 返回的结果改按 Markdown 显示，里面的 `*`、`_` 会被当成格式，来路不定的文字用 `BotText.Escape` 包一下
+- 调用接口的：消息模板的 `isHtml` 换成 `contentFormat`（`Text`、`Markdown`、`Html`），新建与修改时不给即按渠道的缺省
+:::
+
+- **调整** 后端框架升到 XiHan.Framework 5.6.0，前端组件库升到 XiHan.UI 6.3.4
+- **优化** Telegram 机器人消息里的 ChatId、用户 ID、IP 地址与带参数的命令改成等宽字，点一下就能复制
+- **优化** 在后台确认或解除 Telegram 群绑定后，机器人会在群里说一声
+- **调整** 消息模板的「内容为 HTML」开关换成「正文格式」下拉框，可选纯文本、Markdown、Html；换渠道时自动带出常用的那种
+- **优化** 消息模板的内容改在单独的大弹窗里编辑，Html 有代码高亮，Markdown 有实时预览
+- **优化** 编辑 Telegram 机器人时，管理员用户、群组白名单与广播群一个 ID 一个标签，能一次粘贴多个，填错的当场指出来；命令白名单改成从现有命令里多选
+- **优化** 下拉候选统一成名称在上、编码或账号在下：新建作业的任务类型先看到中文名称，部门、租户成员与流程里选人都是姓名在上、`@账号` 在下
+- **优化** 首次打开网站更快：启动时只下载通用图标集，第三方登录等少数页面的品牌图标用到时再下载
+- **修复** 下拉里的候选多到要滚动时，名称与下面那行说明不再挤在一起；说明太长时显示省略号，不再把下拉撑出横向滚动
+- **修复** 打开公告内容或代码模板的编辑弹窗后马上打字，敲空格会把弹窗关掉、写的内容丢失；现在打开就能直接写
+
 ## v6.9.1（2026-12-27）
 
 - **调整** 后端框架升到 XiHan.Framework 5.5.0
@@ -6841,9 +6861,11 @@ context.Services.AddDataScopedEntity<Order, Guid>(ExternalAccounts.PartyDimensio
 ```md
 **订单需要复核**
 
-订单：{{number}}
+订单：`{{number}}`
 金额：{{amount}}
 ```
+
+编号、地址这类别人要复制的内容写进反引号里，在 Telegram 里点一下就复制。
 
 第二步，在代码里按编码发：
 
@@ -6889,7 +6911,7 @@ Telegram 机器人由平台统一管理，租户没有。
 2. 打开「集成中心 › 推送服务 › Telegram 机器人」，新增一个，填 Token、广播群的 ChatId 和管理员的用户 ID。
 3. 打开「平台管理 › 系统设置 › 参数配置」，把 `notification.telegram` 里的 `enabled` 改成 `true`。
 
-ChatId 和用户 ID 不知道时，在群里或私聊里发 `/myid`，机器人会告诉你。
+ChatId 和用户 ID 不知道时，在群里或私聊里发 `/myid`，机器人会告诉你，点一下 ID 就能复制。
 
 发什么都不回，先看第 3 步做了没有，再看后端日志。有 `conflicts with another consumer (409)`，是同一个 Token 在别处也在用，例如本机和线上共用了一个机器人，换一个。
 
@@ -6932,7 +6954,7 @@ public sealed class HoldOrderAction(ITenantScopeRunner tenants, IMessageLocalize
             async scoped => await scoped.Services.GetRequiredService<OrderService>().HoldAsync(number, scoped.CancellationToken).ConfigureAwait(false),
             context.CancellationToken).ConfigureAwait(false);
         return held.IsSuccess
-            ? localizer.Localize(MyPackageMessages.OrderHeld, request.Language, MessageArguments.Of(("number", number)))
+            ? localizer.Localize(MyPackageMessages.OrderHeld, request.Language, MessageArguments.Of(("number", BotText.Code(number))))
             : held.Error!;
     }
 }
@@ -6944,7 +6966,7 @@ public sealed class HoldOrderAction(ITenantScopeRunner tenants, IMessageLocalize
 context.Services.AddBotAction<HoldOrderAction>();
 ```
 
-返回的那句话会连同处理人一起回到群里，按钮随后去掉。返回失败时数据回滚，原因只弹给点的人看，按钮还能再点。
+返回的那句话按 Markdown 显示，会连同处理人一起回到群里，按钮随后去掉。编号用 `BotText.Code` 包起来，点一下就能复制；用户填的文字用 `BotText.Escape`，里面的 `*`、`_` 才不会变成格式。返回失败时数据回滚，原因只弹给点的人看，按钮还能再点。
 
 整段都能照抄的例子是登录封禁告警 `LoginBanAlert.cs`：有地址因为多次登录失败被封，群里收到消息，点「解除封禁」就放行。
 
@@ -6975,11 +6997,15 @@ public sealed class StockCommand(StockQueries stock) : ITelegramCommandHandler
 }
 ```
 
+回复缺省是纯文本；要写 Markdown，第二个参数给 `TelegramNotifier.Markdown`。
+
 ```csharp
 context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
 ```
 
 这几个类型在 `XiHan.BasicApp.Notification` 里，业务包要引用它。私聊机器人不需要登录，任何人都能发命令，涉及内部数据的一律写 `AdminOnly: true`。
+
+登记后，编辑机器人时的「命令白名单」里就能选到它。白名单不选即不限，已经选过几个的，要把新命令也选上才能用。
 
 群里的命令默认不理。自己人的群，把 ChatId 加进机器人的「群组白名单」；客户的群，用下面的群绑定。
 
@@ -6989,7 +7015,7 @@ context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
 
 1. 在「集成中心 › 推送服务 › Telegram 群绑定」点「生成绑定码」，选机器人和客户。
 2. 把机器人拉进群，在群里发 `/bind 绑定码`。
-3. 回到页面点「确认绑定」。
+3. 回到页面点「确认绑定」，几秒内群里会收到「绑定成功」。以后在这里解绑，群里也会收到通知。
 
 之后在命令里从 `context.Binding` 取：`OwnerTenantId` 是哪个租户，`OwnerKind` 和 `OwnerKey` 是哪个客户。没绑定的群它是空的。
 
@@ -8202,7 +8228,8 @@ var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
     BusinessId: order.Id.ToString())).ConfigureAwait(false);
 ```
 
-- 模板是 Scriban 语法，支持 `if`、`for`。HTML 模板里变量的值会自动转义，用户输入的内容可以放心传。
+- 正文格式随渠道带出：邮件是 HTML，短信与站内通知是纯文本，机器人是 Markdown，可以自己改。邮件只有 HTML 会排版，另外两种照原文发出；机器人一律按 Markdown 显示，HTML 会先转成 Markdown。
+- 模板是 Scriban 语法，支持 `if`、`for`。选了 HTML 的，变量的值会自动转义，用户输入的内容可以放心传。
 - `{{ brand }}` 是系统名称，不用传。
 - 没有启用的模板，返回 503 `NOTIFICATION_UNAVAILABLE_002`；没有启用的邮件或短信配置，返回 503 `NOTIFICATION_UNAVAILABLE_003`。不想让它们挡住业务，先用 `CanSendAsync` 问一下能不能发。
 - 租户可以建同编码的模板，盖过平台的那份，发送时自动选用。
