@@ -51,7 +51,7 @@ export function isChatId(value: string): boolean {
 }
 
 /**
- * 命令白名单的选项：登记的命令在前，说明里带上别名与是否仅管理员
+ * 命令白名单的选项：登记的命令在前，别名跟在命令名后面，说明里带上是否仅管理员
  * @param t 翻译
  * @param commands 登记的命令；还没取到为 null
  * @param selected 已选的命令
@@ -62,11 +62,13 @@ export function commandOptions(t: Translate, commands: null | readonly TelegramB
     ...(commands ?? []).map(command => ({
       value: command.name,
       label: `/${command.name}`,
+      hint: command.aliases.length > 0
+        ? t('notification.telegram_bots.form.command_aliases', {
+            aliases: command.aliases.map(alias => `/${alias}`).join(' '),
+          })
+        : '',
       description: [
         command.description,
-        command.aliases.length > 0 && t('notification.telegram_bots.form.command_aliases', {
-          aliases: command.aliases.map(alias => `/${alias}`).join(' '),
-        }),
         command.adminOnly && t('notification.telegram_bots.form.command_admin_only'),
       ].filter(Boolean).join(' · '),
     })),
@@ -74,6 +76,7 @@ export function commandOptions(t: Translate, commands: null | readonly TelegramB
     ...selected.filter(name => !known.has(name)).map(name => ({
       value: name,
       label: `/${name}`,
+      hint: '',
       // 清单还没取到时不下结论
       description: commands
         ? t('notification.telegram_bots.form.command_unavailable')
@@ -97,6 +100,8 @@ export function toMainCommands(commands: null | readonly TelegramBotCommand[], s
 export interface CommandOption {
   label: string
   value: string
+  /** 跟在命令名后面的别名；没有为空 */
+  hint: string
   description: string
 }
 

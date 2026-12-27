@@ -131,6 +131,41 @@ describe('xCombobox 取值', () => {
   })
 })
 
+describe('xCombobox 附注', () => {
+  const commands = [
+    { label: '/start', value: 'start' },
+    { label: '/myid', value: 'myid', hint: '别名 /id' },
+  ]
+
+  it('附注跟在候选文字后面，按它也筛得到，已选标签里不带', async () => {
+    const wrapper = mountCombobox({
+      options: commands,
+      value: ['myid'],
+      multiple: true,
+    })
+    await open(wrapper)
+    expect(visibleItems()).toEqual(['/start', '/myid 别名 /id'])
+
+    await type(wrapper, '/id')
+    expect(visibleItems()).toEqual(['/myid 别名 /id'])
+    expect(wrapper.findAll('[data-scope="tag"][data-value]').map(tag => tag.text())).toEqual(['/myid'])
+  })
+
+  it('单选选中后输入框只写文字，不带附注', async () => {
+    const wrapper = mountCombobox({
+      'options': commands,
+      'value': null,
+      'onUpdate:value': (value: unknown) => wrapper.setProps({ value: value as string | null }),
+    })
+    await open(wrapper)
+    await type(wrapper, 'myid')
+    document.querySelector<HTMLElement>('[data-scope="combobox"][data-part="item"]')!.click()
+    await flushPromises()
+
+    expect((wrapper.find('input').element as HTMLInputElement).value).toBe('/myid')
+  })
+})
+
 describe('xCombobox 自填', () => {
   function mountCustom() {
     const wrapper = mountCombobox({

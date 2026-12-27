@@ -136,18 +136,43 @@ describe('平台托管的 Telegram 机器人：清单字段', () => {
       expect(isChatId(invalid)).toBe(false)
   })
 
-  it('命令选项只列主命令，说明带上别名与仅管理员；没有哪个包登记的已选命令也列出来', () => {
+  it('命令选项只列主命令，别名单独作附注，说明带上仅管理员；没有哪个包登记的已选命令也列出来', () => {
     expect(commandOptions(t, COMMANDS, ['help', 'gone'])).toEqual([
-      { value: 'start', label: '/start', description: '开始使用' },
-      { value: 'help', label: '/help', description: '查看命令 · notification.telegram_bots.form.command_aliases' },
-      { value: 'close_day', label: '/close_day', description: 'notification.telegram_bots.form.command_aliases · notification.telegram_bots.form.command_admin_only' },
-      { value: 'gone', label: '/gone', description: 'notification.telegram_bots.form.command_unavailable' },
+      {
+        value: 'start',
+        label: '/start',
+        hint: '',
+        description: '开始使用',
+      },
+      {
+        value: 'help',
+        label: '/help',
+        hint: 'notification.telegram_bots.form.command_aliases',
+        description: '查看命令',
+      },
+      {
+        value: 'close_day',
+        label: '/close_day',
+        hint: 'notification.telegram_bots.form.command_aliases',
+        description: 'notification.telegram_bots.form.command_admin_only',
+      },
+      {
+        value: 'gone',
+        label: '/gone',
+        hint: '',
+        description: 'notification.telegram_bots.form.command_unavailable',
+      },
     ])
   })
 
   it('命令清单还没取到时，已选的照样有选项，不说它不存在', () => {
     expect(commandOptions(t, null, ['help'])).toEqual([
-      { value: 'help', label: '/help', description: '' },
+      {
+        value: 'help',
+        label: '/help',
+        hint: '',
+        description: '',
+      },
     ])
   })
 
