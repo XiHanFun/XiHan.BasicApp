@@ -109,6 +109,8 @@
   "telegram_bots.list.description": "Lista paginada de los bots de Telegram alojados por la plataforma; los tokens nunca se muestran.",
   "telegram_bots.get.title": "Obtener bot de Telegram",
   "telegram_bots.get.description": "Obtiene un bot de Telegram.",
+  "telegram_bots.options.title": "Obtener las opciones de los bots de Telegram",
+  "telegram_bots.options.description": "Lista los comandos de bot registrados por los paquetes, para elegirlos al editar la lista blanca de comandos.",
   "telegram_bots.create.title": "Crear bot de Telegram",
   "telegram_bots.create.description": "Crea un bot de Telegram: los nombres son únicos y el token se guarda cifrado; administradores, lista de grupos permitidos y chats de difusión son ID enteros separados por comas, la lista de comandos permitidos son nombres de comandos separados por comas.",
   "telegram_bots.update.title": "Editar bot de Telegram",

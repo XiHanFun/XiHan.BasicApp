@@ -153,6 +153,8 @@ context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
 
 这几个类型在 `XiHan.BasicApp.Notification` 里，业务包要引用它。私聊机器人不需要登录，任何人都能发命令，涉及内部数据的一律写 `AdminOnly: true`。
 
+登记后，编辑机器人时的「命令白名单」里就能选到它。白名单不选即不限，已经选过几个的，要把新命令也选上才能用。
+
 群里的命令默认不理。自己人的群，把 ChatId 加进机器人的「群组白名单」；客户的群，用下面的群绑定。
 
 ## 认出这是哪个客户的群

@@ -90,6 +90,8 @@ namespace XiHan.BasicApp.Notification;
 [JsonSerializable(typeof(PageResult<TelegramBotResponse>))]
 [JsonSerializable(typeof(CreateTelegramBotRequest))]
 [JsonSerializable(typeof(UpdateTelegramBotRequest))]
+[JsonSerializable(typeof(TelegramBotOptionsRequest))]
+[JsonSerializable(typeof(TelegramBotOptionsResponse))]
 [JsonSerializable(typeof(TelegramSettings))]
 [JsonSerializable(typeof(TelegramConversationState))]
 [JsonSerializable(typeof(TelegramChatBinding))]

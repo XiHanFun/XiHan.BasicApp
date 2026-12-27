@@ -109,6 +109,8 @@
   "telegram_bots.list.description": "分页列出平台托管的 Telegram 机器人（令牌不回显）。",
   "telegram_bots.get.title": "获取 Telegram 机器人详情",
   "telegram_bots.get.description": "取一个 Telegram 机器人。",
+  "telegram_bots.options.title": "获取 Telegram 机器人的选项",
+  "telegram_bots.options.description": "列出各包登记的机器人命令，编辑命令白名单时从里面选。",
   "telegram_bots.create.title": "新建 Telegram 机器人",
   "telegram_bots.create.description": "新建 Telegram 机器人：名称唯一，令牌加密存储；管理员、群组白名单与广播群是逗号分隔的整数 ID，命令白名单是逗号分隔的命令名。",
   "telegram_bots.update.title": "修改 Telegram 机器人",

@@ -109,6 +109,8 @@
   "telegram_bots.list.description": "プラットフォームが管理する Telegram ボットをページ単位で一覧表示します（トークンは表示しません）。",
   "telegram_bots.get.title": "Telegram ボットの詳細を取得",
   "telegram_bots.get.description": "Telegram ボットを 1 件取得します。",
+  "telegram_bots.options.title": "Telegram ボットの選択肢を取得",
+  "telegram_bots.options.description": "各パッケージが登録したボットコマンドを一覧表示します。コマンドのホワイトリストを編集するときに選べます。",
   "telegram_bots.create.title": "Telegram ボットを作成",
   "telegram_bots.create.description": "Telegram ボットを作成します。名前は一意で、トークンは暗号化して保存します。管理者・グループ許可リスト・配信先はカンマ区切りの整数 ID、コマンド許可リストはカンマ区切りのコマンド名です。",
   "telegram_bots.update.title": "Telegram ボットを変更",

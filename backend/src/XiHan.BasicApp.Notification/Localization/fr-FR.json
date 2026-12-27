@@ -109,6 +109,8 @@
   "telegram_bots.list.description": "Liste paginée des bots Telegram hébergés par la plateforme ; les jetons ne sont jamais affichés.",
   "telegram_bots.get.title": "Obtenir un bot Telegram",
   "telegram_bots.get.description": "Obtient un bot Telegram.",
+  "telegram_bots.options.title": "Obtenir les options des bots Telegram",
+  "telegram_bots.options.description": "Liste les commandes de bot enregistrées par les modules, à choisir pour la liste blanche des commandes.",
   "telegram_bots.create.title": "Créer un bot Telegram",
   "telegram_bots.create.description": "Crée un bot Telegram : les noms sont uniques et le jeton est stocké chiffré ; administrateurs, liste des groupes autorisés et discussions de diffusion sont des identifiants entiers séparés par des virgules, la liste des commandes autorisées des noms de commandes séparés par des virgules.",
   "telegram_bots.update.title": "Modifier un bot Telegram",

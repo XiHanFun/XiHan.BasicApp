@@ -109,6 +109,8 @@
   "telegram_bots.list.description": "플랫폼이 관리하는 Telegram 봇을 페이지 단위로 나열합니다(토큰은 표시하지 않음).",
   "telegram_bots.get.title": "Telegram 봇 상세 조회",
   "telegram_bots.get.description": "Telegram 봇 하나를 가져옵니다.",
+  "telegram_bots.options.title": "Telegram 봇 선택지 가져오기",
+  "telegram_bots.options.description": "각 패키지가 등록한 봇 명령을 나열합니다. 명령 허용 목록을 편집할 때 고를 수 있습니다.",
   "telegram_bots.create.title": "Telegram 봇 생성",
   "telegram_bots.create.description": "Telegram 봇을 만듭니다. 이름은 고유하고 토큰은 암호화해 저장합니다. 관리자, 그룹 허용 목록, 방송 대상은 쉼표로 구분한 정수 ID이고, 명령 허용 목록은 쉼표로 구분한 명령 이름입니다.",
   "telegram_bots.update.title": "Telegram 봇 수정",

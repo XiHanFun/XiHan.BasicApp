@@ -1,6 +1,6 @@
-import type { TelegramBotForm, TelegramBotRow } from '@/modules/notification/views/telegram-bots/telegram-bot'
+import type { TelegramBotCommand, TelegramBotForm, TelegramBotRow } from '@/modules/notification/views/telegram-bots/telegram-bot'
 import { describe, expect, it } from 'vitest'
-import { emptyTelegramBotForm, isCommandList, isIdList, TELEGRAM_BOT_QUERY, telegramBotProblems, telegramBotResource, toCreateBody, toTelegramBotForm, toUpdateBody } from '@/modules/notification/views/telegram-bots/telegram-bot'
+import { commandOptions, emptyTelegramBotForm, isChatId, TELEGRAM_BOT_QUERY, telegramBotProblems, telegramBotResource, toCreateBody, toMainCommands, toTelegramBotForm, toUpdateBody } from '@/modules/notification/views/telegram-bots/telegram-bot'
 import { toPageRequest } from '~/contracts'
 import { configureRequest } from '~/request'
 
@@ -94,28 +94,66 @@ describe('平台托管的 Telegram 机器人：列表筛选', () => {
   })
 })
 
+const COMMANDS: TelegramBotCommand[] = [
+  {
+    name: 'start',
+    aliases: [],
+    description: '开始使用',
+    adminOnly: false,
+  },
+  {
+    name: 'help',
+    aliases: ['h'],
+    description: '查看命令',
+    adminOnly: false,
+  },
+  {
+    name: 'close_day',
+    aliases: ['cd', 'eod'],
+    description: null,
+    adminOnly: true,
+  },
+]
+
 describe('平台托管的 Telegram 机器人：清单字段', () => {
-  it('管理员、群组白名单与广播群：逗号分隔的 64 位整数，可为负、可带空白与空项（与后端 long.TryParse 一致）', () => {
-    expect(isIdList('')).toBe(true)
-    expect(isIdList('123456789, -1001234567890')).toBe(true)
-    expect(isIdList('1,,2, ')).toBe(true)
-    expect(isIdList('+5')).toBe(true)
-    expect(isIdList('-9223372036854775808,9223372036854775807')).toBe(true)
-    expect(isIdList('9223372036854775808')).toBe(false)
-    expect(isIdList('12a')).toBe(false)
-    expect(isIdList('1.5')).toBe(false)
-    expect(isIdList('1 2')).toBe(false)
+  it('用户与会话 ID 是 64 位整数，可为负（与后端 long.TryParse 一致）', () => {
+    for (const valid of [
+      '123456789',
+      '-1001234567890',
+      '+5',
+      '-9223372036854775808',
+      '9223372036854775807',
+    ])
+      expect(isChatId(valid)).toBe(true)
+    for (const invalid of [
+      '',
+      '9223372036854775808',
+      '12a',
+      '1.5',
+      '1 2',
+      '@channel',
+    ])
+      expect(isChatId(invalid)).toBe(false)
   })
 
-  it('命令白名单：去掉开头的 / 并转小写后只含小写字母、数字与下划线，最长 32', () => {
-    expect(isCommandList('')).toBe(true)
-    expect(isCommandList('/start, /help')).toBe(true)
-    expect(isCommandList('START,my_cmd2')).toBe(true)
-    expect(isCommandList(`/${'a'.repeat(32)}`)).toBe(true)
-    expect(isCommandList('a'.repeat(33))).toBe(false)
-    expect(isCommandList('my-cmd')).toBe(false)
-    expect(isCommandList('/')).toBe(false)
-    expect(isCommandList('命令')).toBe(false)
+  it('命令选项只列主命令，说明带上别名与仅管理员；没有哪个包登记的已选命令也列出来', () => {
+    expect(commandOptions(t, COMMANDS, ['help', 'gone'])).toEqual([
+      { value: 'start', label: '/start', description: '开始使用' },
+      { value: 'help', label: '/help', description: '查看命令 · notification.telegram_bots.form.command_aliases' },
+      { value: 'close_day', label: '/close_day', description: 'notification.telegram_bots.form.command_aliases · notification.telegram_bots.form.command_admin_only' },
+      { value: 'gone', label: '/gone', description: 'notification.telegram_bots.form.command_unavailable' },
+    ])
+  })
+
+  it('命令清单还没取到时，已选的照样有选项，不说它不存在', () => {
+    expect(commandOptions(t, null, ['help'])).toEqual([
+      { value: 'help', label: '/help', description: '' },
+    ])
+  })
+
+  it('白名单里存的别名按主命令显示并去重，清单还没取到时原样', () => {
+    expect(toMainCommands(COMMANDS, ['h', 'help', 'eod', 'gone'])).toEqual(['help', 'close_day', 'gone'])
+    expect(toMainCommands(null, ['h'])).toEqual(['h'])
   })
 })
 
@@ -127,20 +165,42 @@ describe('平台托管的 Telegram 机器人：表单', () => {
     expect(problemsOf(form({ token: '123:short' }))).toEqual({ token: 'notification.telegram_bots.message.token_invalid' })
     expect(problemsOf(form({ id: 'g1', token: '' }))).toEqual({})
     expect(problemsOf(form({ id: 'g1', token: 'abc' }))).toEqual({ token: 'notification.telegram_bots.message.token_invalid' })
-    expect(problemsOf(form({ adminUsers: 'alice' }))).toEqual({ adminUsers: 'notification.telegram_bots.message.admin_users_invalid' })
-    expect(problemsOf(form({ allowedGroupChatIds: '-100x' }))).toEqual({ allowedGroupChatIds: 'notification.telegram_bots.message.group_chat_ids_invalid' })
-    expect(problemsOf(form({ allowedCommands: '/start,/a-b' }))).toEqual({ allowedCommands: 'notification.telegram_bots.message.commands_invalid' })
-    expect(problemsOf(form({ broadcastChatIds: '@channel' }))).toEqual({ broadcastChatIds: 'notification.telegram_bots.message.broadcast_chat_ids_invalid' })
-    expect(Object.keys(problemsOf(form({ name: '', token: '', broadcastChatIds: '@channel' })))).toEqual(['name', 'token', 'broadcastChatIds'])
+    for (const field of ['adminUsers', 'allowedGroupChatIds', 'broadcastChatIds'] as const) {
+      expect(problemsOf(form({
+        [field]: ['-1001234567890', '@channel'],
+      }))).toEqual({ [field]: 'notification.telegram_bots.message.id_invalid' })
+    }
+    expect(Object.keys(problemsOf(form({
+      name: '',
+      token: '',
+      broadcastChatIds: ['@channel'],
+    })))).toEqual(['name', 'token', 'broadcastChatIds'])
   })
 
-  it('新建带上令牌、空白写 null；编辑回填不带令牌，修改时令牌留空写 null 即保留', () => {
-    expect(toCreateBody(form({ token: ` ${TOKEN} `, allowedCommands: ' /start ', broadcastChatIds: ' ' }))).toEqual({
+  it('一份清单拼起来不能超过后端的 500 个字符', () => {
+    // 每个 14 个字符，加上逗号：33 个是 494，34 个是 509
+    const ids = (count: number) => Array.from({ length: count }, (_, index) => `-${1001234567800 + index}`)
+    expect(problemsOf(form({
+      broadcastChatIds: ids(33),
+    }))).toEqual({})
+    expect(problemsOf(form({
+      broadcastChatIds: ids(34),
+    }))).toEqual({ broadcastChatIds: 'notification.telegram_bots.message.list_too_long' })
+    expect(problemsOf(form({
+      allowedCommands: Array.from({ length: 20 }, (_, index) => `${'a'.repeat(28)}_${index}`),
+    }))).toEqual({ allowedCommands: 'notification.telegram_bots.message.list_too_long' })
+  })
+
+  it('新建带上令牌、清单拼成逗号串、没有写 null；编辑回填不带令牌，修改时令牌留空写 null 即保留', () => {
+    expect(toCreateBody(form({
+      token: ` ${TOKEN} `,
+      allowedCommands: ['start', 'help'],
+    }))).toEqual({
       name: 'ops',
       token: TOKEN,
       adminUsers: null,
       allowedGroupChatIds: null,
-      allowedCommands: '/start',
+      allowedCommands: 'start,help',
       enableFallbackReply: false,
       enableTranslation: false,
       broadcastChatIds: null,
@@ -153,7 +213,9 @@ describe('平台托管的 Telegram 机器人：表单', () => {
     expect(filled).toMatchObject({
       id: 'g1',
       token: '',
-      broadcastChatIds: '-1001234567890,-1009876543210',
+      adminUsers: ['123456789'],
+      allowedCommands: ['start', 'help'],
+      broadcastChatIds: ['-1001234567890', '-1009876543210'],
       language: 'en-US',
       enableFallbackReply: true,
       enableTranslation: true,
@@ -163,6 +225,7 @@ describe('平台托管的 Telegram 机器人：表单', () => {
       id: 'g1',
       enableTranslation: true,
       token: null,
+      broadcastChatIds: '-1001234567890,-1009876543210',
       allowedCommands: 'start,help',
       language: 'en-US',
       remark: null,

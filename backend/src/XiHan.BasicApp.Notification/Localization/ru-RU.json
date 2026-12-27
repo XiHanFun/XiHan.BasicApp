@@ -109,6 +109,8 @@
   "telegram_bots.list.description": "Постраничный список ботов Telegram, размещённых платформой; токены не показываются.",
   "telegram_bots.get.title": "Получить бота Telegram",
   "telegram_bots.get.description": "Возвращает бота Telegram.",
+  "telegram_bots.options.title": "Получить варианты для ботов Telegram",
+  "telegram_bots.options.description": "Перечисляет команды бота, зарегистрированные пакетами, для выбора в белом списке команд.",
   "telegram_bots.create.title": "Создать бота Telegram",
   "telegram_bots.create.description": "Создаёт бота Telegram: имена уникальны, токен хранится в зашифрованном виде; администраторы, белый список групп и чаты рассылки — целые ID через запятую, белый список команд — имена команд через запятую.",
   "telegram_bots.update.title": "Изменить бота Telegram",

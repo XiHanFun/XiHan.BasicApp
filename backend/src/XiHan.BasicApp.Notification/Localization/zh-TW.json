@@ -109,6 +109,8 @@
   "telegram_bots.list.description": "分頁列出平台託管的 Telegram 機器人（權杖不回顯）。",
   "telegram_bots.get.title": "取得 Telegram 機器人詳情",
   "telegram_bots.get.description": "取得一個 Telegram 機器人。",
+  "telegram_bots.options.title": "取得 Telegram 機器人的選項",
+  "telegram_bots.options.description": "列出各套件登記的機器人命令，編輯命令白名單時從中選擇。",
   "telegram_bots.create.title": "新建 Telegram 機器人",
   "telegram_bots.create.description": "新建 Telegram 機器人：名稱唯一，權杖加密儲存；管理員、群組白名單與廣播群是逗號分隔的整數 ID，命令白名單是逗號分隔的命令名。",
   "telegram_bots.update.title": "修改 Telegram 機器人",

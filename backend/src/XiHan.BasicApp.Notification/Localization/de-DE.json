@@ -109,6 +109,8 @@
   "telegram_bots.list.description": "Listet die von der Plattform betriebenen Telegram-Bots seitenweise auf; Tokens werden nie angezeigt.",
   "telegram_bots.get.title": "Telegram-Bot abrufen",
   "telegram_bots.get.description": "Ruft einen Telegram-Bot ab.",
+  "telegram_bots.options.title": "Optionen für Telegram-Bots abrufen",
+  "telegram_bots.options.description": "Listet die von den Paketen registrierten Bot-Befehle auf, aus denen die Befehls-Whitelist zusammengestellt wird.",
   "telegram_bots.create.title": "Telegram-Bot anlegen",
   "telegram_bots.create.description": "Legt einen Telegram-Bot an: Namen sind eindeutig, das Token wird verschlüsselt gespeichert; Admins, Gruppen-Positivliste und Broadcast-Chats sind kommagetrennte ganzzahlige IDs, die Befehls-Positivliste kommagetrennte Befehlsnamen.",
   "telegram_bots.update.title": "Telegram-Bot bearbeiten",

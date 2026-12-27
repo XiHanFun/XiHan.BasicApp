@@ -109,6 +109,8 @@
   "telegram_bots.list.description": "Page through the platform-hosted Telegram bots; tokens are never shown.",
   "telegram_bots.get.title": "Get Telegram bot",
   "telegram_bots.get.description": "Get a Telegram bot.",
+  "telegram_bots.options.title": "Get Telegram bot options",
+  "telegram_bots.options.description": "List the bot commands registered by the packages, to choose from when editing the command whitelist.",
   "telegram_bots.create.title": "Create Telegram bot",
   "telegram_bots.create.description": "Create a Telegram bot: names are unique and the token is stored encrypted; admins, the group allow-list and broadcast chats are comma-separated integer IDs, the command allow-list is comma-separated command names.",
   "telegram_bots.update.title": "Update Telegram bot",

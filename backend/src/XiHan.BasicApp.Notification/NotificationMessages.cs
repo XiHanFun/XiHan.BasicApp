@@ -291,6 +291,11 @@ public static class NotificationMessages
     public const string GetTelegramBotDescription = "telegram_bots.get.description";
 
     /// <summary>
+    /// 操作 <c>telegram-bots.options</c> 的说明
+    /// </summary>
+    public const string GetTelegramBotOptionsDescription = "telegram_bots.options.description";
+
+    /// <summary>
     /// 操作 <c>telegram-bots.create</c> 的说明
     /// </summary>
     public const string CreateTelegramBotDescription = "telegram_bots.create.description";

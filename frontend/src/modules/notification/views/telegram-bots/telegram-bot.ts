@@ -14,6 +14,9 @@ import { DEFAULT_BOT_LANGUAGE } from '../../labels'
 
 export type TelegramBotRow = ResponseOf<'telegram-bots.list'>['items'][number]
 
+/** 一条登记的命令，命令白名单从里面选 */
+export type TelegramBotCommand = ResponseOf<'telegram-bots.options'>['commands'][number]
+
 /** 列表的后端筛选：关键字匹配名称；是否启用、是否兜底回复、是否群内互译按 true / false 精确匹配（缺省按排序再按名称） */
 export const TELEGRAM_BOT_QUERY: PageQueryMapping = {
   filters: { isEnabled: 'eq', enableFallbackReply: 'eq', enableTranslation: 'eq' },
@@ -25,6 +28,12 @@ export const TELEGRAM_TOKEN_PATTERN = /^\d{3,}:[\w-]{20,}$/
 /** 群内互译最长翻译多少字（与后端一致） */
 export const MAX_TRANSLATED_LENGTH = 2000
 
+/** 每份清单拼成逗号串后最长多少字符（与后端一致） */
+export const MAX_LIST_LENGTH = 500
+
+/** 标签输入里除回车外还在哪些字符处断成一条：打字与粘贴都算，从表格或聊天里复制的一串能直接贴 */
+export const ID_SEPARATORS = [',', '，', ' ', '\n']
+
 const LONG_MIN = -(2n ** 63n)
 const LONG_MAX = 2n ** 63n - 1n
 
@@ -34,19 +43,61 @@ export function splitList(value: string): string[] {
 }
 
 /**
- * 管理员、群组白名单与广播群：每项都是 64 位整数，空即不填
- * 群组的 chat ID 为负数；后端不合规即 NOTIFICATION_VALIDATION_013
+ * 是否合规的用户或会话 ID：64 位整数，群组的 chat ID 为负数
+ * 后端不合规即 NOTIFICATION_VALIDATION_013
  */
-export function isIdList(value: string): boolean {
-  return splitList(value).every(item => /^[+-]?\d+$/.test(item) && BigInt(item) >= LONG_MIN && BigInt(item) <= LONG_MAX)
+export function isChatId(value: string): boolean {
+  return /^[+-]?\d+$/.test(value) && BigInt(value) >= LONG_MIN && BigInt(value) <= LONG_MAX
 }
 
 /**
- * 命令白名单：每项去掉开头的 / 后只含字母、数字与下划线，最长 32
- * 空即不限；后端不合规即 NOTIFICATION_VALIDATION_014
+ * 命令白名单的选项：登记的命令在前，说明里带上别名与是否仅管理员
+ * @param t 翻译
+ * @param commands 登记的命令；还没取到为 null
+ * @param selected 已选的命令
  */
-export function isCommandList(value: string): boolean {
-  return splitList(value).every(item => /^[a-z0-9_]{1,32}$/.test(item.replace(/^\/+/, '').toLowerCase()))
+export function commandOptions(t: Translate, commands: null | readonly TelegramBotCommand[], selected: readonly string[]): CommandOption[] {
+  const known = new Set((commands ?? []).map(command => command.name))
+  return [
+    ...(commands ?? []).map(command => ({
+      value: command.name,
+      label: `/${command.name}`,
+      description: [
+        command.description,
+        command.aliases.length > 0 && t('notification.telegram_bots.form.command_aliases', {
+          aliases: command.aliases.map(alias => `/${alias}`).join(' '),
+        }),
+        command.adminOnly && t('notification.telegram_bots.form.command_admin_only'),
+      ].filter(Boolean).join(' · '),
+    })),
+    // 存过、现在没有哪个包登记的命令照样列出来：看得到才能取消，不会在保存时悄悄丢掉
+    ...selected.filter(name => !known.has(name)).map(name => ({
+      value: name,
+      label: `/${name}`,
+      // 清单还没取到时不下结论
+      description: commands
+        ? t('notification.telegram_bots.form.command_unavailable')
+        : '',
+    })),
+  ]
+}
+
+/**
+ * 白名单里写的别名换成它的主命令并去重，两者在后端等效，选项里只有主命令
+ * @param commands 登记的命令；还没取到为 null，原样返回
+ * @param selected 已选的命令
+ */
+export function toMainCommands(commands: null | readonly TelegramBotCommand[], selected: readonly string[]): string[] {
+  return [
+    ...new Set(selected.map(name => commands?.find(command => command.aliases.includes(name))?.name ?? name)),
+  ]
+}
+
+/** 命令白名单的一个选项 */
+export interface CommandOption {
+  label: string
+  value: string
+  description: string
 }
 
 /** 编辑弹窗的表单 */
@@ -55,10 +106,12 @@ export interface TelegramBotForm {
   name: string
   /** 新的令牌；编辑时留空即保留原值 */
   token: string
-  adminUsers: string
-  allowedGroupChatIds: string
-  allowedCommands: string
-  broadcastChatIds: string
+  /** 管理员、群组白名单与广播群一个 ID 一条 */
+  adminUsers: string[]
+  allowedGroupChatIds: string[]
+  /** 命令名，不带斜杠；空即不限 */
+  allowedCommands: string[]
+  broadcastChatIds: string[]
   /** 会话没用 /language 选过语言时用的语言 */
   language: string
   enableFallbackReply: boolean
@@ -75,10 +128,10 @@ export function emptyTelegramBotForm(): TelegramBotForm {
     id: null,
     name: '',
     token: '',
-    adminUsers: '',
-    allowedGroupChatIds: '',
-    allowedCommands: '',
-    broadcastChatIds: '',
+    adminUsers: [],
+    allowedGroupChatIds: [],
+    allowedCommands: [],
+    broadcastChatIds: [],
     language: DEFAULT_BOT_LANGUAGE,
     enableFallbackReply: false,
     enableTranslation: false,
@@ -94,10 +147,10 @@ export function toTelegramBotForm(row: TelegramBotRow): TelegramBotForm {
     id: row.id,
     name: row.name,
     token: '',
-    adminUsers: row.adminUsers ?? '',
-    allowedGroupChatIds: row.allowedGroupChatIds ?? '',
-    allowedCommands: row.allowedCommands ?? '',
-    broadcastChatIds: row.broadcastChatIds ?? '',
+    adminUsers: splitList(row.adminUsers ?? ''),
+    allowedGroupChatIds: splitList(row.allowedGroupChatIds ?? ''),
+    allowedCommands: splitList(row.allowedCommands ?? ''),
+    broadcastChatIds: splitList(row.broadcastChatIds ?? ''),
     language: row.language,
     enableFallbackReply: row.enableFallbackReply,
     enableTranslation: row.enableTranslation,
@@ -107,11 +160,27 @@ export function toTelegramBotForm(row: TelegramBotRow): TelegramBotForm {
   }
 }
 
+/** 填 ID 的清单字段 */
+export type TelegramBotIdField = 'adminUsers' | 'allowedGroupChatIds' | 'broadcastChatIds'
+
 /** 提交前要校验的字段 */
-export type TelegramBotField = 'adminUsers' | 'allowedCommands' | 'allowedGroupChatIds' | 'broadcastChatIds' | 'name' | 'token'
+export type TelegramBotField = 'allowedCommands' | 'name' | 'token' | TelegramBotIdField
+
+/** 清单太长的提示；没超出为 false */
+function tooLong(t: Translate, items: readonly string[]): false | string {
+  return items.join(',').length > MAX_LIST_LENGTH && t('notification.telegram_bots.message.list_too_long', { max: MAX_LIST_LENGTH })
+}
+
+/** 一份 ID 清单的问题：先指出第一个不是整数的，再看总长 */
+function idListProblem(t: Translate, items: readonly string[]): false | string {
+  const invalid = items.find(item => !isChatId(item))
+  return invalid === undefined
+    ? tooLong(t, items)
+    : t('notification.telegram_bots.message.id_invalid', { item: invalid })
+}
 
 /**
- * 表单的全部问题（提交前校验，含令牌文法、广播群与命令白名单），字段名 → 文案
+ * 表单的全部问题（提交前校验，含令牌文法与各份清单），字段名 → 文案
  * @param t 翻译
  * @param form 表单
  */
@@ -122,23 +191,23 @@ export function telegramBotProblems(t: Translate, form: TelegramBotForm): FieldP
     token: !token
       ? !form.id && t('notification.telegram_bots.message.input_token')
       : !TELEGRAM_TOKEN_PATTERN.test(token) && t('notification.telegram_bots.message.token_invalid'),
-    adminUsers: !isIdList(form.adminUsers) && t('notification.telegram_bots.message.admin_users_invalid'),
-    allowedGroupChatIds: !isIdList(form.allowedGroupChatIds) && t('notification.telegram_bots.message.group_chat_ids_invalid'),
-    allowedCommands: !isCommandList(form.allowedCommands) && t('notification.telegram_bots.message.commands_invalid'),
-    broadcastChatIds: !isIdList(form.broadcastChatIds) && t('notification.telegram_bots.message.broadcast_chat_ids_invalid'),
+    adminUsers: idListProblem(t, form.adminUsers),
+    allowedGroupChatIds: idListProblem(t, form.allowedGroupChatIds),
+    allowedCommands: tooLong(t, form.allowedCommands),
+    broadcastChatIds: idListProblem(t, form.broadcastChatIds),
   }
 }
 
-/** 新建与修改共用的内容，清单原样交后端规整（去重、命令去 / 转小写） */
+/** 新建与修改共用的内容，清单拼成逗号串，一条都没有写 null */
 function draft(form: TelegramBotForm) {
   return {
     name: form.name.trim(),
-    adminUsers: blankToNull(form.adminUsers),
-    allowedGroupChatIds: blankToNull(form.allowedGroupChatIds),
-    allowedCommands: blankToNull(form.allowedCommands),
+    adminUsers: blankToNull(form.adminUsers.join(',')),
+    allowedGroupChatIds: blankToNull(form.allowedGroupChatIds.join(',')),
+    allowedCommands: blankToNull(form.allowedCommands.join(',')),
     enableFallbackReply: form.enableFallbackReply,
     enableTranslation: form.enableTranslation,
-    broadcastChatIds: blankToNull(form.broadcastChatIds),
+    broadcastChatIds: blankToNull(form.broadcastChatIds.join(',')),
     language: form.language,
     isEnabled: form.isEnabled,
     order: form.order ?? 0,
