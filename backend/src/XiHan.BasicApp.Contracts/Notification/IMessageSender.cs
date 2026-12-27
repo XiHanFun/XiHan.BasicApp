@@ -29,11 +29,12 @@ public enum MessageKind
 /// </remarks>
 /// <param name="Kind">邮件或短信</param>
 /// <param name="To">收件地址或手机号</param>
-/// <param name="TemplateCode">模板编码（如 <c>auth-email-login-code</c>）</param>
+/// <param name="TemplateCode">模板编码（如 <c>email-login-code</c>）</param>
 /// <param name="Parameters">模板参数（按写入顺序交给短信服务商）</param>
 /// <param name="ReceiverId">接收人（不是本应用用户时为空）</param>
 /// <param name="BusinessType">关联的业务类型</param>
 /// <param name="BusinessId">关联的业务 ID</param>
+/// <param name="Language">收件人的语言（如 <c>en-US</c>）；不给即按发起这次调用的界面语言</param>
 public sealed record OutgoingMessage(
     MessageKind Kind,
     string To,
@@ -41,7 +42,8 @@ public sealed record OutgoingMessage(
     IReadOnlyList<KeyValuePair<string, string?>> Parameters,
     Guid? ReceiverId = null,
     string? BusinessType = null,
-    string? BusinessId = null);
+    string? BusinessId = null,
+    string? Language = null);
 
 /// <summary>
 /// 发送记录的业务类型

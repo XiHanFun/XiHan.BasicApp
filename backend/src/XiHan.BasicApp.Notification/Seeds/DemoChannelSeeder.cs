@@ -50,7 +50,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
 
     private const string SampleTenantId = "sample-tech";
 
-    private const string SmsTemplateMap = """{"auth-sms-login-code":"SMS_100000001","auth-sms-verification-code":"SMS_100000002","notification-sms":"SMS_100000003"}""";
+    private const string SmsTemplateMap = """{"sms-login-code":"SMS_100000001","sms-verification-code":"SMS_100000002","sms-notification":"SMS_100000003"}""";
 
     private const string DefaultRemark = "演示数据：主机是保留的 .invalid 域名、密码是占位值，发送在解析主机时即失败，不会连到任何邮件服务器。";
 
@@ -296,7 +296,7 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
                 OwnerTenantId = plan.Owner,
                 Code = plan.Code,
                 Channel = plan.Channel,
-                Language = plan.Channel == TemplateChannel.Bot ? BotLanguages.Default : string.Empty,
+                Language = MessageLanguages.Default,
                 Name = plan.Name,
                 Subject = plan.Subject,
                 Content = plan.Content,

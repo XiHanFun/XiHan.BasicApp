@@ -9,10 +9,10 @@ using XiHan.Framework.Persistence.SqlSugar;
 namespace XiHan.BasicApp.Identity.Infrastructure;
 
 /// <summary>
-/// 用户的界面语言（读偏好快照）
+/// 用户收消息用的语言
 /// </summary>
 /// <remarks>
-/// 前端把整份偏好同步成一条用户设置（场景偏好、键 <see cref="PreferenceKey"/>），界面语言是其中的 <see cref="LocaleProperty"/>；
+/// 资料里填了语言的用填的，没填的才读偏好快照里的界面语言。前端把整份偏好同步成一条用户设置（场景偏好、键 <see cref="PreferenceKey"/>），界面语言是其中的 <see cref="LocaleProperty"/>；
 /// 键名随前端偏好的存储约定，那边改名这里跟着改。载荷不是 JSON 对象或没有这个字段的算没有
 /// </remarks>
 /// <param name="unitOfWork">工作单元</param>
@@ -39,8 +39,26 @@ public sealed class UserLocales(SqlSugarUnitOfWork unitOfWork) : IUserLocales
             return locales;
         }
 
+        // 资料里填了语言的，以填的为准
+        var filled = await unitOfWork.ConnectionFor(typeof(SysUser)).Queryable<SysUser>()
+            .Where(u => ids.Contains(u.Id) && !u.IsDeleted && u.Language != null)
+            .Select(static u => new { u.Id, u.Language })
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        foreach (var user in filled)
+        {
+            locales[user.Id] = user.Language!;
+        }
+
+        // 剩下没填的看各自的界面语言，都填了就不用再查
+        var others = ids.Where(id => !locales.ContainsKey(id)).ToList();
+        if (others.Count == 0)
+        {
+            return locales;
+        }
+
         var rows = await unitOfWork.ConnectionFor(typeof(SysUserSetting)).Queryable<SysUserSetting>()
-            .Where(s => ids.Contains(s.UserId) && !s.IsDeleted && s.Scene == UserSettingScene.Preference && s.Key == PreferenceKey)
+            .Where(s => others.Contains(s.UserId) && !s.IsDeleted && s.Scene == UserSettingScene.Preference && s.Key == PreferenceKey)
             .Select(static s => new { s.UserId, s.Value })
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

@@ -4,7 +4,9 @@
 using System.Globalization;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Settings;
+using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Identity.Infrastructure;
+using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Identity.Domain.Services;
@@ -36,8 +38,10 @@ public enum ContactChannel
 /// <param name="codes">验证码</param>
 /// <param name="senders">消息发送（装了 Notification 才有）</param>
 /// <param name="businessClocks">业务时钟（装了 Settings 才有）</param>
+/// <param name="locales">用户收消息用的语言</param>
+/// <param name="localizer">消息本地化</param>
 /// <param name="clock">时间源</param>
-public sealed class ContactCodes(VerificationCodes codes, IEnumerable<IMessageSender> senders, IEnumerable<IBusinessClock> businessClocks, TimeProvider clock)
+public sealed class ContactCodes(VerificationCodes codes, IEnumerable<IMessageSender> senders, IEnumerable<IBusinessClock> businessClocks, IUserLocales locales, IMessageLocalizer localizer, TimeProvider clock)
 {
     /// <summary>
     /// 发件箱记录的业务类型
@@ -51,11 +55,11 @@ public sealed class ContactCodes(VerificationCodes codes, IEnumerable<IMessageSe
     /// <param name="channel">渠道</param>
     /// <param name="to">收码的邮箱或手机号</param>
     /// <param name="code">要发的码的用途、主体与随码保存的内容</param>
-    /// <param name="template">模板编码与用途标题（登录码的模板没有标题）</param>
+    /// <param name="template">模板编码与用途标题的消息键（登录码的模板没有标题）</param>
     /// <param name="receiverId">收码的用户；还不知道是谁时为空</param>
     /// <param name="deliver">是否真的发出去；为假时照样签发并计入限频，只是不发（验证码登录找不到账号时，不让人从回答或限频上看出账号在不在）</param>
     /// <returns>码的有效秒数</returns>
-    public async Task<Result<int>> SendAsync(InvocationContext context, ContactChannel channel, string to, CodeRequest code, (string Code, string? Title) template, Guid? receiverId, bool deliver = true)
+    public async Task<Result<int>> SendAsync(InvocationContext context, ContactChannel channel, string to, CodeRequest code, (string Code, string? TitleKey) template, Guid? receiverId, bool deliver = true)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrWhiteSpace(to);
@@ -91,18 +95,23 @@ public sealed class ContactCodes(VerificationCodes codes, IEnumerable<IMessageSe
             return sent.ExpiresInSeconds;
         }
 
+        // 收件人有自己的语言就用它，没有的（含还不知道是谁）按这次请求的语言
+        var preferred = receiverId is { } receiver ? await locales.PreferredAsync([receiver], context.CancellationToken).ConfigureAwait(false) : null;
+        var language = preferred?.Values.FirstOrDefault();
         var parameters = new List<KeyValuePair<string, string?>>
         {
             new("code", sent.Code),
             new("minutes", (sent.ExpiresInSeconds / 60).ToString(CultureInfo.InvariantCulture)),
         };
-        if (template.Title is { } title)
+        // 标题与模板同一种语言
+        if (template.TitleKey is { } titleKey)
         {
+            var title = language is null ? context.Localize(titleKey) : localizer.Localize(titleKey, localizer.Options.Negotiate([language]), null);
             parameters.Add(new("title", title));
         }
 
         // 进发件箱，随调用的工作单元一起提交，调用失败即不发
-        var queued = await sender.EnqueueAsync(context, new OutgoingMessage(kind, to, template.Code, parameters, receiverId, BusinessType, null)).ConfigureAwait(false);
+        var queued = await sender.EnqueueAsync(context, new OutgoingMessage(kind, to, template.Code, parameters, receiverId, BusinessType, null, language)).ConfigureAwait(false);
         return queued.IsFailure ? queued.Error! : sent.ExpiresInSeconds;
     }
 }

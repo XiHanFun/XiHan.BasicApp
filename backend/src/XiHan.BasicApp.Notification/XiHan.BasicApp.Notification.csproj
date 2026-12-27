@@ -33,5 +33,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Localization/*.json" LogicalName="Localization/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Localization/BotTemplates/*.md" LogicalName="BotTemplates/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Localization/EmailTemplates/*.html" LogicalName="EmailTemplates/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Localization/SmsTemplates/*.txt" LogicalName="SmsTemplates/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

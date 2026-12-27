@@ -6,6 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
+using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Schedules;
 
@@ -19,11 +20,12 @@ namespace XiHan.BasicApp.OpenPlatform.Jobs;
 /// 两侧的投递都在平台库，按入队时间删；还在等待的不删，结束之后下一轮再删，免得轮到它时找不到记录
 /// </remarks>
 /// <param name="readers">参数读取（没装 Settings 即用缺省值）</param>
+/// <param name="sides">各侧，写失败原因用</param>
 /// <param name="scopes">作用域工厂</param>
 /// <param name="clock">时间源</param>
 /// <param name="logger">日志</param>
-public sealed class WebhookDeliveryRetentionJob(IEnumerable<IConfigValueReader> readers, IServiceScopeFactory scopes, TimeProvider clock, ILogger<WebhookDeliveryRetentionJob> logger)
-    : WebhookRetentionJob<SysWebhookDelivery>(readers, scopes, clock, logger)
+public sealed class WebhookDeliveryRetentionJob(IEnumerable<IConfigValueReader> readers, TenantSides sides, IServiceScopeFactory scopes, TimeProvider clock, ILogger<WebhookDeliveryRetentionJob> logger)
+    : WebhookRetentionJob<SysWebhookDelivery>(readers, sides, scopes, clock, logger)
 {
     /// <summary>
     /// 作业名

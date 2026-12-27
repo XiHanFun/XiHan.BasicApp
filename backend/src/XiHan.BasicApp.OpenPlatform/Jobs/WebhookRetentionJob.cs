@@ -5,6 +5,7 @@ using System.Linq.Expressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SqlSugar;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Entities;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Runtime.MultiTenancy;
@@ -24,10 +25,11 @@ namespace XiHan.BasicApp.OpenPlatform.Jobs;
 /// </remarks>
 /// <typeparam name="TRecord">按月分表的记录</typeparam>
 /// <param name="readers">参数读取（没装 Settings 即用缺省值）</param>
+/// <param name="sides">各侧，写失败原因用</param>
 /// <param name="scopes">作用域工厂</param>
 /// <param name="clock">时间源</param>
 /// <param name="logger">日志</param>
-public abstract partial class WebhookRetentionJob<TRecord>(IEnumerable<IConfigValueReader> readers, IServiceScopeFactory scopes, TimeProvider clock, ILogger logger) : IJob
+public abstract partial class WebhookRetentionJob<TRecord>(IEnumerable<IConfigValueReader> readers, TenantSides sides, IServiceScopeFactory scopes, TimeProvider clock, ILogger logger) : IJob
     where TRecord : AppEntity, new()
 {
     /// <summary>
@@ -67,7 +69,7 @@ public abstract partial class WebhookRetentionJob<TRecord>(IEnumerable<IConfigVa
         // 起始月份不早于截止时间的月表整张都还在保留期内，不用看
         var tables = await StoreScope.ReadAsync(scopes, (services, _) => Task.FromResult(ClientOf(services).SplitHelper<TRecord>().GetTables().Where(t => t.Date < cutoff).Select(static t => t.TableName).ToList()), cancellationToken).ConfigureAwait(false);
         var removed = 0L;
-        var failures = 0;
+        var failures = new SweepFailures();
         foreach (var table in tables)
         {
             try
@@ -77,13 +79,13 @@ public abstract partial class WebhookRetentionJob<TRecord>(IEnumerable<IConfigVa
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
                 // 一张表删不动不影响别的表，最后按失败处数算这次的结果
-                failures++;
+                failures.Add(TenantIds.Platform, table, exception);
                 LogPurgeFailed(logger, exception, JobName, table);
             }
         }
 
-        LogPurged(logger, JobName, retention, cutoff, removed, failures);
-        return TenantSides.Outcome(JobName, failures);
+        LogPurged(logger, JobName, retention, cutoff, removed, failures.Count);
+        return await sides.OutcomeAsync(JobName, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

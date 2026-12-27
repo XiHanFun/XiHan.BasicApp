@@ -10,6 +10,7 @@ using System.Web;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SqlSugar;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
@@ -154,10 +155,11 @@ public sealed class BotTests : IDisposable
         Assert.Equal([("-100123", TelegramToken), ("-100456", TelegramToken)], sent.Skip(2).Select(static s => (s.Endpoint.ChatId!, s.Endpoint.Secret!)).ToList());
         Assert.All(sent, static s => Assert.Equal("**Release**\n\nv6 is out\n\n[/notification/inbox](/notification/inbox)", s.Text));
 
-        // 正文按机器人渠道的模板 notification-bot 渲染：没有正文与链接就只有标题；平台改了模板即按新的发
-        var botTemplate = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"filters":[{"field":"channel","operator":"eq","value":"Bot"}]}""", platform)).Body.GetProperty("items")[0];
-        Assert.Equal("notification-bot", botTemplate.GetProperty("code").GetString());
-        var botTemplateId = botTemplate.GetProperty("id").GetString()!;
+        // 正文按机器人渠道的模板 bot-notification 渲染：没有正文与链接就只有标题；平台改了模板即按新的发
+        var botTemplates = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"keyword":"bot-notification","filters":[{"field":"channel","operator":"eq","value":"Bot"}]}""", platform)).Body.GetProperty("items").EnumerateArray()
+            .ToDictionary(static t => t.GetProperty("language").GetString()!, static t => t.GetProperty("id").GetString()!, StringComparer.Ordinal);
+        Assert.Equal(MessageLanguages.All.Select(static l => l.Code).Order(StringComparer.Ordinal), botTemplates.Keys.Order(StringComparer.Ordinal));
+        var botTemplateId = botTemplates["zh-CN"];
         var ping = await CreatedAsync(server, "/api/notifications", new { title = "Ping", deliveryChannels = _withBot }, platform);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{ping.GetProperty("id").GetString()}:publish", "{}", platform)).Status);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{botTemplateId}", new { name = "Notice", content = "Notice: {{title}}" }, platform)).Status);
@@ -172,7 +174,7 @@ public sealed class BotTests : IDisposable
         Assert.Equal(4, _sent.Count(static s => s.Text == "Notice: Pong"));
 
         // 每个机器人按自己的语言收：钉钉改成英文；完整网址的链接在 Telegram 是按钮，别家接在正文后面
-        await CreatedAsync(server, "/api/message-templates", new { code = "notification-bot", channel = "Bot", language = "en-US", name = "Notice (en)", content = "News: {{title}}" }, platform);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{botTemplates["en-US"]}", new { name = "Notice (en)", content = "News: {{title}}" }, platform)).Status);
         var (englishStatus, english) = await SendAsync(server, HttpMethod.Put, $"/api/bot-configs/{ding2.GetProperty("id").GetString()}", new { name = "Ding 2", provider = "DingTalk", webhookUrl = "https://oapi.dingtalk.com/***", language = "en-US" }, platform);
         Assert.Equal((HttpStatusCode.OK, "en-US"), (englishStatus, english.GetProperty("language").GetString()));
         var linked = await CreatedAsync(server, "/api/notifications", new { title = "Linked", link = "https://app.example.com/n/1", deliveryChannels = _withBot }, platform);
@@ -192,9 +194,8 @@ public sealed class BotTests : IDisposable
             Assert.Equal(("Notice: Linked", "查看详情", "https://app.example.com/n/1"), (s.Text, button["text"]!.GetValue<string>(), button["url"]!.GetValue<string>()));
         });
 
-        // 模板停用了，机器人渠道即不可用（与邮件、短信同，不悄悄改发别的）
-        var englishId = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"filters":[{"field":"channel","operator":"eq","value":"Bot"}]}""", platform)).Body.GetProperty("items").EnumerateArray().Single(static t => t.GetProperty("code").GetString() == "notification-bot" && t.GetProperty("language").GetString() == "en-US").GetProperty("id").GetString();
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Delete, $"/api/message-templates?ids={englishId}", null, platform)).Status);
+        // 各语言的都停用或删了，机器人渠道即不可用（与邮件、短信同，不悄悄改发别的）
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Delete, $"/api/message-templates?ids={string.Join("&ids=", botTemplates.Values.Where(id => id != botTemplateId))}", null, platform)).Status);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{botTemplateId}", new { name = "Notice", content = "{{title}}", isEnabled = false }, platform)).Status);
         var muted = await CreatedAsync(server, "/api/notifications", new { title = "Muted", deliveryChannels = _withBot }, platform);
         Assert.Equal("NOTIFICATION_UNAVAILABLE_003", (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{muted.GetProperty("id").GetString()}:publish", "{}", platform)).Body.GetProperty("code").GetString());

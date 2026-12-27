@@ -100,6 +100,7 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
     {
         ArgumentNullException.ThrowIfNull(context);
         context.Services.AddMessageCatalog(NotificationMessages.Catalog);
+        context.Services.AddBotTemplates(NotificationBotTemplates.Catalog);
         context.Services.AddGeneratedRepositories();
         // 登录提醒这类系统通知、平台群发来的副本不算租户的业务数据；收件箱跟着通知走，看通知那张表就够
         context.Services.CountTenantData<SysNotification>(static n => !n.IsSystem && n.SourceNotificationId == null);
@@ -121,6 +122,9 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
 
         context.Services.AddScoped<MessageTemplateService>();
         context.Services.AddSingleton<MessageTemplateEntries>();
+        context.Services.AddSingleton<BotTemplateRegistry>();
+        context.Services.AddSingleton<ShippedTemplates>();
+        context.Services.AddScoped<BotTemplates>();
         context.Services.AddScoped<ChannelConfigService>();
         context.Services.AddScoped<MessageRecordService>();
         context.Services.AddScoped<MessagingQueries>();
@@ -202,6 +206,8 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         _stopping = new CancellationTokenSource();
         _loop = dispatcher.RunAsync(_stopping.Token);
 
+        // 模板文件缺语言、写错，或两个包登记了同一个机器人模板，启动即报错
+        _ = services.GetRequiredService<ShippedTemplates>();
         // 处理器登记有误（命令或 action 重复、正则写错）、绑定主体的类型写错或重复、按钮动作重复，启动即报错
         await using (var scope = services.CreateAsyncScope())
         {

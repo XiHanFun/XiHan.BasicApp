@@ -22,7 +22,7 @@ public sealed record ImportUsersRequest(
 /// 导入的一行
 /// </summary>
 /// <remarks>
-/// 前九个字段与 <c>users.create</c> 的同名字段同一套规则
+/// 前十个字段与 <c>users.create</c> 的同名字段同一套规则
 /// </remarks>
 /// <param name="UserName">登录名</param>
 /// <param name="DisplayName">显示名</param>
@@ -32,6 +32,7 @@ public sealed record ImportUsersRequest(
 /// <param name="Gender">性别；不填即未设置</param>
 /// <param name="Birthday">生日，可空</param>
 /// <param name="Country">国家或地区，可空</param>
+/// <param name="Language">收消息用的语言，可空；不填即用界面语言</param>
 /// <param name="Remark">备注，可空</param>
 /// <param name="DepartmentCode">要加入的部门编码，成为主部门；部门只在租户侧，导入人要有加入部门的权限</param>
 /// <param name="RoleCodes">要指派的角色码；导入人要有指派角色的权限，新成员照常过约束规则</param>
@@ -44,6 +45,7 @@ public sealed record ImportUserRow(
     UserGender? Gender = null,
     DateTimeOffset? Birthday = null,
     string? Country = null,
+    string? Language = null,
     string? Remark = null,
     string? DepartmentCode = null,
     IReadOnlyList<string>? RoleCodes = null);

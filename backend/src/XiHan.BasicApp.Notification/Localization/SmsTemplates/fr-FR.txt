@@ -1,0 +1,8 @@
+<!-- sms-login-code -->
+[{{brand}}] Votre code de connexion est {{code}}. Il est valable {{minutes}} minutes. Ne le communiquez à personne.
+
+<!-- sms-verification-code -->
+[{{brand}}] {{title}} : {{code}}. Valable {{minutes}} minutes. Ne le communiquez à personne.
+
+<!-- sms-notification -->
+[{{brand}}] Vous avez une nouvelle notification : {{title}}. Connectez-vous pour la consulter.

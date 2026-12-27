@@ -1,0 +1,8 @@
+<!-- sms-login-code -->
+[{{brand}}] 로그인 인증 코드는 {{code}}입니다. {{minutes}}분 동안 유효합니다. 다른 사람에게 알려 주지 마세요.
+
+<!-- sms-verification-code -->
+[{{brand}}] {{title}}: {{code}}. {{minutes}}분 동안 유효합니다. 다른 사람에게 알려 주지 마세요.
+
+<!-- sms-notification -->
+[{{brand}}] 새 알림이 있습니다: {{title}}. 로그인하여 확인하세요.

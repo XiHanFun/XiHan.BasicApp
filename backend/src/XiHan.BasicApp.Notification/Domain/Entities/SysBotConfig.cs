@@ -3,6 +3,7 @@
 
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Entities;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.Framework.Persistence.Abstractions;
 
 namespace XiHan.BasicApp.Notification.Domain.Entities;
@@ -73,9 +74,9 @@ public sealed class SysBotConfig : AppAuditedEntity, IOwnedByTenant
     /// 缺省语言
     /// </summary>
     /// <remarks>
-    /// 取值见 <see cref="BotLanguages"/>，为空按 <see cref="BotLanguages.Default"/>；发到这个机器人的消息按它挑模板
+    /// 取值见 <see cref="MessageLanguages"/>，为空按 <see cref="MessageLanguages.Default"/>；发到这个机器人的消息按它挑模板
     /// </remarks>
-    [SugarColumn(ColumnName = "language", Length = BotLanguages.MaxLength, IsNullable = true, ColumnDescription = "缺省语言")]
+    [SugarColumn(ColumnName = "language", Length = MessageLanguages.MaxLength, IsNullable = true, ColumnDescription = "缺省语言")]
     public string? Language { get; set; }
 
     /// <summary>

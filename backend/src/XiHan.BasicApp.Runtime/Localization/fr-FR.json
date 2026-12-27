@@ -6,5 +6,8 @@
   "runtime.demo.read_only": "Cet environnement de démonstration est en lecture seule ; les données ne peuvent pas être modifiées.",
   "runtime.schema.tenant_not_ready": "La base de données dédiée du locataire '{tenant}' n'a pas encore été initialisée et est temporairement indisponible ; contactez votre administrateur.",
   "runtime.schema.tenant_unavailable": "La base de données du locataire '{tenant}' n'a pas encore été mise à niveau vers la version actuelle et est temporairement indisponible ; contactez votre administrateur.",
-  "runtime.sweep.incomplete": "La tâche d'arrière-plan '{job}' a échoué à {failures} endroits ; consultez les journaux pour plus de détails."
+  "runtime.sweep.failure": "{place} : {reason}",
+  "runtime.sweep.incomplete": "La tâche d'arrière-plan '{job}' a échoué à {failures} endroits :\n{reasons}",
+  "runtime.sweep.more": "{count} de plus ; consultez les journaux pour les raisons",
+  "runtime.sweep.platform": "Plateforme"
 }

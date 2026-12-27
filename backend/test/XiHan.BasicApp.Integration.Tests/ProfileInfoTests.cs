@@ -66,12 +66,15 @@ public sealed class ProfileInfoTests : IDisposable
         var ann = (await AuthFlowTests.LoginAsync(server, "ann", "Pass@123456")).GetProperty("accessToken").GetString()!;
 
         // 资料整体覆盖，空白当作没填
-        var (saved, savedBody) = await SendAsync(server, HttpMethod.Put, "/api/profile", """{"displayName":" Ann A ","realName":"  ","gender":"Female","birthday":"1990-05-01T00:00:00+08:00","country":"CN","remark":"hello"}""", ann);
+        var (saved, savedBody) = await SendAsync(server, HttpMethod.Put, "/api/profile", """{"displayName":" Ann A ","realName":"  ","gender":"Female","birthday":"1990-05-01T00:00:00+08:00","country":"CN","language":"en-US","remark":"hello"}""", ann);
         Assert.Equal(HttpStatusCode.OK, saved);
+        Assert.Equal("en-US", savedBody.GetProperty("user").GetProperty("language").GetString());
         Assert.Equal(("Ann A", JsonValueKind.Null, "Female", "CN", "hello"), (savedBody.GetProperty("user").GetProperty("displayName").GetString(), savedBody.GetProperty("user").GetProperty("realName").ValueKind, savedBody.GetProperty("user").GetProperty("gender").GetString(), savedBody.GetProperty("user").GetProperty("country").GetString(), savedBody.GetProperty("user").GetProperty("remark").GetString()));
         var (_, profile) = await SendAsync(server, HttpMethod.Get, "/api/profile", null, ann);
         Assert.Equal(new DateTimeOffset(1990, 5, 1, 0, 0, 0, TimeSpan.FromHours(8)), profile.GetProperty("user").GetProperty("birthday").GetDateTimeOffset());
         Assert.Equal(JsonValueKind.Null, profile.GetProperty("userNameChangeableAt").ValueKind);
+        // 语言只认界面有的那些
+        Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(server, HttpMethod.Put, "/api/profile", """{"displayName":"Ann A","gender":"Female","language":"xx-YY"}""", ann)).Status);
 
         // 改用户名：密码不对、与现在相同、被占用、格式不对都拒绝；改后新名字能登录、旧名字不能，90 天一次
         Assert.Equal((HttpStatusCode.Forbidden, "IDENTITY_DENIED_003"), await StatusAsync(server, "/api/profile:change-username", """{"userName":"ann2","password":"wrong-one"}""", ann));

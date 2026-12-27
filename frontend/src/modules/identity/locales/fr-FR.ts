@@ -43,6 +43,7 @@ export default {
         real_name: 'Nom réel',
         birthday: 'Date de naissance',
         country: 'Pays/Région',
+        language: 'Langue',
         remark: 'Remarque',
         is_external_member: 'Membre externe',
       },
@@ -86,6 +87,8 @@ export default {
       form_external_hint: 'Membre externe : le profil, l’état et la sécurité sont gérés par son locataire d’origine et sont donc en lecture seule ici. Ajustez les rôles et départements de ce locataire avec « Attribuer des rôles » et « Départements ».',
       form_support_hint: 'Support : un compte de plateforme. Le profil, l’état et la sécurité sont gérés par la plateforme et sont donc en lecture seule ici. Dans ce locataire, seuls des rôles peuvent être attribués avec « Attribuer des rôles ».',
       country_placeholder: 'ex. CN',
+      language_placeholder: 'Si vide, langue de l’interface',
+      language_hint: 'Les e-mails, SMS et avis internes sont envoyés dans cette langue, quelle que soit la langue de l’interface',
       two_factor_email: 'E-mail',
       two_factor_phone: 'SMS',
       badge: {

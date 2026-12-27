@@ -41,7 +41,7 @@ public sealed partial class FileUploadExpiryJob(TenantSides sides, IServiceScope
         ArgumentNullException.ThrowIfNull(context);
         var cancellationToken = context.CancellationToken;
         var expired = 0;
-        var failures = 0;
+        var failures = new SweepFailures();
         var listedSides = await sides.ListAsync(cancellationToken).ConfigureAwait(false);
         if (!listedSides.TryGetValue(out var sideIds))
         {
@@ -64,14 +64,14 @@ public sealed partial class FileUploadExpiryJob(TenantSides sides, IServiceScope
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                failures++;
+                failures.Add(side, exception);
                 LogExpireFailed(logger, exception, side);
             }
         }
 
         // 有一侧失败，这次运行就算失败，作业页看得出来
-        LogExpired(logger, expired, failures);
-        return TenantSides.Outcome(Name, failures);
+        LogExpired(logger, expired, failures.Count);
+        return await sides.OutcomeAsync(Name, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Runtime.Security;
@@ -330,7 +331,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
         var admins = TelegramBotService.Split(row.AdminUsers).Select(static s => long.TryParse(s, out var v) ? v : 0).Where(static v => v > 0).Distinct().ToList();
         var groups = TelegramBotService.Split(row.AllowedGroupChatIds).Select(static s => long.TryParse(s, out var v) ? v : 0).Where(static v => v != 0).Distinct().ToList();
         var commands = TelegramBotService.Split(row.AllowedCommands).Select(TelegramCommands.Normalize).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-        return new TelegramBot(row.Id, name, token.Trim(), admins, groups, commands, row.EnableFallbackReply) { EnableTranslation = row.EnableTranslation, Language = row.Language ?? BotLanguages.Default };
+        return new TelegramBot(row.Id, name, token.Trim(), admins, groups, commands, row.EnableFallbackReply) { EnableTranslation = row.EnableTranslation, Language = row.Language ?? MessageLanguages.Default };
     }
 
     /// <summary>

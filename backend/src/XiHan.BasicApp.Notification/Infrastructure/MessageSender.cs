@@ -59,7 +59,7 @@ public sealed class MessageDispatchSignal : IDisposable
 /// </summary>
 /// <remarks>
 /// 按模板编码取当前一侧（没有取平台）的模板渲染主题与正文，确认有可用的配置，写一条排队中的发送记录
-/// （在调用的工作单元里，随业务一起提交），再唤醒发送循环。短信另存调用方给的参数（品牌名只用于本地渲染，不交给服务商，免得参数个数对不上）
+/// （在调用的工作单元里，随业务一起提交），再唤醒发送循环。语言用收件人的，没给用发起调用的界面语言，都没有用缺省语言。短信另存调用方给的参数（品牌名只用于本地渲染，不交给服务商，免得参数个数对不上）
 /// </remarks>
 /// <param name="templates">模板服务</param>
 /// <param name="configs">配置服务</param>
@@ -89,7 +89,7 @@ public sealed class MessageSender(
         var configured = kind == MessageKind.Email
             ? await configs.ResolveEmailAsync(owner, context.CancellationToken).ConfigureAwait(false) is not null
             : await configs.ResolveSmsAsync(owner, context.CancellationToken).ConfigureAwait(false) is not null;
-        return configured && await templates.ResolveAsync(owner, channel, templateCode, null, context.CancellationToken).ConfigureAwait(false) is not null;
+        return configured && (await templates.VersionsAsync(owner, channel, templateCode, context.CancellationToken).ConfigureAwait(false)).Count > 0;
     }
 
     /// <inheritdoc />
@@ -100,7 +100,7 @@ public sealed class MessageSender(
         var owner = SideRows.SideOf(context);
         var channel = message.Kind == MessageKind.Email ? TemplateChannel.Email : TemplateChannel.Sms;
         // 先核对发得出去：模板与渠道配置缺一样就直接失败，不留一条发不出去的记录
-        var template = await templates.ResolveAsync(owner, channel, message.TemplateCode, null, context.CancellationToken).ConfigureAwait(false);
+        var template = await templates.ResolveAsync(owner, channel, message.TemplateCode, LanguageOf(context, message), context.CancellationToken).ConfigureAwait(false);
         if (template is null)
         {
             return Error.Unavailable(NotificationErrors.TemplateMissing, NotificationMessages.TemplateMissing, MessageArguments.Of(("code", message.TemplateCode)));
@@ -189,6 +189,17 @@ public sealed class MessageSender(
         signal.Pulse();
         return id;
     }
+
+    /// <summary>
+    /// 这条消息用哪种语言的模板
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="message">要发的消息</param>
+    /// <returns>收件人的语言；没给用发起调用的界面语言，都没有或认不出为缺省语言</returns>
+    private static string LanguageOf(InvocationContext context, OutgoingMessage message)
+        => MessageLanguages.Parse(message.Language)
+            ?? (context.TryGetBaggage(BaggageKeys.Locale, out var locale) ? MessageLanguages.Parse(locale) : null)
+            ?? MessageLanguages.Default;
 
     /// <summary>
     /// 模板渲染不出来的错误

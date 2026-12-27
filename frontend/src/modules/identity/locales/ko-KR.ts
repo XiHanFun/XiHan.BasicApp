@@ -43,6 +43,7 @@ export default {
         real_name: '실명',
         birthday: '생년월일',
         country: '국가/지역',
+        language: '언어',
         remark: '비고',
         is_external_member: '외부 멤버',
       },
@@ -86,6 +87,8 @@ export default {
       form_external_hint: '외부 멤버: 프로필, 상태, 보안 설정은 등록 테넌트에서 관리하므로 여기서는 조회만 할 수 있어요. 이 테넌트의 역할과 부서는 "역할 할당"과 "소속 부서"에서 조정해요.',
       form_support_hint: '운영 지원: 플랫폼 계정이에요. 프로필, 상태, 보안 설정은 플랫폼에서 관리하므로 여기서는 조회만 할 수 있어요. 이 테넌트에서는 "역할 할당"으로 역할만 설정할 수 있어요.',
       country_placeholder: '예: CN',
+      language_placeholder: '선택하지 않으면 화면 언어',
+      language_hint: '이메일, 문자, 앱 내 알림은 이 언어로 보냅니다. 화면에 표시되는 언어와는 관계없습니다',
       two_factor_email: '이메일',
       two_factor_phone: 'SMS',
       badge: {

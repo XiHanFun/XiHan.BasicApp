@@ -6,9 +6,12 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Identity.Domain.Entities;
+using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Infrastructure;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Integration.Tests;
 
@@ -16,7 +19,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证邮件与短信的模板、渠道配置、排队发送与重试
 /// </summary>
 /// <remarks>
-/// 平台的 8 个模板种子、模板语法检查与编码唯一、租户的同编码模板覆盖平台的；渠道配置的缺省与密钥不回显；
+/// 平台的模板种子、模板语法检查与编码唯一、租户的同编码模板覆盖平台的；渠道配置的缺省与密钥不回显；
 /// 通知按投递渠道给有邮箱 / 手机号的接收人排队，后台循环用缺省配置（租户没有取平台的）发出、HTML 模板转义参数、短信按映射取服务商模板；
 /// 失败按次数退避直到失败、重发后再发；发送中的不能删、只有排队中的能取消；发送记录只看本侧
 /// </remarks>
@@ -85,6 +88,63 @@ public sealed class MessagingTests : IDisposable
     }
 
     [Fact]
+    public async Task EveryReceiver_GetsTheirOwnLanguage_AndTheTenantOverridesOnlyTheLanguagesItWrote()
+    {
+        var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
+        {
+            builder.Configuration.AddInMemoryCollection([new("BasicApp:Notification:DispatchInterval", "00:00:00.100")]);
+            builder.Services.AddSingleton<IEmailTransport>(_email);
+            builder.Services.AddSingleton<ISmsTransport>(_sms);
+        });
+        await using var running = server;
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "Acme" }, tenant)).Status);
+        await CreatedAsync(server, "/api/email-configs", new { code = "primary", name = "Primary", smtpHost = "smtp.example.com", fromEmail = "noreply@example.com" }, platform);
+        await CreatedAsync(server, "/api/sms-configs", new { code = "ali", name = "Aliyun", provider = "Aliyun", accessKeyId = "id", accessKeySecret = "key", signName = "Acme", templateMap = """{"sms-notification":"SMS_0001"}""" }, platform);
+
+        // 四个人：界面分别用英文、日文，第三个没存过，第四个界面用中文、资料里填了收英文
+        var users = new List<string>();
+        foreach (var (name, locale, language) in new[] { ("eva", "en-US", null), ("jun", "ja-JP", null), ("nan", null, null), ("zoe", "zh-CN", "en-US") })
+        {
+            var id = await CreatedAsync(server, "/api/users", new { userName = name, displayName = name, password = "Pass@123456", email = $"{name}@example.com", phoneNumber = $"1380000000{users.Count}", language }, tenant);
+            users.Add(id);
+            if (locale is not null)
+            {
+                await SettingsTestHost.InvokeAsync(server, null, async ctx => (await ctx.Services.GetRequiredService<IRepository<SysUserSetting, Guid>>().AddAsync(
+                    new SysUserSetting { Id = Guid.CreateVersion7(), UserId = Guid.Parse(id), Scene = UserSettingScene.Preference, Key = UserLocales.PreferenceKey, Value = $$"""{"{{UserLocales.LocaleProperty}}":"{{locale}}"}""" }, ctx.CancellationToken)).IsSuccess);
+            }
+        }
+
+        // 各按界面的语言，没存过的用缺省的简体中文，资料里填了的不看界面
+        await PublishAsync(server, tenant, new { title = "One", content = "x", targetType = "User", targetIds = users, deliveryChannels = _allChannels });
+        await SettledAsync(server, tenant, "emails", 4);
+        Assert.Equal(["[Acme] One", "【Acme】One", "【Acme】One", "[Acme] One"], SubjectsOf("One"));
+        Assert.Contains("This is an automated message.", BodyOf("eva"), StringComparison.Ordinal);
+        Assert.Contains("このメールは自動送信です。", BodyOf("jun"), StringComparison.Ordinal);
+        Assert.Contains("本邮件由系统自动发送", BodyOf("nan"), StringComparison.Ordinal);
+        Assert.Contains("This is an automated message.", BodyOf("zoe"), StringComparison.Ordinal);
+        var texts = (await SettledAsync(server, tenant, "sms", 4)).OrderBy(static s => s.GetProperty("toPhone").GetString(), StringComparer.Ordinal).Select(static s => s.GetProperty("content").GetString());
+        Assert.Equal(["[Acme] You have a new notification: One. Sign in to view it.", "【Acme】新しい通知があります：One。詳しくはログインしてご確認ください。", "【Acme】您有新的通知：One，详情请登录查看。", "[Acme] You have a new notification: One. Sign in to view it."], texts);
+
+        // 平台停用了日文那份：日文改用随程序发布的，不改发别的语言
+        var japanese = Assert.Single((await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"keyword":"email-notification","filters":[{"field":"language","operator":"eq","value":"ja-JP"}]}""", platform)).Body.GetProperty("items").EnumerateArray());
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{japanese.GetProperty("id").GetString()}", new { name = "Muted", content = "muted", isEnabled = false }, platform)).Status);
+
+        // 租户只改了简体中文那份：别的语言照旧
+        await CreatedAsync(server, "/api/message-templates", new { code = "email-notification", channel = "Email", language = "zh-CN", name = "Ours", subject = "租户 {{title}}", content = "{{content}}" }, tenant);
+        await PublishAsync(server, tenant, new { title = "Two", content = "x", targetType = "User", targetIds = users, deliveryChannels = _withEmail });
+        await SettledAsync(server, tenant, "emails", 8);
+        Assert.Equal(["[Acme] Two", "【Acme】Two", "租户 Two", "[Acme] Two"], SubjectsOf("Two"));
+        Assert.Contains("このメールは自動送信です。", _email.Sent.Last(static s => s.Envelope.To == "jun@example.com").Envelope.Body!, StringComparison.Ordinal);
+
+        // 同一渠道同一编码每种语言一份：英文的还能建，再建一份才冲突
+        await CreatedAsync(server, "/api/message-templates", new { code = "email-notification", channel = "Email", language = "en-US", name = "Ours", subject = "Tenant {{title}}", content = "{{content}}" }, tenant);
+        Assert.Equal("NOTIFICATION_CONFLICT_003", await CodeAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "email-notification", channel = "Email", language = "en-US", name = "Again", content = "x" }, tenant));
+
+        List<string> SubjectsOf(string title) => _email.Sent.Select(static s => s.Envelope).Where(m => m.Subject.EndsWith(title, StringComparison.Ordinal)).OrderBy(static m => m.To, StringComparer.Ordinal).Select(static m => m.Subject).ToList();
+        string BodyOf(string name) => _email.Sent.Select(static s => s.Envelope).First(m => m.To == $"{name}@example.com").Body!;
+    }
+
+    [Fact]
     public async Task Messages_RenderTemplates_AndTheOutboxSendsRetriesAndCancels()
     {
         var (server, platform, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
@@ -102,12 +162,17 @@ public sealed class MessagingTests : IDisposable
         // 邮件、短信与机器人消息的品牌名 brand 取站点设置的系统名
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "Acme" }, platform)).Status);
 
-        // 模板：平台种子 11 个；语法错误与同渠道同编码拒绝
-        Assert.Equal(11, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
+        // 模板：平台种子的邮件与短信 8 份、机器人 20 份，各 10 种语言；语法错误与同渠道同编码同语言拒绝
+        Assert.Equal(280, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
+        // 按语言筛选：能选几种，不认识的报错
+        var (_, some) = await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"page":{"index":1,"size":100},"filters":[{"field":"language","operator":"in","value":"ja-JP,de-DE"}]}""", platform);
+        Assert.Equal(56, some.GetProperty("total").GetInt32());
+        Assert.Equal(["de-DE", "ja-JP"], some.GetProperty("items").EnumerateArray().Select(static t => t.GetProperty("language").GetString()!).Distinct().Order(StringComparer.Ordinal));
+        Assert.Equal("NOTIFICATION_VALIDATION_005", await CodeAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"filters":[{"field":"language","operator":"in","value":"ja-JP,xx-XX"}]}""", platform));
         Assert.Equal("NOTIFICATION_VALIDATION_007", await CodeAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "broken", channel = "Email", name = "Broken", content = "{{ if }}" }, platform));
         // 语法没错、求值时撑爆线程栈的模板：保存时就拒绝
         Assert.Equal("NOTIFICATION_VALIDATION_007", await CodeAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "deep", channel = "Email", name = "Deep", content = "{{ a" + string.Concat(Enumerable.Repeat(".a", 20000)) + " }}" }, platform));
-        Assert.Equal("NOTIFICATION_CONFLICT_003", await CodeAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "notification-email", channel = "Email", name = "Again", content = "x" }, platform));
+        Assert.Equal("NOTIFICATION_CONFLICT_003", await CodeAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "email-notification", channel = "Email", name = "Again", content = "x" }, platform));
 
         // 渠道四种：主题只留给邮件与站内通知（通知标题），正文格式不给即按渠道的缺省
         var (_, inApp) = await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "welcome-note", channel = "InApp", name = "Welcome", subject = "Hi {{name}}", content = "Welcome", language = "en-US" }, platform);
@@ -120,7 +185,7 @@ public sealed class MessagingTests : IDisposable
         var noteId = note.GetProperty("id").GetString()!;
         Assert.Equal("Text", (await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{noteId}", new { name = "Format", content = "Hi", contentFormat = "Text" }, platform)).Body.GetProperty("contentFormat").GetString());
         Assert.Empty((await SendAsync(server, HttpMethod.Delete, $"/api/message-templates?ids={noteId}", null, platform)).Body.GetProperty("failed").EnumerateArray());
-        // 只有机器人渠道分语言：不给按简体中文，别的渠道给了也不存
+        // 不给语言按简体中文；站内通知不分语言，给了也不存
         Assert.Equal(("zh-CN", JsonValueKind.Null), (bot.GetProperty("language").GetString(), inApp.GetProperty("language").ValueKind));
 
         // 没有配置时发布带邮件渠道的通知不可用，通知仍是草稿
@@ -153,14 +218,14 @@ public sealed class MessagingTests : IDisposable
         Assert.Equal("NOTIFICATION_CONFLICT_005", (await SendAsync(server, HttpMethod.Delete, $"/api/email-configs?ids={smtp.GetProperty("id").GetString()}", null, platform)).Body.GetProperty("failed")[0].GetProperty("code").GetString());
         Assert.Empty((await SendAsync(server, HttpMethod.Delete, $"/api/email-configs?ids={backup}", null, platform)).Body.GetProperty("failed").EnumerateArray());
         Assert.Equal("NOTIFICATION_VALIDATION_009", await CodeAsync(server, HttpMethod.Post, "/api/sms-configs", new { code = "ali", name = "Aliyun", provider = "Aliyun", accessKeyId = "id", accessKeySecret = "key", signName = "Acme", templateMap = "[1]" }, platform));
-        var (aliStatus, ali) = await SendAsync(server, HttpMethod.Post, "/api/sms-configs", new { code = "ali", name = "Aliyun", provider = "Aliyun", accessKeyId = "id", accessKeySecret = "ali-secret", signName = "Acme", templateMap = """{"notification-sms":"SMS_0001"}""" }, platform);
+        var (aliStatus, ali) = await SendAsync(server, HttpMethod.Post, "/api/sms-configs", new { code = "ali", name = "Aliyun", provider = "Aliyun", accessKeyId = "id", accessKeySecret = "ali-secret", signName = "Acme", templateMap = """{"sms-notification":"SMS_0001"}""" }, platform);
         Assert.Equal(HttpStatusCode.Created, aliStatus);
         Assert.DoesNotContain("ali-secret", ali.ToString(), StringComparison.Ordinal);
 
         // 发布：有邮箱 / 手机号的接收人各排一条，循环用缺省配置发出；HTML 模板里的参数被转义，短信不把品牌名交给服务商
         await PublishAsync(server, platform, new { title = "Release", content = "a <b>bold</b> move", targetType = "User", targetIds = new[] { ann, bob }, deliveryChannels = _allChannels });
         var emails = await SettledAsync(server, platform, "emails", 1);
-        Assert.Equal(("Success", "ann@example.com", "【Acme】Release", "notification-email"), (emails[0].GetProperty("status").GetString(), emails[0].GetProperty("toEmail").GetString(), emails[0].GetProperty("subject").GetString(), emails[0].GetProperty("templateCode").GetString()));
+        Assert.Equal(("Success", "ann@example.com", "【Acme】Release", "email-notification"), (emails[0].GetProperty("status").GetString(), emails[0].GetProperty("toEmail").GetString(), emails[0].GetProperty("subject").GetString(), emails[0].GetProperty("templateCode").GetString()));
         var (server1, mail) = Assert.Single(_email.Sent);
         Assert.Equal(("smtp.example.com", 465, "noreply", "s3cret-pass"), (server1.Host, server1.Port, server1.UserName, server1.Password));
         Assert.True(mail.IsHtml);
@@ -208,18 +273,19 @@ public sealed class MessagingTests : IDisposable
         Assert.Equal(3, (await RecordsAsync(server, platform, "emails")).Count);
 
         // 租户一侧：平台的模板看得到、改不了，同编码模板覆盖平台的，没有自己的配置即用平台缺省；记录只看本侧
+        const string EmailInChinese = """{"keyword":"email-notification","filters":[{"field":"language","operator":"eq","value":"zh-CN"}]}""";
         var shared = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"page":{"index":1,"size":50}}""", tenant)).Body;
-        Assert.Equal(13, shared.GetProperty("total").GetInt32());
+        Assert.Equal(282, shared.GetProperty("total").GetInt32());
         Assert.All(shared.GetProperty("items").EnumerateArray(), static t => Assert.True(t.GetProperty("isPlatform").GetBoolean()));
-        var platformEmail = shared.GetProperty("items").EnumerateArray().Single(static t => t.GetProperty("code").GetString() == "notification-email").GetProperty("id").GetString()!;
+        var platformEmail = Assert.Single((await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", EmailInChinese, tenant)).Body.GetProperty("items").EnumerateArray()).GetProperty("id").GetString()!;
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Get, $"/api/message-templates/{platformEmail}", null, tenant)).Status);
         Assert.Equal("NOTIFICATION_DENIED_002", await CodeAsync(server, HttpMethod.Put, $"/api/message-templates/{platformEmail}", new { name = "Mine", content = "x" }, tenant));
         Assert.Equal("NOTIFICATION_DENIED_002", (await SendAsync(server, HttpMethod.Delete, $"/api/message-templates?ids={platformEmail}", null, tenant)).Body.GetProperty("failed")[0].GetProperty("code").GetString());
-        var ours = await CreatedAsync(server, "/api/message-templates", new { code = "notification-email", channel = "Email", name = "Ours", subject = "[{{brand}}] {{title}}", content = "Hi: {{content}}", contentFormat = "Text" }, tenant);
-        var both = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"page":{"index":1,"size":50}}""", tenant)).Body.GetProperty("items").EnumerateArray().Where(static t => t.GetProperty("code").GetString() == "notification-email").ToDictionary(static t => t.GetProperty("id").GetString()!, static t => t.GetProperty("isPlatform").GetBoolean());
+        var ours = await CreatedAsync(server, "/api/message-templates", new { code = "email-notification", channel = "Email", name = "Ours", subject = "[{{brand}}] {{title}}", content = "Hi: {{content}}", contentFormat = "Text" }, tenant);
+        var both = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", EmailInChinese, tenant)).Body.GetProperty("items").EnumerateArray().ToDictionary(static t => t.GetProperty("id").GetString()!, static t => t.GetProperty("isPlatform").GetBoolean());
         Assert.Equal(new Dictionary<string, bool> { [platformEmail] = true, [ours] = false }, both);
         Assert.Equal("Html", (await SendAsync(server, HttpMethod.Get, $"/api/message-templates/{platformEmail}", null, tenant)).Body.GetProperty("contentFormat").GetString());
-        Assert.Equal(13, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
+        Assert.Equal(282, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
         var dana = await CreatedAsync(server, "/api/users", new { userName = "dana", displayName = "Dana", password = "Pass@123456", email = "dana@example.com" }, tenant);
         // 品牌名取发送这一侧的站点设置：租户设了自己的系统名即用它
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "Contoso Mail" }, tenant)).Status);

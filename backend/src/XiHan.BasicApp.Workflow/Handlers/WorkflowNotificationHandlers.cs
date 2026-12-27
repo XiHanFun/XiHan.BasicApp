@@ -23,13 +23,13 @@ namespace XiHan.BasicApp.Workflow.Handlers;
 /// <remarks>
 /// 经 Notification 的站内待办投递发「待办」类站内信，链接到审批中心；Notification 没装时不发，投递返回失败只记日志、不阻断流程
 /// 去重：第一次处理一条消息时在同一个事务里写回执，再投递时看到回执即跳过
-/// 文案按收件人的界面语言出（<see cref="IUserLocales"/>，偏好里同步的语言），收件人按语言分组各投一条；没存语言的按这次调用的区域，
+/// 文案按收件人的语言出（<see cref="IUserLocales"/>），收件人按语言分组各投一条；没存语言的按这次调用的区域，
 /// 后台恢复流程时调用没有区域，落到缺省区域
 /// </remarks>
 /// <param name="rows">按侧读写</param>
 /// <param name="ids">ID 生成</param>
 /// <param name="deliveries">站内待办投递（Notification 实现）</param>
-/// <param name="locales">用户的界面语言</param>
+/// <param name="locales">用户收消息用的语言</param>
 /// <param name="texts">文案</param>
 /// <param name="logger">日志</param>
 public sealed partial class WorkflowNotifier(SideRows rows, IIdGenerator<Guid> ids, IEnumerable<IInboxDelivery> deliveries, IUserLocales locales, WorkflowTexts texts, ILogger<WorkflowNotifier> logger)
@@ -81,7 +81,7 @@ public sealed partial class WorkflowNotifier(SideRows rows, IIdGenerator<Guid> i
     /// 给一组用户投一条待办类站内信
     /// </summary>
     /// <remarks>
-    /// 收件人按界面语言分组，每组按自己的区域出一次文案、投一条
+    /// 收件人按语言分组，每组按自己的区域出一次文案、投一条
     /// </remarks>
     /// <param name="context">调用上下文</param>
     /// <param name="users">收件人</param>
@@ -99,7 +99,7 @@ public sealed partial class WorkflowNotifier(SideRows rows, IIdGenerator<Guid> i
             return;
         }
 
-        // 各人用自己存下的界面语言，没存过的用这次调用的区域
+        // 各人用自己的语言，没有的用这次调用的区域
         var preferred = await locales.PreferredAsync(users, context.CancellationToken).ConfigureAwait(false);
         var fallback = texts.LocaleOf(context);
         // 同一种语言的人合成一条投递

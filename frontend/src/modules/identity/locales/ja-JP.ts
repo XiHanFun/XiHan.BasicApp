@@ -43,6 +43,7 @@ export default {
         real_name: '氏名',
         birthday: '生年月日',
         country: '国/地域',
+        language: '言語',
         remark: '備考',
         is_external_member: '外部メンバー',
       },
@@ -86,6 +87,8 @@ export default {
       form_external_hint: '外部メンバー：プロフィール・状態・セキュリティ設定は登録元テナントで管理されるため、ここでは参照のみです。このテナントでのロールと部署は「ロールの割り当て」「所属部門」で調整します。',
       form_support_hint: '運用サポート：プラットフォームアカウントです。プロフィール・状態・セキュリティ設定はプラットフォームで管理されるため、ここでは参照のみです。このテナントでは「ロールを割り当て」でロールのみ設定できます。',
       country_placeholder: '例: CN',
+      language_placeholder: '未選択なら画面の言語',
+      language_hint: 'メール、SMS、アプリ内通知はこの言語で送信します。画面の表示言語とは関係ありません',
       two_factor_email: 'メール',
       two_factor_phone: 'SMS',
       badge: {

@@ -12,7 +12,6 @@ using XiHan.BasicApp.Notification.Infrastructure;
 using XiHan.BasicApp.Notification.Infrastructure.Telegram;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
-using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -67,7 +66,7 @@ public enum TelegramBindRequestOutcome
 /// <param name="clock">时钟</param>
 /// <param name="messages">机器人消息的发件箱</param>
 /// <param name="languages">Telegram 会话的语言</param>
-/// <param name="localizer">翻译</param>
+/// <param name="templates">机器人模板</param>
 /// <param name="options">选项</param>
 /// <param name="signal">唤醒发送循环的信号</param>
 public sealed class TelegramChatBindingService(
@@ -79,7 +78,7 @@ public sealed class TelegramChatBindingService(
     TimeProvider clock,
     IRepository<SysBotMessage, Guid> messages,
     TelegramChatLanguages languages,
-    IMessageLocalizer localizer,
+    BotTemplates templates,
     NotificationOptions options,
     MessageDispatchSignal signal)
 {
@@ -272,7 +271,7 @@ public sealed class TelegramChatBindingService(
             }
 
             // 与生效同一个事务：没提交成功，群里也不会收到
-            var announced = await AnnounceAsync(binding, chatId, NotificationMessages.TelegramBindConfirmed, context).ConfigureAwait(false);
+            var announced = await AnnounceAsync(binding, chatId, NotificationBotTemplates.BindConfirmed, context).ConfigureAwait(false);
             if (announced.IsFailure)
             {
                 return announced.Error!;
@@ -326,8 +325,8 @@ public sealed class TelegramChatBindingService(
             if (binding.ChatId is { } chatId)
             {
                 // 与解绑同一个事务；已生效的说解除了绑定，还在等确认的说请求被取消
-                var key = binding.Status == TelegramChatBindingStatus.Active ? NotificationMessages.TelegramBindRemoved : NotificationMessages.TelegramBindCancelled;
-                var announced = await AnnounceAsync(binding, chatId, key, context).ConfigureAwait(false);
+                var templateCode = binding.Status == TelegramChatBindingStatus.Active ? NotificationBotTemplates.BindRemoved : NotificationBotTemplates.BindCancelled;
+                var announced = await AnnounceAsync(binding, chatId, templateCode, context).ConfigureAwait(false);
                 if (announced.IsFailure)
                 {
                     return announced.Error!;
@@ -405,10 +404,10 @@ public sealed class TelegramChatBindingService(
     /// </remarks>
     /// <param name="binding">刚确认或刚解绑的绑定</param>
     /// <param name="chatId">群的 chat ID</param>
-    /// <param name="key">这句话的消息键</param>
+    /// <param name="templateCode">这句话的模板编码</param>
     /// <param name="context">当前调用（取操作人）</param>
     /// <returns>结果；机器人已停用或已删即不发，也算成功</returns>
-    private async Task<Result> AnnounceAsync(SysTelegramChatBinding binding, long chatId, string key, InvocationContext context)
+    private async Task<Result> AnnounceAsync(SysTelegramChatBinding binding, long chatId, string templateCode, InvocationContext context)
     {
         // 停用或已删的机器人发不出去，不耽误确认与解绑
         var found = await bots.FindAsync(binding.BotId, context.CancellationToken).ConfigureAwait(false);
@@ -418,7 +417,13 @@ public sealed class TelegramChatBindingService(
         }
 
         // 语言与命令的回复一致：群里选过的优先，没选过用机器人的缺省语言
-        var language = await languages.OfAsync(bot.Id, chatId, context.CancellationToken).ConfigureAwait(false) ?? bot.Language ?? BotLanguages.Default;
+        var language = await languages.OfAsync(bot.Id, chatId, context.CancellationToken).ConfigureAwait(false) ?? bot.Language ?? MessageLanguages.Default;
+        var rendered = await templates.RenderAsync(binding.OwnerTenantId, language, templateCode, MessageArguments.Of(), context.CancellationToken).ConfigureAwait(false);
+        if (!rendered.TryGetValue(out var text))
+        {
+            return rendered.Error!;
+        }
+
         var added = await messages.AddAsync(new SysBotMessage
         {
             Id = ids.NewId(),
@@ -427,7 +432,7 @@ public sealed class TelegramChatBindingService(
             Channel = BotChannel.Telegram,
             ChatId = chatId.ToString(CultureInfo.InvariantCulture),
             ConfigId = bot.Id,
-            Content = localizer.Localize(key, language, null),
+            Content = text,
             MaxAttempts = options.MaxAttempts,
         }, context.CancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : Result.Success();

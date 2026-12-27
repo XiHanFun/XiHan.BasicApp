@@ -37,7 +37,7 @@ namespace XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
 /// <param name="secrets">解开签名密钥</param>
 /// <param name="options">出站 Webhook 的配置</param>
 /// <param name="deliveries">站内投递（Notification 实现）</param>
-/// <param name="locales">用户的界面语言</param>
+/// <param name="locales">用户收消息用的语言</param>
 /// <param name="localizer">消息本地化</param>
 /// <param name="clock">时间源</param>
 /// <param name="logger">日志</param>
@@ -304,7 +304,7 @@ public sealed partial class WebhookSender(
     /// 给所属账号发一条站内通知
     /// </summary>
     /// <remarks>
-    /// 投在这次调用所在的一侧（尝试消息排期时带着订阅那一侧的租户），文案按收件人的界面语言
+    /// 投在这次调用所在的一侧（尝试消息排期时带着订阅那一侧的租户），文案按收件人的语言
     /// </remarks>
     /// <param name="subscription">刚被自动停用的订阅</param>
     /// <param name="context">投递这条消息的调用</param>
@@ -316,7 +316,7 @@ public sealed partial class WebhookSender(
             return;
         }
 
-        // 收件人存过界面语言就用它，没存过取这次调用的区域
+        // 收件人有自己的语言就用它，没有取这次调用的区域
         var preferred = await locales.PreferredAsync([subscription.UserId], context.CancellationToken).ConfigureAwait(false);
         var locale = preferred.TryGetValue(subscription.UserId, out var stored) ? localizer.Options.Negotiate([stored]) : localizer.Options.Resolve(context);
         var arguments = new Dictionary<string, object?>(StringComparer.Ordinal)

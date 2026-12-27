@@ -5,8 +5,8 @@
  * 以及 resolveInitialLocale 的优先序（本地存储 → 浏览器 → 默认语言）
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { DEFAULT_LOCALE, FALLBACK_LOCALE, LOCALE_KEY } from '~/constants'
-import { resolveBrowserLocale, resolveInitialLocale } from '~/utils/locale'
+import { DEFAULT_LOCALE, FALLBACK_LOCALE, LOCALE_KEY, LOCALE_OPTIONS, SUPPORTED_LOCALES } from '~/constants'
+import { localeLabel, resolveBrowserLocale, resolveInitialLocale } from '~/utils/locale'
 
 function stubBrowserLanguages(languages: string[] | undefined): void {
   Object.defineProperty(window.navigator, 'languages', {
@@ -17,6 +17,13 @@ function stubBrowserLanguages(languages: string[] | undefined): void {
 
 afterEach(() => {
   stubBrowserLanguages(['zh-CN'])
+})
+
+describe('localeLabel', () => {
+  it('候选就是已上架的语言，用各自的本名；没有的显示短横线，清单外的原样显示', () => {
+    expect(LOCALE_OPTIONS.map(option => option.value).sort()).toEqual([...SUPPORTED_LOCALES].sort())
+    expect(['en-US', 'ja-JP', null, '', 'hi-IN'].map(localeLabel)).toEqual(['English', '日本語', '-', '-', 'hi-IN'])
+  })
 })
 
 describe('resolveBrowserLocale', () => {

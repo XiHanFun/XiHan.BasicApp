@@ -24,9 +24,10 @@ namespace XiHan.BasicApp.Notification.Jobs;
 /// 一个租户进不去只记日志、计入失败，不影响其他租户
 /// </remarks>
 /// <param name="runner">按租户发起调用</param>
+/// <param name="sides">各侧，写失败原因用</param>
 /// <param name="clock">时间源</param>
 /// <param name="logger">日志</param>
-public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimeProvider clock, ILogger<BroadcastStatsJob> logger) : IJob
+public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TenantSides sides, TimeProvider clock, ILogger<BroadcastStatsJob> logger) : IJob
 {
     /// <summary>
     /// 作业名
@@ -65,7 +66,7 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
             return listed;
         }
 
-        var failures = 0;
+        var failures = new SweepFailures();
         // 按租户归拢，每个租户只进一次，把它的几条副本一起数完
         foreach (var tenant in copies.Where(static c => c.CopyId.HasValue).GroupBy(static c => c.TargetTenantId, StringComparer.Ordinal))
         {
@@ -83,7 +84,7 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
             if (ran.IsFailure)
             {
                 // 这个租户进不去，跳过它接着数下一个
-                failures++;
+                failures.Add(tenant.Key, ran.Error!);
                 LogTenantFailed(logger, tenant.Key, ran.Error!.Code);
                 continue;
             }
@@ -92,7 +93,7 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
             var recorded = await runner.RunAsync(TenantIds.Platform, ctx => RecordAsync(ctx, counted), cancellationToken).ConfigureAwait(false);
             if (recorded.IsFailure)
             {
-                failures++;
+                failures.Add(tenant.Key, recorded.Error!);
                 LogRecordFailed(logger, tenant.Key, recorded.Error!.Code);
             }
         }
@@ -113,13 +114,13 @@ public sealed partial class BroadcastStatsJob(ITenantScopeRunner runner, TimePro
             }, cancellationToken).ConfigureAwait(false);
             if (summed.IsFailure)
             {
-                failures++;
+                failures.Add(TenantIds.Platform, summed.Error!);
                 LogRecordFailed(logger, TenantIds.Platform, summed.Error!.Code);
             }
         }
 
-        LogCounted(logger, copies.Count, failures);
-        return TenantSides.Outcome(Name, failures);
+        LogCounted(logger, copies.Count, failures.Count);
+        return await sides.OutcomeAsync(Name, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

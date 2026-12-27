@@ -29,6 +29,21 @@ public static class RuntimeMessages
     public const string SweepIncomplete = "runtime.sweep.incomplete";
 
     /// <summary>
+    /// 没有处理成功的一处：哪一侧、什么原因
+    /// </summary>
+    public const string SweepFailure = "runtime.sweep.failure";
+
+    /// <summary>
+    /// 没有逐处写出来的还有多少处
+    /// </summary>
+    public const string SweepMore = "runtime.sweep.more";
+
+    /// <summary>
+    /// 平台一侧的叫法
+    /// </summary>
+    public const string SweepPlatform = "runtime.sweep.platform";
+
+    /// <summary>
     /// 租户的独立库没有升级到当前结构版本
     /// </summary>
     public const string TenantSchemaUnavailable = "runtime.schema.tenant_unavailable";

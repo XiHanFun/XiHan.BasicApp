@@ -12,9 +12,10 @@ import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XCombobox, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect, XTagsInput } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
+import { LOCALE_OPTIONS } from '~/constants'
 import { telegramBots as telegramBotsApi } from '~/contracts'
-import { errorText } from '~/utils'
-import { BOT_LANGUAGE_OPTIONS, botLanguageLabel, enabledLabel, enabledOptions } from '../../labels'
+import { errorText, localeLabel } from '~/utils'
+import { enabledLabel, enabledOptions } from '../../labels'
 import { commandOptions, emptyTelegramBotForm, ID_SEPARATORS, MAX_TRANSLATED_LENGTH, telegramBotProblems, telegramBotResource, toCreateBody, toMainCommands, toTelegramBotForm, toUpdateBody } from './telegram-bot'
 
 defineOptions({ name: 'NotificationTelegramBotsView' })
@@ -81,7 +82,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'string',
     width: 110,
     order: 3,
-    render: row => botLanguageLabel(asRow(row).language),
+    render: row => localeLabel(asRow(row).language),
   },
   {
     key: 'enableFallbackReply',
@@ -407,7 +408,7 @@ async function removeRow(row: TelegramBotRow) {
             {{ t('notification.telegram_bots.form.language') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XSelect v-model:value="form.language" name="language" :options="BOT_LANGUAGE_OPTIONS" />
+            <XSelect v-model:value="form.language" name="language" :options="LOCALE_OPTIONS" />
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot>

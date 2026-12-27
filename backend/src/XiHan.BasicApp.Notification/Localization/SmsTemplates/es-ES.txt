@@ -1,0 +1,8 @@
+<!-- sms-login-code -->
+[{{brand}}] Tu código de inicio de sesión es {{code}}. Es válido durante {{minutes}} minutos. No lo compartas.
+
+<!-- sms-verification-code -->
+[{{brand}}] {{title}}: {{code}}. Válido durante {{minutes}} minutos. No lo compartas.
+
+<!-- sms-notification -->
+[{{brand}}] Tienes una notificación nueva: {{title}}. Inicia sesión para verla.

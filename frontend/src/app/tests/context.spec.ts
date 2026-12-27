@@ -61,6 +61,7 @@ function profileOf(userPatch: object = {}) {
       gender: 'Female',
       birthday: '1990-05-04T00:00:00Z',
       country: '中国',
+      language: 'en-US',
       remark: null,
       ...userPatch,
     }),
@@ -101,6 +102,21 @@ describe('应用上下文：壳层接口接到契约操作', () => {
 
   it('登记了控制中心、个人中心与我的消息的路径', () => {
     expect(useAppContext().shellRoutes).toMatchObject({ controlCenter: '/control-center', profile: '/profile', inbox: '/notification/inbox' })
+  })
+
+  it('时区目录：浏览器的清单里没有 UTC 就补在最前，已有的不重复', async () => {
+    const listed = vi.spyOn(Intl, 'supportedValuesOf')
+    onTestFinished(() => listed.mockRestore())
+
+    listed.mockReturnValue(['Asia/Kolkata', 'Asia/Shanghai'])
+    expect((await useAppContext().apis.timeZoneApi.options()).map(zone => [zone.id, zone.baseUtcOffsetMinutes])).toEqual([
+      ['UTC', 0],
+      ['Asia/Kolkata', 330],
+      ['Asia/Shanghai', 480],
+    ])
+
+    listed.mockReturnValue(['Asia/Shanghai', 'UTC'])
+    expect((await useAppContext().apis.timeZoneApi.options()).map(zone => zone.id)).toEqual(['Asia/Shanghai', 'UTC'])
   })
 
   it('收件箱：只看未读走 pending 筛选，条目换成壳层的字段名；标已读发 ids，横幅取 items', async () => {
@@ -1314,6 +1330,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
       gender: 2,
       birthday: '1990-05-04T00:00:00Z',
       country: '中国',
+      language: 'en-US',
       tenantId: null,
       isSystemAccount: false,
       twoFactorEnabled: false,
@@ -1338,6 +1355,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
         gender: 'Unknown',
         birthday: null,
         country: null,
+        language: null,
         remark: '自我介绍',
       }),
       userNameChangedAt: '2026-07-01T00:00:00Z',
@@ -1355,6 +1373,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
       'realName',
       'birthday',
       'country',
+      'language',
     ])
       expect(bare).not.toHaveProperty(key)
   })
@@ -1370,6 +1389,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
       gender: 1,
       birthday: '1990-05-04T00:00:00.000Z',
       country: '中国',
+      language: 'ja-JP',
     })).toMatchObject({ nickName: 'Alice Z' })
     expect(calls).toEqual([
       {
@@ -1381,6 +1401,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
           gender: 'Male',
           birthday: '1990-05-04T00:00:00.000Z',
           country: '中国',
+          language: 'ja-JP',
           remark: null,
         },
       },

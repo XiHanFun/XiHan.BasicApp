@@ -10,7 +10,7 @@ import type { PageQueryMapping, RequestOf, ResponseOf } from '~/contracts'
 import { telegramBots as telegramBotsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { blankToNull } from '~/utils'
-import { DEFAULT_BOT_LANGUAGE } from '../../labels'
+import { DEFAULT_LANGUAGE } from '../../labels'
 
 export type TelegramBotRow = ResponseOf<'telegram-bots.list'>['items'][number]
 
@@ -137,7 +137,7 @@ export function emptyTelegramBotForm(): TelegramBotForm {
     allowedGroupChatIds: [],
     allowedCommands: [],
     broadcastChatIds: [],
-    language: DEFAULT_BOT_LANGUAGE,
+    language: DEFAULT_LANGUAGE,
     enableFallbackReply: false,
     enableTranslation: false,
     isEnabled: true,

@@ -16,8 +16,9 @@ export interface UserProfile {
   gender: number
   birthday?: string
   timeZone?: string
-  language?: string
   country?: string
+  /** 收消息用的语言，没填即用界面语言 */
+  language?: string
   remark?: string
   tenantId?: null | string
   lastLoginTime?: string
@@ -47,7 +48,8 @@ export interface UserProfile {
 
 /**
  * 保存本人资料（后端 `profile.update`，整体覆盖；nickName 即显示名、必填，gender 是壳层的数字 0 未设置 / 1 男 / 2 女，空白当作没填）
- * 资料里没有头像、时区与语言：头像走上传端点与 `profile.remove-avatar`（uploadAvatarApi / removeAvatarApi），时区与语言是偏好
+ * 资料里没有头像与时区：头像走上传端点与 `profile.remove-avatar`（uploadAvatarApi / removeAvatarApi），时区是偏好
+ * language 是收消息用的语言，与偏好里的界面语言是两回事，空着即用界面语言
  */
 export interface UpdateProfileParams {
   nickName: string
@@ -55,6 +57,7 @@ export interface UpdateProfileParams {
   gender: number
   birthday?: string
   country?: string
+  language?: null | string
   remark?: string
 }
 

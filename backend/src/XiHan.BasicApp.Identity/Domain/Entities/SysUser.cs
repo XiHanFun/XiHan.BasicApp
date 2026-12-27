@@ -3,6 +3,7 @@
 
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Entities;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.Framework.Persistence.Abstractions;
 
@@ -140,6 +141,15 @@ public sealed class SysUser : AppAggregateRoot
     /// </summary>
     [SugarColumn(ColumnName = "country", Length = 50, IsNullable = true, ColumnDescription = "国家或地区")]
     public string? Country { get; set; }
+
+    /// <summary>
+    /// 语言
+    /// </summary>
+    /// <remarks>
+    /// 发给这个用户的邮件、短信与站内提醒用的语言，与他把界面切成什么语言无关；取值见 <see cref="MessageLanguages"/>，为空即用他的界面语言
+    /// </remarks>
+    [SugarColumn(ColumnName = "language", Length = MessageLanguages.MaxLength, IsNullable = true, ColumnDescription = "语言（发给用户的消息用）")]
+    public string? Language { get; set; }
 
     /// <summary>
     /// 备注

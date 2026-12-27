@@ -72,7 +72,7 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
 
         var cutoff = clock.GetUtcNow().AddDays(-configured.RetentionDays);
         var total = new Purged(0, 0, 0, 0, 0);
-        var failures = 0;
+        var failures = new SweepFailures();
         var deferred = 0;
         var listedSides = await sides.ListAsync(cancellationToken).ConfigureAwait(false);
         if (!listedSides.TryGetValue(out var sideIds))
@@ -94,13 +94,13 @@ public sealed partial class ChatRetentionJob(ChatPolicy policy, TenantSides side
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                failures++;
+                failures.Add(side, exception);
                 LogPurgeFailed(logger, exception, side);
             }
         }
 
-        LogPurged(logger, configured.RetentionDays, cutoff, total.Messages, total.Reactions, total.Files, total.Calls, total.Participants, deferred, failures);
-        return TenantSides.Outcome(Name, failures);
+        LogPurged(logger, configured.RetentionDays, cutoff, total.Messages, total.Reactions, total.Files, total.Calls, total.Participants, deferred, failures.Count);
+        return await sides.OutcomeAsync(Name, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -3,16 +3,16 @@
 
 using XiHan.Framework.Localization.Abstractions.Locales;
 
-namespace XiHan.BasicApp.Notification;
+namespace XiHan.BasicApp.Contracts.Notification;
 
 /// <summary>
-/// 机器人消息能用的语言
+/// 发消息能用的语言
 /// </summary>
 /// <remarks>
-/// 与界面同一份 10 种区域。机器人渠道的模板按语言各写一份，机器人与会话各记一种，
+/// 与界面同一份 10 种区域。邮件、短信与机器人的模板按语言各写一份；用户资料、机器人与会话各记一种，
 /// <c>/language</c> 的按钮显示的是这里的本地名称
 /// </remarks>
-public static class BotLanguages
+public static class MessageLanguages
 {
     /// <summary>
     /// 没有另外指定时用的语言

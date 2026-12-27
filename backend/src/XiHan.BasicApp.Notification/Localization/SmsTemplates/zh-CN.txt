@@ -1,0 +1,8 @@
+<!-- sms-login-code -->
+【{{brand}}】您的登录验证码为 {{code}}，{{minutes}} 分钟内有效，请勿泄露。
+
+<!-- sms-verification-code -->
+【{{brand}}】{{title}}：{{code}}，{{minutes}} 分钟内有效，请勿泄露。
+
+<!-- sms-notification -->
+【{{brand}}】您有新的通知：{{title}}，详情请登录查看。

@@ -13,9 +13,10 @@ import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { renderTag, SchemaPage, XEditModal, XFieldLabel, XInput, XNumberInput, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
+import { LOCALE_OPTIONS } from '~/constants'
 import { botConfigs as botConfigsApi, BotProvider as PROVIDERS } from '~/contracts'
-import { errorText } from '~/utils'
-import { BOT_LANGUAGE_OPTIONS, botLanguageLabel, botProviderLabel, enabledLabel, enabledOptions } from '../../labels'
+import { errorText, localeLabel } from '~/utils'
+import { botProviderLabel, enabledLabel, enabledOptions } from '../../labels'
 import { BOT_WEBHOOK_HOSTS, botConfigProblems, botConfigResource, emptyBotConfigForm, supportsSigning, toBotConfigForm, toCreateBody, toUpdateBody } from './bot-config'
 
 defineOptions({ name: 'NotificationBotConfigsView' })
@@ -83,7 +84,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'string',
     width: 110,
     order: 4,
-    render: row => botLanguageLabel(asRow(row).language),
+    render: row => localeLabel(asRow(row).language),
   },
   {
     key: 'isDefault',
@@ -375,7 +376,7 @@ async function removeRow(row: BotConfigRow) {
             {{ t('notification.bot_configs.form.language') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XSelect v-model:value="form.language" name="language" :options="BOT_LANGUAGE_OPTIONS" />
+            <XSelect v-model:value="form.language" name="language" :options="LOCALE_OPTIONS" />
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot :invalid="fieldErrors.invalid('webhookUrl')" class="xh-span-2" required>

@@ -159,6 +159,9 @@ function toShellProfile(profile: ProfileResponse): UserProfile {
     ...(profile.user.country
       ? { country: profile.user.country }
       : {}),
+    ...(profile.user.language
+      ? { language: profile.user.language }
+      : {}),
     ...(profile.user.remark
       ? { remark: profile.user.remark }
       : {}),
@@ -506,10 +509,13 @@ function splitRedirectUris(value: string): string[] {
 /** 时区目录：浏览器自带的 IANA 清单（后端时区目录接入后换成 metadata 操作） */
 function timeZoneOptions() {
   const now = new Date()
-  // 浏览器给不出清单时只剩 UTC 可选
-  const ids = typeof Intl.supportedValuesOf === 'function'
+  // 有的浏览器给不出清单，给得出的清单里也常没有 UTC：没有就补在最前
+  const listed = typeof Intl.supportedValuesOf === 'function'
     ? Intl.supportedValuesOf('timeZone')
-    : ['UTC']
+    : []
+  const ids = listed.includes('UTC')
+    ? listed
+    : ['UTC', ...listed]
   return Promise.resolve(ids.map((id) => {
     // 偏移取此刻的，从「GMT+08:00」里解析出分钟数；夏令时地区会随季节变，零时区只写「GMT」、按 0 算
     const parts = new Intl.DateTimeFormat('en-US', { timeZone: id, timeZoneName: 'longOffset' }).formatToParts(now)
@@ -593,6 +599,7 @@ export function registerApplicationContext(router: Router): void {
       gender: genderOf(input.gender),
       birthday: input.birthday ?? null,
       country: input.country ?? null,
+      language: input.language ?? null,
       remark: input.remark ?? null,
     })),
     // 头像：普通端点 POST /api/profile/avatar（multipart 字段 file，带上传进度），后端按文件头只认 JPEG / PNG、不超过 2 MB，上传即换成本人的头像并回收旧的

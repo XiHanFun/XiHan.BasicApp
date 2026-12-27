@@ -43,6 +43,7 @@ export default {
         real_name: 'Echter Name',
         birthday: 'Geburtstag',
         country: 'Land/Region',
+        language: 'Sprache',
         remark: 'Bemerkung',
         is_external_member: 'Externes Mitglied',
       },
@@ -86,6 +87,8 @@ export default {
       form_external_hint: 'Externes Mitglied: Profil, Status und Sicherheitseinstellungen verwaltet der Heimat-Mandant, hier sind sie schreibgeschützt. Rollen und Abteilungen in diesem Mandanten passen Sie über „Rollen zuweisen“ und „Abteilungen“ an.',
       form_support_hint: 'Support: ein Plattformkonto. Profil, Status und Sicherheitseinstellungen verwaltet die Plattform, hier sind sie schreibgeschützt. In diesem Mandanten lassen sich über „Rollen zuweisen“ nur Rollen vergeben.',
       country_placeholder: 'z. B. CN',
+      language_placeholder: 'Leer: Oberflächensprache',
+      language_hint: 'E-Mails, SMS und interne Hinweise werden in dieser Sprache gesendet, unabhängig von der Sprache der Oberfläche',
       two_factor_email: 'E-Mail',
       two_factor_phone: 'SMS',
       badge: {

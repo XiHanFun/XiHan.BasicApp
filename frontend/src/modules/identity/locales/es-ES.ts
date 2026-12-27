@@ -43,6 +43,7 @@ export default {
         real_name: 'Nombre real',
         birthday: 'Fecha de nacimiento',
         country: 'País/Región',
+        language: 'Idioma',
         remark: 'Observación',
         is_external_member: 'Miembro externo',
       },
@@ -86,6 +87,8 @@ export default {
       form_external_hint: 'Miembro externo: el perfil, el estado y la seguridad los gestiona su inquilino de origen, así que aquí son de solo lectura. Los roles y departamentos en este inquilino se ajustan con «Asignar roles» y «Departamentos».',
       form_support_hint: 'Soporte: una cuenta de plataforma. El perfil, el estado y la seguridad los gestiona la plataforma, así que aquí son de solo lectura. En este inquilino solo se le pueden dar roles con «Asignar roles».',
       country_placeholder: 'p. ej. CN',
+      language_placeholder: 'Si está vacío, el de la interfaz',
+      language_hint: 'Los correos, SMS y avisos internos se envían en este idioma, sin importar el idioma de la interfaz',
       two_factor_email: 'Correo',
       two_factor_phone: 'SMS',
       badge: {

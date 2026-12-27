@@ -3,11 +3,17 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
-import { DEFAULT_LOCALE, FALLBACK_LOCALE, LOCALE_KEY, SUPPORTED_LOCALES } from '~/constants'
+import { DEFAULT_LOCALE, FALLBACK_LOCALE, LOCALE_KEY, LOCALE_OPTIONS, SUPPORTED_LOCALES } from '~/constants'
 import { LocalStorage } from './storage'
+import { orDash } from './text'
 
 /** 繁体中文：台湾 / 香港 / 澳门地区码，或 zh-Hant 文字码 */
 const TRADITIONAL_CHINESE = /^zh-(?:tw|hk|mo|hant)(?:-|$)/i
+
+/** 一种语言的本名；没有的显示短横线，清单外的原样显示 */
+export function localeLabel(locale: null | string | undefined): string {
+  return LOCALE_OPTIONS.find(option => option.value === locale)?.label ?? orDash(locale)
+}
 
 /**
  * 按浏览器语言清单的偏好顺序比对出一个已上架语言

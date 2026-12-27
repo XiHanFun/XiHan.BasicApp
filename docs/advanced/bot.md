@@ -124,13 +124,13 @@ context.Services.AddBotAction<HoldOrderAction>();
 
 ## 让每个群用自己的语言
 
-同一个编码可以按语言各建一份模板。发的时候先用群里选过的语言，没选过用机器人的「缺省语言」，都没有就用简体中文那份。
+同一个编码可以按语言各建一份模板。发的时候先用群里选过的语言，没选过用机器人的「缺省语言」。后台没有这种语言的，用随程序发布的那份；自己在后台建的编码没有随程序发布的，就用简体中文那份。
 
 群里换语言发 `/language`，会列出 10 种语言的按钮，也可以直接写 `/language en`。群里只有管理员能换。
 
 ## 加一个自己的命令
 
-内置命令有 `/start`、`/help`、`/myid`、`/bind`、`/language`。要加 `/stock A001` 这样查库存的，写一个处理器：
+内置命令有 `/start`、`/help`、`/myid`、`/bind`、`/language`，它们的回复在「消息中心 › 消息模板」里能改（见下一节）。要加 `/stock A001` 这样查库存的，写一个处理器：
 
 ```csharp [Bots/StockCommand.cs]
 public sealed class StockCommand(StockQueries stock) : ITelegramCommandHandler
@@ -139,13 +139,11 @@ public sealed class StockCommand(StockQueries stock) : ITelegramCommandHandler
 
     public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
     {
-        var text = await stock.DescribeAsync(arguments, context.CancellationToken).ConfigureAwait(false);
-        await context.ReplyAsync(text).ConfigureAwait(false);
+        var found = await stock.FindAsync(arguments, context.CancellationToken).ConfigureAwait(false);
+        await context.ReplyTemplateAsync(MyPackageBotTemplates.Stock, ("sku", found.Sku), ("quantity", found.Quantity)).ConfigureAwait(false);
     }
 }
 ```
-
-回复缺省是纯文本；要写 Markdown，第二个参数给 `TelegramNotifier.Markdown`。
 
 ```csharp
 context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
@@ -156,6 +154,57 @@ context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
 登记后，编辑机器人时的「命令白名单」里就能选到它。白名单不选即不限，已经选过几个的，要把新命令也选上才能用。
 
 群里的命令默认不理。自己人的群，把 ChatId 加进机器人的「群组白名单」；客户的群，用下面的群绑定。
+
+## 回复写成模板
+
+回复的文字不写在代码里，写成模板文件，随程序一起发布，运营还能在后台改。
+
+第一步，在包里建 `Localization/BotTemplates` 目录，10 种语言各一个文件，如 `zh-CN.md`。每份模板以独占一行的编码开头：
+
+```md
+<!-- bot-mypackage-stock -->
+货号：`{{ sku }}`
+库存：{{ quantity }}
+```
+
+第二步，在 `.csproj` 里嵌入这些文件：
+
+```xml
+<EmbeddedResource Include="Localization/BotTemplates/*.md" LogicalName="BotTemplates/%(Filename)%(Extension)" />
+```
+
+第三步，写下每份模板的编码、名称和能用的变量，在 `Configure` 里登记：
+
+```csharp [MyPackageBotTemplates.cs]
+public static class MyPackageBotTemplates
+{
+    public const string Stock = "bot-mypackage-stock";
+
+    public static BotTemplateCatalog Catalog { get; } = BotTemplateCatalog.FromEmbeddedResources(
+        1000,
+        typeof(MyPackageBotTemplates),
+        new BotTemplateDefinition(Stock, "库存查询", new BotTemplateVariable("sku", "货号"), new BotTemplateVariable("quantity", "库存数量")));
+}
+```
+
+```csharp
+context.Services.AddBotTemplates(MyPackageBotTemplates.Catalog);
+```
+
+`1000` 是这组模板在后台列表里从几号排起。少写一种语言、漏写一份、语法写错，启动时就报错。
+
+模板是 Scriban 语法，支持 `if`、`for`，写法照着自带的 `Notification/Localization/BotTemplates/zh-CN.md`：
+
+- 变量的值按字面显示，用户写的 `*`、`_` 不会变成格式。要点一下就能复制的，在模板里用反引号包住变量。
+- 值本身就是写好的 Markdown，用 `new BotMarkup(text)` 传。
+- 列表传字典的集合，每一项用 `MessageArguments.Of` 建；登记时把字段写进 `BotTemplateVariable` 的第三个参数。
+- 没有值的传 `null` 或空串，模板里用 <code v-pre>{{ if name }}</code> 判断。
+
+跑一遍种子，10 种语言各一份就出现在「消息中心 › 消息模板」里，说明列写着能用的变量，页面上能按语言筛选。运营改过的，以后升级不会覆盖；没改过的跟着新版本走。停用、删掉或写坏了，机器人改用程序自带的那份，不会没有回复。
+
+租户建同编码的，只对绑定到这个租户的群生效。
+
+后台作业里没有 `context`，注入 `BotTemplates`，用它的 `RenderAsync` 渲染，发出时把解析模式写成 `TelegramNotifier.Markdown`。按钮、弹窗和命令菜单里的说明不能带格式，仍写在[多语言文件](/basics/i18n)里。
 
 ## 认出这是哪个客户的群
 

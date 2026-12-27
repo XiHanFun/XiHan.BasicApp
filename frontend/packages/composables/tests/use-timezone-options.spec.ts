@@ -1,8 +1,7 @@
 /**
  * useTimezoneOptions 时区目录单元测试
  * 职责：锁定「模块级缓存一个会话只拉一次」「并发共享同一次请求」「失败静默兜底空目录」，
- * label 只由 IANA ID + 自算偏移拼成（不用后端 displayName），
- * 常用时区按 COMMON_TIMEZONE_IDS 顺序取且缺项跳过，withCurrent 的补位规则
+ * label 只由 IANA ID + 自算偏移拼成（不用后端 displayName），withCurrent 的补位规则
  */
 import { describe, expect, it, vi } from 'vitest'
 
@@ -45,15 +44,6 @@ const catalog: TimeZoneDto[] = [
   dto('Pacific/Marquesas', -570),
   dto('Europe/London', 0),
 ]
-
-describe('useTimezoneOptions 常量约定', () => {
-  it('常用时区清单无重复项，且以 UTC 打头', async () => {
-    const { COMMON_TIMEZONE_IDS } = await bootstrap(async () => [])
-
-    expect(new Set(COMMON_TIMEZONE_IDS).size).toBe(COMMON_TIMEZONE_IDS.length)
-    expect(COMMON_TIMEZONE_IDS[0]).toBe('UTC')
-  })
-})
 
 describe('useTimezoneOptions 拉取与缓存', () => {
   it('首次 ensureLoaded 拉取一次目录', async () => {
@@ -201,46 +191,6 @@ describe('useTimezoneOptions 展示文本', () => {
     await tz.ensureLoaded()
 
     expect(tz.options.value.find(item => item.value === 'America/New_York')?.offsetMinutes).toBe(-300)
-  })
-})
-
-describe('useTimezoneOptions.commonOptions', () => {
-  it('按常用清单的顺序取，而不是后端目录顺序', async () => {
-    const { useTimezoneOptions } = await bootstrap(async () => catalog)
-    const tz = useTimezoneOptions()
-    await tz.ensureLoaded()
-
-    expect(tz.commonOptions.value.map(item => item.value))
-      .toEqual([
-        'UTC',
-        'Asia/Shanghai',
-        'Europe/London',
-        'America/New_York',
-      ])
-  })
-
-  it('目录里没有的常用条目自动跳过，不留空洞', async () => {
-    const { useTimezoneOptions } = await bootstrap(async () => [
-      dto('UTC', 0),
-    ])
-    const tz = useTimezoneOptions()
-    await tz.ensureLoaded()
-
-    expect(tz.commonOptions.value.map(item => item.value)).toEqual(['UTC'])
-  })
-
-  it('目录未加载时常用列表为空数组而不是报错', async () => {
-    const { useTimezoneOptions } = await bootstrap(async () => catalog)
-
-    expect(useTimezoneOptions().commonOptions.value).toEqual([])
-  })
-
-  it('常用条目复用完整目录里的同一个对象，不另行硬编码', async () => {
-    const { useTimezoneOptions } = await bootstrap(async () => catalog)
-    const tz = useTimezoneOptions()
-    await tz.ensureLoaded()
-
-    expect(tz.commonOptions.value[0]).toBe(tz.options.value.find(item => item.value === 'UTC'))
   })
 })
 

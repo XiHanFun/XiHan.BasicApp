@@ -48,7 +48,7 @@ public sealed partial class TemporaryFilePurgeJob(TenantSides sides, IServiceSco
         ArgumentNullException.ThrowIfNull(context);
         var cancellationToken = context.CancellationToken;
         var purged = 0;
-        var failures = 0;
+        var failures = new SweepFailures();
         var deferred = 0;
         var listedSides = await sides.ListAsync(cancellationToken).ConfigureAwait(false);
         if (!listedSides.TryGetValue(out var sideIds))
@@ -80,14 +80,14 @@ public sealed partial class TemporaryFilePurgeJob(TenantSides sides, IServiceSco
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                failures++;
+                failures.Add(side, exception);
                 LogPurgeFailed(logger, exception, side);
             }
         }
 
         // 有一侧失败，这次运行就算失败；有剩余不算失败，只写进日志
-        LogPurged(logger, purged, deferred, failures);
-        return TenantSides.Outcome(Name, failures);
+        LogPurged(logger, purged, deferred, failures.Count);
+        return await sides.OutcomeAsync(Name, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

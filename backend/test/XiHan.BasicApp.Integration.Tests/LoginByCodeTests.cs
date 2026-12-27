@@ -114,7 +114,7 @@ public sealed class LoginByCodeTests : IDisposable
         });
         await using var running = server;
         await SendAsync(server, HttpMethod.Post, "/api/email-configs", new { code = "primary", name = "Primary", smtpHost = "smtp.example.com", smtpPort = 465, fromEmail = "noreply@example.com", userName = "noreply", password = "s3cret-pass" }, platform);
-        await SendAsync(server, HttpMethod.Post, "/api/sms-configs", new { code = "ali", name = "Aliyun", provider = "Aliyun", accessKeyId = "id", accessKeySecret = "ali-secret", signName = "Acme", templateMap = """{"auth-sms-login-code":"SMS_0003"}""" }, platform);
+        await SendAsync(server, HttpMethod.Post, "/api/sms-configs", new { code = "ali", name = "Aliyun", provider = "Aliyun", accessKeyId = "id", accessKeySecret = "ali-secret", signName = "Acme", templateMap = """{"sms-login-code":"SMS_0003"}""" }, platform);
         await SendAsync(server, HttpMethod.Post, "/api/users", new { userName = "ann", displayName = "Ann", password = "Pass@123456", email = "Ann@Example.com", phoneNumber = "13800000000" }, platform);
         await SendAsync(server, HttpMethod.Post, "/api/users", new { userName = "cara", displayName = "Cara", password = "Pass@123456", email = "dup@example.com" }, platform);
         await SendAsync(server, HttpMethod.Post, "/api/users", new { userName = "dan", displayName = "Dan", password = "Pass@123456", email = "dup@example.com" }, platform);

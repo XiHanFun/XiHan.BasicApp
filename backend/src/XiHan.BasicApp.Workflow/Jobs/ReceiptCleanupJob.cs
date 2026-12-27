@@ -61,7 +61,7 @@ public sealed partial class ReceiptCleanupJob(TenantSides sides, IServiceScopeFa
         }
 
         var removed = 0L;
-        var failures = 0;
+        var failures = new SweepFailures();
         foreach (var side in sideIds)
         {
             try
@@ -71,13 +71,13 @@ public sealed partial class ReceiptCleanupJob(TenantSides sides, IServiceScopeFa
             // 一侧失败记下来接着清别的；取消不算失败，照常往外抛
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                failures++;
+                failures.Add(side, exception);
                 LogPurgeFailed(logger, exception, side);
             }
         }
 
-        LogPurged(logger, cutoff, removed, failures);
-        return TenantSides.Outcome(Name, failures);
+        LogPurged(logger, cutoff, removed, failures.Count);
+        return await sides.OutcomeAsync(Name, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

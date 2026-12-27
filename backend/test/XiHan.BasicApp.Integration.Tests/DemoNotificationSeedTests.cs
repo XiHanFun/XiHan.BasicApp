@@ -230,7 +230,7 @@ public sealed class DemoNotificationSeedTests : IDisposable
         var winter = Titled(notices, "关于调整冬季考勤打卡时间的通知");
         var fanout = demoEmails.Where(e => Has(e, "businessId") && Text(e, "businessId") == Text(winter, "id")).ToList();
         Assert.NotEmpty(fanout);
-        Assert.All(fanout, static e => Assert.Equal(("notification", "notification-email"), (Text(e, "businessType"), Text(e, "templateCode"))));
+        Assert.All(fanout, static e => Assert.Equal(("notification", "email-notification"), (Text(e, "businessType"), Text(e, "templateCode"))));
         Assert.All(fanout, static e => Assert.Contains("【演示租户】", Text(e, "subject"), StringComparison.Ordinal));
         Assert.All(demoEmails.Where(static e => Has(e, "businessType") && Text(e, "businessType") == "identity.verification"), static e => Assert.False(Has(e, "content") && Text(e, "content").Length > 0));
         var demoSms = await ListAsync(server, "/api/sms:list", admin);
@@ -245,9 +245,10 @@ public sealed class DemoNotificationSeedTests : IDisposable
         // 模板：租户覆盖平台同编码的、自己的与停用的都有
         var templates = await ListAsync(server, "/api/message-templates:list", admin);
         var own = templates.Where(static t => !t.GetProperty("isPlatform").GetBoolean()).ToList();
-        Assert.Contains(own, static t => Text(t, "code") == "notification-email");
+        Assert.Contains(own, static t => Text(t, "code") == "email-notification");
+        Assert.All(own, static t => Assert.Equal("zh-CN", Text(t, "language")));
         Assert.Contains(own, static t => Text(t, "code") == "demo-weekly-report");
-        Assert.Equal("zh-CN", Text(own.Single(static t => Text(t, "code") == "demo-release-bot"), "language"));
+        Assert.Contains(own, static t => Text(t, "code") == "demo-release-bot");
         Assert.Contains(own, static t => !t.GetProperty("isEnabled").GetBoolean());
         Assert.Contains(await ListAsync(server, "/api/message-templates:list", superadmin), static t => !t.GetProperty("isEnabled").GetBoolean());
 

@@ -4,8 +4,8 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
-using XiHan.BasicApp.Contracts.Notification;
 using XiHan.Framework.Localization.Abstractions.Messages;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 
@@ -302,7 +302,7 @@ public sealed class TelegramCatalog
     public ITelegramCallbackHandler? Callback(string action) => _callbacks.GetValueOrDefault(action);
 
     /// <summary>
-    /// <c>/help</c> 的列表
+    /// 一个人在一个机器人里能用的命令（<c>/help</c> 的列表）
     /// </summary>
     /// <remarks>
     /// 按命令白名单过滤、非管理员不列只给管理员的、按登记顺序、不列别名
@@ -311,14 +311,14 @@ public sealed class TelegramCatalog
     /// <param name="isAdmin">是否管理员</param>
     /// <param name="localizer">翻译命令说明</param>
     /// <param name="language">语言</param>
-    /// <returns>各行</returns>
-    public IReadOnlyList<string> HelpLines(TelegramBot bot, bool isAdmin, IMessageLocalizer localizer, string language)
+    /// <returns>命令名与说明，没写说明的为空</returns>
+    public IReadOnlyList<(string Name, string? Description)> Available(TelegramBot bot, bool isAdmin, IMessageLocalizer localizer, string language)
     {
         ArgumentNullException.ThrowIfNull(bot);
         ArgumentNullException.ThrowIfNull(localizer);
         return _routes
             .Where(r => r.IsAllowed(bot.AllowedCommands) && (isAdmin || !r.Command.AdminOnly))
-            .Select(r => string.IsNullOrWhiteSpace(r.Command.Description) ? r.Command.Name : $"{r.Command.Name} - {localizer.TextOf(r.Command.Description, language)}")
+            .Select(r => (r.Command.Name, string.IsNullOrWhiteSpace(r.Command.Description) ? null : localizer.TextOf(r.Command.Description, language)))
             .ToList();
     }
 
@@ -371,7 +371,7 @@ public sealed class StartCommandHandler : ITelegramCommandHandler
     {
         ArgumentNullException.ThrowIfNull(context);
         var name = string.IsNullOrWhiteSpace(context.Bot.Username) ? context.Bot.Name : context.Bot.Username;
-        await context.ReplyAsync(context.Text(NotificationMessages.TelegramStart, ("bot", name))).ConfigureAwait(false);
+        await context.ReplyTemplateAsync(NotificationBotTemplates.Start, ("bot", name)).ConfigureAwait(false);
     }
 }
 
@@ -379,7 +379,7 @@ public sealed class StartCommandHandler : ITelegramCommandHandler
 /// 内置 <c>/help</c>（别名 <c>/h</c>）
 /// </summary>
 /// <remarks>
-/// 「可用命令：」加每行一条；列表为空即不发
+/// 只列这个人在这个机器人里能用的；一条都没有即不发
 /// </remarks>
 public sealed class HelpCommandHandler : ITelegramCommandHandler
 {
@@ -390,13 +390,13 @@ public sealed class HelpCommandHandler : ITelegramCommandHandler
     public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var lines = context.Catalog.HelpLines(context.Bot, context.IsAdmin, context.Localizer, context.Language);
-        if (lines.Count == 0)
+        var commands = context.Catalog.Available(context.Bot, context.IsAdmin, context.Localizer, context.Language);
+        if (commands.Count == 0)
         {
             return;
         }
 
-        await context.ReplyAsync(string.Join(Environment.NewLine, lines.Prepend(context.Text(NotificationMessages.TelegramHelpTitle)))).ConfigureAwait(false);
+        await context.ReplyTemplateAsync(NotificationBotTemplates.Help, ("commands", commands.Select(static c => MessageArguments.Of(("name", c.Name), ("description", c.Description))))).ConfigureAwait(false);
     }
 }
 
@@ -404,7 +404,7 @@ public sealed class HelpCommandHandler : ITelegramCommandHandler
 /// 内置 <c>/myid</c>（别名 <c>/id</c>）：会话与用户 ID
 /// </summary>
 /// <remarks>
-/// 两个 ID 用等宽字发出，在 Telegram 里点一下就复制；不带千分位
+/// 模板里两个 ID 写在反引号里，在 Telegram 里点一下就复制
 /// </remarks>
 public sealed class MyIdCommandHandler : ITelegramCommandHandler
 {
@@ -415,11 +415,6 @@ public sealed class MyIdCommandHandler : ITelegramCommandHandler
     public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
     {
         ArgumentNullException.ThrowIfNull(context);
-        // 先转成文字再填进去，免得按区域格式化出千分位
-        var text = context.Text(
-            NotificationMessages.TelegramMyId,
-            ("chatId", BotText.Code(context.Update.ChatId.ToString(CultureInfo.InvariantCulture))),
-            ("userId", BotText.Code(context.Update.UserId.ToString(CultureInfo.InvariantCulture))));
-        await context.ReplyAsync(text, TelegramNotifier.Markdown).ConfigureAwait(false);
+        await context.ReplyTemplateAsync(NotificationBotTemplates.MyId, ("chat_id", context.Update.ChatId), ("user_id", context.Update.UserId)).ConfigureAwait(false);
     }
 }

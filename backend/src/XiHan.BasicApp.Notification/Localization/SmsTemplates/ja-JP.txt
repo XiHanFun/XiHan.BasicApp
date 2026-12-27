@@ -1,0 +1,8 @@
+<!-- sms-login-code -->
+【{{brand}}】ログイン確認コードは {{code}} です。有効期限は {{minutes}} 分です。誰にも教えないでください。
+
+<!-- sms-verification-code -->
+【{{brand}}】{{title}}：{{code}}。有効期限は {{minutes}} 分です。誰にも教えないでください。
+
+<!-- sms-notification -->
+【{{brand}}】新しい通知があります：{{title}}。詳しくはログインしてご確認ください。

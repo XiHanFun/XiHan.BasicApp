@@ -12,7 +12,7 @@ src/XiHan.BasicApp.<包>/
 ├─ <包>Messages.cs         消息键常量与 Catalog
 ├─ <包>Errors.cs           错误码常量 <包大写>_<KIND>_<NNN>（与框架同前缀的从 101 起编）
 ├─ <包>JsonContext.cs      本包全部请求 / 响应 / 推送载荷的源生成上下文（枚举按字符串）
-├─ Localization/<区域>.json × 10
+├─ Localization/<区域>.json × 10      # 有机器人回复的包另有 Localization/BotTemplates/<区域>.md × 10，邮件与短信的缺省模板同样 × 10，写在 Localization/EmailTemplates/、SmsTemplates/
 ├─ Domain/  Operations/<资源 Pascal>/  Queries/  Handlers/  Middleware/  Jobs/  Infrastructure/  Seeds/  Schema/
 ```
 

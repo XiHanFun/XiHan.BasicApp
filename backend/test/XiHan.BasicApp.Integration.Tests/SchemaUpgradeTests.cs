@@ -343,6 +343,34 @@ public sealed class SchemaUpgradeTests
         Assert.Equal([1, 3, 3, 3, 2, 2], await client.Ado.SqlQueryAsync<int>("SELECT content_format FROM sys_message_template ORDER BY id"));
     }
 
+    [Theory]
+    [InlineData("PostgreSql", "postgresql")]
+    [InlineData("MySql", "mysql")]
+    [InlineData("SqlServer", "sqlserver")]
+    public async Task MessageTemplateCodesScript_DeletesTheOldTemplates_AndCanRunAgain(string databaseType, string provider)
+    {
+        await using var database = ExternalDatabase.Create(databaseType);
+        static string Row(int id, string owner, string code, int channel, string language) => $"INSERT INTO sys_message_template (id, owner_tenant_id, code, channel, language) VALUES ({id}, '{owner}', '{code}', {channel}, '{language}')";
+        database.Execute(
+            "CREATE TABLE sys_message_template (id int PRIMARY KEY, owner_tenant_id varchar(64) NOT NULL, code varchar(64) NOT NULL, channel int NOT NULL, language varchar(16) NOT NULL)",
+            Row(1, "platform", "notification-bot", 8, "zh-CN"),
+            Row(2, "platform", "auth-email-login-code", 2, string.Empty),
+            Row(3, "contoso", "notification-sms", 4, string.Empty),
+            Row(4, "platform", "email-login-code", 2, "en-US"),
+            Row(5, "contoso", "order-shipped", 2, string.Empty),
+            Row(6, "contoso", "order-shipped", 4, string.Empty),
+            Row(7, "contoso", "order-shipped", 1, string.Empty));
+
+        // 整个版本会重跑，所以要能连跑两遍
+        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "6.10.1", provider, "0001-message-template-codes.sql"), TestContext.Current.CancellationToken);
+        database.Execute(script, script);
+
+        // 旧编码的不分平台与租户都删掉；新编码的与自己另起编码的留着，邮件与短信没有语言的算作简体中文，站内通知仍不分语言
+        using var client = new SqlSugarClient(new ConnectionConfig { DbType = DatabaseProviders.Parse(provider), ConnectionString = database.ConnectionString, IsAutoCloseConnection = true });
+        Assert.Equal([4, 5, 6, 7], await client.Ado.SqlQueryAsync<int>("SELECT id FROM sys_message_template ORDER BY id"));
+        Assert.Equal(["en-US", "zh-CN", "zh-CN", string.Empty], await client.Ado.SqlQueryAsync<string>("SELECT language FROM sys_message_template ORDER BY id"));
+    }
+
     [Fact]
     public void Scripts_AreDiscoveredByVersionAndDatabaseType_AndBadDirectoriesFail()
     {

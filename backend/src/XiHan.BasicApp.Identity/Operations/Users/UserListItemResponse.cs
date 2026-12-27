@@ -28,6 +28,7 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="Gender">性别</param>
 /// <param name="Birthday">生日</param>
 /// <param name="Country">国家或地区</param>
+/// <param name="Language">收消息用的语言；没填为空，用界面语言</param>
 /// <param name="Remark">备注</param>
 /// <param name="LastLoginIp">最近一次登录的 IP；运维支持成员在租户一侧为空</param>
 /// <param name="IsExternalMember">是否外部成员：注册在别处、以成员身份加入当前租户，账号由注册地维护</param>
@@ -54,6 +55,7 @@ public sealed record UserListItemResponse(
     UserGender Gender,
     DateTimeOffset? Birthday,
     string? Country,
+    string? Language,
     string? Remark,
     string? LastLoginIp,
     bool IsExternalMember,
@@ -95,6 +97,7 @@ public sealed record UserListItemResponse(
             user.Gender,
             user.Birthday,
             user.Country,
+            user.Language,
             user.Remark,
             user.LastLoginIp,
             user.IsExternalMember,

@@ -19,9 +19,9 @@ import DataScopeDimensionFields from '@/modules/access/views/roles/components/Da
 import GrantConditionsDrawer from '@/modules/access/views/roles/components/GrantConditionsDrawer.vue'
 import { deleteConfirmText, Icon, renderCopyField, renderRowActionMenu, renderTag, schemaGuideTarget, SchemaPage, XDataTable, XDatePicker, XEditModal, XFieldLabel, XGrantTransfer, XInput, XNumberInput, XPermissionTransfer, XSelect, XUserAvatar } from '~/components'
 import { dialog, runWithToast, toast, toastLoadFailed, useFieldErrors } from '~/composables'
-import { PLATFORM_TENANT_ID } from '~/constants'
+import { LOCALE_OPTIONS, PLATFORM_TENANT_ID } from '~/constants'
 import { useAuthStore, useUserStore } from '~/stores'
-import { formatDate, generateTempPassword, IP_ALLOW_LIST_MAX, orDash } from '~/utils'
+import { formatDate, generateTempPassword, IP_ALLOW_LIST_MAX, localeLabel, orDash } from '~/utils'
 import { deviceLabel, formatDuration } from '../online-users/use-online-users'
 import { useUserDataScope } from './use-user-data-scope'
 import { useUserDepartments } from './use-user-departments'
@@ -306,6 +306,16 @@ const fields = computed<ListFieldSchema[]>(() => [
     width: 120,
     order: 3.5,
   },
+  {
+    key: 'language',
+    title: t('identity.users.fields.language'),
+    dataType: 'enum',
+    options: LOCALE_OPTIONS,
+    exportable: true,
+    render: row => localeLabel(asRow(row).language),
+    width: 110,
+    order: 3.6,
+  },
   // 平台看得见全部用户，注册地一列才有区分意义；租户里的外部成员在用户信息列带标记
   ...(isPlatformCaller()
     ? [
@@ -452,6 +462,14 @@ const importFields = computed<ListFieldSchema[]>(() => [
     title: t('identity.users.fields.country'),
     dataType: 'string',
     order: 8,
+  },
+  {
+    key: 'language',
+    title: t('identity.users.fields.language'),
+    dataType: 'enum',
+    options: LOCALE_OPTIONS,
+    importHint: t('identity.users.language_placeholder'),
+    order: 8.5,
   },
   // 部门只在租户侧
   ...(isPlatformCaller()
@@ -1355,6 +1373,14 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
             <XInput v-model:value="editor.form.country" name="country" clearable :max-length="50" :placeholder="t('identity.users.country_placeholder')" :disabled="editor.readonly.value" />
           </XhFieldControl>
         </XhFieldRoot>
+        <XhFieldRoot>
+          <XFieldLabel :help="t('identity.users.language_hint')">
+            {{ t('identity.users.fields.language') }}
+          </XFieldLabel>
+          <XhFieldControl>
+            <XSelect v-model:value="editor.form.language" name="language" clearable :options="LOCALE_OPTIONS" :placeholder="t('identity.users.language_placeholder')" :disabled="editor.readonly.value" />
+          </XhFieldControl>
+        </XhFieldRoot>
         <XhFieldRoot v-if="!editor.isEdit.value">
           <XhFieldLabel>{{ t('identity.users.fields.password') }}</XhFieldLabel>
           <XhFieldControl>
@@ -1480,6 +1506,10 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.country') }}</XhDescriptionsLabel>
               <XhDescriptionsValue>{{ orDash(detail.user.value.country) }}</XhDescriptionsValue>
+            </XhDescriptionsItem>
+            <XhDescriptionsItem>
+              <XhDescriptionsLabel>{{ t('identity.users.fields.language') }}</XhDescriptionsLabel>
+              <XhDescriptionsValue>{{ localeLabel(detail.user.value.language) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('identity.users.fields.home_tenant') }}</XhDescriptionsLabel>

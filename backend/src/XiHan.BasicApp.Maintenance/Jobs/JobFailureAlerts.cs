@@ -145,13 +145,13 @@ public sealed record JobAlertSettings(bool IsEnabled, IReadOnlyList<string> Role
 /// <remarks>
 /// 订阅调度的 <see cref="SchedulingTopics.RunFailed"/> 与 <see cref="SchedulingTopics.RunLost"/>（竞争消费，平台一侧）
 /// 失败的这一次之后还会重试的不发（第几次尝试不超过作业的重试次数）；同一作业冷却期内不再发，冷却记在共享缓存里、多实例共用
-/// 收件人是参数里平台角色的成员，经 Notification 的站内投递发「系统」类站内信，链接到定时任务页；文案按收件人的界面语言出，失败原因是进程缺省区域的
+/// 收件人是参数里平台角色的成员，经 Notification 的站内投递发「系统」类站内信，链接到定时任务页；文案按收件人的语言出，失败原因是进程缺省区域的
 /// Notification 没装时不发；参数写错、投递失败即处理失败，由消息重投
 /// </remarks>
 /// <param name="scheduler">调度器（查作业的重试策略）</param>
 /// <param name="members">角色成员</param>
 /// <param name="deliveries">站内投递（Notification 实现）</param>
-/// <param name="locales">用户的界面语言</param>
+/// <param name="locales">用户收消息用的语言</param>
 /// <param name="localizer">文案</param>
 /// <param name="cache">共享缓存（冷却）</param>
 /// <param name="logger">日志</param>
@@ -235,7 +235,7 @@ public sealed partial class JobFailureAlertHandler(
             return Result.Success();
         }
 
-        // 按收件人的界面语言分组，各组收到自己语言的文案；没设过语言的用缺省
+        // 按收件人的语言分组，各组收到自己语言的文案；没有的用缺省
         var preferred = await locales.PreferredAsync(recipients, context.CancellationToken).ConfigureAwait(false);
         var fallback = localizer.Options.Resolve(context);
         foreach (var group in recipients.GroupBy(u => preferred.TryGetValue(u, out var locale) ? localizer.Options.Negotiate([locale]) : fallback, StringComparer.Ordinal))

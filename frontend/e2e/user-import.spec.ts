@@ -13,8 +13,8 @@ test('超管批量导入用户', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: '导入数据' })
   await dialog.getByRole('textbox', { name: '初始密码' }).fill(imported.password)
   const csv = [
-    '用户名,显示名,邮箱',
-    `${imported.username},导入 ${RUN},${imported.username}@e2e.test`,
+    '用户名,显示名,邮箱,语言',
+    `${imported.username},导入 ${RUN},${imported.username}@e2e.test,English`,
     `BAD-${RUN},不合格`,
   ].join('\r\n')
   await dialog.locator('input[type="file"]').setInputFiles({
@@ -31,7 +31,10 @@ test('超管批量导入用户', async ({ page }) => {
   await expect(dialog.getByRole('button', { name: '下载失败行' })).toBeVisible()
   await dialog.getByRole('button', { name: '完成' }).click()
   await expect(dialog).toBeHidden()
-  await expect(await search(page, imported.username, '关键字')).toContainText(`@${imported.username}`)
+  const listed = await search(page, imported.username, '关键字')
+  await expect(listed).toContainText(`@${imported.username}`)
+  // 语言在文件里写本名，存下的是代码，列表再显示回本名
+  await expect(listed).toContainText('English')
 
   await page.getByRole('banner').getByRole('button', { name: '超级管理员' }).click()
   await page.getByRole('menuitem', { name: '退出登录' }).click()

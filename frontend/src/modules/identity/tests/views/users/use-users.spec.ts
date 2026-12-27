@@ -27,6 +27,7 @@ function user(id: string, userName: string, extra: Record<string, unknown> = {})
     gender: 'Unknown',
     birthday: null,
     country: null,
+    language: null,
     remark: null,
     lastLoginIp: null,
     isExternalMember: false,
@@ -56,6 +57,7 @@ function problemsOf(form: Partial<UserForm>, isEdit = false) {
     gender: 'Unknown',
     birthday: null,
     country: '',
+    language: null,
     remark: '',
     ...form,
   }
@@ -381,6 +383,7 @@ describe('useUserEditor', () => {
       gender: null,
       birthday: null,
       country: null,
+      language: null,
       remark: null,
     })
 
@@ -393,6 +396,7 @@ describe('useUserEditor', () => {
       gender: 'Male',
       birthday: Date.UTC(1990, 4, 1),
       country: ' CN ',
+      language: 'en-US',
       remark: ' 财务 ',
     })
     await editor.submit()
@@ -403,6 +407,7 @@ describe('useUserEditor', () => {
       gender: 'Male',
       birthday: '1990-05-01T00:00:00.000Z',
       country: 'CN',
+      language: 'en-US',
       remark: '财务',
     })
   })
@@ -417,6 +422,7 @@ describe('useUserEditor', () => {
       gender: 'Female',
       birthday: '1990-05-01T00:00:00+00:00',
       country: 'CN',
+      language: 'ja-JP',
       remark: '备注',
     }) as never)
     expect(editor.isEdit.value).toBe(true)
@@ -431,6 +437,7 @@ describe('useUserEditor', () => {
       gender: 'Female',
       birthday: Date.UTC(1990, 4, 1),
       country: 'CN',
+      language: 'ja-JP',
       remark: '备注',
     })
     editor.form.displayName = 'Alice W.'
@@ -446,6 +453,7 @@ describe('useUserEditor', () => {
       gender: 'Female',
       birthday: '1990-05-01T00:00:00.000Z',
       country: 'CN',
+      language: 'ja-JP',
       remark: null,
     })
   })

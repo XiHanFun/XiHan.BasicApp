@@ -30,10 +30,11 @@ import { computed, reactive, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { htmlPlainText, renderTag, SchemaPage, statusConfirmText, XCodeEditor, XContentEditorField, XEditModal, XFieldLabel, XInput, XMdEditor, XNumberInput, XSelect } from '~/components'
 import { toast, useFieldErrors } from '~/composables'
+import { LOCALE_OPTIONS } from '~/constants'
 import { TemplateChannel as CHANNELS, NotificationContentFormat as CONTENT_FORMATS, messageTemplates as templatesApi } from '~/contracts'
 import { useAuthStore } from '~/stores'
-import { errorText } from '~/utils'
-import { BOT_LANGUAGE_OPTIONS, botLanguageLabel, contentFormatLabel, enabledLabel, enabledOptions, templateChannelLabel } from '../../labels'
+import { errorText, localeLabel } from '~/utils'
+import { contentFormatLabel, enabledLabel, enabledOptions, templateChannelLabel } from '../../labels'
 import { canOverrideTemplate, defaultContentFormat, emptyTemplateForm, hasLanguage, hasSubject, isOwnTemplate, templateProblems, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from './template'
 
 defineOptions({ name: 'NotificationTemplatesView' })
@@ -104,15 +105,22 @@ const fields = computed<ListFieldSchema[]>(() => [
     searchPlaceholder: t('notification.templates.search_channel_placeholder'),
     width: 100,
     order: 11,
-    render: row => templateChannelLabel(t, asRow(row).channel),
+    render: row => renderTag(templateChannelLabel(t, asRow(row).channel), 'info'),
   },
   {
     key: 'language',
     title: t('notification.templates.col_language'),
-    dataType: 'string',
+    dataType: 'enum',
+    searchable: true,
+    searchMultiple: true,
+    options: LOCALE_OPTIONS,
+    searchPlaceholder: t('notification.templates.search_language_placeholder'),
     width: 110,
     order: 12,
-    render: row => botLanguageLabel(asRow(row).language),
+    // 站内通知不分语言，只显示短横线
+    render: row => asRow(row).language
+      ? renderTag(localeLabel(asRow(row).language), 'info')
+      : localeLabel(null),
   },
   {
     key: 'name',
@@ -144,7 +152,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'enum',
     width: 110,
     order: 16,
-    render: row => contentFormatLabel(t, asRow(row).contentFormat),
+    render: row => renderTag(contentFormatLabel(t, asRow(row).contentFormat), 'info'),
   },
   {
     key: 'description',
@@ -302,7 +310,7 @@ const modalTitle = computed(() => {
 })
 /** 邮件与站内通知才有主题一栏 */
 const subjectChannel = computed(() => hasSubject(form.channel))
-/** 机器人渠道才分语言 */
+/** 站内通知不分语言，没有这一栏 */
 const languageChannel = computed(() => hasLanguage(form.channel))
 /** 站内通知的主题即通知标题 */
 const subjectLabel = computed(() => form.channel === 'InApp'
@@ -447,7 +455,7 @@ async function removeRow(row: TemplateRow) {
             {{ t('notification.templates.form_language') }}
           </XFieldLabel>
           <XhFieldControl>
-            <XSelect v-model:value="form.language" name="language" :disabled="codeLocked" :options="BOT_LANGUAGE_OPTIONS" />
+            <XSelect v-model:value="form.language" name="language" :disabled="codeLocked" :options="LOCALE_OPTIONS" />
           </XhFieldControl>
         </XhFieldRoot>
         <XhFieldRoot>
@@ -554,7 +562,7 @@ async function removeRow(row: TemplateRow) {
             </XhDescriptionsItem>
             <XhDescriptionsItem v-if="hasLanguage(currentDetail.channel)">
               <XhDescriptionsLabel>{{ t('notification.templates.col_language') }}</XhDescriptionsLabel>
-              <XhDescriptionsValue>{{ botLanguageLabel(currentDetail.language) }}</XhDescriptionsValue>
+              <XhDescriptionsValue>{{ localeLabel(currentDetail.language) }}</XhDescriptionsValue>
             </XhDescriptionsItem>
             <XhDescriptionsItem>
               <XhDescriptionsLabel>{{ t('notification.templates.detail_name') }}</XhDescriptionsLabel>

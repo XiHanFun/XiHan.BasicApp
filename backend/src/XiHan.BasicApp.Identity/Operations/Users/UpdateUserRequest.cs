@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.Framework.Primitives;
 
@@ -21,6 +22,7 @@ namespace XiHan.BasicApp.Identity.Operations.Users;
 /// <param name="Gender">性别</param>
 /// <param name="Birthday">生日，可空</param>
 /// <param name="Country">国家或地区，可空</param>
+/// <param name="Language">收消息用的语言，可空；不填即用界面语言</param>
 /// <param name="Remark">备注，可空</param>
 public sealed record UpdateUserRequest(
     Guid Id,
@@ -31,6 +33,7 @@ public sealed record UpdateUserRequest(
     UserGender Gender = UserGender.Unknown,
     DateTimeOffset? Birthday = null,
     [StringLength(50)] string? Country = null,
+    [RegularExpression(MessageLanguages.Pattern)] string? Language = null,
     [StringLength(500)] string? Remark = null) : IValidatableObject
 {
     /// <inheritdoc />

@@ -60,7 +60,7 @@ const ROW: SmsConfigRow = {
   sdkAppId: '1400000000',
   signName: '曦寒',
   region: null,
-  templateMap: '{"auth-sms-login-code":"123456"}',
+  templateMap: '{"sms-login-code":"123456"}',
   isDefault: false,
   isEnabled: true,
   order: 0,
@@ -101,12 +101,12 @@ describe('短信配置的模板映射', () => {
     expect(isValidTemplateMap('')).toBe(true)
     expect(isValidTemplateMap('  ')).toBe(true)
     expect(isValidTemplateMap('{}')).toBe(true)
-    expect(isValidTemplateMap('{ "auth-sms-login-code": "SMS_123456789" }')).toBe(true)
+    expect(isValidTemplateMap('{ "sms-login-code": "SMS_123456789" }')).toBe(true)
     expect(isValidTemplateMap('[]')).toBe(false)
     expect(isValidTemplateMap('null')).toBe(false)
     expect(isValidTemplateMap('"SMS_1"')).toBe(false)
     // 嵌套写法不合法
-    expect(isValidTemplateMap('{"auth-sms-login-code":{"templateCode":"SMS_1","paramOrder":["code"]}}')).toBe(false)
+    expect(isValidTemplateMap('{"sms-login-code":{"templateCode":"SMS_1","paramOrder":["code"]}}')).toBe(false)
     expect(isValidTemplateMap('{"a": 1}')).toBe(false)
     expect(isValidTemplateMap('{a:1}')).toBe(false)
   })
@@ -160,7 +160,7 @@ describe('短信配置的表单', () => {
       provider: 'Tencent',
       accessKeySecret: '',
       region: '',
-      templateMap: '{"auth-sms-login-code":"123456"}',
+      templateMap: '{"sms-login-code":"123456"}',
     })
     const body = toUpdateBody({ ...filled, id: 's1' })
     expect(body).toMatchObject({ id: 's1', accessKeySecret: null, sdkAppId: '1400000000' })

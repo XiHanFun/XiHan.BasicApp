@@ -45,12 +45,9 @@ public sealed class TelegramButtonTests : IDisposable
         var (server, platform, _) = await StartAsync(builder => builder.Services.AddBotAction<ApproveAction>());
         await using var running = server;
 
-        // 同一个编码再加一份英文；同一种语言不能有两份，不分语言的渠道不带语言
-        var english = new { code = "notification-bot", channel = "Bot", language = "en-US", name = "Notice (en)", content = "Notice: **{{title}}**" };
-        var (created, body) = await SendAsync(server, HttpMethod.Post, "/api/message-templates", english, platform);
-        Assert.True(created == HttpStatusCode.Created, body.ToString());
-        Assert.Equal("en-US", body.GetProperty("language").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(server, HttpMethod.Post, "/api/message-templates", english, platform)).Status);
+        // 种子里已有中英两份，同一种语言不能再建一份；这里把英文那份改成自己的
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "bot-notification", channel = "Bot", language = "en-US", name = "Notice (en)", content = "Notice: **{{title}}**" }, platform)).Status);
+        await RewriteEnglishAsync(server, platform);
 
         // 群换成英文：正文取英文那份，消息键的按钮也翻成英文，写死文字的原样；链接与动作两个一行（localhost 的链接 Telegram 不收，不带）
         Assert.Equal("Language changed to English.", await ReplyAsync(server, Group, Admin, "/language en-US"));
@@ -73,7 +70,7 @@ public sealed class TelegramButtonTests : IDisposable
 
         // 动作失败：原因弹给点的人看，占住的一起回滚，可以再点
         ApproveAction.Refusals = 1;
-        Assert.Equal((true, "The binding code is invalid or has expired. Generate a new one in the admin console."), Alert(await ClickAsync(server, Admin, approve)));
+        Assert.Equal((true, "The delivery targets resolve to no active recipients."), Alert(await ClickAsync(server, Admin, approve)));
 
         // 做成了：去掉动作按钮（链接留着），用群的语言回一句结果
         var done = await ClickAsync(server, Admin, approve);
@@ -85,12 +82,14 @@ public sealed class TelegramButtonTests : IDisposable
         Assert.Equal((true, "Already handled by Ann Lee (1001)."), Alert(await ClickAsync(server, Admin, approve)));
         Assert.Equal(1, ApproveAction.Runs);
 
-        // 没有日文的模板：正文退回中文那份，按钮仍按群的语言
+        // 后台没有日文的：用随程序发布的日文那份，按钮也按群的语言
         await SayAsync(server, Group, Admin, "/language ja-JP");
         await EnqueueAsync(server, "Deploy v8", BotButton.Link(NotificationMessages.BotButtonDetails, new Uri("https://app.example.com/release/8")));
         var fallback = await WaitAsync("sendRichMessage", skip: 1);
         Assert.Equal("**Deploy v8**", TextOf(fallback));
         Assert.Equal("詳細を見る", Assert.Single(Assert.Single(Keyboard(fallback)))["text"]!.GetValue<string>());
+        await SettingsTestHost.InvokeAsync(server, null, async ctx => (await ctx.Services.GetRequiredService<IBotMessenger>().EnqueueAsync(ctx, new BotMessage(MessageTemplateCodes.BotLoginBan, [new("ip", "198.51.100.7"), new("window", "10"), new("failures", "5"), new("minutes", "30")]))).ValueOrThrow());
+        Assert.StartsWith("**ログイン失敗が多すぎるため、自動的にブロックしました**\n\nアドレス：`198.51.100.7`", TextOf(await WaitAsync("sendRichMessage", skip: 2)), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -99,7 +98,7 @@ public sealed class TelegramButtonTests : IDisposable
         var (server, platform, botId) = await StartAsync();
         await using var running = server;
         var chinese = "当前语言：简体中文";
-        await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "notification-bot", channel = "Bot", language = "en-US", name = "Notice (en)", content = "Notice: **{{title}}**" }, platform);
+        await RewriteEnglishAsync(server, platform);
 
         // 看：谁都行，给出其余语言的按钮；改：群里只有机器人管理员
         var shown = Assert.Single(await SayAsync(server, Group, Member, "/language")).Payload;
@@ -204,9 +203,18 @@ public sealed class TelegramButtonTests : IDisposable
         return (response.StatusCode, body);
     }
 
+    // 把种子里系统通知的英文那份换成自己的写法，好与中文那份分开
+    private static async Task RewriteEnglishAsync(BasicAppTestServer server, string token)
+    {
+        var (_, page) = await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", new { keyword = "bot-notification", filters = new[] { new { field = "language", @operator = "eq", value = "en-US" } } }, token);
+        var id = Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("id").GetString();
+        var (status, body) = await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{id}", new { name = "Notice (en)", content = "Notice: **{{title}}**" }, token);
+        Assert.True(status == HttpStatusCode.OK, body.ToString());
+    }
+
     private static async Task EnqueueAsync(BasicAppTestServer server, string title, params BotButton[] buttons)
     {
-        var queued = await SettingsTestHost.InvokeAsync(server, null, ctx => ctx.Services.GetRequiredService<IBotMessenger>().EnqueueAsync(ctx, new BotMessage("notification-bot", [new("title", title)], buttons)));
+        var queued = await SettingsTestHost.InvokeAsync(server, null, ctx => ctx.Services.GetRequiredService<IBotMessenger>().EnqueueAsync(ctx, new BotMessage("bot-notification", [new("title", title)], buttons)));
         Assert.Equal(1, queued.ValueOrThrow());
     }
 
@@ -299,7 +307,7 @@ public sealed class TelegramButtonTests : IDisposable
             if (Refusals > 0)
             {
                 Refusals--;
-                return ValueTask.FromResult<Result<string>>(Error.Conflict("TEST_CONFLICT_001", NotificationMessages.TelegramBindCodeInvalid));
+                return ValueTask.FromResult<Result<string>>(Error.Conflict("TEST_CONFLICT_001", NotificationMessages.NoRecipients));
             }
 
             Runs++;

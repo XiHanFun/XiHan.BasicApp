@@ -4,6 +4,7 @@
 using System.Linq.Expressions;
 using SqlSugar;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
@@ -32,7 +33,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     /// 分页列出消息模板
     /// </summary>
     /// <remarks>
-    /// 自己的与平台的（租户覆盖的两份都列出）；关键字匹配编码与名称；筛选渠道 <c>eq / in</c>、是否启用 <c>eq</c>；缺省按排序、编码、语言
+    /// 自己的与平台的（租户覆盖的两份都列出）；关键字匹配编码与名称；筛选渠道与语言 <c>eq / in</c>、是否启用 <c>eq</c>；缺省按排序、编码、语言
     /// </remarks>
     /// <param name="request">分页请求</param>
     /// <param name="context">调用上下文</param>
@@ -54,6 +55,7 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
         return PageAsync(query, request, context, (q, f, v) => (f.Field, f.Operator) switch
         {
             ("channel", "eq" or "in") when FilterEnums.Of<TemplateChannel>(v) is { } channels => q.Where(t => channels.Contains(t.Channel)),
+            ("language", "eq" or "in") when LanguagesOf(v) is { } languages => q.Where(t => languages.Contains(t.Language)),
             ("isEnabled", "eq") when bool.TryParse(v, out var enabled) => q.Where(t => t.IsEnabled == enabled),
             _ => null,
         }, static (q, field, d) => field switch
@@ -281,6 +283,17 @@ public sealed class MessagingQueries(SqlSugarUnitOfWork unitOfWork, BotConfigSer
     /// <param name="request">分页请求</param>
     /// <returns>去掉首尾空白的关键字，没填为空</returns>
     private static string? Keyword(PageRequest request) => Texts.Trimmed(request.Keyword);
+
+    /// <summary>
+    /// 把筛选值解析成一组语言
+    /// </summary>
+    /// <param name="value">一个或逗号隔开的多个语言代码</param>
+    /// <returns>语言代码；没有值或有一项不在 <see cref="MessageLanguages.All"/> 里为 <see langword="null"/>，由调用方报筛选不支持</returns>
+    private static List<string>? LanguagesOf(string value)
+    {
+        var codes = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        return codes.Count > 0 && codes.All(static c => MessageLanguages.All.Any(l => string.Equals(l.Code, c, StringComparison.Ordinal))) ? codes : null;
+    }
 
     /// <summary>
     /// 一张表里未删除的行

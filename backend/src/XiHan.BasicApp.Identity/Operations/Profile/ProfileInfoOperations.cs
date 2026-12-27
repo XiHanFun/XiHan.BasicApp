@@ -3,6 +3,7 @@
 
 using System.ComponentModel.DataAnnotations;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
@@ -24,6 +25,7 @@ namespace XiHan.BasicApp.Identity.Operations.Profile;
 /// <param name="Gender">性别</param>
 /// <param name="Birthday">生日</param>
 /// <param name="Country">国家或地区</param>
+/// <param name="Language">收消息用的语言，可空；不填即用界面语言</param>
 /// <param name="Remark">个人简介</param>
 public sealed record UpdateProfileRequest(
     [Required, StringLength(64, MinimumLength = 1)] string DisplayName,
@@ -31,6 +33,7 @@ public sealed record UpdateProfileRequest(
     UserGender Gender,
     DateTimeOffset? Birthday,
     [StringLength(50)] string? Country,
+    [RegularExpression(MessageLanguages.Pattern)] string? Language,
     [StringLength(500)] string? Remark);
 
 /// <summary>
@@ -91,6 +94,7 @@ public sealed class UpdateProfile(IRepository<SysUser, Guid> users, UserAccountS
         user.Gender = request.Gender;
         user.Birthday = request.Birthday;
         user.Country = Texts.Trimmed(request.Country);
+        user.Language = Texts.Trimmed(request.Language);
         user.Remark = Texts.Trimmed(request.Remark);
         var updated = await users.UpdateAsync(user, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : ProfileResponse.From(user, found.Security);

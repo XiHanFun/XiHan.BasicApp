@@ -21,8 +21,8 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// 群机器人消息的排队（<see cref="IBotMessenger"/> 的实现）
 /// </summary>
 /// <remarks>
-/// 正文按机器人渠道的模板渲染（当前一侧启用的同编码模板优先，没有取平台的），语言取目标自己的：
-/// Telegram 看会话设过的语言，没有与别家一样用机器人的缺省语言
+/// 正文按机器人渠道的模板渲染，语言取目标自己的：Telegram 看会话设过的语言，没有与别家一样用机器人的缺省语言
+/// 哪一侧、哪种语言的模板优先见 <see cref="MessageTemplateService.Pick"/>；都停用了就不发
 /// 给本侧每个服务商的缺省机器人各写一条排队中的消息，平台一侧另给每个启用的 Telegram 机器人的每个广播群各写一条
 /// （在调用的工作单元里，随业务一起提交），再唤醒发送循环。只用本侧的机器人（租户的通知不进平台的群，Telegram 只在平台）
 /// </remarks>
@@ -86,7 +86,7 @@ public sealed class BotBroadcaster(
         var contents = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var target in targets)
         {
-            var template = MessageTemplateService.Pick(versions, target.Language)!;
+            var template = templates.Pick(versions, TemplateChannel.Bot, message.TemplateCode, target.Language)!;
             if (!contents.TryGetValue(template.Language, out var text))
             {
                 var rendered = BotMarkdown.Render(template.Content, template.ContentFormat, values);
@@ -147,7 +147,7 @@ public sealed class BotBroadcaster(
     private async Task<IReadOnlyList<Target>> TargetsAsync(string owner, CancellationToken cancellationToken)
     {
         var targets = (await bots.DefaultsAsync(owner, cancellationToken).ConfigureAwait(false))
-            .Select(static b => new Target((BotChannel)(int)b.Provider, b.Id, null, b.Language ?? BotLanguages.Default))
+            .Select(static b => new Target((BotChannel)(int)b.Provider, b.Id, null, b.Language ?? MessageLanguages.Default))
             .ToList();
         if (!TenantIds.IsPlatform(owner))
         {
@@ -157,7 +157,7 @@ public sealed class BotBroadcaster(
         foreach (var (bot, chatId) in await telegram.BroadcastTargetsAsync(cancellationToken).ConfigureAwait(false))
         {
             var chosen = long.TryParse(chatId, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var chat) ? await languages.OfAsync(bot.Id, chat, cancellationToken).ConfigureAwait(false) : null;
-            targets.Add(new Target(BotChannel.Telegram, bot.Id, chatId, chosen ?? bot.Language ?? BotLanguages.Default));
+            targets.Add(new Target(BotChannel.Telegram, bot.Id, chatId, chosen ?? bot.Language ?? MessageLanguages.Default));
         }
 
         return targets;

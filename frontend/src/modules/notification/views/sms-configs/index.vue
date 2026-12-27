@@ -40,7 +40,7 @@ const providerOptions = computed<SelectOption[]>(() => PROVIDERS.map(provider =>
 })))
 const statusOptions = computed<SelectOption[]>(() => enabledOptions(t))
 /** 模板映射的示例：JSON 不进文案（花括号与引号要转义），各区域同一份 */
-const TEMPLATE_MAP_EXAMPLE = '{ "auth-sms-login-code": "SMS_123456789" }'
+const TEMPLATE_MAP_EXAMPLE = '{ "sms-login-code": "SMS_123456789" }'
 
 // ── 字段单一事实源（列 + 搜索；仅搜索字段 visible:false；可排序的只放后端白名单里的：排序、创建时间） ──
 const fields = computed<ListFieldSchema[]>(() => [

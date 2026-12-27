@@ -43,6 +43,7 @@ export default {
         real_name: 'Real Name',
         birthday: 'Birthday',
         country: 'Country/Region',
+        language: 'Language',
         remark: 'Remark',
         is_external_member: 'External member',
       },
@@ -86,6 +87,8 @@ export default {
       form_external_hint: 'External member: profile, status and security settings are managed by the home tenant, so they are read-only here. Adjust roles and departments in this tenant with Assign Roles and Departments.',
       form_support_hint: 'Support member: a platform account whose profile, status and security settings are managed by the platform, so they are read-only here. In this tenant they can only be given roles with Assign roles.',
       country_placeholder: 'e.g. CN',
+      language_placeholder: 'Interface language if empty',
+      language_hint: 'Emails, SMS and in-app notices are sent in this language, whatever language the interface is shown in',
       two_factor_email: 'Email',
       two_factor_phone: 'SMS',
       badge: {
