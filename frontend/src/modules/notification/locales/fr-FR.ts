@@ -292,6 +292,7 @@ export default {
       col_channel: 'Canal',
       search_channel_placeholder: 'Canal',
       col_language: 'Langue',
+      search_language_placeholder: 'Langue',
       col_name: 'Nom du modèle',
       col_subject: 'Modèle d’objet',
       col_content_format: 'Format du contenu',

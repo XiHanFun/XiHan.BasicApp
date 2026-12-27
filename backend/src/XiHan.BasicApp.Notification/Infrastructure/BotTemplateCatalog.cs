@@ -192,7 +192,7 @@ public static class BotTemplateServiceCollectionExtensions
     /// 登记一个包的机器人模板
     /// </summary>
     /// <remarks>
-    /// 简体中文与英文的写进平台的消息模板给运营改，其余语言留在程序里
+    /// 种子把每种语言的都写进平台的消息模板，给运营改
     /// </remarks>
     /// <param name="services">服务集合</param>
     /// <param name="catalog">这个包的模板</param>

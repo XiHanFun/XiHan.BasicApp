@@ -110,7 +110,11 @@ const fields = computed<ListFieldSchema[]>(() => [
   {
     key: 'language',
     title: t('notification.templates.col_language'),
-    dataType: 'string',
+    dataType: 'enum',
+    searchable: true,
+    searchMultiple: true,
+    options: LOCALE_OPTIONS,
+    searchPlaceholder: t('notification.templates.search_language_placeholder'),
     width: 110,
     order: 12,
     // 站内通知不分语言，只显示短横线

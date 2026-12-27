@@ -14,9 +14,9 @@ import { DEFAULT_LANGUAGE, MESSAGING_CODE_PATTERN } from '../../labels'
 
 export type TemplateRow = ResponseOf<'message-templates.list'>['items'][number]
 
-/** 列表的后端筛选：关键字匹配编码与名称；渠道多选（合成 in），是否启用按 true / false 精确匹配 */
+/** 列表的后端筛选：关键字匹配编码与名称；渠道与语言多选（合成 in），是否启用按 true / false 精确匹配 */
 export const TEMPLATE_QUERY: PageQueryMapping = {
-  multiples: ['channel'],
+  multiples: ['channel', 'language'],
   filters: { isEnabled: 'eq' },
 }
 

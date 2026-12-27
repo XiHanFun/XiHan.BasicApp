@@ -10,6 +10,7 @@ using System.Web;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using SqlSugar;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
@@ -155,9 +156,9 @@ public sealed class BotTests : IDisposable
         Assert.All(sent, static s => Assert.Equal("**Release**\n\nv6 is out\n\n[/notification/inbox](/notification/inbox)", s.Text));
 
         // 正文按机器人渠道的模板 bot-notification 渲染：没有正文与链接就只有标题；平台改了模板即按新的发
-        var botTemplates = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"filters":[{"field":"channel","operator":"eq","value":"Bot"}]}""", platform)).Body.GetProperty("items").EnumerateArray()
-            .Where(static t => t.GetProperty("code").GetString() == "bot-notification").ToDictionary(static t => t.GetProperty("language").GetString()!, static t => t.GetProperty("id").GetString()!, StringComparer.Ordinal);
-        Assert.Equal(["en-US", "zh-CN"], botTemplates.Keys.Order(StringComparer.Ordinal));
+        var botTemplates = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"keyword":"bot-notification","filters":[{"field":"channel","operator":"eq","value":"Bot"}]}""", platform)).Body.GetProperty("items").EnumerateArray()
+            .ToDictionary(static t => t.GetProperty("language").GetString()!, static t => t.GetProperty("id").GetString()!, StringComparer.Ordinal);
+        Assert.Equal(MessageLanguages.All.Select(static l => l.Code).Order(StringComparer.Ordinal), botTemplates.Keys.Order(StringComparer.Ordinal));
         var botTemplateId = botTemplates["zh-CN"];
         var ping = await CreatedAsync(server, "/api/notifications", new { title = "Ping", deliveryChannels = _withBot }, platform);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{ping.GetProperty("id").GetString()}:publish", "{}", platform)).Status);
@@ -194,7 +195,7 @@ public sealed class BotTests : IDisposable
         });
 
         // 各语言的都停用或删了，机器人渠道即不可用（与邮件、短信同，不悄悄改发别的）
-        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Delete, $"/api/message-templates?ids={botTemplates["en-US"]}", null, platform)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Delete, $"/api/message-templates?ids={string.Join("&ids=", botTemplates.Values.Where(id => id != botTemplateId))}", null, platform)).Status);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{botTemplateId}", new { name = "Notice", content = "{{title}}", isEnabled = false }, platform)).Status);
         var muted = await CreatedAsync(server, "/api/notifications", new { title = "Muted", deliveryChannels = _withBot }, platform);
         Assert.Equal("NOTIFICATION_UNAVAILABLE_003", (await SendAsync(server, HttpMethod.Post, $"/api/notifications/{muted.GetProperty("id").GetString()}:publish", "{}", platform)).Body.GetProperty("code").GetString());

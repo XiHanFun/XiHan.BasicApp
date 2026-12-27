@@ -304,6 +304,7 @@ export default {
       col_channel: '渠道',
       search_channel_placeholder: '渠道',
       col_language: '语言',
+      search_language_placeholder: '语言',
       col_name: '模板名称',
       col_subject: '主题模板',
       col_content_format: '正文格式',

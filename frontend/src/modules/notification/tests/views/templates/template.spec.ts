@@ -68,13 +68,14 @@ const ROW: TemplateRow = {
 }
 
 describe('消息模板的列表筛选', () => {
-  it('渠道多选合成 in，是否启用按 true / false 精确匹配，编码可排序', () => {
+  it('渠道与语言多选合成 in，是否启用按 true / false 精确匹配，编码可排序', () => {
     const request = toPageRequest({
       page: 1,
       pageSize: 20,
       filters: {
         keyword: ' login ',
         channel: ['Email'],
+        language: ['ja-JP', 'de-DE'],
         isEnabled: 'true',
       },
       conditionFilters: [
@@ -82,6 +83,11 @@ describe('消息模板的列表筛选', () => {
           field: 'channel',
           operator: QueryOperator.In,
           values: ['Email'],
+        },
+        {
+          field: 'language',
+          operator: QueryOperator.In,
+          values: ['ja-JP', 'de-DE'],
         },
       ],
       sorts: [
@@ -93,6 +99,7 @@ describe('消息模板的列表筛选', () => {
       keyword: 'login',
       filters: [
         { field: 'channel', operator: 'in', value: 'Email' },
+        { field: 'language', operator: 'in', value: 'ja-JP,de-DE' },
         { field: 'isEnabled', operator: 'eq', value: 'true' },
       ],
       sorts: [

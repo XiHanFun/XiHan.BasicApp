@@ -292,6 +292,7 @@ export default {
       col_channel: '채널',
       search_channel_placeholder: '채널',
       col_language: '언어',
+      search_language_placeholder: '언어',
       col_name: '템플릿 이름',
       col_subject: '제목 템플릿',
       col_content_format: '본문 형식',

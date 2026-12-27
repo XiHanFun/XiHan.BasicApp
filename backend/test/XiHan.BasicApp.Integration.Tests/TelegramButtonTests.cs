@@ -206,8 +206,8 @@ public sealed class TelegramButtonTests : IDisposable
     // 把种子里系统通知的英文那份换成自己的写法，好与中文那份分开
     private static async Task RewriteEnglishAsync(BasicAppTestServer server, string token)
     {
-        var (_, page) = await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", new { filters = new[] { new { field = "channel", @operator = "eq", value = "Bot" } }, pageSize = 100 }, token);
-        var id = page.GetProperty("items").EnumerateArray().Single(static t => t.GetProperty("code").GetString() == "bot-notification" && t.GetProperty("language").GetString() == "en-US").GetProperty("id").GetString();
+        var (_, page) = await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", new { keyword = "bot-notification", filters = new[] { new { field = "language", @operator = "eq", value = "en-US" } } }, token);
+        var id = Assert.Single(page.GetProperty("items").EnumerateArray()).GetProperty("id").GetString();
         var (status, body) = await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{id}", new { name = "Notice (en)", content = "Notice: **{{title}}**" }, token);
         Assert.True(status == HttpStatusCode.OK, body.ToString());
     }

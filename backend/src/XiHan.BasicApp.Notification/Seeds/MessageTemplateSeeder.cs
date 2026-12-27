@@ -7,7 +7,6 @@ using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Infrastructure;
 using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Localization.Abstractions.Locales;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -18,7 +17,7 @@ namespace XiHan.BasicApp.Notification.Seeds;
 /// 把随程序发布的邮件、短信与机器人模板写进平台的消息模板
 /// </summary>
 /// <remarks>
-/// 只写简体中文与英文两份给运营改，其余语言发送时用随程序发布的；别的语言要改，在后台新建同编码的那一份
+/// 10 种语言各写一份，运营在后台直接改
 /// 没人改过的随版本更新成新的主题与正文；有人改过或人工建的不动。租户可以建同编码的模板覆盖平台的
 /// </remarks>
 /// <param name="shipped">随程序发布的模板</param>
@@ -26,8 +25,6 @@ namespace XiHan.BasicApp.Notification.Seeds;
 /// <param name="rows">模板仓储</param>
 public sealed class MessageTemplateSeeder(ShippedTemplates shipped, MessageTemplateService templates, IRepository<SysMessageTemplate, Guid> rows) : ISeeder
 {
-    private static readonly string[] _languages = [SupportedLocales.ChineseSimplified, SupportedLocales.EnglishUnitedStates];
-
     /// <inheritdoc />
     public string Name => "notification.templates";
 
@@ -41,7 +38,7 @@ public sealed class MessageTemplateSeeder(ShippedTemplates shipped, MessageTempl
         // 一次取出平台的模板，停用的也算，下面逐份比对
         var existing = (await rows.ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(static t => t.OwnerTenantId == TenantIds.Platform)), context.CancellationToken).ConfigureAwait(false))
             .ToDictionary(static t => (t.Channel, t.Code, t.Language));
-        foreach (var template in shipped.All.Where(static t => _languages.Contains(t.Language)))
+        foreach (var template in shipped.All)
         {
             var written = await WriteAsync(existing.GetValueOrDefault((template.Channel, template.Code, template.Language)), template, context.CancellationToken).ConfigureAwait(false);
             if (written.IsFailure)

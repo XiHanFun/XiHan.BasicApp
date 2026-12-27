@@ -292,6 +292,7 @@ export default {
       col_channel: 'Kanal',
       search_channel_placeholder: 'Kanal',
       col_language: 'Sprache',
+      search_language_placeholder: 'Sprache',
       col_name: 'Vorlagenname',
       col_subject: 'Betreffvorlage',
       col_content_format: 'Inhaltsformat',

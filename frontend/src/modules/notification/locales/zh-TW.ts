@@ -292,6 +292,7 @@ export default {
       col_channel: '管道',
       search_channel_placeholder: '管道',
       col_language: '語言',
+      search_language_placeholder: '語言',
       col_name: '範本名稱',
       col_subject: '主旨範本',
       col_content_format: '內文格式',

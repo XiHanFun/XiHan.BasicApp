@@ -101,22 +101,37 @@ public sealed class BotTemplatesTests : IDisposable
         await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
         await server.RunSeedersAsync();
         var rows = await SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>().ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(static t => t.OwnerTenantId == TenantIds.Platform)), ctx.CancellationToken));
-        foreach (var (file, channel, language) in new[]
-        {
-            ("EmailTemplates/zh-CN.html", TemplateChannel.Email, "zh-CN"), ("EmailTemplates/en-US.html", TemplateChannel.Email, "en-US"),
-            ("SmsTemplates/zh-CN.txt", TemplateChannel.Sms, "zh-CN"), ("SmsTemplates/en-US.txt", TemplateChannel.Sms, "en-US"),
-        })
+        var bots = server.Services.GetRequiredService<BotTemplateRegistry>().Catalogs;
+        var expected = 0;
+        foreach (var (language, _) in MessageLanguages.All)
         {
             // 文件里的每一段都写进了库，没有漏登记的
-            foreach (var (code, text) in TemplateFiles.Read(typeof(NotificationBotTemplates), file))
+            foreach (var (file, channel) in new[] { ($"EmailTemplates/{language}.html", TemplateChannel.Email), ($"SmsTemplates/{language}.txt", TemplateChannel.Sms) })
             {
-                var row = Assert.Single(rows, t => t.Channel == channel && t.Code == code && t.Language == language);
-                Assert.Equal((text.Subject, text.Content), (row.Subject, row.Content));
+                foreach (var (code, text) in TemplateFiles.Read(typeof(NotificationBotTemplates), file))
+                {
+                    AssertRow(channel, code, language, text.Subject, text.Content);
+                }
+            }
+
+            foreach (var catalog in bots)
+            {
+                foreach (var definition in catalog.Definitions)
+                {
+                    AssertRow(TemplateChannel.Bot, definition.Code, language, null, catalog.ContentOf(definition.Code, language));
+                }
             }
         }
 
-        // 别的语言留在程序里，不写进库
-        Assert.Equal(["en-US", "zh-CN"], rows.Select(static t => t.Language).Distinct().Order(StringComparer.Ordinal));
+        // 除此之外没有多写
+        Assert.Equal(expected, rows.Count);
+
+        void AssertRow(TemplateChannel channel, string code, string language, string? subject, string? content)
+        {
+            var row = Assert.Single(rows, t => t.Channel == channel && t.Code == code && t.Language == language);
+            Assert.Equal((subject, content), (row.Subject, row.Content));
+            expected++;
+        }
     }
 
     [Theory]

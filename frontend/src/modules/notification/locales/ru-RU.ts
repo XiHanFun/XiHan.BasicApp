@@ -292,6 +292,7 @@ export default {
       col_channel: 'Канал',
       search_channel_placeholder: 'Канал',
       col_language: 'Язык',
+      search_language_placeholder: 'Язык',
       col_name: 'Название шаблона',
       col_subject: 'Шаблон темы',
       col_content_format: 'Формат текста',

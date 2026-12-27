@@ -292,6 +292,7 @@ export default {
       col_channel: 'チャネル',
       search_channel_placeholder: 'チャネル',
       col_language: '言語',
+      search_language_placeholder: '言語',
       col_name: 'テンプレート名',
       col_subject: '件名テンプレート',
       col_content_format: '本文の形式',

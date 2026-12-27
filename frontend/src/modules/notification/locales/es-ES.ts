@@ -292,6 +292,7 @@ export default {
       col_channel: 'Canal',
       search_channel_placeholder: 'Canal',
       col_language: 'Idioma',
+      search_language_placeholder: 'Idioma',
       col_name: 'Nombre de plantilla',
       col_subject: 'Plantilla de asunto',
       col_content_format: 'Formato del contenido',
