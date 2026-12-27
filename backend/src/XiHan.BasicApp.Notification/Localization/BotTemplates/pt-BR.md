@@ -1,11 +1,11 @@
-<!-- notification-bot -->
+<!-- telegram-notification -->
 **{{ title }}**{{ if content }}
 
 {{ content }}{{ end }}{{ if link }}
 
 [{{ link }}]({{ link }}){{ end }}
 
-<!-- auth-login-ban -->
+<!-- telegram-login-ban -->
 **Muitas falhas de login, endereço bloqueado**
 
 Endereço: `{{ ip }}`

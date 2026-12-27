@@ -1,11 +1,11 @@
-<!-- notification-bot -->
+<!-- telegram-notification -->
 **{{ title }}**{{ if content }}
 
 {{ content }}{{ end }}{{ if link }}
 
 [{{ link }}]({{ link }}){{ end }}
 
-<!-- auth-login-ban -->
+<!-- telegram-login-ban -->
 **로그인 실패가 너무 많아 자동으로 차단했습니다**
 
 주소: `{{ ip }}`

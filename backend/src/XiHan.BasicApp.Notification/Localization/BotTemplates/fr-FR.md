@@ -1,11 +1,11 @@
-<!-- notification-bot -->
+<!-- telegram-notification -->
 **{{ title }}**{{ if content }}
 
 {{ content }}{{ end }}{{ if link }}
 
 [{{ link }}]({{ link }}){{ end }}
 
-<!-- auth-login-ban -->
+<!-- telegram-login-ban -->
 **Trop d’échecs de connexion, adresse bloquée**
 
 Adresse : `{{ ip }}`

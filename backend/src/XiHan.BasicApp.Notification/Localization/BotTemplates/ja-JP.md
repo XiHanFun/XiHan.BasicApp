@@ -1,11 +1,11 @@
-<!-- notification-bot -->
+<!-- telegram-notification -->
 **{{ title }}**{{ if content }}
 
 {{ content }}{{ end }}{{ if link }}
 
 [{{ link }}]({{ link }}){{ end }}
 
-<!-- auth-login-ban -->
+<!-- telegram-login-ban -->
 **ログイン失敗が多すぎるため、自動的にブロックしました**
 
 アドレス：`{{ ip }}`

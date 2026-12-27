@@ -134,7 +134,7 @@ public enum TemplateChannel
     /// 机器人（正文缺省是 Markdown，不用主题）
     /// </summary>
     /// <remarks>
-    /// 钉钉、飞书、企业微信与 Telegram 共用，按语言各写一份；通知发到机器人时按 <c>notification-bot</c> 渲染
+    /// 钉钉、飞书、企业微信与 Telegram 共用，按语言各写一份；通知发到机器人时按 <c>telegram-notification</c> 渲染
     /// </remarks>
     Bot = 8,
 }

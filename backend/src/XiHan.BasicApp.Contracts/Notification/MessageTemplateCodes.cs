@@ -46,5 +46,5 @@ public static class MessageTemplateCodes
     /// <remarks>
     /// 变量 <c>ip</c> 被封的地址、<c>window</c> 统计窗口（分钟）、<c>failures</c> 失败次数上限、<c>minutes</c> 封禁分钟数、<c>brand</c> 品牌名
     /// </remarks>
-    public const string BotLoginBan = "auth-login-ban";
+    public const string BotLoginBan = "telegram-login-ban";
 }

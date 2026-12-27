@@ -201,7 +201,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     /// <remarks>
     /// 变量 <c>title / content / link / brand</c>，空的正文与链接为空值
     /// </remarks>
-    public const string BotTemplate = "notification-bot";
+    public const string BotTemplate = "telegram-notification";
 
     private readonly IRecipientSource[] _sources = sources.ToArray();
     private readonly IRealtimePush? _push = pushes.FirstOrDefault();

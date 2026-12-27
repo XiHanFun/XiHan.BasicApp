@@ -7,6 +7,7 @@
 ::: tip 升级须知
 - 表结构有变化，启动时自动升级：消息模板的 `is_html` 列换成 `content_format`。关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./reference/cli)
 - 库是 MySQL 的：升级脚本要临时建一个存储过程，连接账号要有 `CREATE ROUTINE`、`ALTER ROUTINE` 与 `EXECUTE` 权限
+- 机器人模板的编码统一成 `telegram-` 开头：系统通知 `notification-bot` 改为 `telegram-notification`，登录封禁告警 `auth-login-ban` 改为 `telegram-login-ban`。库里已有的（租户自己建的也算）启动时自动改名；代码或接口里写了旧编码的要跟着改
 - 二次开发的后端：`IBotAction` 返回的结果改按 Markdown 显示，里面的 `*`、`_` 会被当成格式，来路不定的文字用 `BotText.Escape` 包一下
 - 二次开发的后端：Telegram 命令里 `context.RenderAsync` 的参数改成 `IReadOnlyDictionary<string, object?>`，值按字面显示、里面的 `*`、`_` 不再当格式，值本身是 Markdown 的用 `new BotMarkup(…)` 包一下；自带命令的消息键（如 `notification.telegram.start`）挪进了机器人模板
 - 调用接口的：消息模板的 `isHtml` 换成 `contentFormat`（`Text`、`Markdown`、`Html`），新建与修改时不给即按渠道的缺省
