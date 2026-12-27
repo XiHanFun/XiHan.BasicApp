@@ -308,6 +308,8 @@
   "notification.telegram.bind_group_only": "Send /bind in the group you want to bind.",
   "notification.telegram.bind_requested": "Binding request received. It takes effect once an administrator confirms it in the admin console.",
   "notification.telegram.bind_confirmed": "Binding complete. An administrator has confirmed it.",
+  "notification.telegram.bind_removed": "An administrator has unbound this group.",
+  "notification.telegram.bind_cancelled": "An administrator has cancelled the binding request.",
   "notification.telegram.bind_code_invalid": "The binding code is invalid or has expired. Generate a new one in the admin console.",
   "notification.telegram.bind_chat_taken": "This group is already bound or awaiting confirmation. Unbind it in the admin console first.",
   "notification.telegram.language_current": "Current language: {language}\nTap a button below to change it, or send /language with a language code (for example `/language en-US`). `/language auto` restores the default.",

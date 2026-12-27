@@ -56,7 +56,7 @@ public enum TelegramBindRequestOutcome
 /// Telegram 群绑定的规则
 /// </summary>
 /// <remarks>
-/// 管理员给本侧的一个主体生成一次性绑定码，群里发 <c>/bind 绑定码</c> 转为待确认，管理员确认后生效并在群里回一句；绑定码只存散列，用过即清掉、过期不认
+/// 管理员给本侧的一个主体生成一次性绑定码，群里发 <c>/bind 绑定码</c> 转为待确认，管理员确认后生效；确认与解绑都在群里回一句；绑定码只存散列，用过即清掉、过期不认
 /// 同一个机器人里一个群只能有一条待确认或已生效的绑定；各侧只看得到、只确认与解绑自己的
 /// </remarks>
 /// <param name="bindings">绑定仓储</param>
@@ -272,7 +272,7 @@ public sealed class TelegramChatBindingService(
             }
 
             // 与生效同一个事务：没提交成功，群里也不会收到
-            var announced = await AnnounceAsync(binding, chatId, context).ConfigureAwait(false);
+            var announced = await AnnounceAsync(binding, chatId, NotificationMessages.TelegramBindConfirmed, context).ConfigureAwait(false);
             if (announced.IsFailure)
             {
                 return announced.Error!;
@@ -293,15 +293,17 @@ public sealed class TelegramChatBindingService(
     }
 
     /// <summary>
-    /// 批量解绑（含没用掉的绑定码）
+    /// 批量解绑（含没用掉的绑定码），并在各自的群里回一句
     /// </summary>
     /// <param name="side">侧</param>
     /// <param name="bindingIds">绑定 ID</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>批量结果</returns>
-    public async Task<BatchResult> DeleteAsync(string side, IReadOnlyList<Guid> bindingIds, CancellationToken cancellationToken)
+    /// <param name="context">当前调用</param>
+    /// <returns>批量结果；群里那句排不进发件箱即失败，整批回滚</returns>
+    public async Task<Result<BatchResult>> DeleteAsync(string side, IReadOnlyList<Guid> bindingIds, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(bindingIds);
+        ArgumentNullException.ThrowIfNull(context);
+        var cancellationToken = context.CancellationToken;
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         foreach (var id in bindingIds.Distinct())
@@ -320,13 +322,27 @@ public sealed class TelegramChatBindingService(
                 continue;
             }
 
-            // 绑过群的可能还在缓存里，一并失效；没用掉的码没有群
+            // 没用掉的码没有群，不用通知，也不在缓存里
             if (binding.ChatId is { } chatId)
             {
+                // 与解绑同一个事务；已生效的说解除了绑定，还在等确认的说请求被取消
+                var key = binding.Status == TelegramChatBindingStatus.Active ? NotificationMessages.TelegramBindRemoved : NotificationMessages.TelegramBindCancelled;
+                var announced = await AnnounceAsync(binding, chatId, key, context).ConfigureAwait(false);
+                if (announced.IsFailure)
+                {
+                    return announced.Error!;
+                }
+
                 await cache.InvalidateAsync(binding.BotId, chatId, cancellationToken).ConfigureAwait(false);
             }
 
             succeeded.Add(id);
+        }
+
+        // 提前唤醒发送循环；这时可能还没提交，取不到的留到下一轮
+        if (succeeded.Count > 0)
+        {
+            signal.Pulse();
         }
 
         return new BatchResult(succeeded, failed);
@@ -382,18 +398,19 @@ public sealed class TelegramChatBindingService(
     private static string Format(string code) => string.Join('-', code.Chunk(4).Select(static c => new string(c)));
 
     /// <summary>
-    /// 往刚生效的群里排一句「绑定成功」
+    /// 往绑定的群里排一句处理结果
     /// </summary>
     /// <remarks>
-    /// 经发件箱发出，失败由发送循环重试；机器人是平台的，租户确认自己的绑定也由它发到那个群
+    /// 经发件箱发出，失败由发送循环重试；机器人是平台的，租户处理自己的绑定也由它发到那个群
     /// </remarks>
-    /// <param name="binding">刚生效的绑定</param>
+    /// <param name="binding">刚确认或刚解绑的绑定</param>
     /// <param name="chatId">群的 chat ID</param>
-    /// <param name="context">当前调用（取确认人）</param>
+    /// <param name="key">这句话的消息键</param>
+    /// <param name="context">当前调用（取操作人）</param>
     /// <returns>结果；机器人已停用或已删即不发，也算成功</returns>
-    private async Task<Result> AnnounceAsync(SysTelegramChatBinding binding, long chatId, InvocationContext context)
+    private async Task<Result> AnnounceAsync(SysTelegramChatBinding binding, long chatId, string key, InvocationContext context)
     {
-        // 停用或已删的机器人发不出去，绑定照样生效
+        // 停用或已删的机器人发不出去，不耽误确认与解绑
         var found = await bots.FindAsync(binding.BotId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var bot) || !bot.IsEnabled)
         {
@@ -410,7 +427,7 @@ public sealed class TelegramChatBindingService(
             Channel = BotChannel.Telegram,
             ChatId = chatId.ToString(CultureInfo.InvariantCulture),
             ConfigId = bot.Id,
-            Content = localizer.Localize(NotificationMessages.TelegramBindConfirmed, language, null),
+            Content = localizer.Localize(key, language, null),
             MaxAttempts = options.MaxAttempts,
         }, context.CancellationToken).ConfigureAwait(false);
         return added.IsFailure ? added.Error! : Result.Success();

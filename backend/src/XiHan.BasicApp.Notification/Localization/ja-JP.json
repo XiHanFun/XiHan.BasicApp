@@ -308,6 +308,8 @@
   "notification.telegram.bind_group_only": "連携したいグループの中で /bind を送信してください。",
   "notification.telegram.bind_requested": "連携リクエストを受け付けました。管理者が管理画面で承認すると有効になります。",
   "notification.telegram.bind_confirmed": "連携が完了しました。管理者が承認しました。",
+  "notification.telegram.bind_removed": "管理者がこのグループの連携を解除しました。",
+  "notification.telegram.bind_cancelled": "管理者が連携リクエストを取り消しました。",
   "notification.telegram.bind_code_invalid": "連携コードが無効か、期限が切れています。管理画面で発行し直してください。",
   "notification.telegram.bind_chat_taken": "このグループは既に連携済みか、承認待ちです。管理画面で解除してからやり直してください。",
   "notification.telegram.language_current": "現在の言語：{language}\n下のボタンで変更するか、/language に言語コードを付けて送信してください（例：`/language en-US`）。`/language auto` で既定に戻します。",

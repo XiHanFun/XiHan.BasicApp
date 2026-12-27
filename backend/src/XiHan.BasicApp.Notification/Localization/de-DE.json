@@ -308,6 +308,8 @@
   "notification.telegram.bind_group_only": "Senden Sie /bind in der Gruppe, die Sie verbinden möchten.",
   "notification.telegram.bind_requested": "Anfrage erhalten. Sie wird wirksam, sobald ein Administrator sie in der Verwaltung bestätigt.",
   "notification.telegram.bind_confirmed": "Verbindung hergestellt. Ein Administrator hat sie bestätigt.",
+  "notification.telegram.bind_removed": "Ein Administrator hat die Verbindung dieser Gruppe gelöst.",
+  "notification.telegram.bind_cancelled": "Ein Administrator hat die Verbindungsanfrage abgebrochen.",
   "notification.telegram.bind_code_invalid": "Der Code ist ungültig oder abgelaufen. Erstellen Sie in der Verwaltung einen neuen.",
   "notification.telegram.bind_chat_taken": "Diese Gruppe ist bereits verbunden oder wartet auf Bestätigung. Lösen Sie die Verbindung zuerst in der Verwaltung.",
   "notification.telegram.language_current": "Aktuelle Sprache: {language}\nÄndern Sie sie mit den Schaltflächen unten oder senden Sie /language mit einem Sprachcode (z. B. `/language en-US`). `/language auto` stellt den Standard wieder her.",

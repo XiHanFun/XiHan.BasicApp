@@ -308,6 +308,8 @@
   "notification.telegram.bind_group_only": "請在要綁定的群組裡傳送 /bind。",
   "notification.telegram.bind_requested": "已收到綁定請求，管理員在後台確認後生效。",
   "notification.telegram.bind_confirmed": "綁定成功，管理員已確認。",
+  "notification.telegram.bind_removed": "本群組的綁定已被管理員解除。",
+  "notification.telegram.bind_cancelled": "綁定請求已被管理員取消。",
   "notification.telegram.bind_code_invalid": "綁定碼無效或已過期，請在管理後台重新產生。",
   "notification.telegram.bind_chat_taken": "本群組已經綁定（或正在等待確認），請先在管理後台解綁再重新綁定。",
   "notification.telegram.language_current": "目前語言：{language}\n點下面的按鈕更換，或傳送 /language 加語言代碼（如 `/language en-US`）；`/language auto` 恢復預設。",

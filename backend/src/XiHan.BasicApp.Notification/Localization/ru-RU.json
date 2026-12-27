@@ -308,6 +308,8 @@
   "notification.telegram.bind_group_only": "Отправьте /bind в той группе, которую нужно привязать.",
   "notification.telegram.bind_requested": "Запрос на привязку получен. Он вступит в силу, когда администратор подтвердит его в панели управления.",
   "notification.telegram.bind_confirmed": "Привязка выполнена. Администратор её подтвердил.",
+  "notification.telegram.bind_removed": "Администратор отвязал эту группу.",
+  "notification.telegram.bind_cancelled": "Администратор отменил запрос на привязку.",
   "notification.telegram.bind_code_invalid": "Код недействителен или истёк. Создайте новый в панели управления.",
   "notification.telegram.bind_chat_taken": "Группа уже привязана или ожидает подтверждения. Сначала отвяжите её в панели управления.",
   "notification.telegram.language_current": "Текущий язык: {language}\nСмените его кнопками ниже или отправьте /language с кодом языка (например, `/language en-US`). `/language auto` возвращает язык по умолчанию.",

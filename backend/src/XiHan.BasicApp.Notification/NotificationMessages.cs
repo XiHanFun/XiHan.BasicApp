@@ -909,6 +909,22 @@ public static class NotificationMessages
     public const string TelegramBindConfirmed = "notification.telegram.bind_confirmed";
 
     /// <summary>
+    /// 管理员解除了已生效的绑定
+    /// </summary>
+    /// <remarks>
+    /// 发到原来绑定的群里，按 Markdown 发出
+    /// </remarks>
+    public const string TelegramBindRemoved = "notification.telegram.bind_removed";
+
+    /// <summary>
+    /// 管理员没有确认、直接取消了绑定请求
+    /// </summary>
+    /// <remarks>
+    /// 发到提交请求的群里，按 Markdown 发出
+    /// </remarks>
+    public const string TelegramBindCancelled = "notification.telegram.bind_cancelled";
+
+    /// <summary>
     /// 绑定码不对、用过或过期
     /// </summary>
     public const string TelegramBindCodeInvalid = "notification.telegram.bind_code_invalid";
