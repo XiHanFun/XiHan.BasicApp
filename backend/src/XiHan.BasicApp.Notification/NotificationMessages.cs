@@ -901,6 +901,14 @@ public static class NotificationMessages
     public const string TelegramBindRequested = "notification.telegram.bind_requested";
 
     /// <summary>
+    /// 管理员确认了绑定
+    /// </summary>
+    /// <remarks>
+    /// 发到绑定的群里，按 Markdown 发出
+    /// </remarks>
+    public const string TelegramBindConfirmed = "notification.telegram.bind_confirmed";
+
+    /// <summary>
     /// 绑定码不对、用过或过期
     /// </summary>
     public const string TelegramBindCodeInvalid = "notification.telegram.bind_code_invalid";

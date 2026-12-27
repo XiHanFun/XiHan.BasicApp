@@ -8,8 +8,11 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
+using XiHan.BasicApp.Notification.Infrastructure;
 using XiHan.BasicApp.Notification.Infrastructure.Telegram;
 using XiHan.Framework.Domain.Specifications;
+using XiHan.Framework.Kernel.Security;
+using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -53,7 +56,7 @@ public enum TelegramBindRequestOutcome
 /// Telegram 群绑定的规则
 /// </summary>
 /// <remarks>
-/// 管理员给本侧的一个主体生成一次性绑定码，群里发 <c>/bind 绑定码</c> 转为待确认，管理员确认后生效；绑定码只存散列，用过即清掉、过期不认
+/// 管理员给本侧的一个主体生成一次性绑定码，群里发 <c>/bind 绑定码</c> 转为待确认，管理员确认后生效并在群里回一句；绑定码只存散列，用过即清掉、过期不认
 /// 同一个机器人里一个群只能有一条待确认或已生效的绑定；各侧只看得到、只确认与解绑自己的
 /// </remarks>
 /// <param name="bindings">绑定仓储</param>
@@ -62,7 +65,23 @@ public enum TelegramBindRequestOutcome
 /// <param name="cache">生效绑定的缓存</param>
 /// <param name="ids">标识生成器</param>
 /// <param name="clock">时钟</param>
-public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBinding, Guid> bindings, IRepository<SysTelegramBot, Guid> bots, IEnumerable<ITelegramBindingOwner> owners, TelegramChatBindingCache cache, IIdGenerator<Guid> ids, TimeProvider clock)
+/// <param name="messages">机器人消息的发件箱</param>
+/// <param name="languages">Telegram 会话的语言</param>
+/// <param name="localizer">翻译</param>
+/// <param name="options">选项</param>
+/// <param name="signal">唤醒发送循环的信号</param>
+public sealed class TelegramChatBindingService(
+    IRepository<SysTelegramChatBinding, Guid> bindings,
+    IRepository<SysTelegramBot, Guid> bots,
+    IEnumerable<ITelegramBindingOwner> owners,
+    TelegramChatBindingCache cache,
+    IIdGenerator<Guid> ids,
+    TimeProvider clock,
+    IRepository<SysBotMessage, Guid> messages,
+    TelegramChatLanguages languages,
+    IMessageLocalizer localizer,
+    NotificationOptions options,
+    MessageDispatchSignal signal)
 {
     /// <summary>
     /// 绑定码的字符数（不含分隔的连字符）
@@ -206,15 +225,17 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
     }
 
     /// <summary>
-    /// 批量确认本侧待确认的绑定
+    /// 批量确认本侧待确认的绑定，并在各自的群里回一句「绑定成功」
     /// </summary>
     /// <param name="side">侧</param>
     /// <param name="bindingIds">绑定 ID</param>
-    /// <param name="cancellationToken">取消令牌</param>
-    /// <returns>批量结果</returns>
-    public async Task<BatchResult> ConfirmAsync(string side, IReadOnlyList<Guid> bindingIds, CancellationToken cancellationToken)
+    /// <param name="context">当前调用</param>
+    /// <returns>批量结果；群里那句排不进发件箱即失败，整批回滚</returns>
+    public async Task<Result<BatchResult>> ConfirmAsync(string side, IReadOnlyList<Guid> bindingIds, InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(bindingIds);
+        ArgumentNullException.ThrowIfNull(context);
+        var cancellationToken = context.CancellationToken;
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         foreach (var id in bindingIds.Distinct())
@@ -250,9 +271,22 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
                 continue;
             }
 
+            // 与生效同一个事务：没提交成功，群里也不会收到
+            var announced = await AnnounceAsync(binding, chatId, context).ConfigureAwait(false);
+            if (announced.IsFailure)
+            {
+                return announced.Error!;
+            }
+
             // 处理群消息时读的是缓存，失效后才认得这条绑定
             await cache.InvalidateAsync(binding.BotId, chatId, cancellationToken).ConfigureAwait(false);
             succeeded.Add(id);
+        }
+
+        // 提前唤醒发送循环；这时可能还没提交，取不到的留到下一轮
+        if (succeeded.Count > 0)
+        {
+            signal.Pulse();
         }
 
         return new BatchResult(succeeded, failed);
@@ -346,6 +380,41 @@ public sealed class TelegramChatBindingService(IRepository<SysTelegramChatBindin
     /// <param name="code">绑定码</param>
     /// <returns>带连字符的码，交回时连字符可有可无</returns>
     private static string Format(string code) => string.Join('-', code.Chunk(4).Select(static c => new string(c)));
+
+    /// <summary>
+    /// 往刚生效的群里排一句「绑定成功」
+    /// </summary>
+    /// <remarks>
+    /// 经发件箱发出，失败由发送循环重试；机器人是平台的，租户确认自己的绑定也由它发到那个群
+    /// </remarks>
+    /// <param name="binding">刚生效的绑定</param>
+    /// <param name="chatId">群的 chat ID</param>
+    /// <param name="context">当前调用（取确认人）</param>
+    /// <returns>结果；机器人已停用或已删即不发，也算成功</returns>
+    private async Task<Result> AnnounceAsync(SysTelegramChatBinding binding, long chatId, InvocationContext context)
+    {
+        // 停用或已删的机器人发不出去，绑定照样生效
+        var found = await bots.FindAsync(binding.BotId, context.CancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var bot) || !bot.IsEnabled)
+        {
+            return Result.Success();
+        }
+
+        // 语言与命令的回复一致：群里选过的优先，没选过用机器人的缺省语言
+        var language = await languages.OfAsync(bot.Id, chatId, context.CancellationToken).ConfigureAwait(false) ?? bot.Language ?? BotLanguages.Default;
+        var added = await messages.AddAsync(new SysBotMessage
+        {
+            Id = ids.NewId(),
+            OwnerTenantId = binding.OwnerTenantId,
+            SenderId = Guid.TryParse(context.GetSecurity().Principal.Id, out var caller) ? caller : null,
+            Channel = BotChannel.Telegram,
+            ChatId = chatId.ToString(CultureInfo.InvariantCulture),
+            ConfigId = bot.Id,
+            Content = localizer.Localize(NotificationMessages.TelegramBindConfirmed, language, null),
+            MaxAttempts = options.MaxAttempts,
+        }, context.CancellationToken).ConfigureAwait(false);
+        return added.IsFailure ? added.Error! : Result.Success();
+    }
 
     /// <summary>
     /// 取本侧的一条绑定

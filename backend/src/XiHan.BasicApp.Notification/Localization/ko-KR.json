@@ -307,6 +307,7 @@
   "notification.telegram.bind_usage": "/bind 뒤에 연결 코드를 붙여 보내세요(코드는 관리 화면의 ‘Telegram 그룹 연결’ 페이지에서 생성합니다).",
   "notification.telegram.bind_group_only": "연결할 그룹에서 /bind를 보내세요.",
   "notification.telegram.bind_requested": "연결 요청을 받았습니다. 관리자가 관리 화면에서 확인하면 적용됩니다.",
+  "notification.telegram.bind_confirmed": "연결되었습니다. 관리자가 확인했습니다.",
   "notification.telegram.bind_code_invalid": "연결 코드가 잘못되었거나 만료되었습니다. 관리 화면에서 다시 생성하세요.",
   "notification.telegram.bind_chat_taken": "이 그룹은 이미 연결되었거나 확인을 기다리고 있습니다. 관리 화면에서 연결을 해제한 뒤 다시 시도하세요.",
   "notification.telegram.language_current": "현재 언어: {language}\n아래 버튼으로 바꾸거나 /language 뒤에 언어 코드를 붙여 보내세요(예: `/language en-US`). `/language auto`는 기본값으로 되돌립니다.",

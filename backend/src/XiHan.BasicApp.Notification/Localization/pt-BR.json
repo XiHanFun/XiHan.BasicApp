@@ -307,6 +307,7 @@
   "notification.telegram.bind_usage": "Envie /bind seguido de um código. Os códigos são gerados na página “Vínculos de grupos do Telegram” do painel de administração.",
   "notification.telegram.bind_group_only": "Envie /bind no grupo que deseja vincular.",
   "notification.telegram.bind_requested": "Solicitação recebida. Ela terá efeito quando um administrador confirmar no painel de administração.",
+  "notification.telegram.bind_confirmed": "Vinculação concluída. Um administrador a confirmou.",
   "notification.telegram.bind_code_invalid": "O código é inválido ou expirou. Gere um novo no painel de administração.",
   "notification.telegram.bind_chat_taken": "Este grupo já está vinculado ou aguardando confirmação. Desvincule-o primeiro no painel de administração.",
   "notification.telegram.language_current": "Idioma atual: {language}\nMude com os botões abaixo ou envie /language com um código de idioma (por exemplo, `/language en-US`). `/language auto` restaura o padrão.",

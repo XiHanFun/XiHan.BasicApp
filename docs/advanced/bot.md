@@ -161,7 +161,7 @@ context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
 
 1. 在「集成中心 › 推送服务 › Telegram 群绑定」点「生成绑定码」，选机器人和客户。
 2. 把机器人拉进群，在群里发 `/bind 绑定码`。
-3. 回到页面点「确认绑定」。
+3. 回到页面点「确认绑定」，几秒内群里会收到「绑定成功」。
 
 之后在命令里从 `context.Binding` 取：`OwnerTenantId` 是哪个租户，`OwnerKind` 和 `OwnerKey` 是哪个客户。没绑定的群它是空的。
 

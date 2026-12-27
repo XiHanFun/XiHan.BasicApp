@@ -307,6 +307,7 @@
   "notification.telegram.bind_usage": "请发送 /bind 绑定码（绑定码在管理后台的「Telegram 群绑定」页生成）。",
   "notification.telegram.bind_group_only": "请在要绑定的群里发送 /bind。",
   "notification.telegram.bind_requested": "已收到绑定请求，管理员在后台确认后生效。",
+  "notification.telegram.bind_confirmed": "绑定成功，管理员已确认。",
   "notification.telegram.bind_code_invalid": "绑定码无效或已过期，请在管理后台重新生成。",
   "notification.telegram.bind_chat_taken": "本群已经绑定（或正在等待确认），先在管理后台解绑再重新绑定。",
   "notification.telegram.language_current": "当前语言：{language}\n点下面的按钮更换，或发送 /language 加语言代码（如 `/language en-US`）；`/language auto` 恢复缺省。",
