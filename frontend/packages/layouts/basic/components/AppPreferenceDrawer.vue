@@ -19,6 +19,8 @@ import {
   XhTabsContent,
   XhTabsIndicator,
   XhTabsList,
+  XhTabsNextTrigger,
+  XhTabsPrevTrigger,
   XhTabsRoot,
   XhTabsTrigger,
 } from '@xihan-ui/vue'
@@ -211,6 +213,9 @@ watch(visible, (open, was) => {
             {{ t('preference.drawer.tab.general') }}
           </XhTabsTrigger>
           <XhTabsIndicator />
+          <!-- 翻页钮只在一行放不下时露面：窄屏或文字长的语言里，被裁掉的标签靠它点得到 -->
+          <XhTabsPrevTrigger />
+          <XhTabsNextTrigger />
         </XhTabsList>
 
         <XhScrollAreaRoot class="preference-scrollbar">
@@ -317,6 +322,9 @@ watch(visible, (open, was) => {
 
   --xh-tabs-gap: 12px;
   --xh-tabs-content-py: 8px;
+
+  /* 各段已经等分铺满，内衬只在文字长的语言里起作用：取小一档，四个标签在一行里放得下 */
+  --xh-tabs-trigger-px: var(--xh-space-1);
 }
 
 .preference-scrollbar {

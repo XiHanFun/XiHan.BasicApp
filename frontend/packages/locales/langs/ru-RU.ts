@@ -1573,7 +1573,7 @@ export default {
       tab: {
         appearance: 'Внешний вид',
         layout: 'Макет',
-        shortcut: 'Горячие клавиши',
+        shortcut: 'Клавиши',
         general: 'Общие',
       },
     },

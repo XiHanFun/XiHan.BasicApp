@@ -38,8 +38,9 @@ const { t } = useI18n()
         {{ synced ? t('preference.sync_status.synced') : t('preference.sync_status.local') }}
       </span>
     </XhTooltipTrigger>
-    <XhTooltipPositioner>
-      <XhTooltipContent>
+    <!-- 说明只有文字，让指针穿过去：面板滑到指针底下时说明会自己弹出来，不能挡住它盖着的页签与按钮 -->
+    <XhTooltipPositioner class="pointer-events-none">
+      <XhTooltipContent class="pointer-events-none">
         {{ synced ? t('preference.sync_status.synced_tip') : t('preference.sync_status.local_tip') }}
         <XhTooltipArrow />
       </XhTooltipContent>

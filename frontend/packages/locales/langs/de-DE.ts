@@ -1571,7 +1571,7 @@ export default {
       copy_failed: 'Kopieren fehlgeschlagen',
       reset_success: 'Auf Standardwerte zurückgesetzt — zum Anwenden auf Speichern klicken',
       tab: {
-        appearance: 'Erscheinungsbild',
+        appearance: 'Darstellung',
         layout: 'Layout',
         shortcut: 'Tastenkürzel',
         general: 'Allgemein',
