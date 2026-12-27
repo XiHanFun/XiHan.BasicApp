@@ -104,7 +104,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     searchPlaceholder: t('notification.templates.search_channel_placeholder'),
     width: 100,
     order: 11,
-    render: row => templateChannelLabel(t, asRow(row).channel),
+    render: row => renderTag(templateChannelLabel(t, asRow(row).channel), 'info'),
   },
   {
     key: 'language',
@@ -112,7 +112,10 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'string',
     width: 110,
     order: 12,
-    render: row => botLanguageLabel(asRow(row).language),
+    // 不分语言的渠道没有语言，只显示短横线
+    render: row => asRow(row).language
+      ? renderTag(botLanguageLabel(asRow(row).language), 'info')
+      : botLanguageLabel(null),
   },
   {
     key: 'name',
@@ -144,7 +147,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'enum',
     width: 110,
     order: 16,
-    render: row => contentFormatLabel(t, asRow(row).contentFormat),
+    render: row => renderTag(contentFormatLabel(t, asRow(row).contentFormat), 'info'),
   },
   {
     key: 'description',
