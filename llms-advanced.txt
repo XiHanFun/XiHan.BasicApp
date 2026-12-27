@@ -752,13 +752,13 @@ context.Services.AddBotAction<HoldOrderAction>();
 
 ## 让每个群用自己的语言
 
-同一个编码可以按语言各建一份模板。发的时候先用群里选过的语言，没选过用机器人的「缺省语言」，都没有就用简体中文那份。
+同一个编码可以按语言各建一份模板。发的时候先用群里选过的语言，没选过用机器人的「缺省语言」。后台没有这种语言的，用随程序发布的那份；自己在后台建的编码没有随程序发布的，就用简体中文那份。
 
 群里换语言发 `/language`，会列出 10 种语言的按钮，也可以直接写 `/language en`。群里只有管理员能换。
 
 ## 加一个自己的命令
 
-内置命令有 `/start`、`/help`、`/myid`、`/bind`、`/language`。要加 `/stock A001` 这样查库存的，写一个处理器：
+内置命令有 `/start`、`/help`、`/myid`、`/bind`、`/language`，它们的回复在「消息中心 › 消息模板」里能改（见下一节）。要加 `/stock A001` 这样查库存的，写一个处理器：
 
 ```csharp [Bots/StockCommand.cs]
 public sealed class StockCommand(StockQueries stock) : ITelegramCommandHandler
@@ -767,13 +767,11 @@ public sealed class StockCommand(StockQueries stock) : ITelegramCommandHandler
 
     public async Task HandleAsync(TelegramContext context, IReadOnlyList<string> arguments)
     {
-        var text = await stock.DescribeAsync(arguments, context.CancellationToken).ConfigureAwait(false);
-        await context.ReplyAsync(text).ConfigureAwait(false);
+        var found = await stock.FindAsync(arguments, context.CancellationToken).ConfigureAwait(false);
+        await context.ReplyTemplateAsync(MyPackageBotTemplates.Stock, ("sku", found.Sku), ("quantity", found.Quantity)).ConfigureAwait(false);
     }
 }
 ```
-
-回复缺省是纯文本；要写 Markdown，第二个参数给 `TelegramNotifier.Markdown`。
 
 ```csharp
 context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
@@ -784,6 +782,57 @@ context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
 登记后，编辑机器人时的「命令白名单」里就能选到它。白名单不选即不限，已经选过几个的，要把新命令也选上才能用。
 
 群里的命令默认不理。自己人的群，把 ChatId 加进机器人的「群组白名单」；客户的群，用下面的群绑定。
+
+## 回复写成模板
+
+回复的文字不写在代码里，写成模板文件，随程序一起发布，运营还能在后台改。
+
+第一步，在包里建 `Localization/BotTemplates` 目录，10 种语言各一个文件，如 `zh-CN.md`。每份模板以独占一行的编码开头：
+
+```md
+<!-- bot-mypackage-stock -->
+货号：`{{ sku }}`
+库存：{{ quantity }}
+```
+
+第二步，在 `.csproj` 里嵌入这些文件：
+
+```xml
+<EmbeddedResource Include="Localization/BotTemplates/*.md" LogicalName="BotTemplates/%(Filename)%(Extension)" />
+```
+
+第三步，写下每份模板的编码、名称和能用的变量，在 `Configure` 里登记：
+
+```csharp [MyPackageBotTemplates.cs]
+public static class MyPackageBotTemplates
+{
+    public const string Stock = "bot-mypackage-stock";
+
+    public static BotTemplateCatalog Catalog { get; } = BotTemplateCatalog.FromEmbeddedResources(
+        1000,
+        typeof(MyPackageBotTemplates),
+        new BotTemplateDefinition(Stock, "库存查询", new BotTemplateVariable("sku", "货号"), new BotTemplateVariable("quantity", "库存数量")));
+}
+```
+
+```csharp
+context.Services.AddBotTemplates(MyPackageBotTemplates.Catalog);
+```
+
+`1000` 是这组模板在后台列表里从几号排起。少写一种语言、漏写一份、语法写错，启动时就报错。
+
+模板是 Scriban 语法，支持 `if`、`for`，写法照着自带的 `Notification/Localization/BotTemplates/zh-CN.md`：
+
+- 变量的值按字面显示，用户写的 `*`、`_` 不会变成格式。要点一下就能复制的，在模板里用反引号包住变量。
+- 值本身就是写好的 Markdown，用 `new BotMarkup(text)` 传。
+- 列表传字典的集合，每一项用 `MessageArguments.Of` 建；登记时把字段写进 `BotTemplateVariable` 的第三个参数。
+- 没有值的传 `null` 或空串，模板里用 `{{ if name }}` 判断。
+
+跑一遍种子，简体中文和英文两份就出现在「消息中心 › 消息模板」里，说明列写着能用的变量。运营改过的，以后升级不会覆盖；没改过的跟着新版本走。别的语言要改，新建一份同编码的。停用、删掉或写坏了，机器人改用程序自带的那份，不会没有回复。
+
+租户建同编码的，只对绑定到这个租户的群生效。
+
+后台作业里没有 `context`，注入 `BotTemplates`，用它的 `RenderAsync` 渲染，发出时把解析模式写成 `TelegramNotifier.Markdown`。按钮、弹窗和命令菜单里的说明不能带格式，仍写在[多语言文件](/basics/i18n)里。
 
 ## 认出这是哪个客户的群
 
@@ -1982,11 +2031,21 @@ new InboxMessage(…, AlsoEmail: true, AlsoSms: true)
 
 没配邮件或短信网关时只发站内信，不会报错。
 
+## 收件人看到哪种语言
+
+邮件和短信按收件人的语言挑模板，依次看：
+
+1. 用户资料里的「语言」。管理员在用户管理里填，本人在「个人中心」里填，和界面显示什么语言无关。
+2. 没填的，用他的界面语言。
+3. 都没有，用发起这次操作的人的界面语言。
+
+验证码、异地登录、待办审批这些系统自带的提醒，标题和正文也按这个次序写。你自己传的 `Title`、`Content` 不会被翻译，要按收件人的语言写，先用 `IUserLocales` 取他的语言，照着 `WebhookSender.cs`。
+
 ## 发到指定的邮箱或手机号
 
 收件人不是系统用户，或者内容要自己排版时，先建一个模板，再按编码发送。
 
-第一步，在「消息中心 › 消息模板」新增一个：编码 `order-shipped`，渠道选邮件，主题和正文用双花括号写变量：
+第一步，在「消息中心 › 消息模板」新增一个：编码 `email-order-shipped`，渠道选邮件，主题和正文用双花括号写变量：
 
 ```html
 <p>您好，订单 {{ number }} 已发货，运单号 {{ tracking }}。</p>
@@ -1998,7 +2057,7 @@ new InboxMessage(…, AlsoEmail: true, AlsoSms: true)
 var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
     MessageKind.Email,
     customer.Email,
-    "order-shipped",
+    "email-order-shipped",
     [new("number", order.Number), new("tracking", order.TrackingNumber)],
     BusinessType: "mypackage.order",
     BusinessId: order.Id.ToString())).ConfigureAwait(false);
@@ -2008,9 +2067,27 @@ var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
 - 模板是 Scriban 语法，支持 `if`、`for`。选了 HTML 的，变量的值会自动转义，用户输入的内容可以放心传。
 - `{{ brand }}` 是系统名称，不用传。
 - 没有启用的模板，返回 503 `NOTIFICATION_UNAVAILABLE_002`；没有启用的邮件或短信配置，返回 503 `NOTIFICATION_UNAVAILABLE_003`。不想让它们挡住业务，先用 `CanSendAsync` 问一下能不能发。
-- 租户可以建同编码的模板，盖过平台的那份，发送时自动选用。
+- 编码按渠道开头：邮件 `email-`，短信 `sms-`，机器人 `bot-`。
+- 同一个编码可以每种语言各建一份。没有收件人那种语言的，用系统自带的那份；自己建的编码没有自带的，就用简体中文那份。
+- 收件人不是系统用户时，用 `Language: "en-US"` 说明他的语言，不写就用发起这次操作的人的界面语言。
+- 租户可以建同编码、同语言的模板，盖过平台的那份，发送时自动选用；没建的语言照旧用平台的。
+- 停用一种语言的模板，这种语言改用系统自带的；要彻底不发，把这个编码的每种语言都停用。
 
-想让模板随代码一起部署，写一个[种子](/basics/seed)，照着 `MessageTemplateSeeder`。
+想让模板随代码一起部署，把内容写成文件，再用[种子](/basics/seed)写进去，照着 `MessageTemplateSeeder`。文件里每份模板以独占一行的编码开头，邮件的主题写在编码的下一行：
+
+```html [Localization/EmailTemplates/zh-CN.html]
+<!-- email-order-shipped -->
+<title>订单 {{ number }} 已发货</title>
+<p>您好，运单号 {{ tracking }}。</p>
+```
+
+在 `.csproj` 里嵌入：
+
+```xml
+<EmbeddedResource Include="Localization/EmailTemplates/*.html" LogicalName="EmailTemplates/%(Filename)%(Extension)" />
+```
+
+种子里用 `TemplateFiles.Read(typeof(MySeeder), "EmailTemplates/zh-CN.html")` 读出来，按编码取主题和正文。短信的同样写法，放 `Localization/SmsTemplates/zh-CN.txt`。别的语言各加一个文件，如 `en-US.html`，种子里按语言各写一份。
 
 ## 配置邮件和短信网关
 
@@ -2019,8 +2096,10 @@ var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
 **短信**：在「集成中心 › 短信配置」选阿里云或腾讯云，填密钥和签名。云厂商只认它自己审核过的模板，所以还要填「模板映射」，把本系统的模板编码对到厂商的模板 ID：
 
 ```json
-{ "order-shipped": "SMS_123456789" }
+{ "sms-order-shipped": "SMS_123456789" }
 ```
+
+厂商的模板按编码对应，不分语言：发出去的内容以厂商审核过的那份为准。
 
 第一份配置会自动设为默认并启用。租户没有自己的配置时，用平台的。
 
