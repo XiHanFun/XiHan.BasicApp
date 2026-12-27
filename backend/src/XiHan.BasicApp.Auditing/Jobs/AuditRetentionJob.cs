@@ -4,6 +4,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Auditing.Domain.Entities;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
@@ -79,7 +80,7 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
 
         var cutoff = clock.GetUtcNow().AddDays(-retention);
         var removed = 0L;
-        var failures = 0;
+        var failures = new SweepFailures();
         var listedSides = await sides.ListAsync(cancellationToken).ConfigureAwait(false);
         if (!listedSides.TryGetValue(out var sideIds))
         {
@@ -97,7 +98,7 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException)
                 {
-                    failures++;
+                    failures.Add(tenant, exception);
                     LogPurgeFailed(logger, exception, tenant);
                 }
             }
@@ -110,12 +111,12 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
-            failures++;
+            failures.Add(TenantIds.Platform, "operation-audit", exception);
             LogPurgeFailed(logger, exception, "operation-audit");
         }
 
-        LogPurged(logger, retention, cutoff, removed, failures);
-        return TenantSides.Outcome(Name, failures);
+        LogPurged(logger, retention, cutoff, removed, failures.Count);
+        return await sides.OutcomeAsync(Name, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

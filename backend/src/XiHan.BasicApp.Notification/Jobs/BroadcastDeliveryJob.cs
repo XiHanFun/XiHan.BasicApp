@@ -25,9 +25,10 @@ namespace XiHan.BasicApp.Notification.Jobs;
 /// 一家失败只记在这一家的投递上、不算作业失败；回平台记账失败的才计入失败
 /// </remarks>
 /// <param name="runner">按租户发起调用</param>
+/// <param name="sides">各侧，写失败原因用</param>
 /// <param name="clock">时间源</param>
 /// <param name="logger">日志</param>
-public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, TimeProvider clock, ILogger<BroadcastDeliveryJob> logger) : IJob
+public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, TenantSides sides, TimeProvider clock, ILogger<BroadcastDeliveryJob> logger) : IJob
 {
     /// <summary>
     /// 作业名
@@ -66,7 +67,7 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
             return listed;
         }
 
-        var failures = 0;
+        var failures = new SweepFailures();
         var delivered = 0;
         var undelivered = 0;
         foreach (var chunk in queued.Chunk(BatchSize))
@@ -103,7 +104,7 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
                 var recorded = await runner.RunAsync(TenantIds.Platform, ctx => RecordAsync(ctx, delivery, outcome), cancellationToken).ConfigureAwait(false);
                 if (recorded.IsFailure)
                 {
-                    failures++;
+                    failures.Add(delivery.TargetTenantId, recorded.Error!);
                     LogRecordFailed(logger, delivery.NotificationId, delivery.TargetTenantId, recorded.Error!.Code);
                 }
                 else if (outcome.Error is { } error)
@@ -119,8 +120,8 @@ public sealed partial class BroadcastDeliveryJob(ITenantScopeRunner runner, Time
             }
         }
 
-        LogDelivered(logger, delivered, undelivered, failures);
-        return TenantSides.Outcome(Name, failures);
+        LogDelivered(logger, delivered, undelivered, failures.Count);
+        return await sides.OutcomeAsync(Name, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

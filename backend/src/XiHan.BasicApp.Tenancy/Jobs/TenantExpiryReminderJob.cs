@@ -35,10 +35,11 @@ namespace XiHan.BasicApp.Tenancy.Jobs;
 /// Notification 没装、参数关着即什么也不做；参数写错即作业失败；占不住、结果记不下或平台那一条发不出的租户只记日志、计入失败
 /// </remarks>
 /// <param name="runner">按租户发起调用</param>
+/// <param name="sides">各侧，写失败原因用</param>
 /// <param name="localizer">文案</param>
 /// <param name="clock">时间源</param>
 /// <param name="logger">日志</param>
-public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, IMessageLocalizer localizer, TimeProvider clock, ILogger<TenantExpiryReminderJob> logger) : IJob
+public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, TenantSides sides, IMessageLocalizer localizer, TimeProvider clock, ILogger<TenantExpiryReminderJob> logger) : IJob
 {
     /// <summary>
     /// 作业名
@@ -108,7 +109,7 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
             return Result.Success();
         }
 
-        var failures = 0;
+        var failures = new SweepFailures();
         // 逐个租户走四步，每一步各有自己的事务，一个租户出错不影响其余
         foreach (var reminder in due)
         {
@@ -122,7 +123,7 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
             }, cancellationToken).ConfigureAwait(false);
             if (claimed.IsFailure)
             {
-                failures++;
+                failures.Add(reminder.TenantId, claimed.Error!);
                 LogRecordFailed(logger, reminder.TenantId, reminder.Days, claimed.Error!.Code);
                 continue;
             }
@@ -138,7 +139,7 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
             var recorded = await runner.RunAsync(TenantIds.Platform, ctx => RecordAsync(ctx, recordId, reminder, delivered), cancellationToken).ConfigureAwait(false);
             if (recorded.IsFailure)
             {
-                failures++;
+                failures.Add(reminder.TenantId, recorded.Error!);
                 LogRecordFailed(logger, reminder.TenantId, reminder.Days, recorded.Error!.Code);
                 continue;
             }
@@ -146,13 +147,13 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
             var notified = await runner.RunAsync(TenantIds.Platform, ctx => NotifyPlatformAsync(ctx, recordId, reminder, settings, delivered), cancellationToken).ConfigureAwait(false);
             if (notified.IsFailure)
             {
-                failures++;
+                failures.Add(reminder.TenantId, notified.Error!);
                 LogPlatformUndelivered(logger, reminder.TenantId, reminder.Days, notified.Error!.Code);
             }
         }
 
-        LogReminded(logger, due.Count, failures);
-        return TenantSides.Outcome(Name, failures);
+        LogReminded(logger, due.Count, failures.Count);
+        return await sides.OutcomeAsync(Name, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

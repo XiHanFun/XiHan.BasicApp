@@ -41,6 +41,26 @@ public sealed class TenantScopeRunner(App app, IServiceScopeFactory scopes) : IT
         }
 
         var context = App.CreateContext(scope.ServiceProvider, new InvocationContextOptions { Baggage = baggage }, cancellationToken);
-        return await app.InvokeAsync(context, async ctx => ctx.SetOutcome(await action(ctx).ConfigureAwait(false))).ConfigureAwait(false);
+        Exception? thrown = null;
+        var outcome = await app.InvokeAsync(context, async ctx =>
+        {
+            try
+            {
+                ctx.SetOutcome(await action(ctx).ConfigureAwait(false));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // 照常交给管道回滚、写异常日志并换成通用错误，这里只记住它
+                thrown = exception;
+                throw;
+            }
+        }).ConfigureAwait(false);
+        // 后台作业靠它写明失败原因；返回的错误不变，接口调用方看不到异常内容
+        if (outcome.IsFailure && thrown is not null)
+        {
+            ThrownErrors.Note(outcome.Error!, thrown);
+        }
+
+        return outcome;
     }
 }

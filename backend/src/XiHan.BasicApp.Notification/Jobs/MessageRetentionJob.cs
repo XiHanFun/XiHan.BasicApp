@@ -4,6 +4,7 @@
 using System.Linq.Expressions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Entities;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Notification.Domain.Entities;
@@ -88,7 +89,7 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
         var cutoff = clock.GetUtcNow().AddDays(-retention);
         var cancellationToken = context.CancellationToken;
         var removed = 0L;
-        var failures = 0;
+        var failures = new SweepFailures();
         // 四张平台库的表各自的到期条件：邮件、短信与机器人消息还要已经结束，出站审计只看时间
         var purges = new (string Table, Func<Task<long>> Purge)[]
         {
@@ -106,7 +107,7 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                failures++;
+                failures.Add(TenantIds.Platform, table, exception);
                 LogPurgeFailed(logger, exception, table);
             }
         }
@@ -126,13 +127,13 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                failures++;
+                failures.Add(side, "sys_notification", exception);
                 LogPurgeFailed(logger, exception, $"sys_notification ({side})");
             }
         }
 
-        LogPurged(logger, retention, cutoff, removed, failures);
-        return TenantSides.Outcome(Name, failures);
+        LogPurged(logger, retention, cutoff, removed, failures.Count);
+        return await sides.OutcomeAsync(Name, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

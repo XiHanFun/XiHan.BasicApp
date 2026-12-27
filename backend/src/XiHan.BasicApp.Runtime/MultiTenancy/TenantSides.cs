@@ -20,6 +20,11 @@ namespace XiHan.BasicApp.Runtime.MultiTenancy;
 public sealed class TenantSides(ITenantStore tenants)
 {
     /// <summary>
+    /// 失败原因最多写几处，其余只写还有多少处
+    /// </summary>
+    private const int MaxReasons = 5;
+
+    /// <summary>
     /// 列出要遍历的各侧
     /// </summary>
     /// <param name="cancellationToken">取消令牌</param>
@@ -40,13 +45,49 @@ public sealed class TenantSides(ITenantStore tenants)
     /// 这次遍历的结果
     /// </summary>
     /// <remarks>
-    /// 有一处失败整次就算失败：作业页要看得出来，各处的完整异常已经进了日志
+    /// 有一处失败整次就算失败。失败原因里逐处写明是哪一侧、为什么，作业页与告警通知直接看得到；完整的异常在日志里
     /// </remarks>
     /// <param name="job">作业名</param>
-    /// <param name="failures">失败的处数</param>
+    /// <param name="failures">没处理成功的各处</param>
+    /// <param name="cancellationToken">取消令牌</param>
     /// <returns>没有失败为成功</returns>
-    public static Result Outcome(string job, int failures)
-        => failures == 0
-            ? Result.Success()
-            : Error.Unavailable(RuntimeErrors.SweepIncomplete, RuntimeMessages.SweepIncomplete, MessageArguments.Of(("job", job), ("failures", failures)));
+    public async Task<Result> OutcomeAsync(string job, SweepFailures failures, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(failures);
+        if (failures.Count == 0)
+        {
+            return Result.Success();
+        }
+
+        // 名称只为好认：租户目录这时读不到就只写租户 ID，不盖掉原来的失败
+        var listed = await tenants.ListAllAsync(cancellationToken).ConfigureAwait(false);
+        var names = listed.TryGetValue(out var all) ? all.ToDictionary(static t => t.Id, static t => t.DisplayName, StringComparer.Ordinal) : [];
+        var reasons = failures.Items.Take(MaxReasons)
+            .Select(f => RuntimeMessages.SweepFailure.L(("place", PlaceOf(f, names)), ("reason", f.Reason)))
+            .ToList();
+        // 几十个租户可能因同一个原因一起失败，写前几处就够认出原因
+        if (failures.Count > MaxReasons)
+        {
+            reasons.Add(RuntimeMessages.SweepMore.L(("count", failures.Count - MaxReasons)));
+        }
+
+        return Error.Unavailable(RuntimeErrors.SweepIncomplete, RuntimeMessages.SweepIncomplete, MessageArguments.Of(("job", job), ("failures", failures.Count), ("reasons", string.Join('\n', reasons))));
+    }
+
+    /// <summary>
+    /// 写明一处失败在哪
+    /// </summary>
+    /// <param name="failure">失败的一处</param>
+    /// <param name="names">租户 ID 到显示名，读不到租户目录时为空</param>
+    /// <returns>平台，或租户的显示名带 ID；细分到某一部分的再接上它</returns>
+    private static string PlaceOf(SweepFailure failure, IReadOnlyDictionary<string, string?> names)
+    {
+        // 显示名可能重复，后面带上租户 ID；没有显示名，或与 ID 一样，只写 ID
+        var side = TenantIds.IsPlatform(failure.Side)
+            ? RuntimeMessages.SweepPlatform.L()
+            : names.GetValueOrDefault(failure.Side) is { Length: > 0 } name && !string.Equals(name, failure.Side, StringComparison.Ordinal)
+                ? $"{name} ({failure.Side})"
+                : failure.Side;
+        return failure.Part is null ? side : $"{side} {failure.Part}";
+    }
 }

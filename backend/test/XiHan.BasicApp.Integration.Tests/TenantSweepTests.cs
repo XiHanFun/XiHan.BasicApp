@@ -16,13 +16,16 @@ using XiHan.BasicApp.Chat.Jobs;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Files;
+using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Jobs;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Jobs;
 using XiHan.BasicApp.Runtime;
+using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.Framework.Kernel;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -200,6 +203,9 @@ public sealed class TenantSweepTests : IDisposable
         await SeedOldMessageAsync(server, null);
         var failed = await RunAsync<ChatRetentionJob>(server, ChatRetentionJob.Name);
         Assert.Equal(RuntimeErrors.SweepIncomplete, failed.Error?.Code);
+        // 失败原因写明是哪个租户、缺的是哪张表
+        Assert.Contains($"\n{Dedicated}: ", failed.Error!.Message, StringComparison.Ordinal);
+        Assert.Contains("sys_chat_message_reaction", failed.Error.Message, StringComparison.Ordinal);
         Assert.Equal(1, await CountAsync<SysChatMessage>(server, Dedicated));
         Assert.Equal(0, await CountAsync<SysChatMessage>(server, null));
 
@@ -245,6 +251,66 @@ public sealed class TenantSweepTests : IDisposable
         // 写完再抛出：写入撤回，异常原样到调用方
         await Assert.ThrowsAsync<InvalidOperationException>(() => InsertAsync(Dedicated, fail: true));
         Assert.Equal(1, await CountAsync<SysChatMessage>(server, Dedicated));
+    }
+
+    /// <summary>
+    /// 作业的失败原因逐处写明是哪一侧、为什么
+    /// </summary>
+    /// <remarks>
+    /// 管道把抛出的异常换成通用错误，作业仍写得出原来的异常，返回给调用方的错误里则没有它的内容
+    /// </remarks>
+    [Fact]
+    public async Task Outcome_NamesEachSideAndItsReason()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_platform.ConnectionString, "sqlite", configure: builder => builder.Configuration.AddInMemoryCollection([new("BasicApp:Files:LocalRootPath", _root)]));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var superadmin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var enterprise = await EditionsTests.EditionIdAsync(server, superadmin, "enterprise");
+        var (created, _) = await SendAsync(server, HttpMethod.Post, "/api/tenants", $$"""{"tenantId":"acme","name":"Acme Pay","editionId":"{{enterprise}}"}""", superadmin);
+        Assert.Equal(HttpStatusCode.Created, created);
+        await using var scope = server.Services.CreateAsyncScope();
+        var sides = scope.ServiceProvider.GetRequiredService<TenantSides>();
+        var runner = server.Services.GetRequiredService<ITenantScopeRunner>();
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        // 没有失败即成功
+        var failures = new SweepFailures();
+        Assert.True((await sides.OutcomeAsync("demo.sweep", failures, cancellationToken)).IsSuccess);
+
+        // 在租户里抛出的异常：调用方拿到的还是通用错误
+        var thrown = await runner.RunAsync("acme", static _ => throw new InvalidOperationException("no rate\r\n  for USD"), cancellationToken);
+        Assert.Equal(KernelErrors.Unexpected, thrown.Error?.Code);
+        Assert.DoesNotContain("no rate", thrown.Error!.Message, StringComparison.Ordinal);
+        Assert.Null(thrown.Error.Inner);
+
+        // 三种来法各写各的原因：抛出的异常写类型与消息并压成一行，失败结果写错误码与说明，平台库的写到哪张表
+        failures.Add("acme", thrown.Error);
+        failures.Add("gone", Error.Literal("DEMO_CONFLICT_001", "already closed"));
+        failures.Add(TenantIds.Platform, "sys_email", new TimeoutException("too slow"));
+        var failed = await sides.OutcomeAsync("demo.sweep", failures, cancellationToken);
+        Assert.Equal(RuntimeErrors.SweepIncomplete, failed.Error?.Code);
+        Assert.Equal(
+            """
+            Background job 'demo.sweep' failed in 3 places:
+            Acme Pay (acme): InvalidOperationException: no rate for USD
+            gone: [DEMO_CONFLICT_001] already closed
+            Platform sys_email: TimeoutException: too slow
+            """.ReplaceLineEndings("\n"),
+            failed.Error!.Message);
+
+        // 一处的原因过长截断，处数过多只列前五处
+        var many = new SweepFailures();
+        for (var index = 0; index < 7; index++)
+        {
+            many.Add($"t{index}", new InvalidOperationException(new string('x', 1000)));
+        }
+
+        var lines = (await sides.OutcomeAsync("demo.sweep", many, cancellationToken)).Error!.Message.Split('\n');
+        Assert.Equal(7, lines.Length);
+        Assert.Equal("t0: ".Length + 300, lines[1].Length);
+        Assert.EndsWith("…", lines[1], StringComparison.Ordinal);
+        Assert.Equal("2 more; see the logs for the reasons", lines[^1]);
     }
 
     /// <summary>

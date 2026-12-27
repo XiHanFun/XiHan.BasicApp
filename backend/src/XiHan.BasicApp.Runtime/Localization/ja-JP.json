@@ -5,5 +5,8 @@
   "permissions.runtime.cloud_events.deliver.name": "CloudEvents イベントを配信",
   "runtime.schema.tenant_not_ready": "テナント '{tenant}' の専用データベースはまだ初期化されていないため、一時的に利用できません。管理者に連絡してください。",
   "runtime.schema.tenant_unavailable": "テナント '{tenant}' のデータベースは現在のバージョンにアップグレードされていないため、一時的に利用できません。管理者に連絡してください。",
-  "runtime.sweep.incomplete": "バックグラウンドジョブ '{job}' は {failures} か所で処理に失敗しました。詳細はログを確認してください。"
+  "runtime.sweep.failure": "{place}：{reason}",
+  "runtime.sweep.incomplete": "バックグラウンドジョブ '{job}' は {failures} か所で処理に失敗しました：\n{reasons}",
+  "runtime.sweep.more": "ほか {count} か所、理由はログを確認してください",
+  "runtime.sweep.platform": "プラットフォーム"
 }

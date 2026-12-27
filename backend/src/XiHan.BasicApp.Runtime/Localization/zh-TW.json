@@ -5,5 +5,8 @@
   "permissions.runtime.cloud_events.deliver.name": "投遞 CloudEvents 事件",
   "runtime.schema.tenant_not_ready": "租戶 '{tenant}' 的獨立資料庫尚未初始化，暫時無法使用，請聯絡管理員。",
   "runtime.schema.tenant_unavailable": "租戶 '{tenant}' 的資料庫尚未升級到目前版本，暫時無法使用，請聯絡管理員。",
-  "runtime.sweep.incomplete": "背景作業 '{job}' 有 {failures} 處未處理成功，詳情請看日誌。"
+  "runtime.sweep.failure": "{place}：{reason}",
+  "runtime.sweep.incomplete": "背景作業 '{job}' 有 {failures} 處未處理成功：\n{reasons}",
+  "runtime.sweep.more": "另有 {count} 處，原因請看日誌",
+  "runtime.sweep.platform": "平台"
 }

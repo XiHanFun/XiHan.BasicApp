@@ -5,5 +5,8 @@
   "permissions.runtime.cloud_events.deliver.name": "CloudEvents zustellen",
   "runtime.schema.tenant_not_ready": "Die eigene Datenbank des Mandanten '{tenant}' ist noch nicht initialisiert und vorübergehend nicht verfügbar; wenden Sie sich an Ihren Administrator.",
   "runtime.schema.tenant_unavailable": "Die Datenbank des Mandanten '{tenant}' wurde noch nicht auf die aktuelle Version aktualisiert und ist vorübergehend nicht verfügbar; wenden Sie sich an Ihren Administrator.",
-  "runtime.sweep.incomplete": "Der Hintergrundjob '{job}' ist an {failures} Stellen fehlgeschlagen; Details stehen im Protokoll."
+  "runtime.sweep.failure": "{place}: {reason}",
+  "runtime.sweep.incomplete": "Der Hintergrundjob '{job}' ist an {failures} Stellen fehlgeschlagen:\n{reasons}",
+  "runtime.sweep.more": "{count} weitere; die Gründe stehen im Protokoll",
+  "runtime.sweep.platform": "Plattform"
 }

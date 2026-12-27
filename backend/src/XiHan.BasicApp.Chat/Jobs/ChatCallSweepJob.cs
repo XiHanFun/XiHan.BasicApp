@@ -4,10 +4,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Chat.Domain.Services;
-using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Runtime.MultiTenancy;
-using XiHan.Framework.Kernel.Hosting;
-using XiHan.Framework.Kernel.Pipeline;
 using XiHan.Framework.MultiTenancy.Abstractions;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -25,10 +23,9 @@ namespace XiHan.BasicApp.Chat.Jobs;
 /// 停用的租户跳过（没人连得上，等它启用后再收）；一侧失败只记日志、计入失败，不影响其他
 /// </remarks>
 /// <param name="sides">要收尾的各侧</param>
-/// <param name="app">内核应用</param>
-/// <param name="scopes">作用域工厂</param>
+/// <param name="runner">按租户发起调用</param>
 /// <param name="logger">日志</param>
-public sealed partial class ChatCallSweepJob(TenantSides sides, App app, IServiceScopeFactory scopes, ILogger<ChatCallSweepJob> logger) : IJob
+public sealed partial class ChatCallSweepJob(TenantSides sides, ITenantScopeRunner runner, ILogger<ChatCallSweepJob> logger) : IJob
 {
     /// <summary>
     /// 作业名
@@ -53,7 +50,7 @@ public sealed partial class ChatCallSweepJob(TenantSides sides, App app, IServic
         }
 
         var swept = 0;
-        var failures = 0;
+        var failures = new SweepFailures();
         // 逐侧收尾，互不影响：停用的租户跳过，其余的失败记日志、计数
         foreach (var side in sideIds)
         {
@@ -64,18 +61,18 @@ public sealed partial class ChatCallSweepJob(TenantSides sides, App app, IServic
             }
             else if (!string.Equals(result.Error!.Code, MultiTenancyErrors.Disabled, StringComparison.Ordinal))
             {
-                failures++;
+                failures.Add(side, result.Error);
                 LogSweepFailed(logger, side, result.Error.Code);
             }
         }
 
         // 几分钟跑一次，没有动静就不写日志
-        if (swept > 0 || failures > 0)
+        if (swept > 0 || failures.Count > 0)
         {
-            LogSwept(logger, swept, failures);
+            LogSwept(logger, swept, failures.Count);
         }
 
-        return TenantSides.Outcome(Name, failures);
+        return await sides.OutcomeAsync(Name, failures, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -86,27 +83,14 @@ public sealed partial class ChatCallSweepJob(TenantSides sides, App app, IServic
     /// <returns>收尾的通话数，租户停用或收尾出错为失败</returns>
     private async Task<Result<int>> SweepAsync(string side, CancellationToken cancellationToken)
     {
-        // 每一侧一个作用域、一次调用，租户经 Baggage 带上，各自提交或回滚
-        await using var scope = scopes.CreateAsyncScope();
-        var baggage = TenantIds.IsPlatform(side)
-            ? null
-            : new Dictionary<string, string>(StringComparer.Ordinal) { [BaggageKeys.Tenant] = side };
-        var inner = App.CreateContext(scope.ServiceProvider, new InvocationContextOptions { Baggage = baggage }, cancellationToken);
+        // 每一侧一次调用，各自提交或回滚
         var swept = 0;
-        var outcome = await app.InvokeAsync(inner, async ctx =>
+        var outcome = await runner.RunAsync(side, async ctx =>
         {
             // 收尾的成败就是这次调用的成败，中途失败这一侧整体回滚
             var result = await ctx.Services.GetRequiredService<ChatCallService>().SweepAsync(ctx, side).ConfigureAwait(false);
-            if (result.TryGetValue(out var count))
-            {
-                swept = count;
-                ctx.SetOutcome(Result.Success());
-            }
-            else
-            {
-                ctx.SetOutcome(result.Error!);
-            }
-        }).ConfigureAwait(false);
+            return result.TryGetValue(out swept) ? Result.Success() : result.Error!;
+        }, cancellationToken).ConfigureAwait(false);
         return outcome.IsSuccess ? swept : outcome.Error!;
     }
 
