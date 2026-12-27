@@ -304,6 +304,45 @@ public sealed class SchemaUpgradeTests
         database.Execute("INSERT INTO sys_message_template (id, owner_tenant_id, channel, code, language) VALUES (3, 'platform', 8, 'notice', 'en-US')");
     }
 
+    [Theory]
+    [InlineData("PostgreSql", "postgresql", "boolean")]
+    [InlineData("MySql", "mysql", "tinyint(1)")]
+    [InlineData("SqlServer", "sqlserver", "bit")]
+    public async Task MessageTemplateContentFormatScript_KeepsWhatWasHtml_AndCanRunAgain(string databaseType, string provider, string flag)
+    {
+        await using var database = ExternalDatabase.Create(databaseType);
+        // 换字段之前的样子：是否 HTML 一列；SQL Server 上加过缺省值约束的列要先去约束才删得掉
+        const string Old = "地址：{{ip}}";
+        var text = provider == "sqlserver" ? "nvarchar(400)" : "varchar(400)";
+        var n = provider == "sqlserver" ? "N" : "";
+        string Row(int id, string owner, int channel, string code, string html, string modified) => $"INSERT INTO sys_message_template (id, owner_tenant_id, channel, code, content, is_html, modified_at) VALUES ({id}, '{owner}', {channel}, '{code}', {n}'{Old}', {html}, {modified})";
+        var (yes, no) = provider == "postgresql" ? ("TRUE", "FALSE") : ("1", "0");
+        database.Execute(
+            $"CREATE TABLE sys_message_template (id int PRIMARY KEY, owner_tenant_id varchar(64) NOT NULL, channel int NOT NULL, code varchar(64) NOT NULL, content {text} NOT NULL, is_html {flag} DEFAULT {no} NOT NULL, modified_at date NULL)",
+            Row(1, "platform", 1, "welcome", no, "NULL"),
+            Row(2, "platform", 2, "welcome", yes, "NULL"),
+            Row(3, "contoso", 2, "welcome", no, "NULL"),
+            Row(4, "platform", 4, "welcome", no, "NULL"),
+            Row(5, "platform", 8, "auth-login-ban", no, "NULL"),
+            Row(6, "platform", 8, "auth-login-ban", no, "'2026-12-01'"));
+
+        // 前一个脚本成功、后一个失败时整个版本会重跑，所以要能连跑两遍
+        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "6.10.0", provider, "0001-message-template-content-format.sql"), TestContext.Current.CancellationToken);
+        database.Execute(script, script);
+
+        using var client = new SqlSugarClient(new ConnectionConfig { DbType = DatabaseProviders.Parse(provider), ConnectionString = database.ConnectionString, IsAutoCloseConnection = true });
+        Assert.Equal([1, 3, 1, 1, 2, 2], await client.Ado.SqlQueryAsync<int>("SELECT content_format FROM sys_message_template ORDER BY id"));
+        // 内置的封禁告警没改过的才换成等宽字，运营改过的不动
+        Assert.Equal([Old, Old, Old, Old, "地址：`{{ip}}`", Old], await client.Ado.SqlQueryAsync<string>("SELECT content FROM sys_message_template ORDER BY id"));
+        var columns = client.DbMaintenance.GetColumnInfosByTableName("sys_message_template", false);
+        Assert.False(columns.Single(static c => c.DbColumnName == "content_format").IsNullable);
+        Assert.DoesNotContain(columns, static c => c.DbColumnName == "is_html");
+
+        // 先按实体补过列的库：旧列已没了、值是 0，按渠道的缺省补上；已选好的不动
+        database.Execute("UPDATE sys_message_template SET content_format = CASE id WHEN 4 THEN 3 ELSE 0 END", script);
+        Assert.Equal([1, 3, 3, 3, 2, 2], await client.Ado.SqlQueryAsync<int>("SELECT content_format FROM sys_message_template ORDER BY id"));
+    }
+
     [Fact]
     public void Scripts_AreDiscoveredByVersionAndDatabaseType_AndBadDirectoriesFail()
     {

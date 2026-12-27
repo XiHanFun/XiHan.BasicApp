@@ -40361,9 +40361,16 @@
                     ],
                     "maxLength": 256
                   },
-                  "isHtml": {
-                    "description": "\u6B63\u6587\u662F HTML",
-                    "type": "boolean"
+                  "contentFormat": {
+                    "description": "\u6B63\u6587\u683C\u5F0F\uFF1B\u4E0D\u7ED9\u5373\u6309\u6E20\u9053\u7684\u7F3A\u7701\uFF1A\u90AE\u4EF6 HTML\u3001\u673A\u5668\u4EBA Markdown\u3001\u5176\u4F59\u7EAF\u6587\u672C",
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NotificationContentFormat"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "description": {
                     "description": "\u8BF4\u660E",
@@ -40460,9 +40467,9 @@
                       "description": "\u6B63\u6587",
                       "type": "string"
                     },
-                    "isHtml": {
-                      "description": "\u6B63\u6587\u662F HTML",
-                      "type": "boolean"
+                    "contentFormat": {
+                      "description": "\u6B63\u6587\u683C\u5F0F",
+                      "$ref": "#/components/schemas/NotificationContentFormat"
                     },
                     "description": {
                       "description": "\u8BF4\u660E",
@@ -40508,7 +40515,7 @@
                     "channel",
                     "name",
                     "content",
-                    "isHtml",
+                    "contentFormat",
                     "isEnabled",
                     "order",
                     "createdAt"
@@ -40601,9 +40608,9 @@
                       "description": "\u6B63\u6587",
                       "type": "string"
                     },
-                    "isHtml": {
-                      "description": "\u6B63\u6587\u662F HTML",
-                      "type": "boolean"
+                    "contentFormat": {
+                      "description": "\u6B63\u6587\u683C\u5F0F",
+                      "$ref": "#/components/schemas/NotificationContentFormat"
                     },
                     "description": {
                       "description": "\u8BF4\u660E",
@@ -40649,7 +40656,7 @@
                     "channel",
                     "name",
                     "content",
-                    "isHtml",
+                    "contentFormat",
                     "isEnabled",
                     "order",
                     "createdAt"
@@ -40726,9 +40733,16 @@
                     ],
                     "maxLength": 256
                   },
-                  "isHtml": {
-                    "description": "\u6B63\u6587\u662F HTML",
-                    "type": "boolean"
+                  "contentFormat": {
+                    "description": "\u6B63\u6587\u683C\u5F0F\uFF1B\u4E0D\u7ED9\u5373\u6309\u6E20\u9053\u7684\u7F3A\u7701\uFF1A\u90AE\u4EF6 HTML\u3001\u673A\u5668\u4EBA Markdown\u3001\u5176\u4F59\u7EAF\u6587\u672C",
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/NotificationContentFormat"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "description": {
                     "description": "\u8BF4\u660E",
@@ -40816,9 +40830,9 @@
                       "description": "\u6B63\u6587",
                       "type": "string"
                     },
-                    "isHtml": {
-                      "description": "\u6B63\u6587\u662F HTML",
-                      "type": "boolean"
+                    "contentFormat": {
+                      "description": "\u6B63\u6587\u683C\u5F0F",
+                      "$ref": "#/components/schemas/NotificationContentFormat"
                     },
                     "description": {
                       "description": "\u8BF4\u660E",
@@ -40864,7 +40878,7 @@
                     "channel",
                     "name",
                     "content",
-                    "isHtml",
+                    "contentFormat",
                     "isEnabled",
                     "order",
                     "createdAt"
@@ -91559,9 +91573,9 @@
             "description": "\u6B63\u6587",
             "type": "string"
           },
-          "isHtml": {
-            "description": "\u6B63\u6587\u662F HTML",
-            "type": "boolean"
+          "contentFormat": {
+            "description": "\u6B63\u6587\u683C\u5F0F",
+            "$ref": "#/components/schemas/NotificationContentFormat"
           },
           "description": {
             "description": "\u8BF4\u660E",
@@ -91607,7 +91621,7 @@
           "channel",
           "name",
           "content",
-          "isHtml",
+          "contentFormat",
           "isEnabled",
           "order",
           "createdAt"

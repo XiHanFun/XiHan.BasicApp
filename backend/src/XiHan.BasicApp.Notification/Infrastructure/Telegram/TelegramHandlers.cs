@@ -432,7 +432,7 @@ public sealed class TelegramContext
             return Error.Unavailable(NotificationErrors.TemplateMissing, NotificationMessages.TemplateMissing, MessageArguments.Of(("code", templateCode)));
         }
 
-        return BotMarkdown.Render(template.Content, parameters);
+        return BotMarkdown.Render(template.Content, template.ContentFormat, parameters);
     }
 
     /// <summary>

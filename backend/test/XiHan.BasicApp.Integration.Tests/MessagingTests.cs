@@ -109,11 +109,17 @@ public sealed class MessagingTests : IDisposable
         Assert.Equal("NOTIFICATION_VALIDATION_007", await CodeAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "deep", channel = "Email", name = "Deep", content = "{{ a" + string.Concat(Enumerable.Repeat(".a", 20000)) + " }}" }, platform));
         Assert.Equal("NOTIFICATION_CONFLICT_003", await CodeAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "notification-email", channel = "Email", name = "Again", content = "x" }, platform));
 
-        // 渠道四种：主题只留给邮件与站内通知（通知标题），HTML 只对邮件
-        var (_, inApp) = await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "welcome-note", channel = "InApp", name = "Welcome", subject = "Hi {{name}}", content = "Welcome", isHtml = true, language = "en-US" }, platform);
-        Assert.Equal(("InApp", "Hi {{name}}", false, true), (inApp.GetProperty("channel").GetString(), inApp.GetProperty("subject").GetString(), inApp.GetProperty("isHtml").GetBoolean(), inApp.GetProperty("isPlatform").GetBoolean()));
-        var (_, bot) = await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "welcome-note", channel = "Bot", name = "Welcome", subject = "ignored", content = "Welcome", isHtml = true }, platform);
-        Assert.Equal((JsonValueKind.Null, false), (bot.GetProperty("subject").ValueKind, bot.GetProperty("isHtml").GetBoolean()));
+        // 渠道四种：主题只留给邮件与站内通知（通知标题），正文格式不给即按渠道的缺省
+        var (_, inApp) = await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "welcome-note", channel = "InApp", name = "Welcome", subject = "Hi {{name}}", content = "Welcome", language = "en-US" }, platform);
+        Assert.Equal(("InApp", "Hi {{name}}", "Text", true), (inApp.GetProperty("channel").GetString(), inApp.GetProperty("subject").GetString(), inApp.GetProperty("contentFormat").GetString(), inApp.GetProperty("isPlatform").GetBoolean()));
+        var (_, bot) = await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "welcome-note", channel = "Bot", name = "Welcome", subject = "ignored", content = "Welcome" }, platform);
+        Assert.Equal((JsonValueKind.Null, "Markdown"), (bot.GetProperty("subject").ValueKind, bot.GetProperty("contentFormat").GetString()));
+        // 给了就按给的存，修改时也能换
+        var (_, note) = await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "format-note", channel = "Bot", name = "Format", content = "Hi", contentFormat = "Html" }, platform);
+        Assert.Equal("Html", note.GetProperty("contentFormat").GetString());
+        var noteId = note.GetProperty("id").GetString()!;
+        Assert.Equal("Text", (await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{noteId}", new { name = "Format", content = "Hi", contentFormat = "Text" }, platform)).Body.GetProperty("contentFormat").GetString());
+        Assert.Empty((await SendAsync(server, HttpMethod.Delete, $"/api/message-templates?ids={noteId}", null, platform)).Body.GetProperty("failed").EnumerateArray());
         // 只有机器人渠道分语言：不给按简体中文，别的渠道给了也不存
         Assert.Equal(("zh-CN", JsonValueKind.Null), (bot.GetProperty("language").GetString(), inApp.GetProperty("language").ValueKind));
 
@@ -209,9 +215,10 @@ public sealed class MessagingTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Get, $"/api/message-templates/{platformEmail}", null, tenant)).Status);
         Assert.Equal("NOTIFICATION_DENIED_002", await CodeAsync(server, HttpMethod.Put, $"/api/message-templates/{platformEmail}", new { name = "Mine", content = "x" }, tenant));
         Assert.Equal("NOTIFICATION_DENIED_002", (await SendAsync(server, HttpMethod.Delete, $"/api/message-templates?ids={platformEmail}", null, tenant)).Body.GetProperty("failed")[0].GetProperty("code").GetString());
-        var ours = await CreatedAsync(server, "/api/message-templates", new { code = "notification-email", channel = "Email", name = "Ours", subject = "[{{brand}}] {{title}}", content = "Hi: {{content}}" }, tenant);
+        var ours = await CreatedAsync(server, "/api/message-templates", new { code = "notification-email", channel = "Email", name = "Ours", subject = "[{{brand}}] {{title}}", content = "Hi: {{content}}", contentFormat = "Text" }, tenant);
         var both = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"page":{"index":1,"size":50}}""", tenant)).Body.GetProperty("items").EnumerateArray().Where(static t => t.GetProperty("code").GetString() == "notification-email").ToDictionary(static t => t.GetProperty("id").GetString()!, static t => t.GetProperty("isPlatform").GetBoolean());
         Assert.Equal(new Dictionary<string, bool> { [platformEmail] = true, [ours] = false }, both);
+        Assert.Equal("Html", (await SendAsync(server, HttpMethod.Get, $"/api/message-templates/{platformEmail}", null, tenant)).Body.GetProperty("contentFormat").GetString());
         Assert.Equal(13, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
         var dana = await CreatedAsync(server, "/api/users", new { userName = "dana", displayName = "Dana", password = "Pass@123456", email = "dana@example.com" }, tenant);
         // 品牌名取发送这一侧的站点设置：租户设了自己的系统名即用它

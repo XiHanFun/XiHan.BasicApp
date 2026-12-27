@@ -17898,8 +17898,8 @@ export interface components {
             subject?: string | null;
             /** @description 正文 */
             content: string;
-            /** @description 正文是 HTML */
-            isHtml: boolean;
+            /** @description 正文格式 */
+            contentFormat: components["schemas"]["NotificationContentFormat"];
             /** @description 说明 */
             description?: string | null;
             /** @description 是否启用 */
@@ -42667,8 +42667,8 @@ export interface operations {
                     content: string;
                     /** @description 主题（邮件） */
                     subject?: string | null;
-                    /** @description 正文是 HTML */
-                    isHtml?: boolean;
+                    /** @description 正文格式；不给即按渠道的缺省：邮件 HTML、机器人 Markdown、其余纯文本 */
+                    contentFormat?: components["schemas"]["NotificationContentFormat"] | null;
                     /** @description 说明 */
                     description?: string | null;
                     /** @description 是否启用 */
@@ -42712,8 +42712,8 @@ export interface operations {
                         subject?: string | null;
                         /** @description 正文 */
                         content: string;
-                        /** @description 正文是 HTML */
-                        isHtml: boolean;
+                        /** @description 正文格式 */
+                        contentFormat: components["schemas"]["NotificationContentFormat"];
                         /** @description 说明 */
                         description?: string | null;
                         /** @description 是否启用 */
@@ -42822,8 +42822,8 @@ export interface operations {
                         subject?: string | null;
                         /** @description 正文 */
                         content: string;
-                        /** @description 正文是 HTML */
-                        isHtml: boolean;
+                        /** @description 正文格式 */
+                        contentFormat: components["schemas"]["NotificationContentFormat"];
                         /** @description 说明 */
                         description?: string | null;
                         /** @description 是否启用 */
@@ -42884,8 +42884,8 @@ export interface operations {
                     content: string;
                     /** @description 主题 */
                     subject?: string | null;
-                    /** @description 正文是 HTML */
-                    isHtml?: boolean;
+                    /** @description 正文格式；不给即按渠道的缺省：邮件 HTML、机器人 Markdown、其余纯文本 */
+                    contentFormat?: components["schemas"]["NotificationContentFormat"] | null;
                     /** @description 说明 */
                     description?: string | null;
                     /** @description 是否启用 */
@@ -42927,8 +42927,8 @@ export interface operations {
                         subject?: string | null;
                         /** @description 正文 */
                         content: string;
-                        /** @description 正文是 HTML */
-                        isHtml: boolean;
+                        /** @description 正文格式 */
+                        contentFormat: components["schemas"]["NotificationContentFormat"];
                         /** @description 说明 */
                         description?: string | null;
                         /** @description 是否启用 */

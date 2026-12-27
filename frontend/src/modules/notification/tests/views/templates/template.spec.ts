@@ -1,7 +1,7 @@
 import type { TemplateForm, TemplateRow } from '@/modules/notification/views/templates/template'
 import { describe, expect, it } from 'vitest'
-import { templateChannelLabel } from '@/modules/notification/labels'
-import { canOverrideTemplate, emptyTemplateForm, isOwnTemplate, TEMPLATE_QUERY, templateProblems, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from '@/modules/notification/views/templates/template'
+import { contentFormatLabel, templateChannelLabel } from '@/modules/notification/labels'
+import { canOverrideTemplate, defaultContentFormat, emptyTemplateForm, isOwnTemplate, TEMPLATE_QUERY, templateProblems, templateResource, toCreateBody, toOverrideForm, toTemplateForm, toUpdateBody } from '@/modules/notification/views/templates/template'
 import { toPageRequest } from '~/contracts'
 import { configureRequest } from '~/request'
 import { QueryOperator } from '~/types/contracts'
@@ -58,7 +58,7 @@ const ROW: TemplateRow = {
   name: '短信验证码',
   subject: null,
   content: '验证码 {{ code }}',
-  isHtml: false,
+  contentFormat: 'Text',
   description: 'code=验证码',
   isEnabled: true,
   order: 10,
@@ -113,10 +113,9 @@ describe('消息模板的表单', () => {
     expect(Object.keys(problemsOf(form({ code: '', name: '', content: '' })))).toEqual(['code', 'name', 'content'])
   })
 
-  it('邮件模板带主题与 HTML；正文原样，空白写 null，排序缺省为 0', () => {
+  it('邮件模板带主题；正文原样，空白写 null，排序缺省为 0', () => {
     expect(toCreateBody(form({
       code: ' auth-email-login-code ',
-      isHtml: true,
       description: ' ',
       order: null,
       content: '  <p>{{ code }}</p>\n',
@@ -126,8 +125,8 @@ describe('消息模板的表单', () => {
       language: null,
       name: '登录验证码',
       content: '  <p>{{ code }}</p>\n',
+      contentFormat: 'Html',
       subject: '您的验证码',
-      isHtml: true,
       description: null,
       isEnabled: true,
       order: 0,
@@ -135,7 +134,7 @@ describe('消息模板的表单', () => {
     })
   })
 
-  it('短信模板不带主题、不按 HTML 渲染；修改不带编码与渠道', () => {
+  it('短信模板不带主题；修改不带编码与渠道', () => {
     const filled = toTemplateForm(ROW)
     expect(filled).toMatchObject({
       id: 'tp1',
@@ -148,14 +147,14 @@ describe('消息模板的表单', () => {
       ...filled,
       id: 'tp1',
       subject: '残留主题',
-      isHtml: true,
+      contentFormat: 'Markdown',
     })
     expect(body).toEqual({
       id: 'tp1',
       name: '短信验证码',
       content: '验证码 {{ code }}',
+      contentFormat: 'Markdown',
       subject: null,
-      isHtml: false,
       description: 'code=验证码',
       isEnabled: true,
       order: 10,
@@ -180,14 +179,26 @@ describe('消息模板的表单', () => {
     expect(toCreateBody(toOverrideForm(platformRow))).toMatchObject({ channel: 'Bot', language: 'en-US' })
   })
 
-  it('站内通知带主题（通知标题）、不按 HTML；机器人与短信一样不带主题；四种渠道各有文案', () => {
-    expect(toCreateBody(form({ channel: 'InApp', subject: '欢迎 {{ name }}', isHtml: true }))).toMatchObject({ channel: 'InApp', subject: '欢迎 {{ name }}', isHtml: false })
-    expect(toCreateBody(form({ channel: 'Bot', subject: '残留主题', isHtml: true }))).toMatchObject({ channel: 'Bot', subject: null, isHtml: false })
+  it('站内通知带主题（通知标题），机器人与短信一样不带；四种渠道各有文案', () => {
+    expect(toCreateBody(form({ channel: 'InApp', subject: '欢迎 {{ name }}' }))).toMatchObject({ channel: 'InApp', subject: '欢迎 {{ name }}' })
+    expect(toCreateBody(form({ channel: 'Bot', subject: '残留主题' }))).toMatchObject({ channel: 'Bot', subject: null })
     expect((['InApp', 'Email', 'Sms', 'Bot'] as const).map(channel => templateChannelLabel(t, channel))).toEqual([
       'notification.messaging.channels.in_app',
       'notification.messaging.channels.email',
       'notification.messaging.channels.sms',
       'notification.messaging.channels.bot',
+    ])
+  })
+
+  it('换渠道带出的正文格式：邮件 HTML、机器人 Markdown、短信与站内通知纯文本；编辑回填存下的', () => {
+    const formats = (['Email', 'Bot', 'Sms', 'InApp'] as const).map(defaultContentFormat)
+    expect(emptyTemplateForm().contentFormat).toBe('Html')
+    expect(toTemplateForm({ ...ROW, contentFormat: 'Markdown' }).contentFormat).toBe('Markdown')
+    expect(formats).toEqual(['Html', 'Markdown', 'Text', 'Text'])
+    expect(formats.slice(0, 3).map(format => contentFormatLabel(t, format))).toEqual([
+      'notification.notifications.format_html',
+      'notification.notifications.format_markdown',
+      'notification.notifications.format_text',
     ])
   })
 

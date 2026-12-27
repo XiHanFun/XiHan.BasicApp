@@ -31,14 +31,14 @@ public static class MessagingCodes
 /// <param name="Name">名称</param>
 /// <param name="Subject">主题</param>
 /// <param name="Content">正文</param>
-/// <param name="IsHtml">正文是 HTML</param>
+/// <param name="ContentFormat">正文格式</param>
 /// <param name="Description">说明</param>
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
 /// <param name="CreatedAt">创建时间</param>
 /// <param name="ModifiedAt">修改时间</param>
-public sealed record MessageTemplateResponse(Guid Id, bool IsPlatform, string Code, TemplateChannel Channel, string? Language, string Name, string? Subject, string Content, bool IsHtml, string? Description, bool IsEnabled, int Order, string? Remark, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)
+public sealed record MessageTemplateResponse(Guid Id, bool IsPlatform, string Code, TemplateChannel Channel, string? Language, string Name, string? Subject, string Content, NotificationContentFormat ContentFormat, string? Description, bool IsEnabled, int Order, string? Remark, DateTimeOffset CreatedAt, DateTimeOffset? ModifiedAt)
 {
     /// <summary>
     /// 从实体投影
@@ -48,7 +48,7 @@ public sealed record MessageTemplateResponse(Guid Id, bool IsPlatform, string Co
     public static MessageTemplateResponse From(SysMessageTemplate t)
     {
         ArgumentNullException.ThrowIfNull(t);
-        return new(t.Id, TenantIds.IsPlatform(t.OwnerTenantId), t.Code, t.Channel, Texts.Trimmed(t.Language), t.Name, t.Subject, t.Content, t.IsHtml, t.Description, t.IsEnabled, t.Order, t.Remark, t.CreatedAt, t.ModifiedAt);
+        return new(t.Id, TenantIds.IsPlatform(t.OwnerTenantId), t.Code, t.Channel, Texts.Trimmed(t.Language), t.Name, t.Subject, t.Content, t.ContentFormat, t.Description, t.IsEnabled, t.Order, t.Remark, t.CreatedAt, t.ModifiedAt);
     }
 }
 
@@ -60,7 +60,7 @@ public sealed record MessageTemplateResponse(Guid Id, bool IsPlatform, string Co
 /// <param name="Name">名称</param>
 /// <param name="Content">正文</param>
 /// <param name="Subject">主题（邮件）</param>
-/// <param name="IsHtml">正文是 HTML</param>
+/// <param name="ContentFormat">正文格式；不给即按渠道的缺省：邮件 HTML、机器人 Markdown、其余纯文本</param>
 /// <param name="Description">说明</param>
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
@@ -72,7 +72,7 @@ public sealed record CreateMessageTemplateRequest(
     [Required, StringLength(128, MinimumLength = 1)] string Name,
     [Required, StringLength(100_000, MinimumLength = 1)] string Content,
     [StringLength(256)] string? Subject = null,
-    bool IsHtml = false,
+    NotificationContentFormat? ContentFormat = null,
     [StringLength(512)] string? Description = null,
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
@@ -83,7 +83,7 @@ public sealed record CreateMessageTemplateRequest(
     /// 转成内容
     /// </summary>
     /// <returns>内容</returns>
-    public TemplateDraft ToDraft() => new(Name, Subject, Content, IsHtml, Description, IsEnabled, Order, Remark);
+    public TemplateDraft ToDraft() => new(Name, Subject, Content, ContentFormat, Description, IsEnabled, Order, Remark);
 }
 
 /// <summary>
@@ -96,7 +96,7 @@ public sealed record CreateMessageTemplateRequest(
 /// <param name="Name">名称</param>
 /// <param name="Content">正文</param>
 /// <param name="Subject">主题</param>
-/// <param name="IsHtml">正文是 HTML</param>
+/// <param name="ContentFormat">正文格式；不给即按渠道的缺省：邮件 HTML、机器人 Markdown、其余纯文本</param>
 /// <param name="Description">说明</param>
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
@@ -106,7 +106,7 @@ public sealed record UpdateMessageTemplateRequest(
     [Required, StringLength(128, MinimumLength = 1)] string Name,
     [Required, StringLength(100_000, MinimumLength = 1)] string Content,
     [StringLength(256)] string? Subject = null,
-    bool IsHtml = false,
+    NotificationContentFormat? ContentFormat = null,
     [StringLength(512)] string? Description = null,
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
@@ -116,7 +116,7 @@ public sealed record UpdateMessageTemplateRequest(
     /// 转成内容
     /// </summary>
     /// <returns>内容</returns>
-    public TemplateDraft ToDraft() => new(Name, Subject, Content, IsHtml, Description, IsEnabled, Order, Remark);
+    public TemplateDraft ToDraft() => new(Name, Subject, Content, ContentFormat, Description, IsEnabled, Order, Remark);
 }
 
 /// <summary>

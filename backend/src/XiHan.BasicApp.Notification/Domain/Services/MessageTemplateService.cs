@@ -22,18 +22,18 @@ namespace XiHan.BasicApp.Notification.Domain.Services;
 /// <param name="Name">名称</param>
 /// <param name="Subject">主题</param>
 /// <param name="Content">正文</param>
-/// <param name="IsHtml">正文是 HTML</param>
+/// <param name="ContentFormat">正文格式；不给即按渠道的缺省</param>
 /// <param name="Description">说明</param>
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
-public sealed record TemplateDraft(string Name, string? Subject, string Content, bool IsHtml, string? Description, bool IsEnabled, int Order, string? Remark);
+public sealed record TemplateDraft(string Name, string? Subject, string Content, NotificationContentFormat? ContentFormat, string? Description, bool IsEnabled, int Order, string? Remark);
 
 /// <summary>
 /// 消息模板的规则
 /// </summary>
 /// <remarks>
-/// 编码在同一侧、同一渠道内加上语言唯一，三样建好不改；只有机器人渠道分语言；主题与正文保存前做语法检查，主题只留给邮件与站内通知、HTML 只对邮件；
+/// 编码在同一侧、同一渠道内加上语言唯一，三样建好不改；只有机器人渠道分语言；主题与正文保存前做语法检查，主题只留给邮件与站内通知；
 /// 租户读得到平台的模板、只改自己的，建同编码的即覆盖；取模板时当前一侧启用的优先，没有取平台启用的
 /// </remarks>
 /// <param name="templates">模板仓储</param>
@@ -279,18 +279,30 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
         => channel != TemplateChannel.Bot ? string.Empty : string.IsNullOrWhiteSpace(language) ? BotLanguages.Default : language;
 
     /// <summary>
+    /// 这个渠道缺省的正文格式
+    /// </summary>
+    /// <param name="channel">渠道</param>
+    /// <returns>邮件是 HTML，机器人是 Markdown，其余是纯文本</returns>
+    private static NotificationContentFormat DefaultFormat(TemplateChannel channel) => channel switch
+    {
+        TemplateChannel.Email => NotificationContentFormat.Html,
+        TemplateChannel.Bot => NotificationContentFormat.Markdown,
+        _ => NotificationContentFormat.Text,
+    };
+
+    /// <summary>
     /// 把草稿写到模板上
     /// </summary>
     /// <param name="template">模板，内容会被改写</param>
     /// <param name="draft">内容</param>
     private static void Apply(SysMessageTemplate template, TemplateDraft draft)
     {
-        // 主题是邮件主题与站内通知的标题，短信与机器人不用；HTML 只对邮件
+        // 主题是邮件主题与站内通知的标题，短信与机器人不用
         var titled = template.Channel is TemplateChannel.Email or TemplateChannel.InApp;
         template.Name = draft.Name.Trim();
         template.Subject = !titled || string.IsNullOrWhiteSpace(draft.Subject) ? null : draft.Subject;
         template.Content = draft.Content;
-        template.IsHtml = template.Channel == TemplateChannel.Email && draft.IsHtml;
+        template.ContentFormat = draft.ContentFormat ?? DefaultFormat(template.Channel);
         template.Description = Texts.Trimmed(draft.Description);
         template.IsEnabled = draft.IsEnabled;
         template.Order = draft.Order;

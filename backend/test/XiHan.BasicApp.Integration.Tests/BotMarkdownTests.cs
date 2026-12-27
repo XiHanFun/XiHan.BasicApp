@@ -19,17 +19,21 @@ public sealed class BotMarkdownTests
     public void AnEmptyValue_CountsAsNoValue_InConditions()
     {
         const string template = "**{{title}}**{{ if link }} [open]({{link}}){{ else }} -{{ end }}\n";
-        Assert.Equal("**A** [open](https://example.com)", BotMarkdown.Render(template, [new("title", "A"), new("link", "https://example.com")]).ValueOrThrow());
-        Assert.Equal("**A** -", BotMarkdown.Render(template, [new("title", "A"), new("link", "")]).ValueOrThrow());
+        Assert.Equal("**A** [open](https://example.com)", BotMarkdown.Render(template, NotificationContentFormat.Markdown, [new("title", "A"), new("link", "https://example.com")]).ValueOrThrow());
+        Assert.Equal("**A** -", BotMarkdown.Render(template, NotificationContentFormat.Markdown, [new("title", "A"), new("link", "")]).ValueOrThrow());
     }
 
     [Fact]
     public void TagsInValues_StayText_ButTagsInTheTemplateWork()
-        => Assert.Equal("<u>1 <\u200b 2 <\u200bb></u>", BotMarkdown.Render("<u>{{text}}</u>", [new("text", "1 < 2 <b>")]).ValueOrThrow());
+        => Assert.Equal("<u>1 <\u200b 2 <\u200bb></u>", BotMarkdown.Render("<u>{{text}}</u>", NotificationContentFormat.Markdown, [new("text", "1 < 2 <b>")]).ValueOrThrow());
+
+    [Fact]
+    public void AnHtmlTemplate_BecomesMarkdown_AndTagsInValuesStayText()
+        => Assert.Equal("Order 1 <\u200bb>\n\n[open](https://example.com)", BotMarkdown.Render("<p>Order {{no}}</p><p><a href=\"{{link}}\">open</a></p>", NotificationContentFormat.Html, [new("no", "1 <b>"), new("link", "https://example.com")]).ValueOrThrow());
 
     [Fact]
     public void ABrokenTemplate_IsAnError()
-        => Assert.Equal(NotificationErrors.TemplateInvalid, BotMarkdown.Render("{{ if }}", []).Error!.Code);
+        => Assert.Equal(NotificationErrors.TemplateInvalid, BotMarkdown.Render("{{ if }}", NotificationContentFormat.Markdown, []).Error!.Code);
 
     [Theory]
     [InlineData(NotificationContentFormat.Text, " a < b\nc ", "a < b\nc")]

@@ -19,9 +19,9 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// <param name="Code">编码</param>
 /// <param name="Subject">主题</param>
 /// <param name="Content">正文</param>
-/// <param name="IsHtml">正文是否 HTML</param>
+/// <param name="ContentFormat">正文格式</param>
 /// <param name="Language">语言；不分语言的渠道为空串</param>
-public sealed record ResolvedTemplate(string Code, string? Subject, string Content, bool IsHtml, string Language = "");
+public sealed record ResolvedTemplate(string Code, string? Subject, string Content, NotificationContentFormat ContentFormat, string Language = "");
 
 /// <summary>
 /// 消息模板的读穿缓存（单例）
@@ -74,7 +74,7 @@ public sealed class MessageTemplateEntries(ISharedCache cache, IServiceScopeFact
     /// <param name="channel">渠道</param>
     /// <param name="code">模板编码</param>
     /// <returns>缓存键</returns>
-    private static CacheKey KeyOf(string owner, TemplateChannel channel, string code) => new($"notification:template-set:{owner}:{channel}:{code}");
+    private static CacheKey KeyOf(string owner, TemplateChannel channel, string code) => new($"notification:template-versions:{owner}:{channel}:{code}");
 
     /// <summary>
     /// 缓存未命中时从库里取一侧启用的模板
@@ -94,7 +94,7 @@ public sealed class MessageTemplateEntries(ISharedCache cache, IServiceScopeFact
                 .ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(t => t.OwnerTenantId == owner && t.Channel == channel && t.Code == code && t.IsEnabled)), ct)
                 .ConfigureAwait(false);
             var versions = rows.OrderBy(static t => t.Order).ThenBy(static t => t.Language, StringComparer.Ordinal)
-                .Select(static t => new ResolvedTemplate(t.Code, t.Subject, t.Content, t.IsHtml, t.Language))
+                .Select(static t => new ResolvedTemplate(t.Code, t.Subject, t.Content, t.ContentFormat, t.Language))
                 .ToList();
             return JsonSerializer.Serialize(versions, NotificationJsonContext.Default.ListResolvedTemplate);
         }, cancellationToken).ConfigureAwait(false);
