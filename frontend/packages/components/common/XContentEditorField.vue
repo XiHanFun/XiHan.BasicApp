@@ -5,8 +5,9 @@
 
 <script setup lang="ts">
 import type { DialogWidth } from './dialog-width'
+import { useMutationObserver } from '@vueuse/core'
 import { useFieldControl, XhButton } from '@xihan-ui/vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { Icon } from '../../iconify'
 import XEditModal from './XEditModal.vue'
 
@@ -45,14 +46,31 @@ const props = withDefaults(defineProps<{
 
 const model = defineModel<string>({ default: '' })
 
-/**
- * 富文本与 Markdown 的编辑区：打开即落在这里，不停在编辑器的工具栏上
- * 不认 textarea：代码编辑器藏着一个 textarea，组件库聚焦时连带全选会选中整份模板；找不到时退回首个控件
- */
-const EDITING_SURFACE = '[contenteditable="true"]'
+/** 弹窗打开时焦点先落在编辑器的容器上：编辑器多半异步加载，这时还没挂上；落到关闭钮上的话，敲空格就把弹窗关了 */
+const EDITOR_HOST = '.xh-content-field__editor'
+
+/** 编辑器里能直接打字的地方：代码编辑器、富文本与 Markdown 的编辑区、文本框；代码编辑器另藏着一个不接焦点的文本框，越过它 */
+const EDITING_SURFACE = '.native-edit-context, [contenteditable="true"], textarea:not([tabindex="-1"])'
 
 // 字段接线落在真正可聚焦的摘要钮上，标签的 for 才指得到
 const fieldControl = useFieldControl()
+
+const editorHost = useTemplateRef<HTMLElement>('editorHost')
+
+/** 焦点还停在容器上就送进编辑区；编辑器没挂上时先不动，用户自己移开了的不抢 */
+function enterEditor() {
+  const host = editorHost.value
+  if (host && document.activeElement === host)
+    host.querySelector<HTMLElement>(EDITING_SURFACE)?.focus({ preventScroll: true })
+}
+
+// 异步加载的编辑器挂上时再送一次
+useMutationObserver(editorHost, enterEditor, { childList: true, subtree: true })
+
+/** 容器接到焦点：等组件库放完初始焦点再往里送 */
+function onHostFocus() {
+  void nextTick(enterEditor)
+}
 
 const visible = ref(false)
 /** 弹窗内编辑副本：确定才回写，取消丢弃 */
@@ -119,13 +137,13 @@ function updateDraft(value: null | string) {
       v-model:show="visible"
       :title="title"
       :width="width"
-      :initial-focus="EDITING_SURFACE"
+      :initial-focus="EDITOR_HOST"
       :save-text="confirmText"
       :cancel-text="cancelText"
       @save="confirm"
     >
       <!-- 编辑器由调用方提供：Markdown / 纯文本 / 富文本各页自选 -->
-      <div class="xh-content-field__editor">
+      <div ref="editorHost" class="xh-content-field__editor" tabindex="-1" @focus="onHostFocus">
         <slot name="editor" :value="draft" :update="updateDraft" />
       </div>
       <!-- 底部附加操作位：如模板的「校验语法」，作用于当前草稿而非已回写的值 -->
@@ -197,6 +215,8 @@ function updateDraft(value: null | string) {
   flex-direction: column;
   height: calc(100vh - 15rem);
   min-height: 26.25rem;
+  /* 只在编辑器挂上之前暂时接一下焦点，不画聚焦环 */
+  outline: none;
 }
 
 .xh-content-field__editor > :deep(*) {
