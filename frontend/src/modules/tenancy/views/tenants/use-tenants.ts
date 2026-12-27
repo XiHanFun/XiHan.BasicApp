@@ -70,7 +70,7 @@ export const TENANT_MEMBER_TYPES: readonly TenantMemberType[] = ['Member', 'Supp
 /** 成员弹窗里用户候选每次取回的条数 */
 export const MEMBER_USER_PAGE_SIZE = 20
 
-/** 用户候选（组合框选项）：登录名为主、显示名与注册地作副文本，成员与所有者两个弹窗同一写法 */
+/** 用户候选（组合框选项）：显示名在上、账号与注册地在下，成员与所有者两个弹窗同一写法 */
 export interface UserOption {
   label: string
   value: string
@@ -79,7 +79,7 @@ export interface UserOption {
 
 /** 把用户或成员变成组合框的候选项 */
 function userOption(user: { userName: string, displayName: string, homeTenantId: string }, id: string): UserOption {
-  return { label: user.userName, value: id, description: `${user.displayName} · ${user.homeTenantId}` }
+  return { label: user.displayName, value: id, description: `@${user.userName} · ${user.homeTenantId}` }
 }
 
 /** 弹窗表单：开通与编辑共用一份（租户 ID 只在开通时可填） */

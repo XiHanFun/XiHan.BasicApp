@@ -102,19 +102,12 @@ export function loadOrganizationDirectory(force = false): Promise<OrganizationDi
   return organizationPromise
 }
 
-/** 用户显示名（同名时带上用户名区分） */
-export function userLabel(user: AssigneeUser): string {
-  return user.displayName && user.displayName !== user.userName
-    ? `${user.displayName}（${user.userName}）`
-    : user.userName
-}
-
-/** 用户转下拉选项（值为用户 ID，与受理人标识同形） */
+/** 用户转下拉选项：显示名在上、账号在下，没有显示名的写账号；值为用户 ID，与受理人标识同形 */
 export function toUserOption(user: AssigneeUser): DirectoryOption {
   return {
-    label: userLabel(user),
+    label: user.displayName || user.userName,
     value: user.id,
-    description: user.userName,
+    description: `@${user.userName}`,
   }
 }
 
