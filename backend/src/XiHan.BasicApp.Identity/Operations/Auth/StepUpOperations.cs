@@ -15,7 +15,6 @@ using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.Caching.Abstractions.Locking;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
-using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Persistence.SqlSugar;
@@ -138,7 +137,7 @@ public sealed class SendStepUpCode(IRepository<SysUser, Guid> users, UserAccount
 
         // 随码记下发到哪里，核对时据此发现联系方式换过
         var to = Contacts.Current(user, channel)!;
-        var title = context.Localize(channel == ContactChannel.Email ? IdentityMessages.CodeTitleStepUpEmail : IdentityMessages.CodeTitleStepUpPhone);
+        var title = channel == ContactChannel.Email ? IdentityMessages.CodeTitleStepUpEmail : IdentityMessages.CodeTitleStepUpPhone;
         var sent = await contacts.SendAsync(context, channel, to, new CodeRequest(StepUpCodes.Purpose(channel), user.Id.ToString("N"), to), (Contacts.VerificationTemplate(channel), title), user.Id).ConfigureAwait(false);
         return sent.TryGetValue(out var seconds) ? new CodeSentResponse(seconds) : sent.Error!;
     }

@@ -347,27 +347,28 @@ public sealed class SchemaUpgradeTests
     [InlineData("PostgreSql", "postgresql")]
     [InlineData("MySql", "mysql")]
     [InlineData("SqlServer", "sqlserver")]
-    public async Task BotTemplateCodesScript_RenamesTheOldCodes_AndCanRunAgain(string databaseType, string provider)
+    public async Task MessageTemplateCodesScript_DeletesTheOldTemplates_AndCanRunAgain(string databaseType, string provider)
     {
         await using var database = ExternalDatabase.Create(databaseType);
-        static string Row(int id, string owner, int channel, string code, string language) => $"INSERT INTO sys_message_template (id, owner_tenant_id, channel, code, language) VALUES ({id}, '{owner}', {channel}, '{code}', '{language}')";
+        static string Row(int id, string owner, string code, int channel, string language) => $"INSERT INTO sys_message_template (id, owner_tenant_id, code, channel, language) VALUES ({id}, '{owner}', '{code}', {channel}, '{language}')";
         database.Execute(
-            "CREATE TABLE sys_message_template (id int PRIMARY KEY, owner_tenant_id varchar(64) NOT NULL, channel int NOT NULL, code varchar(64) NOT NULL, language varchar(16) NOT NULL)",
-            "CREATE UNIQUE INDEX ux_codes ON sys_message_template (owner_tenant_id, channel, code, language)",
-            Row(1, "platform", 8, "notification-bot", "zh-CN"),
-            Row(2, "contoso", 8, "notification-bot", "en-US"),
-            Row(3, "platform", 8, "auth-login-ban", "zh-CN"),
-            Row(4, "platform", 8, "auth-login-ban", "en-US"),
-            Row(5, "platform", 8, "telegram-login-ban", "en-US"),
-            Row(6, "platform", 2, "notification-bot", ""));
+            "CREATE TABLE sys_message_template (id int PRIMARY KEY, owner_tenant_id varchar(64) NOT NULL, code varchar(64) NOT NULL, channel int NOT NULL, language varchar(16) NOT NULL)",
+            Row(1, "platform", "notification-bot", 8, "zh-CN"),
+            Row(2, "platform", "auth-email-login-code", 2, string.Empty),
+            Row(3, "contoso", "notification-sms", 4, string.Empty),
+            Row(4, "platform", "email-login-code", 2, "en-US"),
+            Row(5, "contoso", "order-shipped", 2, string.Empty),
+            Row(6, "contoso", "order-shipped", 4, string.Empty),
+            Row(7, "contoso", "order-shipped", 1, string.Empty));
 
         // 整个版本会重跑，所以要能连跑两遍
-        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "6.10.1", provider, "0001-bot-template-codes.sql"), TestContext.Current.CancellationToken);
+        var script = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Schema", "6.10.1", provider, "0001-message-template-codes.sql"), TestContext.Current.CancellationToken);
         database.Execute(script, script);
 
-        // 租户自己建的也换；已有新编码那份的与别的渠道的不动
+        // 旧编码的不分平台与租户都删掉；新编码的与自己另起编码的留着，邮件与短信没有语言的算作简体中文，站内通知仍不分语言
         using var client = new SqlSugarClient(new ConnectionConfig { DbType = DatabaseProviders.Parse(provider), ConnectionString = database.ConnectionString, IsAutoCloseConnection = true });
-        Assert.Equal(["telegram-notification", "telegram-notification", "telegram-login-ban", "auth-login-ban", "telegram-login-ban", "notification-bot"], await client.Ado.SqlQueryAsync<string>("SELECT code FROM sys_message_template ORDER BY id"));
+        Assert.Equal([4, 5, 6, 7], await client.Ado.SqlQueryAsync<int>("SELECT id FROM sys_message_template ORDER BY id"));
+        Assert.Equal(["en-US", "zh-CN", "zh-CN", string.Empty], await client.Ado.SqlQueryAsync<string>("SELECT language FROM sys_message_template ORDER BY id"));
     }
 
     [Fact]

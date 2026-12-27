@@ -61,6 +61,7 @@ function profileOf(userPatch: object = {}) {
       gender: 'Female',
       birthday: '1990-05-04T00:00:00Z',
       country: '中国',
+      language: 'en-US',
       remark: null,
       ...userPatch,
     }),
@@ -1314,6 +1315,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
       gender: 2,
       birthday: '1990-05-04T00:00:00Z',
       country: '中国',
+      language: 'en-US',
       tenantId: null,
       isSystemAccount: false,
       twoFactorEnabled: false,
@@ -1338,6 +1340,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
         gender: 'Unknown',
         birthday: null,
         country: null,
+        language: null,
         remark: '自我介绍',
       }),
       userNameChangedAt: '2026-07-01T00:00:00Z',
@@ -1355,6 +1358,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
       'realName',
       'birthday',
       'country',
+      'language',
     ])
       expect(bare).not.toHaveProperty(key)
   })
@@ -1370,6 +1374,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
       gender: 1,
       birthday: '1990-05-04T00:00:00.000Z',
       country: '中国',
+      language: 'ja-JP',
     })).toMatchObject({ nickName: 'Alice Z' })
     expect(calls).toEqual([
       {
@@ -1381,6 +1386,7 @@ describe('应用上下文：壳层接口接到契约操作', () => {
           gender: 'Male',
           birthday: '1990-05-04T00:00:00.000Z',
           country: '中国',
+          language: 'ja-JP',
           remark: null,
         },
       },

@@ -15,22 +15,22 @@ public static class MessageTemplateCodes
     /// <summary>
     /// 登录验证码邮件
     /// </summary>
-    public const string EmailLoginCode = "auth-email-login-code";
+    public const string EmailLoginCode = "email-login-code";
 
     /// <summary>
     /// 验证码邮件（验证、换绑与两步验证）
     /// </summary>
-    public const string EmailVerificationCode = "auth-email-verification-code";
+    public const string EmailVerificationCode = "email-verification-code";
 
     /// <summary>
     /// 登录验证码短信
     /// </summary>
-    public const string SmsLoginCode = "auth-sms-login-code";
+    public const string SmsLoginCode = "sms-login-code";
 
     /// <summary>
     /// 验证码短信（验证、换绑与两步验证）
     /// </summary>
-    public const string SmsVerificationCode = "auth-sms-verification-code";
+    public const string SmsVerificationCode = "sms-verification-code";
 
     /// <summary>
     /// 自助注册的欢迎邮件
@@ -38,7 +38,7 @@ public static class MessageTemplateCodes
     /// <remarks>
     /// 变量 <c>user_name</c> 显示名、<c>brand</c> 品牌名
     /// </remarks>
-    public const string Welcome = "auth-welcome";
+    public const string Welcome = "email-welcome";
 
     /// <summary>
     /// 登录封禁的机器人告警
@@ -46,5 +46,5 @@ public static class MessageTemplateCodes
     /// <remarks>
     /// 变量 <c>ip</c> 被封的地址、<c>window</c> 统计窗口（分钟）、<c>failures</c> 失败次数上限、<c>minutes</c> 封禁分钟数、<c>brand</c> 品牌名
     /// </remarks>
-    public const string BotLoginBan = "telegram-login-ban";
+    public const string BotLoginBan = "bot-login-ban";
 }

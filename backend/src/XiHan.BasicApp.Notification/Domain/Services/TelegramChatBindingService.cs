@@ -417,7 +417,7 @@ public sealed class TelegramChatBindingService(
         }
 
         // 语言与命令的回复一致：群里选过的优先，没选过用机器人的缺省语言
-        var language = await languages.OfAsync(bot.Id, chatId, context.CancellationToken).ConfigureAwait(false) ?? bot.Language ?? BotLanguages.Default;
+        var language = await languages.OfAsync(bot.Id, chatId, context.CancellationToken).ConfigureAwait(false) ?? bot.Language ?? MessageLanguages.Default;
         var rendered = await templates.RenderAsync(binding.OwnerTenantId, language, templateCode, MessageArguments.Of(), context.CancellationToken).ConfigureAwait(false);
         if (!rendered.TryGetValue(out var text))
         {

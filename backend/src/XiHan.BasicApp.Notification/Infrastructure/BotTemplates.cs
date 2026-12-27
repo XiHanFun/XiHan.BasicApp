@@ -3,6 +3,7 @@
 
 using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.Framework.Primitives;
@@ -51,7 +52,7 @@ public sealed partial class BotTemplates(BotTemplateRegistry registry, MessageTe
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(code);
         ArgumentNullException.ThrowIfNull(values);
-        var wanted = BotLanguages.Parse(language) ?? BotLanguages.Default;
+        var wanted = MessageLanguages.Parse(language) ?? MessageLanguages.Default;
         if (registry.ContentOf(code, wanted) is not { } shipped)
         {
             var template = await templates.ResolveAsync(owner, TemplateChannel.Bot, code, wanted, cancellationToken).ConfigureAwait(false);

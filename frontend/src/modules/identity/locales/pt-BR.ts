@@ -43,6 +43,7 @@ export default {
         real_name: 'Nome real',
         birthday: 'Data de nascimento',
         country: 'País/Região',
+        language: 'Idioma',
         remark: 'Observação',
         is_external_member: 'Membro externo',
       },
@@ -86,6 +87,8 @@ export default {
       form_external_hint: 'Membro externo: perfil, status e segurança são mantidos pelo locatário de origem e aqui são somente leitura. Ajuste os papéis e departamentos deste locatário em "Atribuir papéis" e "Departamentos".',
       form_support_hint: 'Suporte: uma conta da plataforma. Perfil, status e segurança são mantidos pela plataforma e aqui são somente leitura. Neste locatário só é possível dar papéis em "Atribuir papéis".',
       country_placeholder: 'ex.: CN',
+      language_placeholder: 'Se vazio, o da interface',
+      language_hint: 'E-mails, SMS e avisos internos são enviados neste idioma, seja qual for o idioma da interface',
       two_factor_email: 'E-mail',
       two_factor_phone: 'SMS',
       badge: {

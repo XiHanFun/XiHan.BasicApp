@@ -28,7 +28,7 @@ public static class TelegramKeyboard
     /// <returns>按钮</returns>
     public static JsonObject Languages(string prefix, string current) => new()
     {
-        ["inline_keyboard"] = RowsOf(BotLanguages.All
+        ["inline_keyboard"] = RowsOf(MessageLanguages.All
             .Where(l => !string.Equals(l.Code, current, StringComparison.OrdinalIgnoreCase))
             .Select(l => new JsonObject { ["text"] = l.Name, ["callback_data"] = $"{prefix}:{l.Code}" }), LanguageColumns),
     };

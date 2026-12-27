@@ -87,6 +87,7 @@ public sealed class UpdateUser(IRepository<SysUser, Guid> users, IPermissionChec
         user.Gender = request.Gender;
         user.Birthday = request.Birthday;
         user.Country = Texts.Trimmed(request.Country);
+        user.Language = Texts.Trimmed(request.Language);
         user.Remark = Texts.Trimmed(request.Remark);
         var updated = await users.UpdateAsync(user, context.CancellationToken).ConfigureAwait(false);
         return updated.IsFailure ? updated.Error! : UserResponse.From(user);

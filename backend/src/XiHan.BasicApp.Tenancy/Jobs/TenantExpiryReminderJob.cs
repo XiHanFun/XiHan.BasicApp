@@ -31,7 +31,7 @@ namespace XiHan.BasicApp.Tenancy.Jobs;
 /// <remarks>
 /// 内建作业，每小时一次，参数 <see cref="ExpiryReminderSettings.ConfigKey"/>。只看生效、有到期时间、还没到期的租户：剩余时间落进的最小提醒点，这个到期时间下还没记过不大于它的提醒点才发，错过的更早的点不补发
 /// 先在平台一侧写下一行 <see cref="SysTenantExpiryReminder"/> 占住这个提醒点，再经 <see cref="ITenantScopeRunner"/> 进该租户发给所有者与参数里角色的成员，走 Contracts 的站内投递（系统类，可带邮件、短信）；随后补记结果，参数里有平台角色就再给他们发一条
-/// 每个提醒点只尝试一次：租户那侧投不进（停用的目录、未就绪的独立库、没有管理员）也记下原因，平台那一条照常发；哪一步出错都不重发。文案按收件人的界面语言，到期时间按各侧的业务时区写
+/// 每个提醒点只尝试一次：租户那侧投不进（停用的目录、未就绪的独立库、没有管理员）也记下原因，平台那一条照常发；哪一步出错都不重发。文案按收件人的语言，到期时间按各侧的业务时区写
 /// Notification 没装、参数关着即什么也不做；参数写错即作业失败；占不住、结果记不下或平台那一条发不出的租户只记日志、计入失败
 /// </remarks>
 /// <param name="runner">按租户发起调用</param>
@@ -371,7 +371,7 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
     }
 
     /// <summary>
-    /// 按收件人的界面语言分组投递
+    /// 按收件人的语言分组投递
     /// </summary>
     /// <remarks>
     /// 到期时间按这一侧的业务时区写（没装 Settings 即 UTC），文案里的 <c>expiresAt</c> 在这里填
@@ -391,7 +391,7 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
             return formatted.Error!;
         }
 
-        // 每人按自己的界面语言收，没存过的用这次调用的区域；同一种语言的合成一条发
+        // 每人按自己的语言收，没有的用这次调用的区域；同一种语言的合成一条发
         var preferred = await context.Services.GetRequiredService<IUserLocales>().PreferredAsync(recipients, context.CancellationToken).ConfigureAwait(false);
         var fallback = localizer.Options.Resolve(context);
         var total = 0;
@@ -457,7 +457,7 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, I
     }
 
     /// <summary>
-    /// 失败原因按收件人的界面语言写
+    /// 失败原因按收件人的语言写
     /// </summary>
     /// <param name="locale">收件人的语言</param>
     /// <param name="error">租户那侧没送达的失败</param>

@@ -41,6 +41,8 @@ export const LOCALE_NAMES = {
   'pt-BR': 'Português (Brasil)',
   'ru-RU': 'Русский',
 } as const satisfies Record<(typeof SUPPORTED_LOCALES)[number], string>
+/** 语言下拉的候选，用各自的本名 */
+export const LOCALE_OPTIONS = Object.entries(LOCALE_NAMES).map(([value, label]) => ({ value, label }))
 /** 浏览器语言全部不受支持时的退回语言：外语用户读英文比读中文容易 */
 export const FALLBACK_LOCALE = 'en-US'
 export const DEFAULT_THEME = THEME_LIGHT

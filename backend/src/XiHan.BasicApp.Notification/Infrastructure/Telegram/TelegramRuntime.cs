@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Collections.Frozen;
+using XiHan.BasicApp.Contracts.Notification;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 
@@ -31,7 +32,7 @@ public sealed record TelegramBot(Guid Id, string Name, string Token, IReadOnlyLi
     /// <remarks>
     /// 会话没用 <c>/language</c> 设过语言时用它，命令菜单与管理员告警也用它
     /// </remarks>
-    public string Language { get; init; } = BotLanguages.Default;
+    public string Language { get; init; } = MessageLanguages.Default;
 
     /// <summary>
     /// <c>getMe</c> 拿到的机器人用户 ID（启动前为 0）

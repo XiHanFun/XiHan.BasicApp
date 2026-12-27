@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Infrastructure.Telegram;
@@ -38,7 +39,7 @@ public sealed record TelegramBotResponse(Guid Id, string Name, bool HasToken, st
     public static TelegramBotResponse From(SysTelegramBot b)
     {
         ArgumentNullException.ThrowIfNull(b);
-        return new(b.Id, b.Name, !string.IsNullOrEmpty(b.Token), b.AdminUsers, b.AllowedGroupChatIds, b.AllowedCommands, b.EnableFallbackReply, b.EnableTranslation, b.BroadcastChatIds, b.IsEnabled, b.Order, b.Remark, b.Language ?? BotLanguages.Default, b.CreatedAt, b.ModifiedAt);
+        return new(b.Id, b.Name, !string.IsNullOrEmpty(b.Token), b.AdminUsers, b.AllowedGroupChatIds, b.AllowedCommands, b.EnableFallbackReply, b.EnableTranslation, b.BroadcastChatIds, b.IsEnabled, b.Order, b.Remark, b.Language ?? MessageLanguages.Default, b.CreatedAt, b.ModifiedAt);
     }
 }
 
@@ -69,7 +70,7 @@ public sealed record CreateTelegramBotRequest(
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
     [StringLength(500)] string? Remark = null,
-    [RegularExpression(BotLanguages.Pattern)] string? Language = null)
+    [RegularExpression(MessageLanguages.Pattern)] string? Language = null)
 {
     /// <summary>
     /// 转成内容
@@ -110,7 +111,7 @@ public sealed record UpdateTelegramBotRequest(
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
     [StringLength(500)] string? Remark = null,
-    [RegularExpression(BotLanguages.Pattern)] string? Language = null)
+    [RegularExpression(MessageLanguages.Pattern)] string? Language = null)
 {
     /// <summary>
     /// 转成内容

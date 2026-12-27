@@ -1,0 +1,8 @@
+<!-- sms-login-code -->
+[{{brand}}] Your sign-in code is {{code}}. It is valid for {{minutes}} minutes. Do not share it.
+
+<!-- sms-verification-code -->
+[{{brand}}] {{title}}: {{code}}. Valid for {{minutes}} minutes. Do not share it.
+
+<!-- sms-notification -->
+[{{brand}}] You have a new notification: {{title}}. Sign in to view it.

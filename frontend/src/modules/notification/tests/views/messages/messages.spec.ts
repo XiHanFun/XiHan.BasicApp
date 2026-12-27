@@ -39,7 +39,7 @@ describe('发送记录的列表筛选', () => {
       filters: {
         keyword: ' a@b.com ',
         status: ['Failed', 'Cancelled'],
-        templateCode: ' auth-email-login-code ',
+        templateCode: ' email-login-code ',
         businessType: 'notification',
         createdAt: ['2026-10-01T00:00:00Z', '2026-10-31T23:59:59Z'],
       },
@@ -66,7 +66,7 @@ describe('发送记录的列表筛选', () => {
         { field: 'status', operator: 'in', value: 'Failed,Cancelled' },
         { field: 'createdAt', operator: 'ge', value: '2026-10-01T00:00:00Z' },
         { field: 'createdAt', operator: 'le', value: '2026-10-31T23:59:59Z' },
-        { field: 'templateCode', operator: 'eq', value: 'auth-email-login-code' },
+        { field: 'templateCode', operator: 'eq', value: 'email-login-code' },
         { field: 'businessType', operator: 'eq', value: 'notification' },
       ],
       sorts: [

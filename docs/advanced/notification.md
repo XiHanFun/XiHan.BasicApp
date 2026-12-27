@@ -58,11 +58,21 @@ new InboxMessage(…, AlsoEmail: true, AlsoSms: true)
 
 没配邮件或短信网关时只发站内信，不会报错。
 
+## 收件人看到哪种语言
+
+邮件和短信按收件人的语言挑模板，依次看：
+
+1. 用户资料里的「语言」。管理员在用户管理里填，本人在「个人中心」里填，和界面显示什么语言无关。
+2. 没填的，用他的界面语言。
+3. 都没有，用发起这次操作的人的界面语言。
+
+验证码、异地登录、待办审批这些系统自带的提醒，标题和正文也按这个次序写。你自己传的 `Title`、`Content` 不会被翻译，要按收件人的语言写，先用 `IUserLocales` 取他的语言，照着 `WebhookSender.cs`。
+
 ## 发到指定的邮箱或手机号
 
 收件人不是系统用户，或者内容要自己排版时，先建一个模板，再按编码发送。
 
-第一步，在「消息中心 › 消息模板」新增一个：编码 `order-shipped`，渠道选邮件，主题和正文用双花括号写变量：
+第一步，在「消息中心 › 消息模板」新增一个：编码 `email-order-shipped`，渠道选邮件，主题和正文用双花括号写变量：
 
 ```html
 <p>您好，订单 {{ number }} 已发货，运单号 {{ tracking }}。</p>
@@ -74,7 +84,7 @@ new InboxMessage(…, AlsoEmail: true, AlsoSms: true)
 var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
     MessageKind.Email,
     customer.Email,
-    "order-shipped",
+    "email-order-shipped",
     [new("number", order.Number), new("tracking", order.TrackingNumber)],
     BusinessType: "mypackage.order",
     BusinessId: order.Id.ToString())).ConfigureAwait(false);
@@ -84,12 +94,16 @@ var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
 - 模板是 Scriban 语法，支持 `if`、`for`。选了 HTML 的，变量的值会自动转义，用户输入的内容可以放心传。
 - <code v-pre>{{ brand }}</code> 是系统名称，不用传。
 - 没有启用的模板，返回 503 `NOTIFICATION_UNAVAILABLE_002`；没有启用的邮件或短信配置，返回 503 `NOTIFICATION_UNAVAILABLE_003`。不想让它们挡住业务，先用 `CanSendAsync` 问一下能不能发。
-- 租户可以建同编码的模板，盖过平台的那份，发送时自动选用。
+- 编码按渠道开头：邮件 `email-`，短信 `sms-`，机器人 `bot-`。
+- 同一个编码可以每种语言各建一份。没有收件人那种语言的，用系统自带的那份；自己建的编码没有自带的，就用简体中文那份。
+- 收件人不是系统用户时，用 `Language: "en-US"` 说明他的语言，不写就用发起这次操作的人的界面语言。
+- 租户可以建同编码、同语言的模板，盖过平台的那份，发送时自动选用；没建的语言照旧用平台的。
+- 停用一种语言的模板，这种语言改用系统自带的；要彻底不发，把这个编码的每种语言都停用。
 
 想让模板随代码一起部署，把内容写成文件，再用[种子](/basics/seed)写进去，照着 `MessageTemplateSeeder`。文件里每份模板以独占一行的编码开头，邮件的主题写在编码的下一行：
 
-```html [Localization/MessageTemplates/email.html]
-<!-- order-shipped -->
+```html [Localization/EmailTemplates/zh-CN.html]
+<!-- email-order-shipped -->
 <title>订单 {{ number }} 已发货</title>
 <p>您好，运单号 {{ tracking }}。</p>
 ```
@@ -97,10 +111,10 @@ var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
 在 `.csproj` 里嵌入：
 
 ```xml
-<EmbeddedResource Include="Localization/MessageTemplates/*.*" LogicalName="MessageTemplates/%(Filename)%(Extension)" />
+<EmbeddedResource Include="Localization/EmailTemplates/*.html" LogicalName="EmailTemplates/%(Filename)%(Extension)" />
 ```
 
-种子里用 `TemplateFiles.Read(typeof(MySeeder), "MessageTemplates/email.html")` 读出来，按编码取主题和正文。
+种子里用 `TemplateFiles.Read(typeof(MySeeder), "EmailTemplates/zh-CN.html")` 读出来，按编码取主题和正文。短信的同样写法，放 `Localization/SmsTemplates/zh-CN.txt`。别的语言各加一个文件，如 `en-US.html`，种子里按语言各写一份。
 
 ## 配置邮件和短信网关
 
@@ -109,8 +123,10 @@ var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
 **短信**：在「集成中心 › 短信配置」选阿里云或腾讯云，填密钥和签名。云厂商只认它自己审核过的模板，所以还要填「模板映射」，把本系统的模板编码对到厂商的模板 ID：
 
 ```json
-{ "order-shipped": "SMS_123456789" }
+{ "sms-order-shipped": "SMS_123456789" }
 ```
+
+厂商的模板按编码对应，不分语言：发出去的内容以厂商审核过的那份为准。
 
 第一份配置会自动设为默认并启用。租户没有自己的配置时，用平台的。
 

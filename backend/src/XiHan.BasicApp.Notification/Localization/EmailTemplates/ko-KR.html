@@ -1,0 +1,91 @@
+<!-- email-login-code -->
+<title>[{{brand}}] 로그인 인증 코드</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>로그인 인증 코드</h1>
+      <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>{{brand}}에 로그인하는 중입니다. 로그인 화면에 다음 인증 코드를 입력하세요:</p>
+      <div style='margin:0 0 24px;padding:18px 0;text-align:center;background:#f3f6ff;border:1px solid #e3e9ff;border-radius:12px;'>
+        <span style='font-size:32px;font-weight:700;letter-spacing:10px;color:#3b5bdb;'>{{code}}</span>
+      </div>
+      <p style='margin:0 0 8px;font-size:13px;line-height:1.7;color:#6b7280;'>인증 코드는 <strong style='color:#374151;'>{{minutes}}분</strong> 동안 유효합니다. 다른 사람에게 알려 주지 마세요.</p>
+      <p style='margin:0;font-size:13px;line-height:1.7;color:#9ca3af;'>본인이 요청하지 않았다면 이 이메일을 무시하세요. 계정은 안전합니다.</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>이 이메일은 자동으로 발송되었습니다. 회신하지 마세요.</div>
+  </div>
+</div>
+
+<!-- email-verification-code -->
+<title>[{{brand}}] {{title}}</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>{{title}}</h1>
+      <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>인증 코드는 다음과 같습니다. 해당 화면에 입력하세요:</p>
+      <div style='margin:0 0 24px;padding:18px 0;text-align:center;background:#f3f6ff;border:1px solid #e3e9ff;border-radius:12px;'>
+        <span style='font-size:32px;font-weight:700;letter-spacing:10px;color:#3b5bdb;'>{{code}}</span>
+      </div>
+      <p style='margin:0 0 8px;font-size:13px;line-height:1.7;color:#6b7280;'>인증 코드는 <strong style='color:#374151;'>{{minutes}}분</strong> 동안 유효합니다. 다른 사람에게 알려 주지 마세요.</p>
+      <p style='margin:0;font-size:13px;line-height:1.7;color:#9ca3af;'>본인이 요청하지 않았다면 이 이메일을 무시하세요. 계정은 안전합니다.</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>이 이메일은 자동으로 발송되었습니다. 회신하지 마세요.</div>
+  </div>
+</div>
+
+<!-- email-password-reset -->
+<title>[{{brand}}] 비밀번호 재설정</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>비밀번호 재설정</h1>
+      <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>비밀번호 재설정을 요청하셨습니다. 아래 버튼을 눌러 새 비밀번호를 설정하세요. 이 링크는 한 번만 사용할 수 있습니다:</p>
+      <div style='margin:0 0 24px;text-align:center;'>
+        <a href='{{reset_url}}' style='display:inline-block;padding:12px 32px;background:#4f7cff;color:#ffffff;border-radius:10px;text-decoration:none;font-size:15px;font-weight:600;'>비밀번호 재설정</a>
+      </div>
+      <p style='margin:0 0 8px;font-size:13px;line-height:1.7;color:#6b7280;'>버튼이 눌리지 않으면 다음 링크를 복사해 브라우저에서 여세요:</p>
+      <p style='margin:0 0 24px;font-size:13px;line-height:1.7;color:#3b5bdb;word-break:break-all;'>{{reset_url}}</p>
+      <p style='margin:0;font-size:13px;line-height:1.7;color:#9ca3af;'>본인이 요청하지 않았다면 이 이메일을 무시하세요. 계정은 안전합니다.</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>이 이메일은 자동으로 발송되었습니다. 회신하지 마세요.</div>
+  </div>
+</div>
+
+<!-- email-welcome -->
+<title>{{brand}}에 오신 것을 환영합니다</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>환영합니다</h1>
+      <p style='margin:0 0 8px;font-size:14px;line-height:1.7;color:#6b7280;'>{{user_name}} 님, 안녕하세요.</p>
+      <p style='margin:0;font-size:14px;line-height:1.7;color:#6b7280;'>계정이 만들어졌습니다. 가입한 이메일로 {{brand}}에 로그인할 수 있습니다.</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>이 이메일은 자동으로 발송되었습니다. 회신하지 마세요.</div>
+  </div>
+</div>
+
+<!-- email-notification -->
+<title>[{{brand}}] {{title}}</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>{{title}}</h1>
+      <div style='margin:0;font-size:14px;line-height:1.7;color:#4b5563;white-space:pre-wrap;word-break:break-word;'>{{content}}</div>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>이 이메일은 자동으로 발송되었습니다. 회신하지 마세요.</div>
+  </div>
+</div>

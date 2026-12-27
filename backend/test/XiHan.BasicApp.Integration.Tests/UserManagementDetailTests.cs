@@ -43,10 +43,11 @@ public sealed class UserManagementDetailTests : IDisposable
         var (server, _, tenant) = await SettingsTestHost.StartAsync(_database.ConnectionString);
         await using var running = server;
         var birthday = new DateTimeOffset(1990, 5, 1, 0, 0, 0, TimeSpan.Zero);
-        var (created, createdBody) = await SendAsync(server, HttpMethod.Post, "/api/users", JsonSerializer.Serialize(new { userName = "erin", displayName = "Erin", password = Password, realName = " 赵艾琳 ", gender = "Female", birthday, country = "CN", remark = "财务" }), tenant);
+        var (created, createdBody) = await SendAsync(server, HttpMethod.Post, "/api/users", JsonSerializer.Serialize(new { userName = "erin", displayName = "Erin", password = Password, realName = " 赵艾琳 ", gender = "Female", birthday, country = "CN", language = "en-US", remark = "财务" }), tenant);
         Assert.True(created == HttpStatusCode.Created, createdBody.ToString());
         Assert.Equal(("赵艾琳", "Female", "CN", "财务"), (createdBody.GetProperty("realName").GetString(), createdBody.GetProperty("gender").GetString(), createdBody.GetProperty("country").GetString(), createdBody.GetProperty("remark").GetString()));
         Assert.Equal(birthday, createdBody.GetProperty("birthday").GetDateTimeOffset());
+        Assert.Equal("en-US", createdBody.GetProperty("language").GetString());
         var id = createdBody.GetProperty("id").GetString()!;
 
         // 不填性别即未设置
@@ -58,6 +59,7 @@ public sealed class UserManagementDetailTests : IDisposable
         Assert.True(updated == HttpStatusCode.OK, updatedBody.ToString());
         Assert.Equal(("赵", "Male", "换了部门"), (updatedBody.GetProperty("realName").GetString(), updatedBody.GetProperty("gender").GetString(), updatedBody.GetProperty("remark").GetString()));
         Assert.Equal(JsonValueKind.Null, updatedBody.GetProperty("country").ValueKind);
+        Assert.Equal(JsonValueKind.Null, updatedBody.GetProperty("language").ValueKind);
         Assert.Equal(JsonValueKind.Null, updatedBody.GetProperty("birthday").ValueKind);
 
         // 超长被校验拒绝

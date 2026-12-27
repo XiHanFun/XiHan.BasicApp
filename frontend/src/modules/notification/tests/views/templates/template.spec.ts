@@ -37,7 +37,7 @@ function stub(...responses: object[]): { method: string, url: string, body: unkn
 function form(patch: Partial<TemplateForm> = {}): TemplateForm {
   return {
     ...emptyTemplateForm(),
-    code: 'auth-email-login-code',
+    code: 'email-login-code',
     name: '登录验证码',
     subject: '您的验证码',
     content: '验证码 {{ code }}',
@@ -53,7 +53,7 @@ function problemsOf(value: TemplateForm) {
 const ROW: TemplateRow = {
   id: 'tp1',
   isPlatform: false,
-  code: 'auth-sms-login-code',
+  code: 'sms-login-code',
   channel: 'Sms',
   name: '短信验证码',
   subject: null,
@@ -115,14 +115,14 @@ describe('消息模板的表单', () => {
 
   it('邮件模板带主题；正文原样，空白写 null，排序缺省为 0', () => {
     expect(toCreateBody(form({
-      code: ' auth-email-login-code ',
+      code: ' email-login-code ',
       description: ' ',
       order: null,
       content: '  <p>{{ code }}</p>\n',
     }))).toEqual({
-      code: 'auth-email-login-code',
+      code: 'email-login-code',
       channel: 'Email',
-      language: null,
+      language: 'zh-CN',
       name: '登录验证码',
       content: '  <p>{{ code }}</p>\n',
       contentFormat: 'Html',
@@ -165,11 +165,11 @@ describe('消息模板的表单', () => {
     expect(body).not.toHaveProperty('language')
   })
 
-  it('只有机器人渠道带语言，新建缺省简体中文；覆盖平台模板时语言照旧', () => {
-    expect(toCreateBody(form({ channel: 'Bot' })).language).toBe('zh-CN')
-    expect(toCreateBody(form({ channel: 'Bot', language: 'ja-JP' })).language).toBe('ja-JP')
-    // 先选了机器人再换成别的渠道：选过的语言不带
-    expect(toCreateBody(form({ channel: 'Sms', language: 'ja-JP' })).language).toBeNull()
+  it('除站内通知外都带语言，新建缺省简体中文；覆盖平台模板时语言照旧', () => {
+    expect((['Email', 'Sms', 'Bot'] as const).map(channel => toCreateBody(form({ channel })).language)).toEqual(['zh-CN', 'zh-CN', 'zh-CN'])
+    expect((['Email', 'Sms', 'Bot'] as const).map(channel => toCreateBody(form({ channel, language: 'ja-JP' })).language)).toEqual(['ja-JP', 'ja-JP', 'ja-JP'])
+    // 先选了语言再换成站内通知：选过的语言不带
+    expect(toCreateBody(form({ channel: 'InApp', language: 'ja-JP' })).language).toBeNull()
     const platformRow: TemplateRow = {
       ...ROW,
       isPlatform: true,
@@ -219,13 +219,13 @@ describe('消息模板的表单', () => {
     const override = toOverrideForm(platformRow)
     expect(override).toMatchObject({
       id: null,
-      code: 'auth-sms-login-code',
+      code: 'sms-login-code',
       channel: 'Sms',
       content: '验证码 {{ code }}',
       isEnabled: true,
     })
     expect(problemsOf(override)).toEqual({})
-    expect(toCreateBody(override)).toMatchObject({ code: 'auth-sms-login-code', channel: 'Sms', name: '短信验证码' })
+    expect(toCreateBody(override)).toMatchObject({ code: 'sms-login-code', channel: 'Sms', name: '短信验证码' })
   })
 
   it('启停取最新一份再整体修改；删除逐项拒绝时带着原因抛出', async () => {

@@ -1,0 +1,91 @@
+<!-- email-login-code -->
+<title>【{{brand}}】ログイン確認コード</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>ログイン確認コード</h1>
+      <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>{{brand}} にログインしようとしています。ログイン画面で次の確認コードを入力してください：</p>
+      <div style='margin:0 0 24px;padding:18px 0;text-align:center;background:#f3f6ff;border:1px solid #e3e9ff;border-radius:12px;'>
+        <span style='font-size:32px;font-weight:700;letter-spacing:10px;color:#3b5bdb;'>{{code}}</span>
+      </div>
+      <p style='margin:0 0 8px;font-size:13px;line-height:1.7;color:#6b7280;'>確認コードの有効期限は <strong style='color:#374151;'>{{minutes}} 分</strong> です。誰にも教えないでください。</p>
+      <p style='margin:0;font-size:13px;line-height:1.7;color:#9ca3af;'>お心当たりがない場合は、このメールを無視してください。アカウントは引き続き安全です。</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>このメールは自動送信です。返信しないでください。</div>
+  </div>
+</div>
+
+<!-- email-verification-code -->
+<title>【{{brand}}】{{title}}</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>{{title}}</h1>
+      <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>確認コードは次のとおりです。対応する画面で入力してください：</p>
+      <div style='margin:0 0 24px;padding:18px 0;text-align:center;background:#f3f6ff;border:1px solid #e3e9ff;border-radius:12px;'>
+        <span style='font-size:32px;font-weight:700;letter-spacing:10px;color:#3b5bdb;'>{{code}}</span>
+      </div>
+      <p style='margin:0 0 8px;font-size:13px;line-height:1.7;color:#6b7280;'>確認コードの有効期限は <strong style='color:#374151;'>{{minutes}} 分</strong> です。誰にも教えないでください。</p>
+      <p style='margin:0;font-size:13px;line-height:1.7;color:#9ca3af;'>お心当たりがない場合は、このメールを無視してください。アカウントは引き続き安全です。</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>このメールは自動送信です。返信しないでください。</div>
+  </div>
+</div>
+
+<!-- email-password-reset -->
+<title>【{{brand}}】パスワードの再設定</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>パスワードの再設定</h1>
+      <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>パスワードの再設定が申請されました。下のボタンから新しいパスワードを設定してください。このリンクは 1 回だけ使えます：</p>
+      <div style='margin:0 0 24px;text-align:center;'>
+        <a href='{{reset_url}}' style='display:inline-block;padding:12px 32px;background:#4f7cff;color:#ffffff;border-radius:10px;text-decoration:none;font-size:15px;font-weight:600;'>パスワードを再設定</a>
+      </div>
+      <p style='margin:0 0 8px;font-size:13px;line-height:1.7;color:#6b7280;'>ボタンを押せない場合は、次のリンクをコピーしてブラウザーで開いてください：</p>
+      <p style='margin:0 0 24px;font-size:13px;line-height:1.7;color:#3b5bdb;word-break:break-all;'>{{reset_url}}</p>
+      <p style='margin:0;font-size:13px;line-height:1.7;color:#9ca3af;'>お心当たりがない場合は、このメールを無視してください。アカウントは引き続き安全です。</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>このメールは自動送信です。返信しないでください。</div>
+  </div>
+</div>
+
+<!-- email-welcome -->
+<title>{{brand}} へようこそ</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>ようこそ</h1>
+      <p style='margin:0 0 8px;font-size:14px;line-height:1.7;color:#6b7280;'>{{user_name}} 様</p>
+      <p style='margin:0;font-size:14px;line-height:1.7;color:#6b7280;'>アカウントを作成しました。登録したメールアドレスで {{brand}} にログインできます。</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>このメールは自動送信です。返信しないでください。</div>
+  </div>
+</div>
+
+<!-- email-notification -->
+<title>【{{brand}}】{{title}}</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>{{title}}</h1>
+      <div style='margin:0;font-size:14px;line-height:1.7;color:#4b5563;white-space:pre-wrap;word-break:break-word;'>{{content}}</div>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>このメールは自動送信です。返信しないでください。</div>
+  </div>
+</div>

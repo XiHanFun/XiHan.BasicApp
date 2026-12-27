@@ -2,43 +2,31 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts;
-using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Infrastructure;
+using XiHan.Framework.Domain.Specifications;
+using XiHan.Framework.Localization.Abstractions.Locales;
+using XiHan.Framework.Persistence.Abstractions.Queries;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Notification.Seeds;
 
 /// <summary>
-/// 平台的邮件与短信模板的种子
+/// 把随程序发布的邮件、短信与机器人模板写进平台的消息模板
 /// </summary>
 /// <remarks>
-/// 登录验证码、验证码、重置密码、注册欢迎四封邮件，登录验证码、验证码两条短信，系统通知的邮件与短信
-/// 主题与正文在 <c>Localization/MessageTemplates/</c>：邮件 <c>email.html</c>、短信 <c>sms.txt</c>；机器人的由 <see cref="BotTemplateSeeder"/> 写
-/// 同一渠道、同一编码不存在才写入，之后由运营维护；租户可以建同编码的模板覆盖平台的
+/// 只写简体中文与英文两份给运营改，其余语言发送时用随程序发布的；别的语言要改，在后台新建同编码的那一份
+/// 没人改过的随版本更新成新的主题与正文；有人改过或人工建的不动。租户可以建同编码的模板覆盖平台的
 /// </remarks>
+/// <param name="shipped">随程序发布的模板</param>
 /// <param name="templates">模板服务</param>
-public sealed class MessageTemplateSeeder(MessageTemplateService templates) : ISeeder
+/// <param name="rows">模板仓储</param>
+public sealed class MessageTemplateSeeder(ShippedTemplates shipped, MessageTemplateService templates, IRepository<SysMessageTemplate, Guid> rows) : ISeeder
 {
-    /// <summary>
-    /// 重置密码邮件
-    /// </summary>
-    public const string PasswordReset = "auth-password-reset";
-
-    // 说明里写明可用的变量，运营改模板时照着用
-    private static readonly Definition[] _definitions =
-    [
-        new(MessageTemplateCodes.EmailLoginCode, TemplateChannel.Email, "登录验证码邮件", "变量：code=验证码, minutes=有效分钟数, brand=品牌名", 10),
-        new(MessageTemplateCodes.EmailVerificationCode, TemplateChannel.Email, "验证码邮件（绑定/换绑/两步验证）", "变量：code=验证码, minutes=有效分钟数, brand=品牌名, title=用途标题", 15),
-        new(PasswordReset, TemplateChannel.Email, "重置密码邮件", "变量：reset_url=重置链接, brand=品牌名", 20),
-        new(MessageTemplateCodes.Welcome, TemplateChannel.Email, "注册欢迎邮件", "变量：user_name=用户名, brand=品牌名", 30),
-        new(MessageTemplateCodes.SmsLoginCode, TemplateChannel.Sms, "登录验证码短信", "变量：code=验证码, minutes=有效分钟数, brand=品牌名", 40),
-        new(MessageTemplateCodes.SmsVerificationCode, TemplateChannel.Sms, "验证码短信（绑定/换绑/两步验证）", "变量：code=验证码, minutes=有效分钟数, brand=品牌名, title=用途标题", 45),
-        new(NotificationService.EmailTemplate, TemplateChannel.Email, "系统通知邮件", "变量：title=通知标题, content=通知内容, link=链接, brand=品牌名", 50),
-        new(NotificationService.SmsTemplate, TemplateChannel.Sms, "系统通知短信", "变量：title=通知标题, brand=品牌名；云厂商发送须在短信配置的模板映射里登记 notification-sms 对应的服务商模板", 55),
-    ];
+    private static readonly string[] _languages = [SupportedLocales.ChineseSimplified, SupportedLocales.EnglishUnitedStates];
 
     /// <inheritdoc />
     public string Name => "notification.templates";
@@ -50,26 +38,15 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        // 一个渠道一份文件
-        foreach (var group in _definitions.GroupBy(static d => d.Channel))
+        // 一次取出平台的模板，停用的也算，下面逐份比对
+        var existing = (await rows.ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(static t => t.OwnerTenantId == TenantIds.Platform)), context.CancellationToken).ConfigureAwait(false))
+            .ToDictionary(static t => (t.Channel, t.Code, t.Language));
+        foreach (var template in shipped.All.Where(static t => _languages.Contains(t.Language)))
         {
-            var texts = TemplateFiles.Read(typeof(MessageTemplateSeeder), group.Key == TemplateChannel.Email ? "MessageTemplates/email.html" : "MessageTemplates/sms.txt");
-            foreach (var definition in group)
+            var written = await WriteAsync(existing.GetValueOrDefault((template.Channel, template.Code, template.Language)), template, context.CancellationToken).ConfigureAwait(false);
+            if (written.IsFailure)
             {
-                // 平台已有同渠道、同编码的就不碰（停用的也算），内容归运营维护
-                if (await templates.ExistsAsync(TenantIds.Platform, definition.Channel, definition.Code, null, context.CancellationToken).ConfigureAwait(false))
-                {
-                    continue;
-                }
-
-                // 正文格式不给：邮件是 HTML、短信是纯文本，正是各渠道的缺省
-                var text = texts[definition.Code];
-                var draft = new TemplateDraft(definition.Name, text.Subject, text.Content, null, definition.Description, IsEnabled: true, definition.Order, null);
-                var created = await templates.CreateAsync(TenantIds.Platform, definition.Code, definition.Channel, null, draft, context.CancellationToken).ConfigureAwait(false);
-                if (created.IsFailure)
-                {
-                    return created.Error!;
-                }
+                return written;
             }
         }
 
@@ -77,12 +54,29 @@ public sealed class MessageTemplateSeeder(MessageTemplateService templates) : IS
     }
 
     /// <summary>
-    /// 平台的一份模板
+    /// 写一份模板：没有就新建，没人改过的换成新的
     /// </summary>
-    /// <param name="Code">编码</param>
-    /// <param name="Channel">渠道</param>
-    /// <param name="Name">名称</param>
-    /// <param name="Description">说明</param>
-    /// <param name="Order">排序</param>
-    private sealed record Definition(string Code, TemplateChannel Channel, string Name, string Description, int Order);
+    /// <param name="row">平台现有的那份，没有为空</param>
+    /// <param name="template">随程序发布的那份</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>结果</returns>
+    private async Task<Result> WriteAsync(SysMessageTemplate? row, ShippedTemplate template, CancellationToken cancellationToken)
+    {
+        // 正文格式不给：邮件 HTML、短信纯文本、机器人 Markdown，正是各渠道的缺省
+        var draft = new TemplateDraft(template.Name, template.Text.Subject, template.Text.Content, null, template.Description, row?.IsEnabled ?? true, template.Order, row?.Remark);
+        if (row is null)
+        {
+            var created = await templates.CreateAsync(TenantIds.Platform, template.Code, template.Channel, template.Language, draft, cancellationToken).ConfigureAwait(false);
+            return created.IsFailure ? created.Error! : Result.Success();
+        }
+
+        // 种子没有登录人，建的与改的都不记操作人：记着人的就是运营动过的，内容归运营
+        var touched = row.CreatedBy is not null || row.ModifiedBy is not null;
+        var same = string.Equals(row.Name, draft.Name, StringComparison.Ordinal)
+            && string.Equals(row.Subject, draft.Subject, StringComparison.Ordinal)
+            && string.Equals(row.Content, draft.Content, StringComparison.Ordinal)
+            && string.Equals(row.Description, draft.Description, StringComparison.Ordinal)
+            && row.Order == draft.Order;
+        return touched || same ? Result.Success() : await templates.UpdateAsync(row, draft, cancellationToken).ConfigureAwait(false);
+    }
 }

@@ -10,7 +10,7 @@ import type { BotProvider, PageQueryMapping, RequestOf, ResponseOf } from '~/con
 import { botConfigs as botConfigsApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { blankToNull } from '~/utils'
-import { DEFAULT_BOT_LANGUAGE, MESSAGING_CODE_PATTERN } from '../../labels'
+import { DEFAULT_LANGUAGE, MESSAGING_CODE_PATTERN } from '../../labels'
 
 export type BotConfigRow = ResponseOf<'bot-configs.list'>['items'][number]
 
@@ -74,7 +74,7 @@ export function emptyBotConfigForm(): BotConfigForm {
     webhookUrl: '',
     secret: '',
     keyword: '',
-    language: DEFAULT_BOT_LANGUAGE,
+    language: DEFAULT_LANGUAGE,
     isEnabled: true,
     order: 100,
     remark: '',

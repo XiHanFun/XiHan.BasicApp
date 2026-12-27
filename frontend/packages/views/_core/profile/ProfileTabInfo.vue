@@ -9,9 +9,10 @@ import type { UserProfile } from '~/types'
 import { XhButton, XhButtonIndicator, XhButtonLabel, XhButtonPrefix, XhDialogBody, XhDialogCloseTrigger, XhDialogContent, XhDialogHeader, XhDialogRoot, XhDialogTitle, XhFieldControl, XhFieldErrorText, XhFieldLabel, XhFieldRoot, XhFlex, XhFormRoot, XhPinInputInput, XhPinInputRoot, XhTagLabel, XhTagRoot } from '@xihan-ui/vue'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { loadImageCropSource, releaseImageCropSource, XDatePicker, XEditModal, XImageCropDialog, XInput, XSelect, XUserAvatar } from '~/components'
+import { loadImageCropSource, releaseImageCropSource, XDatePicker, XEditModal, XHelpTip, XImageCropDialog, XInput, XSelect, XUserAvatar } from '~/components'
 import { dialog, toast, useFieldErrors } from '~/composables'
 import { islandStart } from '~/composables/useDynamicIsland'
+import { LOCALE_OPTIONS } from '~/constants'
 import { Icon } from '~/iconify'
 import { useAppContext, useUserStore } from '~/stores'
 import { errorText } from '~/utils'
@@ -108,6 +109,8 @@ const profileForm = ref({
   gender: 0 as number,
   birthday: null as null | number,
   country: '',
+  /** 收消息用的语言，没选为空（用界面语言） */
+  language: null as null | string,
   remark: '',
 })
 /** 页签根元素：资料校验不过时聚焦里面第一个出错的控件 */
@@ -263,6 +266,7 @@ function syncProfileForm() {
       ? new Date(p.birthday).getTime()
       : null,
     country: p.country ?? '',
+    language: p.language ?? null,
     remark: p.remark ?? '',
   }
 }
@@ -756,6 +760,13 @@ function cancelChange() {
           <div class="pf-field-card">
             <span class="pf-field-card__label">{{ t('component.profile.info.field_country') }}</span>
             <XInput v-model:value="profileForm.country" :placeholder="t('component.profile.info.country_placeholder')" :max-length="50" :aria-label="t('component.profile.info.field_country')" />
+          </div>
+          <div class="pf-field-card">
+            <span class="pf-field-card__label flex items-center gap-1">
+              {{ t('component.profile.info.field_language') }}
+              <XHelpTip :content="t('component.profile.info.language_hint')" />
+            </span>
+            <XSelect v-model:value="profileForm.language" clearable :options="LOCALE_OPTIONS" :placeholder="t('component.profile.info.language_placeholder')" :aria-label="t('component.profile.info.field_language')" />
           </div>
           <div class="pf-field-card pf-field-card--block">
             <span class="pf-field-card__label">{{ t('component.profile.info.field_bio') }}</span>

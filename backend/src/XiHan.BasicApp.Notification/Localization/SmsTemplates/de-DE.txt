@@ -1,0 +1,8 @@
+<!-- sms-login-code -->
+[{{brand}}] Ihr Anmeldecode lautet {{code}}. Er ist {{minutes}} Minuten gültig. Geben Sie ihn nicht weiter.
+
+<!-- sms-verification-code -->
+[{{brand}}] {{title}}: {{code}}. {{minutes}} Minuten gültig. Geben Sie den Code nicht weiter.
+
+<!-- sms-notification -->
+[{{brand}}] Sie haben eine neue Benachrichtigung: {{title}}. Melden Sie sich an, um sie anzusehen.

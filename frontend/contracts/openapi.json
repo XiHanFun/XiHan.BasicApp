@@ -40400,7 +40400,7 @@
                     "maxLength": 500
                   },
                   "language": {
-                    "description": "\u8BED\u8A00\uFF08\u53EA\u5BF9\u673A\u5668\u4EBA\u6E20\u9053\u6709\u7528\uFF0C\u4E0D\u586B\u6309 zh-CN\uFF0C\u5EFA\u597D\u4E0D\u6539\uFF09",
+                    "description": "\u8BED\u8A00\uFF08\u4E0D\u586B\u6309 zh-CN\uFF0C\u7AD9\u5185\u901A\u77E5\u4E0D\u5206\u8BED\u8A00\uFF1B\u5EFA\u597D\u4E0D\u6539\uFF09",
                     "type": [
                       "string",
                       "null"
@@ -40446,7 +40446,7 @@
                       "$ref": "#/components/schemas/TemplateChannel"
                     },
                     "language": {
-                      "description": "\u8BED\u8A00\uFF08\u53EA\u6709\u673A\u5668\u4EBA\u6E20\u9053\u5206\u8BED\u8A00\uFF0C\u5176\u4ED6\u6E20\u9053\u4E3A\u7A7A\uFF09",
+                      "description": "\u8BED\u8A00\uFF08\u7AD9\u5185\u901A\u77E5\u4E0D\u5206\u8BED\u8A00\uFF0C\u4E3A\u7A7A\uFF09",
                       "type": [
                         "string",
                         "null"
@@ -40587,7 +40587,7 @@
                       "$ref": "#/components/schemas/TemplateChannel"
                     },
                     "language": {
-                      "description": "\u8BED\u8A00\uFF08\u53EA\u6709\u673A\u5668\u4EBA\u6E20\u9053\u5206\u8BED\u8A00\uFF0C\u5176\u4ED6\u6E20\u9053\u4E3A\u7A7A\uFF09",
+                      "description": "\u8BED\u8A00\uFF08\u7AD9\u5185\u901A\u77E5\u4E0D\u5206\u8BED\u8A00\uFF0C\u4E3A\u7A7A\uFF09",
                       "type": [
                         "string",
                         "null"
@@ -40809,7 +40809,7 @@
                       "$ref": "#/components/schemas/TemplateChannel"
                     },
                     "language": {
-                      "description": "\u8BED\u8A00\uFF08\u53EA\u6709\u673A\u5668\u4EBA\u6E20\u9053\u5206\u8BED\u8A00\uFF0C\u5176\u4ED6\u6E20\u9053\u4E3A\u7A7A\uFF09",
+                      "description": "\u8BED\u8A00\uFF08\u7AD9\u5185\u901A\u77E5\u4E0D\u5206\u8BED\u8A00\uFF0C\u4E3A\u7A7A\uFF09",
                       "type": [
                         "string",
                         "null"
@@ -58005,7 +58005,7 @@
           "profile"
         ],
         "summary": "Save profile",
-        "description": "Save your profile: display name, real name, gender, birthday, country or region and bio (replaced as a whole; blanks count as empty).\n\nRequires sign-in.",
+        "description": "Save your profile: display name, real name, gender, birthday, country or region, language and bio (replaced as a whole; blanks count as empty).\n\nRequires sign-in.",
         "x-xihan-policy": "authenticated",
         "parameters": [],
         "requestBody": {
@@ -58051,6 +58051,14 @@
                       "null"
                     ],
                     "maxLength": 50
+                  },
+                  "language": {
+                    "description": "\u6536\u6D88\u606F\u7528\u7684\u8BED\u8A00\uFF0C\u53EF\u7A7A\uFF1B\u4E0D\u586B\u5373\u7528\u754C\u9762\u8BED\u8A00",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:en-US|zh-CN|zh-TW|ja-JP|ko-KR|de-DE|es-ES|fr-FR|pt-BR|ru-RU)$"
                   },
                   "remark": {
                     "description": "\u4E2A\u4EBA\u7B80\u4ECB",
@@ -72837,6 +72845,12 @@
                         "null"
                       ]
                     },
+                    "language": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "remark": {
                       "type": [
                         "string",
@@ -74775,6 +74789,14 @@
                     ],
                     "maxLength": 50
                   },
+                  "language": {
+                    "description": "\u6536\u6D88\u606F\u7528\u7684\u8BED\u8A00\uFF0C\u53EF\u7A7A\uFF1B\u4E0D\u586B\u5373\u7528\u754C\u9762\u8BED\u8A00",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:en-US|zh-CN|zh-TW|ja-JP|ko-KR|de-DE|es-ES|fr-FR|pt-BR|ru-RU)$"
+                  },
                   "remark": {
                     "description": "\u5907\u6CE8\uFF0C\u53EF\u7A7A",
                     "type": [
@@ -74890,6 +74912,13 @@
                     },
                     "country": {
                       "description": "\u56FD\u5BB6\u6216\u5730\u533A",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "language": {
+                      "description": "\u6536\u6D88\u606F\u7528\u7684\u8BED\u8A00\uFF1B\u6CA1\u586B\u4E3A\u7A7A\uFF0C\u7528\u754C\u9762\u8BED\u8A00",
                       "type": [
                         "string",
                         "null"
@@ -75072,6 +75101,13 @@
                         "null"
                       ]
                     },
+                    "language": {
+                      "description": "\u6536\u6D88\u606F\u7528\u7684\u8BED\u8A00\uFF1B\u6CA1\u586B\u4E3A\u7A7A\uFF0C\u7528\u754C\u9762\u8BED\u8A00",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "remark": {
                       "description": "\u5907\u6CE8\uFF08\u672C\u4EBA\u5728\u4E2A\u4EBA\u4E2D\u5FC3\u770B\u5230\u7684\u4E2A\u4EBA\u7B80\u4ECB\u662F\u540C\u4E00\u5217\uFF09",
                       "type": [
@@ -75129,7 +75165,7 @@
           "users"
         ],
         "summary": "Update user",
-        "description": "Update a user\u0027s display name, email, phone number, real name, gender, birthday, country and remark; external members are maintained by their home tenant.\n\nRequires permission identity.users.update (Update users).",
+        "description": "Update a user\u0027s display name, email, phone number, real name, gender, birthday, country, language and remark; external members are maintained by their home tenant.\n\nRequires permission identity.users.update (Update users).",
         "x-xihan-permission": "identity.users.update",
         "parameters": [
           {
@@ -75208,6 +75244,14 @@
                       "null"
                     ],
                     "maxLength": 50
+                  },
+                  "language": {
+                    "description": "\u6536\u6D88\u606F\u7528\u7684\u8BED\u8A00\uFF0C\u53EF\u7A7A\uFF1B\u4E0D\u586B\u5373\u7528\u754C\u9762\u8BED\u8A00",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "pattern": "^(?:en-US|zh-CN|zh-TW|ja-JP|ko-KR|de-DE|es-ES|fr-FR|pt-BR|ru-RU)$"
                   },
                   "remark": {
                     "description": "\u5907\u6CE8\uFF0C\u53EF\u7A7A",
@@ -75324,6 +75368,13 @@
                     },
                     "country": {
                       "description": "\u56FD\u5BB6\u6216\u5730\u533A",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "language": {
+                      "description": "\u6536\u6D88\u606F\u7528\u7684\u8BED\u8A00\uFF1B\u6CA1\u586B\u4E3A\u7A7A\uFF0C\u7528\u754C\u9762\u8BED\u8A00",
                       "type": [
                         "string",
                         "null"
@@ -89677,6 +89728,13 @@
               "null"
             ]
           },
+          "language": {
+            "description": "\u6536\u6D88\u606F\u7528\u7684\u8BED\u8A00\uFF0C\u53EF\u7A7A\uFF1B\u4E0D\u586B\u5373\u7528\u754C\u9762\u8BED\u8A00",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "remark": {
             "description": "\u5907\u6CE8\uFF0C\u53EF\u7A7A",
             "type": [
@@ -91600,7 +91658,7 @@
             "$ref": "#/components/schemas/TemplateChannel"
           },
           "language": {
-            "description": "\u8BED\u8A00\uFF08\u53EA\u6709\u673A\u5668\u4EBA\u6E20\u9053\u5206\u8BED\u8A00\uFF0C\u5176\u4ED6\u6E20\u9053\u4E3A\u7A7A\uFF09",
+            "description": "\u8BED\u8A00\uFF08\u7AD9\u5185\u901A\u77E5\u4E0D\u5206\u8BED\u8A00\uFF0C\u4E3A\u7A7A\uFF09",
             "type": [
               "string",
               "null"
@@ -98473,6 +98531,13 @@
               "null"
             ]
           },
+          "language": {
+            "description": "\u6536\u6D88\u606F\u7528\u7684\u8BED\u8A00\uFF1B\u6CA1\u586B\u4E3A\u7A7A\uFF0C\u7528\u754C\u9762\u8BED\u8A00",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "remark": {
             "description": "\u5907\u6CE8",
             "type": [
@@ -98639,6 +98704,13 @@
           },
           "country": {
             "description": "\u56FD\u5BB6\u6216\u5730\u533A",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "language": {
+            "description": "\u6536\u6D88\u606F\u7528\u7684\u8BED\u8A00\uFF1B\u6CA1\u586B\u4E3A\u7A7A\uFF0C\u7528\u754C\u9762\u8BED\u8A00",
             "type": [
               "string",
               "null"

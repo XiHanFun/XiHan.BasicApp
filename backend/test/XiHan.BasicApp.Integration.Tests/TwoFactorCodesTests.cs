@@ -78,7 +78,7 @@ public sealed class TwoFactorCodesTests : IDisposable
         });
         await using var running = server;
         await SendAsync(server, HttpMethod.Post, "/api/email-configs", new { code = "primary", name = "Primary", smtpHost = "smtp.example.com", smtpPort = 465, fromEmail = "noreply@example.com", userName = "noreply", password = "s3cret-pass" }, platform);
-        await SendAsync(server, HttpMethod.Post, "/api/sms-configs", new { code = "ali", name = "Aliyun", provider = "Aliyun", accessKeyId = "id", accessKeySecret = "ali-secret", signName = "Acme", templateMap = """{"auth-sms-login-code":"SMS_0003","auth-sms-verification-code":"SMS_0004"}""" }, platform);
+        await SendAsync(server, HttpMethod.Post, "/api/sms-configs", new { code = "ali", name = "Aliyun", provider = "Aliyun", accessKeyId = "id", accessKeySecret = "ali-secret", signName = "Acme", templateMap = """{"sms-login-code":"SMS_0003","sms-verification-code":"SMS_0004"}""" }, platform);
         var (_, created) = await SendAsync(server, HttpMethod.Post, "/api/users", new { userName = "ann", displayName = "Ann", password = "Pass@123456", email = "ann@example.com", phoneNumber = "13800000000" }, platform);
         var userId = created.GetProperty("id").GetString()!;
         var password = new { userName = "ann", password = "Pass@123456" };

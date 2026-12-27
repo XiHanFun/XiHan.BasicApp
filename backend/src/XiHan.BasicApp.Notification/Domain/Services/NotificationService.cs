@@ -179,21 +179,22 @@ public sealed record NotificationPushPayload(string Type, string Title, string? 
 /// <param name="pushes">实时推送（没装 Realtime 即没有）</param>
 /// <param name="sender">邮件与短信的发送（扇出）</param>
 /// <param name="directory">用户目录（接收人的邮箱与手机号）</param>
+/// <param name="locales">接收人收消息用的语言（邮件与短信按它挑模板）</param>
 /// <param name="bots">群机器人的消息</param>
 /// <param name="preferences">用户的通知偏好（没装 Identity 即不过滤）</param>
 /// <param name="tenants">租户目录（没装 Tenancy 即不能群发）</param>
 /// <param name="broadcasts">提交后入队投递作业</param>
-public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, TimeProvider clock, IEnumerable<IRecipientSource> sources, IEnumerable<IRealtimePush> pushes, IMessageSender sender, IEnumerable<IUserDirectory> directory, IBotMessenger bots, IEnumerable<INotificationPreferences> preferences, IEnumerable<ITenantDirectory> tenants, BroadcastSignal broadcasts)
+public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, TimeProvider clock, IEnumerable<IRecipientSource> sources, IEnumerable<IRealtimePush> pushes, IMessageSender sender, IEnumerable<IUserDirectory> directory, IEnumerable<IUserLocales> locales, IBotMessenger bots, IEnumerable<INotificationPreferences> preferences, IEnumerable<ITenantDirectory> tenants, BroadcastSignal broadcasts)
 {
     /// <summary>
     /// 通知邮件的模板编码
     /// </summary>
-    public const string EmailTemplate = "notification-email";
+    public const string EmailTemplate = "email-notification";
 
     /// <summary>
     /// 通知短信的模板编码
     /// </summary>
-    public const string SmsTemplate = "notification-sms";
+    public const string SmsTemplate = "sms-notification";
 
     /// <summary>
     /// 机器人渠道的通知模板编码
@@ -201,11 +202,12 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
     /// <remarks>
     /// 变量 <c>title / content / link / brand</c>，空的正文与链接为空值
     /// </remarks>
-    public const string BotTemplate = "telegram-notification";
+    public const string BotTemplate = "bot-notification";
 
     private readonly IRecipientSource[] _sources = sources.ToArray();
     private readonly IRealtimePush? _push = pushes.FirstOrDefault();
     private readonly IUserDirectory? _directory = directory.FirstOrDefault();
+    private readonly IUserLocales? _locales = locales.FirstOrDefault();
     private readonly INotificationPreferences? _preferences = preferences.FirstOrDefault();
     private readonly ITenantDirectory? _tenants = tenants.FirstOrDefault();
 
@@ -973,13 +975,16 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
         var bySms = channels.HasFlag(MessageChannels.Sms) ? (await AcceptingAsync(notification, recipients, NotificationPreferenceChannel.Sms, context.CancellationToken).ConfigureAwait(false)).ToHashSet() : [];
         var wanted = byEmail.Union(bySms).ToList();
         var contacts = _directory is null || wanted.Count == 0 ? new Dictionary<Guid, UserSummary>() : await _directory.FindAsync(wanted, context.CancellationToken).ConfigureAwait(false);
+        // 各人按自己的语言收，没有的由发送方定
+        var languages = _locales is null || contacts.Count == 0 ? new Dictionary<Guid, string>() : await _locales.PreferredAsync([.. contacts.Keys], context.CancellationToken).ConfigureAwait(false);
         var id = notification.Id.ToString("D");
         foreach (var user in contacts.Values)
         {
+            var language = languages.GetValueOrDefault(user.Id);
             // 没填邮箱的跳过邮件，没填手机号的跳过短信
             if (byEmail.Contains(user.Id) && !string.IsNullOrWhiteSpace(user.Email))
             {
-                var queued = await sender.EnqueueAsync(context, new OutgoingMessage(MessageKind.Email, user.Email, EmailTemplate, [new("title", notification.Title), new("content", notification.Content), new("link", notification.Link)], user.Id, "notification", id)).ConfigureAwait(false);
+                var queued = await sender.EnqueueAsync(context, new OutgoingMessage(MessageKind.Email, user.Email, EmailTemplate, [new("title", notification.Title), new("content", notification.Content), new("link", notification.Link)], user.Id, "notification", id, language)).ConfigureAwait(false);
                 if (queued.IsFailure)
                 {
                     return queued.Error!;
@@ -988,7 +993,7 @@ public sealed class NotificationService(SideRows rows, IIdGenerator<Guid> ids, T
 
             if (bySms.Contains(user.Id) && !string.IsNullOrWhiteSpace(user.PhoneNumber))
             {
-                var queued = await sender.EnqueueAsync(context, new OutgoingMessage(MessageKind.Sms, user.PhoneNumber, SmsTemplate, [new("title", notification.Title)], user.Id, "notification", id)).ConfigureAwait(false);
+                var queued = await sender.EnqueueAsync(context, new OutgoingMessage(MessageKind.Sms, user.PhoneNumber, SmsTemplate, [new("title", notification.Title)], user.Id, "notification", id, language)).ConfigureAwait(false);
                 if (queued.IsFailure)
                 {
                     return queued.Error!;

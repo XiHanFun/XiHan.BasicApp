@@ -9,7 +9,6 @@ using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Operations.Profile;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -76,7 +75,7 @@ public sealed record PasswordResetResponse(string UserName);
 /// <remarks>
 /// 匿名操作，登记在架构测试的匿名白名单。<c>POST /api/auth:register</c>。要在配置里打开（<c>BasicApp:Auth:SelfRegistrationEnabled</c>，缺省关），否则 <see cref="IdentityErrors.RegistrationClosed"/>；
 /// 开了图形验证码时与密码登录一样要先过验证码。注册的是平台账号、立即可用、不带任何角色（权限由管理员之后授予），要进租户由租户加为成员
-/// 登录名在平台一侧唯一，邮箱不能与平台一侧的正常账号重复（找回密码按它找人）。配好邮件且有 <c>auth-welcome</c> 模板时随工作单元入发件箱一封欢迎邮件，没有就不发、不影响注册
+/// 登录名在平台一侧唯一，邮箱不能与平台一侧的正常账号重复（找回密码按它找人）。配好邮件且有 <c>email-welcome</c> 模板时随工作单元入发件箱一封欢迎邮件，没有就不发、不影响注册
 /// </remarks>
 /// <param name="users">用户仓储</param>
 /// <param name="accounts">账号域服务</param>
@@ -224,7 +223,7 @@ public sealed class RequestPasswordReset(UserAccountService accounts, ContactCod
         // 恰好一个正常账号才真发；一个没有或不止一个也照样签发、计入限频并回答已发送，不让人探测账号
         var matches = await accounts.FindByContactAsync(tenant, request.Channel, target, context.CancellationToken).ConfigureAwait(false);
         var user = matches.Count == 1 ? matches[0] : null;
-        var title = context.Localize(request.Channel == ContactChannel.Email ? IdentityMessages.CodeTitleResetPasswordEmail : IdentityMessages.CodeTitleResetPasswordPhone);
+        var title = request.Channel == ContactChannel.Email ? IdentityMessages.CodeTitleResetPasswordEmail : IdentityMessages.CodeTitleResetPasswordPhone;
         // 码记在「租户 + 联系方式」名下，随码存下账号 ID，重设时凭码取回是谁
         var code = new CodeRequest(PasswordResetCodes.Purpose(request.Channel), LoginCodes.SubjectOf(tenant, target), user?.Id.ToString("N") ?? string.Empty);
         var sent = await contacts.SendAsync(context, request.Channel, target, code, (Contacts.VerificationTemplate(request.Channel), title), user?.Id, deliver: user is not null).ConfigureAwait(false);

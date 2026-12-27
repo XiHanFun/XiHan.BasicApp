@@ -52,6 +52,7 @@ const saved: UserProfile = {
   gender: 2,
   birthday: '1990-05-04T00:00:00Z',
   country: '中国',
+  language: 'en-US',
   remark: '你好',
   isSystemAccount: false,
   twoFactorEnabled: false,
@@ -274,6 +275,7 @@ describe('个人资料页签', () => {
       gender: 2,
       birthday: '1990-05-04T00:00:00.000Z',
       country: '中国',
+      language: 'en-US',
       remark: '你好',
     })
     expect(success).toHaveBeenCalledWith('个人资料已更新')

@@ -1,0 +1,8 @@
+<!-- sms-login-code -->
+[{{brand}}] Seu código de acesso é {{code}}. Válido por {{minutes}} minutos. Não o compartilhe.
+
+<!-- sms-verification-code -->
+[{{brand}}] {{title}}: {{code}}. Válido por {{minutes}} minutos. Não o compartilhe.
+
+<!-- sms-notification -->
+[{{brand}}] Você tem uma nova notificação: {{title}}. Entre na sua conta para ver.

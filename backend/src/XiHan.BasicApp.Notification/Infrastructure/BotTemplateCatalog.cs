@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Microsoft.Extensions.DependencyInjection;
+using XiHan.BasicApp.Contracts.Notification;
 
 namespace XiHan.BasicApp.Notification.Infrastructure;
 
@@ -85,7 +86,7 @@ public sealed class BotTemplateCatalog
         }
 
         _contents = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (language, _) in BotLanguages.All)
+        foreach (var (language, _) in MessageLanguages.All)
         {
             var sections = files.TryGetValue(language, out var file) ? TemplateFiles.Parse($"{Prefix}{language}{Extension}", file) : throw new InvalidOperationException($"Bot templates have no '{language}' file.");
             // 每种语言都要正好写齐登记的那些，缺一份就没有可退的正文

@@ -74,7 +74,7 @@ public sealed class ProfileContactsTests : IDisposable
             builder.Services.AddSingleton<ISmsTransport>(_sms);
         });
         await using var running = server;
-        var (_, created) = await SendAsync(server, HttpMethod.Post, "/api/users", new { userName = "ann", displayName = "Ann", password = "Pass@123456", email = "Ann@Example.com", phoneNumber = "13800000000" }, platform);
+        var (_, created) = await SendAsync(server, HttpMethod.Post, "/api/users", new { userName = "ann", displayName = "Ann", password = "Pass@123456", email = "Ann@Example.com", phoneNumber = "13800000000", language = "ja-JP" }, platform);
         var annId = created.GetProperty("id").GetString()!;
         await SendAsync(server, HttpMethod.Post, "/api/users", new { userName = "bob", displayName = "Bob", password = "Pass@123456", email = "bob@example.com" }, platform);
         var ann = (await AuthFlowTests.LoginAsync(server, "ann", "Pass@123456")).GetProperty("accessToken").GetString()!;
@@ -83,13 +83,14 @@ public sealed class ProfileContactsTests : IDisposable
         // 没有可用的发送配置：不签发码
         Assert.Equal("IDENTITY_UNAVAILABLE_006", await CodeOfAsync(server, HttpMethod.Post, "/api/profile:send-verification-code", new { channel = "Email" }, ann));
         await SendAsync(server, HttpMethod.Post, "/api/email-configs", new { code = "primary", name = "Primary", smtpHost = "smtp.example.com", smtpPort = 465, fromEmail = "noreply@example.com", userName = "noreply", password = "s3cret-pass" }, platform);
-        await SendAsync(server, HttpMethod.Post, "/api/sms-configs", new { code = "ali", name = "Aliyun", provider = "Aliyun", accessKeyId = "id", accessKeySecret = "ali-secret", signName = "Acme", templateMap = """{"auth-sms-verification-code":"SMS_0002"}""" }, platform);
+        await SendAsync(server, HttpMethod.Post, "/api/sms-configs", new { code = "ali", name = "Aliyun", provider = "Aliyun", accessKeyId = "id", accessKeySecret = "ali-secret", signName = "Acme", templateMap = """{"sms-verification-code":"SMS_0002"}""" }, platform);
 
-        // 验证当前邮箱：码经发件箱发出（带用途标题），60 秒内不能再发，码错不算，码对即已验证
+        // 验证当前邮箱：码经发件箱发出（带用途标题，按资料里填的语言写），60 秒内不能再发，码错不算，码对即已验证
         var (sent, sentBody) = await SendAsync(server, HttpMethod.Post, "/api/profile:send-verification-code", new { channel = "Email" }, ann);
         Assert.Equal((HttpStatusCode.OK, 600), (sent, sentBody.GetProperty("expiresInSeconds").GetInt32()));
         var mail = await WaitForAsync(() => _email.Sent.FirstOrDefault(m => m.To == "Ann@Example.com"));
         Assert.Contains(Code, mail.Body, StringComparison.Ordinal);
+        Assert.Equal((true, true), (mail.Subject.Contains("メールアドレスの確認", StringComparison.Ordinal), mail.Body!.Contains("このメールは自動送信です。", StringComparison.Ordinal)));
         Assert.Equal("IDENTITY_UNAVAILABLE_002", await CodeOfAsync(server, HttpMethod.Post, "/api/profile:send-verification-code", new { channel = "Email" }, ann));
         Assert.Equal("IDENTITY_VALIDATION_018", await CodeOfAsync(server, HttpMethod.Post, "/api/profile:verify-contact", new { channel = "Email", code = "000000" }, ann));
         Assert.True((await SendAsync(server, HttpMethod.Post, "/api/profile:verify-contact", new { channel = "Email", code = Code }, ann)).Body.GetProperty("emailVerified").GetBoolean());

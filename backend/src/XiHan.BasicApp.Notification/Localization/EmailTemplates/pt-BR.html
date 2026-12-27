@@ -1,0 +1,91 @@
+<!-- email-login-code -->
+<title>[{{brand}}] Código de acesso</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>Código de acesso</h1>
+      <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>Você está entrando em {{brand}}. Digite este código na página de login:</p>
+      <div style='margin:0 0 24px;padding:18px 0;text-align:center;background:#f3f6ff;border:1px solid #e3e9ff;border-radius:12px;'>
+        <span style='font-size:32px;font-weight:700;letter-spacing:10px;color:#3b5bdb;'>{{code}}</span>
+      </div>
+      <p style='margin:0 0 8px;font-size:13px;line-height:1.7;color:#6b7280;'>O código é válido por <strong style='color:#374151;'>{{minutes}} minutos</strong>. Não o compartilhe com ninguém.</p>
+      <p style='margin:0;font-size:13px;line-height:1.7;color:#9ca3af;'>Se não foi você, ignore este e-mail. Sua conta continua segura.</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>Este e-mail foi enviado automaticamente. Não responda.</div>
+  </div>
+</div>
+
+<!-- email-verification-code -->
+<title>[{{brand}}] {{title}}</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>{{title}}</h1>
+      <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>Este é o seu código de verificação. Digite-o na página correspondente:</p>
+      <div style='margin:0 0 24px;padding:18px 0;text-align:center;background:#f3f6ff;border:1px solid #e3e9ff;border-radius:12px;'>
+        <span style='font-size:32px;font-weight:700;letter-spacing:10px;color:#3b5bdb;'>{{code}}</span>
+      </div>
+      <p style='margin:0 0 8px;font-size:13px;line-height:1.7;color:#6b7280;'>O código é válido por <strong style='color:#374151;'>{{minutes}} minutos</strong>. Não o compartilhe com ninguém.</p>
+      <p style='margin:0;font-size:13px;line-height:1.7;color:#9ca3af;'>Se não foi você, ignore este e-mail. Sua conta continua segura.</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>Este e-mail foi enviado automaticamente. Não responda.</div>
+  </div>
+</div>
+
+<!-- email-password-reset -->
+<title>[{{brand}}] Redefinição de senha</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>Redefinição de senha</h1>
+      <p style='margin:0 0 24px;font-size:14px;line-height:1.7;color:#6b7280;'>Você pediu para redefinir sua senha. Clique no botão para criar uma nova. O link funciona apenas uma vez:</p>
+      <div style='margin:0 0 24px;text-align:center;'>
+        <a href='{{reset_url}}' style='display:inline-block;padding:12px 32px;background:#4f7cff;color:#ffffff;border-radius:10px;text-decoration:none;font-size:15px;font-weight:600;'>Redefinir senha</a>
+      </div>
+      <p style='margin:0 0 8px;font-size:13px;line-height:1.7;color:#6b7280;'>Se o botão não funcionar, copie este link para o navegador:</p>
+      <p style='margin:0 0 24px;font-size:13px;line-height:1.7;color:#3b5bdb;word-break:break-all;'>{{reset_url}}</p>
+      <p style='margin:0;font-size:13px;line-height:1.7;color:#9ca3af;'>Se não foi você, ignore este e-mail. Sua conta continua segura.</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>Este e-mail foi enviado automaticamente. Não responda.</div>
+  </div>
+</div>
+
+<!-- email-welcome -->
+<title>Boas-vindas ao {{brand}}</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>Boas-vindas</h1>
+      <p style='margin:0 0 8px;font-size:14px;line-height:1.7;color:#6b7280;'>Olá, {{user_name}}!</p>
+      <p style='margin:0;font-size:14px;line-height:1.7;color:#6b7280;'>Sua conta está pronta. Você já pode entrar em {{brand}} com o e-mail cadastrado.</p>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>Este e-mail foi enviado automaticamente. Não responda.</div>
+  </div>
+</div>
+
+<!-- email-notification -->
+<title>[{{brand}}] {{title}}</title>
+<div style='margin:0;padding:24px;background:#f4f6fb;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;'>
+  <div style='max-width:520px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 8px 30px rgba(20,40,80,0.08);'>
+    <div style='padding:28px 32px;background:linear-gradient(135deg,#4f7cff,#6f5bff);color:#ffffff;'>
+      <div style='font-size:18px;font-weight:700;letter-spacing:.5px;'>{{brand}}</div>
+    </div>
+    <div style='padding:32px;'>
+      <h1 style='margin:0 0 12px;font-size:20px;color:#1f2937;'>{{title}}</h1>
+      <div style='margin:0;font-size:14px;line-height:1.7;color:#4b5563;white-space:pre-wrap;word-break:break-word;'>{{content}}</div>
+    </div>
+    <div style='padding:18px 32px;background:#fafbfc;border-top:1px solid #eef0f4;font-size:12px;color:#9ca3af;text-align:center;'>Este e-mail foi enviado automaticamente. Não responda.</div>
+  </div>
+</div>

@@ -10,7 +10,7 @@ import type { NotificationContentFormat, PageQueryMapping, RequestOf, ResponseOf
 import { exportCenter, messageTemplates as templatesApi, toPageRequest, toSchemaPageResult } from '~/contracts'
 import { throwOnFailed } from '~/request'
 import { blankToNull } from '~/utils'
-import { DEFAULT_BOT_LANGUAGE, MESSAGING_CODE_PATTERN } from '../../labels'
+import { DEFAULT_LANGUAGE, MESSAGING_CODE_PATTERN } from '../../labels'
 
 export type TemplateRow = ResponseOf<'message-templates.list'>['items'][number]
 
@@ -29,9 +29,9 @@ export function defaultContentFormat(channel: TemplateChannel): NotificationCont
   }
 }
 
-/** 只有机器人渠道分语言：同一个编码可以每种语言各一份，发到哪个群就用那个群的语言 */
+/** 站内通知不分语言，别的渠道同一个编码可以每种语言各一份：邮件与短信用收件人的语言，机器人用群的语言 */
 export function hasLanguage(channel: TemplateChannel): boolean {
-  return channel === 'Bot'
+  return channel !== 'InApp'
 }
 
 /** 主题是邮件主题与站内通知的标题：短信与机器人不带主题 */
@@ -44,7 +44,7 @@ export function isOwnTemplate(row: Pick<TemplateRow, 'isPlatform'>, platformCall
   return row.isPlatform === platformCaller
 }
 
-/** 租户可以覆盖平台的模板：建一份同编码、同渠道（机器人还有同语言）的，发送时先用租户的 */
+/** 租户可以覆盖平台的模板：建一份同编码、同渠道、同语言的，发送时先用租户的 */
 export function canOverrideTemplate(row: Pick<TemplateRow, 'isPlatform'>, platformCaller: boolean): boolean {
   return !platformCaller && row.isPlatform
 }
@@ -54,7 +54,7 @@ export interface TemplateForm {
   id: null | string
   code: string
   channel: TemplateChannel
-  /** 只对机器人渠道有用，别的渠道提交时不带 */
+  /** 站内通知不分语言，提交时不带 */
   language: string
   name: string
   subject: string
@@ -72,7 +72,7 @@ export function emptyTemplateForm(): TemplateForm {
     id: null,
     code: '',
     channel: 'Email',
-    language: DEFAULT_BOT_LANGUAGE,
+    language: DEFAULT_LANGUAGE,
     name: '',
     subject: '',
     content: '',
@@ -90,7 +90,7 @@ export function toTemplateForm(row: TemplateRow): TemplateForm {
     id: row.id,
     code: row.code,
     channel: row.channel,
-    language: row.language ?? DEFAULT_BOT_LANGUAGE,
+    language: row.language ?? DEFAULT_LANGUAGE,
     name: row.name,
     subject: row.subject ?? '',
     content: row.content,

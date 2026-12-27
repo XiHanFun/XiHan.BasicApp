@@ -34,6 +34,8 @@ export interface UserForm {
   /** 日期选择器的值（毫秒时间戳），没填为空 */
   birthday: null | number
   country: string
+  /** 收消息用的语言，没选为空（用界面语言） */
+  language: null | string
   remark: string
 }
 
@@ -51,6 +53,7 @@ function emptyForm(): UserForm {
     gender: 'Unknown',
     birthday: null,
     country: '',
+    language: null,
     remark: '',
   }
 }
@@ -330,6 +333,7 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
         ? new Date(row.birthday).getTime()
         : null,
       country: row.country ?? '',
+      language: row.language,
       remark: row.remark ?? '',
     })
     open.value = true
@@ -363,6 +367,7 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
           gender: form.gender,
           birthday,
           country: blankToNull(form.country),
+          language: form.language,
           remark: blankToNull(form.remark),
         })
         // 登录策略是单独的操作，改过才提交
@@ -398,6 +403,7 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
             : form.gender,
           birthday,
           country: blankToNull(form.country),
+          language: form.language,
           remark: blankToNull(form.remark),
         })
       }

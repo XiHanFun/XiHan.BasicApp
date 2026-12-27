@@ -154,9 +154,9 @@ public sealed class BotTests : IDisposable
         Assert.Equal([("-100123", TelegramToken), ("-100456", TelegramToken)], sent.Skip(2).Select(static s => (s.Endpoint.ChatId!, s.Endpoint.Secret!)).ToList());
         Assert.All(sent, static s => Assert.Equal("**Release**\n\nv6 is out\n\n[/notification/inbox](/notification/inbox)", s.Text));
 
-        // 正文按机器人渠道的模板 telegram-notification 渲染：没有正文与链接就只有标题；平台改了模板即按新的发
+        // 正文按机器人渠道的模板 bot-notification 渲染：没有正文与链接就只有标题；平台改了模板即按新的发
         var botTemplates = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"filters":[{"field":"channel","operator":"eq","value":"Bot"}]}""", platform)).Body.GetProperty("items").EnumerateArray()
-            .Where(static t => t.GetProperty("code").GetString() == "telegram-notification").ToDictionary(static t => t.GetProperty("language").GetString()!, static t => t.GetProperty("id").GetString()!, StringComparer.Ordinal);
+            .Where(static t => t.GetProperty("code").GetString() == "bot-notification").ToDictionary(static t => t.GetProperty("language").GetString()!, static t => t.GetProperty("id").GetString()!, StringComparer.Ordinal);
         Assert.Equal(["en-US", "zh-CN"], botTemplates.Keys.Order(StringComparer.Ordinal));
         var botTemplateId = botTemplates["zh-CN"];
         var ping = await CreatedAsync(server, "/api/notifications", new { title = "Ping", deliveryChannels = _withBot }, platform);

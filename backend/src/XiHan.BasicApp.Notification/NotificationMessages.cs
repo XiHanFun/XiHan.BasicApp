@@ -574,7 +574,7 @@ public static class NotificationMessages
     public const string TemplateCodeTaken = "notification.template.code_taken";
 
     /// <summary>
-    /// 机器人渠道已有这个编码与语言的模板
+    /// 同一渠道里已有这个编码与语言的模板
     /// </summary>
     /// <remarks>
     /// 参数 <c>code</c>、<c>language</c>

@@ -43,6 +43,7 @@ export default {
         real_name: '真实姓名',
         birthday: '生日',
         country: '国家 / 地区',
+        language: '语言',
         remark: '备注',
         is_external_member: '外部成员',
       },
@@ -86,6 +87,8 @@ export default {
       form_external_hint: '外部成员：账号资料、状态与安全设置由其注册地维护，这里只能查看；其在本租户的角色与部门用「分配角色」「所属部门」调整。',
       form_support_hint: '运维支持：平台账号，账号资料、状态与安全设置由平台维护，这里只能查看；在本租户只能用「分配角色」配角色。',
       country_placeholder: '如：CN',
+      language_placeholder: '不选则用界面语言',
+      language_hint: '邮件、短信和站内提醒用这个语言发，和界面显示什么语言无关',
       two_factor_email: '邮箱',
       two_factor_phone: '短信',
       badge: {

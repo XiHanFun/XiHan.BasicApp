@@ -159,6 +159,9 @@ function toShellProfile(profile: ProfileResponse): UserProfile {
     ...(profile.user.country
       ? { country: profile.user.country }
       : {}),
+    ...(profile.user.language
+      ? { language: profile.user.language }
+      : {}),
     ...(profile.user.remark
       ? { remark: profile.user.remark }
       : {}),
@@ -593,6 +596,7 @@ export function registerApplicationContext(router: Router): void {
       gender: genderOf(input.gender),
       birthday: input.birthday ?? null,
       country: input.country ?? null,
+      language: input.language ?? null,
       remark: input.remark ?? null,
     })),
     // 头像：普通端点 POST /api/profile/avatar（multipart 字段 file，带上传进度），后端按文件头只认 JPEG / PNG、不超过 2 MB，上传即换成本人的头像并回收旧的

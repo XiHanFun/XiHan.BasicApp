@@ -46,7 +46,7 @@ public sealed class TelegramButtonTests : IDisposable
         await using var running = server;
 
         // 种子里已有中英两份，同一种语言不能再建一份；这里把英文那份改成自己的
-        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "telegram-notification", channel = "Bot", language = "en-US", name = "Notice (en)", content = "Notice: **{{title}}**" }, platform)).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "bot-notification", channel = "Bot", language = "en-US", name = "Notice (en)", content = "Notice: **{{title}}**" }, platform)).Status);
         await RewriteEnglishAsync(server, platform);
 
         // 群换成英文：正文取英文那份，消息键的按钮也翻成英文，写死文字的原样；链接与动作两个一行（localhost 的链接 Telegram 不收，不带）
@@ -207,14 +207,14 @@ public sealed class TelegramButtonTests : IDisposable
     private static async Task RewriteEnglishAsync(BasicAppTestServer server, string token)
     {
         var (_, page) = await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", new { filters = new[] { new { field = "channel", @operator = "eq", value = "Bot" } }, pageSize = 100 }, token);
-        var id = page.GetProperty("items").EnumerateArray().Single(static t => t.GetProperty("code").GetString() == "telegram-notification" && t.GetProperty("language").GetString() == "en-US").GetProperty("id").GetString();
+        var id = page.GetProperty("items").EnumerateArray().Single(static t => t.GetProperty("code").GetString() == "bot-notification" && t.GetProperty("language").GetString() == "en-US").GetProperty("id").GetString();
         var (status, body) = await SendAsync(server, HttpMethod.Put, $"/api/message-templates/{id}", new { name = "Notice (en)", content = "Notice: **{{title}}**" }, token);
         Assert.True(status == HttpStatusCode.OK, body.ToString());
     }
 
     private static async Task EnqueueAsync(BasicAppTestServer server, string title, params BotButton[] buttons)
     {
-        var queued = await SettingsTestHost.InvokeAsync(server, null, ctx => ctx.Services.GetRequiredService<IBotMessenger>().EnqueueAsync(ctx, new BotMessage("telegram-notification", [new("title", title)], buttons)));
+        var queued = await SettingsTestHost.InvokeAsync(server, null, ctx => ctx.Services.GetRequiredService<IBotMessenger>().EnqueueAsync(ctx, new BotMessage("bot-notification", [new("title", title)], buttons)));
         Assert.Equal(1, queued.ValueOrThrow());
     }
 

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using Microsoft.Extensions.Logging;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
@@ -55,7 +56,7 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
         }
 
         var clear = _clear.Contains(arguments[0], StringComparer.OrdinalIgnoreCase);
-        var language = clear ? null : BotLanguages.Parse(arguments[0]);
+        var language = clear ? null : MessageLanguages.Parse(arguments[0]);
         // 认不出的语言：回一条写法说明，附上按钮让人直接点
         if (!clear && language is null)
         {
@@ -84,7 +85,7 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
         }
 
         // 回调数据是「lang:语言」，认不出的当没点
-        if (BotLanguages.Parse(data[(data.IndexOf(':', StringComparison.Ordinal) + 1)..]) is not { } language)
+        if (MessageLanguages.Parse(data[(data.IndexOf(':', StringComparison.Ordinal) + 1)..]) is not { } language)
         {
             return;
         }
@@ -98,7 +99,7 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
         // 按钮所在的那条就地换成新语言，当前语言的按钮随之去掉
         var current = (await context.RenderAsync(NotificationBotTemplates.LanguageCurrent, Named(language)).ConfigureAwait(false)).ValueOrThrow();
         await context.Notifier.EditMessageTextAsync(context.Bot, context.Update.ChatId, context.Update.MessageId, current, TelegramNotifier.Markdown, TelegramKeyboard.Languages(CallbackAction, language), context.CancellationToken).ConfigureAwait(false);
-        context.SetCallbackAnswer(context.Text(NotificationMessages.TelegramLanguageChanged, ("language", BotLanguages.NameOf(language))));
+        context.SetCallbackAnswer(context.Text(NotificationMessages.TelegramLanguageChanged, ("language", MessageLanguages.NameOf(language))));
     }
 
     /// <summary>
@@ -113,7 +114,7 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
     /// </summary>
     /// <param name="language">语言代码</param>
     /// <returns>变量</returns>
-    private static IReadOnlyDictionary<string, object?> Named(string language) => MessageArguments.Of(("language", BotLanguages.NameOf(language)));
+    private static IReadOnlyDictionary<string, object?> Named(string language) => MessageArguments.Of(("language", MessageLanguages.NameOf(language)));
 
     /// <summary>
     /// 存下会话的语言，并让这次处理余下的文字用新语言

@@ -3,6 +3,7 @@
 
 using System.Net;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using Scriban;
 using Scriban.Runtime;
@@ -65,7 +66,7 @@ public sealed class BotTemplatesTests : IDisposable
         BotTemplateDefinition[] definitions = [new("a", "甲"), new("b", "乙", new BotTemplateVariable("list", "列表", [new("x", "甲")]))];
         Assert.Equal("正文写 Markdown，没有变量", definitions[0].Description);
         Assert.Equal("正文写 Markdown。变量：list=列表（列表，每项 x=甲）", definitions[1].Description);
-        static Dictionary<string, string> Files(string file) => BotLanguages.All.ToDictionary(static l => l.Code, _ => file);
+        static Dictionary<string, string> Files(string file) => MessageLanguages.All.ToDictionary(static l => l.Code, _ => file);
         const string good = "<!-- a -->\r\nA {{ x }}\r\n\r\n<!-- b -->\r\n\r\nB1\r\nB2\r\n";
 
         var catalog = new BotTemplateCatalog(1, definitions, Files(good));
@@ -86,12 +87,12 @@ public sealed class BotTemplatesTests : IDisposable
     [Fact]
     public void ATemplateFile_GivesSubjectAndContent_AndAMissingOneIsRefused()
     {
-        var emails = TemplateFiles.Read(typeof(NotificationBotTemplates), "MessageTemplates/email.html");
+        var emails = TemplateFiles.Read(typeof(NotificationBotTemplates), "EmailTemplates/zh-CN.html");
         Assert.Equal("欢迎加入 {{brand}}", emails[MessageTemplateCodes.Welcome].Subject);
         Assert.StartsWith("<div ", emails[MessageTemplateCodes.Welcome].Content, StringComparison.Ordinal);
         Assert.EndsWith("</div>", emails[MessageTemplateCodes.Welcome].Content, StringComparison.Ordinal);
-        Assert.All(TemplateFiles.Read(typeof(NotificationBotTemplates), "MessageTemplates/sms.txt").Values, static t => Assert.Null(t.Subject));
-        Assert.Throws<InvalidOperationException>(() => TemplateFiles.Read(typeof(NotificationBotTemplates), "MessageTemplates/none.md"));
+        Assert.All(TemplateFiles.Read(typeof(NotificationBotTemplates), "SmsTemplates/zh-CN.txt").Values, static t => Assert.Null(t.Subject));
+        Assert.Throws<InvalidOperationException>(() => TemplateFiles.Read(typeof(NotificationBotTemplates), "EmailTemplates/none.html"));
     }
 
     [Fact]
@@ -100,15 +101,42 @@ public sealed class BotTemplatesTests : IDisposable
         await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
         await server.RunSeedersAsync();
         var rows = await SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>().ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(static t => t.OwnerTenantId == TenantIds.Platform)), ctx.CancellationToken));
-        foreach (var (file, channel) in new[] { ("email.html", TemplateChannel.Email), ("sms.txt", TemplateChannel.Sms) })
+        foreach (var (file, channel, language) in new[]
+        {
+            ("EmailTemplates/zh-CN.html", TemplateChannel.Email, "zh-CN"), ("EmailTemplates/en-US.html", TemplateChannel.Email, "en-US"),
+            ("SmsTemplates/zh-CN.txt", TemplateChannel.Sms, "zh-CN"), ("SmsTemplates/en-US.txt", TemplateChannel.Sms, "en-US"),
+        })
         {
             // 文件里的每一段都写进了库，没有漏登记的
-            foreach (var (code, text) in TemplateFiles.Read(typeof(NotificationBotTemplates), $"MessageTemplates/{file}"))
+            foreach (var (code, text) in TemplateFiles.Read(typeof(NotificationBotTemplates), file))
             {
-                var row = Assert.Single(rows, t => t.Channel == channel && t.Code == code);
+                var row = Assert.Single(rows, t => t.Channel == channel && t.Code == code && t.Language == language);
                 Assert.Equal((text.Subject, text.Content), (row.Subject, row.Content));
             }
         }
+
+        // 别的语言留在程序里，不写进库
+        Assert.Equal(["en-US", "zh-CN"], rows.Select(static t => t.Language).Distinct().Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("EmailTemplates", ".html")]
+    [InlineData("SmsTemplates", ".txt")]
+    public void EmailAndSmsFiles_HaveTheSameTemplatesAndVariables_InEveryLanguage(string directory, string extension)
+    {
+        var chinese = TemplateFiles.Read(typeof(NotificationBotTemplates), $"{directory}/zh-CN{extension}");
+        foreach (var (language, _) in MessageLanguages.All)
+        {
+            var translated = TemplateFiles.Read(typeof(NotificationBotTemplates), $"{directory}/{language}{extension}");
+            Assert.Equal(chinese.Keys.Order(StringComparer.Ordinal), translated.Keys.Order(StringComparer.Ordinal));
+            foreach (var (code, text) in chinese)
+            {
+                Assert.Equal((code, language, VariablesOf(text.Subject), VariablesOf(text.Content)), (code, language, VariablesOf(translated[code].Subject), VariablesOf(translated[code].Content)));
+            }
+        }
+
+        // 用到的变量，排好序连成一段
+        static string VariablesOf(string? template) => string.Join(',', Regex.Matches(template ?? string.Empty, @"\{\{\s*(\w+)\s*\}\}").Select(static m => m.Groups[1].Value).Distinct().Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -121,7 +149,7 @@ public sealed class BotTemplatesTests : IDisposable
         {
             foreach (var definition in catalog.Definitions)
             {
-                foreach (var (language, _) in BotLanguages.All)
+                foreach (var (language, _) in MessageLanguages.All)
                 {
                     var content = catalog.ContentOf(definition.Code, language);
                     // 严格模式：用了没声明的变量即抛出；声明了的都要用上，说明里写的才是真的。品牌名由发送时补上，可以不用

@@ -11,7 +11,6 @@ using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Operations.Users;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -55,7 +54,7 @@ public sealed class SendVerificationCode(IRepository<SysUser, Guid> users, UserA
         }
 
         // 随码记下发到哪里，确认时据此发现联系方式换过
-        var title = context.Localize(request.Channel == ContactChannel.Email ? IdentityMessages.CodeTitleVerifyEmail : IdentityMessages.CodeTitleVerifyPhone);
+        var title = request.Channel == ContactChannel.Email ? IdentityMessages.CodeTitleVerifyEmail : IdentityMessages.CodeTitleVerifyPhone;
         var sent = await contacts.SendAsync(context, request.Channel, current, new CodeRequest(Contacts.VerifyPurpose(request.Channel), user.Id.ToString("N"), current), (Contacts.VerificationTemplate(request.Channel), title), user.Id).ConfigureAwait(false);
         return sent.TryGetValue(out var seconds) ? new CodeSentResponse(seconds) : sent.Error!;
     }
@@ -152,7 +151,7 @@ public sealed class SendChangeContactCode(IRepository<SysUser, Guid> users, User
             return accepted.Error!;
         }
 
-        var title = context.Localize(request.Channel == ContactChannel.Email ? IdentityMessages.CodeTitleChangeEmail : IdentityMessages.CodeTitleChangePhone);
+        var title = request.Channel == ContactChannel.Email ? IdentityMessages.CodeTitleChangeEmail : IdentityMessages.CodeTitleChangePhone;
         var sent = await contacts.SendAsync(context, request.Channel, value, new CodeRequest(Contacts.ChangePurpose(request.Channel), user.Id.ToString("N"), value), (Contacts.VerificationTemplate(request.Channel), title), user.Id).ConfigureAwait(false);
         return sent.TryGetValue(out var seconds) ? new CodeSentResponse(seconds) : sent.Error!;
     }

@@ -21,14 +21,14 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// 发给账号本人的安全通知（作用域）
 /// </summary>
 /// <remarks>
-/// 经 Contracts 的站内投递发一条安全通知（不看收件人的通知偏好，投递失败只记日志、不挡业务）。文案按收件人的界面语言，没存语言的按发起这次调用的区域
+/// 经 Contracts 的站内投递发一条安全通知（不看收件人的通知偏好，投递失败只记日志、不挡业务）。文案按收件人的语言，没有的按发起这次调用的区域
 /// 通知落在收件人要去的那一侧：调用不在那一侧时（平台主体模仿租户里的人、匿名的登录调用、退出时通知别的侧）另起一次那一侧的调用，独立提交（调用自己的事务写不到那一侧），所以要在调用第一次写入之前调用，SQLite 上才不会等自己的写锁
 /// 收件箱与推送都按侧，提醒别的设备时投到它们各自所在的一侧、每侧一条，那一侧在线的端实时收到
 /// 安全提醒按系统参数 <see cref="SecurityAlertSettings.ConfigKey"/>：高危的在参数打开时一并发邮件（多侧投递只有一侧带邮件，免得一封提醒收几遍）；被动触发的同一账号同一类在冷却期内只发一条
 /// 失败路径上的提醒（锁定、第二步连错、二次验证用完）另起一次调用独立提交，不随失败的调用回滚
 /// </remarks>
 /// <param name="deliveries">站内投递（Notification 实现）</param>
-/// <param name="locales">用户的界面语言</param>
+/// <param name="locales">用户收消息用的语言</param>
 /// <param name="localizer">消息本地化</param>
 /// <param name="runner">按租户发起调用的运行器</param>
 /// <param name="cache">共享缓存（提醒的冷却）</param>
@@ -740,7 +740,7 @@ public sealed partial class SecurityNotices(IEnumerable<IInboxDelivery> deliveri
             return;
         }
 
-        // 用收件人自己的界面语言，没存过就用发起这次调用的区域
+        // 用收件人自己的语言，没有就用发起这次调用的区域
         var preferred = await locales.PreferredAsync([userId], context.CancellationToken).ConfigureAwait(false);
         var locale = preferred.TryGetValue(userId, out var stored) ? localizer.Options.Negotiate([stored]) : localizer.Options.Resolve(context);
         var message = new InboxMessage([userId], Render(locale, titleKey, []), Render(locale, contentKey, arguments), link, businessType, businessId.ToString("D"), InboxMessageKind.Security, email);

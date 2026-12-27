@@ -123,6 +123,7 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         context.Services.AddScoped<MessageTemplateService>();
         context.Services.AddSingleton<MessageTemplateEntries>();
         context.Services.AddSingleton<BotTemplateRegistry>();
+        context.Services.AddSingleton<ShippedTemplates>();
         context.Services.AddScoped<BotTemplates>();
         context.Services.AddScoped<ChannelConfigService>();
         context.Services.AddScoped<MessageRecordService>();
@@ -166,7 +167,6 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         context.Services.TryAddEnumerable(ServiceDescriptor.Scoped<ITelegramMessageHandler, GroupTranslationHandler>());
         context.Services.AddSingleton<MessageDispatcher>();
         context.Services.AddSeeder<MessageTemplateSeeder>();
-        context.Services.AddSeeder<BotTemplateSeeder>();
         context.Services.AddPermissionCatalog("notification", NotificationPermissions.All);
         // 字段安全：实体由响应类型生成，读、建、改的规则由 Access 的中间件统一套用
         NotificationFieldSecurity.Register(context.Services);
@@ -202,8 +202,8 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         _stopping = new CancellationTokenSource();
         _loop = dispatcher.RunAsync(_stopping.Token);
 
-        // 两个包登记了同一个机器人模板，启动即报错
-        _ = services.GetRequiredService<BotTemplateRegistry>();
+        // 模板文件缺语言、写错，或两个包登记了同一个机器人模板，启动即报错
+        _ = services.GetRequiredService<ShippedTemplates>();
         // 处理器登记有误（命令或 action 重复、正则写错）、绑定主体的类型写错或重复、按钮动作重复，启动即报错
         await using (var scope = services.CreateAsyncScope())
         {

@@ -162,7 +162,7 @@ context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
 第一步，在包里建 `Localization/BotTemplates` 目录，10 种语言各一个文件，如 `zh-CN.md`。每份模板以独占一行的编码开头：
 
 ```md
-<!-- mypackage-stock -->
+<!-- bot-mypackage-stock -->
 货号：`{{ sku }}`
 库存：{{ quantity }}
 ```
@@ -178,7 +178,7 @@ context.Services.AddScoped<ITelegramCommandHandler, StockCommand>();
 ```csharp [MyPackageBotTemplates.cs]
 public static class MyPackageBotTemplates
 {
-    public const string Stock = "mypackage-stock";
+    public const string Stock = "bot-mypackage-stock";
 
     public static BotTemplateCatalog Catalog { get; } = BotTemplateCatalog.FromEmbeddedResources(
         1000,

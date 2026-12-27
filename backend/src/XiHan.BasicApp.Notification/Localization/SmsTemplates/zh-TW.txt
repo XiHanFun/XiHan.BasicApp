@@ -1,0 +1,8 @@
+<!-- sms-login-code -->
+【{{brand}}】您的登入驗證碼為 {{code}}，{{minutes}} 分鐘內有效，請勿洩露。
+
+<!-- sms-verification-code -->
+【{{brand}}】{{title}}：{{code}}，{{minutes}} 分鐘內有效，請勿洩露。
+
+<!-- sms-notification -->
+【{{brand}}】您有新的通知：{{title}}，詳情請登入查看。

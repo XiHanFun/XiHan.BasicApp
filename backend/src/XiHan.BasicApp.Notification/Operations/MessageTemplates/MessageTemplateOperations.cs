@@ -58,7 +58,7 @@ public sealed class GetMessageTemplate(MessageTemplateService service) : IOperat
 /// 新建消息模板
 /// </summary>
 /// <remarks>
-/// <c>POST /api/message-templates</c>。编码在本侧、同一渠道内唯一（<c>NOTIFICATION_CONFLICT_003</c>），主题与正文须能解析（<c>NOTIFICATION_VALIDATION_007</c>）
+/// <c>POST /api/message-templates</c>。编码在本侧、同一渠道、同一语言内唯一（<c>NOTIFICATION_CONFLICT_003</c>），主题与正文须能解析（<c>NOTIFICATION_VALIDATION_007</c>）
 /// </remarks>
 /// <param name="service">模板服务</param>
 [Operation(Id, Expose = Expose.Http, Permission = NotificationPermissions.TemplatesCreate)]

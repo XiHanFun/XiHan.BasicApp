@@ -27,7 +27,7 @@ public static class TemplateFiles
     /// 读一份嵌入的模板文件
     /// </summary>
     /// <param name="anchor">文件所在程序集里的任意类型</param>
-    /// <param name="resource">嵌入资源名，如 <c>MessageTemplates/email.html</c></param>
+    /// <param name="resource">嵌入资源名，如 <c>EmailTemplates/zh-CN.html</c></param>
     /// <returns>编码到模板</returns>
     /// <exception cref="InvalidOperationException">没有这份文件，或内容写得不对</exception>
     public static IReadOnlyDictionary<string, TemplateText> Read(Type anchor, string resource)

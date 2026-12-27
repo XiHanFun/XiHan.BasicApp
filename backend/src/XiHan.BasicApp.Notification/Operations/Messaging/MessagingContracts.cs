@@ -27,7 +27,7 @@ public static class MessagingCodes
 /// <param name="IsPlatform">是否为平台的模板（租户只读，可覆盖）</param>
 /// <param name="Code">编码</param>
 /// <param name="Channel">渠道</param>
-/// <param name="Language">语言（只有机器人渠道分语言，其他渠道为空）</param>
+/// <param name="Language">语言（站内通知不分语言，为空）</param>
 /// <param name="Name">名称</param>
 /// <param name="Subject">主题</param>
 /// <param name="Content">正文</param>
@@ -65,7 +65,7 @@ public sealed record MessageTemplateResponse(Guid Id, bool IsPlatform, string Co
 /// <param name="IsEnabled">是否启用</param>
 /// <param name="Order">排序</param>
 /// <param name="Remark">备注</param>
-/// <param name="Language">语言（只对机器人渠道有用，不填按 <c>zh-CN</c>，建好不改）</param>
+/// <param name="Language">语言（不填按 <c>zh-CN</c>，站内通知不分语言；建好不改）</param>
 public sealed record CreateMessageTemplateRequest(
     [Required, StringLength(64, MinimumLength = 1), RegularExpression(MessagingCodes.Pattern)] string Code,
     TemplateChannel Channel,
@@ -77,7 +77,7 @@ public sealed record CreateMessageTemplateRequest(
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
     [StringLength(500)] string? Remark = null,
-    [RegularExpression(BotLanguages.Pattern)] string? Language = null)
+    [RegularExpression(MessageLanguages.Pattern)] string? Language = null)
 {
     /// <summary>
     /// 转成内容

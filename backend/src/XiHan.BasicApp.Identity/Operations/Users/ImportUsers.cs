@@ -180,6 +180,7 @@ public sealed class ImportUsers(
             Gender = l.Row.Gender ?? UserGender.Unknown,
             Birthday = l.Row.Birthday,
             Country = Texts.Trimmed(l.Row.Country),
+            Language = Texts.Trimmed(l.Row.Language),
             Remark = Texts.Trimmed(l.Row.Remark),
         }).ToList();
         // 与单个新建一样，给每个用户发一条「已建用户」的事件
@@ -216,7 +217,7 @@ public sealed class ImportUsers(
     private static List<ImportUserFailure> Validate(int index, ImportUserRow row, JsonElement schema, InvocationContext context)
     {
         // 必填的登录名与显示名缺了先占位，序列化后连同其他空字段一起去掉，由 Schema 报「缺少必填属性」
-        var create = new CreateUserRequest(row.UserName!, row.DisplayName!, row.Email, row.PhoneNumber, RealName: row.RealName, Gender: row.Gender, Birthday: row.Birthday, Country: row.Country, Remark: row.Remark);
+        var create = new CreateUserRequest(row.UserName!, row.DisplayName!, row.Email, row.PhoneNumber, RealName: row.RealName, Gender: row.Gender, Birthday: row.Birthday, Country: row.Country, Language: Texts.Trimmed(row.Language), Remark: row.Remark);
         var payload = JsonSerializer.SerializeToNode(create, IdentityJsonContext.Default.CreateUserRequest)!.AsObject();
         foreach (var name in payload.Where(static p => p.Value is null).Select(static p => p.Key).ToList())
         {

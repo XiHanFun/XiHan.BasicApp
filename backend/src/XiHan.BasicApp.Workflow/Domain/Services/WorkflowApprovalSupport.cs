@@ -18,7 +18,7 @@ namespace XiHan.BasicApp.Workflow.Domain.Services;
 /// 发出去的通知与写进库里的文案（作用域）
 /// </summary>
 /// <remarks>
-/// 按区域取消息目录里的文案：写进库里的按这次调用的区域，发给人的通知按收件人的界面语言（见 <see cref="Handlers.WorkflowNotifier"/>）；
+/// 按区域取消息目录里的文案：写进库里的按这次调用的区域，发给人的通知按收件人的语言（见 <see cref="Handlers.WorkflowNotifier"/>）；
 /// 键都在 10 种区域里，取不到是缺陷，直接抛出
 /// </remarks>
 /// <param name="localizer">消息本地化</param>

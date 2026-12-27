@@ -54,6 +54,7 @@ public sealed class CreateUser(UserAdministrationService administration, IIdGene
             Gender = request.Gender ?? UserGender.Unknown,
             Birthday = request.Birthday,
             Country = Texts.Trimmed(request.Country),
+            Language = Texts.Trimmed(request.Language),
             Remark = Texts.Trimmed(request.Remark),
         };
         // 登录名占用、席位与密码策略都在里面核对，哪一步不成就整个不成立

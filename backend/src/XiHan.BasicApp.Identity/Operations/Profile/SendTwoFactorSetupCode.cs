@@ -6,7 +6,6 @@ using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -58,7 +57,7 @@ public sealed class SendTwoFactorSetupCode(IRepository<SysUser, Guid> users, Use
         }
 
         // 把收码的地址随码存下，确认时核对本人的联系方式没在中途换掉
-        var title = context.Localize(channel == ContactChannel.Email ? IdentityMessages.CodeTitleTwoFactorEmail : IdentityMessages.CodeTitleTwoFactorPhone);
+        var title = channel == ContactChannel.Email ? IdentityMessages.CodeTitleTwoFactorEmail : IdentityMessages.CodeTitleTwoFactorPhone;
         var sent = await contacts.SendAsync(context, channel, to, new CodeRequest(TwoFactorSetup.Purpose(channel), user.Id.ToString("N"), to), (Contacts.VerificationTemplate(channel), title), user.Id).ConfigureAwait(false);
         return sent.TryGetValue(out var seconds) ? new CodeSentResponse(seconds) : sent.Error!;
     }

@@ -3,6 +3,7 @@
 
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Entities;
+using XiHan.BasicApp.Contracts.Notification;
 
 namespace XiHan.BasicApp.Notification.Domain.Entities;
 
@@ -34,8 +35,8 @@ public sealed class SysTelegramChat : AppEntity
     /// 语言
     /// </summary>
     /// <remarks>
-    /// 取值见 <see cref="BotLanguages"/>
+    /// 取值见 <see cref="MessageLanguages"/>
     /// </remarks>
-    [SugarColumn(ColumnName = "language", Length = BotLanguages.MaxLength, IsNullable = false, ColumnDescription = "语言")]
+    [SugarColumn(ColumnName = "language", Length = MessageLanguages.MaxLength, IsNullable = false, ColumnDescription = "语言")]
     public string Language { get; set; } = string.Empty;
 }

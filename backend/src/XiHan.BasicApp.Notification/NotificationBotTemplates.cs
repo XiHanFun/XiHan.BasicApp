@@ -19,92 +19,92 @@ public static class NotificationBotTemplates
     /// <summary>
     /// <c>/start</c> 的回复
     /// </summary>
-    public const string Start = "telegram-start";
+    public const string Start = "bot-start";
 
     /// <summary>
     /// <c>/help</c> 的回复
     /// </summary>
-    public const string Help = "telegram-help";
+    public const string Help = "bot-help";
 
     /// <summary>
     /// <c>/myid</c> 的回复
     /// </summary>
-    public const string MyId = "telegram-my-id";
+    public const string MyId = "bot-my-id";
 
     /// <summary>
     /// 命令不在机器人的命令白名单里
     /// </summary>
-    public const string CommandDisabled = "telegram-command-disabled";
+    public const string CommandDisabled = "bot-command-disabled";
 
     /// <summary>
     /// 命令只给机器人的管理员
     /// </summary>
-    public const string CommandAdminOnly = "telegram-command-admin-only";
+    public const string CommandAdminOnly = "bot-command-admin-only";
 
     /// <summary>
     /// 没有处理器接手时的兜底回复
     /// </summary>
-    public const string Fallback = "telegram-fallback";
+    public const string Fallback = "bot-fallback";
 
     /// <summary>
     /// <c>/bind</c> 没带绑定码
     /// </summary>
-    public const string BindUsage = "telegram-bind-usage";
+    public const string BindUsage = "bot-bind-usage";
 
     /// <summary>
     /// <c>/bind</c> 不是在群里发的
     /// </summary>
-    public const string BindGroupOnly = "telegram-bind-group-only";
+    public const string BindGroupOnly = "bot-bind-group-only";
 
     /// <summary>
     /// <c>/bind</c> 已记下、等管理员确认
     /// </summary>
-    public const string BindRequested = "telegram-bind-requested";
+    public const string BindRequested = "bot-bind-requested";
 
     /// <summary>
     /// 绑定码不对、用过或过期
     /// </summary>
-    public const string BindCodeInvalid = "telegram-bind-code-invalid";
+    public const string BindCodeInvalid = "bot-bind-code-invalid";
 
     /// <summary>
     /// 本群已有待确认或已生效的绑定
     /// </summary>
-    public const string BindChatTaken = "telegram-bind-chat-taken";
+    public const string BindChatTaken = "bot-bind-chat-taken";
 
     /// <summary>
     /// 管理员确认了绑定
     /// </summary>
-    public const string BindConfirmed = "telegram-bind-confirmed";
+    public const string BindConfirmed = "bot-bind-confirmed";
 
     /// <summary>
     /// 管理员解除了已生效的绑定
     /// </summary>
-    public const string BindRemoved = "telegram-bind-removed";
+    public const string BindRemoved = "bot-bind-removed";
 
     /// <summary>
     /// 管理员没有确认、直接取消了绑定请求
     /// </summary>
-    public const string BindCancelled = "telegram-bind-cancelled";
+    public const string BindCancelled = "bot-bind-cancelled";
 
     /// <summary>
     /// 不带参数的 <c>/language</c> 的回复
     /// </summary>
-    public const string LanguageCurrent = "telegram-language-current";
+    public const string LanguageCurrent = "bot-language-current";
 
     /// <summary>
     /// 会话的语言换好了
     /// </summary>
-    public const string LanguageChanged = "telegram-language-changed";
+    public const string LanguageChanged = "bot-language-changed";
 
     /// <summary>
     /// <c>/language</c> 带的语言认不出
     /// </summary>
-    public const string LanguageUnknown = "telegram-language-unknown";
+    public const string LanguageUnknown = "bot-language-unknown";
 
     /// <summary>
     /// 消息按钮的动作做完了
     /// </summary>
-    public const string ButtonDone = "telegram-button-done";
+    public const string ButtonDone = "bot-button-done";
 
     private static readonly Lazy<BotTemplateCatalog> _catalog = new(static () => BotTemplateCatalog.FromEmbeddedResources(
         100,

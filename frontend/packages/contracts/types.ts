@@ -9223,7 +9223,7 @@ export interface paths {
         get: operations["profile.get"];
         /**
          * Save profile
-         * @description Save your profile: display name, real name, gender, birthday, country or region and bio (replaced as a whole; blanks count as empty).
+         * @description Save your profile: display name, real name, gender, birthday, country or region, language and bio (replaced as a whole; blanks count as empty).
          *
          *     Requires sign-in.
          */
@@ -12192,7 +12192,7 @@ export interface paths {
         get: operations["users.get"];
         /**
          * Update user
-         * @description Update a user's display name, email, phone number, real name, gender, birthday, country and remark; external members are maintained by their home tenant.
+         * @description Update a user's display name, email, phone number, real name, gender, birthday, country, language and remark; external members are maintained by their home tenant.
          *
          *     Requires permission identity.users.update (Update users).
          */
@@ -17028,6 +17028,8 @@ export interface components {
             birthday?: string | null;
             /** @description 国家或地区，可空 */
             country?: string | null;
+            /** @description 收消息用的语言，可空；不填即用界面语言 */
+            language?: string | null;
             /** @description 备注，可空 */
             remark?: string | null;
             /** @description 要加入的部门编码，成为主部门；部门只在租户侧，导入人要有加入部门的权限 */
@@ -17912,7 +17914,7 @@ export interface components {
             code: string;
             /** @description 渠道 */
             channel: components["schemas"]["TemplateChannel"];
-            /** @description 语言（只有机器人渠道分语言，其他渠道为空） */
+            /** @description 语言（站内通知不分语言，为空） */
             language?: string | null;
             /** @description 名称 */
             name: string;
@@ -21052,6 +21054,8 @@ export interface components {
             birthday?: string | null;
             /** @description 国家或地区 */
             country?: string | null;
+            /** @description 收消息用的语言；没填为空，用界面语言 */
+            language?: string | null;
             /** @description 备注 */
             remark?: string | null;
             /** @description 最近一次登录的 IP；运维支持成员在租户一侧为空 */
@@ -21125,6 +21129,8 @@ export interface components {
             birthday?: string | null;
             /** @description 国家或地区 */
             country?: string | null;
+            /** @description 收消息用的语言；没填为空，用界面语言 */
+            language?: string | null;
             /** @description 备注（本人在个人中心看到的个人简介是同一列） */
             remark?: string | null;
             /** @description 最近一次登录的 IP；运维支持成员在租户一侧为空 */
@@ -42713,7 +42719,7 @@ export interface operations {
                     order?: number;
                     /** @description 备注 */
                     remark?: string | null;
-                    /** @description 语言（只对机器人渠道有用，不填按 zh-CN，建好不改） */
+                    /** @description 语言（不填按 zh-CN，站内通知不分语言；建好不改） */
                     language?: string | null;
                 };
             };
@@ -42737,7 +42743,7 @@ export interface operations {
                         code: string;
                         /** @description 渠道 */
                         channel: components["schemas"]["TemplateChannel"];
-                        /** @description 语言（只有机器人渠道分语言，其他渠道为空） */
+                        /** @description 语言（站内通知不分语言，为空） */
                         language?: string | null;
                         /** @description 名称 */
                         name: string;
@@ -42847,7 +42853,7 @@ export interface operations {
                         code: string;
                         /** @description 渠道 */
                         channel: components["schemas"]["TemplateChannel"];
-                        /** @description 语言（只有机器人渠道分语言，其他渠道为空） */
+                        /** @description 语言（站内通知不分语言，为空） */
                         language?: string | null;
                         /** @description 名称 */
                         name: string;
@@ -42952,7 +42958,7 @@ export interface operations {
                         code: string;
                         /** @description 渠道 */
                         channel: components["schemas"]["TemplateChannel"];
-                        /** @description 语言（只有机器人渠道分语言，其他渠道为空） */
+                        /** @description 语言（站内通知不分语言，为空） */
                         language?: string | null;
                         /** @description 名称 */
                         name: string;
@@ -51713,6 +51719,8 @@ export interface operations {
                     birthday?: string | null;
                     /** @description 国家或地区 */
                     country?: string | null;
+                    /** @description 收消息用的语言，可空；不填即用界面语言 */
+                    language?: string | null;
                     /** @description 个人简介 */
                     remark?: string | null;
                 };
@@ -59504,6 +59512,7 @@ export interface operations {
                         /** Format: date-time */
                         birthday?: string | null;
                         country?: string | null;
+                        language?: string | null;
                         remark?: string | null;
                         lastLoginIp?: string | null;
                         isExternalMember: boolean;
@@ -60435,6 +60444,8 @@ export interface operations {
                     birthday?: string | null;
                     /** @description 国家或地区，可空 */
                     country?: string | null;
+                    /** @description 收消息用的语言，可空；不填即用界面语言 */
+                    language?: string | null;
                     /** @description 备注，可空 */
                     remark?: string | null;
                 };
@@ -60495,6 +60506,8 @@ export interface operations {
                         birthday?: string | null;
                         /** @description 国家或地区 */
                         country?: string | null;
+                        /** @description 收消息用的语言；没填为空，用界面语言 */
+                        language?: string | null;
                         /** @description 备注（本人在个人中心看到的个人简介是同一列） */
                         remark?: string | null;
                         /** @description 最近一次登录的 IP；运维支持成员在租户一侧为空 */
@@ -60618,6 +60631,8 @@ export interface operations {
                         birthday?: string | null;
                         /** @description 国家或地区 */
                         country?: string | null;
+                        /** @description 收消息用的语言；没填为空，用界面语言 */
+                        language?: string | null;
                         /** @description 备注（本人在个人中心看到的个人简介是同一列） */
                         remark?: string | null;
                         /** @description 最近一次登录的 IP；运维支持成员在租户一侧为空 */
@@ -60676,6 +60691,8 @@ export interface operations {
                     birthday?: string | null;
                     /** @description 国家或地区，可空 */
                     country?: string | null;
+                    /** @description 收消息用的语言，可空；不填即用界面语言 */
+                    language?: string | null;
                     /** @description 备注，可空 */
                     remark?: string | null;
                 };
@@ -60736,6 +60753,8 @@ export interface operations {
                         birthday?: string | null;
                         /** @description 国家或地区 */
                         country?: string | null;
+                        /** @description 收消息用的语言；没填为空，用界面语言 */
+                        language?: string | null;
                         /** @description 备注（本人在个人中心看到的个人简介是同一列） */
                         remark?: string | null;
                         /** @description 最近一次登录的 IP；运维支持成员在租户一侧为空 */

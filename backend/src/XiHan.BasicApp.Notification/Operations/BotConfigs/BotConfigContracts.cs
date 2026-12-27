@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.ComponentModel.DataAnnotations;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Operations.Messaging;
@@ -37,7 +38,7 @@ public sealed record BotConfigResponse(Guid Id, string Code, string Name, BotPro
     {
         ArgumentNullException.ThrowIfNull(c);
         ArgumentNullException.ThrowIfNull(service);
-        return new(c.Id, c.Code, c.Name, c.Provider, service.MaskedWebhookOf(c), c.Secret is not null, c.Keyword, c.IsDefault, c.IsEnabled, c.Order, c.Remark, c.Language ?? BotLanguages.Default, c.CreatedAt, c.ModifiedAt);
+        return new(c.Id, c.Code, c.Name, c.Provider, service.MaskedWebhookOf(c), c.Secret is not null, c.Keyword, c.IsDefault, c.IsEnabled, c.Order, c.Remark, c.Language ?? MessageLanguages.Default, c.CreatedAt, c.ModifiedAt);
     }
 }
 
@@ -64,7 +65,7 @@ public sealed record CreateBotConfigRequest(
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
     [StringLength(500)] string? Remark = null,
-    [RegularExpression(BotLanguages.Pattern)] string? Language = null)
+    [RegularExpression(MessageLanguages.Pattern)] string? Language = null)
 {
     /// <summary>
     /// 转成内容
@@ -99,7 +100,7 @@ public sealed record UpdateBotConfigRequest(
     bool IsEnabled = true,
     [Range(0, 100_000)] int Order = 0,
     [StringLength(500)] string? Remark = null,
-    [RegularExpression(BotLanguages.Pattern)] string? Language = null)
+    [RegularExpression(MessageLanguages.Pattern)] string? Language = null)
 {
     /// <summary>
     /// 转成内容
