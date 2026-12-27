@@ -1,3 +1,17 @@
+<!-- notification-bot -->
+**{{ title }}**{{ if content }}
+
+{{ content }}{{ end }}{{ if link }}
+
+[{{ link }}]({{ link }}){{ end }}
+
+<!-- auth-login-ban -->
+**Muitas falhas de login, endereço bloqueado**
+
+Endereço: `{{ ip }}`
+Motivo: {{ failures }} falhas de login em {{ window }} minutos
+Duração: {{ minutes }} minutos, removido automaticamente
+
 <!-- telegram-start -->
 Olá, boas-vindas ao {{ bot }}! Envie /help para ver os comandos disponíveis.
 

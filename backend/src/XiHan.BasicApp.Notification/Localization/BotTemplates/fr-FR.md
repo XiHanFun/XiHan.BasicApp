@@ -1,3 +1,17 @@
+<!-- notification-bot -->
+**{{ title }}**{{ if content }}
+
+{{ content }}{{ end }}{{ if link }}
+
+[{{ link }}]({{ link }}){{ end }}
+
+<!-- auth-login-ban -->
+**Trop d’échecs de connexion, adresse bloquée**
+
+Adresse : `{{ ip }}`
+Motif : {{ failures }} échecs de connexion en {{ window }} minutes
+Durée : {{ minutes }} minutes, levée automatique du blocage
+
 <!-- telegram-start -->
 Bonjour, bienvenue sur {{ bot }} ! Envoyez /help pour voir les commandes disponibles.
 

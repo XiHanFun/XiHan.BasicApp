@@ -100,12 +100,12 @@ public sealed class BotTemplatesTests : IDisposable
         await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
         await server.RunSeedersAsync();
         var rows = await SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>().ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(static t => t.OwnerTenantId == TenantIds.Platform)), ctx.CancellationToken));
-        foreach (var (file, channel, language) in new[] { ("email.html", TemplateChannel.Email, ""), ("sms.txt", TemplateChannel.Sms, ""), ("bot/zh-CN.md", TemplateChannel.Bot, "zh-CN"), ("bot/en-US.md", TemplateChannel.Bot, "en-US") })
+        foreach (var (file, channel) in new[] { ("email.html", TemplateChannel.Email), ("sms.txt", TemplateChannel.Sms) })
         {
             // 文件里的每一段都写进了库，没有漏登记的
             foreach (var (code, text) in TemplateFiles.Read(typeof(NotificationBotTemplates), $"MessageTemplates/{file}"))
             {
-                var row = Assert.Single(rows, t => t.Channel == channel && t.Code == code && t.Language == language);
+                var row = Assert.Single(rows, t => t.Channel == channel && t.Code == code);
                 Assert.Equal((text.Subject, text.Content), (row.Subject, row.Content));
             }
         }
@@ -124,12 +124,12 @@ public sealed class BotTemplatesTests : IDisposable
                 foreach (var (language, _) in BotLanguages.All)
                 {
                     var content = catalog.ContentOf(definition.Code, language);
-                    // 严格模式：用了没声明的变量即抛出；声明了的都要用上，说明里写的才是真的
+                    // 严格模式：用了没声明的变量即抛出；声明了的都要用上，说明里写的才是真的。品牌名由发送时补上，可以不用
                     var context = new TemplateContext { StrictVariables = true };
                     context.PushGlobal(SampleOf(definition.Variables));
                     var text = await Template.Parse(content).RenderAsync(context);
                     Assert.False(string.IsNullOrWhiteSpace(text), $"{definition.Code} ({language}) renders empty");
-                    foreach (var name in NamesOf(definition.Variables))
+                    foreach (var name in NamesOf(definition.Variables).Where(static n => n != "brand"))
                     {
                         Assert.True(content.Contains(name, StringComparison.Ordinal), $"{definition.Code} ({language}) does not use '{name}'");
                     }

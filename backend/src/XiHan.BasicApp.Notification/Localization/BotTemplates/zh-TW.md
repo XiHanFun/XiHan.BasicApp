@@ -1,3 +1,17 @@
+<!-- notification-bot -->
+**{{ title }}**{{ if content }}
+
+{{ content }}{{ end }}{{ if link }}
+
+[{{ link }}]({{ link }}){{ end }}
+
+<!-- auth-login-ban -->
+**登入失敗過多，已自動封鎖**
+
+位址：`{{ ip }}`
+原因：{{ window }} 分鐘內登入失敗 {{ failures }} 次
+時長：{{ minutes }} 分鐘，到期自動解除封鎖
+
 <!-- telegram-start -->
 你好，歡迎使用 {{ bot }}！傳送 /help 查看可用命令。
 

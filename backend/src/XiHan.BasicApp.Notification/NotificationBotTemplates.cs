@@ -1,14 +1,17 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Contracts.Notification;
+using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Infrastructure;
 
 namespace XiHan.BasicApp.Notification;
 
 /// <summary>
-/// 自带命令与群绑定的机器人模板
+/// 自带的机器人模板
 /// </summary>
 /// <remarks>
+/// 系统通知、登录封禁告警，以及自带命令与群绑定的回复
 /// 正文在 <c>Localization/BotTemplates/&lt;语言&gt;.md</c>；按钮、弹窗、命令菜单的说明与出错提示不是模板，在消息目录里
 /// </remarks>
 public static class NotificationBotTemplates
@@ -106,6 +109,8 @@ public static class NotificationBotTemplates
     private static readonly Lazy<BotTemplateCatalog> _catalog = new(static () => BotTemplateCatalog.FromEmbeddedResources(
         100,
         typeof(NotificationBotTemplates),
+        new BotTemplateDefinition(NotificationService.BotTemplate, "系统通知机器人消息", new BotTemplateVariable("title", "通知标题"), new BotTemplateVariable("content", "通知内容，没有为空"), new BotTemplateVariable("link", "链接，没有为空"), new BotTemplateVariable("brand", "品牌名")),
+        new BotTemplateDefinition(MessageTemplateCodes.BotLoginBan, "登录封禁告警", new BotTemplateVariable("ip", "被封的地址"), new BotTemplateVariable("window", "统计窗口（分钟）"), new BotTemplateVariable("failures", "失败次数上限"), new BotTemplateVariable("minutes", "封禁分钟数"), new BotTemplateVariable("brand", "品牌名")),
         new BotTemplateDefinition(Start, "/start 欢迎语", new BotTemplateVariable("bot", "机器人的用户名")),
         new BotTemplateDefinition(Help, "/help 命令列表", new BotTemplateVariable("commands", "能用的命令", [new("name", "命令"), new("description", "说明，没有为空")])),
         new BotTemplateDefinition(MyId, "/myid 会话与用户 ID", new BotTemplateVariable("chat_id", "会话 ID"), new BotTemplateVariable("user_id", "用户 ID")),

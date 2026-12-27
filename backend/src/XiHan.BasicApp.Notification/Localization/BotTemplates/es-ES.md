@@ -1,3 +1,17 @@
+<!-- notification-bot -->
+**{{ title }}**{{ if content }}
+
+{{ content }}{{ end }}{{ if link }}
+
+[{{ link }}]({{ link }}){{ end }}
+
+<!-- auth-login-ban -->
+**Demasiados inicios de sesión fallidos, dirección bloqueada**
+
+Dirección: `{{ ip }}`
+Motivo: {{ failures }} inicios de sesión fallidos en {{ window }} minutos
+Duración: {{ minutes }} minutos, se quita automáticamente
+
 <!-- telegram-start -->
 Hola, le damos la bienvenida a {{ bot }}. Envíe /help para ver los comandos disponibles.
 

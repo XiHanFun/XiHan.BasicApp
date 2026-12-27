@@ -1,3 +1,17 @@
+<!-- notification-bot -->
+**{{ title }}**{{ if content }}
+
+{{ content }}{{ end }}{{ if link }}
+
+[{{ link }}]({{ link }}){{ end }}
+
+<!-- auth-login-ban -->
+**ログイン失敗が多すぎるため、自動的にブロックしました**
+
+アドレス：`{{ ip }}`
+理由：{{ window }} 分以内にログイン失敗 {{ failures }} 回
+期間：{{ minutes }} 分、期限が来ると自動で解除
+
 <!-- telegram-start -->
 こんにちは、{{ bot }} へようこそ！/help で使えるコマンドを確認できます。
 

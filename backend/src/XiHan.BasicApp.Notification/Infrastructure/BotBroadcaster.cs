@@ -23,10 +23,12 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// <remarks>
 /// 正文按机器人渠道的模板渲染（当前一侧启用的同编码模板优先，没有取平台的），语言取目标自己的：
 /// Telegram 看会话设过的语言，没有与别家一样用机器人的缺省语言
+/// 模板启用着、只是没有这种语言的，用随程序发布的那份（<see cref="BotTemplateRegistry"/>）；都停用了就不发
 /// 给本侧每个服务商的缺省机器人各写一条排队中的消息，平台一侧另给每个启用的 Telegram 机器人的每个广播群各写一条
 /// （在调用的工作单元里，随业务一起提交），再唤醒发送循环。只用本侧的机器人（租户的通知不进平台的群，Telegram 只在平台）
 /// </remarks>
 /// <param name="templates">模板服务</param>
+/// <param name="registry">随程序发布的机器人模板</param>
 /// <param name="bots">机器人配置服务</param>
 /// <param name="telegram">Telegram 机器人服务</param>
 /// <param name="languages">Telegram 会话的语言</param>
@@ -38,6 +40,7 @@ namespace XiHan.BasicApp.Notification.Infrastructure;
 /// <param name="signal">唤醒信号</param>
 public sealed class BotBroadcaster(
     MessageTemplateService templates,
+    BotTemplateRegistry registry,
     BotConfigService bots,
     TelegramBotService telegram,
     TelegramChatLanguages languages,
@@ -86,7 +89,7 @@ public sealed class BotBroadcaster(
         var contents = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var target in targets)
         {
-            var template = MessageTemplateService.Pick(versions, target.Language)!;
+            var template = TemplateFor(versions, message.TemplateCode, target.Language);
             if (!contents.TryGetValue(template.Language, out var text))
             {
                 var rendered = BotMarkdown.Render(template.Content, template.ContentFormat, values);
@@ -136,6 +139,21 @@ public sealed class BotBroadcaster(
         }
 
         return targets.Count;
+    }
+
+    /// <summary>
+    /// 一种语言用哪份模板
+    /// </summary>
+    /// <param name="versions">后台启用的各语言版本，至少一份</param>
+    /// <param name="code">模板编码</param>
+    /// <param name="language">目标的语言</param>
+    /// <returns>后台这种语言的；没有取随程序发布的这种语言的，编码没登记过再按缺省语言挑</returns>
+    private ResolvedTemplate TemplateFor(IReadOnlyList<ResolvedTemplate> versions, string code, string language)
+    {
+        var picked = MessageTemplateService.Pick(versions, language)!;
+        return string.Equals(picked.Language, language, StringComparison.OrdinalIgnoreCase) || registry.ContentOf(code, language) is not { } shipped
+            ? picked
+            : new ResolvedTemplate(code, null, shipped, NotificationContentFormat.Markdown, language);
     }
 
     /// <summary>

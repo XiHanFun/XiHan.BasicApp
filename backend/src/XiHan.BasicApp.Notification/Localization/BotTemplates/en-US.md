@@ -1,3 +1,17 @@
+<!-- notification-bot -->
+**{{ title }}**{{ if content }}
+
+{{ content }}{{ end }}{{ if link }}
+
+[{{ link }}]({{ link }}){{ end }}
+
+<!-- auth-login-ban -->
+**Too many failed sign-ins, address banned**
+
+Address: `{{ ip }}`
+Reason: {{ failures }} failed sign-ins within {{ window }} minutes
+Duration: {{ minutes }} minutes, lifted automatically
+
 <!-- telegram-start -->
 Hi, welcome to {{ bot }}! Send /help to see the available commands.
 

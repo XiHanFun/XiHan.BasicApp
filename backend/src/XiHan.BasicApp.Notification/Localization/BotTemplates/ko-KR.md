@@ -1,3 +1,17 @@
+<!-- notification-bot -->
+**{{ title }}**{{ if content }}
+
+{{ content }}{{ end }}{{ if link }}
+
+[{{ link }}]({{ link }}){{ end }}
+
+<!-- auth-login-ban -->
+**로그인 실패가 너무 많아 자동으로 차단했습니다**
+
+주소: `{{ ip }}`
+사유: {{ window }}분 안에 로그인 실패 {{ failures }}회
+기간: {{ minutes }}분, 만료되면 자동으로 해제
+
 <!-- telegram-start -->
 안녕하세요, {{ bot }}에 오신 것을 환영합니다! /help를 보내 사용 가능한 명령을 확인하세요.
 

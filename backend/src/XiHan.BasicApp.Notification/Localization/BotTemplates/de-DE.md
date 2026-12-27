@@ -1,3 +1,17 @@
+<!-- notification-bot -->
+**{{ title }}**{{ if content }}
+
+{{ content }}{{ end }}{{ if link }}
+
+[{{ link }}]({{ link }}){{ end }}
+
+<!-- auth-login-ban -->
+**Zu viele fehlgeschlagene Anmeldungen, Adresse gesperrt**
+
+Adresse: `{{ ip }}`
+Grund: {{ failures }} fehlgeschlagene Anmeldungen in {{ window }} Minuten
+Dauer: {{ minutes }} Minuten, danach automatisch aufgehoben
+
 <!-- telegram-start -->
 Hallo, willkommen bei {{ bot }}! Mit /help sehen Sie die verfügbaren Befehle.
 

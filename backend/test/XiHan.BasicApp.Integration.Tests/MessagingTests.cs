@@ -102,8 +102,8 @@ public sealed class MessagingTests : IDisposable
         // 邮件、短信与机器人消息的品牌名 brand 取站点设置的系统名
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "Acme" }, platform)).Status);
 
-        // 模板：平台种子 11 个，另有机器人自带回复的 18 份、各中英两种语言；语法错误与同渠道同编码拒绝
-        Assert.Equal(47, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
+        // 模板：平台种子的邮件与短信 8 个，机器人 20 份、各中英两种语言；语法错误与同渠道同编码拒绝
+        Assert.Equal(48, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
         Assert.Equal("NOTIFICATION_VALIDATION_007", await CodeAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "broken", channel = "Email", name = "Broken", content = "{{ if }}" }, platform));
         // 语法没错、求值时撑爆线程栈的模板：保存时就拒绝
         Assert.Equal("NOTIFICATION_VALIDATION_007", await CodeAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "deep", channel = "Email", name = "Deep", content = "{{ a" + string.Concat(Enumerable.Repeat(".a", 20000)) + " }}" }, platform));
@@ -209,7 +209,7 @@ public sealed class MessagingTests : IDisposable
 
         // 租户一侧：平台的模板看得到、改不了，同编码模板覆盖平台的，没有自己的配置即用平台缺省；记录只看本侧
         var shared = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"page":{"index":1,"size":50}}""", tenant)).Body;
-        Assert.Equal(49, shared.GetProperty("total").GetInt32());
+        Assert.Equal(50, shared.GetProperty("total").GetInt32());
         Assert.All(shared.GetProperty("items").EnumerateArray(), static t => Assert.True(t.GetProperty("isPlatform").GetBoolean()));
         var platformEmail = shared.GetProperty("items").EnumerateArray().Single(static t => t.GetProperty("code").GetString() == "notification-email").GetProperty("id").GetString()!;
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Get, $"/api/message-templates/{platformEmail}", null, tenant)).Status);
@@ -219,7 +219,7 @@ public sealed class MessagingTests : IDisposable
         var both = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"page":{"index":1,"size":50}}""", tenant)).Body.GetProperty("items").EnumerateArray().Where(static t => t.GetProperty("code").GetString() == "notification-email").ToDictionary(static t => t.GetProperty("id").GetString()!, static t => t.GetProperty("isPlatform").GetBoolean());
         Assert.Equal(new Dictionary<string, bool> { [platformEmail] = true, [ours] = false }, both);
         Assert.Equal("Html", (await SendAsync(server, HttpMethod.Get, $"/api/message-templates/{platformEmail}", null, tenant)).Body.GetProperty("contentFormat").GetString());
-        Assert.Equal(49, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
+        Assert.Equal(50, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
         var dana = await CreatedAsync(server, "/api/users", new { userName = "dana", displayName = "Dana", password = "Pass@123456", email = "dana@example.com" }, tenant);
         // 品牌名取发送这一侧的站点设置：租户设了自己的系统名即用它
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "Contoso Mail" }, tenant)).Status);
