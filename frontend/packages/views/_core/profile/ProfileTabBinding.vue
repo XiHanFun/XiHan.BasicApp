@@ -96,8 +96,8 @@ async function handleUnlinkAccount(provider: string) {
   }
 }
 
-// 品牌图标用离线已预加载的图标集（offline.ts 预加载 lucide/tabler/mdi/simple-icons）：mdi/simple-icons 品牌图标，lucide 兜底
-// 企业微信、飞书在这四个集里没有品牌 logo，用语义相近的通用图标占位（与登录页保持一致）
+// 品牌图标取自离线图标集 mdi/simple-icons/tabler，首次显示时才下载；没有对应图标的用 lucide 兜底
+// 企业微信、飞书在这几个集里没有品牌 logo，用语义相近的通用图标占位（与登录页保持一致）
 function providerIcon(type: string) {
   const map: Record<string, string> = {
     github: 'mdi:github',

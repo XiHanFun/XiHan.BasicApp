@@ -22,7 +22,7 @@ const NOTICE_INTERVAL_MS = 10_000
 
 /** 启动应用：装图标与状态库 → 登记语言与能力包 → 配请求层 → 装文案与站点设置 → 装路由，最后挂载 */
 async function bootstrap() {
-  // 图标集离线预载：Icon 组件对挂载后才到的图标集不重渲，先于挂载装好
+  // 通用图标集先于挂载装好，首屏图标直接显示；其余图标集由 Icon 组件在用到时再装
   await setupIconifyOffline()
   const app = createApp(App)
   app.use(createPinia())
