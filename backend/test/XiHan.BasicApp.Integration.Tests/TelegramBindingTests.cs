@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Notification;
@@ -46,6 +47,8 @@ public sealed partial class TelegramBindingTests : IDisposable
     {
         var (server, platform, contoso) = await SettingsTestHost.StartAsync(_database.ConnectionString, configure: builder =>
         {
+            // 唤醒可能早于提交，取不到的等下一轮：间隔调短，免得一轮就超过等待的时限
+            builder.Configuration.AddInMemoryCollection([new("BasicApp:Notification:DispatchInterval", "00:00:00.100")]);
             builder.Services.AddSingleton<ITelegramHttp>(_api);
             builder.Services.AddTelegramBindingOwner<PartyOwner>();
             builder.Services.AddScoped<ITelegramCommandHandler, WhoCommand>();
