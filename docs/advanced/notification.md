@@ -86,7 +86,21 @@ var queued = await sender.EnqueueAsync(context, new OutgoingMessage(
 - 没有启用的模板，返回 503 `NOTIFICATION_UNAVAILABLE_002`；没有启用的邮件或短信配置，返回 503 `NOTIFICATION_UNAVAILABLE_003`。不想让它们挡住业务，先用 `CanSendAsync` 问一下能不能发。
 - 租户可以建同编码的模板，盖过平台的那份，发送时自动选用。
 
-想让模板随代码一起部署，写一个[种子](/basics/seed)，照着 `MessageTemplateSeeder`。
+想让模板随代码一起部署，把内容写成文件，再用[种子](/basics/seed)写进去，照着 `MessageTemplateSeeder`。文件里每份模板以独占一行的编码开头，邮件的主题写在编码的下一行：
+
+```html [Localization/MessageTemplates/email.html]
+<!-- order-shipped -->
+<title>订单 {{ number }} 已发货</title>
+<p>您好，运单号 {{ tracking }}。</p>
+```
+
+在 `.csproj` 里嵌入：
+
+```xml
+<EmbeddedResource Include="Localization/MessageTemplates/*.*" LogicalName="MessageTemplates/%(Filename)%(Extension)" />
+```
+
+种子里用 `TemplateFiles.Read(typeof(MySeeder), "MessageTemplates/email.html")` 读出来，按编码取主题和正文。
 
 ## 配置邮件和短信网关
 

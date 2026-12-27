@@ -7,6 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Scriban;
 using Scriban.Runtime;
 using XiHan.BasicApp.Contracts;
+using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
@@ -80,6 +81,34 @@ public sealed class BotTemplatesTests : IDisposable
 
         Assert.Throws<InvalidOperationException>(() => new BotTemplateCatalog(1, [definitions[0], definitions[0]], Files("<!-- a -->\nA")));
         Assert.Throws<InvalidOperationException>(() => new BotTemplateRegistry([catalog, catalog]));
+    }
+
+    [Fact]
+    public void ATemplateFile_GivesSubjectAndContent_AndAMissingOneIsRefused()
+    {
+        var emails = TemplateFiles.Read(typeof(NotificationBotTemplates), "MessageTemplates/email.html");
+        Assert.Equal("欢迎加入 {{brand}}", emails[MessageTemplateCodes.Welcome].Subject);
+        Assert.StartsWith("<div ", emails[MessageTemplateCodes.Welcome].Content, StringComparison.Ordinal);
+        Assert.EndsWith("</div>", emails[MessageTemplateCodes.Welcome].Content, StringComparison.Ordinal);
+        Assert.All(TemplateFiles.Read(typeof(NotificationBotTemplates), "MessageTemplates/sms.txt").Values, static t => Assert.Null(t.Subject));
+        Assert.Throws<InvalidOperationException>(() => TemplateFiles.Read(typeof(NotificationBotTemplates), "MessageTemplates/none.md"));
+    }
+
+    [Fact]
+    public async Task MessageTemplateSeeds_AreExactlyWhatTheFilesSay()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
+        await server.RunSeedersAsync();
+        var rows = await SettingsTestHost.InvokeAsync(server, null, async ctx => await ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>().ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(static t => t.OwnerTenantId == TenantIds.Platform)), ctx.CancellationToken));
+        foreach (var (file, channel, language) in new[] { ("email.html", TemplateChannel.Email, ""), ("sms.txt", TemplateChannel.Sms, ""), ("bot/zh-CN.md", TemplateChannel.Bot, "zh-CN"), ("bot/en-US.md", TemplateChannel.Bot, "en-US") })
+        {
+            // 文件里的每一段都写进了库，没有漏登记的
+            foreach (var (code, text) in TemplateFiles.Read(typeof(NotificationBotTemplates), $"MessageTemplates/{file}"))
+            {
+                var row = Assert.Single(rows, t => t.Channel == channel && t.Code == code && t.Language == language);
+                Assert.Equal((text.Subject, text.Content), (row.Subject, row.Content));
+            }
+        }
     }
 
     [Fact]

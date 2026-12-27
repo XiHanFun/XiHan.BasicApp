@@ -51,8 +51,6 @@ public sealed class BotTemplateCatalog
 {
     private const string Prefix = "BotTemplates/";
     private const string Extension = ".md";
-    private const string MarkerStart = "<!-- ";
-    private const string MarkerEnd = " -->";
     private const int MaxCodeLength = 64;
     private const int MaxDescriptionLength = 512;
 
@@ -89,7 +87,7 @@ public sealed class BotTemplateCatalog
         _contents = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (language, _) in BotLanguages.All)
         {
-            var sections = files.TryGetValue(language, out var file) ? Parse(language, file) : throw new InvalidOperationException($"Bot templates have no '{language}' file.");
+            var sections = files.TryGetValue(language, out var file) ? TemplateFiles.Parse($"{Prefix}{language}{Extension}", file) : throw new InvalidOperationException($"Bot templates have no '{language}' file.");
             // 每种语言都要正好写齐登记的那些，缺一份就没有可退的正文
             if (!codes.SetEquals(sections.Keys))
             {
@@ -139,55 +137,6 @@ public sealed class BotTemplateCatalog
         }
 
         return new BotTemplateCatalog(order, definitions, files);
-    }
-
-    /// <summary>
-    /// 把一份模板文件拆成各段
-    /// </summary>
-    /// <param name="language">语言，只用在错误信息里</param>
-    /// <param name="file">文件内容</param>
-    /// <returns>编码到正文；正文去掉首尾的空行</returns>
-    private static Dictionary<string, string> Parse(string language, string file)
-    {
-        var sections = new Dictionary<string, string>(StringComparer.Ordinal);
-        string? code = null;
-        var lines = new List<string>();
-        foreach (var line in file.ReplaceLineEndings("\n").Split('\n'))
-        {
-            if (line.StartsWith(MarkerStart, StringComparison.Ordinal) && line.TrimEnd().EndsWith(MarkerEnd, StringComparison.Ordinal))
-            {
-                Close();
-                code = line.TrimEnd()[MarkerStart.Length..^MarkerEnd.Length].Trim();
-                continue;
-            }
-
-            lines.Add(line);
-        }
-
-        Close();
-        return sections;
-
-        // 收下刚读完的一段：第一段之前不能有正文，正文不能为空、语法不能错、不能写重
-        void Close()
-        {
-            var content = string.Join('\n', lines).Trim('\n');
-            lines.Clear();
-            if (code is null)
-            {
-                if (!string.IsNullOrWhiteSpace(content))
-                {
-                    throw new InvalidOperationException($"Bot templates in '{language}' have text before the first code.");
-                }
-
-                return;
-            }
-
-            var error = string.IsNullOrWhiteSpace(content) ? "it is empty" : TemplateRenderer.SyntaxError(content);
-            if (error is not null || !sections.TryAdd(code, content))
-            {
-                throw new InvalidOperationException($"Bot template '{code}' in '{language}' is invalid: {error ?? "it is written twice"}.");
-            }
-        }
     }
 }
 
