@@ -17,13 +17,7 @@ public sealed class SqliteDatabase : IDisposable
     /// <summary>
     /// 建出库文件与工作流租约的库文件，都切到 WAL
     /// </summary>
-    public SqliteDatabase()
-    {
-        foreach (var file in new[] { Path, Path + LeasesSuffix })
-        {
-            EnableWriteAheadLog(file);
-        }
-    }
+    public SqliteDatabase() => CreateFiles(Path);
 
     public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"xihan-basicapp-{Guid.NewGuid():N}.db");
 
@@ -36,16 +30,66 @@ public sealed class SqliteDatabase : IDisposable
 
     public void Dispose()
     {
+        DeleteFiles(Path);
+        TestFileStorage.Delete(ConnectionString);
+    }
+
+    /// <summary>
+    /// 建出一对空的库文件：库本身与工作流租约的库
+    /// </summary>
+    /// <param name="path">库文件路径</param>
+    internal static void CreateFiles(string path)
+    {
+        foreach (var file in new[] { path, path + LeasesSuffix })
+        {
+            EnableWriteAheadLog(file);
+        }
+    }
+
+    /// <summary>
+    /// 把一对库文件的预写日志并回库文件
+    /// </summary>
+    /// <param name="path">库文件路径</param>
+    internal static void Checkpoint(string path)
+    {
         SqliteConnection.ClearAllPools();
-        foreach (var file in new[] { Path, Path + LeasesSuffix })
+        foreach (var file in new[] { path, path + LeasesSuffix })
+        {
+            using var connection = new SqliteConnection($"Data Source={file};Pooling=False");
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = "PRAGMA wal_checkpoint(TRUNCATE)";
+            command.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// 把一对库文件复制成另一对，盖掉已有的空库
+    /// </summary>
+    /// <param name="source">来源的库文件路径，预写日志已经并回</param>
+    /// <param name="target">目标的库文件路径，没有连接开着</param>
+    internal static void CopyFiles(string source, string target)
+    {
+        foreach (var suffix in new[] { string.Empty, LeasesSuffix })
+        {
+            File.Copy(source + suffix, target + suffix, overwrite: true);
+        }
+    }
+
+    /// <summary>
+    /// 删掉一对库文件与它们的日志文件
+    /// </summary>
+    /// <param name="path">库文件路径</param>
+    internal static void DeleteFiles(string path)
+    {
+        SqliteConnection.ClearAllPools();
+        foreach (var file in new[] { path, path + LeasesSuffix })
         {
             foreach (var suffix in new[] { "", "-journal", "-wal", "-shm" })
             {
                 DeleteWithRetry(file + suffix);
             }
         }
-
-        TestFileStorage.Delete(ConnectionString);
     }
 
     /// <summary>

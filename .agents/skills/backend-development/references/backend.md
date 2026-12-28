@@ -144,7 +144,7 @@ artifacts/pin/bin/XiHan.BasicApp.Integration.Tests/release/XiHan.BasicApp.Integr
 - 直接 `dotnet test` 会报「运行 ComputeRunArguments 目标失败」：`backend/test/Directory.Build.targets` 只放行 `Test-Project.ps1` 点名的那一个项目。
 - `FrameworkPinTests` 在用包构建时只核对包版本是确切版本；以源码构建（`XiHanFun.Local.slnx` 或 `-p:XiHanFrameworkSrc`）时读同级检出的 HEAD，快照构建下失败属预期；其余必须全过。
 - 外部服务用例读环境变量，没设即跳过：`XIHAN_TEST_POSTGRES`（如 `Host=127.0.0.1;Port=5432;Username=postgres;Password=postgres`）、`XIHAN_TEST_REDIS`、`XIHAN_TEST_RABBITMQ`、`XIHAN_TEST_S3`，代码生成读外部库另有 `XIHAN_TEST_MYSQL`、`XIHAN_TEST_SQLSERVER`、`XIHAN_TEST_ORACLE`。
-- 集成测试经 `BasicAppTestServer.StartAsync(connectionString, settings: [...], configure: ..., configureApp: ..., args: ...)` 起宿主（SQLite 临时库）；要开发环境的行为传 `args: ["--environment", Environments.Development]`（建好宿主再改环境名不生效），开发配置把框架日志开到 Debug，用例里配 `Logging:LogLevel:XiHan=Warning` 压回去；要租户里的成员、组织、角色与流程用 `SampleTenant.CreateAsync`；可选模块用 `BasicApp:Modules:<名>:Enabled=false` 关；拨钟用 `ManualClock`，只对进程内调用有效（JWT 用真实时间）。
+- 集成测试经 `BasicAppTestServer.StartAsync(connectionString, settings: [...], configure: ..., configureApp: ..., args: ...)` 起宿主（SQLite 临时库）；要开发环境的行为传 `args: ["--environment", Environments.Development]`（建好宿主再改环境名不生效），开发配置把框架日志开到 Debug，用例里配 `Logging:LogLevel:XiHan=Warning` 压回去；要租户里的成员、组织、角色与流程用 `SampleTenant.CreateAsync`；可选模块用 `BasicApp:Modules:<名>:Enabled=false` 关；空的临时库起宿主前换成 `SchemaTemplates` 模板库的克隆（每个进程每种库只按实体建一次表），要测启动建表本身的用例在 `settings` 里写明 `XiHan:Persistence:SqlSugar:InitTables`；拨钟用 `ManualClock`，只对进程内调用有效（JWT 用真实时间）。
 - 后端测试别与构建、前端测试或门禁并行跑，负载高时宿主启动会超时。
 
 ## 代码生成的模板

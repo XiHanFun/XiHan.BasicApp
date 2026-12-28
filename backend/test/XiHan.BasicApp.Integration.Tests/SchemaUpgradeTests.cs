@@ -130,9 +130,9 @@ public sealed class SchemaUpgradeTests
     {
         var server = PostgresDatabase.RequireServer();
 
-        // 框架 InitTables 建的库（启动即建表）
+        // 框架 InitTables 建的库（启动即建表）；写明开关，不用模板库的克隆
         await using var initTables = await PostgresDatabase.CreateAsync(server, "xihan_basicapp_test_inittables");
-        await using (await BasicAppTestServer.StartAsync(initTables.ConnectionString, DatabaseProviders.PostgreSql))
+        await using (await BasicAppTestServer.StartAsync(initTables.ConnectionString, DatabaseProviders.PostgreSql, [new("XiHan:Persistence:SqlSugar:InitTables", "true")]))
         {
         }
 
