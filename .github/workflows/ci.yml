@@ -101,20 +101,25 @@ jobs:
   # 集成测试整套换一种库跑：XIHAN_TEST_DB 选库，每个用例在该库上建临时库（Oracle 是临时用户）
   # 每个用例都在新库上起宿主：全部表只在每片开头按实体建一次，之后的库从它克隆（测试工程的 SchemaTemplates）
   # 库用 docker run 起，不用 services：数据目录要放内存盘、测试库要关掉刷盘，落在磁盘上时光是建库、删库的刷盘就占大半时间
-  # 每种库分 3 片并行：一片只跑分到的测试类，各片自己起库、互不相干
+  # 每种库分几片并行：一片只跑分到的测试类，各片自己起库、互不相干。只有 SQL Server 要 3 片，片数多了几条分支同时跑会占满运行名额、反而排队
   backend-databases:
-    name: 集成测试（${{ matrix.db }} ${{ matrix.shard }}/3）
+    name: 集成测试（${{ matrix.db }} ${{ matrix.shard }}/${{ matrix.shards }}）
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        db: [postgresql, mysql, sqlserver]
-        # 改片数要同时改下面的 SHARDS 与作业名里的 /3
-        shard: [1, 2, 3]
+        # 改一种库的片数：shards 写成新的片数，shard 从 1 到它各占一行
+        include:
+          - { db: postgresql, shard: 1, shards: 2 }
+          - { db: postgresql, shard: 2, shards: 2 }
+          - { db: mysql, shard: 1, shards: 2 }
+          - { db: mysql, shard: 2, shards: 2 }
+          - { db: sqlserver, shard: 1, shards: 3 }
+          - { db: sqlserver, shard: 2, shards: 3 }
+          - { db: sqlserver, shard: 3, shards: 3 }
     env:
       DB_PASSWORD: XiHan_Test_2026
-      SHARDS: 3
     steps:
       - name: 检出 BasicApp
         uses: actions/checkout@v7
@@ -167,7 +172,7 @@ jobs:
         working-directory: XiHan.BasicApp
         run: |
           dotnet backend/test/XiHan.BasicApp.Integration.Tests/bin/Release/net10.0/XiHan.BasicApp.Integration.Tests.dll -list methods/json -noColor > "$RUNNER_TEMP/methods.json"
-          node .github/scripts/test-shard.mjs "$RUNNER_TEMP/methods.json" "${{ matrix.shard }}" "$SHARDS" .github/scripts/test-weights.json "${{ matrix.db }}" > "$RUNNER_TEMP/classes.txt"
+          node .github/scripts/test-shard.mjs "$RUNNER_TEMP/methods.json" "${{ matrix.shard }}" "${{ matrix.shards }}" .github/scripts/test-weights.json "${{ matrix.db }}" > "$RUNNER_TEMP/classes.txt"
 
       - name: 集成测试
         working-directory: XiHan.BasicApp
