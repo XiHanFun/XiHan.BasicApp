@@ -37,6 +37,8 @@ public sealed class BasicAppTestServer : IAsyncDisposable
 {
     public const string ApiPrefix = "/api";
 
+    private const string InitTablesKey = "XiHan:Persistence:SqlSugar:InitTables";
+
     private BasicAppTestServer(WebApplication app)
     {
         App = app;
@@ -66,23 +68,19 @@ public sealed class BasicAppTestServer : IAsyncDisposable
     {
         // 不指定库类型即这一轮用例选的库（TestDatabase）
         provider ??= TestDatabase.Provider;
-        // 命令行参数给要换宿主环境的用例（如 --environment Development），环境在建宿主时就定下
-        var app = BasicAppHost.Create(
-            args ?? [],
-            builder =>
-            {
-                builder.WebHost.UseTestServer();
-                LocalHostSettings.Exclude(builder.Configuration);
-                // 用例的设置单独一层，叠在缺省值之上（同键覆盖，不在一个字典里撞键）
-                builder.Configuration.AddInMemoryCollection(Settings(connectionString, provider));
-                builder.Configuration.AddInMemoryCollection([new("BasicApp:Seed:SuperAdminPassword", "SuperAdmin@123"), new("BasicApp:CodeGeneration:AllowSqliteDataSource", "true")]);
-                builder.Configuration.AddInMemoryCollection(settings ?? []);
-                configure?.Invoke(builder);
-            },
-            configureApp);
+        // 空库先换成建好表的模板的克隆，宿主就不用逐表建；用例自己写了建表开关的，照它的来
+        var cloned = settings?.Any(static s => string.Equals(s.Key, InitTablesKey, StringComparison.OrdinalIgnoreCase)) != true
+            && await SchemaTemplates.TryCloneAsync(connectionString, provider);
+        var app = Build(connectionString, provider, initTables: !cloned, settings, configure, configureApp, args);
         afterMap?.Invoke(app);
         try
         {
+            // 模板里只有产品自己的表，用例另外登记的实体在启动之前补建
+            if (cloned)
+            {
+                await SchemaTemplates.CreateMissingAsync(app, provider);
+            }
+
             await app.StartAsync();
         }
         catch
@@ -95,6 +93,38 @@ public sealed class BasicAppTestServer : IAsyncDisposable
         return new BasicAppTestServer(app);
     }
 
+    /// <summary>
+    /// 装配宿主，不启动
+    /// </summary>
+    /// <param name="connectionString">平台库的连接串</param>
+    /// <param name="provider">库类型名</param>
+    /// <param name="initTables">启动时是否按实体逐表建表</param>
+    /// <param name="settings">用例的设置，叠在缺省值之上</param>
+    /// <param name="configure">装配之前改宿主</param>
+    /// <param name="configureApp">建好之后改请求管道</param>
+    /// <param name="args">命令行参数，给要换宿主环境的用例（如 <c>--environment Development</c>），环境在建宿主时就定下</param>
+    internal static WebApplication Build(
+        string connectionString,
+        string provider,
+        bool initTables,
+        IEnumerable<KeyValuePair<string, string?>>? settings = null,
+        Action<WebApplicationBuilder>? configure = null,
+        Action<WebApplication>? configureApp = null,
+        string[]? args = null)
+        => BasicAppHost.Create(
+            args ?? [],
+            builder =>
+            {
+                builder.WebHost.UseTestServer();
+                LocalHostSettings.Exclude(builder.Configuration);
+                // 用例的设置单独一层，叠在缺省值之上（同键覆盖，不在一个字典里撞键）
+                builder.Configuration.AddInMemoryCollection(Settings(connectionString, provider));
+                builder.Configuration.AddInMemoryCollection([new("BasicApp:Seed:SuperAdminPassword", "SuperAdmin@123"), new("BasicApp:CodeGeneration:AllowSqliteDataSource", "true"), new(InitTablesKey, initTables ? "true" : "false")]);
+                builder.Configuration.AddInMemoryCollection(settings ?? []);
+                configure?.Invoke(builder);
+            },
+            configureApp);
+
     public static IEnumerable<KeyValuePair<string, string?>> Settings(string connectionString, string provider) =>
     [
         .. WorkflowLeases(connectionString, provider),
@@ -106,7 +136,7 @@ public sealed class BasicAppTestServer : IAsyncDisposable
         // 宿主的 Development 配置绑着开发者本机的 Redis：换成开发环境的用例也不连外部的缓存与队列，要连的用例在自己的设置里给连接
         new("XiHan:Bindings:cache:value", ""),
         new("XiHan:Bindings:queue:value", ""),
-        new("XiHan:Persistence:SqlSugar:InitTables", "true"),
+        new(InitTablesKey, "true"),
         // 本地存储跟着库走：不同用例的宿主不共用根目录（启动扫描会删掉别的宿主写到一半的临时文件），用例自己给了目录的照用自己的
         new("BasicApp:Files:LocalRootPath", TestFileStorage.FilesOf(connectionString)),
         new("XiHan:ObjectStorage:FileSystem:RootPath", TestFileStorage.BlobsOf(connectionString)),
