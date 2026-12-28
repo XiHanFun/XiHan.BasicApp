@@ -10,6 +10,10 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
+## 未发布
+
+- **修复** 平台的消息模板、菜单，或一本内建字典的字典项超过 1000 条时，再执行一次 [`seed`](./reference/cli) 不再报「已存在」而中断；打开了 `BasicApp:Seed:RunOnStartup` 的，重启不再因此起不来
+
 ## v6.10.0（2026-12-28）
 
 ::: tip 升级须知
@@ -5855,6 +5859,8 @@ context.Services.AddSeeder<WidgetTypeSeeder>();
 ```
 
 `Order` 小的先跑。各阶段的起点在 `SeedOrders` 里：账号 100、菜单 400、套餐 500、平台数据 600，自己的包一般用平台数据段，再加一个没人用的偏移。
+
+一次要比对很多行时，用 `ListAllAsync` 读出已有的，不用 `ListAsync`：后者最多返回 1000 条，没读到的会被当成没写过，再写一遍就报重复。连已删除的一起读，传 `EntityQuery.All<WidgetType>() with { IncludeDeleted = true }`。
 
 ::: warning 种子里没有当前租户
 种子在平台一侧执行。写租户业务表（`TenantScoped…`）会报 `PERSISTENCE_VALIDATION_001`，能写的只有平台数据，如上面实现了 `IOwnedByTenant` 的类型表。
@@ -13291,7 +13297,7 @@ PR 提到 `dev`，按模板填写变更类型、影响范围与自测清单，�
 | 失败的任务 | 本机怎么重现 |
 | --- | --- |
 | 后端构建、测试与架构门禁 | 有编译警告就跑 Release 构建；测试失败就用 `Test-Project.ps1` 跑日志里的那个类 |
-| 集成测试（库名 1/3） | 只在这种数据库上失败。设好 `XIHAN_TEST_DB` 再跑那个类，见[测试](/engineering/testing) |
+| 集成测试（库名 1/2） | 只在这种数据库上失败。设好 `XIHAN_TEST_DB` 再跑那个类，见[测试](/engineering/testing) |
 | 契约漂移门禁 | 接口改了没重新导出，照上面「接口变了」一节做一遍，提交生成的文件 |
 | 前端门禁、单测与构建 | `pnpm check` 会停在同一项；单测失败就 `pnpm test <包>` |
 | 端到端冒烟 | 在任务页面下载 `e2e-report`，里面有失败时的截图和操作轨迹 |

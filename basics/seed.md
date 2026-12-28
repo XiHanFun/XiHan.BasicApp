@@ -71,6 +71,8 @@ context.Services.AddSeeder<WidgetTypeSeeder>();
 
 `Order` 小的先跑。各阶段的起点在 `SeedOrders` 里：账号 100、菜单 400、套餐 500、平台数据 600，自己的包一般用平台数据段，再加一个没人用的偏移。
 
+一次要比对很多行时，用 `ListAllAsync` 读出已有的，不用 `ListAsync`：后者最多返回 1000 条，没读到的会被当成没写过，再写一遍就报重复。连已删除的一起读，传 `EntityQuery.All<WidgetType>() with { IncludeDeleted = true }`。
+
 ::: warning 种子里没有当前租户
 种子在平台一侧执行。写租户业务表（`TenantScoped…`）会报 `PERSISTENCE_VALIDATION_001`，能写的只有平台数据，如上面实现了 `IOwnedByTenant` 的类型表。
 :::
