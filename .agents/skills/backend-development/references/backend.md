@@ -67,7 +67,7 @@ src/XiHan.BasicApp.<包>/
 
 ## 种子与表结构
 
-- 种子实现 `ISeeder`、`AddSeeder<T>()`，号段取 `Contracts.Seeding.SeedOrders`（身份 100、操作字典 200、权限目录 300、菜单 400、套餐 500、平台数据 600，模块偏移 +10）；目录类每次对齐，运营数据只首写。只写系统基线，不写租户与业务数据；演示种子只在 `demo` 分支（见 `AGENTS.md`「分支与 worktree」）。
+- 种子实现 `ISeeder`、`AddSeeder<T>()`，号段取 `Contracts.Seeding.SeedOrders`（身份 100、操作字典 200、权限目录 300、菜单 400、套餐 500、平台数据 600，模块偏移 +10）；目录类每次对齐，运营数据只首写。比对已有的行一律用 `ListAllAsync` 读全（连已删除的一起读传 `EntityQuery`），`ListAsync` 只用来按编码查一条。只写系统基线，不写租户与业务数据；演示种子只在 `demo` 分支（见 `AGENTS.md`「分支与 worktree」）。
 - 表结构由 ORM 按实体建出：开发库靠 Development 的 `InitTables`；正式库由 `SchemaUpgrader` 启动时执行（新库按实体建表；已有库先跑比台账新的脚本，再按实体补表补列；失败即中断）。Agent 不对任何库手工执行脚本。
 - 加表、加列、加索引只改实体；改名、改类型或长度、可空改非空、删列、搬数据才写升级脚本：`Host/Schema/<新版本>/<库类型>/*.sql`，`postgresql`、`mysql`、`sqlserver`、`oracle` 各一份，租户库实体的另放各库类型目录的 `tenant/`；可重复执行，Oracle 语句以只有 `/` 的行分隔。`SchemaUpgradeTests` 守着升级器建的库与 InitTables 一致。
 

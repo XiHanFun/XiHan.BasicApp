@@ -3,9 +3,9 @@
 
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.Contracts.Seeding;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -63,8 +63,7 @@ public sealed class CodeGenTemplateSeeder(IRepository<SysCodeGenTemplate, Guid> 
         ArgumentNullException.ThrowIfNull(context);
         // 按编码找出库里已有的那几份
         var codes = BuiltInTemplates.All.Select(static t => t.Code).ToList();
-        var query = EntityQuery.All<SysCodeGenTemplate>().Where(new Specification<SysCodeGenTemplate>(t => codes.Contains(t.TemplateCode)));
-        var existing = (await templates.ListAsync(query, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.TemplateCode, StringComparer.Ordinal);
+        var existing = (await templates.ListAllAsync(new Specification<SysCodeGenTemplate>(t => codes.Contains(t.TemplateCode)), context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.TemplateCode, StringComparer.Ordinal);
         foreach (var (builtIn, index) in BuiltInTemplates.All.Select(static (t, i) => (t, i)))
         {
             var content = ContentOf(builtIn);

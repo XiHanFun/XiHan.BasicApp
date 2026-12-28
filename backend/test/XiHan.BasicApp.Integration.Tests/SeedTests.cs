@@ -5,11 +5,18 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Access.Domain.Entities;
+using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Host;
 using XiHan.BasicApp.Host.Commands;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
+using XiHan.BasicApp.Notification.Domain.Entities;
+using XiHan.BasicApp.Runtime.Persistence;
+using XiHan.BasicApp.Settings.Domain.Entities;
+using XiHan.BasicApp.Settings.Domain.Services;
+using XiHan.Framework.Domain.Entities;
 using XiHan.Framework.Hosting.CommandLine;
 using XiHan.Framework.Hosting.CommandLine.Runtime;
+using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -76,6 +83,54 @@ public sealed class SeedTests : IDisposable
         var (_, _, until) = await MembershipAsync(static row => row.ExpiresAt = DateTimeOffset.UtcNow.AddDays(1));
         await server.RunSeedersAsync();
         Assert.True(Math.Abs(((await MembershipAsync()).ExpiresAt!.Value - until!.Value).TotalSeconds) < 1);
+    }
+
+    [Fact]
+    public async Task Seeders_RunAgain_WhenOneQueryCannotReturnEveryRow()
+    {
+        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
+        // 运营先建了同码的字典，种子会把它收为内建、往里补登记的项
+        var descriptor = server.Services.GetRequiredService<DictCatalog>().All.First(static d => d.Items.Count > 0);
+        var dict = new SysDict { Id = Guid.CreateVersion7(), OwnerTenantId = TenantIds.Platform, Code = descriptor.Code, Name = "own" };
+        await AddAsync([dict]);
+        // 几张表各占满一次查询的上限，种子写的都排在后面：只读一次就看不到，再跑时会当成没有而重复新建
+        await AddAsync(Rows(i => new SysDictItem { Id = Guid.CreateVersion7(), OwnerTenantId = TenantIds.Platform, DictId = dict.Id, Code = $"!{i:D4}", Name = "own" }));
+        await AddAsync(Rows(static i => new SysMessageTemplate { Id = Guid.CreateVersion7(), OwnerTenantId = TenantIds.Platform, Code = $"!{i:D4}", Channel = TemplateChannel.Email, Language = "zh-CN", Name = "own", Content = "own" }));
+        await AddAsync(Rows(static i => new SysMenu { Id = Guid.CreateVersion7(), Code = $"!{i:D4}", Kind = MenuKind.Directory, Title = "own" }));
+
+        await server.RunSeedersAsync();
+        var written = await IdsAsync();
+        Assert.All(written, static ids => Assert.True(ids.Count > EntityQuery.DefaultMaxTake));
+
+        // 再跑一遍：认得出已有的，不报重复，也不多写
+        await server.RunSeedersAsync();
+        Assert.Equal(written, await IdsAsync());
+
+        static List<TEntity> Rows<TEntity>(Func<int, TEntity> create) => [.. Enumerable.Range(0, EntityQuery.DefaultMaxTake).Select(create)];
+
+        async Task AddAsync<TEntity>(List<TEntity> rows)
+            where TEntity : class, IEntity<Guid>
+            => await SettingsTestHost.InvokeAsync(server, null, async ctx =>
+            {
+                // 分批写入：SQL Server 一条语句最多 2100 个参数
+                foreach (var batch in rows.Chunk(50))
+                {
+                    foreach (var outcome in await ctx.Services.GetRequiredService<IRepository<TEntity, Guid>>().AddRangeAsync(batch, ctx.CancellationToken))
+                    {
+                        outcome.ThrowIfFailure();
+                    }
+                }
+
+                return true;
+            });
+
+        // 这本字典的项、全部模板与菜单的主键
+        async Task<List<List<Guid>>> IdsAsync() => await SettingsTestHost.InvokeAsync(server, null, async ctx => new List<List<Guid>>
+        {
+            (await ctx.Services.GetRequiredService<IRepository<SysDictItem, Guid>>().ListAllAsync(new Specification<SysDictItem>(i => i.DictId == dict.Id), ctx.CancellationToken)).Select(static i => i.Id).ToList(),
+            (await ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>().ListAllAsync(EntityQuery.All<SysMessageTemplate>(), ctx.CancellationToken)).Select(static t => t.Id).ToList(),
+            (await ctx.Services.GetRequiredService<IRepository<SysMenu, Guid>>().ListAllAsync(EntityQuery.All<SysMenu>() with { IncludeDeleted = true }, ctx.CancellationToken)).Select(static m => m.Id).ToList(),
+        });
     }
 
     [Fact]

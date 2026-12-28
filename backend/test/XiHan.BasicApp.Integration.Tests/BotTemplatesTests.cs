@@ -239,36 +239,7 @@ public sealed class BotTemplatesTests : IDisposable
         Assert.Equal("正文写 Markdown。变量：commands=能用的命令（列表，每项 name=命令, description=说明，没有为空）", renewed.Description);
     }
 
-    [Fact]
-    public async Task Seeds_RunAgain_WhenOneQueryCannotReturnEveryTemplate()
-    {
-        await using var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
-        // 先占满一次查询的上限，种子写的都排在后面，只读一次就看不到
-        await SettingsTestHost.InvokeAsync(server, null, async ctx =>
-        {
-            var rows = ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>();
-            // 分批写入：SQL Server 一条语句最多 2100 个参数
-            foreach (var batch in Enumerable.Range(0, EntityQuery.DefaultMaxTake).Chunk(50))
-            {
-                var templates = batch.Select(static i => new SysMessageTemplate { Id = Guid.CreateVersion7(), OwnerTenantId = TenantIds.Platform, Code = $"own-{i}", Channel = TemplateChannel.Email, Language = "zh-CN", Name = "own", Content = "own" }).ToList();
-                foreach (var outcome in await rows.AddRangeAsync(templates, ctx.CancellationToken))
-                {
-                    outcome.ThrowIfFailure();
-                }
-            }
-
-            return true;
-        });
-
-        await server.RunSeedersAsync(["notification.templates"]);
-        var written = await PlatformRowsAsync(server);
-        Assert.True(written.Count > EntityQuery.DefaultMaxTake);
-
-        // 再跑一遍：认得出已有的，不报重复，也不多写
-        await server.RunSeedersAsync(["notification.templates"]);
-        Assert.Equal(written.Select(static t => t.Id), (await PlatformRowsAsync(server)).Select(static t => t.Id));
-    }
-
+    // 平台的全部模板，按主键排序
     // 平台的全部模板，按主键排序
     private static Task<IReadOnlyList<SysMessageTemplate>> PlatformRowsAsync(BasicAppTestServer server) => SettingsTestHost.InvokeAsync(server, null, async ctx =>
         await ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>().ListAllAsync(new Specification<SysMessageTemplate>(static t => t.OwnerTenantId == TenantIds.Platform), ctx.CancellationToken));
