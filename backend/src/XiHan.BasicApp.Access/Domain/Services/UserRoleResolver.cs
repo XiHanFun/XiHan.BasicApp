@@ -4,7 +4,6 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
@@ -28,7 +27,7 @@ public sealed class UserRoleResolver(IRepository<SysUserRole, Guid> userRoles, I
         // 没有租户即平台一侧，只看这一侧此刻在有效期内的指派
         var owner = tenantId ?? TenantIds.Platform;
         var now = clock.GetUtcNow();
-        var assignments = (await userRoles.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(a => a.UserId == userId && a.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false))
+        var assignments = (await userRoles.ListAsync(EntityQuery.All<SysUserRole>().Where(a => a.UserId == userId && a.OwnerTenantId == owner), cancellationToken).ConfigureAwait(false))
             .Where(a => a.IsEffectiveAt(now))
             .ToList();
         if (assignments.Count == 0)

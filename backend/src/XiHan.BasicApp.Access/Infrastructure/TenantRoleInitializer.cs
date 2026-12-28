@@ -6,7 +6,6 @@ using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Seeds;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.MultiTenancy;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -85,19 +84,17 @@ public sealed class TenantRoleInitializer(
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         ArgumentNullException.ThrowIfNull(context);
-        var rows = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == userId && m.OwnerTenantId == tenantId)), context.CancellationToken).ConfigureAwait(false);
+        var rows = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(m => m.UserId == userId && m.OwnerTenantId == tenantId), context.CancellationToken).ConfigureAwait(false);
         // 在这个租户里没有角色，不用解除
         if (rows.Count == 0)
         {
             return Result.Success();
         }
 
-        foreach (var outcome in await members.RemoveRangeAsync(rows, context.CancellationToken).ConfigureAwait(false))
+        var removed = (await members.RemoveRangeAsync(rows, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (removed.IsFailure)
         {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
+            return removed;
         }
 
         // 每解除一个角色记一条日志，带上角色名；角色已删的没有名字
@@ -156,10 +153,9 @@ public sealed class TenantRoleInitializer(
 
         // 第三步，指派：一人在一个角色里只有一行
         var roleId = admin.Id;
-        var assigned = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == adminUserId && m.RoleId == roleId)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
-        if (assigned.Count > 0)
+        var assigned = await members.FirstAsync(m => m.UserId == adminUserId && m.RoleId == roleId, context.CancellationToken).ConfigureAwait(false);
+        if (assigned.TryGetValue(out var member))
         {
-            var member = assigned[0];
             // 已经生效且不会到期的不用动
             if (member.ExpiresAt is null && member.IsEffectiveAt(clock.GetUtcNow()))
             {

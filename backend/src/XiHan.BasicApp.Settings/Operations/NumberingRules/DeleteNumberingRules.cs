@@ -33,7 +33,7 @@ public sealed class DeleteNumberingRules(IRepository<SysNumberingRule, Guid> rul
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SideRows.SideOf(context);
-        var found = (await rules.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static r => r.Id);
+        var found = await rules.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐项判断：不能删的记进失败、接着看下一项；写库失败才中断整批

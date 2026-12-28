@@ -2,7 +2,6 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Organization.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -41,7 +40,7 @@ public sealed class DepartmentService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>已被占用为真</returns>
     public async Task<bool> IsCodeTakenAsync(string code, CancellationToken cancellationToken)
-        => await departments.CountAsync(EntityQuery.All<SysDepartment>().Where(new Specification<SysDepartment>(d => d.Code == code)), cancellationToken).ConfigureAwait(false) > 0;
+        => await departments.AnyAsync(d => d.Code == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 挂载到树：写自身（深度 0）与上级的全部祖先（深度 +1）的闭包行
@@ -63,7 +62,7 @@ public sealed class DepartmentService(
             }
         }
 
-        return Collect(await hierarchy.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false));
+        return (await hierarchy.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 
     /// <summary>
@@ -81,7 +80,7 @@ public sealed class DepartmentService(
         ArgumentNullException.ThrowIfNull(department);
         // 以它为祖先的闭包行就是整棵子树，含它自己
         var departmentId = department.Id;
-        var subtree = await hierarchy.ListAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(new Specification<SysDepartmentHierarchy>(h => h.AncestorId == departmentId)), cancellationToken).ConfigureAwait(false);
+        var subtree = await hierarchy.ListAllAsync(h => h.AncestorId == departmentId, cancellationToken).ConfigureAwait(false);
         var subtreeIds = subtree.Select(static h => h.DescendantId).ToHashSet();
         // 新上级在子树里，移过去就成环了
         if (newParentId is { } target && subtreeIds.Contains(target))
@@ -91,12 +90,12 @@ public sealed class DepartmentService(
 
         // 子树里的部门通向树外祖先的闭包行作废；子树内部的上下级没变，留着
         var subtreeList = subtreeIds.ToList();
-        var stale = (await hierarchy.ListAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(new Specification<SysDepartmentHierarchy>(h => subtreeList.Contains(h.DescendantId))), cancellationToken).ConfigureAwait(false))
+        var stale = (await hierarchy.ListAllAsync(h => subtreeList.Contains(h.DescendantId), cancellationToken).ConfigureAwait(false))
             .Where(h => !subtreeIds.Contains(h.AncestorId))
             .ToList();
         if (stale.Count > 0)
         {
-            var removed = Collect(await hierarchy.RemoveRangeAsync(stale, cancellationToken).ConfigureAwait(false));
+            var removed = (await hierarchy.RemoveRangeAsync(stale, cancellationToken).ConfigureAwait(false)).FirstFailure();
             if (removed.IsFailure)
             {
                 return removed;
@@ -118,7 +117,7 @@ public sealed class DepartmentService(
 
             if (rows.Count > 0)
             {
-                var added = Collect(await hierarchy.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false));
+                var added = (await hierarchy.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false)).FirstFailure();
                 if (added.IsFailure)
                 {
                     return added;
@@ -145,10 +144,10 @@ public sealed class DepartmentService(
         ArgumentNullException.ThrowIfNull(department);
         var departmentId = department.Id;
         // 先摘掉它的全部闭包行，再删部门本身
-        var rows = await hierarchy.ListAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(new Specification<SysDepartmentHierarchy>(h => h.AncestorId == departmentId || h.DescendantId == departmentId)), cancellationToken).ConfigureAwait(false);
+        var rows = await hierarchy.ListAllAsync(h => h.AncestorId == departmentId || h.DescendantId == departmentId, cancellationToken).ConfigureAwait(false);
         if (rows.Count > 0)
         {
-            var removed = Collect(await hierarchy.RemoveRangeAsync(rows, cancellationToken).ConfigureAwait(false));
+            var removed = (await hierarchy.RemoveRangeAsync(rows, cancellationToken).ConfigureAwait(false)).FirstFailure();
             if (removed.IsFailure)
             {
                 return removed;
@@ -165,7 +164,7 @@ public sealed class DepartmentService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>直接子部门的个数，不含更下级的</returns>
     public ValueTask<long> ChildCountAsync(Guid departmentId, CancellationToken cancellationToken)
-        => hierarchy.CountAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(new Specification<SysDepartmentHierarchy>(h => h.AncestorId == departmentId && h.Depth == 1)), cancellationToken);
+        => hierarchy.CountAsync(h => h.AncestorId == departmentId && h.Depth == 1, cancellationToken);
 
     /// <summary>
     /// 成员数
@@ -174,7 +173,7 @@ public sealed class DepartmentService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>归属行数，不含下级部门的</returns>
     public ValueTask<long> MemberCountAsync(Guid departmentId, CancellationToken cancellationToken)
-        => memberships.CountAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.DepartmentId == departmentId)), cancellationToken);
+        => memberships.CountAsync(m => m.DepartmentId == departmentId, cancellationToken);
 
     /// <summary>
     /// 祖先链（不含自己），由近到远
@@ -192,7 +191,7 @@ public sealed class DepartmentService(
         }
 
         // 部门一批取回，再按远近对回去，取不到的跳过
-        var found = (await departments.FindManyAsync(rows.Select(static h => h.AncestorId).ToList(), cancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Id);
+        var found = await departments.FindMapAsync(rows.Select(static h => h.AncestorId).ToList(), cancellationToken).ConfigureAwait(false);
         return rows.Select(h => found.GetValueOrDefault(h.AncestorId)).Where(static d => d is not null).Select(static d => d!).ToList();
     }
 
@@ -206,23 +205,5 @@ public sealed class DepartmentService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>闭包行，不排序</returns>
     private ValueTask<IReadOnlyList<SysDepartmentHierarchy>> AncestorRowsAsync(Guid departmentId, CancellationToken cancellationToken)
-        => hierarchy.ListAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(new Specification<SysDepartmentHierarchy>(h => h.DescendantId == departmentId)), cancellationToken);
-
-    /// <summary>
-    /// 把逐行的写入结果并成一个
-    /// </summary>
-    /// <param name="outcomes">逐行的写入结果</param>
-    /// <returns>第一个失败；都成功即成功</returns>
-    private static Result Collect(IReadOnlyList<Result> outcomes)
-    {
-        foreach (var outcome in outcomes)
-        {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
-        }
-
-        return Result.Success();
-    }
+        => hierarchy.ListAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(h => h.DescendantId == departmentId), cancellationToken);
 }

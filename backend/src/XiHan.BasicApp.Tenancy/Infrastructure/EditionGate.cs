@@ -7,8 +7,6 @@ using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Tenancy.Infrastructure;
@@ -89,9 +87,9 @@ public sealed class EditionGate : IEditionGate
         return await StoreScope.ReadPrimaryAsync(_scopes, async (services, ct) =>
         {
             var tenants = services.GetRequiredService<IRepository<SysTenant, Guid>>();
-            var rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.TenantId == tenantId)).Page(0, 1), ct).ConfigureAwait(false);
+            var found = await tenants.FirstAsync(t => t.TenantId == tenantId, ct).ConfigureAwait(false);
             // 没有业务租户行，或没绑套餐：不受限
-            if (rows.Count == 0 || rows[0].EditionId is not { } editionId)
+            if (!found.TryGetValue(out var tenant) || tenant.EditionId is not { } editionId)
             {
                 return Unrestricted;
             }
@@ -104,7 +102,7 @@ public sealed class EditionGate : IEditionGate
 
             // 套餐在就按它的白名单收窄
             var whitelist = await services.GetRequiredService<IRepository<SysEditionGrant, Guid>>()
-                .ListAllAsync(new Specification<SysEditionGrant>(p => p.EditionId == editionId), ct).ConfigureAwait(false);
+                .ListAllAsync(p => p.EditionId == editionId, ct).ConfigureAwait(false);
             return string.Join(' ', whitelist.Select(static p => p.PermissionCode).Order(StringComparer.Ordinal));
         }, cancellationToken).ConfigureAwait(false);
     }

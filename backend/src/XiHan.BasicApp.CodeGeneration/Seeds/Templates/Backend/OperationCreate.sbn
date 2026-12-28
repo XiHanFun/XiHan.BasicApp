@@ -1,18 +1,11 @@
 {{~ if CanCreate ~}}
-{{~ unique = (CreateUniqueColumns | array.size) > 0 ~}}
 {{~ parent = IsTree && TreeParentColumn.InCreate ~}}
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using {{ EntityNamespace }};
-{{~ if unique ~}}
-using XiHan.Framework.Domain.Specifications;
-{{~ end ~}}
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-{{~ if unique ~}}
-using XiHan.Framework.Persistence.Abstractions.Queries;
-{{~ end ~}}
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -42,7 +35,7 @@ public sealed class Create{{ ClassName }}(IRepository<{{ ClassName }}, Guid> rep
 {{~ for col in CreateUniqueColumns ~}}
         // {{ col.Label | xml_doc }}租户内唯一：已被占用就拒绝
         var {{ col.Field }}Value = request.{{ col.CSharpProperty }}{{ if col.IsString }}{{ if col.IsNullableType }}?{{ end }}.Trim(){{ end }};
-        if ({{ if col.IsString }}!string.IsNullOrEmpty({{ col.Field }}Value) && {{ else if col.IsNullableType }}{{ col.Field }}Value is not null && {{ end }}await repository.CountAsync(EntityQuery.All<{{ ClassName }}>().Where(new Specification<{{ ClassName }}>(e => e.{{ col.CSharpProperty }} == {{ col.Field }}Value)), context.CancellationToken).ConfigureAwait(false) > 0)
+        if ({{ if col.IsString }}!string.IsNullOrEmpty({{ col.Field }}Value) && {{ else if col.IsNullableType }}{{ col.Field }}Value is not null && {{ end }}await repository.AnyAsync(e => e.{{ col.CSharpProperty }} == {{ col.Field }}Value, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict({{ ModuleName }}Errors.{{ ClassName }}{{ col.CSharpProperty }}Taken, {{ ModuleName }}Messages.{{ ClassName }}{{ col.CSharpProperty }}Taken, MessageArguments.Of(("value", {{ col.Field }}Value)));
         }

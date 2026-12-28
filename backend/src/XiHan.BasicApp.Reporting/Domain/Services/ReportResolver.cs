@@ -8,8 +8,6 @@ using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -113,25 +111,24 @@ public sealed class ReportResolver(IRepository<SysReport, Guid> reports, IReposi
     /// <returns>报表的 JSON；没有为空串</returns>
     private async ValueTask<string> LoadAsync(string side, string code, CancellationToken cancellationToken)
     {
-        var rows = await reports.ListAsync(
-            EntityQuery.All<SysReport>().Where(new Specification<SysReport>(r => r.OwnerTenantId == side && r.ReportCode == code && r.Status == ReportStatus.Active && r.PublishedVersion > 0)).Page(0, 1),
+        var found = await reports.FirstAsync(
+            r => r.OwnerTenantId == side && r.ReportCode == code && r.Status == ReportStatus.Active && r.PublishedVersion > 0,
             cancellationToken).ConfigureAwait(false);
         // 没有也交回空串让它进缓存，下次不再读库
-        if (rows.Count == 0)
+        if (!found.TryGetValue(out var report))
         {
             return string.Empty;
         }
 
-        var report = rows[0];
         var published = report.PublishedVersion;
         var reportId = report.Id;
         // 报表行上的版本号必然对得上一行版本（发布时两行一起写），对不上是数据坏了，直接抛出
-        var snapshot = await versions.ListAsync(
-            EntityQuery.All<SysReportVersion>().Where(new Specification<SysReportVersion>(v => v.ReportId == reportId && v.Version == published)).Page(0, 1),
+        var snapshot = await versions.FirstAsync(
+            v => v.ReportId == reportId && v.Version == published,
             cancellationToken).ConfigureAwait(false);
-        return snapshot.Count == 0
-            ? throw new InvalidOperationException($"Report '{report.ReportCode}' points to version {published}, which does not exist.")
-            : JsonSerializer.Serialize(CachedReport.From(report, snapshot[0]), ReportingJsonContext.Default.CachedReport);
+        return snapshot.TryGetValue(out var version)
+            ? JsonSerializer.Serialize(CachedReport.From(report, version), ReportingJsonContext.Default.CachedReport)
+            : throw new InvalidOperationException($"Report '{report.ReportCode}' points to version {published}, which does not exist.");
     }
 }
 

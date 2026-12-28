@@ -33,7 +33,7 @@ internal static class UserBatch
         var tenantId = security.Tenant?.Id;
         // 外部签发的令牌 sub 不一定是 GUID：解析失败即不是本应用用户，不会与任何目标相等
         var selfId = Guid.TryParse(security.Principal.Id, out var parsed) ? parsed : Guid.Empty;
-        var found = (await users.FindManyAsync(ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static u => u.Id);
+        var found = await users.FindMapAsync(ids, context.CancellationToken).ConfigureAwait(false);
         var scope = await DataScopeQuery.ResolveAsync(context).ConfigureAwait(false);
         var targets = new List<SysUser>(ids.Count);
         var failed = new List<BatchFailure>();

@@ -4,9 +4,7 @@
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -204,12 +202,10 @@ public sealed class UserDevices(IRepository<SysUserDevice, Guid> devices, Device
 
         if (targets.Count > 0)
         {
-            foreach (var outcome in await devices.UpdateRangeAsync(targets, cancellationToken).ConfigureAwait(false))
+            var updated = (await devices.UpdateRangeAsync(targets, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (updated.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome.Error!;
-                }
+                return updated.Error!;
             }
         }
 
@@ -223,7 +219,7 @@ public sealed class UserDevices(IRepository<SysUserDevice, Guid> devices, Device
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>设备行，不分先后</returns>
     private ValueTask<IReadOnlyList<SysUserDevice>> ListAsync(Guid userId, CancellationToken cancellationToken)
-        => devices.ListAsync(EntityQuery.All<SysUserDevice>().Where(new Specification<SysUserDevice>(d => d.UserId == userId)), cancellationToken);
+        => devices.ListAllAsync(d => d.UserId == userId, cancellationToken);
 }
 
 /// <summary>

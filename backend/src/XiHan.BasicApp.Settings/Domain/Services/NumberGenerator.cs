@@ -9,11 +9,8 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
-using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Settings.Domain.Services;
@@ -109,7 +106,6 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
     {
         var rules = services.GetRequiredService<IRepository<SysNumberingRule, Guid>>();
         var records = services.GetRequiredService<IRepository<SysNumberingAllocation, Guid>>();
-        var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
         // 先按范围找到规则；这时还没加锁，读到的流水不一定是最新的
         var resolved = await ResolveAsync(rules, request, requester, cancellationToken).ConfigureAwait(false);
         if (!resolved.TryGetValue(out var found))
@@ -126,15 +122,9 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         // 严格连续的规则不该留着号段：有就是从号段模式改回来的，剩下的号作废
         segments.Forget(found.Id);
 
-        // 加锁：对规则行做一次不改值的更新，同一规则的并发发号在这里排队；锁持有到本事务提交
-        await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
+        // 锁住规则行再读一遍：同一规则的并发发号在这里排队，读到的是别的发号都提交之后的最新流水；锁持有到本事务提交
         var ruleId = found.Id;
-        await unitOfWork.ConnectionFor(typeof(SysNumberingRule)).Updateable<SysNumberingRule>()
-            .SetColumns(static r => r.ConcurrencyStamp == r.ConcurrencyStamp)
-            .Where(r => r.Id == ruleId)
-            .ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-        // 锁住之后重读一遍，才是别的发号都提交之后的最新流水
-        if (!(await rules.FindAsync(ruleId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
+        if (!(await rules.FindForUpdateAsync(ruleId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var rule))
         {
             return Error.NotFound(SettingsErrors.NumberingRuleNotFound, SettingsMessages.NumberingRuleCodeNotFound, MessageArguments.Of(("code", request.RuleCode)));
         }
@@ -143,13 +133,13 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         var owner = rule.OwnerTenantId;
         var key = request.IdempotencyKey;
         // 这个幂等键发过号：参数相同就重放当时的结果，不同说明键被用在了另一件事上
-        var previous = await records.ListAsync(
-            EntityQuery.All<SysNumberingAllocation>().Where(new Specification<SysNumberingAllocation>(a => a.OwnerTenantId == owner && a.RuleId == ruleId && a.RequestTenantId == requester && a.IdempotencyKey == key)).Page(0, 1),
+        var previous = await records.FirstAsync(
+            a => a.OwnerTenantId == owner && a.RuleId == ruleId && a.RequestTenantId == requester && a.IdempotencyKey == key,
             cancellationToken).ConfigureAwait(false);
-        if (previous.Count > 0)
+        if (previous.TryGetValue(out var issued))
         {
-            return string.Equals(previous[0].Fingerprint, fingerprint, StringComparison.Ordinal)
-                ? Rebuild(previous[0], isReplay: true)
+            return string.Equals(issued.Fingerprint, fingerprint, StringComparison.Ordinal)
+                ? Rebuild(issued, isReplay: true)
                 : Error.Conflict(SettingsErrors.IdempotencyMismatch, SettingsMessages.IdempotencyMismatch, MessageArguments.Of(("key", key)));
         }
 
@@ -244,13 +234,13 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         var ruleId = rule.Id;
         var key = request.IdempotencyKey;
         // 与严格连续一样先查幂等：发过就重放，参数不同是冲突
-        var previous = await records.ListAsync(
-            EntityQuery.All<SysNumberingAllocation>().Where(new Specification<SysNumberingAllocation>(a => a.OwnerTenantId == owner && a.RuleId == ruleId && a.RequestTenantId == requester && a.IdempotencyKey == key)).Page(0, 1),
+        var previous = await records.FirstAsync(
+            a => a.OwnerTenantId == owner && a.RuleId == ruleId && a.RequestTenantId == requester && a.IdempotencyKey == key,
             cancellationToken).ConfigureAwait(false);
-        if (previous.Count > 0)
+        if (previous.TryGetValue(out var issued))
         {
-            return string.Equals(previous[0].Fingerprint, fingerprint, StringComparison.Ordinal)
-                ? Rebuild(previous[0], isReplay: true)
+            return string.Equals(issued.Fingerprint, fingerprint, StringComparison.Ordinal)
+                ? Rebuild(issued, isReplay: true)
                 : Error.Conflict(SettingsErrors.IdempotencyMismatch, SettingsMessages.IdempotencyMismatch, MessageArguments.Of(("key", key)));
         }
 
@@ -377,14 +367,8 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         var outcome = await StoreScope.WriteAsync(scopes, async (services, token) =>
         {
             var rules = services.GetRequiredService<IRepository<SysNumberingRule, Guid>>();
-            var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.EnsureTransactionAsync(token).ConfigureAwait(false);
-            // 不改值的更新只为锁住规则行，锁住之后重读拿最新的流水
-            await unitOfWork.ConnectionFor(typeof(SysNumberingRule)).Updateable<SysNumberingRule>()
-                .SetColumns(static r => r.ConcurrencyStamp == r.ConcurrencyStamp)
-                .Where(r => r.Id == ruleId)
-                .ExecuteCommandAsync(token).ConfigureAwait(false);
-            if (!(await rules.FindAsync(ruleId, token).ConfigureAwait(false)).TryGetValue(out var rule))
+            // 锁住规则行再读，拿到的是最新的流水
+            if (!(await rules.FindForUpdateAsync(ruleId, token).ConfigureAwait(false)).TryGetValue(out var rule))
             {
                 return Error.NotFound(SettingsErrors.NumberingRuleNotFound, SettingsMessages.NumberingRuleNotFound, MessageArguments.Of(("id", ruleId)));
             }
@@ -440,10 +424,7 @@ public sealed class NumberGenerator(IServiceScopeFactory scopes, TimeProvider cl
         var code = request.RuleCode;
         // 找一侧自己的规则，不看是否停用
         async Task<Maybe<SysNumberingRule>> FindAsync(string owner)
-        {
-            var rows = await rules.ListAsync(EntityQuery.All<SysNumberingRule>().Where(new Specification<SysNumberingRule>(r => r.OwnerTenantId == owner && r.Code == code)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-            return rows.Count == 0 ? Maybe.None<SysNumberingRule>() : Maybe.Some(rows[0]);
-        }
+            => await rules.FirstAsync(r => r.OwnerTenantId == owner && r.Code == code, cancellationToken).ConfigureAwait(false);
 
         // 找平台规则；租户来用时，没开放给租户的当作没有
         async Task<Maybe<SysNumberingRule>> FindPlatformAsync(bool forTenant)

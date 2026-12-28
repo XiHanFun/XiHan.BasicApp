@@ -119,7 +119,7 @@ public sealed class SessionRoleQueries(SqlSugarUnitOfWork unitOfWork, IRepositor
 
         // 用户与角色各一次批量取回，不逐条查库
         var userNames = (await users.FindManyAsync([.. page.Select(static r => r.UserId).Distinct()], cancellationToken).ConfigureAwait(false)).ToDictionary(static u => u.Id, static u => u.UserName);
-        var roleRows = (await roles.FindManyAsync([.. page.Select(static r => r.RoleId).Distinct()], cancellationToken).ConfigureAwait(false)).ToDictionary(static r => r.Id);
+        var roleRows = await roles.FindMapAsync([.. page.Select(static r => r.RoleId).Distinct()], cancellationToken).ConfigureAwait(false);
         return [.. page.Select(r => new SessionRoleResponse(
             r.Id, r.SessionId, r.UserId, userNames.GetValueOrDefault(r.UserId), r.RoleId,
             roleRows.TryGetValue(r.RoleId, out var role) ? role.Name : null,

@@ -8,8 +8,6 @@ using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
@@ -83,11 +81,11 @@ public sealed class TelegramChatBindingCache(ISharedCache cache, IServiceScopeFa
     private async ValueTask<string> LoadAsync(Guid botId, long chatId, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
-            var rows = await services.GetRequiredService<IRepository<SysTelegramChatBinding, Guid>>()
-                .ListAsync(EntityQuery.All<SysTelegramChatBinding>().Where(new Specification<SysTelegramChatBinding>(b => b.BotId == botId && b.ChatId == chatId && b.Status == TelegramChatBindingStatus.Active)).Page(0, 1), ct)
+            var found = await services.GetRequiredService<IRepository<SysTelegramChatBinding, Guid>>()
+                .FirstAsync(b => b.BotId == botId && b.ChatId == chatId && b.Status == TelegramChatBindingStatus.Active, ct)
                 .ConfigureAwait(false);
-            return rows.Count == 0
-                ? string.Empty
-                : JsonSerializer.Serialize(new TelegramChatBinding(rows[0].Id, rows[0].OwnerTenantId, rows[0].OwnerKind, rows[0].OwnerKey, rows[0].OwnerName), NotificationJsonContext.Default.TelegramChatBinding);
+            return found.TryGetValue(out var binding)
+                ? JsonSerializer.Serialize(new TelegramChatBinding(binding.Id, binding.OwnerTenantId, binding.OwnerKind, binding.OwnerKey, binding.OwnerName), NotificationJsonContext.Default.TelegramChatBinding)
+                : string.Empty;
         }, cancellationToken).ConfigureAwait(false);
 }

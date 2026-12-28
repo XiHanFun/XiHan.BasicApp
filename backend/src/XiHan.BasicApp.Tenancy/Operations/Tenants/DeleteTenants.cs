@@ -6,9 +6,7 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -41,7 +39,7 @@ public sealed class DeleteTenants(IRepository<SysTenant, Guid> tenants, IReposit
             return denied;
         }
 
-        var found = (await tenants.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.Id);
+        var found = await tenants.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 找不到的、还有用户的记为逐项失败，其余照删；写库失败则整批失败
@@ -55,7 +53,7 @@ public sealed class DeleteTenants(IRepository<SysTenant, Guid> tenants, IReposit
 
             // 注册地在这个租户的人还在，就不能删
             var tenantId = tenant.TenantId;
-            var count = await users.CountAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == tenantId)), context.CancellationToken).ConfigureAwait(false);
+            var count = await users.CountAsync(u => u.HomeTenantId == tenantId, context.CancellationToken).ConfigureAwait(false);
             if (count > 0)
             {
                 failed.Add(new BatchFailure(id, TenancyErrors.HasUsers, TenancyMessages.HasUsers.L(("tenantId", tenantId), ("count", count))));

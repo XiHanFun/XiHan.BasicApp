@@ -4,7 +4,6 @@
 using Scriban.Syntax;
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.Contracts;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -229,14 +228,14 @@ public sealed class CodeGenEngine(CodeGenContextBuilder builder, IRepository<Sys
         if (codes is { Count: > 0 })
         {
             var wanted = codes.Select(static c => c.Trim()).ToList();
-            var chosen = await templates.ListAsync(EntityQuery.All<SysCodeGenTemplate>().Where(new Specification<SysCodeGenTemplate>(t => wanted.Contains(t.TemplateCode))), cancellationToken).ConfigureAwait(false);
+            var chosen = await templates.ListAsync(EntityQuery.All<SysCodeGenTemplate>().Where(t => wanted.Contains(t.TemplateCode)), cancellationToken).ConfigureAwait(false);
             return [.. chosen.OrderBy(static t => t.Order).ThenBy(static t => t.TemplateCode, StringComparer.Ordinal)];
         }
 
         // 没指定：取启用的通用模板与这种生成模式的模板
         var type = table.TemplateType;
-        var enabled = await templates.ListAsync(
-            EntityQuery.All<SysCodeGenTemplate>().Where(new Specification<SysCodeGenTemplate>(t => t.Status == CodeGenStatus.Active && (t.TemplateType == CodeGenTemplateType.Universal || t.TemplateType == type))),
+        var enabled = await templates.ListAllAsync(
+            t => t.Status == CodeGenStatus.Active && (t.TemplateType == CodeGenTemplateType.Universal || t.TemplateType == type),
             cancellationToken).ConfigureAwait(false);
         return [.. enabled.OrderBy(static t => t.Order).ThenBy(static t => t.TemplateCode, StringComparer.Ordinal)];
     }

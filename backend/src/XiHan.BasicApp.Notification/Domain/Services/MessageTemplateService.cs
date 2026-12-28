@@ -6,9 +6,7 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Infrastructure;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -163,8 +161,7 @@ public sealed class MessageTemplateService(IRepository<SysMessageTemplate, Guid>
     public async Task<bool> ExistsAsync(string owner, TemplateChannel channel, string code, string? language, CancellationToken cancellationToken)
     {
         var stored = LanguageOf(channel, language);
-        var taken = await templates.ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(t => t.OwnerTenantId == owner && t.Channel == channel && t.Code == code && t.Language == stored)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return taken.Count > 0;
+        return await templates.AnyAsync(t => t.OwnerTenantId == owner && t.Channel == channel && t.Code == code && t.Language == stored, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

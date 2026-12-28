@@ -6,7 +6,6 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Infrastructure;
 using XiHan.BasicApp.Runtime.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -83,7 +82,7 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
     /// <returns>按服务商排好的缺省机器人；一个都没有为空</returns>
     public async Task<IReadOnlyList<SysBotConfig>> DefaultsAsync(string owner, CancellationToken cancellationToken)
     {
-        var rows = await bots.ListAsync(EntityQuery.All<SysBotConfig>().Where(new Specification<SysBotConfig>(c => c.OwnerTenantId == owner && c.IsDefault && c.IsEnabled)), cancellationToken).ConfigureAwait(false);
+        var rows = await bots.ListAsync(EntityQuery.All<SysBotConfig>().Where(c => c.OwnerTenantId == owner && c.IsDefault && c.IsEnabled), cancellationToken).ConfigureAwait(false);
         return rows.GroupBy(static c => c.Provider).OrderBy(static g => g.Key).Select(static g => g.First()).ToList();
     }
 
@@ -106,7 +105,7 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
         }
 
         // 取本侧全部配置：核对编码没被占用，再看这个服务商有没有缺省，没有就由这条顶上
-        var existing =await bots.ListAsync(EntityQuery.All<SysBotConfig>().Where(new Specification<SysBotConfig>(c => c.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false);
+        var existing =await bots.ListAllAsync(c => c.OwnerTenantId == owner, cancellationToken).ConfigureAwait(false);
         if (existing.Any(c => string.Equals(c.Code, code, StringComparison.Ordinal)))
         {
             return Error.Conflict(NotificationErrors.ConfigCodeTaken, NotificationMessages.ConfigCodeTaken, MessageArguments.Of(("code", code)));
@@ -186,22 +185,14 @@ public sealed class BotConfigService(IRepository<SysBotConfig, Guid> bots, ISecr
         var provider = config.Provider;
         var id = config.Id;
         // 同一侧同一服务商只留一个缺省：撤掉原来的，与新的一起写
-        var others = await bots.ListAsync(EntityQuery.All<SysBotConfig>().Where(new Specification<SysBotConfig>(c => c.OwnerTenantId == owner && c.Provider == provider && c.IsDefault && c.Id != id)), cancellationToken).ConfigureAwait(false);
+        var others = await bots.ListAsync(EntityQuery.All<SysBotConfig>().Where(c => c.OwnerTenantId == owner && c.Provider == provider && c.IsDefault && c.Id != id), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
             other.IsDefault = false;
         }
 
         config.IsDefault = true;
-        foreach (var outcome in await bots.UpdateRangeAsync([.. others, config], cancellationToken).ConfigureAwait(false))
-        {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
-        }
-
-        return Result.Success();
+        return (await bots.UpdateRangeAsync([.. others, config], cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 
     /// <summary>

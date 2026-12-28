@@ -7,7 +7,6 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -122,7 +121,7 @@ public sealed class FieldSecurityResolver(
     /// <returns>部门 ID，没加入部门为空集</returns>
     private async Task<HashSet<Guid>> DepartmentsOfAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var own = (await memberships.ListAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.UserId == userId)), cancellationToken).ConfigureAwait(false))
+        var own = (await memberships.ListAsync(EntityQuery.All<SysUserDepartment>().Where(m => m.UserId == userId), cancellationToken).ConfigureAwait(false))
             .Select(static m => m.DepartmentId).Distinct().ToList();
         if (own.Count == 0)
         {
@@ -130,9 +129,9 @@ public sealed class FieldSecurityResolver(
         }
 
         // 闭包表里以本人部门为下级的行就是它的全部上级
-        var ancestors = (await hierarchy.ListAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(new Specification<SysDepartmentHierarchy>(h => own.Contains(h.DescendantId))), cancellationToken).ConfigureAwait(false))
+        var ancestors = (await hierarchy.ListAsync(EntityQuery.All<SysDepartmentHierarchy>().Where(h => own.Contains(h.DescendantId)), cancellationToken).ConfigureAwait(false))
             .Select(static h => h.AncestorId).Concat(own).Distinct().ToList();
-        return (await departments.ListAsync(EntityQuery.All<SysDepartment>().Where(new Specification<SysDepartment>(d => ancestors.Contains(d.Id) && d.Status == OrganizationStatus.Active)), cancellationToken).ConfigureAwait(false))
+        return (await departments.ListAsync(EntityQuery.All<SysDepartment>().Where(d => ancestors.Contains(d.Id) && d.Status == OrganizationStatus.Active), cancellationToken).ConfigureAwait(false))
             .Select(static d => d.Id).ToHashSet();
     }
 

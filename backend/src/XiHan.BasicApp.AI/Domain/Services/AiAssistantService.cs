@@ -5,7 +5,6 @@ using System.Text.Json;
 using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.AI.Infrastructure;
 using XiHan.Framework.AI.Abstractions.Tools;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -70,7 +69,7 @@ public sealed class AiAssistantService(IRepository<SysAiAssistant, Guid> assista
     /// <param name="code">编码</param>
     /// <param name="cancellationToken">取消令牌</param>
     public async Task<bool> CodeTakenAsync(string code, CancellationToken cancellationToken)
-        => await assistants.CountAsync(EntityQuery.All<SysAiAssistant>().Where(new Specification<SysAiAssistant>(a => a.Code == code)), cancellationToken).ConfigureAwait(false) > 0;
+        => await assistants.AnyAsync(a => a.Code == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 核对引用
@@ -94,8 +93,7 @@ public sealed class AiAssistantService(IRepository<SysAiAssistant, Guid> assista
         // 提示词没指定就用内置的；指定了须存在且启用
         if (promptCode is not null)
         {
-            var count = await prompts.CountAsync(EntityQuery.All<SysAiPrompt>().Where(new Specification<SysAiPrompt>(p => p.Code == promptCode && p.Status == AiStatus.Active)), cancellationToken).ConfigureAwait(false);
-            if (count == 0)
+            if (!await prompts.AnyAsync(p => p.Code == promptCode && p.Status == AiStatus.Active, cancellationToken).ConfigureAwait(false))
             {
                 return Error.Validation(AIErrors.AssistantPromptUnavailable, AIMessages.AssistantPromptUnavailable, MessageArguments.Of(("code", promptCode)));
             }
@@ -125,7 +123,7 @@ public sealed class AiAssistantService(IRepository<SysAiAssistant, Guid> assista
     /// <param name="cancellationToken">取消令牌</param>
     public async Task<Result> ClearOtherDefaultsAsync(Guid except, CancellationToken cancellationToken)
     {
-        var others = await assistants.ListAsync(EntityQuery.All<SysAiAssistant>().Where(new Specification<SysAiAssistant>(a => a.IsDefault && a.Id != except)), cancellationToken).ConfigureAwait(false);
+        var others = await assistants.ListAsync(EntityQuery.All<SysAiAssistant>().Where(a => a.IsDefault && a.Id != except), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
             other.IsDefault = false;

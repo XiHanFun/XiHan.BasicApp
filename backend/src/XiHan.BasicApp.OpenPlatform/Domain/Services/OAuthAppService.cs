@@ -7,7 +7,6 @@ using System.Text.RegularExpressions;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -136,7 +135,7 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
     /// <returns>应用</returns>
     public async Task<IReadOnlyList<SysOAuthApp>> ListOwnedAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var rows = await apps.ListAsync(EntityQuery.All<SysOAuthApp>().Where(new Specification<SysOAuthApp>(a => a.OwnerUserId == userId)), cancellationToken).ConfigureAwait(false);
+        var rows = await apps.ListAsync(EntityQuery.All<SysOAuthApp>().Where(a => a.OwnerUserId == userId), cancellationToken).ConfigureAwait(false);
         return [.. rows.OrderBy(static a => a.CreatedAt).ThenBy(static a => a.ClientId, StringComparer.Ordinal)];
     }
 
@@ -164,7 +163,7 @@ public sealed partial class OAuthAppService(IRepository<SysOAuthApp, Guid> apps,
         }
 
         // 客户端只凭 ClientId 认应用，不能重复
-        if (await apps.CountAsync(EntityQuery.All<SysOAuthApp>().Where(new Specification<SysOAuthApp>(a => a.ClientId == id)), cancellationToken).ConfigureAwait(false) > 0)
+        if (await apps.AnyAsync(a => a.ClientId == id, cancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(OpenPlatformErrors.ClientIdTaken, OpenPlatformMessages.ClientIdTaken, MessageArguments.Of(("clientId", id)));
         }

@@ -8,7 +8,6 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Infrastructure;
 using XiHan.BasicApp.Runtime.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -115,7 +114,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
     {
         // 本侧与平台的缺省一起取出来，本侧有就用本侧的，没有才用平台的
         var platform = TenantIds.Platform;
-        var rows = await emails.ListAsync(EntityQuery.All<SysEmailConfig>().Where(new Specification<SysEmailConfig>(c => (c.OwnerTenantId == owner || c.OwnerTenantId == platform) && c.IsDefault && c.IsEnabled)), cancellationToken).ConfigureAwait(false);
+        var rows = await emails.ListAsync(EntityQuery.All<SysEmailConfig>().Where(c => (c.OwnerTenantId == owner || c.OwnerTenantId == platform) && c.IsDefault && c.IsEnabled), cancellationToken).ConfigureAwait(false);
         return rows.FirstOrDefault(c => string.Equals(c.OwnerTenantId, owner, StringComparison.Ordinal)) ?? (rows.Count > 0 ? rows[0] : null);
     }
 
@@ -132,7 +131,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
     {
         // 本侧与平台的缺省一起取出来，本侧有就用本侧的，没有才用平台的
         var platform = TenantIds.Platform;
-        var rows = await sms.ListAsync(EntityQuery.All<SysSmsConfig>().Where(new Specification<SysSmsConfig>(c => (c.OwnerTenantId == owner || c.OwnerTenantId == platform) && c.IsDefault && c.IsEnabled)), cancellationToken).ConfigureAwait(false);
+        var rows = await sms.ListAsync(EntityQuery.All<SysSmsConfig>().Where(c => (c.OwnerTenantId == owner || c.OwnerTenantId == platform) && c.IsDefault && c.IsEnabled), cancellationToken).ConfigureAwait(false);
         return rows.FirstOrDefault(c => string.Equals(c.OwnerTenantId, owner, StringComparison.Ordinal)) ?? (rows.Count > 0 ? rows[0] : null);
     }
 
@@ -154,7 +153,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
         }
 
         // 取本侧全部配置：核对编码没被占用，再看有没有缺省，没有就由这条顶上
-        var existing = await emails.ListAsync(EntityQuery.All<SysEmailConfig>().Where(new Specification<SysEmailConfig>(c => c.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false);
+        var existing = await emails.ListAllAsync(c => c.OwnerTenantId == owner, cancellationToken).ConfigureAwait(false);
         if (existing.Any(c => string.Equals(c.Code, code, StringComparison.Ordinal)))
         {
             return CodeTaken(code);
@@ -222,22 +221,14 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
         var owner = config.OwnerTenantId;
         var id = config.Id;
         // 每侧只留一个缺省：撤掉原来的，与新的一起写
-        var others = await emails.ListAsync(EntityQuery.All<SysEmailConfig>().Where(new Specification<SysEmailConfig>(c => c.OwnerTenantId == owner && c.IsDefault && c.Id != id)), cancellationToken).ConfigureAwait(false);
+        var others = await emails.ListAsync(EntityQuery.All<SysEmailConfig>().Where(c => c.OwnerTenantId == owner && c.IsDefault && c.Id != id), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
             other.IsDefault = false;
         }
 
         config.IsDefault = true;
-        foreach (var outcome in await emails.UpdateRangeAsync([.. others, config], cancellationToken).ConfigureAwait(false))
-        {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
-        }
-
-        return Result.Success();
+        return (await emails.UpdateRangeAsync([.. others, config], cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 
     /// <summary>
@@ -298,7 +289,7 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
         }
 
         // 取本侧全部配置：核对编码没被占用，再看有没有缺省，没有就由这条顶上
-        var existing = await sms.ListAsync(EntityQuery.All<SysSmsConfig>().Where(new Specification<SysSmsConfig>(c => c.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false);
+        var existing = await sms.ListAllAsync(c => c.OwnerTenantId == owner, cancellationToken).ConfigureAwait(false);
         if (existing.Any(c => string.Equals(c.Code, code, StringComparison.Ordinal)))
         {
             return CodeTaken(code);
@@ -360,22 +351,14 @@ public sealed class ChannelConfigService(IRepository<SysEmailConfig, Guid> email
         var owner = config.OwnerTenantId;
         var id = config.Id;
         // 每侧只留一个缺省：撤掉原来的，与新的一起写
-        var others = await sms.ListAsync(EntityQuery.All<SysSmsConfig>().Where(new Specification<SysSmsConfig>(c => c.OwnerTenantId == owner && c.IsDefault && c.Id != id)), cancellationToken).ConfigureAwait(false);
+        var others = await sms.ListAsync(EntityQuery.All<SysSmsConfig>().Where(c => c.OwnerTenantId == owner && c.IsDefault && c.Id != id), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
             other.IsDefault = false;
         }
 
         config.IsDefault = true;
-        foreach (var outcome in await sms.UpdateRangeAsync([.. others, config], cancellationToken).ConfigureAwait(false))
-        {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
-        }
-
-        return Result.Success();
+        return (await sms.UpdateRangeAsync([.. others, config], cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 
     /// <summary>

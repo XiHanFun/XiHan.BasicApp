@@ -8,9 +8,7 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Infrastructure;
 using XiHan.BasicApp.Runtime.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -73,7 +71,7 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
     /// <returns>机器人与 chat ID</returns>
     public async Task<IReadOnlyList<(SysTelegramBot Bot, string ChatId)>> BroadcastTargetsAsync(CancellationToken cancellationToken)
     {
-        var rows = await bots.ListAsync(EntityQuery.All<SysTelegramBot>().Where(new Specification<SysTelegramBot>(b => b.IsEnabled && b.BroadcastChatIds != null)), cancellationToken).ConfigureAwait(false);
+        var rows = await bots.ListAllAsync(b => b.IsEnabled && b.BroadcastChatIds != null, cancellationToken).ConfigureAwait(false);
         return rows.OrderBy(static b => b.Order).ThenBy(static b => b.Name, StringComparer.Ordinal)
             .SelectMany(static b => Split(b.BroadcastChatIds).Select(chat => (b, chat)))
             .ToList();
@@ -258,8 +256,7 @@ public sealed partial class TelegramBotService(IRepository<SysTelegramBot, Guid>
         // 名称不能与别的机器人重复
         var name = draft.Name.Trim();
         var id = bot.Id;
-        var taken = await bots.ListAsync(EntityQuery.All<SysTelegramBot>().Where(new Specification<SysTelegramBot>(b => b.Name == name && b.Id != id)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        if (taken.Count > 0)
+        if (await bots.AnyAsync(b => b.Name == name && b.Id != id, cancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(NotificationErrors.TelegramBotNameTaken, NotificationMessages.TelegramBotNameTaken, MessageArguments.Of(("name", name)));
         }

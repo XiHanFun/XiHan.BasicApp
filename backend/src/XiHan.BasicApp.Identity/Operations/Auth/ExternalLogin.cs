@@ -9,10 +9,8 @@ using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Infrastructure.External;
 using XiHan.Framework.Caching.Abstractions.Caches;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -92,13 +90,12 @@ public sealed class ExternalLogin(
         // 按注册地、提供商与第三方账号找绑定；没绑过就不让登录，不自动建号
         var providerType = ticket.ProviderType;
         var providerKey = ticket.Identity.ProviderKey;
-        var rows = await bindings.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(new Specification<SysUserExternalLogin>(b => b.HomeTenantId == tenant && b.Provider == providerType && b.ProviderKey == providerKey)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
-        if (rows.Count == 0)
+        var bound = await bindings.FirstAsync(b => b.HomeTenantId == tenant && b.Provider == providerType && b.ProviderKey == providerKey, context.CancellationToken).ConfigureAwait(false);
+        if (!bound.TryGetValue(out var binding))
         {
             return Error.Denied(IdentityErrors.ExternalLoginNotBound, IdentityMessages.ExternalLoginNotBound, MessageArguments.Of(("provider", ticket.Provider)));
         }
 
-        var binding = rows[0];
         var found = await users.FindAsync(binding.UserId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var user))
         {

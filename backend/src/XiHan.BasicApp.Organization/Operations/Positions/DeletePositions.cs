@@ -4,9 +4,7 @@
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -39,7 +37,7 @@ public sealed class DeletePositions(IRepository<SysPosition, Guid> positions, IR
             return scope.Error!;
         }
 
-        var found = (await positions.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
+        var found = await positions.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐项处理：不能删的记进失败清单，不影响其余的
@@ -53,7 +51,7 @@ public sealed class DeletePositions(IRepository<SysPosition, Guid> positions, IR
 
             // 还有人在这个岗位上就不删，先让操作人改掉他们的岗位
             var positionId = position.Id;
-            if (await memberships.CountAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.PositionId == positionId)), context.CancellationToken).ConfigureAwait(false) > 0)
+            if (await memberships.AnyAsync(m => m.PositionId == positionId, context.CancellationToken).ConfigureAwait(false))
             {
                 failed.Add(new BatchFailure(id, OrganizationErrors.PositionInUse, OrganizationMessages.PositionInUse.L(("name", position.Name))));
                 continue;

@@ -85,7 +85,7 @@ public sealed class ListTenantQuotas(IRepository<SysTenant, Guid> tenants, Tenan
             return denied;
         }
 
-        var all = await tenants.ListAsync(EntityQuery.All<SysTenant>(), context.CancellationToken).ConfigureAwait(false);
+        var all = await tenants.ListAllAsync(EntityQuery.All<SysTenant>(), context.CancellationToken).ConfigureAwait(false);
         var views = await quotas.ViewsAsync([.. all.OrderBy(static t => t.Order).ThenBy(static t => t.TenantId, StringComparer.Ordinal)], context.CancellationToken).ConfigureAwait(false);
         return new TenantQuotasResponse([.. views.Where(v => !request.OverOnly || v.IsOverSeats || v.IsOverStorage).Select(TenantQuotaResponse.From)]);
     }

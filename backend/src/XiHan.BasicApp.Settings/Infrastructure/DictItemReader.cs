@@ -6,8 +6,6 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Settings.Infrastructure;
@@ -34,7 +32,7 @@ public sealed class DictItemReader(DictOptionSets sets, IServiceScopeFactory sco
         {
             // 平台主体两个条件是同一侧，租户读到自己的与平台的
             var dicts = await services.GetRequiredService<IRepository<SysDict, Guid>>()
-                .ListAsync(EntityQuery.All<SysDict>().Where(new Specification<SysDict>(d => (d.OwnerTenantId == side || d.OwnerTenantId == TenantIds.Platform) && d.Status == SettingStatus.Active)), ct)
+                .ListAllAsync(d => (d.OwnerTenantId == side || d.OwnerTenantId == TenantIds.Platform) && d.Status == SettingStatus.Active, ct)
                 .ConfigureAwait(false);
             return dicts.OrderBy(static d => d.Order).ThenBy(static d => d.Code, StringComparer.Ordinal).Select(static d => new DictSummary(d.Code, d.Name)).ToList();
         }, cancellationToken);

@@ -4,7 +4,6 @@
 using XiHan.BasicApp.Contracts.Users;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -98,12 +97,10 @@ public sealed class DepartmentUserImport(
             membership.RecordJoined(now);
             return membership;
         }).ToList();
-        foreach (var outcome in await memberships.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false))
+        var added = (await memberships.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (added.IsFailure)
         {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
+            return added;
         }
 
         // 部门的成员数变了，缓存失效
@@ -131,7 +128,7 @@ public sealed class DepartmentUserImport(
     private async Task<Dictionary<string, Guid>> ResolveAsync(IReadOnlyList<UserImportLine> wanted, CancellationToken cancellationToken)
     {
         var codes = wanted.Select(static l => l.DepartmentCode!).Distinct(StringComparer.Ordinal).ToList();
-        var rows = await departments.ListAsync(EntityQuery.All<SysDepartment>().Where(new Specification<SysDepartment>(d => codes.Contains(d.Code))), cancellationToken).ConfigureAwait(false);
+        var rows = await departments.ListAsync(EntityQuery.All<SysDepartment>().Where(d => codes.Contains(d.Code)), cancellationToken).ConfigureAwait(false);
         return rows.ToDictionary(static d => d.Code, static d => d.Id, StringComparer.Ordinal);
     }
 }

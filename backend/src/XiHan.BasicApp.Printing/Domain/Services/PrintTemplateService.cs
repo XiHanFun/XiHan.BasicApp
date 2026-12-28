@@ -5,9 +5,7 @@ using System.Text.Json;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Printing.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions.Permissions;
@@ -83,7 +81,7 @@ public sealed class PrintTemplateService(IRepository<SysPrintTemplate, Guid> tem
     /// <param name="code">模板编码</param>
     /// <param name="cancellationToken">取消令牌</param>
     public async ValueTask<bool> CodeTakenAsync(string side, string code, CancellationToken cancellationToken)
-        => await templates.CountAsync(EntityQuery.All<SysPrintTemplate>().Where(new Specification<SysPrintTemplate>(t => t.OwnerTenantId == side && t.TemplateCode == code)), cancellationToken).ConfigureAwait(false) > 0;
+        => await templates.AnyAsync(t => t.OwnerTenantId == side && t.TemplateCode == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 规整并核对数据源编码

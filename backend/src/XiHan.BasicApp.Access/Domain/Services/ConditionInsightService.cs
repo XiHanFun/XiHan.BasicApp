@@ -7,8 +7,6 @@ using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Access.Operations.PermissionConditions;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions.Conditions;
@@ -172,7 +170,7 @@ public sealed class ConditionInsightService(
     public async Task<ConditionInventoryResponse> InventoryAsync(string owner, Func<Error, string> localize, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(localize);
-        var rows = await conditionRows.ListAsync(EntityQuery.All<SysPermissionCondition>().Where(new Specification<SysPermissionCondition>(c => c.OwnerTenantId == owner)), cancellationToken).ConfigureAwait(false);
+        var rows = await conditionRows.ListAllAsync(c => c.OwnerTenantId == owner, cancellationToken).ConfigureAwait(false);
         // 每个主体此刻还在的绑定；主体已删或停用时取不到，当作一个都不在
         var active = new Dictionary<(GrantSubjectKind, Guid), HashSet<(string, PermissionAction)>>();
         var names = new Dictionary<Guid, string>();
@@ -298,7 +296,7 @@ public sealed class ConditionInsightService(
         // 下级角色继承上级的授权，所以连下级的成员一起算
         var graph = await hierarchy.GraphOfAsync(owner, cancellationToken).ConfigureAwait(false);
         var roleIds = graph.DescendantsOf(subjectId).Select(static d => d.RoleId).Append(subjectId).ToList();
-        var rows = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.OwnerTenantId == owner && roleIds.Contains(m.RoleId))), cancellationToken).ConfigureAwait(false);
+        var rows = await members.ListAllAsync(m => m.OwnerTenantId == owner && roleIds.Contains(m.RoleId), cancellationToken).ConfigureAwait(false);
         // 不在有效期内的指派不算，同一人在几个角色里只算一次
         return [.. rows.Where(m => m.IsEffectiveAt(time)).Select(static m => m.UserId).Distinct()];
     }

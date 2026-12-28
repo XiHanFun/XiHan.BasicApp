@@ -7,7 +7,6 @@ using XiHan.BasicApp.Contracts.Events;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.Webhooks;
 using XiHan.BasicApp.Runtime.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -82,7 +81,7 @@ public sealed class WebhookSubscriptionService(IRepository<SysWebhookSubscriptio
     /// <returns>订阅</returns>
     public async Task<IReadOnlyList<SysWebhookSubscription>> ListOwnedAsync(string side, Guid userId, CancellationToken cancellationToken)
     {
-        var rows = await subscriptions.ListAsync(EntityQuery.All<SysWebhookSubscription>().Where(new Specification<SysWebhookSubscription>(s => s.OwnerTenantId == side && s.UserId == userId)), cancellationToken).ConfigureAwait(false);
+        var rows = await subscriptions.ListAsync(EntityQuery.All<SysWebhookSubscription>().Where(s => s.OwnerTenantId == side && s.UserId == userId), cancellationToken).ConfigureAwait(false);
         return [.. rows.OrderBy(static s => s.CreatedAt).ThenBy(static s => s.Id)];
     }
 

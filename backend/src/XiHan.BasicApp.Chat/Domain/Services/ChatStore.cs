@@ -406,7 +406,7 @@ public sealed class ChatStore(SideRows rows, SqlSugarUnitOfWork unitOfWork, IRep
     public async Task<IReadOnlyDictionary<Guid, SysUser>> UsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
     {
         var ids = userIds.Where(static id => id != Guid.Empty).Distinct().ToList();
-        return ids.Count == 0 ? new Dictionary<Guid, SysUser>() : (await users.FindManyAsync(ids, cancellationToken).ConfigureAwait(false)).ToDictionary(static u => u.Id);
+        return await users.FindMapAsync(ids, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

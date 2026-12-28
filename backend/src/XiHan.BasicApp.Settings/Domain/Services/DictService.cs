@@ -1,10 +1,10 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Linq.Expressions;
 using System.Text.Json;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Settings.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -34,10 +34,10 @@ public sealed class DictService(IRepository<SysDict, Guid> dicts, IRepository<Sy
     public async Task<bool> IsCodeTakenAsync(string code, string owner, CancellationToken cancellationToken)
     {
         const string platform = TenantIds.Platform;
-        var specification = TenantIds.IsPlatform(owner)
-            ? new Specification<SysDict>(d => d.Code == code)
-            : new Specification<SysDict>(d => d.Code == code && (d.OwnerTenantId == owner || d.OwnerTenantId == platform));
-        return await dicts.CountAsync(EntityQuery.All<SysDict>().Where(specification), cancellationToken).ConfigureAwait(false) > 0;
+        Expression<Func<SysDict, bool>> taken = TenantIds.IsPlatform(owner)
+            ? d => d.Code == code
+            : d => d.Code == code && (d.OwnerTenantId == owner || d.OwnerTenantId == platform);
+        return await dicts.AnyAsync(taken, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -50,11 +50,8 @@ public sealed class DictService(IRepository<SysDict, Guid> dicts, IRepository<Sy
     public async Task<Maybe<SysDict>> FindVisibleByCodeAsync(string code, string owner, CancellationToken cancellationToken)
     {
         const string platform = TenantIds.Platform;
-        var rows = await dicts.ListAsync(
-            EntityQuery.All<SysDict>().Where(new Specification<SysDict>(d => d.Code == code && (d.OwnerTenantId == owner || d.OwnerTenantId == platform))),
-            cancellationToken).ConfigureAwait(false);
         // 平台与本租户之间不会同码，最多一条
-        return rows.Count == 0 ? Maybe.None<SysDict>() : Maybe.Some(rows[0]);
+        return await dicts.FirstAsync(d => d.Code == code && (d.OwnerTenantId == owner || d.OwnerTenantId == platform), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -83,29 +80,13 @@ public sealed class DictService(IRepository<SysDict, Guid> dicts, IRepository<Sy
     /// 字典的全部项（按主键排序）
     /// </summary>
     /// <remarks>
-    /// 编码唯一、无环与缺省项唯一都要看全部项，不能截断：一次查询最多取 <see cref="EntityQuery.DefaultMaxTake"/> 条，
-    /// 按主键排序逐页取到不足一页为止
+    /// 编码唯一、无环与缺省项唯一都要看全部项，不能截断
     /// </remarks>
     /// <param name="dictId">字典主键</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>全部字典项，含停用的</returns>
     public async Task<IReadOnlyList<SysDictItem>> ItemsOfAsync(Guid dictId, CancellationToken cancellationToken)
-    {
-        var specification = new Specification<SysDictItem>(i => i.DictId == dictId);
-        var all = new List<SysDictItem>();
-        while (true)
-        {
-            var page = await items.ListAsync(
-                EntityQuery.All<SysDictItem>().Where(specification).OrderBy(static i => i.Id).Page(all.Count, EntityQuery.DefaultMaxTake),
-                cancellationToken).ConfigureAwait(false);
-            all.AddRange(page);
-            // 不足一页，后面没有了
-            if (page.Count < EntityQuery.DefaultMaxTake)
-            {
-                return all;
-            }
-        }
-    }
+        => await items.ListAllAsync(i => i.DictId == dictId, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 深度优先展平字典项
@@ -250,7 +231,7 @@ public sealed class DictService(IRepository<SysDict, Guid> dicts, IRepository<Sy
     /// <returns>有一项写入失败就返回那个失败</returns>
     public async Task<Result> ClearOtherDefaultsAsync(Guid dictId, Guid keep, CancellationToken cancellationToken)
     {
-        var others = await items.ListAsync(EntityQuery.All<SysDictItem>().Where(new Specification<SysDictItem>(i => i.DictId == dictId && i.IsDefault && i.Id != keep)), cancellationToken).ConfigureAwait(false);
+        var others = await items.ListAsync(EntityQuery.All<SysDictItem>().Where(i => i.DictId == dictId && i.IsDefault && i.Id != keep), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
             other.IsDefault = false;

@@ -4,8 +4,6 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Organization.Domain.Entities;
-using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -38,17 +36,16 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
     /// <returns>用户的覆盖；没有即按角色</returns>
     public async Task<Maybe<UserDataScopeView>> FindAsync(string owner, Guid userId, CancellationToken cancellationToken)
     {
-        var rows = await scopes.ListAsync(EntityQuery.All<SysUserDataScope>().Where(new Specification<SysUserDataScope>(s => s.OwnerTenantId == owner && s.UserId == userId)), cancellationToken).ConfigureAwait(false);
-        if (rows.Count == 0)
+        if (!(await scopes.FirstAsync(s => s.OwnerTenantId == owner && s.UserId == userId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var row))
         {
             return default;
         }
 
         // 只有自定义范围才带部门
-        var custom = rows[0].DataScope == DataScope.Custom
+        var custom = row.DataScope == DataScope.Custom
             ? (await DepartmentsAsync(owner, userId, cancellationToken).ConfigureAwait(false)).Select(static d => (d.DepartmentId, d.IncludeChildren)).ToList()
             : [];
-        return Maybe.Some(new UserDataScopeView(rows[0], custom));
+        return Maybe.Some(new UserDataScopeView(row, custom));
     }
 
     /// <summary>
@@ -84,9 +81,9 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
             }
         }
 
-        var existing = await scopes.ListAsync(EntityQuery.All<SysUserDataScope>().Where(new Specification<SysUserDataScope>(s => s.OwnerTenantId == owner && s.UserId == userId)), cancellationToken).ConfigureAwait(false);
+        var existing = await scopes.ListAsync(EntityQuery.All<SysUserDataScope>().Where(s => s.OwnerTenantId == owner && s.UserId == userId), cancellationToken).ConfigureAwait(false);
         var oldDepartments = await DepartmentsAsync(owner, userId, cancellationToken).ConfigureAwait(false);
-        // 先删旧的覆盖行与部门行，再写新的；几步做完逐行看结果，有一行失败就返回那个失败
+        // 先删旧的覆盖行与部门行，再写新的；几步做完再看结果，有一行失败就返回那个失败
         foreach (var outcomes in new[]
         {
             existing.Count > 0 ? await scopes.RemoveRangeAsync(existing, cancellationToken).ConfigureAwait(false) : [],
@@ -95,12 +92,10 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
             wanted.Count > 0 ? await departments.AddRangeAsync(wanted.Select(d => new SysUserDataScopeDepartment { Id = ids.NewId(), OwnerTenantId = owner, UserId = userId, DepartmentId = d.DepartmentId, IncludeChildren = d.IncludeChildren }).ToList(), cancellationToken).ConfigureAwait(false) : [],
         })
         {
-            foreach (var outcome in outcomes)
+            var written = outcomes.FirstFailure();
+            if (written.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome;
-                }
+                return written;
             }
         }
 
@@ -111,12 +106,12 @@ public sealed class UserDataScopeService(IRepository<SysUserDataScope, Guid> sco
     /// 用户的自定义部门行
     /// </summary>
     /// <remarks>
-    /// 部门数没有上限，逐页读完：少读的部门就展开不到
+    /// 部门数没有上限，要读全：少读的部门就展开不到
     /// </remarks>
     /// <param name="owner">所属侧</param>
     /// <param name="userId">用户</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>部门行；没有为空列表</returns>
-    private Task<IReadOnlyList<SysUserDataScopeDepartment>> DepartmentsAsync(string owner, Guid userId, CancellationToken cancellationToken)
-        => departments.ListAllAsync(new Specification<SysUserDataScopeDepartment>(d => d.OwnerTenantId == owner && d.UserId == userId), cancellationToken);
+    private ValueTask<IReadOnlyList<SysUserDataScopeDepartment>> DepartmentsAsync(string owner, Guid userId, CancellationToken cancellationToken)
+        => departments.ListAllAsync(d => d.OwnerTenantId == owner && d.UserId == userId, cancellationToken);
 }

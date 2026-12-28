@@ -9,9 +9,7 @@ using XiHan.BasicApp.Contracts.Assistants;
 using XiHan.Framework.AI.Abstractions.Chat;
 using XiHan.Framework.AI.Abstractions.Knowledge;
 using XiHan.Framework.AI.Mcp;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Localization.Abstractions.Messages;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -48,7 +46,7 @@ public sealed class AiChatAssistants(
     public async ValueTask<Result<IReadOnlyList<ChatAssistantInfo>>> ListAvailableAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        var rows = await assistants.ListAsync(EntityQuery.All<SysAiAssistant>().Where(new Specification<SysAiAssistant>(a => a.Status == AiStatus.Active)), context.CancellationToken).ConfigureAwait(false);
+        var rows = await assistants.ListAllAsync(a => a.Status == AiStatus.Active, context.CancellationToken).ConfigureAwait(false);
         return rows.OrderBy(static a => a.Order).ThenBy(static a => a.Name, StringComparer.Ordinal).Select(InfoOf).ToList();
     }
 
@@ -160,9 +158,9 @@ public sealed class AiChatAssistants(
         }
 
         // 配了就只认启用中的：停用或删掉了即回复失败，不悄悄换成缺省的
-        var rows = await prompts.ListAsync(EntityQuery.All<SysAiPrompt>().Where(new Specification<SysAiPrompt>(p => p.Code == code && p.Status == AiStatus.Active)), context.CancellationToken).ConfigureAwait(false);
-        return rows.Count > 0
-            ? rows[0].Content
+        var found = await prompts.FirstAsync(p => p.Code == code && p.Status == AiStatus.Active, context.CancellationToken).ConfigureAwait(false);
+        return found.TryGetValue(out var prompt)
+            ? prompt.Content
             : Error.Unavailable(AIErrors.AssistantPromptDisabled, AIMessages.AssistantPromptDisabled, MessageArguments.Of(("code", code)));
     }
 

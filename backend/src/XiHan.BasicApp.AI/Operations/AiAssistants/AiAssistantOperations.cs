@@ -345,7 +345,7 @@ public sealed class DeleteAiAssistants(IRepository<SysAiAssistant, Guid> assista
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = (await assistants.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static a => a.Id);
+        var found = await assistants.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐项删除：找不到的记进失败，不影响其余；写库出错才让整个调用失败，已删的一并回滚

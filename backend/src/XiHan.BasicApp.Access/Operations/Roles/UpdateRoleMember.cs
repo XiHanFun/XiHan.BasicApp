@@ -9,9 +9,7 @@ using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -70,14 +68,13 @@ public sealed class UpdateRoleMember(RoleService service, IRepository<SysUserRol
 
         var roleId = role.Id;
         var userId = request.UserId;
-        var rows = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId && m.UserId == userId)), context.CancellationToken).ConfigureAwait(false);
+        var assigned = await members.FirstAsync(m => m.RoleId == roleId && m.UserId == userId, context.CancellationToken).ConfigureAwait(false);
         // 只能改已有的指派：没指派过，或人已不在这一侧，都按不是成员处理
-        if (rows.Count == 0 || !(await users.FindWithSupportAsync(userId, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user))
+        if (!assigned.TryGetValue(out var row) || !(await users.FindWithSupportAsync(userId, owner, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var user))
         {
             return Error.NotFound(AccessErrors.MemberNotFound, AccessMessages.MemberNotFound, MessageArguments.Of(("id", userId)));
         }
 
-        var row = rows[0];
         var now = clock.GetUtcNow();
         // 指派已到期、又改成没到期的，等于重新持有这个角色，要再过一遍约束规则
         if (row.ExpiresAt is { } expired && expired <= now && (request.ExpiresAt is null || request.ExpiresAt > now))

@@ -7,9 +7,7 @@ using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -56,22 +54,22 @@ public sealed class TelegramChatLanguages(ISharedCache cache, IServiceScopeFacto
         var written = await StoreScope.WriteAsync(scopes, async (services, ct) =>
         {
             var chats = services.GetRequiredService<IRepository<SysTelegramChat, Guid>>();
-            var rows = await chats.ListAsync(EntityQuery.All<SysTelegramChat>().Where(new Specification<SysTelegramChat>(c => c.BotId == botId && c.ChatId == chatId)).Page(0, 1), ct).ConfigureAwait(false);
+            var found = await chats.FirstAsync(c => c.BotId == botId && c.ChatId == chatId, ct).ConfigureAwait(false);
             // 清除：有这一行就删掉，没有就已经是缺省语言
             if (language is null)
             {
-                return rows.Count == 0 ? Result.Success() : await chats.RemoveAsync(rows[0], ct).ConfigureAwait(false);
+                return found.TryGetValue(out var cleared) ? await chats.RemoveAsync(cleared, ct).ConfigureAwait(false) : Result.Success();
             }
 
             // 头一次设语言，新建这一行
-            if (rows.Count == 0)
+            if (!found.TryGetValue(out var chat))
             {
                 var added = await chats.AddAsync(new SysTelegramChat { Id = services.GetRequiredService<IIdGenerator<Guid>>().NewId(), BotId = botId, ChatId = chatId, Language = language }, ct).ConfigureAwait(false);
                 return added.IsFailure ? added.Error! : Result.Success();
             }
 
-            rows[0].Language = language;
-            return await chats.UpdateAsync(rows[0], ct).ConfigureAwait(false);
+            chat.Language = language;
+            return await chats.UpdateAsync(chat, ct).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
         if (written.IsSuccess)
         {
@@ -102,9 +100,9 @@ public sealed class TelegramChatLanguages(ISharedCache cache, IServiceScopeFacto
     private async ValueTask<string> LoadAsync(Guid botId, long chatId, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
-            var rows = await services.GetRequiredService<IRepository<SysTelegramChat, Guid>>()
-                .ListAsync(EntityQuery.All<SysTelegramChat>().Where(new Specification<SysTelegramChat>(c => c.BotId == botId && c.ChatId == chatId)).Page(0, 1), ct)
+            var found = await services.GetRequiredService<IRepository<SysTelegramChat, Guid>>()
+                .FirstAsync(c => c.BotId == botId && c.ChatId == chatId, ct)
                 .ConfigureAwait(false);
-            return rows.Count == 0 ? string.Empty : rows[0].Language;
+            return found.TryGetValue(out var chat) ? chat.Language : string.Empty;
         }, cancellationToken).ConfigureAwait(false);
 }

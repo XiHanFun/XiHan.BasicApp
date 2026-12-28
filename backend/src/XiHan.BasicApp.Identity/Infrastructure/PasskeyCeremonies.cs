@@ -10,7 +10,6 @@ using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -73,7 +72,7 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
     /// <returns>按登记时间排序</returns>
     public async Task<IReadOnlyList<SysUserPasskey>> ListAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var rows = await passkeys.ListAsync(EntityQuery.All<SysUserPasskey>().Where(new Specification<SysUserPasskey>(p => p.UserId == userId)), cancellationToken).ConfigureAwait(false);
+        var rows = await passkeys.ListAsync(EntityQuery.All<SysUserPasskey>().Where(p => p.UserId == userId), cancellationToken).ConfigureAwait(false);
         return [.. rows.OrderBy(static p => p.CreatedAt)];
     }
 
@@ -87,8 +86,7 @@ public sealed class PasskeyCeremonies(ISharedCache cache, IRepository<SysUserPas
     {
         // 凭据 ID 太长建不了索引，按它的散列找
         var hash = CredentialHashOf(credentialId);
-        var rows = await passkeys.ListAsync(EntityQuery.All<SysUserPasskey>().Where(new Specification<SysUserPasskey>(p => p.CredentialHash == hash)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? null : rows[0];
+        return (await passkeys.FirstAsync(p => p.CredentialHash == hash, cancellationToken).ConfigureAwait(false)).TryGetValue(out var row) ? row : null;
     }
 
     /// <summary>

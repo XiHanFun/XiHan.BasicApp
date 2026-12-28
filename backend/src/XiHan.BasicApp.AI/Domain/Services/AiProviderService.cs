@@ -5,7 +5,6 @@ using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.AI.Abstractions.Providers;
 using XiHan.Framework.AI.OpenAI;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -111,7 +110,7 @@ public sealed class AiProviderService(IRepository<SysAiProvider, Guid> providers
     /// <param name="code">编码</param>
     /// <param name="cancellationToken">取消令牌</param>
     public async Task<bool> CodeTakenAsync(string code, CancellationToken cancellationToken)
-        => await providers.CountAsync(EntityQuery.All<SysAiProvider>().Where(new Specification<SysAiProvider>(p => p.Code == code)), cancellationToken).ConfigureAwait(false) > 0;
+        => await providers.AnyAsync(p => p.Code == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 加密 API 密钥
@@ -137,7 +136,7 @@ public sealed class AiProviderService(IRepository<SysAiProvider, Guid> providers
     /// <param name="cancellationToken">取消令牌</param>
     public async Task<Result> ClearOtherDefaultsAsync(Guid except, CancellationToken cancellationToken)
     {
-        var others = await providers.ListAsync(EntityQuery.All<SysAiProvider>().Where(new Specification<SysAiProvider>(p => p.IsDefault && p.Id != except)), cancellationToken).ConfigureAwait(false);
+        var others = await providers.ListAsync(EntityQuery.All<SysAiProvider>().Where(p => p.IsDefault && p.Id != except), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
             other.IsDefault = false;

@@ -6,7 +6,6 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -49,7 +48,7 @@ public sealed class MyTenants(IRepository<SysUser, Guid> users, IRepository<SysT
         var current = security.Tenant?.Id;
         var now = clock.GetUtcNow();
         // 成员关系的生效期现算：还没生效、已到期的不算
-        var memberships = (await members.ListAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.UserId == userId)), context.CancellationToken).ConfigureAwait(false))
+        var memberships = (await members.ListAllAsync(m => m.UserId == userId, context.CancellationToken).ConfigureAwait(false))
             .Where(m => m.IsInEffect(now)).ToList();
         var wanted = memberships.Select(static m => m.TenantId).ToList();
         // 注册地是租户的加上注册地；注册地是平台的没有注册地租户
@@ -63,8 +62,8 @@ public sealed class MyTenants(IRepository<SysUser, Guid> users, IRepository<SysT
         {
             var ids = wanted.Distinct().ToList();
             // 停用、到期的租户进不去，不列出来
-            var rows = await tenants.ListAsync(
-                EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => ids.Contains(t.TenantId) && t.Status == TenantStatus.Active)).OrderBy(static t => t.Order).OrderBy(static t => t.TenantId),
+            var rows = await tenants.ListAllAsync(
+                EntityQuery.All<SysTenant>().Where(t => ids.Contains(t.TenantId) && t.Status == TenantStatus.Active).OrderBy(static t => t.Order).OrderBy(static t => t.TenantId),
                 context.CancellationToken).ConfigureAwait(false);
             var joined = memberships.ToDictionary(static m => m.TenantId);
             foreach (var tenant in rows)

@@ -8,7 +8,6 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Access.Infrastructure;
@@ -94,7 +93,7 @@ public sealed class PermissionRules(ISharedCache cache, IServiceScopeFactory sco
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var rows = await services.GetRequiredService<IRepository<SysPermissionRule, Guid>>()
-                .ListAllAsync(new Specification<SysPermissionRule>(r => r.OwnerTenantId == owner && r.SubjectKind == kind && r.SubjectId == subjectId), ct)
+                .ListAllAsync(r => r.OwnerTenantId == owner && r.SubjectKind == kind && r.SubjectId == subjectId, ct)
                 .ConfigureAwait(false);
             return string.Join('\n', rows.Select(static r => string.Join('\t', r.Permission, ((int)r.Action).ToString(CultureInfo.InvariantCulture), Encode(r.EffectiveAt), Encode(r.ExpiresAt))));
         }, cancellationToken).ConfigureAwait(false);

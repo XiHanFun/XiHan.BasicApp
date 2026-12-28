@@ -7,7 +7,6 @@ using Microsoft.IdentityModel.Tokens;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -194,7 +193,7 @@ public sealed class OAuthSigningKeys(IServiceScopeFactory scopes, ISecretProtect
         return await StoreScope.ReadAsync(scopes, async (services, ct) =>
         {
             var rows = await services.GetRequiredService<IRepository<SysOAuthSigningKey, Guid>>()
-                .ListAsync(EntityQuery.All<SysOAuthSigningKey>().Where(new Specification<SysOAuthSigningKey>(static k => k.IsActive)), ct).ConfigureAwait(false);
+                .ListAsync(EntityQuery.All<SysOAuthSigningKey>().Where(static k => k.IsActive), ct).ConfigureAwait(false);
             var usable = new List<SysOAuthSigningKey>();
             var keys = new Dictionary<string, RsaSecurityKey>(StringComparer.Ordinal);
             foreach (var row in rows.OrderBy(static k => k.CreatedAt).ThenBy(static k => k.KeyId, StringComparer.Ordinal))

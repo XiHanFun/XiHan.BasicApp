@@ -4,7 +4,6 @@
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.OAuth;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -29,7 +28,7 @@ public sealed class OAuthSigningKeyService(IRepository<SysOAuthSigningKey, Guid>
     /// <returns>密钥</returns>
     public async Task<IReadOnlyList<SysOAuthSigningKey>> ListAsync(CancellationToken cancellationToken)
     {
-        var rows = await keys.ListAsync(EntityQuery.All<SysOAuthSigningKey>(), cancellationToken).ConfigureAwait(false);
+        var rows = await keys.ListAllAsync(EntityQuery.All<SysOAuthSigningKey>(), cancellationToken).ConfigureAwait(false);
         return [.. rows.OrderByDescending(static k => k.CreatedAt).ThenBy(static k => k.KeyId, StringComparer.Ordinal)];
     }
 
@@ -115,5 +114,5 @@ public sealed class OAuthSigningKeyService(IRepository<SysOAuthSigningKey, Guid>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>含已公布、还没接替签名的</returns>
     private async Task<IReadOnlyList<SysOAuthSigningKey>> ActiveAsync(CancellationToken cancellationToken)
-        => await keys.ListAsync(EntityQuery.All<SysOAuthSigningKey>().Where(new Specification<SysOAuthSigningKey>(static k => k.IsActive)), cancellationToken).ConfigureAwait(false);
+        => await keys.ListAsync(EntityQuery.All<SysOAuthSigningKey>().Where(static k => k.IsActive), cancellationToken).ConfigureAwait(false);
 }

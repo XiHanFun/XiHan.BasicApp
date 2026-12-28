@@ -7,10 +7,8 @@ using XiHan.BasicApp.AI.Queries;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Paging;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -209,10 +207,10 @@ public sealed class DeleteAiPrompts(IRepository<SysAiPrompt, Guid> prompts, IRep
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = (await prompts.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
+        var found = await prompts.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         // 先一次查出这批里哪些还被助手引用
         var codes = found.Values.Select(static p => p.Code).ToList();
-        var referencing = await assistants.ListAsync(EntityQuery.All<SysAiAssistant>().Where(new Specification<SysAiAssistant>(a => codes.Contains(a.PromptCode!))), context.CancellationToken).ConfigureAwait(false);
+        var referencing = await assistants.ListAllAsync(a => codes.Contains(a.PromptCode!), context.CancellationToken).ConfigureAwait(false);
         var inUse = referencing.Select(static a => a.PromptCode).OfType<string>().ToHashSet(StringComparer.Ordinal);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();

@@ -4,7 +4,6 @@
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -45,10 +44,10 @@ public sealed class ListTenantMembers(IRepository<SysTenantMember, Guid> members
             return Error.NotFound(TenancyErrors.TenantNotFound, TenancyMessages.TenantNotFound, MessageArguments.Of(("id", tenantId)));
         }
 
-        var rows = await members.ListAsync(
-            EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId)).OrderBy(static m => m.CreatedAt),
+        var rows = await members.ListAllAsync(
+            EntityQuery.All<SysTenantMember>().Where(m => m.TenantId == tenantId).OrderBy(static m => m.CreatedAt),
             context.CancellationToken).ConfigureAwait(false);
-        var people = (await users.FindManyAsync(rows.Select(static m => m.UserId).Distinct().ToList(), context.CancellationToken).ConfigureAwait(false)).ToDictionary(static u => u.Id);
+        var people = await users.FindMapAsync(rows.Select(static m => m.UserId).Distinct().ToList(), context.CancellationToken).ConfigureAwait(false);
         var items = new List<TenantMemberResponse>(rows.Count);
         foreach (var row in rows)
         {

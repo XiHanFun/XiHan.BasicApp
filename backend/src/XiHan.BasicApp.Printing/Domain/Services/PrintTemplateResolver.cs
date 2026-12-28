@@ -8,8 +8,6 @@ using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -113,10 +111,10 @@ public sealed class PrintTemplateResolver(IRepository<SysPrintTemplate, Guid> te
     /// <returns>模板的 JSON，没有为空串，「没有」也这样进缓存</returns>
     private async ValueTask<string> LoadAsync(string side, string code, CancellationToken cancellationToken)
     {
-        var rows = await templates.ListAsync(
-            EntityQuery.All<SysPrintTemplate>().Where(new Specification<SysPrintTemplate>(t => t.OwnerTenantId == side && t.TemplateCode == code && t.Status == PrintTemplateStatus.Active)).Page(0, 1),
+        var found = await templates.FirstAsync(
+            t => t.OwnerTenantId == side && t.TemplateCode == code && t.Status == PrintTemplateStatus.Active,
             cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? string.Empty : JsonSerializer.Serialize(CachedPrintTemplate.From(rows[0]), PrintingJsonContext.Default.CachedPrintTemplate);
+        return found.TryGetValue(out var template) ? JsonSerializer.Serialize(CachedPrintTemplate.From(template), PrintingJsonContext.Default.CachedPrintTemplate) : string.Empty;
     }
 }
 

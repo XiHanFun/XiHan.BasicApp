@@ -250,7 +250,7 @@ public sealed class DeleteCodegenTemplates(IRepository<SysCodeGenTemplate, Guid>
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = (await templates.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.Id);
+        var found = await templates.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐个判断能不能删：不能删的记进失败列表，不影响其余；写库失败则整个调用失败并回滚

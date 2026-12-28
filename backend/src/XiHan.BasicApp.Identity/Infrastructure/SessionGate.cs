@@ -8,8 +8,6 @@ using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -205,7 +203,6 @@ public sealed class SessionGate
     /// <returns>账号安全；还没有这一行为 <see langword="null"/></returns>
     private static async Task<SysUserSecurity?> SecurityAsync(IServiceProvider services, Guid userId, CancellationToken cancellationToken)
     {
-        var rows = await services.GetRequiredService<IRepository<SysUserSecurity, Guid>>().ListAsync(EntityQuery.All<SysUserSecurity>().Where(new Specification<SysUserSecurity>(s => s.UserId == userId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? null : rows[0];
+        return (await services.GetRequiredService<IRepository<SysUserSecurity, Guid>>().FirstAsync(s => s.UserId == userId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var row) ? row : null;
     }
 }

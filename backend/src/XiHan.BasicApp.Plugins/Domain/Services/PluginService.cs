@@ -6,7 +6,6 @@ using XiHan.BasicApp.Files.Domain.Services;
 using XiHan.BasicApp.Plugins.Domain.Entities;
 using XiHan.BasicApp.Plugins.Domain.Packages;
 using XiHan.BasicApp.Plugins.Operations.Plugins;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Capabilities;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -129,9 +128,9 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
             // 新装：清单 ID 或短名已经被装过的插件占了就是冲突
             var manifestId = package.Manifest.Id;
             var name = package.Descriptor.Name;
-            var taken = await plugins.ListAsync(EntityQuery.All<SysPlugin>().Where(new Specification<SysPlugin>(p => p.ManifestId == manifestId || p.Name == name)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-            return taken.Count > 0
-                ? Error.Conflict(PluginsErrors.AlreadyInstalled, PluginsMessages.AlreadyInstalled, MessageArguments.Of(("id", taken[0].ManifestId == manifestId ? manifestId : name)))
+            var taken = await plugins.FirstAsync(p => p.ManifestId == manifestId || p.Name == name, cancellationToken).ConfigureAwait(false);
+            return taken.TryGetValue(out var installed)
+                ? Error.Conflict(PluginsErrors.AlreadyInstalled, PluginsMessages.AlreadyInstalled, MessageArguments.Of(("id", installed.ManifestId == manifestId ? manifestId : name)))
                 : inspection;
         }
     }
@@ -435,23 +434,13 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
         ArgumentNullException.ThrowIfNull(granted);
         // 旧的全部删掉再写新的；授予不留历史，变更看操作日志
         var current = await GrantsOfAsync(pluginId, cancellationToken).ConfigureAwait(false);
-        foreach (var result in await grants.RemoveRangeAsync(current, cancellationToken).ConfigureAwait(false))
+        var removed = (await grants.RemoveRangeAsync(current, cancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (removed.IsFailure)
         {
-            if (result.IsFailure)
-            {
-                return result;
-            }
+            return removed;
         }
 
-        foreach (var result in await grants.AddRangeAsync([.. granted.Select(g => new SysPluginGrant { Id = ids.NewId(), PluginId = pluginId, GrantValue = g })], cancellationToken).ConfigureAwait(false))
-        {
-            if (result.IsFailure)
-            {
-                return result;
-            }
-        }
-
-        return Result.Success();
+        return (await grants.AddRangeAsync([.. granted.Select(g => new SysPluginGrant { Id = ids.NewId(), PluginId = pluginId, GrantValue = g })], cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 
     /// <summary>
@@ -460,7 +449,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <param name="pluginId">插件 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
     public ValueTask<IReadOnlyList<SysPluginGrant>> GrantsOfAsync(Guid pluginId, CancellationToken cancellationToken)
-        => grants.ListAsync(EntityQuery.All<SysPluginGrant>().Where(new Specification<SysPluginGrant>(g => g.PluginId == pluginId)), cancellationToken);
+        => grants.ListAsync(EntityQuery.All<SysPluginGrant>().Where(g => g.PluginId == pluginId), cancellationToken);
 
     /// <summary>
     /// 一个插件的全部版本，新的在前
@@ -468,7 +457,7 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
     /// <param name="pluginId">插件 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
     public async Task<IReadOnlyList<SysPluginVersion>> VersionsOfAsync(Guid pluginId, CancellationToken cancellationToken)
-        => [.. (await versions.ListAsync(EntityQuery.All<SysPluginVersion>().Where(new Specification<SysPluginVersion>(v => v.PluginId == pluginId)), cancellationToken).ConfigureAwait(false)).OrderByDescending(static v => v.CreatedAt)];
+        => [.. (await versions.ListAsync(EntityQuery.All<SysPluginVersion>().Where(v => v.PluginId == pluginId), cancellationToken).ConfigureAwait(false)).OrderByDescending(static v => v.CreatedAt)];
 
     /// <summary>
     /// 插件全部版本贡献过的权限码
@@ -529,12 +518,10 @@ public sealed class PluginService(FileService files, PluginInspector inspector, 
             return cleared;
         }
 
-        foreach (var result in await versions.RemoveRangeAsync(await VersionsOfAsync(plugin.Id, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false))
+        var removed = (await versions.RemoveRangeAsync(await VersionsOfAsync(plugin.Id, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (removed.IsFailure)
         {
-            if (result.IsFailure)
-            {
-                return result;
-            }
+            return removed;
         }
 
         return await plugins.RemoveAsync(plugin, cancellationToken).ConfigureAwait(false);

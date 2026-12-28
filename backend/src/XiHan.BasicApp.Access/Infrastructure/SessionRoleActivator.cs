@@ -5,7 +5,6 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -170,7 +169,7 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>角色行，含已停用与已到期的</returns>
     private async Task<List<SysSessionRole>> RowsOfAsync(Guid sessionId, CancellationToken cancellationToken)
-        => [.. await rows.ListAsync(EntityQuery.All<SysSessionRole>().Where(new Specification<SysSessionRole>(r => r.SessionId == sessionId)), cancellationToken).ConfigureAwait(false)];
+        => [.. await rows.ListAsync(EntityQuery.All<SysSessionRole>().Where(r => r.SessionId == sessionId), cancellationToken).ConfigureAwait(false)];
 
     /// <summary>
     /// 按角色的排序号、再按编码排好
@@ -322,10 +321,7 @@ public sealed class SessionRoleActivator(IRepository<SysSessionRole, Guid> rows,
 
         if (added.Count > 0)
         {
-            foreach (var outcome in await rows.AddRangeAsync(added, cancellationToken).ConfigureAwait(false))
-            {
-                outcome.ThrowIfFailure();
-            }
+            (await rows.AddRangeAsync(added, cancellationToken).ConfigureAwait(false)).FirstFailure().ThrowIfFailure();
         }
     }
 }

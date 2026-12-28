@@ -4,9 +4,7 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Contracts;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions.Conditions;
@@ -88,10 +86,7 @@ public sealed class AccessPolicyService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>策略；这一侧没有这个编码为空</returns>
     public async Task<Maybe<SysAccessPolicy>> FindByCodeAsync(string owner, string code, CancellationToken cancellationToken)
-    {
-        var rows = await policies.ListAsync(EntityQuery.All<SysAccessPolicy>().Where(new Specification<SysAccessPolicy>(p => p.OwnerTenantId == owner && p.Code == code)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count > 0 ? Maybe.Some(rows[0]) : Maybe.None<SysAccessPolicy>();
-    }
+        => await policies.FirstAsync(p => p.OwnerTenantId == owner && p.Code == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 一批策略的条件，按写入顺序
@@ -108,7 +103,7 @@ public sealed class AccessPolicyService(
         }
 
         var ids = policyIds.ToList();
-        var rows = await conditions.ListAsync(EntityQuery.All<SysAccessPolicyCondition>().Where(new Specification<SysAccessPolicyCondition>(c => c.OwnerTenantId == owner && ids.Contains(c.PolicyId))), cancellationToken).ConfigureAwait(false);
+        var rows = await conditions.ListAllAsync(c => c.OwnerTenantId == owner && ids.Contains(c.PolicyId), cancellationToken).ConfigureAwait(false);
         return rows.OrderBy(static c => c.Ordinal).ToLookup(static c => c.PolicyId);
     }
 
@@ -444,12 +439,10 @@ public sealed class AccessPolicyService(
         var existing = (await ConditionsOfAsync(policy.OwnerTenantId, [policy.Id], cancellationToken).ConfigureAwait(false))[policy.Id].ToList();
         if (existing.Count > 0)
         {
-            foreach (var outcome in await conditions.RemoveRangeAsync(existing, cancellationToken).ConfigureAwait(false))
+            var removed = (await conditions.RemoveRangeAsync(existing, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (removed.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome;
-                }
+                return removed;
             }
         }
 
@@ -472,15 +465,7 @@ public sealed class AccessPolicyService(
             return Result.Success();
         }
 
-        foreach (var outcome in await conditions.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false))
-        {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
-        }
-
-        return Result.Success();
+        return (await conditions.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 
     /// <summary>

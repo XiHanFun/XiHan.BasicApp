@@ -8,7 +8,6 @@ using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -137,7 +136,7 @@ public sealed class TransferOwner(
         // 注册地不在这里的，要有生效中的普通成员关系；运维支持成员不行
         if (!string.Equals(user.HomeTenantId, tenantId, StringComparison.Ordinal))
         {
-            var rows = await members.ListAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.UserId == userId && m.MemberType == TenantMemberType.Member)), cancellationToken).ConfigureAwait(false);
+            var rows = await members.ListAsync(EntityQuery.All<SysTenantMember>().Where(m => m.TenantId == tenantId && m.UserId == userId && m.MemberType == TenantMemberType.Member), cancellationToken).ConfigureAwait(false);
             if (!rows.Any(m => m.IsInEffect(now)))
             {
                 return Maybe.None<SysUser>();

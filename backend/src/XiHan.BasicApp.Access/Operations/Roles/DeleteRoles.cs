@@ -7,9 +7,7 @@ using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -128,15 +126,13 @@ public sealed class DeleteRoles(IRepository<SysRole, Guid> roles, IRepository<Sy
         }
 
         // 解除全部成员的指派，逐人失效指派缓存，收回不用等缓存到期
-        var assignments = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId)), cancellationToken).ConfigureAwait(false);
+        var assignments = await members.ListAllAsync(m => m.RoleId == roleId, cancellationToken).ConfigureAwait(false);
         if (assignments.Count > 0)
         {
-            foreach (var outcome in await members.RemoveRangeAsync(assignments, cancellationToken).ConfigureAwait(false))
+            var removed = (await members.RemoveRangeAsync(assignments, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (removed.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome;
-                }
+                return removed;
             }
 
             foreach (var assignment in assignments)

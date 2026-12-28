@@ -4,11 +4,9 @@
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Contracts.Settings;
-using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -44,7 +42,7 @@ public sealed class DictCatalogSeeder(IRepository<SysDict, Guid> dicts, IReposit
         {
             // 同码的查全库：平台那本拿来对齐；只有租户的就是编码被占了，不替它改，交给人处理
             var code = descriptor.Code;
-            var found = await dicts.ListAllAsync(new Specification<SysDict>(d => d.Code == code), context.CancellationToken).ConfigureAwait(false);
+            var found = await dicts.ListAllAsync(d => d.Code == code, context.CancellationToken).ConfigureAwait(false);
             var dict = found.FirstOrDefault(static d => d.OwnerTenantId == platform);
             if (dict is null && found.Count > 0)
             {
@@ -111,7 +109,7 @@ public sealed class DictCatalogSeeder(IRepository<SysDict, Guid> dicts, IReposit
         // 刚建的字典里还没有项，不用查
         var existing = created
             ? new Dictionary<string, SysDictItem>(StringComparer.Ordinal)
-            : (await items.ListAllAsync(new Specification<SysDictItem>(i => i.DictId == dictId), cancellationToken).ConfigureAwait(false)).ToDictionary(static i => i.Code, StringComparer.Ordinal);
+            : (await items.ListAllAsync(i => i.DictId == dictId, cancellationToken).ConfigureAwait(false)).ToDictionary(static i => i.Code, StringComparer.Ordinal);
         var rows = new Dictionary<string, SysDictItem>(StringComparer.Ordinal);
         var changed = false;
         foreach (var (item, index) in descriptor.Items.Select(static (item, index) => (item, index)))

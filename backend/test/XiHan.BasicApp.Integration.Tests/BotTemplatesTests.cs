@@ -13,8 +13,6 @@ using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.BasicApp.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Infrastructure;
-using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -225,7 +223,7 @@ public sealed class BotTemplatesTests : IDisposable
         var stale = await SettingsTestHost.InvokeAsync(server, null, async ctx =>
         {
             var rows = ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>();
-            var row = Assert.Single(await rows.ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(static t => t.Code == NotificationBotTemplates.Help && t.Language == "en-US")), ctx.CancellationToken));
+            var row = Assert.Single(await rows.ListAsync(EntityQuery.All<SysMessageTemplate>().Where(static t => t.Code == NotificationBotTemplates.Help && t.Language == "en-US"), ctx.CancellationToken));
             row.Content = "old";
             (await rows.UpdateAsync(row, ctx.CancellationToken)).ThrowIfFailure();
             return row.Id;
@@ -242,11 +240,11 @@ public sealed class BotTemplatesTests : IDisposable
     // 平台的全部模板，按主键排序
     // 平台的全部模板，按主键排序
     private static Task<IReadOnlyList<SysMessageTemplate>> PlatformRowsAsync(BasicAppTestServer server) => SettingsTestHost.InvokeAsync(server, null, async ctx =>
-        await ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>().ListAllAsync(new Specification<SysMessageTemplate>(static t => t.OwnerTenantId == TenantIds.Platform), ctx.CancellationToken));
+        await ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>().ListAllAsync(static t => t.OwnerTenantId == TenantIds.Platform, ctx.CancellationToken));
 
     // 平台的一份机器人模板
     private static Task<SysMessageTemplate> RowAsync(BasicAppTestServer server, string code, string language) => SettingsTestHost.InvokeAsync(server, null, async ctx =>
-        Assert.Single(await ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>().ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(t => t.OwnerTenantId == TenantIds.Platform && t.Code == code && t.Language == language)), ctx.CancellationToken)));
+        Assert.Single(await ctx.Services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>().ListAsync(EntityQuery.All<SysMessageTemplate>().Where(t => t.OwnerTenantId == TenantIds.Platform && t.Code == code && t.Language == language), ctx.CancellationToken)));
 
     // 每个变量给一个样例值：列表给一项
     private static ScriptObject SampleOf(IReadOnlyList<BotTemplateVariable> variables)

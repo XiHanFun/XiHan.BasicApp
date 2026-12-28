@@ -3,7 +3,6 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Contracts.Pages;
-using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -52,12 +51,10 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
         var stale = existing.Values.Where(m => m.Kind == MenuKind.Page && !seen.Contains(m.Code)).ToList();
         if (stale.Count > 0)
         {
-            foreach (var outcome in await menus.RemoveRangeAsync(stale, cancellationToken).ConfigureAwait(false))
+            var removed = (await menus.RemoveRangeAsync(stale, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (removed.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome;
-                }
+                return removed;
             }
         }
 

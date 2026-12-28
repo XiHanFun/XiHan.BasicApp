@@ -8,8 +8,6 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Access.Infrastructure;
@@ -100,7 +98,7 @@ public sealed class Delegations(ISharedCache cache, IServiceScopeFactory scopes,
             // 撤销的与已到期的不读；还没生效的照样缓存，到点由判定认出来
             var now = clock.GetUtcNow();
             var rows = await services.GetRequiredService<IRepository<SysPermissionDelegation, Guid>>()
-                .ListAsync(EntityQuery.All<SysPermissionDelegation>().Where(new Specification<SysPermissionDelegation>(d => d.OwnerTenantId == owner && d.DelegateeId == delegateeId && !d.RevokedAt.HasValue && d.ExpiresAt > now)), ct)
+                .ListAllAsync(d => d.OwnerTenantId == owner && d.DelegateeId == delegateeId && !d.RevokedAt.HasValue && d.ExpiresAt > now, ct)
                 .ConfigureAwait(false);
             // 列的次序与读回时一致：委托人、权限码、角色、生效、到期
             return string.Join('\n', rows.Select(static d => string.Join('\t',

@@ -8,7 +8,6 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
@@ -101,7 +100,7 @@ public sealed class RoleAssignments(ISharedCache cache, IServiceScopeFactory sco
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var rows = await services.GetRequiredService<IRepository<SysUserRole, Guid>>()
-                .ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(a => a.UserId == userId && a.OwnerTenantId == owner)), ct)
+                .ListAsync(EntityQuery.All<SysUserRole>().Where(a => a.UserId == userId && a.OwnerTenantId == owner), ct)
                 .ConfigureAwait(false);
             if (rows.Count == 0)
             {

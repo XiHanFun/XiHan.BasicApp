@@ -1,12 +1,12 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Linq.Expressions;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Infrastructure;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -85,10 +85,7 @@ public sealed class UserAccountService
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>找到的用户；没有为无值</returns>
     public async Task<Maybe<SysUser>> FindByNameAsync(string homeTenantId, string userName, CancellationToken cancellationToken)
-    {
-        var rows = await _users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == homeTenantId && u.UserName == userName)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? Maybe.None<SysUser>() : Maybe.Some(rows[0]);
-    }
+        => await _users.FirstAsync(u => u.HomeTenantId == homeTenantId && u.UserName == userName, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 一批登录名里在注册地租户已被占用的（不含已删除）
@@ -105,7 +102,7 @@ public sealed class UserAccountService
         }
 
         var names = userNames.ToList();
-        var rows = await _users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == homeTenantId && names.Contains(u.UserName))), cancellationToken).ConfigureAwait(false);
+        var rows = await _users.ListAsync(EntityQuery.All<SysUser>().Where(u => u.HomeTenantId == homeTenantId && names.Contains(u.UserName)), cancellationToken).ConfigureAwait(false);
         return rows.Select(static u => u.UserName).ToHashSet(StringComparer.Ordinal);
     }
 
@@ -124,9 +121,9 @@ public sealed class UserAccountService
     {
         var active = UserStatus.Active;
         // 邮箱按小写比，不要求验证过；手机号只认已验证的
-        var matches = channel == ContactChannel.Email
-            ? new Specification<SysUser>(u => u.HomeTenantId == homeTenantId && u.Status == active && u.Email != null && SqlFunc.ToLower(u.Email) == target)
-            : new Specification<SysUser>(u => u.HomeTenantId == homeTenantId && u.Status == active && u.PhoneVerified && u.PhoneNumber == target);
+        Expression<Func<SysUser, bool>> matches = channel == ContactChannel.Email
+            ? u => u.HomeTenantId == homeTenantId && u.Status == active && u.Email != null && SqlFunc.ToLower(u.Email) == target
+            : u => u.HomeTenantId == homeTenantId && u.Status == active && u.PhoneVerified && u.PhoneNumber == target;
         // 多取一个就够调用方分清是恰好一个还是不止一个
         return await _users.ListAsync(EntityQuery.All<SysUser>().Where(matches).Page(0, 2), cancellationToken).ConfigureAwait(false);
     }
@@ -143,10 +140,10 @@ public sealed class UserAccountService
     /// <returns>安全行；新建时写入失败返回那个失败</returns>
     public async Task<Result<SysUserSecurity>> SecurityOfAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var rows = await _securities.ListAsync(EntityQuery.All<SysUserSecurity>().Where(new Specification<SysUserSecurity>(s => s.UserId == userId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        if (rows.Count > 0)
+        var found = await _securities.FirstAsync(s => s.UserId == userId, cancellationToken).ConfigureAwait(false);
+        if (found.TryGetValue(out var existing))
         {
-            return rows[0];
+            return existing;
         }
 
         var security = new SysUserSecurity { Id = _ids.NewId(), UserId = userId, SecurityStamp = NewStamp() };
@@ -194,7 +191,7 @@ public sealed class UserAccountService
         if (settings.HistoryDepth > 0)
         {
             var recent = await _histories.ListAsync(
-                EntityQuery.All<SysPasswordHistory>().Where(new Specification<SysPasswordHistory>(h => h.UserId == security.UserId)).OrderBy(static h => h.CreatedAt, descending: true).Page(0, settings.HistoryDepth),
+                EntityQuery.All<SysPasswordHistory>().Where(h => h.UserId == security.UserId).OrderBy(static h => h.CreatedAt, descending: true).Page(0, settings.HistoryDepth),
                 cancellationToken).ConfigureAwait(false);
             if (recent.Any(h => PasswordHasher.Verify(password, h.PasswordHash)) || PasswordHasher.Verify(password, security.PasswordHash))
             {
@@ -243,25 +240,15 @@ public sealed class UserAccountService
         var hash = PasswordHasher.Hash(password);
         var now = _clock.GetUtcNow();
         var securities = userIds.Select(id => new SysUserSecurity { Id = _ids.NewId(), UserId = id, SecurityStamp = NewStamp(), PasswordHash = hash, PasswordChangedAt = now, MustChangePassword = mustChange }).ToList();
-        foreach (var outcome in await _securities.AddRangeAsync(securities, cancellationToken).ConfigureAwait(false))
+        var added = (await _securities.AddRangeAsync(securities, cancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (added.IsFailure)
         {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
+            return added;
         }
 
         // 初始密码也进历史，改密时照样参与比对
         var histories = userIds.Select(id => new SysPasswordHistory { Id = _ids.NewId(), UserId = id, PasswordHash = hash }).ToList();
-        foreach (var outcome in await _histories.AddRangeAsync(histories, cancellationToken).ConfigureAwait(false))
-        {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
-        }
-
-        return Result.Success();
+        return (await _histories.AddRangeAsync(histories, cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 
     /// <summary>
@@ -278,7 +265,7 @@ public sealed class UserAccountService
     public async Task<Result> RevokeSessionsAsync(Guid userId, string reason, CancellationToken cancellationToken, Guid? except = null)
     {
         // 可空值类型的判空写 HasValue：SqlSugar 会把 `s.RevokedAt == null` 译成永假的 `revoked_at = null`；框架 bb663929（ADR-0035）起适配层已把 == null 改写成 HasValue，这里按改写后的形态直接写
-        var active = await _sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.UserId == userId && !s.RevokedAt.HasValue)), cancellationToken).ConfigureAwait(false);
+        var active = await _sessions.ListAllAsync(s => s.UserId == userId && !s.RevokedAt.HasValue, cancellationToken).ConfigureAwait(false);
         if (except is { } keep)
         {
             active = active.Where(s => s.Id != keep).ToList();
@@ -328,7 +315,7 @@ public sealed class UserAccountService
     public async Task<IReadOnlyList<SysUserSession>> DevicesOfAsync(Guid userId, CancellationToken cancellationToken)
     {
         var now = _clock.GetUtcNow();
-        return await _sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.UserId == userId && !s.RevokedAt.HasValue && !s.ImpersonatorUserId.HasValue && s.RefreshExpiresAt > now)), cancellationToken).ConfigureAwait(false);
+        return await _sessions.ListAllAsync(s => s.UserId == userId && !s.RevokedAt.HasValue && !s.ImpersonatorUserId.HasValue && s.RefreshExpiresAt > now, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -385,12 +372,10 @@ public sealed class UserAccountService
             session.RevokeReason = reason;
         }
 
-        foreach (var outcome in await _sessions.UpdateRangeAsync(sessions, cancellationToken).ConfigureAwait(false))
+        var updated = (await _sessions.UpdateRangeAsync(sessions, cancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (updated.IsFailure)
         {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
+            return updated;
         }
 
         // 门禁缓存着旧判定，不让它失效，被吊销的令牌还能再用一会儿

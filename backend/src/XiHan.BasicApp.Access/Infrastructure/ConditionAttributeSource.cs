@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Organization.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
@@ -219,7 +218,7 @@ public sealed class ConditionAttributeSource : IConditionAttributeSource
         return await ReadAsync(_request.Owner, async (services, ct) =>
         {
             var memberships = await services.GetRequiredService<IRepository<SysUserDepartment, Guid>>()
-                .ListAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.UserId == userId)), ct)
+                .ListAsync(EntityQuery.All<SysUserDepartment>().Where(m => m.UserId == userId), ct)
                 .ConfigureAwait(false);
             if (memberships.Count == 0)
             {

@@ -8,9 +8,7 @@ using SqlSugar;
 using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
 using XiHan.Framework.Primitives;
@@ -46,7 +44,7 @@ public sealed partial class AiProviderReferences(IRepository<SysAiAssistant, Gui
         }
 
         // 助手都在平台库，一次查完；聊天与嵌入两处引用都算
-        var configured = await assistants.ListAsync(EntityQuery.All<SysAiAssistant>().Where(new Specification<SysAiAssistant>(a => codes.Contains(a.ProviderCode!) || codes.Contains(a.KnowledgeProviderCode!))), cancellationToken).ConfigureAwait(false);
+        var configured = await assistants.ListAllAsync(a => codes.Contains(a.ProviderCode!) || codes.Contains(a.KnowledgeProviderCode!), cancellationToken).ConfigureAwait(false);
         foreach (var assistant in configured)
         {
             referenced.UnionWith(new[] { assistant.ProviderCode, assistant.KnowledgeProviderCode }.OfType<string>().Where(codes.Contains));

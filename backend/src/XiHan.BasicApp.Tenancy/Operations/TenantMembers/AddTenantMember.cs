@@ -5,10 +5,8 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -71,7 +69,7 @@ public sealed class AddTenantMember(IRepository<SysTenantMember, Guid> members, 
         var userId = user.Id;
         // 注册地就在该租户的本来就能进入，已是成员的不重复加
         var exists = string.Equals(user.HomeTenantId, tenantId, StringComparison.Ordinal)
-            || await members.CountAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.UserId == userId)), context.CancellationToken).ConfigureAwait(false) > 0;
+            || await members.AnyAsync(m => m.TenantId == tenantId && m.UserId == userId, context.CancellationToken).ConfigureAwait(false);
         if (exists)
         {
             return Error.Conflict(TenancyErrors.MemberExists, TenancyMessages.MemberExists, MessageArguments.Of(("tenantId", tenantId), ("userId", userId), ("user", user.DisplayName)));

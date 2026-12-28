@@ -5,7 +5,6 @@ using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Operations.Memberships;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -51,10 +50,7 @@ public sealed class MembershipService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>归属行；不在这个部门为空</returns>
     public async Task<Maybe<SysUserDepartment>> FindAsync(Guid userId, Guid departmentId, CancellationToken cancellationToken)
-    {
-        var rows = await memberships.ListAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.UserId == userId && m.DepartmentId == departmentId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? Maybe.None<SysUserDepartment>() : Maybe.Some(rows[0]);
-    }
+        => await memberships.FirstAsync(m => m.UserId == userId && m.DepartmentId == departmentId, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 用户的全部归属行
@@ -63,7 +59,7 @@ public sealed class MembershipService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>归属行，不排序；没有归属为空列表</returns>
     public ValueTask<IReadOnlyList<SysUserDepartment>> OfUserAsync(Guid userId, CancellationToken cancellationToken)
-        => memberships.ListAsync(EntityQuery.All<SysUserDepartment>().Where(new Specification<SysUserDepartment>(m => m.UserId == userId)), cancellationToken);
+        => memberships.ListAsync(EntityQuery.All<SysUserDepartment>().Where(m => m.UserId == userId), cancellationToken);
 
     /// <summary>
     /// 把 <paramref name="primary"/> 设为该用户唯一的主部门：其他归属行的主标记清掉
@@ -83,12 +79,10 @@ public sealed class MembershipService(
 
         if (others.Count > 0)
         {
-            foreach (var outcome in await memberships.UpdateRangeAsync(others, cancellationToken).ConfigureAwait(false))
+            var updated = (await memberships.UpdateRangeAsync(others, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (updated.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome;
-                }
+                return updated;
             }
         }
 
@@ -115,12 +109,12 @@ public sealed class MembershipService(
         }
 
         // 用户在平台库、部门与岗位在租户库，不能联表：各按主键一批取回，在内存里对上
-        var userMap = (await users.FindManyAsync(rows.Select(static m => m.UserId).Distinct().ToList(), cancellationToken).ConfigureAwait(false)).ToDictionary(static u => u.Id);
-        var departmentMap = (await departments.FindManyAsync(rows.Select(static m => m.DepartmentId).Distinct().ToList(), cancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Id);
+        var userMap = await users.FindMapAsync(rows.Select(static m => m.UserId).Distinct().ToList(), cancellationToken).ConfigureAwait(false);
+        var departmentMap = await departments.FindMapAsync(rows.Select(static m => m.DepartmentId).Distinct().ToList(), cancellationToken).ConfigureAwait(false);
         var positionIds = rows.Where(static m => m.PositionId.HasValue).Select(static m => m.PositionId!.Value).Distinct().ToList();
         var positionMap = positionIds.Count == 0
             ? new Dictionary<Guid, SysPosition>()
-            : (await positions.FindManyAsync(positionIds, cancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
+            : await positions.FindMapAsync(positionIds, cancellationToken).ConfigureAwait(false);
         return rows.Select(m =>
         {
             var user = userMap.GetValueOrDefault(m.UserId);

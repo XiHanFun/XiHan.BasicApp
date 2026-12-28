@@ -261,7 +261,7 @@ public sealed class DeleteMcpServers(IRepository<SysAiMcpServer, Guid> servers, 
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = (await servers.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static s => s.Id);
+        var found = await servers.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var inUse = await service.FindInUseAsync(found.Values.Select(static s => s.Code).ToList(), context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();

@@ -8,10 +8,7 @@ using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Runtime.Security;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
-using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Identity.Infrastructure;
@@ -51,14 +48,13 @@ public sealed class ApiCredentialDirectory(IServiceScopeFactory scopes, ISecretP
         return await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var credentials = services.GetRequiredService<IRepository<SysUserApiCredential, Guid>>();
-            var rows = await credentials.ListAsync(EntityQuery.All<SysUserApiCredential>().Where(new Specification<SysUserApiCredential>(c => c.AppKey == appKey)).Page(0, 1), ct).ConfigureAwait(false);
+            var found = await credentials.FirstAsync(c => c.AppKey == appKey, ct).ConfigureAwait(false);
             // 没有这个凭证，或存的密钥解不开，都当作没有
-            if (rows.Count == 0 || !secrets.TryUnprotect(ApiCredentialService.SecretPurpose, rows[0].SecretCipher, out var secret))
+            if (!found.TryGetValue(out var credential) || !secrets.TryUnprotect(ApiCredentialService.SecretPurpose, credential.SecretCipher, out var secret))
             {
                 return null;
             }
 
-            var credential = rows[0];
             // 归属人已经不在了，凭证跟着作废
             var user = await services.GetRequiredService<IRepository<SysUser, Guid>>().FindAsync(credential.UserId, ct).ConfigureAwait(false);
             if (!user.TryGetValue(out var owner))
@@ -103,14 +99,10 @@ public sealed class ApiCredentialDirectory(IServiceScopeFactory scopes, ISecretP
         _touched[credentialId] = usedAt;
         await StoreScope.WriteAsync(scopes, async (services, ct) =>
         {
-            var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
-            // 只更新最近使用时间这一列，不动凭证的其他内容
-            await unitOfWork.ConnectionFor(typeof(SysUserApiCredential)).Updateable<SysUserApiCredential>()
-                .SetColumns(c => new SysUserApiCredential { LastUsedAt = usedAt })
-                .Where(c => c.Id == credentialId)
-                .ExecuteCommandAsync(ct).ConfigureAwait(false);
-            return Result.Success();
+            // 只记最近使用时间，不算修改了凭证：修改时间与并发戳都不动，不会让正在编辑它的人保存失败
+            var touched = await services.GetRequiredService<IRepository<SysUserApiCredential, Guid>>()
+                .UpdateWhereAsync(c => c.Id == credentialId, set => set.Set(c => c.LastUsedAt, usedAt), new UpdateWhereOptions { AsModification = false }, ct).ConfigureAwait(false);
+            return touched.IsFailure ? touched.Error! : Result.Success();
         }, cancellationToken).ConfigureAwait(false);
     }
 }

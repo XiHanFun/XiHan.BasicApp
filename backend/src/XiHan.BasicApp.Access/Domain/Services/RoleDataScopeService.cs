@@ -5,8 +5,6 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Operations.Roles;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Organization.Domain.Entities;
-using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -28,13 +26,13 @@ public sealed class RoleDataScopeService(IRepository<SysRoleDataScope, Guid> cus
     /// 角色的自定义部门行
     /// </summary>
     /// <remarks>
-    /// 部门数没有上限，逐页读完：少读的部门就展开不到
+    /// 部门数没有上限，要读全：少读的部门就展开不到
     /// </remarks>
     /// <param name="roleId">角色 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>自定义部门行；不是自定义范围的为空列表</returns>
-    public Task<IReadOnlyList<SysRoleDataScope>> ListAsync(Guid roleId, CancellationToken cancellationToken)
-        => customs.ListAllAsync(new Specification<SysRoleDataScope>(s => s.RoleId == roleId), cancellationToken);
+    public ValueTask<IReadOnlyList<SysRoleDataScope>> ListAsync(Guid roleId, CancellationToken cancellationToken)
+        => customs.ListAllAsync(s => s.RoleId == roleId, cancellationToken);
 
     /// <summary>
     /// 校验请求的数据范围对该角色是否成立
@@ -97,12 +95,10 @@ public sealed class RoleDataScopeService(IRepository<SysRoleDataScope, Guid> cus
         var existing = await ListAsync(role.Id, cancellationToken).ConfigureAwait(false);
         if (existing.Count > 0)
         {
-            foreach (var outcome in await customs.RemoveRangeAsync(existing, cancellationToken).ConfigureAwait(false))
+            var removed = (await customs.RemoveRangeAsync(existing, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (removed.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome;
-                }
+                return removed;
             }
         }
 
@@ -117,14 +113,6 @@ public sealed class RoleDataScopeService(IRepository<SysRoleDataScope, Guid> cus
             .GroupBy(static d => d.DepartmentId)
             .Select(g => new SysRoleDataScope { Id = ids.NewId(), OwnerTenantId = role.OwnerTenantId, RoleId = role.Id, DepartmentId = g.Key, IncludeChildren = g.Any(static d => d.IncludeChildren) })
             .ToList();
-        foreach (var outcome in await customs.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false))
-        {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
-        }
-
-        return Result.Success();
+        return (await customs.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 }

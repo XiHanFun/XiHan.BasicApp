@@ -8,8 +8,6 @@ using XiHan.BasicApp.Identity.Operations.UserSettings;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Identity.Infrastructure;
@@ -77,13 +75,13 @@ public sealed class UserSettingEntries(ISharedCache cache, IServiceScopeFactory 
     private async ValueTask<string> LoadAsync(Guid userId, UserSettingScene scene, string key, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
-            var rows = await services.GetRequiredService<IRepository<SysUserSetting, Guid>>()
-                .ListAsync(EntityQuery.All<SysUserSetting>().Where(new Specification<SysUserSetting>(s => s.UserId == userId && s.Scene == scene && s.Key == key)).Page(0, 1), ct)
+            var found = await services.GetRequiredService<IRepository<SysUserSetting, Guid>>()
+                .FirstAsync(s => s.UserId == userId && s.Scene == scene && s.Key == key, ct)
                 .ConfigureAwait(false);
             // 没存过也给出一条空的，让缓存记住「没有」；时间取最后一次修改，没改过取创建时间
-            var response = rows.Count == 0
-                ? new UserSettingResponse(scene, key, null, null)
-                : new UserSettingResponse(scene, key, rows[0].Value, rows[0].ModifiedAt ?? rows[0].CreatedAt);
+            var response = found.TryGetValue(out var setting)
+                ? new UserSettingResponse(scene, key, setting.Value, setting.ModifiedAt ?? setting.CreatedAt)
+                : new UserSettingResponse(scene, key, null, null);
             return JsonSerializer.Serialize(response, IdentityJsonContext.Default.UserSettingResponse);
         }, cancellationToken).ConfigureAwait(false);
 }

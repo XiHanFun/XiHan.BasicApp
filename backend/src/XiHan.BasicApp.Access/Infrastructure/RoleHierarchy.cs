@@ -6,8 +6,6 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Access.Infrastructure;
@@ -260,7 +258,7 @@ public sealed class RoleHierarchy(ISharedCache cache, IServiceScopeFactory scope
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var edges = await services.GetRequiredService<IRepository<SysRoleInheritance, Guid>>()
-                .ListAsync(EntityQuery.All<SysRoleInheritance>().Where(new Specification<SysRoleInheritance>(e => e.OwnerTenantId == owner)), ct)
+                .ListAllAsync(e => e.OwnerTenantId == owner, ct)
                 .ConfigureAwait(false);
             if (edges.Count == 0)
             {

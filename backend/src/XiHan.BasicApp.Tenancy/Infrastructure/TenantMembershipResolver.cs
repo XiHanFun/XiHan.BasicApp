@@ -3,7 +3,6 @@
 
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
@@ -23,7 +22,7 @@ public sealed class TenantMembershipResolver(IRepository<SysTenantMember, Guid> 
     /// <inheritdoc />
     public async Task<bool> CanEnterAsync(string tenantId, Guid userId, CancellationToken cancellationToken)
     {
-        var rows = await members.ListAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.UserId == userId)), cancellationToken).ConfigureAwait(false);
+        var rows = await members.ListAsync(EntityQuery.All<SysTenantMember>().Where(m => m.TenantId == tenantId && m.UserId == userId), cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         return rows.Any(m => m.IsInEffect(now));
     }
@@ -31,7 +30,7 @@ public sealed class TenantMembershipResolver(IRepository<SysTenantMember, Guid> 
     /// <inheritdoc />
     public async Task<bool> IsMemberAsync(string tenantId, Guid userId, CancellationToken cancellationToken)
     {
-        var rows = await members.ListAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.UserId == userId && m.MemberType == TenantMemberType.Member)), cancellationToken).ConfigureAwait(false);
+        var rows = await members.ListAsync(EntityQuery.All<SysTenantMember>().Where(m => m.TenantId == tenantId && m.UserId == userId && m.MemberType == TenantMemberType.Member), cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         return rows.Any(m => m.IsInEffect(now));
     }
@@ -39,7 +38,7 @@ public sealed class TenantMembershipResolver(IRepository<SysTenantMember, Guid> 
     /// <inheritdoc />
     public async Task<IReadOnlyList<Guid>> MembersOfAsync(string tenantId, CancellationToken cancellationToken)
     {
-        var rows = await members.ListAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.MemberType == TenantMemberType.Member)), cancellationToken).ConfigureAwait(false);
+        var rows = await members.ListAllAsync(m => m.TenantId == tenantId && m.MemberType == TenantMemberType.Member, cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         return rows.Where(m => m.IsInEffect(now)).Select(static m => m.UserId).Distinct().ToList();
     }
@@ -47,7 +46,7 @@ public sealed class TenantMembershipResolver(IRepository<SysTenantMember, Guid> 
     /// <inheritdoc />
     public async Task<IReadOnlyList<Guid>> SupportMembersOfAsync(string tenantId, CancellationToken cancellationToken)
     {
-        var rows = await members.ListAsync(EntityQuery.All<SysTenantMember>().Where(new Specification<SysTenantMember>(m => m.TenantId == tenantId && m.MemberType == TenantMemberType.Support)), cancellationToken).ConfigureAwait(false);
+        var rows = await members.ListAllAsync(m => m.TenantId == tenantId && m.MemberType == TenantMemberType.Support, cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         return rows.Where(m => m.IsInEffect(now)).Select(static m => m.UserId).Distinct().ToList();
     }
@@ -63,7 +62,7 @@ public sealed class TenantMembershipResolver(IRepository<SysTenantMember, Guid> 
 
         // 所有者记在租户的 AdminUserId 上，反过来找哪些租户指着这批人
         var ids = userIds.Distinct().ToList();
-        var owned = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.AdminUserId != null && ids.Contains(t.AdminUserId.Value))), cancellationToken).ConfigureAwait(false);
+        var owned = await tenants.ListAllAsync(t => t.AdminUserId != null && ids.Contains(t.AdminUserId.Value), cancellationToken).ConfigureAwait(false);
         return owned.Select(static t => t.AdminUserId!.Value).ToHashSet();
     }
 }

@@ -3,7 +3,6 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Contracts;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -66,10 +65,7 @@ public sealed class RoleService(IRepository<SysRole, Guid> roles)
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>角色；这一侧没有为空</returns>
     public async Task<Maybe<SysRole>> FindByCodeAsync(string owner, string code, CancellationToken cancellationToken)
-    {
-        var rows = await roles.ListAsync(EntityQuery.All<SysRole>().Where(new Specification<SysRole>(r => r.OwnerTenantId == owner && r.Code == code)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? Maybe.None<SysRole>() : Maybe.Some(rows[0]);
-    }
+        => await roles.FirstAsync(r => r.OwnerTenantId == owner && r.Code == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 作用侧内按角色码批量找角色
@@ -86,7 +82,7 @@ public sealed class RoleService(IRepository<SysRole, Guid> roles)
         }
 
         var wanted = codes.ToList();
-        return await roles.ListAsync(EntityQuery.All<SysRole>().Where(new Specification<SysRole>(r => r.OwnerTenantId == owner && wanted.Contains(r.Code))), cancellationToken).ConfigureAwait(false);
+        return await roles.ListAsync(EntityQuery.All<SysRole>().Where(r => r.OwnerTenantId == owner && wanted.Contains(r.Code)), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>

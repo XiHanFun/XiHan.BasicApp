@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Linq.Expressions;
 using System.Text.RegularExpressions;
 using SqlSugar;
 using XiHan.BasicApp.Contracts.Notification;
@@ -9,9 +10,7 @@ using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Operations.Users;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -301,11 +300,10 @@ internal static partial class Contacts
         // 只在同一注册地里查重；邮箱不分大小写
         var home = user.HomeTenantId;
         var id = user.Id;
-        var taken = channel == ContactChannel.Email
-            ? new Specification<SysUser>(u => u.HomeTenantId == home && u.Id != id && u.Email != null && SqlFunc.ToLower(u.Email) == normalized)
-            : new Specification<SysUser>(u => u.HomeTenantId == home && u.Id != id && u.PhoneNumber == normalized);
-        var others = await users.ListAsync(EntityQuery.All<SysUser>().Where(taken).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return others.Count > 0
+        Expression<Func<SysUser, bool>> taken = channel == ContactChannel.Email
+            ? u => u.HomeTenantId == home && u.Id != id && u.Email != null && SqlFunc.ToLower(u.Email) == normalized
+            : u => u.HomeTenantId == home && u.Id != id && u.PhoneNumber == normalized;
+        return await users.AnyAsync(taken, cancellationToken).ConfigureAwait(false)
             ? Error.Conflict(IdentityErrors.ContactTaken, IdentityMessages.ContactTaken, MessageArguments.Of(("channel", channel)))
             : normalized;
     }

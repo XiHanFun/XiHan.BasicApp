@@ -41,7 +41,7 @@ public sealed class DeleteMemberships(IRepository<SysUserDepartment, Guid> membe
             return scope.Error!;
         }
 
-        var found = (await memberships.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static m => m.Id);
+        var found = await memberships.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 这一批要移出的都不参与接任：否则接任的随后也被移出，主部门就落空了

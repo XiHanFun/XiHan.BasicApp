@@ -11,7 +11,6 @@ using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
-using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Identity.Operations.Auth;
@@ -158,12 +157,10 @@ public sealed class Unlock(IRepository<SysUserSession, Guid> sessions, SessionGa
             // 本次调用以失败结束、会整体回滚，次数另起一个工作单元提交才留得住
             await StoreScope.WriteAsync(scopes, async (services, ct) =>
             {
-                var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
-                await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
-                await unitOfWork.ConnectionFor(typeof(SysUserSession)).Updateable<SysUserSession>()
-                    .SetColumns(s => new SysUserSession { UnlockFailedAttempts = attempts })
-                    .Where(s => s.Id == sessionId).ExecuteCommandAsync(ct).ConfigureAwait(false);
-                return Result.Success();
+                // 只是计次，不算修改了会话，别处正要写的会话不会因此冲突
+                var counted = await services.GetRequiredService<IRepository<SysUserSession, Guid>>()
+                    .UpdateWhereAsync(s => s.Id == sessionId, set => set.Set(s => s.UnlockFailedAttempts, attempts), new UpdateWhereOptions { AsModification = false }, ct).ConfigureAwait(false);
+                return counted.IsFailure ? counted.Error! : Result.Success();
             }, context.CancellationToken).ConfigureAwait(false);
             return Error.Denied(IdentityErrors.UnlockPasswordWrong, IdentityMessages.UnlockPasswordWrong, MessageArguments.Of(("remaining", SessionLockReasons.MaxUnlockAttempts - attempts)));
         }
@@ -194,12 +191,12 @@ public sealed class Unlock(IRepository<SysUserSession, Guid> sessions, SessionGa
         var now = clock.GetUtcNow();
         await StoreScope.WriteAsync(scopes, async (services, ct) =>
         {
-            var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
-            await unitOfWork.ConnectionFor(typeof(SysUserSession)).Updateable<SysUserSession>()
-                .SetColumns(s => new SysUserSession { RevokedAt = now, RevokeReason = reason, LockReason = null, LockedAt = null, LockPasswordHash = null, UnlockFailedAttempts = 0 })
-                .Where(s => s.Id == sessionId).ExecuteCommandAsync(ct).ConfigureAwait(false);
-            return Result.Success();
+            // 换了并发戳，同一会话上拿旧数据的写入按冲突失败，不会把吊销盖回去
+            var revoked = await services.GetRequiredService<IRepository<SysUserSession, Guid>>().UpdateWhereAsync(
+                s => s.Id == sessionId,
+                set => set.Set(s => s.RevokedAt, now).Set(s => s.RevokeReason, reason).Set(s => s.LockReason, null).Set(s => s.LockedAt, null).Set(s => s.LockPasswordHash, null).Set(s => s.UnlockFailedAttempts, 0),
+                ct).ConfigureAwait(false);
+            return revoked.IsFailure ? revoked.Error! : Result.Success();
         }, cancellationToken).ConfigureAwait(false);
         // 吊销已在调用之外提交；失效照样推到本次调用的工作单元之后（调用随即以失败结束），这期间别的请求读到的仍是锁屏态，同样被拒绝
         await gate.InvalidateAsync(sessionId, cancellationToken).ConfigureAwait(false);

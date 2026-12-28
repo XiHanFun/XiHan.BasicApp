@@ -6,8 +6,6 @@ using Microsoft.Extensions.Logging;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
 using XiHan.Framework.Primitives;
@@ -55,8 +53,8 @@ public sealed partial class TenantExpiryJob(IServiceScopeFactory scopes, TimePro
             var tenants = scope.ServiceProvider.GetRequiredService<IRepository<SysTenant, Guid>>();
             var service = scope.ServiceProvider.GetRequiredService<TenantService>();
             // 还标着生效、到期时间已过的租户
-            var due = await tenants.ListAsync(
-                EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.Status == TenantStatus.Active && t.ExpiresAt.HasValue && t.ExpiresAt <= now)),
+            var due = await tenants.ListAllAsync(
+                t => t.Status == TenantStatus.Active && t.ExpiresAt.HasValue && t.ExpiresAt <= now,
                 cancellationToken).ConfigureAwait(false);
             // 生效 → 到期，并同步租户目录把它停用；有一个写不进就整批回滚，等下一轮
             foreach (var tenant in due)

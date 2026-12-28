@@ -338,7 +338,7 @@ public sealed class DeleteReports(IRepository<SysReport, Guid> reports, ReportSe
         }
 
         var side = SideRows.SideOf(context);
-        var found = (await reports.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static r => r.Id);
+        var found = await reports.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         foreach (var id in request.Ids.Distinct())

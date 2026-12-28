@@ -5,7 +5,6 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Files.Domain.Entities;
 using XiHan.BasicApp.Files.Infrastructure;
 using XiHan.BasicApp.Runtime.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.ObjectStorage.Abstractions.Keys;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -84,10 +83,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>找到的配置</returns>
     public async Task<Maybe<SysStorageConfig>> FindByCodeAsync(string owner, string code, CancellationToken cancellationToken)
-    {
-        var rows = await configs.ListAsync(EntityQuery.All<SysStorageConfig>().Where(new Specification<SysStorageConfig>(c => c.OwnerTenantId == owner && c.Code == code)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? Maybe.None<SysStorageConfig>() : Maybe.Some(rows[0]);
-    }
+        => await configs.FirstAsync(c => c.OwnerTenantId == owner && c.Code == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 这个编码的配置有没有建过
@@ -97,7 +93,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>有这个编码的配置为真，已删除的也算</returns>
     public async Task<bool> EverCreatedAsync(string owner, string code, CancellationToken cancellationToken)
-        => await configs.CountAsync(EntityQuery.All<SysStorageConfig>().Where(new Specification<SysStorageConfig>(c => c.OwnerTenantId == owner && c.Code == code)) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false) > 0;
+        => await configs.AnyAsync(EntityQuery.All<SysStorageConfig>().Where(c => c.OwnerTenantId == owner && c.Code == code) with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 一批配置（列副本时补配置的编码与名称）
@@ -114,7 +110,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
         }
 
         var list = ids.ToList();
-        var rows = await configs.ListAsync(EntityQuery.All<SysStorageConfig>().Where(new Specification<SysStorageConfig>(c => list.Contains(c.Id))), cancellationToken).ConfigureAwait(false);
+        var rows = await configs.ListAsync(EntityQuery.All<SysStorageConfig>().Where(c => list.Contains(c.Id)), cancellationToken).ConfigureAwait(false);
         return rows.ToDictionary(static c => c.Id);
     }
 
@@ -306,10 +302,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>缺省配置；没有为无值</returns>
     private async Task<Maybe<SysStorageConfig>> DefaultOfAsync(string owner, CancellationToken cancellationToken)
-    {
-        var rows = await configs.ListAsync(EntityQuery.All<SysStorageConfig>().Where(new Specification<SysStorageConfig>(c => c.OwnerTenantId == owner && c.IsDefault && c.Status == StorageConfigStatus.Active)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? Maybe.None<SysStorageConfig>() : Maybe.Some(rows[0]);
-    }
+        => await configs.FirstAsync(c => c.OwnerTenantId == owner && c.IsDefault && c.Status == StorageConfigStatus.Active, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 取下同侧其余配置的缺省标记
@@ -321,7 +314,7 @@ public sealed class StorageConfigService(IRepository<SysStorageConfig, Guid> con
     {
         var owner = config.OwnerTenantId;
         var id = config.Id;
-        var others = await configs.ListAsync(EntityQuery.All<SysStorageConfig>().Where(new Specification<SysStorageConfig>(c => c.OwnerTenantId == owner && c.IsDefault && c.Id != id)), cancellationToken).ConfigureAwait(false);
+        var others = await configs.ListAsync(EntityQuery.All<SysStorageConfig>().Where(c => c.OwnerTenantId == owner && c.IsDefault && c.Id != id), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
             other.IsDefault = false;

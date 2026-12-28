@@ -3,7 +3,6 @@
 
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Settings.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -56,7 +55,7 @@ public sealed class NumberingRuleService(IRepository<SysNumberingRule, Guid> rul
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>已被占用为真</returns>
     public async Task<bool> IsCodeTakenAsync(string code, string owner, CancellationToken cancellationToken)
-        => await rules.CountAsync(EntityQuery.All<SysNumberingRule>().Where(new Specification<SysNumberingRule>(r => r.OwnerTenantId == owner && r.Code == code)), cancellationToken).ConfigureAwait(false) > 0;
+        => await rules.AnyAsync(r => r.OwnerTenantId == owner && r.Code == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 取某个周期里已发出的最大流水值
@@ -67,10 +66,10 @@ public sealed class NumberingRuleService(IRepository<SysNumberingRule, Guid> rul
     /// <returns>最大流水值；没发过为 0</returns>
     public async Task<long> MaxIssuedAsync(Guid ruleId, string periodKey, CancellationToken cancellationToken)
     {
-        var rows = await allocations.ListAsync(
-            EntityQuery.All<SysNumberingAllocation>().Where(new Specification<SysNumberingAllocation>(a => a.RuleId == ruleId && a.PeriodKey == periodKey)).OrderBy(static a => a.EndValue, descending: true).Page(0, 1),
+        var last = await allocations.FirstAsync(
+            EntityQuery.All<SysNumberingAllocation>().Where(a => a.RuleId == ruleId && a.PeriodKey == periodKey).OrderBy(static a => a.EndValue, descending: true),
             cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? 0 : rows[0].EndValue;
+        return last.TryGetValue(out var allocation) ? allocation.EndValue : 0;
     }
 
     /// <summary>

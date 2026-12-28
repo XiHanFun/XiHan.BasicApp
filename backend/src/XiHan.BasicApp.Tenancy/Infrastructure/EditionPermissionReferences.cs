@@ -2,10 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts.Security;
-using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -52,12 +50,10 @@ public sealed class EditionPermissionReferences(IRepository<SysEditionGrant, Gui
         }
 
         // 先把这些权限码从白名单里删掉
-        foreach (var outcome in await grants.RemoveRangeAsync(listed, cancellationToken).ConfigureAwait(false))
+        var removed = (await grants.RemoveRangeAsync(listed, cancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (removed.IsFailure)
         {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
+            return removed;
         }
 
         // 再让用到这些套餐的租户重新算门控，缓存的失效推到提交之后
@@ -75,8 +71,8 @@ public sealed class EditionPermissionReferences(IRepository<SysEditionGrant, Gui
     /// <param name="codes">权限码</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>白名单行；没给权限码就不查库，直接是空列表</returns>
-    private Task<IReadOnlyList<SysEditionGrant>> ListAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<SysEditionGrant>> ListAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
         => codes.Count == 0
-            ? Task.FromResult<IReadOnlyList<SysEditionGrant>>([])
-            : grants.ListAllAsync(new Specification<SysEditionGrant>(g => codes.Contains(g.PermissionCode)), cancellationToken);
+            ? []
+            : await grants.ListAllAsync(g => codes.Contains(g.PermissionCode), cancellationToken).ConfigureAwait(false);
 }

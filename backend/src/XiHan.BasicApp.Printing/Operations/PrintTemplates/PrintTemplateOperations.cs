@@ -347,7 +347,7 @@ public sealed class DeletePrintTemplates(IRepository<SysPrintTemplate, Guid> tem
         }
 
         var side = SideRows.SideOf(context);
-        var found = (await templates.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.Id);
+        var found = await templates.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐项删除：不合条件的记进失败，别的照常；写入出错则整批回滚
