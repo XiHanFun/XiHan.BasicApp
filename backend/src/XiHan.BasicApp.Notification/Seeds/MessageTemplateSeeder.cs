@@ -6,8 +6,8 @@ using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Infrastructure;
+using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -35,8 +35,8 @@ public sealed class MessageTemplateSeeder(ShippedTemplates shipped, MessageTempl
     public async ValueTask<Result> SeedAsync(InvocationContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        // 一次取出平台的模板，停用的也算，下面逐份比对
-        var existing = (await rows.ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(static t => t.OwnerTenantId == TenantIds.Platform)), context.CancellationToken).ConfigureAwait(false))
+        // 取出平台的全部模板，停用的也算，下面逐份比对；要逐页读完：漏读的会当成没有，去新建就撞上已有的
+        var existing = (await rows.ListAllAsync(new Specification<SysMessageTemplate>(static t => t.OwnerTenantId == TenantIds.Platform), context.CancellationToken).ConfigureAwait(false))
             .ToDictionary(static t => (t.Channel, t.Code, t.Language));
         foreach (var template in shipped.All)
         {
