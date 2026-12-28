@@ -6,7 +6,14 @@
 
 ## 未发布
 
+::: tip 升级须知
+- 库是 MySQL 的：先确认 `binlog_format` 不是 `STATEMENT`，是的话改成 `ROW`（MySQL 的缺省值）或 `MIXED`，否则升级后写不进数据（错误 1665）
+- 二次开发的后端：`ListAllAsync` 改由框架提供，`using XiHan.BasicApp.Runtime.Persistence` 换成 `using XiHan.Framework.Persistence.Abstractions.Repositories`，条件直接写，`ListAllAsync(new Specification<T>(条件), …)` 改成 `ListAllAsync(条件, …)`
+:::
+
+- **调整** 后端框架升到 XiHan.Framework 5.7.0
 - **修复** 平台的消息模板、菜单，或一本内建字典的字典项超过 1000 条时，再执行一次 [`seed`](./reference/cli) 不再报「已存在」而中断；打开了 `BasicApp:Seed:RunOnStartup` 的，重启不再因此起不来
+- **修复** 数据超过 1000 条时不再漏掉多出来的：部门人数与部门移动、租户名单与配额审计、租户到期处理、租户成员、角色成员（移出、删除角色与人数上限）、改密与锁定时的会话吊销、字段规则、委托与授权条件、菜单、按租户群发通知等；代码生成器生成的树表修改操作同样读全
 
 ## v6.10.0（2026-12-28）
 

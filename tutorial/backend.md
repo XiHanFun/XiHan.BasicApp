@@ -296,10 +296,8 @@ public sealed class WarehouseQueries(SqlSugarUnitOfWork unitOfWork)
 ```csharp [Operations/Warehouses/CreateWarehouse.cs]
 using Acme.Wms.Domain.Entities;
 using XiHan.BasicApp.Contracts;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -314,8 +312,7 @@ public sealed class CreateWarehouse(IRepository<Warehouse, Guid> warehouses, IId
     {
         // 编码在本租户内不能重复；仓储只查本租户，不用自己写租户条件
         var code = request.Code.Trim();
-        var sameCode = EntityQuery.All<Warehouse>().Where(new Specification<Warehouse>(w => w.Code == code));
-        if (await warehouses.CountAsync(sameCode, context.CancellationToken).ConfigureAwait(false) > 0)
+        if (await warehouses.AnyAsync(w => w.Code == code, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(WmsErrors.WarehouseCodeTaken, WmsMessages.WarehouseCodeTaken, MessageArguments.Of(("code", code)));
         }
@@ -380,7 +377,7 @@ public sealed class DeleteWarehouses(IRepository<Warehouse, Guid> warehouses) : 
 
     public async ValueTask<Result<BatchResult>> HandleAsync(WarehouseIdsRequest request, InvocationContext context)
     {
-        var found = (await warehouses.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static w => w.Id);
+        var found = await warehouses.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         foreach (var id in request.Ids.Distinct())

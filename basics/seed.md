@@ -50,8 +50,8 @@ public sealed class WidgetTypeSeeder(IRepository<WidgetType, Guid> types, IIdGen
     {
         ArgumentNullException.ThrowIfNull(context);
         // 写过就不再写；已删除的也算写过，否则用户删掉的下次又长回来
-        var written = EntityQuery.All<WidgetType>().Where(new Specification<WidgetType>(t => t.Code == "default")) with { IncludeDeleted = true };
-        if (await types.CountAsync(written, context.CancellationToken).ConfigureAwait(false) > 0)
+        var written = EntityQuery.All<WidgetType>().Where(t => t.Code == "default") with { IncludeDeleted = true };
+        if (await types.AnyAsync(written, context.CancellationToken).ConfigureAwait(false))
         {
             return Result.Success();
         }

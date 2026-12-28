@@ -61,7 +61,7 @@ public sealed class ImportProducts(IRepository<Product, Guid> products, IIdGener
     {
         // 编码已经被占用的，一次查出来
         var codes = request.Rows.Select(static r => r.Code?.Trim() ?? string.Empty).ToList();
-        var existing = await products.ListAllAsync(new Specification<Product>(p => codes.Contains(p.Code)), context.CancellationToken).ConfigureAwait(false);
+        var existing = await products.ListAllAsync(p => codes.Contains(p.Code), context.CancellationToken).ConfigureAwait(false);
         var taken = existing.Select(static p => p.Code).ToHashSet(StringComparer.Ordinal);
 
         var failed = new List<ImportFailure>();
@@ -79,15 +79,8 @@ public sealed class ImportProducts(IRepository<Product, Guid> products, IIdGener
             accepted.Add(new Product { Id = ids.NewId(), Code = codes[index], Name = row.Name?.Trim() ?? string.Empty, Price = row.Price ?? 0 });
         }
 
-        foreach (var added in await products.AddRangeAsync(accepted, context.CancellationToken).ConfigureAwait(false))
-        {
-            if (added.IsFailure)
-            {
-                return added.Error!;
-            }
-        }
-
-        return new ImportProductsResponse(failed);
+        var added = (await products.AddRangeAsync(accepted, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+        return added.IsFailure ? added.Error! : new ImportProductsResponse(failed);
     }
 }
 ```

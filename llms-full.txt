@@ -12,7 +12,14 @@
 
 ## 未发布
 
+::: tip 升级须知
+- 库是 MySQL 的：先确认 `binlog_format` 不是 `STATEMENT`，是的话改成 `ROW`（MySQL 的缺省值）或 `MIXED`，否则升级后写不进数据（错误 1665）
+- 二次开发的后端：`ListAllAsync` 改由框架提供，`using XiHan.BasicApp.Runtime.Persistence` 换成 `using XiHan.Framework.Persistence.Abstractions.Repositories`，条件直接写，`ListAllAsync(new Specification<T>(条件), …)` 改成 `ListAllAsync(条件, …)`
+:::
+
+- **调整** 后端框架升到 XiHan.Framework 5.7.0
 - **修复** 平台的消息模板、菜单，或一本内建字典的字典项超过 1000 条时，再执行一次 [`seed`](./reference/cli) 不再报「已存在」而中断；打开了 `BasicApp:Seed:RunOnStartup` 的，重启不再因此起不来
+- **修复** 数据超过 1000 条时不再漏掉多出来的：部门人数与部门移动、租户名单与配额审计、租户到期处理、租户成员、角色成员（移出、删除角色与人数上限）、改密与锁定时的会话吊销、字段规则、委托与授权条件、菜单、按租户群发通知等；代码生成器生成的树表修改操作同样读全
 
 ## v6.10.0（2026-12-28）
 
@@ -1931,10 +1938,8 @@ public sealed class WarehouseQueries(SqlSugarUnitOfWork unitOfWork)
 ```csharp [Operations/Warehouses/CreateWarehouse.cs]
 using Acme.Wms.Domain.Entities;
 using XiHan.BasicApp.Contracts;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -1949,8 +1954,7 @@ public sealed class CreateWarehouse(IRepository<Warehouse, Guid> warehouses, IId
     {
         // 编码在本租户内不能重复；仓储只查本租户，不用自己写租户条件
         var code = request.Code.Trim();
-        var sameCode = EntityQuery.All<Warehouse>().Where(new Specification<Warehouse>(w => w.Code == code));
-        if (await warehouses.CountAsync(sameCode, context.CancellationToken).ConfigureAwait(false) > 0)
+        if (await warehouses.AnyAsync(w => w.Code == code, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(WmsErrors.WarehouseCodeTaken, WmsMessages.WarehouseCodeTaken, MessageArguments.Of(("code", code)));
         }
@@ -2015,7 +2019,7 @@ public sealed class DeleteWarehouses(IRepository<Warehouse, Guid> warehouses) : 
 
     public async ValueTask<Result<BatchResult>> HandleAsync(WarehouseIdsRequest request, InvocationContext context)
     {
-        var found = (await warehouses.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static w => w.Id);
+        var found = await warehouses.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         foreach (var id in request.Ids.Distinct())
@@ -5616,23 +5620,46 @@ var updated = await widgets.UpdateAsync(widget, context.CancellationToken).Confi
 return updated.IsFailure ? updated.Error! : WidgetResponse.From(widget);
 ```
 
-新增用 `AddAsync`，删除用 `RemoveAsync`，一次多条用 `FindManyAsync`、`AddRangeAsync` 等。
+新增用 `AddAsync`，删除用 `RemoveAsync`，一次多条用 `FindMapAsync`、`AddRangeAsync` 等。批量写入每行各有结果，用 `FirstFailure()` 取第一个失败：
+
+```csharp
+var added = (await widgets.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+if (added.IsFailure)
+{
+    return added.Error!;
+}
+```
 
 ## 按条件查一条
 
 ```csharp
 var code = request.Code.Trim();
-var found = await widgets.ListAsync(
-    EntityQuery.All<Widget>().Where(new Specification<Widget>(w => w.Code == code)),
-    context.CancellationToken).ConfigureAwait(false);
-var first = found.Count == 0 ? null : found[0];
+if (!(await widgets.FirstAsync(w => w.Code == code, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var widget))
+{
+    return Error.NotFound(MyPackageErrors.WidgetNotFound, MyPackageMessages.WidgetNotFound, MessageArguments.Of(("code", code)));
+}
 ```
 
-只想知道有没有，把 `ListAsync` 换成 `CountAsync`。条件里判断可空的日期或数字，写 `!w.DueAt.HasValue`，不写 `w.DueAt == null`。
+只想知道有没有，用 `AnyAsync`；要数目，用 `CountAsync`，条件写法相同。条件里判断可空的日期或数字，写 `!w.DueAt.HasValue`，不写 `w.DueAt == null`。
 
 ::: warning ListAsync 最多只给 1000 行
-多出来的不报错，只是读不到。要全部数据用 `ListAllAsync`。
+多出来的不报错，只是读不到。行数会随用户、租户、单据增长的，一律用 `ListAllAsync` 读全；`ListAsync` 只用来取一个人、一张单名下的几条。
 :::
+
+## 按条件改一批、删一批
+
+不用先读出来，一条语句改完，返回改了几行：
+
+```csharp
+var disabled = await widgets.UpdateWhereAsync(
+    w => w.CategoryId == categoryId && w.Status == WidgetStatus.Active,
+    set => set.Set(w => w.Status, WidgetStatus.Disabled),
+    context.CancellationToken).ConfigureAwait(false);
+```
+
+- **只记次数或最近使用时间的**，传 `new UpdateWhereOptions { AsModification = false }`：不改修改时间，也不会让正在编辑这一行的人保存时报冲突。
+- **`PurgeWhereAsync`** 按条件真正删掉，不进回收状态，用来清过期数据。
+- **先读再改、又怕别人同时改的**（发号、扣减），用 `FindForUpdateAsync` 读：读到就锁住这一行，到这次请求的事务结束才放开。
 
 ## 分页列表
 
@@ -5696,10 +5723,8 @@ public sealed class WidgetQueries(SqlSugarUnitOfWork unitOfWork)
 小部件存的是 `CategoryId`，列表要显示分类名：先取一页，再把这一页的名称一次取回来：
 
 ```csharp
-var categoryIds = rows.Select(w => w.CategoryId).Distinct().ToList();
-var names = (await categories.FindManyAsync(categoryIds, context.CancellationToken).ConfigureAwait(false))
-    .ToDictionary(c => c.Id, c => c.Name);
-// 组装响应时取 names.GetValueOrDefault(row.CategoryId)
+var found = await categories.FindMapAsync(rows.Select(w => w.CategoryId).ToList(), context.CancellationToken).ConfigureAwait(false);
+// 组装响应时取 found.GetValueOrDefault(row.CategoryId)?.Name
 ```
 
 人名同理，用 `IUserDirectory.FindAsync`。要按分类名筛选或排序时才联表：
@@ -5839,8 +5864,8 @@ public sealed class WidgetTypeSeeder(IRepository<WidgetType, Guid> types, IIdGen
     {
         ArgumentNullException.ThrowIfNull(context);
         // 写过就不再写；已删除的也算写过，否则用户删掉的下次又长回来
-        var written = EntityQuery.All<WidgetType>().Where(new Specification<WidgetType>(t => t.Code == "default")) with { IncludeDeleted = true };
-        if (await types.CountAsync(written, context.CancellationToken).ConfigureAwait(false) > 0)
+        var written = EntityQuery.All<WidgetType>().Where(t => t.Code == "default") with { IncludeDeleted = true };
+        if (await types.AnyAsync(written, context.CancellationToken).ConfigureAwait(false))
         {
             return Result.Success();
         }
@@ -8011,7 +8036,7 @@ public sealed class ImportProducts(IRepository<Product, Guid> products, IIdGener
     {
         // 编码已经被占用的，一次查出来
         var codes = request.Rows.Select(static r => r.Code?.Trim() ?? string.Empty).ToList();
-        var existing = await products.ListAllAsync(new Specification<Product>(p => codes.Contains(p.Code)), context.CancellationToken).ConfigureAwait(false);
+        var existing = await products.ListAllAsync(p => codes.Contains(p.Code), context.CancellationToken).ConfigureAwait(false);
         var taken = existing.Select(static p => p.Code).ToHashSet(StringComparer.Ordinal);
 
         var failed = new List<ImportFailure>();
@@ -8029,15 +8054,8 @@ public sealed class ImportProducts(IRepository<Product, Guid> products, IIdGener
             accepted.Add(new Product { Id = ids.NewId(), Code = codes[index], Name = row.Name?.Trim() ?? string.Empty, Price = row.Price ?? 0 });
         }
 
-        foreach (var added in await products.AddRangeAsync(accepted, context.CancellationToken).ConfigureAwait(false))
-        {
-            if (added.IsFailure)
-            {
-                return added.Error!;
-            }
-        }
-
-        return new ImportProductsResponse(failed);
+        var added = (await products.AddRangeAsync(accepted, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+        return added.IsFailure ? added.Error! : new ImportProductsResponse(failed);
     }
 }
 ```
@@ -9912,7 +9930,7 @@ ALTER ROLE db_owner ADD MEMBER xihan;
 
 1. **找出慢的那条 SQL。** 超过 1 秒的缺省就写进运行日志，搜 `Slow SQL took`。想抓得更细，把 `BasicApp:Database:SlowSqlThresholdMilliseconds` 调小。
 2. **给它加索引。** 租户条件是每次查询都带的，所以租户表的索引把 `TenantId` 放第一列，后面跟筛选的列，最后是排序的列。写法见[实体与建表](/basics/entity#唯一与索引)。
-3. **看是不是在循环里查库。** 列表要显示关联的名称时，先收集这一页的 ID，用 `FindManyAsync` 一次取回。写很多行用 `AddRangeAsync`，不要逐条 `AddAsync`。
+3. **看是不是在循环里查库。** 列表要显示关联的名称时，先收集这一页的 ID，用 `FindMapAsync` 一次取回。写很多行用 `AddRangeAsync`，不要逐条 `AddAsync`。
 4. **少读一点。** 正文、JSON 这类长文本，列表里用 `Select` 只取要显示的列，照抄 `InboundWebhookQueries`。
 5. **别在大表上模糊搜索。** `Contains` 用不上普通索引。要求先选时间范围，或者改成精确匹配。
 6. **缓存读得多、改得少的。** 见[缓存](/advanced/caching)。

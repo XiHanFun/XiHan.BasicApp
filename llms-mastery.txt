@@ -636,7 +636,7 @@ ALTER ROLE db_owner ADD MEMBER xihan;
 
 1. **找出慢的那条 SQL。** 超过 1 秒的缺省就写进运行日志，搜 `Slow SQL took`。想抓得更细，把 `BasicApp:Database:SlowSqlThresholdMilliseconds` 调小。
 2. **给它加索引。** 租户条件是每次查询都带的，所以租户表的索引把 `TenantId` 放第一列，后面跟筛选的列，最后是排序的列。写法见[实体与建表](/basics/entity#唯一与索引)。
-3. **看是不是在循环里查库。** 列表要显示关联的名称时，先收集这一页的 ID，用 `FindManyAsync` 一次取回。写很多行用 `AddRangeAsync`，不要逐条 `AddAsync`。
+3. **看是不是在循环里查库。** 列表要显示关联的名称时，先收集这一页的 ID，用 `FindMapAsync` 一次取回。写很多行用 `AddRangeAsync`，不要逐条 `AddAsync`。
 4. **少读一点。** 正文、JSON 这类长文本，列表里用 `Select` 只取要显示的列，照抄 `InboundWebhookQueries`。
 5. **别在大表上模糊搜索。** `Contains` 用不上普通索引。要求先选时间范围，或者改成精确匹配。
 6. **缓存读得多、改得少的。** 见[缓存](/advanced/caching)。
