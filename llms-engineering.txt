@@ -2068,6 +2068,7 @@ public sealed class UserNameTests : IDisposable
 | 租户里的成员、部门、岗位与流程 | `SampleTenant.CreateAsync(server, platform)` |
 | 改某个配置 | `BasicAppTestServer.StartAsync(连接串, settings: [new("BasicApp:Modules:Chat:Enabled", "false")])` |
 | 控制当前时间 | `ManualClock` |
+| 测启动时建表本身 | 设置里写 `XiHan:Persistence:SqlSugar:InitTables` 为 `true`。不写时，空库的表从一份建好的模板库复制过来，后端启动时不再逐表建 |
 
 ## 换成真实的数据库或中间件
 
