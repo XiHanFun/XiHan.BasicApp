@@ -4,12 +4,12 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
-## 未发布
+## v6.10.0（2026-12-28）
 
 ::: tip 升级须知
 - 表结构有变化，启动时自动升级：消息模板的 `is_html` 列换成 `content_format`，用户表多一列 `language`。关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./reference/cli)
 - 库是 MySQL 的：升级脚本要临时建一个存储过程，连接账号要有 `CREATE ROUTINE`、`ALTER ROUTINE` 与 `EXECUTE` 权限
-- 自带的消息模板换了编码，按渠道以 `bot-`、`email-`、`sms-` 开头，如 `auth-email-login-code` 改为 `email-login-code`。启动时会删掉旧编码的模板，平台与租户改过的内容不保留，**启动后马上执行一次 [`seed`](./reference/cli)** 写入新的，没执行之前邮件和短信发不出去
+- 自带的消息模板换了编码，按渠道以 `bot-`、`email-`、`sms-` 开头，如 `auth-email-login-code` 改为 `email-login-code`。启动时会删掉旧编码的模板，平台与租户改过的内容不保留，要留的先备份。**启动后马上执行一次 [`seed`](./reference/cli)** 写入新的，没执行之前邮件和短信发不出去
 - 短信用云厂商的：把短信配置「模板映射」里的旧编码换成新的，`auth-sms-login-code` 改为 `sms-login-code`，`auth-sms-verification-code` 改为 `sms-verification-code`，`notification-sms` 改为 `sms-notification`
 - 代码或接口里写了旧编码的要跟着改：`auth-email-login-code`、`auth-email-verification-code`、`auth-password-reset`、`auth-welcome`、`notification-email` 依次改为 `email-login-code`、`email-verification-code`、`email-password-reset`、`email-welcome`、`email-notification`，`notification-bot`、`auth-login-ban` 改为 `bot-notification`、`bot-login-ban`，短信的见上一条
 - 二次开发的后端：`IBotAction` 返回的结果改按 Markdown 显示，里面的 `*`、`_` 会被当成格式，来路不定的文字用 `BotText.Escape` 包一下
@@ -18,17 +18,18 @@
 - 调用接口的：消息模板的 `isHtml` 换成 `contentFormat`（`Text`、`Markdown`、`Html`），新建与修改时不给即按渠道的缺省
 :::
 
-- **调整** 后端框架升到 XiHan.Framework 5.6.0，前端组件库升到 XiHan.UI 6.3.4
 - **新增** Telegram 机器人自带的回复（`/start`、`/help`、`/myid`、`/bind`、`/language` 与群绑定的通知等）能在「消息中心 › 消息模板」里改，执行一次 [`seed`](./reference/cli) 就会列出来；改坏或停用了，机器人改用自带的那份
 - **新增** 用户资料加了「语言」：邮件、短信和站内提醒按它发，和界面显示什么语言无关，不填就用界面语言。管理员在用户管理里改，本人在个人中心改，导入用户时也能带
 - **新增** 邮件与短信模板补齐 10 种语言，按收件人的语言发；同一个编码每种语言各一份，执行一次 [`seed`](./reference/cli) 就会全部列出来，能分别改（见[通知](./advanced/notification#收件人看到哪种语言)）
 - **新增** 自己写的命令也能把回复写成模板文件，随程序发布、运营可改，见[机器人](./advanced/bot)
+- **调整** 后端框架升到 XiHan.Framework 5.6.0，前端组件库升到 XiHan.UI 6.3.4
+- **调整** 消息模板的「内容为 HTML」开关换成「正文格式」下拉框，可选纯文本、Markdown、Html；换渠道时自动带出常用的那种
+- **调整** 生产配置示例 `appsettings.ProductionExample.json` 改为监听全部网卡，并写出 gRPC 端口 9711；不对外的端口用防火墙挡住（见[部署](./engineering/deploy)）
 - **优化** 登录封禁告警补齐 10 种语言，按群的语言发
 - **优化** 自带的邮件、短信与机器人通知模板从代码挪进了模板文件，二次开发要改缺省内容直接改文件，见[通知](./advanced/notification)
 - **优化** 消息模板列表的渠道、语言与正文格式改用标签显示，能按语言筛选
 - **优化** Telegram 机器人消息里的 ChatId、用户 ID、IP 地址与带参数的命令改成等宽字，点一下就能复制
 - **优化** 在后台确认或解除 Telegram 群绑定后，机器人会在群里说一声
-- **调整** 消息模板的「内容为 HTML」开关换成「正文格式」下拉框，可选纯文本、Markdown、Html；换渠道时自动带出常用的那种
 - **优化** 消息模板的内容改在单独的大弹窗里编辑，Html 有代码高亮，Markdown 有实时预览
 - **优化** 编辑 Telegram 机器人时，管理员用户、群组白名单与广播群一个 ID 一个标签，能一次粘贴多个，填错的当场指出来；命令白名单改成从现有命令里多选
 - **优化** 下拉候选统一成名称在上、编码或账号在下：新建作业的任务类型先看到中文名称，部门、租户成员与流程里选人都是姓名在上、`@账号` 在下
