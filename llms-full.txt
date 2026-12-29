@@ -12692,16 +12692,16 @@ curl http://127.0.0.1:9710/health/ready    # {"status":"pass","state":"Ready"}
 
 监控系统定时取 `/health/ready`，除了看状态码，还要看 `state`。数据库断开这类情况是 `Degraded`：状态码仍是 200，应用还在运行，但有东西坏了。只看状态码会漏掉。
 
-哪一项坏了、原因是什么，在「平台管理 › 系统监控 › 服务监控」里看，那里还有 CPU、内存和磁盘。最常见的几项：
+哪一项坏了、原因是什么，在「平台管理 › 系统监控 › 服务监控」里看，那里还有 CPU、内存和磁盘。出问题的排在最前面，带着原因和错误码。最常见的几项：
 
-| 健康项 | 降级说明 |
-| --- | --- |
-| `persistence.sqlsugar.database` | 平台库连不上 |
-| `caching.redis.connection` | Redis 断开 |
-| `messaging.outbox.backlog` | 消息积压超过 1000 条或 5 分钟，或者有处理失败、不再重试的消息 |
-| `objectstorage.store.<名称>` | 某个文件存储连不上 |
-| `basicapp.schema` | 有租户的独立库没升级成功，见[表结构升级](/engineering/schema) |
-| `basicapp.plugins` | 有插件加载失败 |
+| 健康项 | 页面上的名字 | 降级说明 |
+| --- | --- | --- |
+| `persistence.sqlsugar.database` | 平台数据库 | 平台库连不上 |
+| `caching.redis.connection` | Redis 缓存 | Redis 断开 |
+| `messaging.outbox.backlog` | 消息发件箱 | 消息积压超过 1000 条或 5 分钟，或者有处理失败、不再重试的消息 |
+| `objectstorage.store.<名称>` | 文件存储 \<名称\> | 某个文件存储连不上 |
+| `basicapp.schema` | 租户库结构 | 有租户的独立库没升级成功，见[表结构升级](/engineering/schema) |
+| `basicapp.plugins` | 插件加载 | 有插件加载失败 |
 
 ## 让平台自动处理
 
