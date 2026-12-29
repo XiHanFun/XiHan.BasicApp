@@ -19,7 +19,8 @@ import {
   diskCard,
   formatBitRate,
   gpuDetails,
-  healthCard,
+  healthCards,
+  healthCounts,
   healthSummary,
   memoryDetails,
   memoryUsage,
@@ -70,7 +71,10 @@ const networks = computed(() => activeNetworkInterfaces(info.value?.networkInter
 })))
 const boardRows = computed(() => boardDetails(t, info.value?.board))
 const systemRows = computed(() => systemDetails(t, info.value?.runtime))
-const health = computed(() => (info.value?.health ?? []).map(item => healthCard(t, item)))
+/** 健康项卡片，出问题的排前面 */
+const health = computed(() => healthCards(t, info.value?.health ?? []))
+/** 标题右侧按状态计数，重的在前 */
+const healthStates = computed(() => healthCounts(t, info.value?.health ?? []))
 
 const showSkeleton = computed(() => !initialized.value)
 
@@ -201,6 +205,25 @@ onBeforeUnmount(polling.stop)
               <span class="xh-skeleton-bone" style="inline-size: 1.625rem; block-size: 1.625rem; border-radius: var(--xh-shape-control)" />
               <span class="xh-skeleton-bone" style="inline-size: 3.5rem; block-size: 0.75rem" />
               <span class="xh-skeleton-bone" style="inline-size: 6rem; block-size: 0.8125rem; margin-inline-start: auto" />
+            </div>
+          </div>
+        </XhCardContent>
+      </XhCardRoot>
+
+      <!-- 健康检查：每格 图标 + 名字、原名、明细三行 -->
+      <XhCardRoot variant="ghost" class="sv-card">
+        <XhCardHeader>
+          <span class="xh-skeleton-bone" style="inline-size: 5.5rem; block-size: 0.875rem" />
+        </XhCardHeader>
+        <XhCardContent>
+          <div class="sv-health-grid">
+            <div v-for="i in 10" :key="`sk-health-${i}`" class="sv-health-item">
+              <span class="xh-skeleton-bone" style="flex-shrink: 0; inline-size: 1.625rem; block-size: 1.625rem; border-radius: var(--xh-shape-control)" />
+              <div class="sv-health-body">
+                <span class="xh-skeleton-bone" style="inline-size: 42%; block-size: 0.8125rem" />
+                <span class="xh-skeleton-bone" style="inline-size: 64%; block-size: 0.75rem" />
+                <span class="xh-skeleton-bone" style="inline-size: 80%; block-size: 0.75rem" />
+              </div>
             </div>
           </div>
         </XhCardContent>
@@ -583,20 +606,25 @@ onBeforeUnmount(polling.stop)
           <div class="sv-card-header">
             <Icon icon="lucide:heart-pulse" width="16" />
             <span>{{ t('maintenance.server.health_info') }}</span>
-            <XhTagRoot v-if="health.length" variant="subtle" size="sm" tone="info" class="sv-pkg-count">
-              <XhTagLabel>
-                {{ t('maintenance.server.count_unit', { count: health.length }) }}
-              </XhTagLabel>
-            </XhTagRoot>
+            <div v-if="healthStates.length" class="sv-health-counts">
+              <XhTagRoot v-for="item in healthStates" :key="item.state" variant="subtle" size="sm" :tone="item.tone">
+                <XhTagLabel>
+                  {{ item.label }} {{ item.count }}
+                </XhTagLabel>
+              </XhTagRoot>
+            </div>
           </div>
         </XhCardHeader>
         <XhCardContent>
           <div v-if="!health.length" class="sv-empty">
             {{ t('common.no_data') }}
           </div>
-          <XhGridRoot v-else :columns="{ base: 1, md: 2, lg: 3 }" gap="md">
-            <XhGridItem v-for="(item, index) in health" :key="`${index}:${item.name}`">
-              <div class="sv-health-item">
+          <div v-else class="sv-health-grid">
+            <div v-for="(item, index) in health" :key="`${index}:${item.code ?? item.name}`" class="sv-health-item" :data-tone="item.tone">
+              <div class="sv-sys-icon">
+                <Icon :icon="item.icon" width="14" />
+              </div>
+              <div class="sv-health-body">
                 <div class="sv-health-head">
                   <span class="sv-health-name" :title="item.name">
                     {{ item.name }}
@@ -607,26 +635,25 @@ onBeforeUnmount(polling.stop)
                     </XhTagLabel>
                   </XhTagRoot>
                 </div>
-                <div class="sv-health-meta">
-                  <span>{{ item.duration }}</span>
-                  <span>{{ item.checkedAt }}</span>
-                </div>
+                <code v-if="item.code" class="sv-health-code" :title="item.code">{{ item.code }}</code>
+                <!-- 失败原因紧跟名字：出问题的卡片先看到为什么 -->
+                <p v-if="item.errorCode || item.errorMessage" class="sv-health-text sv-health-error">
+                  <span v-if="item.errorMessage">{{ item.errorMessage }}</span>
+                  <code v-if="item.errorCode">{{ item.errorCode }}</code>
+                </p>
                 <p v-if="item.description" class="sv-health-text">
                   {{ item.description }}
                 </p>
-                <p v-if="item.errorCode || item.errorMessage" class="sv-health-text sv-health-error">
-                  <code v-if="item.errorCode" class="sv-health-code">{{ item.errorCode }}</code>
-                  <span v-if="item.errorMessage">{{ item.errorMessage }}</span>
-                </p>
-                <div v-if="item.data.length" class="sv-collapse-body sv-health-data">
-                  <div v-for="row in item.data" :key="row.label" class="sv-kv">
-                    <span class="sv-kv-label">{{ row.label }}</span>
-                    <span class="sv-kv-value" :title="row.value">{{ row.value }}</span>
-                  </div>
+                <div v-if="item.data.length || item.duration || item.checkedAt" class="sv-health-facts">
+                  <span v-for="row in item.data" :key="row.label">
+                    {{ row.label }} <span class="sv-health-value">{{ row.value }}</span>
+                  </span>
+                  <span v-if="item.duration">{{ item.duration }}</span>
+                  <span v-if="item.checkedAt">{{ item.checkedAt }}</span>
                 </div>
               </div>
-            </XhGridItem>
-          </XhGridRoot>
+            </div>
+          </div>
         </XhCardContent>
       </XhCardRoot>
     </template>
@@ -1036,14 +1063,69 @@ onBeforeUnmount(polling.stop)
 }
 
 /* ========== Health ========== */
+.sv-health-counts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--xh-space-1);
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.sv-health-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+  gap: var(--xh-space-2);
+}
+
 .sv-health-item {
   display: flex;
-  flex-direction: column;
-  gap: var(--xh-space-1_5);
-  block-size: 100%;
-  padding: var(--xh-space-3);
+  align-items: flex-start;
+  gap: var(--xh-space-2_5);
+  min-width: 0;
+  padding: var(--xh-space-2_5) var(--xh-space-3);
+  border: 1px solid transparent;
   border-radius: var(--xh-shape-surface);
   background: var(--xh-bg-subtle);
+  transition:
+    background-color var(--xh-motion-duration-enter) var(--xh-motion-ease-enter),
+    border-color var(--xh-motion-duration-enter) var(--xh-motion-ease-enter);
+}
+
+.sv-health-item:hover {
+  background: var(--xh-bg-subtle-hover);
+}
+
+/* 出问题的一格：描边与图标换成状态的颜色，并独占一行，原因与说明横着排开，不把同一排就绪的撑高；就绪的不上色 */
+.sv-health-item[data-tone='danger'] {
+  --sv-health-tone: var(--xh-fg-danger);
+}
+
+.sv-health-item[data-tone='warning'] {
+  --sv-health-tone: var(--xh-fg-warning);
+}
+
+.sv-health-item:is([data-tone='danger'], [data-tone='warning']) {
+  grid-column: 1 / -1;
+  border-color: color-mix(in srgb, var(--sv-health-tone) 40%, transparent);
+}
+
+/* 独占一行时很宽，状态紧跟名字，不甩到最右边 */
+.sv-health-item:is([data-tone='danger'], [data-tone='warning']) .sv-health-head {
+  justify-content: flex-start;
+}
+
+.sv-health-item:is([data-tone='danger'], [data-tone='warning']) .sv-sys-icon {
+  background: color-mix(in srgb, var(--sv-health-tone) 14%, transparent);
+  color: var(--sv-health-tone);
+}
+
+.sv-health-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--xh-space-1);
+  min-width: 0;
 }
 
 .sv-health-head {
@@ -1056,44 +1138,55 @@ onBeforeUnmount(polling.stop)
 .sv-health-name {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--xh-font-size-md);
+  font-size: var(--xh-font-size-sm);
   font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sv-health-meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--xh-space-1) var(--xh-space-3);
+/* 原名与监控文档、/health 对得上，排障时照着查 */
+.sv-health-code {
+  overflow: hidden;
+  font-family: var(--xh-font-family-mono);
   font-size: var(--xh-font-size-xs);
-  color: var(--xh-fg-muted);
-  font-variant-numeric: tabular-nums;
+  color: var(--xh-fg-subtle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sv-health-text {
   margin: 0;
   font-size: var(--xh-font-size-xs);
   color: var(--xh-fg-muted);
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .sv-health-error {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--xh-space-1_5);
-  color: var(--xh-fg-danger);
+  gap: var(--xh-space-0_5) var(--xh-space-1_5);
+  color: var(--sv-health-tone, var(--xh-fg-danger));
 }
 
-.sv-health-code {
+.sv-health-error code {
   font-family: var(--xh-font-family-mono);
 }
 
-.sv-health-data {
-  padding-top: var(--xh-space-1);
-  border-top: 1px dashed var(--xh-border-subtle);
+/* 明细、耗时与检查时间排成一行，放不下就换行；库名这类长值照样能断开 */
+.sv-health-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--xh-space-0_5) var(--xh-space-3);
+  font-size: var(--xh-font-size-xs);
+  color: var(--xh-fg-muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.sv-health-value {
+  font-weight: var(--xh-font-weight-medium);
+  color: var(--xh-fg-default);
 }
 
 /* ========== Empty state ========== */
@@ -1171,7 +1264,8 @@ onBeforeUnmount(polling.stop)
   }
 
   .sv-sys-grid,
-  .sv-board-grid {
+  .sv-board-grid,
+  .sv-health-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

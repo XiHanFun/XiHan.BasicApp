@@ -782,44 +782,200 @@ export function healthSummary(t: Translate, items: readonly Pick<HealthItem, 'st
   }
 }
 
-/** 健康项明细（名字到值，按后端给的顺序）；值为空写 - */
-export function healthData(item: Pick<HealthItem, 'data'>): DetailRow[] {
-  return Object.entries(item.data).map(([label, value]) => ({
-    label,
-    value: textOrDash(value),
+/** 一种状态有几项 */
+export interface HealthCount {
+  state: LifecycleState
+  label: string
+  tone: Tone
+  count: number
+}
+
+/** 重的排前面，同样轻重的保持后端给的顺序（按名字） */
+function bySeverity<T extends Pick<HealthItem, 'state'>>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => severity(healthStateTone(b.state)) - severity(healthStateTone(a.state)))
+}
+
+/** 按状态计数，重的在前；没有的状态不列 */
+export function healthCounts(t: Translate, items: readonly Pick<HealthItem, 'state'>[]): HealthCount[] {
+  const counts = new Map<LifecycleState, number>()
+  for (const { state } of bySeverity(items))
+    counts.set(state, (counts.get(state) ?? 0) + 1)
+  return Array.from(counts, ([state, count]) => ({
+    state,
+    label: healthStateLabel(t, state),
+    tone: healthStateTone(state),
+    count,
   }))
 }
 
-/** 一格健康项：名字、状态、耗时、检查时间、说明、错误与明细 */
+/** 名字带实例名的健康项：前缀之后是存储、数据源或插件自己的名字 */
+const STORE_PREFIX = 'objectstorage.store.'
+const DATA_SOURCE_PREFIX = 'persistence.datasource.'
+const PLUGIN_PREFIX = 'plugins.'
+
+/** 健康项的显示名；不认识的（插件或二次开发自己登记的）返回 null，由调用方显示原名 */
+export function healthTitle(t: Translate, name: string): null | string {
+  if (name.startsWith(STORE_PREFIX)) {
+    return t('maintenance.server.health_names.file_store', {
+      name: name.slice(STORE_PREFIX.length),
+    })
+  }
+  if (name.startsWith(DATA_SOURCE_PREFIX)) {
+    return t('maintenance.server.health_names.data_source', {
+      name: name.slice(DATA_SOURCE_PREFIX.length),
+    })
+  }
+  if (name.startsWith(PLUGIN_PREFIX)) {
+    return t('maintenance.server.health_names.plugin', {
+      name: name.slice(PLUGIN_PREFIX.length),
+    })
+  }
+  switch (name) {
+    case 'basicapp.plugins': return t('maintenance.server.health_names.plugins')
+    case 'basicapp.schema': return t('maintenance.server.health_names.schema')
+    case 'persistence.sqlsugar.database': return t('maintenance.server.health_names.database')
+    case 'persistence.sqlsugar.replicas': return t('maintenance.server.health_names.replicas')
+    case 'persistence.snowflake.worker': return t('maintenance.server.health_names.snowflake')
+    case 'caching.redis.connection': return t('maintenance.server.health_names.cache_redis')
+    case 'caching.inmemory.capacity': return t('maintenance.server.health_names.cache_memory')
+    case 'messaging.outbox.backlog': return t('maintenance.server.health_names.outbox')
+    case 'messaging.redis.connection': return t('maintenance.server.health_names.queue_redis')
+    case 'messaging.rabbitmq.connection': return t('maintenance.server.health_names.queue_rabbitmq')
+    case 'messaging.inmemory.capacity': return t('maintenance.server.health_names.queue_memory')
+    case 'scheduling.database.leader': return t('maintenance.server.health_names.scheduling')
+    case 'workflow.database.poller': return t('maintenance.server.health_names.workflow')
+    case 'localization.database.translations': return t('maintenance.server.health_names.translations')
+    case 'objectstorage.filesystem.capacity': return t('maintenance.server.health_names.file_capacity')
+    case 'ai.vectordata.store': return t('maintenance.server.health_names.vector_store')
+    default: return null
+  }
+}
+
+/** 健康项的图标，按名字的第一段（管哪一块）取；不认识的用通用的脉搏图标 */
+export function healthIcon(name: string): string {
+  // 应用自己的两项同属 basicapp，单独认
+  if (name === 'basicapp.schema')
+    return 'lucide:table-2'
+  if (name === 'basicapp.plugins')
+    return 'lucide:puzzle'
+  switch (name.split('.', 1)[0]) {
+    case 'ai': return 'lucide:brain-circuit'
+    case 'caching': return 'lucide:zap'
+    case 'localization': return 'lucide:languages'
+    case 'messaging': return 'lucide:send'
+    case 'objectstorage': return 'lucide:folder'
+    case 'persistence': return 'lucide:database'
+    case 'plugins': return 'lucide:puzzle'
+    case 'scheduling': return 'lucide:calendar-clock'
+    case 'workflow': return 'lucide:workflow'
+    default: return 'lucide:activity'
+  }
+}
+
+/** 明细项的标签；不认识的照原名显示 */
+function healthDataLabel(t: Translate, key: string): string {
+  switch (key) {
+    case 'loaded': return t('maintenance.server.health_data.loaded')
+    case 'failed': return t('maintenance.server.health_data.failed')
+    case 'plugins': return t('maintenance.server.health_data.failed_plugins')
+    case 'unavailableTenants': return t('maintenance.server.health_data.unavailable_tenants')
+    case 'tenants': return t('maintenance.server.health_data.unavailable_databases')
+    case 'pending': return t('maintenance.server.health_data.pending')
+    case 'oldestPendingSeconds': return t('maintenance.server.health_data.oldest_pending')
+    case 'deadLettered': return t('maintenance.server.health_data.dead_lettered')
+    case 'databases': return t('maintenance.server.health_data.databases')
+    case 'usedBytes': return t('maintenance.server.health_data.used')
+    case 'maxTotalBytes': return t('maintenance.server.health_data.limit')
+    case 'provider': return t('maintenance.server.health_data.provider')
+    case 'databaseType': return t('maintenance.server.health_data.database_type')
+    case 'conditionalWrites': return t('maintenance.server.health_data.conditional_writes')
+    case 'storeEntries': return t('maintenance.server.health_data.shared_entries')
+    case 'cacheEntries': return t('maintenance.server.health_data.local_entries')
+    case 'capacity': return t('maintenance.server.health_data.capacity')
+    default: return key
+  }
+}
+
+/** 明细项的值：字节与秒数换成带单位的写法，其余照原值 */
+function healthDataValue(key: string, value: string): string {
+  switch (key) {
+    case 'usedBytes':
+    case 'maxTotalBytes': return formatBytes(Number(value))
+    case 'oldestPendingSeconds': return formatDurationMs(Number(value) * 1000)
+    default: return value
+  }
+}
+
+/** 健康项明细，按后端给的顺序；没有值的（没有积压、没有失败的插件）不列，0 照常列 */
+export function healthData(t: Translate, item: Pick<HealthItem, 'data'>): DetailRow[] {
+  const rows: DetailRow[] = []
+  for (const [key, value] of Object.entries(item.data)) {
+    if (value === null || value === '')
+      continue
+    rows.push({
+      label: healthDataLabel(t, key),
+      value: healthDataValue(key, value),
+    })
+  }
+  return rows
+}
+
+/** 检查时间：当天的只写时刻，隔天的带日期，停住不再检查的一眼看得出 */
+function checkedTime(value: string): string {
+  const day = 'YYYY-MM-DD'
+  return formatDate(value, day) === formatDate(Date.now(), day)
+    ? formatDate(value, 'HH:mm:ss')
+    : formatDate(value)
+}
+
+/** 一格健康项：名字、状态、明细、耗时、检查时间、说明与错误；没有的都是 null */
 export interface HealthCard {
   name: string
+  /** 健康项的原名；名字已经是原名时为 null，不重复显示 */
+  code: null | string
+  icon: string
   stateLabel: string
   tone: Tone
-  duration: string
-  checkedAt: string
+  data: DetailRow[]
+  duration: null | string
+  checkedAt: null | string
   description: null | string
   errorCode: null | string
   errorMessage: null | string
-  data: DetailRow[]
 }
 
 /** 一个健康项的卡片内容 */
 export function healthCard(t: Translate, item: HealthItem): HealthCard {
+  const title = healthTitle(t, item.name)
   return {
-    name: item.name,
+    name: title ?? item.name,
+    code: title === null
+      ? null
+      : item.name,
+    icon: healthIcon(item.name),
     stateLabel: healthStateLabel(t, item.state),
     tone: healthStateTone(item.state),
-    duration: t('maintenance.server.duration_value', {
-      value: formatDurationMs(item.durationMs),
-    }),
-    checkedAt: t('maintenance.server.checked_at_value', {
-      value: formatDate(item.checkedAt),
-    }),
+    data: healthData(t, item),
+    // 不是定时探测的健康项没有耗时与检查时间
+    duration: knownNumber(item.durationMs) === null
+      ? null
+      : t('maintenance.server.duration_value', {
+          value: formatDurationMs(item.durationMs),
+        }),
+    checkedAt: item.checkedAt
+      ? t('maintenance.server.checked_at_value', {
+          value: checkedTime(item.checkedAt),
+        })
+      : null,
     description: item.description || null,
     errorCode: item.errorCode || null,
     errorMessage: item.errorMessage || null,
-    data: healthData(item),
   }
+}
+
+/** 全部健康项的卡片，出问题的排前面 */
+export function healthCards(t: Translate, items: readonly HealthItem[]): HealthCard[] {
+  return bySeverity(items).map(item => healthCard(t, item))
 }
 
 // ── 取数与自动刷新 ──────────────────────────────────────────────
