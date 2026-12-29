@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
+using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure.External;
 using XiHan.BasicApp.Integration.Tests.Infrastructure;
 using XiHan.Framework.Caching.Abstractions.Caches;
@@ -22,7 +23,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 登录页列出配置的提供商；发起即带 state 跳去授权页并种 Cookie；回调 state 与 Cookie 都对上才换身份、发一次性票据（用户拒绝、Cookie 不对都带错误回前端）；
-/// 没绑定的不能登录（不自动建号）；绑定要本人先领意图才能发起、票据只能由本人确认，票据分登录与绑定、只能用一次；绑定按注册地分开；绑定后能登录、资料随登录刷新；解绑后又不能登录；
+/// 没绑定的不能登录（不自动建号）；绑定要本人先领意图才能发起、票据只能由本人确认，票据分登录与绑定、只能用一次；绑定按注册地分开；绑定后能登录、资料随登录刷新，别处登录着的设备收到提醒；解绑后又不能登录；
 /// 意图、state 与票据各只算一次，两个请求同时带着来也只有一个通过
 /// </remarks>
 public sealed class ExternalLoginTests : IDisposable
@@ -195,6 +196,43 @@ public sealed class ExternalLoginTests : IDisposable
         Assert.Empty((await PostAsync(server, "/api/profile:unlink-external", new { provider = "github" }, tenant)).Body.GetProperty("items").EnumerateArray());
         Assert.Equal("IDENTITY_NOTFOUND_004", (await PostAsync(server, "/api/profile:unlink-external", new { provider = "github" }, tenant)).Body.GetProperty("code").GetString());
         Assert.Equal("IDENTITY_DENIED_015", (await PostAsync(server, "/api/auth:external-login", new { ticket = (await RoundTripAsync(server, "?mode=login&tenant=contoso"))["ticket"] })).Body.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task TenantLogin_TellsTheSignedInDevices_AndRefreshesTheBinding_WithOrWithoutTheSecondStep()
+    {
+        var (server, _, tenant) = await StartAsync();
+        await using var running = server;
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(server, "/api/profile:link-external", new { ticket = (await RoundTripAsync(server, await BindQueryAsync(server, tenant)))["ticket"] }, tenant)).Status);
+
+        async Task<JsonElement> LoginAsync(string displayName)
+        {
+            _github.Login = displayName;
+            var (status, body) = await PostAsync(server, "/api/auth:external-login", new { ticket = (await RoundTripAsync(server, "?mode=login&tenant=contoso"))["ticket"] });
+            Assert.True(status == HttpStatusCode.OK, body.ToString());
+            return body;
+        }
+
+        async Task<string?> BoundNameAsync()
+        {
+            var (_, listed) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Get, "/api/profile:external-logins", token: tenant));
+            return Assert.Single(listed.GetProperty("items").EnumerateArray()).GetProperty("displayName").GetString();
+        }
+
+        // 登录是匿名调用，提醒另起一次租户一侧的调用投递；赶在本次调用写库之前发，才不会等自己的写锁而丢掉
+        var notices = await SecurityNoticeTests.SignInNoticesAsync(server, tenant);
+        Assert.Equal(JsonValueKind.Object, (await LoginAsync("octo-direct")).GetProperty("token").ValueKind);
+        Assert.Equal(notices + 1, await SecurityNoticeTests.SignInNoticesAsync(server, tenant));
+        Assert.Equal("octo-direct", await BoundNameAsync());
+
+        // 开了双因素：只发票据、不提醒，第三方给的资料照样刷新
+        var (_, setup) = await PostAsync(server, "/api/profile:setup-totp", new { }, tenant);
+        var secret = setup.GetProperty("sharedKey").GetString()!.Replace(" ", string.Empty, StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.OK, (await PostAsync(server, "/api/profile:enable-two-factor", new { method = "Totp", code = Totp.CodeAt(secret, Totp.StepOf(DateTimeOffset.UtcNow)) }, tenant)).Status);
+        var challenged = await LoginAsync("octo-challenged");
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Object), (challenged.GetProperty("token").ValueKind, challenged.GetProperty("twoFactor").ValueKind));
+        Assert.Equal(notices + 1, await SecurityNoticeTests.SignInNoticesAsync(server, tenant));
+        Assert.Equal("octo-challenged", await BoundNameAsync());
     }
 
     [Fact]

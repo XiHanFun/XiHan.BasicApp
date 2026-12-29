@@ -24,7 +24,7 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// 账号被要求开启双因素（<see cref="TwoFactorEnforcement"/>）而还没开时，不论怎么登录，会话一开即锁定到开启为止；同时要先改密的先锁改密，改完再锁这一种
 /// 按设备 Cookie 登记这台设备（<see cref="UserDevices"/>），过完第二步时勾了记住即开始信任它。提醒只提醒、不踢：新设备、异地、其他设备或登录成功（<see cref="SecurityNotices.LoginAsync"/>），用恢复码登录的另有一条
 /// 用户的登录策略（不允许多端、限设备数）挤掉的会话也算别的设备：先收到这条提醒，再被吊销并强制下线
-/// 提醒在会失败的读取之后、第一次写入之前发出，登录提醒排在改密提醒之前：跨侧的投递另起一次那一侧的调用、独立提交，前面有本次调用的写入时 SQLite 上会等自己的写锁
+/// 提醒在会失败的读取之后、第一次写入之前发出，登录提醒排在改密提醒之前：跨侧的投递另起一次那一侧的调用、独立提交，前面有本次调用的写入时 SQLite 上会等自己的写锁，提醒也就丢了。登录方式自己要写的（第三方资料、签名计数）因此经 <c>firstWrite</c> 交进来，不在调用之前写
 /// </remarks>
 /// <param name="accounts">账号域服务</param>
 /// <param name="users">用户仓储</param>
@@ -67,8 +67,9 @@ public sealed class LoginSessions(
     /// <param name="trustedDevice">开了双因素、凭可信设备免了第二步</param>
     /// <param name="rememberDays">过完第二步、本人勾了记住这台设备时信任的天数；0 即不记住</param>
     /// <param name="recoveryCodesLeft">第二步用了恢复码时还剩几个；没用为 <see langword="null"/></param>
+    /// <param name="firstWrite">登录方式自己要写库的，提醒都发完之后最先写；失败即不开会话</param>
     /// <returns>令牌对与账号信息；守卫拒绝、参数读不出或写入失败时返回失败</returns>
-    public async Task<Result<TokenResponse>> StartAsync(SysUser user, SysUserSecurity security, string? tenantId, string? tenantName, LoginLogEntry log, InvocationContext context, bool byPassword = false, bool trustedDevice = false, int rememberDays = 0, int? recoveryCodesLeft = null)
+    public async Task<Result<TokenResponse>> StartAsync(SysUser user, SysUserSecurity security, string? tenantId, string? tenantName, LoginLogEntry log, InvocationContext context, bool byPassword = false, bool trustedDevice = false, int rememberDays = 0, int? recoveryCodesLeft = null, Func<ValueTask<Result>>? firstWrite = null)
     {
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(security);
@@ -148,7 +149,17 @@ public sealed class LoginSessions(
             await notices.PasswordExpiredAsync(user, tenantId, days, context).ConfigureAwait(false);
         }
 
-        // 从这里开始写库：登录成功，清掉失败计数与锁定，记下最近登录
+        // 从这里开始写库，先写登录方式自己的
+        if (firstWrite is not null)
+        {
+            var written = await firstWrite().ConfigureAwait(false);
+            if (written.IsFailure)
+            {
+                return written.Error!;
+            }
+        }
+
+        // 登录成功，清掉失败计数与锁定，记下最近登录
         security.FailedAccessCount = 0;
         security.LockoutEndAt = null;
         var securityUpdated = await securities.UpdateAsync(security, context.CancellationToken).ConfigureAwait(false);

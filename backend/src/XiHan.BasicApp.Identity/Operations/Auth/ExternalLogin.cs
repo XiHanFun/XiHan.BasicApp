@@ -127,16 +127,11 @@ public sealed class ExternalLogin(
             return Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.LockedOut, MessageArguments.Of(("seconds", (int)Math.Ceiling((lockoutEnd - now).TotalSeconds))));
         }
 
-        // 第三方给的资料每次登录都刷新
+        // 第三方给的资料每次登录都刷新；这里只改内存里的，写库要排在登录提醒之后，由下面两条路各自写
         binding.DisplayName = Texts.Clip(ticket.Identity.DisplayName, 200);
         binding.Email = Texts.Clip(ticket.Identity.Email, 200);
         binding.AvatarUrl = Texts.Clip(ticket.Identity.AvatarUrl, 500);
         binding.LastLoginAt = now;
-        var refreshed = await bindings.UpdateAsync(binding, context.CancellationToken).ConfigureAwait(false);
-        if (refreshed.IsFailure)
-        {
-            return refreshed.Error!;
-        }
 
         // 开了双因素照样要第二步，除非这台设备在信任期内
         var sessionTenant = TenantIds.IsPlatform(tenant) ? null : tenant;
@@ -158,6 +153,13 @@ public sealed class ExternalLogin(
                     return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
                 }
 
+                // 要过第二步的这次不开会话、也不发提醒，资料就在这里写
+                var refreshed = await bindings.UpdateAsync(binding, context.CancellationToken).ConfigureAwait(false);
+                if (refreshed.IsFailure)
+                {
+                    return refreshed.Error!;
+                }
+
                 // 只发票据、不开会话，日志改记为两步验证挑战
                 var (twoFactorTicket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
                 log.Event = LoginEvent.TwoFactorChallenge;
@@ -167,8 +169,8 @@ public sealed class ExternalLogin(
             trusted = SecondStep.MarkTrusted(log);
         }
 
-        // 该过的都过了，开会话、签令牌；登录守卫在里面判定
-        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted).ConfigureAwait(false);
+        // 该过的都过了，开会话、签令牌；登录守卫在里面判定，资料在提醒发完之后写
+        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted, firstWrite: () => bindings.UpdateAsync(binding, context.CancellationToken)).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }
 }

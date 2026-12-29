@@ -191,20 +191,31 @@ public sealed class PasskeyTests : IDisposable
         // 租户账号：认证器上的名字带注册地，登录进注册地
         var (_, begun) = await SendAsync(server, HttpMethod.Post, "/api/my-passkeys:begin-create", new { currentPassword = "Pass@123456" }, cara);
         Assert.Equal("cara@contoso", begun.GetProperty("options").GetProperty("user").GetProperty("name").GetString());
+        var notices = await SecurityNoticeTests.SignInNoticesAsync(server, cara);
         var (signedIn, signedInBody) = await LoginAsync(server, phone, caraHandle);
         Assert.Equal(HttpStatusCode.OK, signedIn);
         Assert.Equal("contoso", signedInBody.GetProperty("token").GetProperty("tenantId").GetString());
         Assert.Equal("Contoso", signedInBody.GetProperty("token").GetProperty("tenantName").GetString());
+        // 提醒另起一次租户一侧的调用投递；赶在本次调用写签名计数之前发，才不会等自己的写锁而丢掉
+        Assert.Equal(notices + 1, await SecurityNoticeTests.SignInNoticesAsync(server, cara));
 
         // 开了双因素：没做用户验证即要第二步
         var (_, setup) = await SendAsync(server, HttpMethod.Post, "/api/profile:setup-totp", new { }, cara);
         var secret = setup.GetProperty("sharedKey").GetString()!.Replace(" ", string.Empty, StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Post, "/api/profile:enable-two-factor", new { method = "Totp", code = Totp.CodeAt(secret, Totp.StepOf(DateTimeOffset.UtcNow)) }, cara)).Status);
+        phone.SignCount = 5;
         var (_, challenged) = await LoginAsync(server, phone, caraHandle, userVerified: false);
         Assert.Equal(JsonValueKind.Null, challenged.GetProperty("token").ValueKind);
         Assert.Equal(["Totp"], challenged.GetProperty("twoFactor").GetProperty("methods").EnumerateArray().Select(static m => m.GetString()));
+
+        // 只到第二步的那次也记下了签名计数：回退的登录不了，往上走的可以
+        phone.SignCount = 3;
+        Assert.Equal("SECURITY_DENIED_006", (await LoginAsync(server, phone, caraHandle)).Body.GetProperty("code").GetString());
+        phone.SignCount = 6;
         var (_, verified) = await LoginAsync(server, phone, caraHandle);
         Assert.Equal(JsonValueKind.Object, verified.GetProperty("token").ValueKind);
+        phone.SignCount = 4;
+        Assert.Equal("SECURITY_DENIED_006", (await LoginAsync(server, phone, caraHandle)).Body.GetProperty("code").GetString());
     }
 
     [Fact]

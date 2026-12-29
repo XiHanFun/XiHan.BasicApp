@@ -195,14 +195,10 @@ public sealed class LoginByPasskey(
         }
 
         // 记下新的签名计数：下次的要比它大，没变大说明认证器可能被复制（不计数的认证器恒为 0，不比）
+        // 这里只改内存里的，写库要排在登录提醒之后，由下面两条路各自写
         passkey.SignCount = assertion.SignCount;
         passkey.BackedUp = assertion.BackedUp;
         passkey.LastUsedAt = now;
-        var used = await rows.UpdateAsync(passkey, context.CancellationToken).ConfigureAwait(false);
-        if (used.IsFailure)
-        {
-            return used.Error!;
-        }
 
         // 认证器做过用户验证（指纹、面容或设备密码）就顶替第二步；没做而账号开了双因素，照样要第二步
         var sessionTenant = TenantIds.IsPlatform(tenant) ? null : tenant;
@@ -224,6 +220,13 @@ public sealed class LoginByPasskey(
                     return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
                 }
 
+                // 要过第二步的这次不开会话、也不发提醒，签名计数就在这里写
+                var used = await rows.UpdateAsync(passkey, context.CancellationToken).ConfigureAwait(false);
+                if (used.IsFailure)
+                {
+                    return used.Error!;
+                }
+
                 // 只发票据、不开会话，日志改记为两步验证挑战
                 var (twoFactorTicket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
                 log.Event = LoginEvent.TwoFactorChallenge;
@@ -233,8 +236,8 @@ public sealed class LoginByPasskey(
             trusted = SecondStep.MarkTrusted(log);
         }
 
-        // 该过的都过了，开会话、签令牌；登录守卫在里面判定
-        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted).ConfigureAwait(false);
+        // 该过的都过了，开会话、签令牌；登录守卫在里面判定，签名计数在提醒发完之后写
+        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted, firstWrite: () => rows.UpdateAsync(passkey, context.CancellationToken)).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }
 }
