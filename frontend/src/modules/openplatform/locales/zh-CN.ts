@@ -188,7 +188,7 @@ export default {
       body_size: '请求体大小',
       processed_at: '处理时间',
       verified_at: '验签时间',
-      trace_id: 'Trace ID',
+      trace_id: '链路追踪 ID',
       content_type: '内容类型',
       request: '请求',
       id: '报文标识',

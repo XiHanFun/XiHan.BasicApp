@@ -138,7 +138,7 @@ const fields = computed<ListFieldSchema[]>(() => [
     dataType: 'string',
     advancedSearch: true,
     exportable: true,
-    minWidth: 260,
+    minWidth: 300,
     order: 10,
   },
 ])
