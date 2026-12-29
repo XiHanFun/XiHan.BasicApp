@@ -8,7 +8,6 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Organization.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -157,7 +156,7 @@ public sealed class FieldSecurityService(
     /// <returns>哪条删除失败就返回那个失败</returns>
     public async Task<Result> RemoveForTargetAsync(string owner, FieldSecurityTargetKind kind, Guid targetId, CancellationToken cancellationToken)
     {
-        var rows = await rules.ListAsync(EntityQuery.All<SysFieldSecurityRule>().Where(new Specification<SysFieldSecurityRule>(r => r.OwnerTenantId == owner && r.TargetKind == kind && r.TargetId == targetId)), cancellationToken).ConfigureAwait(false);
+        var rows = await rules.ListAllAsync(r => r.OwnerTenantId == owner && r.TargetKind == kind && r.TargetId == targetId, cancellationToken).ConfigureAwait(false);
         // 各条规则可能挂在不同实体上，逐条删除、各自失效所属实体的缓存
         foreach (var row in rows)
         {
@@ -188,7 +187,7 @@ public sealed class FieldSecurityService(
         var roleIds = IdsOf(rows, FieldSecurityTargetKind.Role);
         if (roleIds.Count > 0)
         {
-            foreach (var role in await roles.ListAsync(EntityQuery.All<SysRole>().Where(new Specification<SysRole>(r => roleIds.Contains(r.Id))), cancellationToken).ConfigureAwait(false))
+            foreach (var role in await roles.ListAsync(EntityQuery.All<SysRole>().Where(r => roleIds.Contains(r.Id)), cancellationToken).ConfigureAwait(false))
             {
                 names[(FieldSecurityTargetKind.Role, role.Id)] = role.Name;
             }
@@ -197,7 +196,7 @@ public sealed class FieldSecurityService(
         var userIds = IdsOf(rows, FieldSecurityTargetKind.User);
         if (userIds.Count > 0)
         {
-            foreach (var user in await users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => userIds.Contains(u.Id))), cancellationToken).ConfigureAwait(false))
+            foreach (var user in await users.ListAsync(EntityQuery.All<SysUser>().Where(u => userIds.Contains(u.Id)), cancellationToken).ConfigureAwait(false))
             {
                 names[(FieldSecurityTargetKind.User, user.Id)] = $"{user.DisplayName} (@{user.UserName})";
             }
@@ -206,7 +205,7 @@ public sealed class FieldSecurityService(
         var departmentIds = IdsOf(rows, FieldSecurityTargetKind.Department);
         if (departmentIds.Count > 0)
         {
-            foreach (var department in await departments.ListAsync(EntityQuery.All<SysDepartment>().Where(new Specification<SysDepartment>(d => departmentIds.Contains(d.Id))), cancellationToken).ConfigureAwait(false))
+            foreach (var department in await departments.ListAsync(EntityQuery.All<SysDepartment>().Where(d => departmentIds.Contains(d.Id)), cancellationToken).ConfigureAwait(false))
             {
                 names[(FieldSecurityTargetKind.Department, department.Id)] = department.Name;
             }
@@ -309,8 +308,8 @@ public sealed class FieldSecurityService(
         }
 
         // 同一侧同一目标同一字段只能有一条；修改时查到的是自己不算
-        var duplicate = await rules.ListAsync(EntityQuery.All<SysFieldSecurityRule>().Where(new Specification<SysFieldSecurityRule>(r =>
-            r.OwnerTenantId == owner && r.TargetKind == definition.TargetKind && r.TargetId == definition.TargetId && r.Entity == definition.Entity && r.Field == definition.Field)), cancellationToken).ConfigureAwait(false);
+        var duplicate = await rules.ListAsync(EntityQuery.All<SysFieldSecurityRule>().Where(r =>
+            r.OwnerTenantId == owner && r.TargetKind == definition.TargetKind && r.TargetId == definition.TargetId && r.Entity == definition.Entity && r.Field == definition.Field), cancellationToken).ConfigureAwait(false);
         if (duplicate.Any(r => r.Id != excludeId))
         {
             return Error.Conflict(AccessErrors.FieldRuleTaken, AccessMessages.FieldRuleTaken, MessageArguments.Of(("entity", definition.Entity), ("field", definition.Field)));

@@ -8,7 +8,6 @@ using XiHan.BasicApp.Contracts.Pages;
 using XiHan.BasicApp.Plugins.Domain.Entities;
 using XiHan.BasicApp.Plugins.Domain.Packages;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Plugins;
 using XiHan.Framework.Localization.Abstractions.Messages;
@@ -234,14 +233,14 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
     /// <returns>启用的插件、已安装插件的页面与比较用的指纹</returns>
     private static async Task<PluginSnapshot> SnapshotAsync(IServiceProvider provider, CancellationToken cancellationToken)
     {
-        var plugins = await provider.GetRequiredService<IRepository<SysPlugin, Guid>>().ListAsync(EntityQuery.All<SysPlugin>(), cancellationToken).ConfigureAwait(false);
+        var plugins = await provider.GetRequiredService<IRepository<SysPlugin, Guid>>().ListAllAsync(EntityQuery.All<SysPlugin>(), cancellationToken).ConfigureAwait(false);
         // 一个插件都没装
         if (plugins.Count == 0)
         {
             return new PluginSnapshot([], [], string.Empty);
         }
 
-        var versions = (await provider.GetRequiredService<IRepository<SysPluginVersion, Guid>>().FindManyAsync([.. plugins.Select(static p => p.CurrentVersionId)], cancellationToken).ConfigureAwait(false)).ToDictionary(static v => v.Id);
+        var versions = await provider.GetRequiredService<IRepository<SysPluginVersion, Guid>>().FindMapAsync([.. plugins.Select(static p => p.CurrentVersionId)], cancellationToken).ConfigureAwait(false);
         // 页面按全部已安装的列，停用的也在：菜单节点与运营的展示调整要留着
         var pages = plugins
             .OrderBy(static p => p.Name, StringComparer.Ordinal)
@@ -258,7 +257,7 @@ public sealed partial class PluginReconciler(IServiceScopeFactory scopes, IServi
         }
 
         var ids = enabled.Select(static p => p.Id).ToList();
-        var grants = (await provider.GetRequiredService<IRepository<SysPluginGrant, Guid>>().ListAsync(EntityQuery.All<SysPluginGrant>().Where(new Specification<SysPluginGrant>(g => ids.Contains(g.PluginId))), cancellationToken).ConfigureAwait(false))
+        var grants = (await provider.GetRequiredService<IRepository<SysPluginGrant, Guid>>().ListAllAsync(g => ids.Contains(g.PluginId), cancellationToken).ConfigureAwait(false))
             .ToLookup(static g => g.PluginId, static g => g.GrantValue);
         // 启用的插件拼成要加载的样子：当前版本的包与清单，加上批准的授予
         var releases = enabled.Select(p =>

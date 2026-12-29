@@ -9,10 +9,8 @@ using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Infrastructure.External;
 using XiHan.Framework.Caching.Abstractions.Caches;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -92,13 +90,12 @@ public sealed class ExternalLogin(
         // 按注册地、提供商与第三方账号找绑定；没绑过就不让登录，不自动建号
         var providerType = ticket.ProviderType;
         var providerKey = ticket.Identity.ProviderKey;
-        var rows = await bindings.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(new Specification<SysUserExternalLogin>(b => b.HomeTenantId == tenant && b.Provider == providerType && b.ProviderKey == providerKey)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
-        if (rows.Count == 0)
+        var bound = await bindings.FirstAsync(b => b.HomeTenantId == tenant && b.Provider == providerType && b.ProviderKey == providerKey, context.CancellationToken).ConfigureAwait(false);
+        if (!bound.TryGetValue(out var binding))
         {
             return Error.Denied(IdentityErrors.ExternalLoginNotBound, IdentityMessages.ExternalLoginNotBound, MessageArguments.Of(("provider", ticket.Provider)));
         }
 
-        var binding = rows[0];
         var found = await users.FindAsync(binding.UserId, context.CancellationToken).ConfigureAwait(false);
         if (!found.TryGetValue(out var user))
         {
@@ -130,16 +127,11 @@ public sealed class ExternalLogin(
             return Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.LockedOut, MessageArguments.Of(("seconds", (int)Math.Ceiling((lockoutEnd - now).TotalSeconds))));
         }
 
-        // 第三方给的资料每次登录都刷新
+        // 第三方给的资料每次登录都刷新；这里只改内存里的，写库要排在登录提醒之后，由下面两条路各自写
         binding.DisplayName = Texts.Clip(ticket.Identity.DisplayName, 200);
         binding.Email = Texts.Clip(ticket.Identity.Email, 200);
         binding.AvatarUrl = Texts.Clip(ticket.Identity.AvatarUrl, 500);
         binding.LastLoginAt = now;
-        var refreshed = await bindings.UpdateAsync(binding, context.CancellationToken).ConfigureAwait(false);
-        if (refreshed.IsFailure)
-        {
-            return refreshed.Error!;
-        }
 
         // 开了双因素照样要第二步，除非这台设备在信任期内
         var sessionTenant = TenantIds.IsPlatform(tenant) ? null : tenant;
@@ -161,6 +153,13 @@ public sealed class ExternalLogin(
                     return Error.Denied(IdentityErrors.TwoFactorUnavailable, IdentityMessages.TwoFactorUnavailable);
                 }
 
+                // 要过第二步的这次不开会话、也不发提醒，资料就在这里写
+                var refreshed = await bindings.UpdateAsync(binding, context.CancellationToken).ConfigureAwait(false);
+                if (refreshed.IsFailure)
+                {
+                    return refreshed.Error!;
+                }
+
                 // 只发票据、不开会话，日志改记为两步验证挑战
                 var (twoFactorTicket, expiresAt) = await tickets.IssueAsync(user.Id, sessionTenant, methods, context.CancellationToken).ConfigureAwait(false);
                 log.Event = LoginEvent.TwoFactorChallenge;
@@ -170,8 +169,8 @@ public sealed class ExternalLogin(
             trusted = SecondStep.MarkTrusted(log);
         }
 
-        // 该过的都过了，开会话、签令牌；登录守卫在里面判定
-        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted).ConfigureAwait(false);
+        // 该过的都过了，开会话、签令牌；登录守卫在里面判定，资料在提醒发完之后写
+        var token = await logins.StartAsync(user, security, sessionTenant, tenantName, log, context, trustedDevice: trusted, firstWrite: () => bindings.UpdateAsync(binding, context.CancellationToken)).ConfigureAwait(false);
         return token.TryGetValue(out var issued) ? new LoginResponse(issued, null) : token.Error!;
     }
 }

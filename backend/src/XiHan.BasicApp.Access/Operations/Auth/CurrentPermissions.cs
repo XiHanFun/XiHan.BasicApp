@@ -70,7 +70,7 @@ public sealed class CurrentPermissions(EffectivePermissions effective, GrantEval
                 .ToList();
 
         // 停用的插件页面节点留着（保留运营的展示调整），只是不下发
-        var rows = (await menus.ListAsync(EntityQuery.All<SysMenu>(), context.CancellationToken).ConfigureAwait(false))
+        var rows = (await menus.ListAllAsync(EntityQuery.All<SysMenu>(), context.CancellationToken).ConfigureAwait(false))
             .Where(m => m.Kind != MenuKind.Page || !pages.IsHidden(m.Package))
             .ToList();
         var tree = MenuTree.Prune(MenuTree.Build(rows), permissions);

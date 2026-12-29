@@ -18,23 +18,46 @@ var updated = await widgets.UpdateAsync(widget, context.CancellationToken).Confi
 return updated.IsFailure ? updated.Error! : WidgetResponse.From(widget);
 ```
 
-新增用 `AddAsync`，删除用 `RemoveAsync`，一次多条用 `FindManyAsync`、`AddRangeAsync` 等。
+新增用 `AddAsync`，删除用 `RemoveAsync`，一次多条用 `FindMapAsync`、`AddRangeAsync` 等。批量写入每行各有结果，用 `FirstFailure()` 取第一个失败：
+
+```csharp
+var added = (await widgets.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+if (added.IsFailure)
+{
+    return added.Error!;
+}
+```
 
 ## 按条件查一条
 
 ```csharp
 var code = request.Code.Trim();
-var found = await widgets.ListAsync(
-    EntityQuery.All<Widget>().Where(new Specification<Widget>(w => w.Code == code)),
-    context.CancellationToken).ConfigureAwait(false);
-var first = found.Count == 0 ? null : found[0];
+if (!(await widgets.FirstAsync(w => w.Code == code, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var widget))
+{
+    return Error.NotFound(MyPackageErrors.WidgetNotFound, MyPackageMessages.WidgetNotFound, MessageArguments.Of(("code", code)));
+}
 ```
 
-只想知道有没有，把 `ListAsync` 换成 `CountAsync`。条件里判断可空的日期或数字，写 `!w.DueAt.HasValue`，不写 `w.DueAt == null`。
+只想知道有没有，用 `AnyAsync`；要数目，用 `CountAsync`，条件写法相同。条件里判断可空的日期或数字，写 `!w.DueAt.HasValue`，不写 `w.DueAt == null`。
 
 ::: warning ListAsync 最多只给 1000 行
-多出来的不报错，只是读不到。要全部数据用 `ListAllAsync`。
+多出来的不报错，只是读不到。行数会随用户、租户、单据增长的，一律用 `ListAllAsync` 读全；`ListAsync` 只用来取一个人、一张单名下的几条。
 :::
+
+## 按条件改一批、删一批
+
+不用先读出来，一条语句改完，返回改了几行：
+
+```csharp
+var disabled = await widgets.UpdateWhereAsync(
+    w => w.CategoryId == categoryId && w.Status == WidgetStatus.Active,
+    set => set.Set(w => w.Status, WidgetStatus.Disabled),
+    context.CancellationToken).ConfigureAwait(false);
+```
+
+- **只记次数或最近使用时间的**，传 `new UpdateWhereOptions { AsModification = false }`：不改修改时间，也不会让正在编辑这一行的人保存时报冲突。
+- **`PurgeWhereAsync`** 按条件真正删掉，不进回收状态，用来清过期数据。
+- **先读再改、又怕别人同时改的**（发号、扣减），用 `FindForUpdateAsync` 读：读到就锁住这一行，到这次请求的事务结束才放开。
 
 ## 分页列表
 
@@ -98,10 +121,8 @@ public sealed class WidgetQueries(SqlSugarUnitOfWork unitOfWork)
 小部件存的是 `CategoryId`，列表要显示分类名：先取一页，再把这一页的名称一次取回来：
 
 ```csharp
-var categoryIds = rows.Select(w => w.CategoryId).Distinct().ToList();
-var names = (await categories.FindManyAsync(categoryIds, context.CancellationToken).ConfigureAwait(false))
-    .ToDictionary(c => c.Id, c => c.Name);
-// 组装响应时取 names.GetValueOrDefault(row.CategoryId)
+var found = await categories.FindMapAsync(rows.Select(w => w.CategoryId).ToList(), context.CancellationToken).ConfigureAwait(false);
+// 组装响应时取 found.GetValueOrDefault(row.CategoryId)?.Name
 ```
 
 人名同理，用 `IUserDirectory.FindAsync`。要按分类名筛选或排序时才联表：

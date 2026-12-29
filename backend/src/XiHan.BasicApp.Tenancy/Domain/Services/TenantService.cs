@@ -4,12 +4,10 @@
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Runtime.Schema;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
 using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
 using XiHan.Framework.MultiTenancy.Database.Tenants;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -51,10 +49,7 @@ public sealed class TenantService(IRepository<SysTenant, Guid> tenants, TenantRe
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>租户；没有即空</returns>
     public async Task<Maybe<SysTenant>> FindByTenantIdAsync(string tenantId, CancellationToken cancellationToken)
-    {
-        var rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.TenantId == tenantId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? Maybe.None<SysTenant>() : Maybe.Some(rows[0]);
-    }
+        => await tenants.FirstAsync(t => t.TenantId == tenantId, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 把租户的目录字段（ID、显示名、是否启用、到期时间）写进框架租户目录

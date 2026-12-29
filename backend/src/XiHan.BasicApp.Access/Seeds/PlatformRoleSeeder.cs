@@ -8,9 +8,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Runtime.Seeding;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions.Permissions;
@@ -98,14 +96,13 @@ public sealed class PlatformRoleSeeder(
         // 一人在一个角色里只有一行：没有就新加
         var userId = superAdmin.Id;
         var roleId = admin.Id;
-        var assigned = await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.UserId == userId && m.RoleId == roleId)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
-        if (assigned.Count == 0)
+        var assigned = await members.FirstAsync(m => m.UserId == userId && m.RoleId == roleId, context.CancellationToken).ConfigureAwait(false);
+        if (!assigned.TryGetValue(out var member))
         {
             return await members.AddAsync(new SysUserRole { Id = ids.NewId(), OwnerTenantId = TenantIds.Platform, UserId = userId, RoleId = roleId }, context.CancellationToken).ConfigureAwait(false);
         }
 
         // 还有效的保持原样；到期了或还没生效的等于没有，改成从现在起长期有效
-        var member = assigned[0];
         if (member.IsEffectiveAt(clock.GetUtcNow()))
         {
             return Result.Success();

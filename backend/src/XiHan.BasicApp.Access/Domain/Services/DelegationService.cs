@@ -6,9 +6,7 @@ using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -200,8 +198,8 @@ public sealed class DelegationService(
         // 同一委托人、被委托人与目标，没撤销也没到期的只能有一条
         var delegatorId = definition.DelegatorId;
         var delegateeId = definition.DelegateeId;
-        var open = await delegations.ListAsync(
-            EntityQuery.All<SysPermissionDelegation>().Where(new Specification<SysPermissionDelegation>(d => d.OwnerTenantId == owner && d.DelegatorId == delegatorId && d.DelegateeId == delegateeId && !d.RevokedAt.HasValue && d.ExpiresAt > now)),
+        var open = await delegations.ListAllAsync(
+            d => d.OwnerTenantId == owner && d.DelegatorId == delegatorId && d.DelegateeId == delegateeId && !d.RevokedAt.HasValue && d.ExpiresAt > now,
             cancellationToken).ConfigureAwait(false);
         if (open.Any(d => string.Equals(d.Permission, permission, StringComparison.Ordinal) && d.RoleId == definition.RoleId))
         {
@@ -291,18 +289,16 @@ public sealed class DelegationService(
         ArgumentNullException.ThrowIfNull(role);
         var roleId = role.Id;
         // 已撤销、已到期的记录也一起删
-        var rows = await delegations.ListAsync(EntityQuery.All<SysPermissionDelegation>().Where(new Specification<SysPermissionDelegation>(d => d.RoleId == roleId)), cancellationToken).ConfigureAwait(false);
+        var rows = await delegations.ListAllAsync(d => d.RoleId == roleId, cancellationToken).ConfigureAwait(false);
         if (rows.Count == 0)
         {
             return Result.Success();
         }
 
-        foreach (var outcome in await delegations.RemoveRangeAsync(rows, cancellationToken).ConfigureAwait(false))
+        var removed = (await delegations.RemoveRangeAsync(rows, cancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (removed.IsFailure)
         {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
+            return removed;
         }
 
         // 受影响的是各条委托的被委托人，逐个失效他们的缓存

@@ -6,7 +6,6 @@ using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Runtime.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -46,7 +45,7 @@ public sealed class ApiCredentialService(IRepository<SysUserApiCredential, Guid>
     /// <returns>凭证</returns>
     public async Task<IReadOnlyList<SysUserApiCredential>> ListAsync(Guid userId, CancellationToken cancellationToken)
     {
-        var rows = await credentials.ListAsync(EntityQuery.All<SysUserApiCredential>().Where(new Specification<SysUserApiCredential>(c => c.UserId == userId)), cancellationToken).ConfigureAwait(false);
+        var rows = await credentials.ListAsync(EntityQuery.All<SysUserApiCredential>().Where(c => c.UserId == userId), cancellationToken).ConfigureAwait(false);
         return [.. rows.OrderBy(static c => c.CreatedAt).ThenBy(static c => c.AppKey, StringComparer.Ordinal)];
     }
 
@@ -223,7 +222,7 @@ public sealed class ApiCredentialService(IRepository<SysUserApiCredential, Guid>
         for (var attempt = 0; attempt < 3; attempt++)
         {
             var appKey = "ak_" + RandomNumberGenerator.GetString(Alphabet, 24);
-            if (await credentials.CountAsync(EntityQuery.All<SysUserApiCredential>().Where(new Specification<SysUserApiCredential>(c => c.AppKey == appKey)), cancellationToken).ConfigureAwait(false) == 0)
+            if (!await credentials.AnyAsync(c => c.AppKey == appKey, cancellationToken).ConfigureAwait(false))
             {
                 return appKey;
             }

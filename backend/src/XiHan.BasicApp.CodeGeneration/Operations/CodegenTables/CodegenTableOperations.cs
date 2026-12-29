@@ -360,7 +360,7 @@ public sealed class DeleteCodegenTables(IRepository<SysCodeGenTable, Guid> table
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = (await tables.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.Id);
+        var found = await tables.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐个删：找不到的记进失败列表，不影响其余；写库失败则整个调用失败并回滚

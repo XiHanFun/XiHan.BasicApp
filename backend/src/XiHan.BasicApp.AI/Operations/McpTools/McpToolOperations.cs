@@ -56,7 +56,7 @@ public sealed class SetMcpToolApproval(IRepository<SysAiMcpTool, Guid> tools) : 
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = (await tools.FindManyAsync(request.Items.Select(static i => i.Id).ToList(), context.CancellationToken).ConfigureAwait(false)).ToDictionary(static t => t.Id);
+        var found = await tools.FindMapAsync(request.Items.Select(static i => i.Id).ToList(), context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐项处理：找不到的与看过之后变了的记进失败，不影响其余；写库出错才让整个调用失败

@@ -3,8 +3,6 @@
 
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Reporting.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -31,12 +29,10 @@ public sealed class ReportVersionService(IRepository<SysReportVersion, Guid> ver
     {
         ArgumentNullException.ThrowIfNull(report);
         var reportId = report.Id;
-        var rows = await versions.ListAsync(
-            EntityQuery.All<SysReportVersion>().Where(new Specification<SysReportVersion>(v => v.ReportId == reportId && v.Version == version)).Page(0, 1),
+        var found = await versions.FirstAsync(
+            v => v.ReportId == reportId && v.Version == version,
             cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0
-            ? Error.NotFound(ReportingErrors.VersionNotFound, ReportingMessages.VersionNotFound, MessageArguments.Of(("name", report.ReportName), ("version", version)))
-            : rows[0];
+        return found.ToResult(Error.NotFound(ReportingErrors.VersionNotFound, ReportingMessages.VersionNotFound, MessageArguments.Of(("name", report.ReportName), ("version", version))));
     }
 
     /// <summary>
@@ -49,7 +45,7 @@ public sealed class ReportVersionService(IRepository<SysReportVersion, Guid> ver
     {
         ArgumentNullException.ThrowIfNull(report);
         var reportId = report.Id;
-        var rows = await versions.ListAsync(EntityQuery.All<SysReportVersion>().Where(new Specification<SysReportVersion>(v => v.ReportId == reportId)), cancellationToken).ConfigureAwait(false);
+        var rows = await versions.ListAllAsync(v => v.ReportId == reportId, cancellationToken).ConfigureAwait(false);
         return [.. rows.OrderByDescending(static v => v.Version)];
     }
 

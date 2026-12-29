@@ -10,11 +10,9 @@ using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Runtime.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Hosting;
 using XiHan.Framework.Kernel.Pipeline;
 using XiHan.Framework.Localization.Abstractions.Messages;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions;
@@ -359,7 +357,7 @@ public sealed partial class TelegramBotManager(IServiceScopeFactory scopes, App 
             if (value.Enabled)
             {
                 var rows = await invocation.Services.GetRequiredService<IRepository<SysTelegramBot, Guid>>()
-                    .ListAsync(EntityQuery.All<SysTelegramBot>().Where(new Specification<SysTelegramBot>(static b => b.IsEnabled)), invocation.CancellationToken).ConfigureAwait(false);
+                    .ListAllAsync(static b => b.IsEnabled, invocation.CancellationToken).ConfigureAwait(false);
                 var secrets = invocation.Services.GetRequiredService<ISecretProtector>();
 
                 // 名称由部分唯一索引保证不重

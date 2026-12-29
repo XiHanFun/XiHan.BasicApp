@@ -9,7 +9,6 @@ using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Auditing.Database.Trail;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -131,7 +130,7 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
     {
         var before = cutoff.UtcDateTime;
         // 带上时间范围，只扫截止时间之前的月表；每次都取第一页，因为取到的随即就删了
-        var query = EntityQuery.All<TEntity>().Where(new Specification<TEntity>(e => e.OccurredAt < before)).Within(_earliest, cutoff).Page(0, BatchSize);
+        var query = EntityQuery.All<TEntity>().Where(e => e.OccurredAt < before).Within(_earliest, cutoff).Page(0, BatchSize);
         var removed = 0L;
         while (true)
         {
@@ -164,7 +163,7 @@ public sealed partial class AuditRetentionJob(IConfigValueReader configs, AuditL
     /// <returns>删掉的条数</returns>
     private async Task<long> PurgeOperationAuditsAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
     {
-        var query = EntityQuery.All<AuditRecord>().Where(new Specification<AuditRecord>(r => r.Timestamp < cutoff)).Page(0, BatchSize);
+        var query = EntityQuery.All<AuditRecord>().Where(r => r.Timestamp < cutoff).Page(0, BatchSize);
         var removed = 0L;
         while (true)
         {

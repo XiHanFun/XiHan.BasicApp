@@ -4,7 +4,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Infrastructure;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -196,7 +195,7 @@ public sealed class StepUpRuleService(IRepository<SysStepUpRule, Guid> rules, Op
         }
 
         // 同一个操作只能有一条规则
-        var taken = await rules.ListAsync(EntityQuery.All<SysStepUpRule>().Where(new Specification<SysStepUpRule>(r => r.OperationId == operationId)).Page(0, 2), cancellationToken).ConfigureAwait(false);
+        var taken = await rules.ListAsync(EntityQuery.All<SysStepUpRule>().Where(r => r.OperationId == operationId).Page(0, 2), cancellationToken).ConfigureAwait(false);
         return taken.Any(r => r.Id != self)
             ? Error.Conflict(AccessErrors.StepUpRuleTaken, AccessMessages.StepUpRuleTaken, MessageArguments.Of(("operationId", operationId)))
             : Result.Success();

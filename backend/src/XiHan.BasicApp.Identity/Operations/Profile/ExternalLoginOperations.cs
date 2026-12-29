@@ -9,7 +9,6 @@ using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Infrastructure.External;
 using XiHan.Framework.Caching.Abstractions.Caches;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -88,7 +87,7 @@ public sealed class ListExternalLogins(IRepository<SysUser, Guid> users, UserAcc
         }
 
         var userId = found.User.Id;
-        var rows = await bindings.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(new Specification<SysUserExternalLogin>(b => b.UserId == userId)), context.CancellationToken).ConfigureAwait(false);
+        var rows = await bindings.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(b => b.UserId == userId), context.CancellationToken).ConfigureAwait(false);
         return new ExternalLoginsResponse([.. rows.OrderBy(static b => b.CreatedAt).Select(static b => new ExternalLoginResponse(b.Provider, b.DisplayName, b.Email, b.AvatarUrl, b.CreatedAt, b.LastLoginAt))]);
     }
 }
@@ -180,24 +179,24 @@ public sealed class LinkExternalLogin(IRepository<SysUser, Guid> users, UserAcco
         var tenant = user.HomeTenantId;
         var provider = ticket.ProviderType;
         var key = ticket.Identity.ProviderKey;
-        var taken = await bindings.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(new Specification<SysUserExternalLogin>(b => b.HomeTenantId == tenant && b.Provider == provider && b.ProviderKey == key)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
-        if (taken.Count > 0 && taken[0].UserId != user.Id)
+        var taken = await bindings.FirstAsync(b => b.HomeTenantId == tenant && b.Provider == provider && b.ProviderKey == key, context.CancellationToken).ConfigureAwait(false);
+        if (taken.TryGetValue(out var holder) && holder.UserId != user.Id)
         {
             return Error.Conflict(IdentityErrors.ExternalLoginTaken, IdentityMessages.ExternalLoginTaken, MessageArguments.Of(("provider", ticket.Provider)));
         }
 
         // 本人绑过这个第三方账号就刷新资料；绑过同一提供商的另一个账号就换成这一个；都没有才新建
         var userId = user.Id;
-        var existing = taken.Count > 0
+        var existing = taken.HasValue
             ? taken
-            : await bindings.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(new Specification<SysUserExternalLogin>(b => b.UserId == userId && b.Provider == provider)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
-        var binding = existing.Count > 0 ? existing[0] : new SysUserExternalLogin { Id = ids.NewId(), UserId = userId, HomeTenantId = tenant, Provider = provider };
-        var linked = existing.Count == 0 || !string.Equals(binding.ProviderKey, key, StringComparison.Ordinal);
+            : await bindings.FirstAsync(b => b.UserId == userId && b.Provider == provider, context.CancellationToken).ConfigureAwait(false);
+        var binding = existing.TryGetValue(out var bound) ? bound : new SysUserExternalLogin { Id = ids.NewId(), UserId = userId, HomeTenantId = tenant, Provider = provider };
+        var linked = !existing.HasValue || !string.Equals(binding.ProviderKey, key, StringComparison.Ordinal);
         binding.ProviderKey = key;
         binding.DisplayName = Texts.Clip(ticket.Identity.DisplayName, 200);
         binding.Email = Texts.Clip(ticket.Identity.Email, 200);
         binding.AvatarUrl = Texts.Clip(ticket.Identity.AvatarUrl, 500);
-        var saved = existing.Count > 0
+        var saved = existing.HasValue
             ? await bindings.UpdateAsync(binding, context.CancellationToken).ConfigureAwait(false)
             : await bindings.AddAsync(binding, context.CancellationToken).ConfigureAwait(false);
         if (saved.IsFailure)
@@ -248,7 +247,7 @@ public sealed class UnlinkExternalLogin(IRepository<SysUser, Guid> users, UserAc
         var userId = found.User.Id;
         // 认识的类型按规整后的写法比，不认识的按原样转小写去比；不看配置，提供商停用了照样能解绑
         var provider = ExternalProviderTypes.Normalize(request.Provider) ?? request.Provider.Trim().ToLowerInvariant();
-        var rows = await bindings.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(new Specification<SysUserExternalLogin>(b => b.UserId == userId)), context.CancellationToken).ConfigureAwait(false);
+        var rows = await bindings.ListAsync(EntityQuery.All<SysUserExternalLogin>().Where(b => b.UserId == userId), context.CancellationToken).ConfigureAwait(false);
         var matched = rows.Where(b => b.Provider == provider).ToList();
         if (matched.Count == 0)
         {

@@ -8,8 +8,6 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Access.Infrastructure;
@@ -93,7 +91,7 @@ public sealed class FieldSecurityRules(ISharedCache cache, IServiceScopeFactory 
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var rows = await services.GetRequiredService<IRepository<SysFieldSecurityRule, Guid>>()
-                .ListAsync(EntityQuery.All<SysFieldSecurityRule>().Where(new Specification<SysFieldSecurityRule>(r => r.OwnerTenantId == owner && r.Entity == entity && r.Status == FieldRuleStatus.Active)), ct)
+                .ListAllAsync(r => r.OwnerTenantId == owner && r.Entity == entity && r.Status == FieldRuleStatus.Active, ct)
                 .ConfigureAwait(false);
             // 按创建先后排好：同一字段几条规则合并时，固定文本取最早那条的
             var views = rows.OrderBy(static r => r.CreatedAt).ThenBy(static r => r.Id)

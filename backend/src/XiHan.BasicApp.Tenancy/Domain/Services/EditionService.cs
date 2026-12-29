@@ -2,9 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Contracts.Security;
-using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -18,7 +16,7 @@ namespace XiHan.BasicApp.Tenancy.Domain.Services;
 /// <remarks>
 /// 按编码 / 缺省查找、白名单的校验与整体替换、缺省标记互斥、哪些租户在用
 /// 白名单只能放租户能生效的权限（作用侧 Tenant / Both）：目录取 <see cref="RegisteredPermissions"/>（Tenancy 不引用 Access），含已加载插件的权限码
-/// 权限随插件增长，白名单不设条数上限，读取一律逐页读完，漏一行就是少给一个权限
+/// 权限随插件增长，白名单不设条数上限，读取一律读全，漏一行就是少给一个权限
 /// </remarks>
 /// <param name="editions">套餐仓储</param>
 /// <param name="permissions">白名单仓储</param>
@@ -73,10 +71,7 @@ public sealed class EditionService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>套餐；没有即空</returns>
     public async Task<Maybe<SysEdition>> FindByCodeAsync(string code, CancellationToken cancellationToken)
-    {
-        var rows = await editions.ListAsync(EntityQuery.All<SysEdition>().Where(new Specification<SysEdition>(e => e.Code == code)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? Maybe.None<SysEdition>() : Maybe.Some(rows[0]);
-    }
+        => await editions.FirstAsync(e => e.Code == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 查找缺省套餐
@@ -84,10 +79,7 @@ public sealed class EditionService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>缺省套餐；没有即空</returns>
     public async Task<Maybe<SysEdition>> FindDefaultAsync(CancellationToken cancellationToken)
-    {
-        var rows = await editions.ListAsync(EntityQuery.All<SysEdition>().Where(new Specification<SysEdition>(e => e.IsDefault)).OrderBy(static e => e.Order).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? Maybe.None<SysEdition>() : Maybe.Some(rows[0]);
-    }
+        => await editions.FirstAsync(EntityQuery.All<SysEdition>().Where(e => e.IsDefault).OrderBy(static e => e.Order), cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 套餐的白名单（权限码，排序）
@@ -97,7 +89,7 @@ public sealed class EditionService(
     /// <returns>权限码；白名单为空即空列表</returns>
     public async Task<IReadOnlyList<string>> PermissionsOfAsync(Guid editionId, CancellationToken cancellationToken)
     {
-        var rows = await permissions.ListAllAsync(new Specification<SysEditionGrant>(p => p.EditionId == editionId), cancellationToken).ConfigureAwait(false);
+        var rows = await permissions.ListAllAsync(p => p.EditionId == editionId, cancellationToken).ConfigureAwait(false);
         return rows.Select(static p => p.PermissionCode).Order(StringComparer.Ordinal).ToList();
     }
 
@@ -136,18 +128,16 @@ public sealed class EditionService(
     public async Task<Result> ReplacePermissionsAsync(Guid editionId, IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(codes);
-        var current = await permissions.ListAllAsync(new Specification<SysEditionGrant>(p => p.EditionId == editionId), cancellationToken).ConfigureAwait(false);
+        var current = await permissions.ListAllAsync(p => p.EditionId == editionId, cancellationToken).ConfigureAwait(false);
         var wanted = codes.ToHashSet(StringComparer.Ordinal);
         // 新白名单里没有的先删
         var removing = current.Where(p => !wanted.Contains(p.PermissionCode)).ToList();
         if (removing.Count > 0)
         {
-            foreach (var removed in await permissions.RemoveRangeAsync(removing, cancellationToken).ConfigureAwait(false))
+            var removed = (await permissions.RemoveRangeAsync(removing, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (removed.IsFailure)
             {
-                if (removed.IsFailure)
-                {
-                    return removed;
-                }
+                return removed;
             }
         }
 
@@ -156,12 +146,10 @@ public sealed class EditionService(
         var adding = codes.Where(c => !present.Contains(c)).Select(c => new SysEditionGrant { Id = ids.NewId(), EditionId = editionId, PermissionCode = c }).ToList();
         if (adding.Count > 0)
         {
-            foreach (var added in await permissions.AddRangeAsync(adding, cancellationToken).ConfigureAwait(false))
+            var added = (await permissions.AddRangeAsync(adding, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (added.IsFailure)
             {
-                if (added.IsFailure)
-                {
-                    return added;
-                }
+                return added;
             }
         }
 
@@ -176,7 +164,7 @@ public sealed class EditionService(
     /// <returns>哪一行写入失败就返回那个失败</returns>
     public async Task<Result> ClearOtherDefaultsAsync(Guid keepId, CancellationToken cancellationToken)
     {
-        var others = await editions.ListAsync(EntityQuery.All<SysEdition>().Where(new Specification<SysEdition>(e => e.IsDefault && e.Id != keepId)), cancellationToken).ConfigureAwait(false);
+        var others = await editions.ListAsync(EntityQuery.All<SysEdition>().Where(e => e.IsDefault && e.Id != keepId), cancellationToken).ConfigureAwait(false);
         // 没有别的缺省套餐，不用写库
         if (others.Count == 0)
         {
@@ -188,15 +176,7 @@ public sealed class EditionService(
             other.IsDefault = false;
         }
 
-        foreach (var updated in await editions.UpdateRangeAsync(others, cancellationToken).ConfigureAwait(false))
-        {
-            if (updated.IsFailure)
-            {
-                return updated;
-            }
-        }
-
-        return Result.Success();
+        return (await editions.UpdateRangeAsync(others, cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 
     /// <summary>
@@ -207,7 +187,7 @@ public sealed class EditionService(
     /// <returns>租户 ID；没有租户在用即空列表</returns>
     public async Task<IReadOnlyList<string>> TenantsUsingAsync(Guid editionId, CancellationToken cancellationToken)
     {
-        var rows = await tenants.ListAllAsync(new Specification<SysTenant>(t => t.EditionId == editionId), cancellationToken).ConfigureAwait(false);
+        var rows = await tenants.ListAllAsync(t => t.EditionId == editionId, cancellationToken).ConfigureAwait(false);
         return rows.Select(static t => t.TenantId).ToList();
     }
 
@@ -218,8 +198,8 @@ public sealed class EditionService(
     /// <returns>按套餐主键索引的两份计数；一条都没有的套餐不在里面</returns>
     public async Task<(IReadOnlyDictionary<Guid, int> Permissions, IReadOnlyDictionary<Guid, int> Tenants)> CountsAsync(CancellationToken cancellationToken)
     {
-        var allPermissions = await permissions.ListAllAsync(new Specification<SysEditionGrant>(static _ => true), cancellationToken).ConfigureAwait(false);
-        var bound = await tenants.ListAllAsync(new Specification<SysTenant>(t => t.EditionId.HasValue), cancellationToken).ConfigureAwait(false);
+        var allPermissions = await permissions.ListAllAsync(static _ => true, cancellationToken).ConfigureAwait(false);
+        var bound = await tenants.ListAllAsync(t => t.EditionId.HasValue, cancellationToken).ConfigureAwait(false);
         return (
             allPermissions.GroupBy(static p => p.EditionId).ToDictionary(static g => g.Key, static g => g.Count()),
             bound.GroupBy(static t => t.EditionId!.Value).ToDictionary(static g => g.Key, static g => g.Count()));

@@ -5,11 +5,9 @@ using XiHan.BasicApp.Contracts.Realtime;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -47,17 +45,15 @@ public sealed class UpdateUserSetting(IRepository<SysUserSetting, Guid> settings
 
         var scene = request.Scene;
         var key = request.Key;
-        var rows = await settings.ListAsync(EntityQuery.All<SysUserSetting>().Where(new Specification<SysUserSetting>(s => s.UserId == userId && s.Scene == scene && s.Key == key)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
+        var found = await settings.FirstAsync(s => s.UserId == userId && s.Scene == scene && s.Key == key, context.CancellationToken).ConfigureAwait(false);
         Result written;
-        SysUserSetting setting;
-        if (rows.Count == 0)
+        if (!found.TryGetValue(out var setting))
         {
             setting = new SysUserSetting { Id = ids.NewId(), UserId = userId, Scene = scene, Key = key, Value = request.Value };
             written = await settings.AddAsync(setting, context.CancellationToken).ConfigureAwait(false);
         }
         else
         {
-            setting = rows[0];
             setting.Value = request.Value;
             written = await settings.UpdateAsync(setting, context.CancellationToken).ConfigureAwait(false);
         }

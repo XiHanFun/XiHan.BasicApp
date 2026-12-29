@@ -5,9 +5,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Files;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Infrastructure;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -92,13 +90,13 @@ public sealed class SiteProfiles(IRepository<SysConfig, Guid> configs, ConfigEnt
         // 先比出这次换掉或去掉的图片，等设置写成了再回收；原来的值已经坏了就无从比起，不回收
         var previous = await OwnAsync(owner, cancellationToken).ConfigureAwait(false);
         var released = previous.TryGetValue(out var old) ? old.Assets().Except(trimmed.Assets()).ToList() : [];
-        var rows = await configs.ListAsync(EntityQuery.All<SysConfig>().Where(new Specification<SysConfig>(c => c.OwnerTenantId == owner && c.Key == SiteSettings.ConfigKey)).Page(0, 1), cancellationToken).ConfigureAwait(false);
+        var found = await configs.FirstAsync(c => c.OwnerTenantId == owner && c.Key == SiteSettings.ConfigKey, cancellationToken).ConfigureAwait(false);
         Result written;
         // 已有参数只改值；没有就建一条：平台的是内建参数，租户的是同键的覆盖参数
-        if (rows.Count > 0)
+        if (found.TryGetValue(out var config))
         {
-            rows[0].Value = trimmed.ToJson();
-            written = await configs.UpdateAsync(rows[0], cancellationToken).ConfigureAwait(false);
+            config.Value = trimmed.ToJson();
+            written = await configs.UpdateAsync(config, cancellationToken).ConfigureAwait(false);
         }
         else
         {

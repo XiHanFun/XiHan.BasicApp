@@ -8,9 +8,7 @@ using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -60,7 +58,7 @@ public sealed class RoleAssignmentService(RoleService service, SideUsers users, 
         var roleId = role.Id;
         // 逐个判定要用的先一次取齐：这一侧的用户、已有的指派、当前成员数
         var found = (await users.FindManyWithSupportAsync(request.UserIds, owner, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static u => u.Id);
-        var existing = (await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId)), context.CancellationToken).ConfigureAwait(false)).ToDictionary(static m => m.UserId);
+        var existing = (await members.ListAllAsync(m => m.RoleId == roleId, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static m => m.UserId);
         var now = clock.GetUtcNow();
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
@@ -115,23 +113,19 @@ public sealed class RoleAssignmentService(RoleService service, SideUsers users, 
 
         if (additions.Count > 0)
         {
-            foreach (var outcome in await members.AddRangeAsync(additions, context.CancellationToken).ConfigureAwait(false))
+            var added = (await members.AddRangeAsync(additions, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (added.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome.Error!;
-                }
+                return added.Error!;
             }
         }
 
         if (renewals.Count > 0)
         {
-            foreach (var outcome in await members.UpdateRangeAsync(renewals, context.CancellationToken).ConfigureAwait(false))
+            var updated = (await members.UpdateRangeAsync(renewals, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (updated.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome.Error!;
-                }
+                return updated.Error!;
             }
         }
 

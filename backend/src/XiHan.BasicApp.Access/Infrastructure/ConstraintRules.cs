@@ -8,8 +8,6 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Access.Infrastructure;
@@ -120,7 +118,7 @@ public sealed class ConstraintRules(ISharedCache cache, IServiceScopeFactory sco
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var rules = await services.GetRequiredService<IRepository<SysConstraintRule, Guid>>()
-                .ListAsync(EntityQuery.All<SysConstraintRule>().Where(new Specification<SysConstraintRule>(r => r.OwnerTenantId == owner && r.Status == ConstraintRuleStatus.Active)), ct)
+                .ListAllAsync(r => r.OwnerTenantId == owner && r.Status == ConstraintRuleStatus.Active, ct)
                 .ConfigureAwait(false);
             // 没有规则也以空文本进缓存，不必每次都查库
             if (rules.Count == 0)
@@ -131,7 +129,7 @@ public sealed class ConstraintRules(ISharedCache cache, IServiceScopeFactory sco
             // 一次取齐这些规则的规则项，按规则分组
             var ids = rules.Select(static r => r.Id).ToList();
             var items = (await services.GetRequiredService<IRepository<SysConstraintRuleItem, Guid>>()
-                    .ListAsync(EntityQuery.All<SysConstraintRuleItem>().Where(new Specification<SysConstraintRuleItem>(i => i.OwnerTenantId == owner && ids.Contains(i.RuleId))), ct)
+                    .ListAllAsync(i => i.OwnerTenantId == owner && ids.Contains(i.RuleId), ct)
                     .ConfigureAwait(false))
                 .ToLookup(static i => i.RuleId);
             var views = rules

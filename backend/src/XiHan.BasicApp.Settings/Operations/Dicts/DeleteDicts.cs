@@ -6,9 +6,7 @@ using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -38,7 +36,7 @@ public sealed class DeleteDicts(IRepository<SysDict, Guid> dicts, IRepository<Sy
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SideRows.SideOf(context);
-        var found = (await dicts.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Id);
+        var found = await dicts.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐项判断：不能删的记进失败、接着看下一项；写库失败才中断整批
@@ -65,7 +63,7 @@ public sealed class DeleteDicts(IRepository<SysDict, Guid> dicts, IRepository<Sy
 
             // 不级联删除：还有字典项的要先把项删完
             var dictId = dict.Id;
-            if (await items.CountAsync(EntityQuery.All<SysDictItem>().Where(new Specification<SysDictItem>(i => i.DictId == dictId)), context.CancellationToken).ConfigureAwait(false) > 0)
+            if (await items.AnyAsync(i => i.DictId == dictId, context.CancellationToken).ConfigureAwait(false))
             {
                 failed.Add(new BatchFailure(id, SettingsErrors.DictHasItems, SettingsMessages.DictHasItems.L(("name", dict.Name))));
                 continue;

@@ -7,10 +7,8 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -345,7 +343,7 @@ public sealed class SubAccountService(
         // 停用的也占名额，主账号自己不占
         var partyId = party.Id;
         var masterId = party.MasterUserId;
-        var count = await users.CountAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.ExternalPartyId == partyId && u.Id != masterId)), context.CancellationToken).ConfigureAwait(false);
+        var count = await users.CountAsync(u => u.ExternalPartyId == partyId && u.Id != masterId, context.CancellationToken).ConfigureAwait(false);
         return count < settings.MaxPerParty
             ? Result.Success()
             : Error.Conflict(AccessErrors.SubAccountLimitReached, AccessMessages.SubAccountLimitReached, MessageArguments.Of(("max", settings.MaxPerParty)));

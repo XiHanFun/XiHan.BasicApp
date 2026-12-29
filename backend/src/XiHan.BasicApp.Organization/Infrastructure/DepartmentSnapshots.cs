@@ -72,9 +72,9 @@ public sealed class DepartmentSnapshots(ISharedCache cache, IRepository<SysDepar
     /// <returns>全部部门与直接成员数的 JSON</returns>
     private async ValueTask<string> LoadAsync(CancellationToken cancellationToken)
     {
-        var rows = await departments.ListAsync(EntityQuery.All<SysDepartment>().OrderBy(static d => d.Order).OrderBy(static d => d.Name), cancellationToken).ConfigureAwait(false);
+        var rows = await departments.ListAllAsync(EntityQuery.All<SysDepartment>().OrderBy(static d => d.Order).OrderBy(static d => d.Name), cancellationToken).ConfigureAwait(false);
         // 归属行一次读全，在内存里按部门数人；没有成员的部门记 0
-        var counts = (await memberships.ListAsync(EntityQuery.All<SysUserDepartment>(), cancellationToken).ConfigureAwait(false))
+        var counts = (await memberships.ListAllAsync(EntityQuery.All<SysUserDepartment>(), cancellationToken).ConfigureAwait(false))
             .GroupBy(static m => m.DepartmentId)
             .ToDictionary(static g => g.Key, static g => (long)g.Count());
         var entries = rows.Select(d => new DepartmentEntry(DepartmentResponse.From(d), counts.GetValueOrDefault(d.Id))).ToList();

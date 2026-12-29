@@ -5,7 +5,6 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -47,7 +46,7 @@ public sealed class RoleMembers(RoleService service, IRepository<SysUserRole, Gu
 
         var roleId = role.Id;
         // 按指派的先后取，最多 500 人，总数另数
-        var query = EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId));
+        var query = EntityQuery.All<SysUserRole>().Where(m => m.RoleId == roleId);
         var total = await members.CountAsync(query, context.CancellationToken).ConfigureAwait(false);
         var rows = await members.ListAsync(query.OrderBy(static m => m.CreatedAt).Page(0, MaxItems), context.CancellationToken).ConfigureAwait(false);
         if (rows.Count == 0)

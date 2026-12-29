@@ -38,7 +38,19 @@ public sealed class SecurityNoticeTests : IDisposable
     /// 用例里每次登录都会留下一条（缺省区域 en-US），只核对别的通知时用它滤掉
     /// </remarks>
     internal static bool IsSignInNotice(JsonElement notice)
-        => notice.GetProperty("title").GetString() is "Signed in successfully" or "Your account signed in on another device" or "Your account signed in on a new device" or "Sign-in from a new location" or "Your account signed out on another device";
+        => IsSignInTitle(notice.GetProperty("title").GetString());
+
+    private static bool IsSignInTitle(string? title)
+        => title is "Signed in successfully" or "Your account signed in on another device" or "Your account signed in on a new device" or "Sign-in from a new location" or "Your account signed out on another device";
+
+    /// <summary>
+    /// 收件箱里登录与退出的提醒有几条
+    /// </summary>
+    /// <param name="server">宿主</param>
+    /// <param name="token">本人在要看的那一侧的令牌</param>
+    /// <returns>条数</returns>
+    internal static async Task<int> SignInNoticesAsync(BasicAppTestServer server, string token)
+        => (await SecurityInboxAsync(server, token)).Count(static n => IsSignInTitle(n.Title));
 
     private static HubConnection Connect(BasicAppTestServer server, string token) => new HubConnectionBuilder()
         .WithUrl("http://localhost/hubs/notification", options =>

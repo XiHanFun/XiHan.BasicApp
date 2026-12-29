@@ -6,7 +6,6 @@ using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Tenancy.Jobs;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -49,7 +48,7 @@ public sealed class GetTenant(TenantService service, IRepository<SysUser, Guid> 
         }
 
         var tenantId = tenant.TenantId;
-        var count = await users.CountAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.HomeTenantId == tenantId)), context.CancellationToken).ConfigureAwait(false);
+        var count = await users.CountAsync(u => u.HomeTenantId == tenantId, context.CancellationToken).ConfigureAwait(false);
         string? adminUserName = null;
         // 还没初始化管理员，或管理员账号已删除，登录名留空
         if (tenant.AdminUserId is { } adminId && (await users.FindAsync(adminId, context.CancellationToken).ConfigureAwait(false)).TryGetValue(out var admin))
@@ -90,7 +89,7 @@ public sealed class GetTenant(TenantService service, IRepository<SysUser, Guid> 
 
         var tenantId = tenant.TenantId;
         var records = await reminders.ListAsync(
-            EntityQuery.All<SysTenantExpiryReminder>().Where(new Specification<SysTenantExpiryReminder>(r => r.TenantId == tenantId)),
+            EntityQuery.All<SysTenantExpiryReminder>().Where(r => r.TenantId == tenantId),
             context.CancellationToken).ConfigureAwait(false);
         // 只取针对当前到期时间的记录：续期之后从头算，以前发过的不列
         var sent = records.Where(r => TenantExpiryReminderJob.SameInstant(r.ExpiresAt, expiresAt))

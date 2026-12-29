@@ -11,8 +11,6 @@ using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.AI.Abstractions.Providers;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using FrameworkAIErrors = XiHan.Framework.AI.Abstractions.AIErrors;
@@ -267,7 +265,7 @@ public sealed partial class AiProviderCatalog : IAIProviderCatalog, IDisposable
         {
             var rows = await StoreScope.ReadAsync(
                 _scopes,
-                static (services, ct) => services.GetRequiredService<IRepository<SysAiProvider, Guid>>().ListAsync(EntityQuery.All<SysAiProvider>().Where(new Specification<SysAiProvider>(p => p.Status == AiStatus.Active)), ct).AsTask(),
+                static async (services, ct) => await services.GetRequiredService<IRepository<SysAiProvider, Guid>>().ListAllAsync(p => p.Status == AiStatus.Active, ct).ConfigureAwait(false),
                 cancellationToken).ConfigureAwait(false);
             var options = new Dictionary<string, AIProviderOptions>(StringComparer.Ordinal);
             var tunings = new Dictionary<string, ChatTuning>(StringComparer.Ordinal);

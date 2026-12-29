@@ -6,10 +6,8 @@ using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -42,7 +40,7 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
         var owner = SideRows.SideOf(context);
         var key = request.Key.Trim();
         // 键只在自己这一侧唯一，租户可以与平台同键
-        if (await configs.CountAsync(EntityQuery.All<SysConfig>().Where(new Specification<SysConfig>(c => c.OwnerTenantId == owner && c.Key == key)), context.CancellationToken).ConfigureAwait(false) > 0)
+        if (await configs.AnyAsync(c => c.OwnerTenantId == owner && c.Key == key, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(SettingsErrors.ConfigKeyTaken, SettingsMessages.ConfigKeyTaken, MessageArguments.Of(("key", key)));
         }
@@ -52,8 +50,8 @@ public sealed class CreateConfig(IRepository<SysConfig, Guid> configs, ConfigVal
         if (!platform)
         {
             const string platformOwner = TenantIds.Platform;
-            var shared = await configs.ListAsync(EntityQuery.All<SysConfig>().Where(new Specification<SysConfig>(c => c.OwnerTenantId == platformOwner && c.Key == key)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
-            if (shared.Count > 0 && !shared[0].AllowTenantOverride)
+            var shared = await configs.FirstAsync(c => c.OwnerTenantId == platformOwner && c.Key == key, context.CancellationToken).ConfigureAwait(false);
+            if (shared.TryGetValue(out var overridden) && !overridden.AllowTenantOverride)
             {
                 return Error.Denied(SettingsErrors.TenantOverrideForbidden, SettingsMessages.TenantOverrideForbidden, MessageArguments.Of(("key", key)));
             }

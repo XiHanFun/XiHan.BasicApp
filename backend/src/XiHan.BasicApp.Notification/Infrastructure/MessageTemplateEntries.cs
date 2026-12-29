@@ -7,7 +7,6 @@ using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
@@ -91,7 +90,7 @@ public sealed class MessageTemplateEntries(ISharedCache cache, IServiceScopeFact
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var rows = await services.GetRequiredService<IRepository<SysMessageTemplate, Guid>>()
-                .ListAsync(EntityQuery.All<SysMessageTemplate>().Where(new Specification<SysMessageTemplate>(t => t.OwnerTenantId == owner && t.Channel == channel && t.Code == code && t.IsEnabled)), ct)
+                .ListAsync(EntityQuery.All<SysMessageTemplate>().Where(t => t.OwnerTenantId == owner && t.Channel == channel && t.Code == code && t.IsEnabled), ct)
                 .ConfigureAwait(false);
             var versions = rows.OrderBy(static t => t.Order).ThenBy(static t => t.Language, StringComparer.Ordinal)
                 .Select(static t => new ResolvedTemplate(t.Code, t.Subject, t.Content, t.ContentFormat, t.Language))

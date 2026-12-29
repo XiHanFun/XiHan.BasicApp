@@ -7,7 +7,6 @@ using System.Text.RegularExpressions;
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.CodeGeneration.Domain.Services;
 using XiHan.BasicApp.Contracts;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Persistence.Abstractions.Schema;
@@ -507,7 +506,7 @@ public sealed partial class CodeGenContextBuilder(CodeGenTableService tableServi
     private async Task<IReadOnlyList<CodeGenRelatedTable>> DetailTablesAsync(SysCodeGenTable table, CancellationToken cancellationToken)
     {
         var tableId = table.Id;
-        var details = await tables.ListAsync(EntityQuery.All<SysCodeGenTable>().Where(new Specification<SysCodeGenTable>(t => t.MasterTableId == tableId)), cancellationToken).ConfigureAwait(false);
+        var details = await tables.ListAsync(EntityQuery.All<SysCodeGenTable>().Where(t => t.MasterTableId == tableId), cancellationToken).ConfigureAwait(false);
         var result = new List<CodeGenRelatedTable>(details.Count);
         foreach (var detail in details.OrderBy(static d => d.TableName, StringComparer.Ordinal))
         {

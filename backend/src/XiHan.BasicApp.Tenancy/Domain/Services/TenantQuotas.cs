@@ -7,7 +7,6 @@ using XiHan.BasicApp.Contracts.Files;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -104,7 +103,7 @@ public sealed class TenantQuotas(IRepository<SysTenant, Guid> tenants, IReposito
         var editionIds = list.Where(static t => t.EditionId.HasValue).Select(static t => t.EditionId!.Value).Distinct().ToList();
         var known = editionIds.Count == 0
             ? []
-            : (await editions.ListAsync(EntityQuery.All<SysEdition>().Where(new Specification<SysEdition>(e => editionIds.Contains(e.Id))), cancellationToken).ConfigureAwait(false)).ToDictionary(static e => e.Id);
+            : (await editions.ListAsync(EntityQuery.All<SysEdition>().Where(e => editionIds.Contains(e.Id)), cancellationToken).ConfigureAwait(false)).ToDictionary(static e => e.Id);
         // 已用席位：注册地在该租户的用户，加上普通成员；运维支持成员不占席位
         var users = await unitOfWork.ConnectionFor(typeof(SysUser)).Queryable<SysUser>()
             .Where(u => ids.Contains(u.HomeTenantId) && !u.IsDeleted)
@@ -155,7 +154,7 @@ public sealed class TenantQuotas(IRepository<SysTenant, Guid> tenants, IReposito
             return null;
         }
 
-        var found = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.TenantId == tenantId)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
-        return found.Count == 0 ? null : (await ViewsAsync(found, context.CancellationToken).ConfigureAwait(false))[0];
+        var found = await tenants.FirstAsync(t => t.TenantId == tenantId, context.CancellationToken).ConfigureAwait(false);
+        return found.TryGetValue(out var tenant) ? (await ViewsAsync([tenant], context.CancellationToken).ConfigureAwait(false))[0] : null;
     }
 }

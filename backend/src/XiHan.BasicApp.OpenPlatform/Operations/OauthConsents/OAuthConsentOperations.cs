@@ -7,7 +7,6 @@ using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Domain.Services;
 using XiHan.BasicApp.OpenPlatform.Infrastructure.OAuth;
 using XiHan.BasicApp.OpenPlatform.Operations.MyOauthApps;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -243,12 +242,12 @@ public sealed class ListOAuthConsents(IRepository<SysOAuthConsent, Guid> consent
         }
 
         var userId = user.UserId;
-        var rows = await consents.ListAsync(EntityQuery.All<SysOAuthConsent>().Where(new Specification<SysOAuthConsent>(c => c.UserId == userId)), context.CancellationToken).ConfigureAwait(false);
+        var rows = await consents.ListAsync(EntityQuery.All<SysOAuthConsent>().Where(c => c.UserId == userId), context.CancellationToken).ConfigureAwait(false);
         // 同意记录只存 ClientId，名称与 Logo 一次取齐；应用已删除的照样列出，这几项为空
         var clientIds = rows.Select(static c => c.ClientId).Distinct(StringComparer.Ordinal).ToList();
         var known = clientIds.Count == 0
             ? []
-            : (await apps.ListAsync(EntityQuery.All<SysOAuthApp>().Where(new Specification<SysOAuthApp>(a => clientIds.Contains(a.ClientId))), context.CancellationToken).ConfigureAwait(false)).ToDictionary(static a => a.ClientId, StringComparer.Ordinal);
+            : (await apps.ListAsync(EntityQuery.All<SysOAuthApp>().Where(a => clientIds.Contains(a.ClientId)), context.CancellationToken).ConfigureAwait(false)).ToDictionary(static a => a.ClientId, StringComparer.Ordinal);
         return new OAuthConsentsResponse([.. rows.OrderByDescending(static c => c.GrantedAt).Select(c =>
         {
             var app = known.GetValueOrDefault(c.ClientId);
@@ -287,7 +286,7 @@ public sealed class RevokeOAuthConsent(IRepository<SysOAuthConsent, Guid> consen
 
         var userId = user.UserId;
         var clientId = request.ClientId;
-        var rows = await consents.ListAsync(EntityQuery.All<SysOAuthConsent>().Where(new Specification<SysOAuthConsent>(c => c.UserId == userId && c.ClientId == clientId)), context.CancellationToken).ConfigureAwait(false);
+        var rows = await consents.ListAsync(EntityQuery.All<SysOAuthConsent>().Where(c => c.UserId == userId && c.ClientId == clientId), context.CancellationToken).ConfigureAwait(false);
         if (rows.Count == 0)
         {
             return Error.NotFound(OpenPlatformErrors.ConsentNotFound, OpenPlatformMessages.ConsentNotFound, MessageArguments.Of(("clientId", clientId)));

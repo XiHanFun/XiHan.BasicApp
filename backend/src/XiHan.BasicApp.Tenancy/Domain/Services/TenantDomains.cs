@@ -3,7 +3,6 @@
 
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -59,7 +58,7 @@ public sealed class TenantDomains(IRepository<SysTenant, Guid> tenants, TimeProv
     /// <returns>有别的租户绑定为真</returns>
     public async Task<bool> IsTakenAsync(string domain, Guid? except, CancellationToken cancellationToken)
     {
-        var rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.Domain == domain)).Page(0, 2), cancellationToken).ConfigureAwait(false);
+        var rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(t => t.Domain == domain).Page(0, 2), cancellationToken).ConfigureAwait(false);
         return rows.Any(t => t.Id != except);
     }
 
@@ -71,9 +70,9 @@ public sealed class TenantDomains(IRepository<SysTenant, Guid> tenants, TimeProv
             return Maybe.None<string>();
         }
 
-        var rows = await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.Domain == domain)).Page(0, 1), cancellationToken).ConfigureAwait(false);
+        var found = await tenants.FirstAsync(t => t.Domain == domain, cancellationToken).ConfigureAwait(false);
         // 停用、到期的租户当作没绑定，登录页不显示它的品牌
-        return rows.Count > 0 && rows[0] is { Status: TenantStatus.Active } tenant && (tenant.ExpiresAt is not { } expires || expires > clock.GetUtcNow())
+        return found.TryGetValue(out var tenant) && tenant.Status == TenantStatus.Active && (tenant.ExpiresAt is not { } expires || expires > clock.GetUtcNow())
             ? Maybe.Some(tenant.TenantId)
             : Maybe.None<string>();
     }

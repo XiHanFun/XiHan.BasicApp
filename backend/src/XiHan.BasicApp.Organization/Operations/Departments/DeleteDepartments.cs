@@ -39,7 +39,7 @@ public sealed class DeleteDepartments(IRepository<SysDepartment, Guid> departmen
             return scope.Error!;
         }
 
-        var found = (await departments.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static d => d.Id);
+        var found = await departments.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐项处理：不能删的记进失败清单，不影响其余的

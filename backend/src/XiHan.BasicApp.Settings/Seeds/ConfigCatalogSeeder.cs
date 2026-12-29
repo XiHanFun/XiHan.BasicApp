@@ -7,9 +7,7 @@ using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Infrastructure;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -50,9 +48,9 @@ public sealed class ConfigCatalogSeeder(IRepository<SysConfig, Guid> configs, Co
                 return Mismatch($"{key} defaultValue", descriptor.DataType);
             }
 
-            var found = await configs.ListAsync(EntityQuery.All<SysConfig>().Where(new Specification<SysConfig>(c => c.OwnerTenantId == platform && c.Key == key)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
+            var found = await configs.FirstAsync(c => c.OwnerTenantId == platform && c.Key == key, context.CancellationToken).ConfigureAwait(false);
             // 平台还没有这个键：建成内建参数，值留空，生效的是缺省值
-            if (found.Count == 0)
+            if (!found.TryGetValue(out var existing))
             {
                 var config = new SysConfig
                 {
@@ -76,7 +74,6 @@ public sealed class ConfigCatalogSeeder(IRepository<SysConfig, Guid> configs, Co
             }
 
             // 已经有了，也可能是运营先手建的：值解不开或不合登记的类型就报错，不替人改值
-            var existing = found[0];
             var plaintext = values.PlaintextOf(existing);
             if (!plaintext.TryGetValue(out var value))
             {

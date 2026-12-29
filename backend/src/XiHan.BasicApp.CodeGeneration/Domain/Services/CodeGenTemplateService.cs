@@ -2,8 +2,6 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -49,5 +47,5 @@ public sealed class CodeGenTemplateService(IRepository<SysCodeGenTemplate, Guid>
     /// <param name="code">编码</param>
     /// <param name="cancellationToken">取消令牌</param>
     public async Task<bool> CodeTakenAsync(string code, CancellationToken cancellationToken)
-        => await templates.CountAsync(EntityQuery.All<SysCodeGenTemplate>().Where(new Specification<SysCodeGenTemplate>(t => t.TemplateCode == code)), cancellationToken).ConfigureAwait(false) > 0;
+        => await templates.AnyAsync(t => t.TemplateCode == code, cancellationToken).ConfigureAwait(false);
 }

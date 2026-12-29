@@ -7,8 +7,6 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Security.Abstractions.Conditions;
 
@@ -105,7 +103,7 @@ public sealed class PermissionConditions(ISharedCache cache, IServiceScopeFactor
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var rows = await services.GetRequiredService<IRepository<SysPermissionCondition, Guid>>()
-                .ListAsync(EntityQuery.All<SysPermissionCondition>().Where(new Specification<SysPermissionCondition>(c => c.OwnerTenantId == owner && c.SubjectKind == kind && c.SubjectId == subjectId && c.Status == ConditionStatus.Active)), ct)
+                .ListAllAsync(c => c.OwnerTenantId == owner && c.SubjectKind == kind && c.SubjectId == subjectId && c.Status == ConditionStatus.Active, ct)
                 .ConfigureAwait(false);
             // 没有子句也以空文本进缓存，不必每次都查库
             if (rows.Count == 0)

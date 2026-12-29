@@ -3,7 +3,6 @@
 
 using SqlSugar;
 using XiHan.BasicApp.CodeGeneration.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.DataSources;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -120,7 +119,7 @@ public sealed class CodeGenTableService(
     /// <param name="cancellationToken">取消令牌</param>
     public async Task<IReadOnlyList<SysCodeGenTableColumn>> ColumnsOfAsync(Guid tableId, CancellationToken cancellationToken)
     {
-        var rows = await columns.ListAsync(EntityQuery.All<SysCodeGenTableColumn>().Where(new Specification<SysCodeGenTableColumn>(c => c.TableId == tableId)), cancellationToken).ConfigureAwait(false);
+        var rows = await columns.ListAsync(EntityQuery.All<SysCodeGenTableColumn>().Where(c => c.TableId == tableId), cancellationToken).ConfigureAwait(false);
         return [.. rows.OrderBy(static c => c.Order).ThenBy(static c => c.ColumnName, StringComparer.Ordinal)];
     }
 
@@ -133,7 +132,7 @@ public sealed class CodeGenTableService(
     public async Task<bool> TableNameTakenAsync(string tableName, Guid? except, CancellationToken cancellationToken)
     {
         var excluded = except ?? Guid.Empty;
-        return await tables.CountAsync(EntityQuery.All<SysCodeGenTable>().Where(new Specification<SysCodeGenTable>(t => t.TableName == tableName && t.Id != excluded)), cancellationToken).ConfigureAwait(false) > 0;
+        return await tables.AnyAsync(t => t.TableName == tableName && t.Id != excluded, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -384,15 +383,12 @@ public sealed class CodeGenTableService(
             return added;
         }
 
-        var results = await columns.AddRangeAsync([.. suggestion.Columns.Select(c => ColumnOf(table.Id, c))], cancellationToken).ConfigureAwait(false);
-        foreach (var result in results)
+        var written = (await columns.AddRangeAsync([.. suggestion.Columns.Select(c => ColumnOf(table.Id, c))], cancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (written.IsFailure)
         {
-            if (result.IsFailure)
-            {
-                // 按表隔离、整批同一事务：列写不进就把这张表的配置删掉，免得留下没有列的表配置
-                _ = await tables.RemoveAsync(table, cancellationToken).ConfigureAwait(false);
-                return result;
-            }
+            // 按表隔离、整批同一事务：列写不进就把这张表的配置删掉，免得留下没有列的表配置
+            _ = await tables.RemoveAsync(table, cancellationToken).ConfigureAwait(false);
+            return written;
         }
 
         return Result.Success();

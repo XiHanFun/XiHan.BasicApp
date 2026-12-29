@@ -5,9 +5,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Settings;
 using XiHan.BasicApp.Reporting.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions.Permissions;
@@ -101,7 +99,7 @@ public sealed class ReportService(IRepository<SysReport, Guid> reports, IPermiss
     /// <param name="code">报表编码</param>
     /// <param name="cancellationToken">取消令牌</param>
     public async ValueTask<bool> CodeTakenAsync(string side, string code, CancellationToken cancellationToken)
-        => await reports.CountAsync(EntityQuery.All<SysReport>().Where(new Specification<SysReport>(r => r.OwnerTenantId == side && r.ReportCode == code)), cancellationToken).ConfigureAwait(false) > 0;
+        => await reports.AnyAsync(r => r.OwnerTenantId == side && r.ReportCode == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 规整并核对分类

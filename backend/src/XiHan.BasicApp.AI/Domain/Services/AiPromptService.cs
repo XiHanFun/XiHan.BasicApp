@@ -2,8 +2,6 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.AI.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -39,5 +37,5 @@ public sealed class AiPromptService(IRepository<SysAiPrompt, Guid> prompts)
     /// <param name="code">编码</param>
     /// <param name="cancellationToken">取消令牌</param>
     public async Task<bool> CodeTakenAsync(string code, CancellationToken cancellationToken)
-        => await prompts.CountAsync(EntityQuery.All<SysAiPrompt>().Where(new Specification<SysAiPrompt>(p => p.Code == code)), cancellationToken).ConfigureAwait(false) > 0;
+        => await prompts.AnyAsync(p => p.Code == code, cancellationToken).ConfigureAwait(false);
 }

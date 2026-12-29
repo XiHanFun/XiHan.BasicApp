@@ -7,10 +7,8 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -84,19 +82,17 @@ public sealed class Logout(IRepository<SysUserSession, Guid> sessions, UserAccou
 
         // 门禁缓存着「有效」的判定，让它失效；从这个会话发起的模仿会话一并吊销：发起人走了，被模仿身份的令牌不能继续用
         await gate.InvalidateAsync(sessionId, context.CancellationToken).ConfigureAwait(false);
-        var impersonations = await sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.ImpersonatorSessionId == sessionId && !s.RevokedAt.HasValue)), context.CancellationToken).ConfigureAwait(false);
+        var impersonations = await sessions.ListAllAsync(s => s.ImpersonatorSessionId == sessionId && !s.RevokedAt.HasValue, context.CancellationToken).ConfigureAwait(false);
         foreach (var impersonation in impersonations)
         {
             impersonation.RevokedAt = now;
             impersonation.RevokeReason = "impersonator-logout";
         }
 
-        foreach (var outcome in await sessions.UpdateRangeAsync(impersonations, context.CancellationToken).ConfigureAwait(false))
+        var updatedRows = (await sessions.UpdateRangeAsync(impersonations, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (updatedRows.IsFailure)
         {
-            if (outcome.IsFailure)
-            {
-                return outcome.Error!;
-            }
+            return updatedRows.Error!;
         }
 
         // 模仿会话在门禁里的缓存同样要失效

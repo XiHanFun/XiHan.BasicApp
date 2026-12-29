@@ -328,7 +328,7 @@ public sealed class PermissionRequestStore(SideRows rows, RoleService roles, IRe
         // 申请人与角色各查一次，权限取自目录；查不到的名字留空，申请照样列出
         var names = await users.FindAsync([.. items.Select(static r => r.RequestUserId).Distinct()], context.CancellationToken).ConfigureAwait(false);
         var roleIds = items.Select(static r => r.RoleId).OfType<Guid>().Distinct().ToList();
-        var roleMap = roleIds.Count == 0 ? new Dictionary<Guid, SysRole>() : (await roleRows.FindManyAsync(roleIds, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static r => r.Id);
+        var roleMap = await roleRows.FindMapAsync(roleIds, context.CancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
         return items.Select(r =>
         {

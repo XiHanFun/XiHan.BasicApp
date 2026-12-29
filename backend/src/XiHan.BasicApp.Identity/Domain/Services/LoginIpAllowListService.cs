@@ -5,10 +5,8 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Queries;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Pipeline;
 using XiHan.Framework.Kernel.Security;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -135,7 +133,7 @@ public sealed class LoginIpAllowListService(IRepository<SysUserSession, Guid> se
         ArgumentNullException.ThrowIfNull(context);
         var now = clock.GetUtcNow();
         var userId = security.UserId;
-        var rows = await sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => ((s.UserId == userId && !s.ImpersonatorUserId.HasValue) || s.ImpersonatorUserId == userId) && !s.RevokedAt.HasValue && s.RefreshExpiresAt > now)), context.CancellationToken).ConfigureAwait(false);
+        var rows = await sessions.ListAllAsync(s => ((s.UserId == userId && !s.ImpersonatorUserId.HasValue) || s.ImpersonatorUserId == userId) && !s.RevokedAt.HasValue && s.RefreshExpiresAt > now, context.CancellationToken).ConfigureAwait(false);
         // 当前会话的登录地址可能是旧的，保存前已按当前地址核对过，留着
         var current = SessionQueries.CurrentSessionOf(context);
         var entries = EffectiveOf(security, options);

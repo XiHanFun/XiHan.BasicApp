@@ -1,11 +1,11 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Linq.Expressions;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -59,23 +59,23 @@ public sealed class ExternalPartyDimension(IRepository<SysExternalParty, Guid> p
     /// <returns>键（主键 <c>D</c> 格式）与显示名「名称 (编码)」</returns>
     internal static async Task<IReadOnlyList<(string Key, string Label)>> SearchPartiesAsync(IRepository<SysExternalParty, Guid> parties, string owner, string? keyword, IReadOnlyList<string>? keys, int limit, CancellationToken cancellationToken)
     {
-        Specification<SysExternalParty> spec;
+        Expression<Func<SysExternalParty, bool>> criteria;
         // 给了键是回显已选的，不看关键字，写得不对的键跳过；没给键再按关键字搜
         if (keys is { Count: > 0 })
         {
             var ids = keys.Select(static k => Guid.TryParse(k, out var id) ? id : (Guid?)null).OfType<Guid>().ToList();
-            spec = new Specification<SysExternalParty>(p => p.OwnerTenantId == owner && ids.Contains(p.Id));
+            criteria = p => p.OwnerTenantId == owner && ids.Contains(p.Id);
         }
         else if (keyword is { Length: > 0 } term)
         {
-            spec = new Specification<SysExternalParty>(p => p.OwnerTenantId == owner && (p.Code.Contains(term) || p.Name.Contains(term)));
+            criteria = p => p.OwnerTenantId == owner && (p.Code.Contains(term) || p.Name.Contains(term));
         }
         else
         {
-            spec = new Specification<SysExternalParty>(p => p.OwnerTenantId == owner);
+            criteria = p => p.OwnerTenantId == owner;
         }
 
-        var rows = await parties.ListAsync(EntityQuery.All<SysExternalParty>().Where(spec).Page(0, limit), cancellationToken).ConfigureAwait(false);
+        var rows = await parties.ListAsync(EntityQuery.All<SysExternalParty>().Where(criteria).Page(0, limit), cancellationToken).ConfigureAwait(false);
         return [.. rows.Select(static p => (p.Id.ToString("D"), $"{p.Name} ({p.Code})"))];
     }
 }

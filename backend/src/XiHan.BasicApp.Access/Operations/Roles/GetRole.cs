@@ -5,9 +5,7 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -49,7 +47,7 @@ public sealed class GetRole(RoleService service, RoleGrants grants, IRepository<
 
         // 成员数按指派行数，已到期的也算在内
         var roleId = role.Id;
-        var count = await members.CountAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId)), context.CancellationToken).ConfigureAwait(false);
+        var count = await members.CountAsync(m => m.RoleId == roleId, context.CancellationToken).ConfigureAwait(false);
         // 只有自定义范围才有部门明细，别的范围不用查
         var custom = role.DataScope == DataScope.Custom
             ? (await scopes.ListAsync(role.Id, context.CancellationToken).ConfigureAwait(false)).Select(static s => new DataScopeDepartmentRequest(s.DepartmentId, s.IncludeChildren)).ToList()

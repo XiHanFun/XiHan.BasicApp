@@ -95,12 +95,10 @@ public sealed class SaveCodegenTableColumns(IRepository<SysCodeGenTableColumn, G
         }
 
         // 全部校验通过才一起写库
-        foreach (var result in await columns.UpdateRangeAsync(changed, context.CancellationToken).ConfigureAwait(false))
+        var updated = (await columns.UpdateRangeAsync(changed, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (updated.IsFailure)
         {
-            if (result.IsFailure)
-            {
-                return result.Error!;
-            }
+            return updated.Error!;
         }
 
         // 排序号可能改了，重新按次序取一遍再返回

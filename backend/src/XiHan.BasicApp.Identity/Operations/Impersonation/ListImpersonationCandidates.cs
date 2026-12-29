@@ -5,7 +5,6 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Paging;
 using XiHan.BasicApp.Identity.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
@@ -58,11 +57,11 @@ public sealed class ListImpersonationCandidates(IRepository<SysUser, Guid> users
             }
         }
 
-        var spec = new Specification<SysUser>(Scope(home, memberIds.Distinct().ToList(), selfId, request.Keyword?.Trim()));
-        var total = await users.CountAsync(EntityQuery.All<SysUser>().Where(spec), context.CancellationToken).ConfigureAwait(false);
+        var criteria = Scope(home, memberIds.Distinct().ToList(), selfId, request.Keyword?.Trim());
+        var total = await users.CountAsync(criteria, context.CancellationToken).ConfigureAwait(false);
         var page = new PageInfo { Index = request.PageIndex, Size = request.PageSize };
         // 成员可以来自别的租户，登录名会相同，再按主键排，翻页不重不漏
-        var rows = await users.ListAsync(EntityQuery.All<SysUser>().Where(spec).OrderBy(static u => u.UserName).OrderBy(static u => u.Id).Page(page.Skip, page.Size), context.CancellationToken).ConfigureAwait(false);
+        var rows = await users.ListAsync(EntityQuery.All<SysUser>().Where(criteria).OrderBy(static u => u.UserName).OrderBy(static u => u.Id).Page(page.Skip, page.Size), context.CancellationToken).ConfigureAwait(false);
         return new PageResult<ImpersonationCandidateResponse>(rows.Select(ImpersonationCandidateResponse.From).ToList(), total, page);
     }
 

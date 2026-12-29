@@ -4,10 +4,8 @@
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -150,7 +148,6 @@ internal static class NotificationPreferenceRows
     /// <returns>偏好行；没保存过为空</returns>
     public static async Task<SysUserNotificationPreference?> FindAsync(IRepository<SysUserNotificationPreference, Guid> preferences, Guid userId, CancellationToken cancellationToken)
     {
-        var rows = await preferences.ListAsync(EntityQuery.All<SysUserNotificationPreference>().Where(new Specification<SysUserNotificationPreference>(p => p.UserId == userId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count > 0 ? rows[0] : null;
+        return (await preferences.FirstAsync(p => p.UserId == userId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var row) ? row : null;
     }
 }

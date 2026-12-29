@@ -4,8 +4,6 @@
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Operations.DataScopeDimensions;
 using XiHan.BasicApp.Contracts.Security;
-using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -46,7 +44,7 @@ public sealed class DataScopeDimensionValueService(IRepository<SysDataScopeDimen
     /// 一批主体的全部取值行
     /// </summary>
     /// <remarks>
-    /// 几个角色的取值合起来常超过一次查询的上限：逐页读完，少读一个角色的行，这个维度就会被当作不受限
+    /// 几个角色的取值合起来常超过一次查询的上限，要读全：少读一个角色的行，这个维度就会被当作不受限
     /// </remarks>
     /// <param name="owner">所属侧</param>
     /// <param name="kind">主体类别（角色或用户）</param>
@@ -62,7 +60,7 @@ public sealed class DataScopeDimensionValueService(IRepository<SysDataScopeDimen
         }
 
         var list = subjectIds.ToList();
-        return await values.ListAllAsync(new Specification<SysDataScopeDimensionValue>(v => v.OwnerTenantId == owner && v.SubjectKind == kind && list.Contains(v.SubjectId)), cancellationToken).ConfigureAwait(false);
+        return await values.ListAllAsync(v => v.OwnerTenantId == owner && v.SubjectKind == kind && list.Contains(v.SubjectId), cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -119,19 +117,17 @@ public sealed class DataScopeDimensionValueService(IRepository<SysDataScopeDimen
             .GroupBy(static r => r.Dimension, StringComparer.Ordinal)
             .SelectMany(g => (g.Last().Keys ?? []).Select(static k => k.Trim()).Distinct(StringComparer.Ordinal).Select(k => new SysDataScopeDimensionValue { Id = ids.NewId(), OwnerTenantId = owner, SubjectKind = kind, SubjectId = subjectId, Dimension = g.Key, ValueKey = k }))
             .ToList();
-        // 先删旧行再插新行，两步做完逐行看结果，有一行失败就返回那个失败
+        // 先删旧行再插新行，两步做完再看结果，有一行失败就返回那个失败
         foreach (var outcomes in new[]
         {
             existing.Count > 0 ? await values.RemoveRangeAsync(existing, cancellationToken).ConfigureAwait(false) : [],
             rows.Count > 0 ? await values.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false) : [],
         })
         {
-            foreach (var outcome in outcomes)
+            var written = outcomes.FirstFailure();
+            if (written.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome;
-                }
+                return written;
             }
         }
 

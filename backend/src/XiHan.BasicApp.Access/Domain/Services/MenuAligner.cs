@@ -28,7 +28,7 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
     public async Task<Result> AlignAsync(CancellationToken cancellationToken)
     {
         // 连已软删除的一起取：existing 只留没删的供匹配，内置节点还要知道哪些写过又被删了
-        var written = await menus.ListAsync(EntityQuery.All<SysMenu>() with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false);
+        var written = await menus.ListAllAsync(EntityQuery.All<SysMenu>() with { IncludeDeleted = true }, cancellationToken).ConfigureAwait(false);
         var existing = written.Where(static m => !m.IsDeleted).ToDictionary(static m => m.Code, StringComparer.Ordinal);
         var builtIn = await WriteBuiltInAsync(written.Select(static m => m.Code).ToHashSet(StringComparer.Ordinal), existing, cancellationToken).ConfigureAwait(false);
         if (builtIn.IsFailure)
@@ -51,12 +51,10 @@ public sealed class MenuAligner(IRepository<SysMenu, Guid> menus, RegisteredPage
         var stale = existing.Values.Where(m => m.Kind == MenuKind.Page && !seen.Contains(m.Code)).ToList();
         if (stale.Count > 0)
         {
-            foreach (var outcome in await menus.RemoveRangeAsync(stale, cancellationToken).ConfigureAwait(false))
+            var removed = (await menus.RemoveRangeAsync(stale, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (removed.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome;
-                }
+                return removed;
             }
         }
 

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using System.Globalization;
+using System.Linq.Expressions;
 using System.Security.Cryptography;
 using System.Text;
 using XiHan.BasicApp.Contracts;
@@ -10,11 +11,9 @@ using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Infrastructure;
 using XiHan.BasicApp.Notification.Infrastructure.Telegram;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -192,9 +191,9 @@ public sealed class TelegramChatBindingService(
         var botId = bot.Id;
         var hash = HashOf(normalized);
         // 按散列找还没用掉的码；找不到、用过与过期一律回「码不对」，不说是哪一种
-        var issued = await bindings.ListAsync(EntityQuery.All<SysTelegramChatBinding>().Where(new Specification<SysTelegramChatBinding>(b => b.BotId == botId && b.CodeHash == hash && b.Status == TelegramChatBindingStatus.CodeIssued)).Page(0, 1), cancellationToken).ConfigureAwait(false);
+        var issued = await bindings.FirstAsync(b => b.BotId == botId && b.CodeHash == hash && b.Status == TelegramChatBindingStatus.CodeIssued, cancellationToken).ConfigureAwait(false);
         var now = clock.GetUtcNow();
-        if (issued.Count == 0 || issued[0].CodeExpiresAt <= now)
+        if (!issued.TryGetValue(out var binding) || binding.CodeExpiresAt <= now)
         {
             return TelegramBindRequestOutcome.CodeInvalid;
         }
@@ -206,7 +205,6 @@ public sealed class TelegramChatBindingService(
         }
 
         // 已发码转待确认：记下是哪个群、谁发起的，清掉码使它只能用一次，等管理员确认
-        var binding = issued[0];
         binding.ChatId = update.ChatId;
         binding.ChatTitle = Texts.Clip(update.ChatTitle, 256);
         binding.RequestedBy = update.UserId == 0 ? null : update.UserId;
@@ -463,10 +461,9 @@ public sealed class TelegramChatBindingService(
     /// <returns>被占用为真</returns>
     private async Task<bool> TakenAsync(Guid botId, long chatId, bool activeOnly, CancellationToken cancellationToken)
     {
-        var occupying = activeOnly
-            ? new Specification<SysTelegramChatBinding>(b => b.BotId == botId && b.ChatId == chatId && b.Status == TelegramChatBindingStatus.Active)
-            : new Specification<SysTelegramChatBinding>(b => b.BotId == botId && b.ChatId == chatId && (b.Status == TelegramChatBindingStatus.Active || b.Status == TelegramChatBindingStatus.AwaitingConfirmation));
-        var rows = await bindings.ListAsync(EntityQuery.All<SysTelegramChatBinding>().Where(occupying).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count > 0;
+        Expression<Func<SysTelegramChatBinding, bool>> occupying = activeOnly
+            ? b => b.BotId == botId && b.ChatId == chatId && b.Status == TelegramChatBindingStatus.Active
+            : b => b.BotId == botId && b.ChatId == chatId && (b.Status == TelegramChatBindingStatus.Active || b.Status == TelegramChatBindingStatus.AwaitingConfirmation);
+        return await bindings.AnyAsync(occupying, cancellationToken).ConfigureAwait(false);
     }
 }

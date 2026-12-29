@@ -3,7 +3,7 @@
 
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
-using XiHan.Framework.Persistence.SqlSugar;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
 
@@ -33,10 +33,13 @@ public sealed class OAuthCleanupJob(TimeProvider clock) : IJob
         // 不是一过期就删：行还留着时，用过的授权码或作废的刷新令牌被重放才认得出来
         var codesBefore = now.AddDays(-1);
         var tokensBefore = now.AddDays(-7);
-        var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
-        await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await unitOfWork.ConnectionFor(typeof(SysOAuthCode)).Deleteable<SysOAuthCode>().Where(c => c.ExpiresAt < codesBefore).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-        await unitOfWork.ConnectionFor(typeof(SysOAuthToken)).Deleteable<SysOAuthToken>().Where(t => t.ExpiresAt < tokensBefore).ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-        return Result.Success();
+        var codes = await context.Services.GetRequiredService<IRepository<SysOAuthCode, Guid>>().PurgeWhereAsync(c => c.ExpiresAt < codesBefore, cancellationToken).ConfigureAwait(false);
+        if (codes.IsFailure)
+        {
+            return codes.Error!;
+        }
+
+        var tokens = await context.Services.GetRequiredService<IRepository<SysOAuthToken, Guid>>().PurgeWhereAsync(t => t.ExpiresAt < tokensBefore, cancellationToken).ConfigureAwait(false);
+        return tokens.IsFailure ? tokens.Error! : Result.Success();
     }
 }

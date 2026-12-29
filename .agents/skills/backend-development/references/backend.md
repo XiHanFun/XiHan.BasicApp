@@ -33,14 +33,16 @@ src/XiHan.BasicApp.<包>/
 - 请求 / 响应是 `record`：有缺省值的属性用 `set` 不用 `init`（`ContractDtoTests`）；时间 `DateTimeOffset`（UTC）；主键 `Guid`；租户 ID `string`；`long` 保持 `long`。单字段约束用 DataAnnotations，跨字段规则实现 `IValidatableObject`。
 - 文案：`<操作 ID>.title` / `.description`（资源段的 `-` 换 `_`），`openapi.tags.<资源>.name`（也是 `permissions.list` 的 `resourceName`，只给普通端点用的权限码也要登记它的资源），`permissions.<码>.name` / `.description`（`permissions.list` 按调用方区域取，界面不显示描述表里的英文）；10 个区域键集一致且与常量一一对应。
 - 在同一个调用上下文里不能再调另一个操作（派生上下文共享 Items）；要改操作响应用框架的 `IOperationResponseFilter`。
-- `Result` / `Result<T>` 是 struct：找第一个失败要写循环；`Result<T>` 不许空成功值，可空用 `Result<Maybe<T>>`。
+- `Result` / `Result<T>` 是 struct：批量写入的逐项结果用 `FirstFailure()` 收成第一个失败，不写循环，也不用 `FirstOrDefault`；`Result<T>` 不许空成功值，可空用 `Result<Maybe<T>>`。
 - 形状不定的 JSON（如零代码运行时的数据行）用 `JsonElement` / `IReadOnlyDictionary<string, JsonElement>`，框架的 Schema 生成器按「任意 JSON」写进契约；`JsonObject` 的值类型 `JsonNode?` 现在会被当成普通类型展开（已交框架会话）。
 
 ## 数据
 
 | 场景 | 用什么 |
 | --- | --- |
-| 按 ID、按规约、计数、增删改、批量 | `IRepository<TEntity, Guid>`（`AddGeneratedRepositories()` 登记），自动租户、软删除、并发戳、时间 |
+| 按 ID、按条件、计数、增删改、批量 | `IRepository<TEntity, Guid>`（`AddGeneratedRepositories()` 登记），自动租户、软删除、并发戳、时间。`ListAsync` 一次至多取 1000 行，多出的不报错、只是读不到：条件没有把行数限死的（整表、按租户 / 角色 / 部门 / 状态 / 一批主键取）一律用 `ListAllAsync`，`ListAsync` 只用来取一个人、一张单名下的几条。条件直接写表达式，不包 `Specification`：取一条 `FirstAsync`，有没有 `AnyAsync`，按一批主键取 `FindMapAsync` |
+| 按条件改一批、清一批 | `UpdateWhereAsync` / `PurgeWhereAsync`：租户、软删除照常限定，修改时间与并发戳照常维护；只记次数、最近使用时间的传 `AsModification = false`。按分月表名写、按指定一侧写、没有租户上下文却要写租户库的，才在工作单元的连接上直接用 SqlSugar |
+| 锁住行再读改（发号、扣减） | `FindForUpdateAsync` / `FindManyForUpdateAsync`，不写「不改值的更新」来占锁 |
 | 分页、投影、联表、聚合 | `Queries/` 注入 `ISqlSugarClient`，以 `TenantScopedQuery.ForAsync<T>(client, context)` 起手，数据范围用 `ApplyDataScope(...)`；取页用 `ToStablePageAsync(request.Page, total, ct)`（最后补主键排序，翻页不重不漏）；枚举筛选用 `Runtime.Queries.FilterEnums.Of<TEnum>(value)` 解析，`eq` 与 `in` 同一条，单选用 `FilterEnums.One`，时刻用 `FilterTimes.Of` |
 | 独立于调用事务的读写 | `Runtime.Persistence.StoreScope.ReadAsync / WriteAsync` |
 | 后台对租户库的工作 | 逐侧处理用 `StoreScope.InSideAsync`（分几步直接写库的先调 `EnsureTransactionAsync`），其余用 `TenantShardScope.BindTenantAsync`（框架 ADR-0057）或 `ITenantScopeRunner` |
@@ -50,7 +52,7 @@ src/XiHan.BasicApp.<包>/
 - 基类：`AppEntity` / `AppRecord` / `AppAuditedEntity` / `AppAggregateRoot` 及 `TenantScoped*` 变体。软删除实体的唯一约束写 `[EntityIndex(…, IsUnique = true, Name = "ux_<表>_<列>…")]`（框架建成部分唯一索引，并发撞上返回 `PERSISTENCE_CONFLICT_003`），不软删除的用唯一 `[SugarIndex]`。
 - 映射全部显式写，不靠命名约定（缩写会被拆错）：实体 `[SugarTable(TableName = "sys_xxx", TableDescription = "<summary> 那一句")]`，每个映射属性 `[SugarColumn(ColumnName = "xxx_yyy", Length = n, IsNullable = …, ColumnDescription = "…")]`，名字小写下划线，可空与属性类型一致，字符串写 `Length`、长文本不写长度另标 `[LongText]`，不用 `[StringLength]` / `[MaxLength]`；索引名 `ix_` / `ux_` + 表名 + 列（按月分表用 `{split_table}`）。`EntityMappingTests` 守护。
 - 实体字段用的枚举：只被一个实体用到的，写在那个实体的文件里（实体类之后，同一命名空间，照 OpenPlatform 的 `SysOAuthApp.cs`）；两个以上实体共用的才单独成文件（如 `SettingStatus.cs`、`DataScope.cs`），一个包几个共用枚举可以合在 `<主题>Enums.cs`。
-- 规约里可空值类型判空写 `!x.HasValue`；查询 `Take` 只收 1–1000，读全量按主键分页读完。
+- 条件里可空值类型判空写 `!x.HasValue`；查询 `Take` 只收 1–1000，读全量用 `ListAllAsync`，不自己翻页。
 - 没有实体的原始表（代码生成导入的表、外部数据源）用 `client.Queryable<object>().AS(表名)` 读：表名只取配置里的、不接受请求给的；列名逐个经 `QueryBuilder.Builder.GetTranslationColumnName` 加引号（大小写混合的照原样），不写 `*`（Oracle 的分页不接受 `*` 与行号并列）；主库的表不经实体过滤，租户与软删的条件显式补；库报错（`SqlSugarException` / `DbException`）转成本包的 `Unavailable` 错误、带原因，不原样抛出。
 - 只读操作（动词 `get` / `list` 或声明 `ReadOnly`）跑在只读工作单元里，写入即 500 `PERSISTENCE_UNEXPECTED_001`（按缺陷处理，计入熔断）：要补建的行放到写操作里建，读路径缺行按缺省值读（参照 `UserAccountService.SecurityOfAsync`）。
 - 授予存储、权限检查器与收窄过滤器返回 `Result`：判定本身失败要原样向上返回（框架给 503），不能当作没有权限或悄悄隐藏东西。
@@ -67,7 +69,7 @@ src/XiHan.BasicApp.<包>/
 
 ## 种子与表结构
 
-- 种子实现 `ISeeder`、`AddSeeder<T>()`，号段取 `Contracts.Seeding.SeedOrders`（身份 100、操作字典 200、权限目录 300、菜单 400、套餐 500、平台数据 600，模块偏移 +10）；目录类每次对齐，运营数据只首写。只写系统基线，不写租户与业务数据；演示种子只在 `demo` 分支（见 `AGENTS.md`「分支与 worktree」）。
+- 种子实现 `ISeeder`、`AddSeeder<T>()`，号段取 `Contracts.Seeding.SeedOrders`（身份 100、操作字典 200、权限目录 300、菜单 400、套餐 500、平台数据 600，模块偏移 +10）；目录类每次对齐，运营数据只首写。比对已有的行一律用 `ListAllAsync` 读全（连已删除的一起读传 `EntityQuery`），按编码查一条用 `FirstAsync`。只写系统基线，不写租户与业务数据；演示种子只在 `demo` 分支（见 `AGENTS.md`「分支与 worktree」）。
 - 表结构由 ORM 按实体建出：开发库靠 Development 的 `InitTables`；正式库由 `SchemaUpgrader` 启动时执行（新库按实体建表；已有库先跑比台账新的脚本，再按实体补表补列；失败即中断）。Agent 不对任何库手工执行脚本。
 - 加表、加列、加索引只改实体；改名、改类型或长度、可空改非空、删列、搬数据才写升级脚本：`Host/Schema/<新版本>/<库类型>/*.sql`，`postgresql`、`mysql`、`sqlserver`、`oracle` 各一份，租户库实体的另放各库类型目录的 `tenant/`；可重复执行，Oracle 语句以只有 `/` 的行分隔。`SchemaUpgradeTests` 守着升级器建的库与 InitTables 一致。
 

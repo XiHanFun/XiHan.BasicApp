@@ -8,9 +8,7 @@ using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.AI.Mcp;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using Result = XiHan.Framework.Primitives.Result;
@@ -191,7 +189,7 @@ public sealed class AiMcpServerService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>占用为真</returns>
     public async Task<bool> CodeTakenAsync(string code, CancellationToken cancellationToken)
-        => await servers.CountAsync(EntityQuery.All<SysAiMcpServer>().Where(new Specification<SysAiMcpServer>(s => s.Code == code)), cancellationToken).ConfigureAwait(false) > 0;
+        => await servers.AnyAsync(s => s.Code == code, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 这些服务里，工具还被助手勾选着的那些
@@ -202,7 +200,7 @@ public sealed class AiMcpServerService(
     public async Task<IReadOnlySet<string>> FindInUseAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(codes);
-        var rows = await assistants.ListAsync(EntityQuery.All<SysAiAssistant>().Where(new Specification<SysAiAssistant>(a => a.Tools != null)), cancellationToken).ConfigureAwait(false);
+        var rows = await assistants.ListAllAsync(a => a.Tools != null, cancellationToken).ConfigureAwait(false);
         // 工具名里有下划线，数据库的模糊匹配会把它当通配符，所以取出来比
         var names = rows.SelectMany(static a => AiAssistantService.DeserializeTools(a.Tools)).ToHashSet(StringComparer.Ordinal);
         return codes.Where(code => names.Any(name => name.StartsWith(code + Separator, StringComparison.Ordinal))).ToHashSet(StringComparer.Ordinal);
@@ -215,7 +213,7 @@ public sealed class AiMcpServerService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>工具</returns>
     public async Task<IReadOnlyList<SysAiMcpTool>> ToolsOfAsync(Guid serverId, CancellationToken cancellationToken)
-        => await tools.ListAsync(EntityQuery.All<SysAiMcpTool>().Where(new Specification<SysAiMcpTool>(t => t.ServerId == serverId)), cancellationToken).ConfigureAwait(false);
+        => await tools.ListAllAsync(t => t.ServerId == serverId, cancellationToken).ConfigureAwait(false);
 
     /// <summary>
     /// 一个服务的工具全部退回未放行
@@ -234,7 +232,7 @@ public sealed class AiMcpServerService(
             tool.IsApproved = false;
         }
 
-        return FirstFailure(await tools.UpdateRangeAsync(approved, cancellationToken).ConfigureAwait(false));
+        return (await tools.UpdateRangeAsync(approved, cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 
     /// <summary>
@@ -244,7 +242,7 @@ public sealed class AiMcpServerService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>写库的失败</returns>
     public async Task<Result> RemoveToolsAsync(Guid serverId, CancellationToken cancellationToken)
-        => FirstFailure(await tools.RemoveRangeAsync(await ToolsOfAsync(serverId, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false));
+        => (await tools.RemoveRangeAsync(await ToolsOfAsync(serverId, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false)).FirstFailure();
 
     /// <summary>
     /// 把对方现在的工具并进库里
@@ -309,7 +307,7 @@ public sealed class AiMcpServerService(
             () => tools.AddRangeAsync(added, cancellationToken),
         })
         {
-            var written = FirstFailure(await write().ConfigureAwait(false));
+            var written = (await write().ConfigureAwait(false)).FirstFailure();
             if (written.IsFailure)
             {
                 return written.Error!;
@@ -332,14 +330,6 @@ public sealed class AiMcpServerService(
         McpAuthentication.Query => McpCredential.Query(server.ParameterName!, secret),
         _ => null,
     };
-
-    /// <summary>
-    /// 逐项结果里的第一个失败
-    /// </summary>
-    /// <param name="results">逐项结果</param>
-    /// <returns>第一个失败；没有失败即成功</returns>
-    private static Result FirstFailure(IReadOnlyList<Result> results)
-        => results.Where(static r => r.IsFailure).DefaultIfEmpty(Result.Success()).First();
 }
 
 /// <summary>

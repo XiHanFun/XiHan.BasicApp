@@ -3,8 +3,6 @@
 
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Identity.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -77,7 +75,7 @@ public sealed class ExternalPartyService(IRepository<SysExternalParty, Guid> par
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>账号，一个也没有为空列表</returns>
     public ValueTask<IReadOnlyList<SysUser>> AccountsAsync(Guid partyId, CancellationToken cancellationToken)
-        => users.ListAsync(EntityQuery.All<SysUser>().Where(new Specification<SysUser>(u => u.ExternalPartyId == partyId)), cancellationToken);
+        => users.ListAllAsync(u => u.ExternalPartyId == partyId, cancellationToken);
 
     /// <summary>
     /// 往主体挂入账号

@@ -190,12 +190,10 @@ public sealed class ImportUsers(
             row.RecordCreated(at);
         }
 
-        foreach (var outcome in await users.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false))
+        var added = (await users.AddRangeAsync(rows, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (added.IsFailure)
         {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
+            return added;
         }
 
         // 密码在账号安全行里，跟着用户一起建，标记为须改密

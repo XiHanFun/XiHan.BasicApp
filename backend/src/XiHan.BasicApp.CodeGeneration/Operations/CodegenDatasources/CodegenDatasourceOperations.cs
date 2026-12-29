@@ -312,7 +312,7 @@ public sealed class DeleteCodegenDatasources(IRepository<SysCodeGenDataSource, G
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = (await dataSources.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static s => s.Id);
+        var found = await dataSources.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐个判断能不能删：不能删的记进失败列表，不影响其余

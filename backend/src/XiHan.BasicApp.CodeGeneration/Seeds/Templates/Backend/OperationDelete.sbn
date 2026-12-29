@@ -4,13 +4,7 @@
 
 using {{ EntityNamespace }};
 using XiHan.BasicApp.Contracts.Batch;
-{{~ if IsTree ~}}
-using XiHan.Framework.Domain.Specifications;
-{{~ end ~}}
 using XiHan.Framework.Kernel.Operations;
-{{~ if IsTree ~}}
-using XiHan.Framework.Persistence.Abstractions.Queries;
-{{~ end ~}}
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -36,7 +30,7 @@ public sealed class Delete{{ ResourcePascal }}(IRepository<{{ ClassName }}, Guid
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = (await repository.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static e => e.Id);
+        var found = await repository.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐项处理：不能删的记下原因接着删下一项，只有写库失败才整批回滚
@@ -51,7 +45,7 @@ public sealed class Delete{{ ResourcePascal }}(IRepository<{{ ClassName }}, Guid
 {{~ if IsTree ~}}
             // 还有下级的不删，否则下级会整枝挪成顶层
             var nodeId = entity.Id;
-            if (await repository.CountAsync(EntityQuery.All<{{ ClassName }}>().Where(new Specification<{{ ClassName }}>(e => e.{{ TreeParentColumn.CSharpProperty }} == nodeId)), context.CancellationToken).ConfigureAwait(false) > 0)
+            if (await repository.AnyAsync(e => e.{{ TreeParentColumn.CSharpProperty }} == nodeId, context.CancellationToken).ConfigureAwait(false))
             {
                 failed.Add(BatchFailure.From(id, Error.Conflict({{ ModuleName }}Errors.{{ ClassName }}HasChildren, {{ ModuleName }}Messages.{{ ClassName }}HasChildren, MessageArguments.Of(("id", id)))));
                 continue;

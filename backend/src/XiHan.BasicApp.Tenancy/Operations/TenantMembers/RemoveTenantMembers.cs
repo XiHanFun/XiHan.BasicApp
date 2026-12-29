@@ -6,7 +6,6 @@ using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -44,10 +43,10 @@ public sealed class RemoveTenantMembers(IRepository<SysTenantMember, Guid> membe
             return denied;
         }
 
-        var found = (await members.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static m => m.Id);
+        var found = await members.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         // 所有者要先转移所有权才能移出
         var tenantIds = found.Values.Select(static m => m.TenantId).Distinct().ToList();
-        var owners = (await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => tenantIds.Contains(t.TenantId))), context.CancellationToken).ConfigureAwait(false))
+        var owners = (await tenants.ListAsync(EntityQuery.All<SysTenant>().Where(t => tenantIds.Contains(t.TenantId)), context.CancellationToken).ConfigureAwait(false))
             .Where(static t => t.AdminUserId is not null).ToDictionary(static t => t.TenantId, static t => t.AdminUserId!.Value, StringComparer.Ordinal);
         // 拒绝时要提示所有者是谁，先取他们的显示名
         var ownerIds = found.Values.Where(m => owners.TryGetValue(m.TenantId, out var ownerId) && ownerId == m.UserId).Select(static m => m.UserId).Distinct().ToList();

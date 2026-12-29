@@ -36,7 +36,7 @@ public sealed class DeleteEditions(IRepository<SysEdition, Guid> editions, Editi
             return denied;
         }
 
-        var found = (await editions.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static e => e.Id);
+        var found = await editions.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 找不到的、还有租户绑着的记为逐项失败，其余照删；写库失败则整批失败

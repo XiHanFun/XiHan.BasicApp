@@ -10,7 +10,6 @@ using XiHan.BasicApp.CodeGeneration.Domain.Entities;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Security;
 using XiHan.Framework.Kernel.Security;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.DataSources;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -105,7 +104,7 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
     public async Task<bool> NameTakenAsync(string name, Guid? except, CancellationToken cancellationToken)
     {
         var excluded = except ?? Guid.Empty;
-        return await dataSources.CountAsync(EntityQuery.All<SysCodeGenDataSource>().Where(new Specification<SysCodeGenDataSource>(s => s.SourceName == name && s.Id != excluded)), cancellationToken).ConfigureAwait(false) > 0;
+        return await dataSources.AnyAsync(s => s.SourceName == name && s.Id != excluded, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -116,7 +115,7 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
     public async Task<bool> InUseAsync(Guid id, CancellationToken cancellationToken)
     {
         Guid? source = id;
-        return await tables.CountAsync(EntityQuery.All<SysCodeGenTable>().Where(new Specification<SysCodeGenTable>(t => t.DataSourceId == source)), cancellationToken).ConfigureAwait(false) > 0;
+        return await tables.AnyAsync(t => t.DataSourceId == source, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -131,7 +130,7 @@ public sealed class CodeGenDataSourceService(IRepository<SysCodeGenDataSource, G
     public async Task<Result> ClearOtherDefaultsAsync(Guid except, CancellationToken cancellationToken)
     {
         // 找出别的缺省数据源，逐个取消
-        var others = await dataSources.ListAsync(EntityQuery.All<SysCodeGenDataSource>().Where(new Specification<SysCodeGenDataSource>(s => s.IsDefault && s.Id != except)), cancellationToken).ConfigureAwait(false);
+        var others = await dataSources.ListAsync(EntityQuery.All<SysCodeGenDataSource>().Where(s => s.IsDefault && s.Id != except), cancellationToken).ConfigureAwait(false);
         foreach (var other in others)
         {
             other.IsDefault = false;

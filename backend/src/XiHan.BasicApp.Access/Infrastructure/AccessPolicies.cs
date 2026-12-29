@@ -11,8 +11,6 @@ using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Security.Abstractions.Conditions;
 
@@ -115,7 +113,7 @@ public sealed class AccessPolicies(ISharedCache cache, IServiceScopeFactory scop
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var policies = await services.GetRequiredService<IRepository<SysAccessPolicy, Guid>>()
-                .ListAsync(EntityQuery.All<SysAccessPolicy>().Where(new Specification<SysAccessPolicy>(p => p.OwnerTenantId == owner && p.Status == AccessPolicyStatus.Active)), ct)
+                .ListAllAsync(p => p.OwnerTenantId == owner && p.Status == AccessPolicyStatus.Active, ct)
                 .ConfigureAwait(false);
             // 没有策略也以空文本进缓存，不必每次调用都查库
             if (policies.Count == 0)
@@ -126,7 +124,7 @@ public sealed class AccessPolicies(ISharedCache cache, IServiceScopeFactory scop
             // 一次取齐这些策略的条件，按策略分组
             var ids = policies.Select(static p => p.Id).ToList();
             var conditions = (await services.GetRequiredService<IRepository<SysAccessPolicyCondition, Guid>>()
-                    .ListAsync(EntityQuery.All<SysAccessPolicyCondition>().Where(new Specification<SysAccessPolicyCondition>(c => c.OwnerTenantId == owner && ids.Contains(c.PolicyId))), ct)
+                    .ListAllAsync(c => c.OwnerTenantId == owner && ids.Contains(c.PolicyId), ct)
                     .ConfigureAwait(false))
                 .ToLookup(static c => c.PolicyId);
             // 求值时取第一条命中的拒绝，所以次序在这里排定：优先级越小越先，同级按编码

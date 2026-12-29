@@ -17,7 +17,6 @@ using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
-using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Identity.Operations.Auth;
@@ -330,14 +329,12 @@ public sealed class StepUp(
         var now = clock.GetUtcNow();
         var written = await StoreScope.WriteAsync(scopes, async (services, ct) =>
         {
-            var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
-            var update = unitOfWork.ConnectionFor(typeof(SysUserSession)).Updateable<SysUserSession>();
-            update = exhausted
-                ? update.SetColumns(s => new SysUserSession { RevokedAt = now, RevokeReason = "step-up-exhausted", StepUpFailedAttempts = 0 })
-                : update.SetColumns(s => new SysUserSession { StepUpFailedAttempts = attempts });
-            await update.Where(s => s.Id == sessionId).ExecuteCommandAsync(ct).ConfigureAwait(false);
-            return Result.Success();
+            var rows = services.GetRequiredService<IRepository<SysUserSession, Guid>>();
+            // 次数用完就吊销，换并发戳，拿旧数据的写入盖不回去；没用完只计次，不算修改了会话
+            var recorded = exhausted
+                ? await rows.UpdateWhereAsync(s => s.Id == sessionId, set => set.Set(s => s.RevokedAt, now).Set(s => s.RevokeReason, "step-up-exhausted").Set(s => s.StepUpFailedAttempts, 0), ct).ConfigureAwait(false)
+                : await rows.UpdateWhereAsync(s => s.Id == sessionId, set => set.Set(s => s.StepUpFailedAttempts, attempts), new UpdateWhereOptions { AsModification = false }, ct).ConfigureAwait(false);
+            return recorded.IsFailure ? recorded.Error! : Result.Success();
         }, cancellationToken).ConfigureAwait(false);
         written.ThrowIfFailure();
         if (!exhausted)

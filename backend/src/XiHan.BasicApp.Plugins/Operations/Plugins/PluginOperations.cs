@@ -282,7 +282,7 @@ public sealed class DeletePlugins(IRepository<SysPlugin, Guid> plugins, PluginSe
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = (await plugins.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
+        var found = await plugins.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐项卸载：不存在的记进失败，别的照常；写入出错则整批回滚
@@ -470,7 +470,7 @@ internal static class PluginSwitch
     /// <returns>逐项的结果；写入出错则整批回滚，返回那个错误</returns>
     public static async ValueTask<Result<BatchResult>> SetAsync(IRepository<SysPlugin, Guid> plugins, PluginChanges changes, IReadOnlyList<Guid> ids, bool enabled, CancellationToken cancellationToken)
     {
-        var found = (await plugins.FindManyAsync(ids, cancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
+        var found = await plugins.FindMapAsync(ids, cancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         foreach (var id in ids.Distinct())

@@ -337,7 +337,7 @@ public sealed class DeleteAiProviders(IRepository<SysAiProvider, Guid> providers
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        var found = (await providers.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static p => p.Id);
+        var found = await providers.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         // 先查这批里哪些还被助手或知识文档引用；有一侧的库查不了就整个失败，不冒险删
         var referenced = await references.FindAsync(found.Values.Select(static p => p.Code).ToList(), context.CancellationToken).ConfigureAwait(false);
         if (!referenced.TryGetValue(out var inUse))

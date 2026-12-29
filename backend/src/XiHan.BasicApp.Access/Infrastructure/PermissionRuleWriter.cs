@@ -2,8 +2,6 @@
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
 using XiHan.BasicApp.Access.Domain.Entities;
-using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
@@ -30,8 +28,8 @@ public sealed class PermissionRuleWriter(IRepository<SysPermissionRule, Guid> ru
     /// <param name="subjectId">主体 ID</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>规则行，含不在有效期内的</returns>
-    public Task<IReadOnlyList<SysPermissionRule>> ListAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
-        => rules.ListAllAsync(new Specification<SysPermissionRule>(r => r.OwnerTenantId == owner && r.SubjectKind == kind && r.SubjectId == subjectId), cancellationToken);
+    public ValueTask<IReadOnlyList<SysPermissionRule>> ListAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
+        => rules.ListAllAsync(r => r.OwnerTenantId == owner && r.SubjectKind == kind && r.SubjectId == subjectId, cancellationToken);
 
     /// <summary>
     /// 给一批权限码写同一种规则
@@ -133,7 +131,7 @@ public sealed class PermissionRuleWriter(IRepository<SysPermissionRule, Guid> ru
     /// <returns>哪一行写入失败就返回那个失败</returns>
     private async Task<Result> WriteAsync(List<SysPermissionRule> additions, List<SysPermissionRule> updates, List<SysPermissionRule> removals, CancellationToken cancellationToken)
     {
-        // 三批各写一次，写完再逐行看结果
+        // 三批各写一次，写完再看结果
         foreach (var outcomes in new[]
         {
             additions.Count > 0 ? await rules.AddRangeAsync(additions, cancellationToken).ConfigureAwait(false) : [],
@@ -141,12 +139,10 @@ public sealed class PermissionRuleWriter(IRepository<SysPermissionRule, Guid> ru
             removals.Count > 0 ? await rules.RemoveRangeAsync(removals, cancellationToken).ConfigureAwait(false) : [],
         })
         {
-            foreach (var outcome in outcomes)
+            var written = outcomes.FirstFailure();
+            if (written.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome;
-                }
+                return written;
             }
         }
 

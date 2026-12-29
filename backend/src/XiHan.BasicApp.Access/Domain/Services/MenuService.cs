@@ -59,7 +59,7 @@ public sealed class MenuService(IRepository<SysMenu, Guid> menus, RegisteredPage
     /// </summary>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>没删除的菜单行，含停用与隐藏的</returns>
-    public ValueTask<IReadOnlyList<SysMenu>> ListAsync(CancellationToken cancellationToken) => menus.ListAsync(EntityQuery.All<SysMenu>(), cancellationToken);
+    public ValueTask<IReadOnlyList<SysMenu>> ListAsync(CancellationToken cancellationToken) => menus.ListAllAsync(EntityQuery.All<SysMenu>(), cancellationToken);
 
     /// <summary>
     /// 在页面登记里找页面

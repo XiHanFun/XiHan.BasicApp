@@ -9,6 +9,7 @@ using XiHan.BasicApp.Contracts.MultiTenancy;
 using XiHan.BasicApp.Contracts.Notification;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.Framework.Localization.Abstractions.Messages;
+using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
@@ -143,21 +144,22 @@ public sealed partial class BotMessageActionHandler(ITenantScopeRunner runner, I
     /// <returns>占住了为 <see langword="null"/>；已被处理过即带处理人的冲突错误</returns>
     private async Task<Error?> ClaimAsync(Guid id, string handledBy, InvocationContext context)
     {
-        var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
-        await unitOfWork.EnsureTransactionAsync(context.CancellationToken).ConfigureAwait(false);
-        var connection = unitOfWork.ConnectionFor(typeof(SysBotMessage));
+        var messages = context.Services.GetRequiredService<IRepository<SysBotMessage, Guid>>();
         var now = clock.GetUtcNow();
-        var claimed = await connection.Updateable<SysBotMessage>()
-            .SetColumns(m => new SysBotMessage { HandledAt = now, HandledBy = handledBy })
-            .Where(m => m.Id == id && !m.HandledAt.HasValue)
-            .ExecuteCommandAsync(context.CancellationToken).ConfigureAwait(false);
-        if (claimed > 0)
+        // 只更新还没处理的：几个人同时点，改到这一行的只有一个
+        var claimed = await messages.UpdateWhereAsync(m => m.Id == id && !m.HandledAt.HasValue, set => set.Set(m => m.HandledAt, now).Set(m => m.HandledBy, handledBy), context.CancellationToken).ConfigureAwait(false);
+        if (!claimed.TryGetValue(out var changed))
+        {
+            return claimed.Error;
+        }
+
+        if (changed > 0)
         {
             return null;
         }
 
-        var handled = await connection.Queryable<SysBotMessage>().InSingleAsync(id).ConfigureAwait(false);
-        return Error.Conflict(NotificationErrors.BotMessageHandled, NotificationMessages.TelegramButtonHandled, MessageArguments.Of(("name", handled?.HandledBy ?? string.Empty)));
+        var handled = await messages.FindAsync(id, context.CancellationToken).ConfigureAwait(false);
+        return Error.Conflict(NotificationErrors.BotMessageHandled, NotificationMessages.TelegramButtonHandled, MessageArguments.Of(("name", handled.TryGetValue(out var message) ? message.HandledBy ?? string.Empty : string.Empty)));
     }
 
     /// <summary>

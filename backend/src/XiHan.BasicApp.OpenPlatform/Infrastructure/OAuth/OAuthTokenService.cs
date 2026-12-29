@@ -8,11 +8,9 @@ using Microsoft.IdentityModel.Tokens;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
-using XiHan.Framework.Persistence.SqlSugar;
+using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.OpenPlatform.Infrastructure.OAuth;
 
@@ -57,7 +55,6 @@ public sealed record OAuthIssuedTokens(string AccessToken, int ExpiresIn, string
 /// <param name="codes">授权码仓储</param>
 /// <param name="tokens">令牌仓储</param>
 /// <param name="users">用户仓储</param>
-/// <param name="unitOfWork">工作单元（条件更新）</param>
 /// <param name="keys">签名密钥</param>
 /// <param name="options">开放平台配置</param>
 /// <param name="ids">标识生成器</param>
@@ -67,7 +64,6 @@ public sealed class OAuthTokenService(
     IRepository<SysOAuthCode, Guid> codes,
     IRepository<SysOAuthToken, Guid> tokens,
     IRepository<SysUser, Guid> users,
-    SqlSugarUnitOfWork unitOfWork,
     OAuthSigningKeys keys,
     OpenPlatformOptions options,
     IIdGenerator<Guid> ids,
@@ -93,14 +89,12 @@ public sealed class OAuthTokenService(
         }
 
         // 只查启用中的应用：停用的与不存在的一样，算认证失败
-        var rows = await apps.ListAsync(EntityQuery.All<SysOAuthApp>().Where(new Specification<SysOAuthApp>(a => a.ClientId == clientId && a.IsEnabled)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        if (rows.Count == 0)
+        if (!(await apps.FirstAsync(a => a.ClientId == clientId && a.IsEnabled, cancellationToken).ConfigureAwait(false)).TryGetValue(out var app))
         {
             return null;
         }
 
         // 公开客户端保管不了密钥，认得 client_id 就算过（靠 PKCE 兜底）；机密客户端要核对密钥散列
-        var app = rows[0];
         return app.ClientType == OAuthClientType.Public || OAuthProtocol.VerifySecret(app.ClientSecretHash, clientSecret) ? app : null;
     }
 
@@ -123,13 +117,11 @@ public sealed class OAuthTokenService(
         }
 
         var hash = OAuthProtocol.Hash(code);
-        var rows = await codes.ListAsync(EntityQuery.All<SysOAuthCode>().Where(new Specification<SysOAuthCode>(c => c.CodeHash == hash)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        if (rows.Count == 0)
+        if (!(await codes.FirstAsync(c => c.CodeHash == hash, cancellationToken).ConfigureAwait(false)).TryGetValue(out var row))
         {
             return OAuthTokenResult.Fail(OAuthErrors.InvalidGrant, "The authorization code is invalid.");
         }
 
-        var row = rows[0];
         var now = clock.GetUtcNow();
         if (row.IsConsumed)
         {
@@ -159,12 +151,9 @@ public sealed class OAuthTokenService(
         }
 
         // 条件更新抢占：同时兑换的两次只有一次改得到行
-        await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
-        var consumed = await unitOfWork.ConnectionFor(typeof(SysOAuthCode)).Updateable<SysOAuthCode>()
-            .SetColumns(c => new SysOAuthCode { IsConsumed = true })
-            .Where(c => c.Id == row.Id && !c.IsConsumed)
-            .ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-        if (consumed != 1)
+        var codeId = row.Id;
+        var consumed = await codes.UpdateWhereAsync(c => c.Id == codeId && !c.IsConsumed, static set => set.Set(c => c.IsConsumed, true), cancellationToken).ConfigureAwait(false);
+        if (consumed.ValueOrThrow() != 1)
         {
             await RevokeFamilyAsync(row.Id, now, cancellationToken).ConfigureAwait(false);
             return OAuthTokenResult.Fail(OAuthErrors.InvalidGrant, "The authorization code has already been used.");
@@ -301,7 +290,7 @@ public sealed class OAuthTokenService(
 
         // 应用停用或删除之后，它手里的令牌立即不能用
         var clientId = row.ClientId;
-        if (await apps.CountAsync(EntityQuery.All<SysOAuthApp>().Where(new Specification<SysOAuthApp>(a => a.ClientId == clientId && a.IsEnabled)), cancellationToken).ConfigureAwait(false) == 0)
+        if (!await apps.AnyAsync(a => a.ClientId == clientId && a.IsEnabled, cancellationToken).ConfigureAwait(false))
         {
             return null;
         }
@@ -324,16 +313,9 @@ public sealed class OAuthTokenService(
     public async Task RevokeAllAsync(Guid userId, string clientId, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
         // 先作废授权码、再吊销令牌：正在兑换的那次锁着授权码行，等它提交之后，它刚发的令牌也在下一步里一起吊销
-        await unitOfWork.ConnectionFor(typeof(SysOAuthCode)).Updateable<SysOAuthCode>()
-            .SetColumns(c => new SysOAuthCode { IsConsumed = true })
-            .Where(c => c.UserId == userId && c.ClientId == clientId && !c.IsConsumed)
-            .ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-        await unitOfWork.ConnectionFor(typeof(SysOAuthToken)).Updateable<SysOAuthToken>()
-            .SetColumns(t => new SysOAuthToken { RevokedAt = now })
-            .Where(t => t.UserId == userId && t.ClientId == clientId)
-            .ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
+        _ = (await codes.UpdateWhereAsync(c => c.UserId == userId && c.ClientId == clientId && !c.IsConsumed, static set => set.Set(c => c.IsConsumed, true), cancellationToken).ConfigureAwait(false)).ValueOrThrow();
+        _ = (await tokens.UpdateWhereAsync(t => t.UserId == userId && t.ClientId == clientId, set => set.Set(t => t.RevokedAt, now), cancellationToken).ConfigureAwait(false)).ValueOrThrow();
     }
 
     /// <summary>
@@ -365,11 +347,7 @@ public sealed class OAuthTokenService(
             rows.Add(new SysOAuthToken { Id = ids.NewId(), TokenHash = OAuthProtocol.Hash(refresh), Kind = OAuthTokenKind.Refresh, FamilyId = familyId, ClientId = app.ClientId, UserId = userId, Scopes = scope, ExpiresAt = now.AddSeconds(app.RefreshTokenLifetime) });
         }
 
-        foreach (var added in await tokens.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false))
-        {
-            added.ThrowIfFailure();
-        }
-
+        (await tokens.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false)).FirstFailure().ThrowIfFailure();
         return new OAuthIssuedTokens(access, app.AccessTokenLifetime, refresh, scope, null);
     }
 
@@ -468,8 +446,8 @@ public sealed class OAuthTokenService(
     private async Task<SysOAuthToken?> FindAsync(string token, OAuthTokenKind? kind, CancellationToken cancellationToken)
     {
         var hash = OAuthProtocol.Hash(token);
-        var rows = await tokens.ListAsync(EntityQuery.All<SysOAuthToken>().Where(new Specification<SysOAuthToken>(t => t.TokenHash == hash)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 || (kind is { } expected && rows[0].Kind != expected) ? null : rows[0];
+        var found = await tokens.FirstAsync(t => t.TokenHash == hash, cancellationToken).ConfigureAwait(false);
+        return !found.TryGetValue(out var row) || (kind is { } expected && row.Kind != expected) ? null : row;
     }
 
     /// <summary>
@@ -494,11 +472,5 @@ public sealed class OAuthTokenService(
     /// <param name="now">吊销时间</param>
     /// <param name="cancellationToken">取消令牌</param>
     private async Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        await unitOfWork.EnsureTransactionAsync(cancellationToken).ConfigureAwait(false);
-        await unitOfWork.ConnectionFor(typeof(SysOAuthToken)).Updateable<SysOAuthToken>()
-            .SetColumns(t => new SysOAuthToken { RevokedAt = now })
-            .Where(t => t.FamilyId == familyId)
-            .ExecuteCommandAsync(cancellationToken).ConfigureAwait(false);
-    }
+        => _ = (await tokens.UpdateWhereAsync(t => t.FamilyId == familyId, set => set.Set(t => t.RevokedAt, now), cancellationToken).ConfigureAwait(false)).ValueOrThrow();
 }

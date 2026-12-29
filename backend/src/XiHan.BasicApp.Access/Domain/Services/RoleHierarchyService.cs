@@ -3,9 +3,7 @@
 
 using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Infrastructure;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -125,24 +123,20 @@ public sealed class RoleHierarchyService(IRepository<SysRoleInheritance, Guid> e
         var removing = current.Where(e => removedIds.Contains(e.ParentId)).ToList();
         if (removing.Count > 0)
         {
-            foreach (var outcome in await edges.RemoveRangeAsync(removing, cancellationToken).ConfigureAwait(false))
+            var removedRows = (await edges.RemoveRangeAsync(removing, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (removedRows.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome.Error!;
-                }
+                return removedRows.Error!;
             }
         }
 
         if (added.Count > 0)
         {
             var additions = added.Select(p => new SysRoleInheritance { Id = ids.NewId(), OwnerTenantId = owner, RoleId = role.Id, ParentId = p.Id }).ToList();
-            foreach (var outcome in await edges.AddRangeAsync(additions, cancellationToken).ConfigureAwait(false))
+            var addedRows = (await edges.AddRangeAsync(additions, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (addedRows.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome.Error!;
-                }
+                return addedRows.Error!;
             }
         }
 
@@ -171,12 +165,10 @@ public sealed class RoleHierarchyService(IRepository<SysRoleInheritance, Guid> e
         var own = rows.Where(e => e.RoleId == role.Id).ToList();
         if (own.Count > 0)
         {
-            foreach (var outcome in await edges.RemoveRangeAsync(own, cancellationToken).ConfigureAwait(false))
+            var removed = (await edges.RemoveRangeAsync(own, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (removed.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome.Error!;
-                }
+                return removed.Error!;
             }
 
             await hierarchy.InvalidateAsync(role.OwnerTenantId, cancellationToken).ConfigureAwait(false);
@@ -192,5 +184,5 @@ public sealed class RoleHierarchyService(IRepository<SysRoleInheritance, Guid> e
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>直接的继承边（下级与上级）</returns>
     private ValueTask<IReadOnlyList<SysRoleInheritance>> ListAsync(string owner, CancellationToken cancellationToken)
-        => edges.ListAsync(EntityQuery.All<SysRoleInheritance>().Where(new Specification<SysRoleInheritance>(e => e.OwnerTenantId == owner)), cancellationToken);
+        => edges.ListAllAsync(e => e.OwnerTenantId == owner, cancellationToken);
 }

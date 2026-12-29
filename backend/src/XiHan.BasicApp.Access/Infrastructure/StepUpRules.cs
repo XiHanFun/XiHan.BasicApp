@@ -62,7 +62,7 @@ public sealed class StepUpRules(ISharedCache cache, IServiceScopeFactory scopes)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
             var rows = await services.GetRequiredService<IRepository<SysStepUpRule, Guid>>()
-                .ListAsync(EntityQuery.All<SysStepUpRule>(), ct)
+                .ListAllAsync(EntityQuery.All<SysStepUpRule>(), ct)
                 .ConfigureAwait(false);
             var rules = rows.ToDictionary(static r => r.OperationId, static r => r.MaxAge, StringComparer.Ordinal);
             return JsonSerializer.Serialize(rules, AccessJsonContext.Default.DictionaryStringInt32);

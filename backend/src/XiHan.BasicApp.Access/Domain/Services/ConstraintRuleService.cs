@@ -8,9 +8,7 @@ using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -113,7 +111,7 @@ public sealed class ConstraintRuleService(
         }
 
         var list = ruleIds.ToList();
-        var rows = await items.ListAsync(EntityQuery.All<SysConstraintRuleItem>().Where(new Specification<SysConstraintRuleItem>(i => i.OwnerTenantId == owner && list.Contains(i.RuleId))), cancellationToken).ConfigureAwait(false);
+        var rows = await items.ListAllAsync(i => i.OwnerTenantId == owner && list.Contains(i.RuleId), cancellationToken).ConfigureAwait(false);
         // 同一次写入的各项创建时间相同：再按 ID 排，每次读出的先后一致（规则项本身没有先后的含义）
         return rows.OrderBy(static i => i.GroupNo).ThenBy(static i => i.CreatedAt).ThenBy(static i => i.Id).ToLookup(static i => i.RuleId);
     }
@@ -352,8 +350,8 @@ public sealed class ConstraintRuleService(
         }
 
         // 编码在同一侧唯一；修改时查到的是自己不算
-        var taken = await rules.ListAsync(EntityQuery.All<SysConstraintRule>().Where(new Specification<SysConstraintRule>(r => r.OwnerTenantId == rule.OwnerTenantId && r.Code == code)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        if (taken.Count > 0 && taken[0].Id != rule.Id)
+        var taken = await rules.FirstAsync(r => r.OwnerTenantId == rule.OwnerTenantId && r.Code == code, cancellationToken).ConfigureAwait(false);
+        if (taken.TryGetValue(out var holder) && holder.Id != rule.Id)
         {
             return Error.Conflict(AccessErrors.ConstraintCodeTaken, AccessMessages.ConstraintCodeTaken, MessageArguments.Of(("code", code)));
         }
@@ -497,12 +495,10 @@ public sealed class ConstraintRuleService(
         var existing = (await ItemsOfAsync(rule.OwnerTenantId, [rule.Id], cancellationToken).ConfigureAwait(false))[rule.Id].ToList();
         if (existing.Count > 0)
         {
-            foreach (var outcome in await items.RemoveRangeAsync(existing, cancellationToken).ConfigureAwait(false))
+            var removed = (await items.RemoveRangeAsync(existing, cancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (removed.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome;
-                }
+                return removed;
             }
         }
 
@@ -512,14 +508,6 @@ public sealed class ConstraintRuleService(
         }
 
         var rows = definitions.Select(d => new SysConstraintRuleItem { Id = ids.NewId(), OwnerTenantId = rule.OwnerTenantId, RuleId = rule.Id, TargetId = d.TargetId, GroupNo = d.GroupNo, Remark = d.Remark }).ToList();
-        foreach (var outcome in await items.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false))
-        {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
-        }
-
-        return Result.Success();
+        return (await items.AddRangeAsync(rows, cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 }

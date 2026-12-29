@@ -5,9 +5,7 @@ using XiHan.BasicApp.Access.Domain.Entities;
 using XiHan.BasicApp.Access.Infrastructure;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Identity.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Security.Abstractions.Conditions;
@@ -90,7 +88,7 @@ public sealed class PermissionConditionService(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>条件子句，授予与拒绝上的都有</returns>
     public ValueTask<IReadOnlyList<SysPermissionCondition>> ListAsync(string owner, GrantSubjectKind kind, Guid subjectId, CancellationToken cancellationToken)
-        => conditions.ListAsync(EntityQuery.All<SysPermissionCondition>().Where(new Specification<SysPermissionCondition>(c => c.OwnerTenantId == owner && c.SubjectKind == kind && c.SubjectId == subjectId)), cancellationToken);
+        => conditions.ListAllAsync(c => c.OwnerTenantId == owner && c.SubjectKind == kind && c.SubjectId == subjectId, cancellationToken);
 
     /// <summary>
     /// 主体此刻的授权绑定：授予（框架授予存储，含有效期）与拒绝（规则行）
@@ -255,12 +253,10 @@ public sealed class PermissionConditionService(
             return Result.Success();
         }
 
-        foreach (var outcome in await conditions.RemoveRangeAsync(rows, cancellationToken).ConfigureAwait(false))
+        var removed = (await conditions.RemoveRangeAsync(rows, cancellationToken).ConfigureAwait(false)).FirstFailure();
+        if (removed.IsFailure)
         {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
+            return removed;
         }
 
         await cache.InvalidateAsync(owner, kind, subjectId, cancellationToken).ConfigureAwait(false);

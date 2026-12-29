@@ -8,9 +8,7 @@ using XiHan.BasicApp.Contracts.Auditing;
 using XiHan.BasicApp.Contracts.Batch;
 using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -46,15 +44,13 @@ public sealed class UnassignRole(RoleService service, IRepository<SysUserRole, G
 
         var roleId = role.Id;
         var wanted = request.UserIds.ToHashSet();
-        var rows = (await members.ListAsync(EntityQuery.All<SysUserRole>().Where(new Specification<SysUserRole>(m => m.RoleId == roleId)), context.CancellationToken).ConfigureAwait(false)).Where(m => wanted.Contains(m.UserId)).ToList();
+        var rows = (await members.ListAllAsync(m => m.RoleId == roleId, context.CancellationToken).ConfigureAwait(false)).Where(m => wanted.Contains(m.UserId)).ToList();
         if (rows.Count > 0)
         {
-            foreach (var outcome in await members.RemoveRangeAsync(rows, context.CancellationToken).ConfigureAwait(false))
+            var removed = (await members.RemoveRangeAsync(rows, context.CancellationToken).ConfigureAwait(false)).FirstFailure();
+            if (removed.IsFailure)
             {
-                if (outcome.IsFailure)
-                {
-                    return outcome.Error!;
-                }
+                return removed.Error!;
             }
 
             // 真正移出的每人一条权限变更日志

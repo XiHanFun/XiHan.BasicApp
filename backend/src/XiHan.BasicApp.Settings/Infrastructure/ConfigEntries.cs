@@ -7,8 +7,6 @@ using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Settings.Domain.Entities;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Settings.Infrastructure;
@@ -78,11 +76,11 @@ public sealed class ConfigEntries(ISharedCache cache, IServiceScopeFactory scope
     private async ValueTask<string> LoadAsync(string owner, string key, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
-            var rows = await services.GetRequiredService<IRepository<SysConfig, Guid>>()
-                .ListAsync(EntityQuery.All<SysConfig>().Where(new Specification<SysConfig>(c => c.OwnerTenantId == owner && c.Key == key && c.Status == SettingStatus.Active)).Page(0, 1), ct)
+            var found = await services.GetRequiredService<IRepository<SysConfig, Guid>>()
+                .FirstAsync(c => c.OwnerTenantId == owner && c.Key == key && c.Status == SettingStatus.Active, ct)
                 .ConfigureAwait(false);
-            return rows.Count == 0
-                ? string.Empty
-                : JsonSerializer.Serialize(new ConfigEntry(rows[0].Value, rows[0].IsEncrypted, rows[0].DefaultValue), SettingsJsonContext.Default.ConfigEntry);
+            return found.TryGetValue(out var config)
+                ? JsonSerializer.Serialize(new ConfigEntry(config.Value, config.IsEncrypted, config.DefaultValue), SettingsJsonContext.Default.ConfigEntry)
+                : string.Empty;
         }, cancellationToken).ConfigureAwait(false);
 }

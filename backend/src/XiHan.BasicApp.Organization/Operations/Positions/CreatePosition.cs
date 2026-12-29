@@ -4,10 +4,8 @@
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Organization.Domain.Entities;
 using XiHan.BasicApp.Organization.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -42,7 +40,7 @@ public sealed class CreatePosition(IRepository<SysPosition, Guid> positions, IId
 
         // 编码在本租户内不能重复
         var code = request.Code.Trim();
-        if (await positions.CountAsync(EntityQuery.All<SysPosition>().Where(new Specification<SysPosition>(p => p.Code == code)), context.CancellationToken).ConfigureAwait(false) > 0)
+        if (await positions.AnyAsync(p => p.Code == code, context.CancellationToken).ConfigureAwait(false))
         {
             return Error.Conflict(OrganizationErrors.PositionCodeTaken, OrganizationMessages.PositionCodeTaken, MessageArguments.Of(("code", code)));
         }

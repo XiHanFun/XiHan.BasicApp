@@ -7,7 +7,6 @@ using XiHan.BasicApp.AI.Domain.Entities;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.AI.Mcp;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Security;
 using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
@@ -67,7 +66,7 @@ public sealed partial class AiExternalTools(
             return session;
         }
 
-        var approved = await tools.ListAsync(EntityQuery.All<SysAiMcpTool>().Where(new Specification<SysAiMcpTool>(t => t.IsApproved && names.Contains(t.Name))), context.CancellationToken).ConfigureAwait(false);
+        var approved = await tools.ListAsync(EntityQuery.All<SysAiMcpTool>().Where(t => t.IsApproved && names.Contains(t.Name)), context.CancellationToken).ConfigureAwait(false);
         foreach (var group in approved.GroupBy(static t => t.ServerId))
         {
             var found = await servers.FindAsync(group.Key, context.CancellationToken).ConfigureAwait(false);
@@ -104,7 +103,7 @@ public sealed partial class AiExternalTools(
     public async Task<IReadOnlySet<string>> ExistingAsync(IReadOnlyList<string> names, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(names);
-        var rows = names.Count == 0 ? [] : await tools.ListAsync(EntityQuery.All<SysAiMcpTool>().Where(new Specification<SysAiMcpTool>(t => names.Contains(t.Name))), cancellationToken).ConfigureAwait(false);
+        var rows = names.Count == 0 ? [] : await tools.ListAsync(EntityQuery.All<SysAiMcpTool>().Where(t => names.Contains(t.Name)), cancellationToken).ConfigureAwait(false);
         return rows.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
     }
 

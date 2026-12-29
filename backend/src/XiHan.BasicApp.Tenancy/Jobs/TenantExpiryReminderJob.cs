@@ -14,10 +14,8 @@ using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.BasicApp.Tenancy.Domain.Entities;
 using XiHan.BasicApp.Tenancy.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Localization.Abstractions.Messages;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 using XiHan.Framework.Scheduling.Abstractions.Jobs;
@@ -168,8 +166,8 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, T
         var cancellationToken = context.CancellationToken;
         // 离到期比最远的提醒点还远的租户不用取
         var horizon = now.AddDays(settings.Days.Max());
-        var tenants = await context.Services.GetRequiredService<IRepository<SysTenant, Guid>>().ListAsync(
-            EntityQuery.All<SysTenant>().Where(new Specification<SysTenant>(t => t.Status == TenantStatus.Active && t.ExpiresAt.HasValue && t.ExpiresAt > now && t.ExpiresAt <= horizon)),
+        var tenants = await context.Services.GetRequiredService<IRepository<SysTenant, Guid>>().ListAllAsync(
+            t => t.Status == TenantStatus.Active && t.ExpiresAt.HasValue && t.ExpiresAt > now && t.ExpiresAt <= horizon,
             cancellationToken).ConfigureAwait(false);
         if (tenants.Count == 0)
         {
@@ -178,8 +176,8 @@ public sealed partial class TenantExpiryReminderJob(ITenantScopeRunner runner, T
 
         var tenantIds = tenants.Select(static t => t.TenantId).ToList();
         // 这些租户已经记过的提醒，用来判断有没有发过
-        var sent = await context.Services.GetRequiredService<IRepository<SysTenantExpiryReminder, Guid>>().ListAsync(
-            EntityQuery.All<SysTenantExpiryReminder>().Where(new Specification<SysTenantExpiryReminder>(r => tenantIds.Contains(r.TenantId))),
+        var sent = await context.Services.GetRequiredService<IRepository<SysTenantExpiryReminder, Guid>>().ListAllAsync(
+            r => tenantIds.Contains(r.TenantId),
             cancellationToken).ConfigureAwait(false);
         var due = new List<DueReminder>();
         foreach (var tenant in tenants)

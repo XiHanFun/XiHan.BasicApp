@@ -36,7 +36,7 @@ public sealed class ListEditions(IRepository<SysEdition, Guid> editions, Edition
             return denied;
         }
 
-        var rows = await editions.ListAsync(EntityQuery.All<SysEdition>().OrderBy(static e => e.Order).OrderBy(static e => e.Code), context.CancellationToken).ConfigureAwait(false);
+        var rows = await editions.ListAllAsync(EntityQuery.All<SysEdition>().OrderBy(static e => e.Order).OrderBy(static e => e.Code), context.CancellationToken).ConfigureAwait(false);
         var (permissions, tenants) = await service.CountsAsync(context.CancellationToken).ConfigureAwait(false);
         return new EditionsResponse(rows.Select(e => EditionResponse.From(e, permissions.GetValueOrDefault(e.Id), tenants.GetValueOrDefault(e.Id))).ToList());
     }

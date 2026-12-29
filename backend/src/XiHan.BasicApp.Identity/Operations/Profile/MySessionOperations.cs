@@ -6,10 +6,8 @@ using XiHan.BasicApp.Identity.Domain.Entities;
 using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Queries;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.Kernel.Security;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -61,7 +59,7 @@ internal static class MySessions
     {
         var now = clock.GetUtcNow();
         var security = context.GetSecurity();
-        var rows = await sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.UserId == userId && !s.RevokedAt.HasValue && s.RefreshExpiresAt > now)), context.CancellationToken).ConfigureAwait(false);
+        var rows = await sessions.ListAllAsync(s => s.UserId == userId && !s.RevokedAt.HasValue && s.RefreshExpiresAt > now, context.CancellationToken).ConfigureAwait(false);
         // 模仿态只看这一侧：被模仿的账号可能还是别的租户的成员，那边的会话与地址发起人看不得，也吊销不了
         return security.Principal.ClaimValues(IdentityClaims.Actor).Any()
             ? [.. rows.Where(s => string.Equals(s.ActiveTenantId, security.Tenant?.Id, StringComparison.Ordinal))]
@@ -79,7 +77,7 @@ internal static class MySessions
     public static async Task<List<SysUserSession>> ImpersonatingAsync(IRepository<SysUserSession, Guid> sessions, TimeProvider clock, Guid userId, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow();
-        return [.. await sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.ImpersonatorUserId == userId && !s.RevokedAt.HasValue && s.RefreshExpiresAt > now)), cancellationToken).ConfigureAwait(false)];
+        return [.. await sessions.ListAllAsync(s => s.ImpersonatorUserId == userId && !s.RevokedAt.HasValue && s.RefreshExpiresAt > now, cancellationToken).ConfigureAwait(false)];
     }
 
     /// <summary>

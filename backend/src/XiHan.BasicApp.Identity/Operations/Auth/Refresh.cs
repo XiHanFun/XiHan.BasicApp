@@ -11,12 +11,9 @@ using XiHan.BasicApp.Identity.Domain.Services;
 using XiHan.BasicApp.Identity.Infrastructure;
 using XiHan.BasicApp.Identity.Operations.Users;
 using XiHan.BasicApp.Runtime.Persistence;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Kernel.Operations;
 using XiHan.Framework.MultiTenancy.Abstractions.Tenants;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
-using XiHan.Framework.Persistence.SqlSugar;
 using XiHan.Framework.Primitives;
 
 namespace XiHan.BasicApp.Identity.Operations.Auth;
@@ -81,19 +78,18 @@ public sealed class Refresh(
         ArgumentNullException.ThrowIfNull(context);
         var now = clock.GetUtcNow();
         var hash = RefreshTokens.Hash(request.RefreshToken);
-        var matches = await sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.RefreshTokenHash == hash)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
+        var matched = await sessions.FirstAsync(s => s.RefreshTokenHash == hash, context.CancellationToken).ConfigureAwait(false);
         // 不是任何会话的当前令牌：可能是伪造的，也可能是作废的旧令牌又被拿来用，另行判定
-        if (matches.Count == 0)
+        if (!matched.TryGetValue(out var session))
         {
             return await RejectRetiredAsync(request.RefreshToken, hash, now, context).ConfigureAwait(false);
         }
 
-        if (!matches[0].IsActive(now))
+        if (!session.IsActive(now))
         {
             return Error.Denied(IdentityErrors.SessionInvalid, IdentityMessages.SessionInvalid);
         }
 
-        var session = matches[0];
         // 认出会话之后才记登录日志（拿着无效令牌的调用不记）；落在会话当前所在的一侧
         var log = new LoginLogEntry(LoginEvent.Refresh) { TenantId = session.ActiveTenantId ?? TenantIds.Platform, UserId = session.UserId, SessionId = session.Id, ImpersonatorUserId = session.ImpersonatorUserId };
         context.AddAuditLog(log);
@@ -221,13 +217,12 @@ public sealed class Refresh(
             return denied;
         }
 
-        var owners = await sessions.ListAsync(EntityQuery.All<SysUserSession>().Where(new Specification<SysUserSession>(s => s.RefreshFamily == family)).Page(0, 1), context.CancellationToken).ConfigureAwait(false);
-        if (owners.Count == 0 || !owners[0].IsActive(now))
+        var found = await sessions.FirstAsync(s => s.RefreshFamily == family, context.CancellationToken).ConfigureAwait(false);
+        if (!found.TryGetValue(out var session) || !session.IsActive(now))
         {
             return denied;
         }
 
-        var session = owners[0];
         // 刚作废的上一枚还在宽限期内：多半是两处同时刷新或响应丢了重发，不当作泄露
         if (string.Equals(hash, session.PreviousRefreshTokenHash, StringComparison.Ordinal) && session.RefreshRotatedAt is { } rotatedAt && now - rotatedAt <= options.RefreshReuseGrace)
         {
@@ -246,13 +241,10 @@ public sealed class Refresh(
         var sessionId = session.Id;
         var written = await StoreScope.WriteAsync(scopes, async (services, ct) =>
         {
-            var unitOfWork = services.GetRequiredService<SqlSugarUnitOfWork>();
-            await unitOfWork.EnsureTransactionAsync(ct).ConfigureAwait(false);
-            await unitOfWork.ConnectionFor(typeof(SysUserSession)).Updateable<SysUserSession>()
-                .SetColumns(s => new SysUserSession { RevokedAt = now, RevokeReason = ReusedRevokeReason })
-                .Where(s => s.Id == sessionId && !s.RevokedAt.HasValue)
-                .ExecuteCommandAsync(ct).ConfigureAwait(false);
-            return Result.Success();
+            // 换了并发戳，同时在进行的刷新拿旧数据写回时按冲突失败，不会把吊销盖回去
+            var revoked = await services.GetRequiredService<IRepository<SysUserSession, Guid>>()
+                .UpdateWhereAsync(s => s.Id == sessionId && !s.RevokedAt.HasValue, set => set.Set(s => s.RevokedAt, now).Set(s => s.RevokeReason, ReusedRevokeReason), ct).ConfigureAwait(false);
+            return revoked.IsFailure ? revoked.Error! : Result.Success();
         }, context.CancellationToken).ConfigureAwait(false);
         written.ThrowIfFailure();
 

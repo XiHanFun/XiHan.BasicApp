@@ -10,9 +10,7 @@ using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Runtime.MultiTenancy;
 using XiHan.BasicApp.Runtime.Persistence;
 using XiHan.Framework.Domain.Entities;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.MultiTenancy.Abstractions.Sharding;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Persistence.Abstractions.UnitOfWork;
 using XiHan.Framework.Primitives;
@@ -201,8 +199,8 @@ public sealed partial class AccessPermissionReferences(
     /// <param name="codes">权限码</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>授予记录，各侧的角色与用户都有</returns>
-    private Task<IReadOnlyList<PermissionGrantRecord>> GrantsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
-        => records.ListAllAsync(new Specification<PermissionGrantRecord>(r => codes.Contains(r.Permission)), cancellationToken);
+    private ValueTask<IReadOnlyList<PermissionGrantRecord>> GrantsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+        => records.ListAllAsync(r => codes.Contains(r.Permission), cancellationToken);
 
     /// <summary>
     /// 这些权限码上的授予规则
@@ -210,8 +208,8 @@ public sealed partial class AccessPermissionReferences(
     /// <param name="codes">权限码</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>授予规则，各侧的都有</returns>
-    private Task<IReadOnlyList<SysPermissionRule>> RulesOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
-        => permissionRules.ListAllAsync(new Specification<SysPermissionRule>(r => codes.Contains(r.Permission)), cancellationToken);
+    private ValueTask<IReadOnlyList<SysPermissionRule>> RulesOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+        => permissionRules.ListAllAsync(r => codes.Contains(r.Permission), cancellationToken);
 
     /// <summary>
     /// 挂在这些权限码上的权限条件
@@ -219,8 +217,8 @@ public sealed partial class AccessPermissionReferences(
     /// <param name="codes">权限码</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>条件子句，各侧的都有</returns>
-    private Task<IReadOnlyList<SysPermissionCondition>> ConditionsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
-        => conditions.ListAllAsync(new Specification<SysPermissionCondition>(c => codes.Contains(c.Permission)), cancellationToken);
+    private ValueTask<IReadOnlyList<SysPermissionCondition>> ConditionsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+        => conditions.ListAllAsync(c => codes.Contains(c.Permission), cancellationToken);
 
     /// <summary>
     /// 委托了这些权限码的记录
@@ -231,8 +229,8 @@ public sealed partial class AccessPermissionReferences(
     /// <param name="codes">权限码</param>
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>委托记录，已撤销与已到期的也在内</returns>
-    private Task<IReadOnlyList<SysPermissionDelegation>> DelegationsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
-        => delegations.ListAllAsync(new Specification<SysPermissionDelegation>(d => d.Permission != null && codes.Contains(d.Permission)), cancellationToken);
+    private ValueTask<IReadOnlyList<SysPermissionDelegation>> DelegationsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
+        => delegations.ListAllAsync(d => d.Permission != null && codes.Contains(d.Permission), cancellationToken);
 
     /// <summary>
     /// 以这些权限码门控的运营节点
@@ -244,7 +242,7 @@ public sealed partial class AccessPermissionReferences(
     /// <param name="cancellationToken">取消令牌</param>
     /// <returns>目录、外链与内嵌节点</returns>
     private ValueTask<IReadOnlyList<SysMenu>> MenusOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
-        => menus.ListAsync(EntityQuery.All<SysMenu>().Where(new Specification<SysMenu>(m => m.Kind != MenuKind.Page && m.Permission != null && codes.Contains(m.Permission))), cancellationToken);
+        => menus.ListAllAsync(m => m.Kind != MenuKind.Page && m.Permission != null && codes.Contains(m.Permission), cancellationToken);
 
     /// <summary>
     /// 角色授予的主体换成角色编码
@@ -270,7 +268,7 @@ public sealed partial class AccessPermissionReferences(
     /// <returns>约束项，以及按 ID 索引的所属规则</returns>
     private async Task<(IReadOnlyList<SysConstraintRuleItem> Items, Dictionary<Guid, SysConstraintRule> Rules)> ConstraintsOfAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
     {
-        var candidates = await constraintItems.ListAsync(EntityQuery.All<SysConstraintRuleItem>().Where(new Specification<SysConstraintRuleItem>(i => codes.Contains(i.TargetId))), cancellationToken).ConfigureAwait(false);
+        var candidates = await constraintItems.ListAllAsync(i => codes.Contains(i.TargetId), cancellationToken).ConfigureAwait(false);
         if (candidates.Count == 0)
         {
             return ([], []);
@@ -308,7 +306,7 @@ public sealed partial class AccessPermissionReferences(
 
         // 看受影响的规则各还剩几个权限码，不足两个的先删剩下的项、再删规则
         var ruleIds = rules.Keys.ToList();
-        var leftovers = await constraintItems.ListAsync(EntityQuery.All<SysConstraintRuleItem>().Where(new Specification<SysConstraintRuleItem>(i => ruleIds.Contains(i.RuleId))), cancellationToken).ConfigureAwait(false);
+        var leftovers = await constraintItems.ListAllAsync(i => ruleIds.Contains(i.RuleId), cancellationToken).ConfigureAwait(false);
         var targets = leftovers.GroupBy(static i => i.RuleId).ToDictionary(static g => g.Key, static g => g.Select(static i => i.TargetId).Distinct(StringComparer.Ordinal).Count());
         var broken = rules.Values.Where(r => targets.GetValueOrDefault(r.Id) < 2).ToList();
         var brokenIds = broken.Select(static r => r.Id).ToHashSet();
@@ -348,15 +346,7 @@ public sealed partial class AccessPermissionReferences(
             return Result.Success();
         }
 
-        foreach (var outcome in await repository.RemoveRangeAsync(rows, cancellationToken).ConfigureAwait(false))
-        {
-            if (outcome.IsFailure)
-            {
-                return outcome;
-            }
-        }
-
-        return Result.Success();
+        return (await repository.RemoveRangeAsync(rows, cancellationToken).ConfigureAwait(false)).FirstFailure();
     }
 
     /// <summary>

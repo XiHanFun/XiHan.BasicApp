@@ -10,8 +10,6 @@ using XiHan.BasicApp.Settings.Domain.Services;
 using XiHan.BasicApp.Settings.Operations.Dicts;
 using XiHan.Framework.Caching.Abstractions.Caches;
 using XiHan.Framework.Caching.Abstractions.Stores;
-using XiHan.Framework.Domain.Specifications;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 
 namespace XiHan.BasicApp.Settings.Infrastructure;
@@ -101,16 +99,15 @@ public sealed class DictOptionSets(ISharedCache cache, IServiceScopeFactory scop
     private async ValueTask<string> LoadAsync(string owner, string code, CancellationToken cancellationToken)
         => await StoreScope.ReadPrimaryAsync(scopes, async (services, ct) =>
         {
-            var dicts = await services.GetRequiredService<IRepository<SysDict, Guid>>()
-                .ListAsync(EntityQuery.All<SysDict>().Where(new Specification<SysDict>(d => d.OwnerTenantId == owner && d.Code == code)).Page(0, 1), ct)
+            var found = await services.GetRequiredService<IRepository<SysDict, Guid>>()
+                .FirstAsync(d => d.OwnerTenantId == owner && d.Code == code, ct)
                 .ConfigureAwait(false);
             // 没有这本字典记成空串，租户据此接着看平台的
-            if (dicts.Count == 0)
+            if (!found.TryGetValue(out var dict))
             {
                 return string.Empty;
             }
 
-            var dict = dicts[0];
             // 按树深度优先排好，上级主键换成编码；停用的项也带上，只标出停用
             var all = await services.GetRequiredService<DictService>().ItemsOfAsync(dict.Id, ct).ConfigureAwait(false);
             var codes = all.ToDictionary(static i => i.Id, static i => i.Code);

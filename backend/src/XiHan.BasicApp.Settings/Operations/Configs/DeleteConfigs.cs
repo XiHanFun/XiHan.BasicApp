@@ -34,7 +34,7 @@ public sealed class DeleteConfigs(IRepository<SysConfig, Guid> configs, ConfigEn
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
         var owner = SideRows.SideOf(context);
-        var found = (await configs.FindManyAsync(request.Ids, context.CancellationToken).ConfigureAwait(false)).ToDictionary(static c => c.Id);
+        var found = await configs.FindMapAsync(request.Ids, context.CancellationToken).ConfigureAwait(false);
         var succeeded = new List<Guid>();
         var failed = new List<BatchFailure>();
         // 逐项判断：不能删的记进失败、接着看下一项；写库失败才中断整批

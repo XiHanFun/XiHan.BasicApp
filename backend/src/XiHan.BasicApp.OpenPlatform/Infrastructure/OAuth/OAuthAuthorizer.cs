@@ -7,9 +7,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.WebUtilities;
 using XiHan.BasicApp.OpenPlatform.Domain.Entities;
 using XiHan.BasicApp.OpenPlatform.Domain.Services;
-using XiHan.Framework.Domain.Specifications;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
-using XiHan.Framework.Persistence.Abstractions.Queries;
 using XiHan.Framework.Persistence.Abstractions.Repositories;
 using XiHan.Framework.Primitives;
 
@@ -239,8 +237,7 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
     /// <returns>应用；不存在或停用为空</returns>
     private async Task<SysOAuthApp?> FindAppAsync(string clientId, CancellationToken cancellationToken)
     {
-        var rows = await apps.ListAsync(EntityQuery.All<SysOAuthApp>().Where(new Specification<SysOAuthApp>(a => a.ClientId == clientId && a.IsEnabled)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? null : rows[0];
+        return (await apps.FirstAsync(a => a.ClientId == clientId && a.IsEnabled, cancellationToken).ConfigureAwait(false)).TryGetValue(out var row) ? row : null;
     }
 
     /// <summary>
@@ -252,8 +249,7 @@ public sealed partial class OAuthAuthorizer(IRepository<SysOAuthApp, Guid> apps,
     /// <returns>同意记录；没同意过或已撤销为空</returns>
     private async Task<SysOAuthConsent?> FindConsentAsync(Guid userId, string clientId, CancellationToken cancellationToken)
     {
-        var rows = await consents.ListAsync(EntityQuery.All<SysOAuthConsent>().Where(new Specification<SysOAuthConsent>(c => c.UserId == userId && c.ClientId == clientId)).Page(0, 1), cancellationToken).ConfigureAwait(false);
-        return rows.Count == 0 ? null : rows[0];
+        return (await consents.FirstAsync(c => c.UserId == userId && c.ClientId == clientId, cancellationToken).ConfigureAwait(false)).TryGetValue(out var row) ? row : null;
     }
 
     /// <summary>
