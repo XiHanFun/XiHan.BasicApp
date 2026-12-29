@@ -1,5 +1,5 @@
-// Copyright (c) XiHanFun Contributors. Licensed under the MIT License.
-// See the LICENSE file in the project root for full license text.
+// Copyright (c) 2021-Present XiHanFun and contributors.
+// Licensed under the MIT License. See LICENSE in the project root for license information.
 
 // XiHan 进程外插件协议 xihan.plugin.v1（RFC-0017，规范性）。
 //

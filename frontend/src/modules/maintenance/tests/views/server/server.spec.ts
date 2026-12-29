@@ -23,10 +23,14 @@ import {
   formatUptime,
   gpuDetails,
   healthCard,
+  healthCards,
+  healthCounts,
   healthData,
+  healthIcon,
   healthStateLabel,
   healthStateTone,
   healthSummary,
+  healthTitle,
   knownNumber,
   memoryDetails,
   memoryUsage,
@@ -540,29 +544,123 @@ describe('服务监控：健康项', () => {
     ])).toEqual({ tone: 'danger', label: 'maintenance.server.health_failed' })
   })
 
-  it('明细按后端顺序列出、空值写 -；一格健康项带耗时与检查时间，空串的说明与错误当作没有', () => {
-    expect(healthData(health({
-      data: { pool: '8', lastError: null },
+  it('按状态计数、重的在前，没有的状态不列', () => {
+    expect(healthCounts(t, [])).toEqual([])
+    expect(healthCounts(t, [
+      { state: 'Ready' },
+      { state: 'Degraded' },
+      { state: 'Ready' },
+      { state: 'Failed' },
+    ])).toEqual([
+      {
+        state: 'Failed',
+        label: 'maintenance.server.health_states.failed',
+        tone: 'danger',
+        count: 1,
+      },
+      {
+        state: 'Degraded',
+        label: 'maintenance.server.health_states.degraded',
+        tone: 'warning',
+        count: 1,
+      },
+      {
+        state: 'Ready',
+        label: 'maintenance.server.health_states.ready',
+        tone: 'success',
+        count: 2,
+      },
+    ])
+  })
+
+  it('出问题的排前面，同样轻重的保持后端的顺序，不改动传进来的数组', () => {
+    const items = [
+      health({ name: 'a' }),
+      health({ name: 'b', state: 'Degraded' }),
+      health({ name: 'c' }),
+      health({ name: 'd', state: 'Failed' }),
+      health({ name: 'e', state: 'Degraded' }),
+    ]
+    expect(healthCards(t, items).map(card => card.name)).toEqual(['d', 'b', 'e', 'a', 'c'])
+    expect(items.map(item => item.name)).toEqual(['a', 'b', 'c', 'd', 'e'])
+  })
+
+  it('认识的健康项换成显示名，带实例名的拼上实例名，不认识的返回 null', () => {
+    expect(healthTitle(t, 'caching.redis.connection')).toBe('maintenance.server.health_names.cache_redis')
+    expect(healthTitle(t, 'objectstorage.store.local')).toBe('maintenance.server.health_names.file_store:{"name":"local"}')
+    expect(healthTitle(t, 'persistence.datasource.erp')).toBe('maintenance.server.health_names.data_source:{"name":"erp"}')
+    expect(healthTitle(t, 'plugins.crm.sample')).toBe('maintenance.server.health_names.plugin:{"name":"crm.sample"}')
+    expect(healthTitle(t, 'acme.gateway')).toBeNull()
+  })
+
+  it('图标按名字的第一段取，应用自己的两项单独认，不认识的用通用图标', () => {
+    expect([
+      'messaging.outbox.backlog',
+      'basicapp.schema',
+      'basicapp.plugins',
+      'acme.gateway',
+    ].map(healthIcon)).toEqual([
+      'lucide:send',
+      'lucide:table-2',
+      'lucide:puzzle',
+      'lucide:activity',
+    ])
+  })
+
+  it('明细按后端顺序列出：没有值的不列、0 照常列，字节与秒数带单位，不认识的键照原名', () => {
+    expect(healthData(t, health({
+      data: {
+        pool: '8',
+        lastError: null,
+        note: '',
+        failed: '0',
+      },
     }))).toEqual([
       { label: 'pool', value: '8' },
-      { label: 'lastError', value: '-' },
+      { label: 'maintenance.server.health_data.failed', value: '0' },
     ])
+    expect(healthData(t, health({
+      data: { usedBytes: '0', maxTotalBytes: '1073741824', oldestPendingSeconds: '12.5' },
+    }))).toEqual([
+      { label: 'maintenance.server.health_data.used', value: '0 B' },
+      { label: 'maintenance.server.health_data.limit', value: '1.00 GB' },
+      { label: 'maintenance.server.health_data.oldest_pending', value: '12.50 s' },
+    ])
+  })
+
+  it('一格健康项：没有耗时与检查时间即 null，空串的说明与错误当作没有', () => {
     expect(healthCard(t, health({
+      name: 'persistence.sqlsugar.database',
       state: 'Failed',
       errorCode: 'CACHE_UNAVAILABLE_001',
       errorMessage: '连不上',
       description: '',
     }))).toEqual({
-      name: 'database',
+      name: 'maintenance.server.health_names.database',
+      code: 'persistence.sqlsugar.database',
+      icon: 'lucide:database',
       stateLabel: 'maintenance.server.health_states.failed',
       tone: 'danger',
+      data: [],
       duration: 'maintenance.server.duration_value:{"value":"1.23 ms"}',
-      checkedAt: 'maintenance.server.checked_at_value:{"value":"-"}',
+      checkedAt: null,
       description: null,
       errorCode: 'CACHE_UNAVAILABLE_001',
       errorMessage: '连不上',
-      data: [],
     })
+    expect(healthCard(t, health({ durationMs: null }))).toMatchObject({
+      name: 'database',
+      code: null,
+      duration: null,
+    })
+  })
+
+  it('检查时间当天的只写时刻，隔天的带日期', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-06-15T12:00:00Z'))
+    const text = (checkedAt: string) => healthCard(t, health({ checkedAt })).checkedAt
+    expect(text('2026-06-15T11:59:30Z')).toMatch(/"value":"\d{2}:59:30"/)
+    expect(text('2026-06-12T11:59:30Z')).toMatch(/"value":"2026-06-12 \d{2}:59:30"/)
   })
 })
 
