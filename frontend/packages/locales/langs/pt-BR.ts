@@ -1622,6 +1622,13 @@ export default {
       font: {
         title: 'Fonte',
         size: 'Tamanho',
+        weight: 'Espessura',
+        weights: {
+          light: 'Fina',
+          regular: 'Normal',
+          bold: 'Negrito',
+        },
+        weight_tip: 'Altera a espessura de todo o texto. Algumas fontes do sistema têm só um negrito; com “Negrito”, os títulos ficam tão grossos quanto o texto e só se distinguem pelo tamanho e pela cor',
       },
       chart: {
         title: 'Gráficos',

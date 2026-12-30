@@ -389,7 +389,7 @@ function onKeydown(e: KeyboardEvent): void {
   align-items: center;
   gap: var(--xh-space-2);
   font-size: var(--xh-font-size-lg);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--tab-ov-ink);
   text-shadow: 0 1px 8px var(--xh-bg-media-chrome);
   white-space: nowrap;
@@ -401,7 +401,7 @@ function onKeydown(e: KeyboardEvent): void {
   border-radius: var(--xh-shape-pill);
   background: color-mix(in oklab, var(--tab-ov-ink) 18%, transparent);
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   text-align: center;
 }
 
@@ -479,7 +479,7 @@ function onKeydown(e: KeyboardEvent): void {
 
 .tab-ov-card__title {
   font-size: var(--xh-font-size-md);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
   overflow: hidden;
   text-overflow: ellipsis;

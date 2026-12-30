@@ -1294,7 +1294,7 @@ const skeletonColumns = computed(() => {
 }
 
 .xh-batch-bar__count strong {
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 .xh-schema-fullscreen {

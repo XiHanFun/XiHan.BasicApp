@@ -489,7 +489,7 @@ usePageScrollLock(() => lockMode.value !== 'off')
 
 .lock-screen-name {
   font-size: var(--xh-font-size-lg);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
   line-height: 1.3;
 }

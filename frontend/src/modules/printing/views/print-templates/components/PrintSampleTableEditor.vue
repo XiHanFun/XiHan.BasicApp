@@ -254,7 +254,7 @@ th {
   background: var(--xh-bg-subtle-active);
   color: var(--xh-fg-default);
   font-size: var(--xh-font-size-xs);
-  font-weight: 650;
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 .sample-row-actions-heading,

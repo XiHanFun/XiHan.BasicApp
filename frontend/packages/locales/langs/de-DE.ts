@@ -1622,6 +1622,13 @@ export default {
       font: {
         title: 'Schriftart',
         size: 'Größe',
+        weight: 'Stärke',
+        weights: {
+          light: 'Leicht',
+          regular: 'Normal',
+          bold: 'Fett',
+        },
+        weight_tip: 'Ändert die Strichstärke des gesamten Textes. Manche Systemschriften haben nur einen fetten Schnitt; bei „Fett“ wirken Überschriften dann so kräftig wie der Fließtext und unterscheiden sich nur in Größe und Farbe',
       },
       chart: {
         title: 'Diagramme',

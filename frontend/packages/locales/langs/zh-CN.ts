@@ -1622,6 +1622,13 @@ export default {
       font: {
         title: '字体',
         size: '大小',
+        weight: '粗细',
+        weights: {
+          light: '细',
+          regular: '标准',
+          bold: '加粗',
+        },
+        weight_tip: '调整全部文字的粗细。有的系统字体只有一种粗体，选「加粗」后标题与正文一样粗，只靠字号和颜色区分',
       },
       chart: {
         title: '图表',

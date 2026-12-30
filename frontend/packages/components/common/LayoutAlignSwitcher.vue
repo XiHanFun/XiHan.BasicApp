@@ -91,6 +91,6 @@ function choose(key: string) {
 /* 当前项高亮：主色 + 加粗 */
 .align-item--active {
   color: var(--xh-fg-brand);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 </style>

@@ -192,7 +192,7 @@ const ringOffset = computed(() => {
 
 .di-acc__text {
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

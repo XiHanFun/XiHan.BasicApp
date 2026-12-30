@@ -57,7 +57,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <rect class="n" x="530" y="54" width="200" height="88" rx="8" />
       <text class="t bold" x="544" y="74">外观</text>
       <text class="t2" x="544" y="94">明暗 · 主题色 · 圆角 · 密度</text>
-      <text class="t2" x="544" y="112">字号 · 图表配色 · 动画 · 水印</text>
+      <text class="t2" x="544" y="112">字体 · 图表配色 · 动画 · 水印</text>
       <text class="t3" x="544" y="130">色弱 · 灰度 · 高对比度</text>
 
       <rect class="n" x="530" y="152" width="200" height="88" rx="8" />

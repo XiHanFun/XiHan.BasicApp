@@ -251,7 +251,7 @@ watch(
   opacity: 1;
   text-align: center;
   font-size: var(--xh-font-size-xs);
-  font-weight: 400;
+  font-weight: var(--xh-font-weight-regular);
   line-height: 1.4;
   white-space: normal;
   word-break: keep-all;
@@ -259,7 +259,7 @@ watch(
 }
 
 .sidebar-menu--collapsed-titled :deep([data-part='link'][data-current] .sidebar-menu__label) {
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 .sidebar-menu--collapsed-titled :deep(.sidebar-menu__arrow) {

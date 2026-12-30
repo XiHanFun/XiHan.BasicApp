@@ -473,7 +473,7 @@ async function onSubmit() {
 }
 
 :deep(.ap-name__text) {
-  font-weight: 500;
+  font-weight: var(--xh-font-weight-medium);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

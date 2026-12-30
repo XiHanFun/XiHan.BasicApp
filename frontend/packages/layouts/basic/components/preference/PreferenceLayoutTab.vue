@@ -691,7 +691,7 @@ watch(() => appStore.sidebarCollapsed, (val) => {
   border-color: var(--xh-color-brand-600);
   background: var(--xh-color-brand-600);
   color: var(--xh-fg-on-brand);
-  font-weight: 500;
+  font-weight: var(--xh-font-weight-medium);
 }
 
 /* 输入框里的文字对齐：数字框减钮在前、加钮在后，数字居中夹在两钮之间；input 由组件库渲染，只能经 :deep 够到 */

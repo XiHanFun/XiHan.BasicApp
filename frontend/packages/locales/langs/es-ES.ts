@@ -1622,6 +1622,13 @@ export default {
       font: {
         title: 'Fuente',
         size: 'Tamaño',
+        weight: 'Grosor',
+        weights: {
+          light: 'Fina',
+          regular: 'Normal',
+          bold: 'Negrita',
+        },
+        weight_tip: 'Cambia el grosor de todo el texto. Algunas fuentes del sistema solo tienen una negrita; con «Negrita», los títulos se ven igual de gruesos que el texto y solo se distinguen por el tamaño y el color',
       },
       chart: {
         title: 'Gráficos',

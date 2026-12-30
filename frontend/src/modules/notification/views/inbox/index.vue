@@ -418,7 +418,7 @@ onDeactivated(() => {
 
 .inbox-search__label {
   font-size: var(--xh-font-size-xs);
-  font-weight: 400;
+  font-weight: var(--xh-font-weight-regular);
   line-height: 1.4;
   color: var(--xh-fg-subtle);
 }

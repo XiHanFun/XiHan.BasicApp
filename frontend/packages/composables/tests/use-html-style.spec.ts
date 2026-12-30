@@ -1,5 +1,5 @@
 /**
- * useHtmlStyle 把图表配色写到 <html data-xh-chart-palette>、高对比度写到 <html data-contrast>
+ * useHtmlStyle 把图表配色写到 <html data-xh-chart-palette>、高对比度写到 <html data-contrast>、字重写到 <html data-font-weight>
  *
  * 组件库按这两个属性整套换图表的分类色槽、描边与材质；多彩分类是不写属性时的缺省方案，选它就撤掉属性
  */
@@ -25,6 +25,7 @@ beforeEach(() => {
 afterEach(() => {
   delete document.documentElement.dataset.xhChartPalette
   delete document.documentElement.dataset.contrast
+  delete document.documentElement.dataset.fontWeight
   document.documentElement.style.filter = ''
   document.getElementById(COLOR_VISION_FILTER_ID)?.closest('svg')?.remove()
 })
@@ -47,6 +48,28 @@ describe('图表配色写到 <html>', () => {
     store.setChartPalette('categorical')
     await nextTick()
     expect(document.documentElement.hasAttribute('data-xh-chart-palette')).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('字重写到 <html>', () => {
+  it('细与加粗写属性，换回标准就撤掉', async () => {
+    const store = useAppStore()
+    const wrapper = mount(Host)
+    await nextTick()
+    expect(document.documentElement.hasAttribute('data-font-weight')).toBe(false)
+
+    store.setFontWeight('light')
+    await nextTick()
+    expect(document.documentElement.getAttribute('data-font-weight')).toBe('light')
+
+    store.setFontWeight('bold')
+    await nextTick()
+    expect(document.documentElement.getAttribute('data-font-weight')).toBe('bold')
+
+    store.setFontWeight('regular')
+    await nextTick()
+    expect(document.documentElement.hasAttribute('data-font-weight')).toBe(false)
     wrapper.unmount()
   })
 })

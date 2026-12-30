@@ -552,11 +552,11 @@ function onQueryKeydown(event: KeyboardEvent) {
 }
 
 .playground__citations-title {
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 .playground__citation-title {
-  font-weight: 500;
+  font-weight: var(--xh-font-weight-medium);
   overflow-wrap: anywhere;
 }
 

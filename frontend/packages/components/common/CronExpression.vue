@@ -572,7 +572,7 @@ function onPresetChange(v: string | null): void {
 
 .cron-preview-title {
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-muted);
   margin-bottom: var(--xh-space-1);
 }

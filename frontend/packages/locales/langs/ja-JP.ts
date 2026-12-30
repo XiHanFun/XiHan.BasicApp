@@ -1622,6 +1622,13 @@ export default {
       font: {
         title: 'フォント',
         size: 'サイズ',
+        weight: '太さ',
+        weights: {
+          light: '細め',
+          regular: '標準',
+          bold: '太め',
+        },
+        weight_tip: 'すべての文字の太さを変えます。システムフォントによっては太字が 1 種類しかなく、「太め」にすると見出しと本文が同じ太さになり、違いは大きさと色だけになります',
       },
       chart: {
         title: 'グラフ',

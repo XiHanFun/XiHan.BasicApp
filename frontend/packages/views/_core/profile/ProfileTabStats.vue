@@ -394,7 +394,7 @@ const recentTimes = computed(() => {
 
 .pf-stat-card__value {
   font-size: var(--xh-font-size-lg);
-  font-weight: 700;
+  font-weight: var(--xh-font-weight-bold);
   line-height: 1.2;
   color: var(--xh-fg-default);
   font-variant-numeric: tabular-nums;
@@ -435,7 +435,7 @@ const recentTimes = computed(() => {
 
 .pf-period__title {
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-brand);
   margin-bottom: 6px;
 }
@@ -451,7 +451,7 @@ const recentTimes = computed(() => {
 }
 
 .pf-period__row b {
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -459,7 +459,7 @@ const recentTimes = computed(() => {
 
 .pf-period__row b {
   color: var(--xh-fg-default);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 @media (max-width: 768px) {

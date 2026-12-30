@@ -1010,6 +1010,6 @@ function rowAttrs(row: TRow, rowIndex: number) {
 }
 
 .xh-table__count strong {
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 </style>

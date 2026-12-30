@@ -4,7 +4,7 @@
  */
 
 import { watchEffect } from 'vue'
-import { DEFAULT_CHART_PALETTE } from '~/constants'
+import { DEFAULT_CHART_PALETTE, DEFAULT_FONT_WEIGHT } from '~/constants'
 import { useTheme } from '~/hooks/useTheme'
 import { useAppStore } from '~/stores'
 import { ensureColorVisionFilter } from './color-vision-filter'
@@ -30,6 +30,12 @@ export function useHtmlStyle() {
     // 密度轴同样由组件库按 [data-density] 取值：控件高度、内距、列表行距整套换档，
     // Portal 视觉桥再把它投影到浮层壳，下拉、菜单与页面同一档
     el.dataset.density = appStore.uiDensity
+
+    // 字重由令牌桥（design/xihan-ui.css）按 [data-font-weight] 改写基础字重；标准档就是组件库的取值，把属性撤掉
+    if (appStore.fontWeight === DEFAULT_FONT_WEIGHT)
+      delete el.dataset.fontWeight
+    else
+      el.dataset.fontWeight = appStore.fontWeight
 
     // 图表配色由组件库按 [data-xh-chart-palette] 取值：分类色槽与色块内文字整套换掉，画布渲染的图表跟着重画
     // 多彩分类是不写这个属性时的缺省方案，选它就把属性撤掉

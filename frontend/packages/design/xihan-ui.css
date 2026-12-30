@@ -173,6 +173,21 @@
   }
 
   /*
+   * 字重档：偏好里的「粗细」由 useHtmlStyle 写到 html 的 data-font-weight，标准档不写这个属性
+   * 只改基础字重：正文、标签与标题的字重都引它们，浮层壳从 html 继承，不必逐个再桥
+   * 加粗档的正文已是半粗，次强调跟到同一档、标题再抬一档，强调的字才不会比正文细
+   */
+  :root[data-font-weight='light'] {
+    --xh-font-weight-regular: 300;
+  }
+
+  :root[data-font-weight='bold'] {
+    --xh-font-weight-regular: 600;
+    --xh-font-weight-medium: 600;
+    --xh-font-weight-semibold: 700;
+  }
+
+  /*
    * 通知卡片宽取浮层 lg 档：右下角的通知常带凭证号、文件名这类长串，组件库缺省的卡片宽放不下
    * 只写组件留给作者的宽度槽，挂在卡片形态的分组上，顶部的轻提示照旧按库的宽度；窄屏仍由库夹到视口宽减两侧留白
    */

@@ -120,7 +120,7 @@ function percentText(value: number, max = 100): string {
 
 .dib-metric__value {
   font-size: var(--xh-font-size-4xl);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
   color: var(--xh-fg-on-media-chrome);
@@ -129,7 +129,7 @@ function percentText(value: number, max = 100): string {
 .dib-metric__unit {
   margin-inline-start: var(--xh-space-1);
   font-size: var(--xh-font-size-sm);
-  font-weight: 500;
+  font-weight: var(--xh-font-weight-medium);
   color: color-mix(in srgb, var(--xh-fg-on-media-chrome) 60%, transparent);
 }
 

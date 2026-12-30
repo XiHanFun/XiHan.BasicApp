@@ -1622,6 +1622,13 @@ export default {
       font: {
         title: 'Font',
         size: 'Size',
+        weight: 'Weight',
+        weights: {
+          light: 'Light',
+          regular: 'Regular',
+          bold: 'Bold',
+        },
+        weight_tip: 'Changes the weight of all text. Some system fonts have only one bold style, so with Bold, headings look as heavy as body text and differ only in size and color',
       },
       chart: {
         title: 'Charts',

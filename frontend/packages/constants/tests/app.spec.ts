@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest'
 import {
   ALL_THEME_COLORS,
   DEFAULT_FONT_SIZE,
+  DEFAULT_FONT_WEIGHT,
   DEFAULT_LAYOUT_MODE,
   DEFAULT_LOCALE,
   DEFAULT_PAGE_SIZE,
@@ -16,6 +17,7 @@ import {
   DEFAULT_THEME_COLOR,
   DEFAULT_UI_DENSITY,
   DEFAULT_UI_RADIUS,
+  FONT_WEIGHTS,
   THEME_AUTO,
   THEME_COLOR_PRESETS,
   THEME_DARK,
@@ -69,6 +71,11 @@ describe('默认配置', () => {
     expect(DEFAULT_FONT_SIZE).toBe(14)
     expect(DEFAULT_UI_RADIUS).toBeGreaterThanOrEqual(0)
     expect(DEFAULT_FONT_SIZE).toBeGreaterThan(0)
+  })
+
+  it('字重三档，缺省标准', () => {
+    expect(FONT_WEIGHTS).toEqual(['light', 'regular', 'bold'])
+    expect(DEFAULT_FONT_WEIGHT).toBe('regular')
   })
 
   it('界面密度两档对应 XiHan.UI 的 data-density 取值，前端缺省紧凑', () => {

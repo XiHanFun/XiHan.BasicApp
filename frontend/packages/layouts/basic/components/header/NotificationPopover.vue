@@ -410,7 +410,7 @@ function handleItemClick(item: NotificationItem) {
 
 .notification-panel-title {
   font-size: var(--xh-font-size-md);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
 }
 
@@ -505,7 +505,7 @@ function handleItemClick(item: NotificationItem) {
   flex: 1;
   min-width: 0;
   font-size: var(--xh-font-size-sm);
-  font-weight: 500;
+  font-weight: var(--xh-font-weight-medium);
   color: var(--xh-fg-default);
   line-height: 1.45;
   white-space: normal;

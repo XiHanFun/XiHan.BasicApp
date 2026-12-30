@@ -3,7 +3,7 @@
  * Licensed under the MIT License. See LICENSE in the project root for license information.
  */
 
-import type { ChartPalette, UiDensity } from '~/constants'
+import type { ChartPalette, FontWeight, UiDensity } from '~/constants'
 import { computed, ref } from 'vue'
 import {
   CHART_ANIMATE_IN_VIEW_KEY,
@@ -11,11 +11,13 @@ import {
   COLOR_WEAKNESS_ENABLED_KEY,
   DEFAULT_CHART_PALETTE,
   DEFAULT_FONT_SIZE,
+  DEFAULT_FONT_WEIGHT,
   DEFAULT_THEME,
   DEFAULT_THEME_COLOR,
   DEFAULT_UI_DENSITY,
   DEFAULT_UI_RADIUS,
   FONT_SIZE_KEY,
+  FONT_WEIGHT_KEY,
   FROSTED_GLASS_ENABLED_KEY,
   FROSTED_GLASS_INTENSITY_KEY,
   GRAYSCALE_ENABLED_KEY,
@@ -48,6 +50,8 @@ export function createThemeSlice() {
   const themeDynamicColor = ref<boolean>(LocalStorage.get<boolean>(THEME_DYNAMIC_COLOR_KEY) ?? true)
   const uiRadius = ref<number>(LocalStorage.get<number>(UI_RADIUS_KEY) ?? DEFAULT_UI_RADIUS)
   const fontSize = ref<number>(LocalStorage.get<number>(FONT_SIZE_KEY) ?? DEFAULT_FONT_SIZE)
+  // 字重：由 useHtmlStyle 写到 <html data-font-weight>，令牌桥按它改写基础字重，组件与页面文字一起变
+  const fontWeight = ref<FontWeight>(LocalStorage.get<FontWeight>(FONT_WEIGHT_KEY) ?? DEFAULT_FONT_WEIGHT)
   // 界面密度：由 useHtmlStyle 写到 <html data-density>，XiHan.UI 的控件高度、内距、列表行距整轴换档
   const uiDensity = ref<UiDensity>(LocalStorage.get<UiDensity>(UI_DENSITY_KEY) ?? DEFAULT_UI_DENSITY)
   // 图表配色：由 useHtmlStyle 写到 <html data-xh-chart-palette>，组件库的图表、图例与提示框整套换分类色槽
@@ -88,6 +92,7 @@ export function createThemeSlice() {
   bindPersist(THEME_DYNAMIC_COLOR_KEY, themeDynamicColor, true)
   bindPersist(UI_RADIUS_KEY, uiRadius, DEFAULT_UI_RADIUS)
   bindPersist(FONT_SIZE_KEY, fontSize, DEFAULT_FONT_SIZE)
+  bindPersist(FONT_WEIGHT_KEY, fontWeight, DEFAULT_FONT_WEIGHT)
   bindPersist(UI_DENSITY_KEY, uiDensity, DEFAULT_UI_DENSITY)
   bindPersist(CHART_PALETTE_KEY, chartPalette, DEFAULT_CHART_PALETTE)
   bindPersist(CHART_ANIMATE_IN_VIEW_KEY, chartAnimateInView, true)
@@ -128,6 +133,9 @@ export function createThemeSlice() {
   }
   function setFontSize(size: number) {
     save(FONT_SIZE_KEY, fontSize, size)
+  }
+  function setFontWeight(v: FontWeight) {
+    save(FONT_WEIGHT_KEY, fontWeight, v)
   }
   function setUiDensity(v: UiDensity) {
     save(UI_DENSITY_KEY, uiDensity, v)
@@ -184,6 +192,7 @@ export function createThemeSlice() {
     themeDynamicColor,
     uiRadius,
     fontSize,
+    fontWeight,
     uiDensity,
     chartPalette,
     chartAnimateInView,
@@ -208,6 +217,7 @@ export function createThemeSlice() {
     setThemeDynamicColor,
     setUiRadius,
     setFontSize,
+    setFontWeight,
     setUiDensity,
     setChartPalette,
     setChartAnimateInView,

@@ -538,7 +538,7 @@ function handleClose(): void {
 .xh-import-recent__title {
   margin-bottom: 4px;
   font-size: var(--xh-font-size-sm);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
 }
 

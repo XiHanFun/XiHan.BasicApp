@@ -699,7 +699,7 @@ watch(tracePreset, (preset) => {
 
 .trace-panel__title {
   font-size: var(--xh-font-size-md);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   letter-spacing: -0.01em;
   color: var(--xh-fg-default);
 }
@@ -731,7 +731,7 @@ watch(tracePreset, (preset) => {
 }
 
 .trace-chip b {
-  font-weight: 500;
+  font-weight: var(--xh-font-weight-medium);
   color: var(--xh-fg-muted);
 }
 
@@ -772,7 +772,7 @@ watch(tracePreset, (preset) => {
   align-items: center;
   gap: var(--xh-space-2);
   font-family: var(--trace-mono);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   letter-spacing: 0.02em;
 }
 
@@ -783,7 +783,7 @@ watch(tracePreset, (preset) => {
   color: var(--xh-fg-subtle);
   font-family: var(--trace-mono);
   font-size: var(--xh-font-size-xs);
-  font-weight: 400;
+  font-weight: var(--xh-font-weight-regular);
   letter-spacing: normal;
   line-height: 1.5;
 }
@@ -861,7 +861,7 @@ watch(tracePreset, (preset) => {
   color: var(--xh-fg-subtle);
   font-family: var(--trace-mono);
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   letter-spacing: 0.04em;
   line-height: 1.3;
 }
@@ -926,7 +926,7 @@ watch(tracePreset, (preset) => {
   border-radius: var(--xh-shape-pill);
   font-family: var(--trace-mono);
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: color-mix(in srgb, var(--k) 45%, var(--t-text));
   background: color-mix(in srgb, var(--k) 16%, var(--t-card));
 }
@@ -935,7 +935,7 @@ watch(tracePreset, (preset) => {
 .trace-card__path {
   font-family: var(--trace-mono);
   font-size: var(--xh-font-size-sm);
-  font-weight: 500;
+  font-weight: var(--xh-font-weight-medium);
   letter-spacing: -0.01em;
   line-height: 1.45;
   color: var(--xh-fg-default);

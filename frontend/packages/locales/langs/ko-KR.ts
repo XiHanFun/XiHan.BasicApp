@@ -1622,6 +1622,13 @@ export default {
       font: {
         title: '글꼴',
         size: '크기',
+        weight: '굵기',
+        weights: {
+          light: '가늘게',
+          regular: '표준',
+          bold: '굵게',
+        },
+        weight_tip: '모든 글자의 굵기를 바꿉니다. 시스템 글꼴에 따라 굵은 글꼴이 하나뿐이면 「굵게」에서 제목과 본문의 굵기가 같아져 크기와 색으로만 구분됩니다',
       },
       chart: {
         title: '차트',

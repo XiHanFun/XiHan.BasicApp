@@ -800,7 +800,7 @@ watch(
 .extra-brand-title {
   color: var(--xh-fg-default);
   font-size: var(--xh-font-size-lg);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   letter-spacing: 0;
   line-height: 1.2;
 }

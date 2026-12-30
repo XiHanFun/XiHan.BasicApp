@@ -12,6 +12,7 @@ export const DEFAULT_THEME = THEME_LIGHT // 或 THEME_DARK、THEME_AUTO（跟随
 export const DEFAULT_LAYOUT_MODE = 'side' // 布局，见下一节
 export const DEFAULT_UI_RADIUS = 0.25 // 圆角，0 到 1，越大越圆
 export const DEFAULT_FONT_SIZE = 14 // 正文字号，其他字号按比例走
+export const DEFAULT_FONT_WEIGHT: FontWeight = 'regular' // 文字粗细，或 'light'（细）、'bold'（加粗）
 export const DEFAULT_UI_DENSITY: UiDensity = UI_DENSITY_COMFORTABLE // 或 UI_DENSITY_COMPACT，控件更矮、行距更密
 ```
 
@@ -72,7 +73,7 @@ export const DEFAULT_UI_DENSITY: UiDensity = UI_DENSITY_COMFORTABLE // 或 UI_DE
 
 ## 自己写样式
 
-能用组件就不写样式。要写时，颜色、间距、圆角、字号只取 `--xh-*` 变量，这样换主色、换暗色、调字号时你的页面也跟着变：
+能用组件就不写样式。要写时，颜色、间距、圆角、字号、字重只取 `--xh-*` 变量，这样换主色、换暗色、调字号和粗细时你的页面也跟着变：
 
 ```vue
 <template>
@@ -112,6 +113,7 @@ export const DEFAULT_UI_DENSITY: UiDensity = UI_DENSITY_COMFORTABLE // 或 UI_DE
 | 间距 | `--xh-space-1`、`-2`、`-3`、`-4`… |
 | 圆角 | `--xh-shape-control`（按钮、输入框）、`--xh-shape-surface`（卡片）、`--xh-shape-inset`（嵌在里面的小块） |
 | 字号 | `--xh-font-size-xs`、`-sm`、`-md`、`-lg` |
+| 字重 | `--xh-font-weight-regular`、`-medium`、`-semibold`、`-bold` |
 
 排版类的样式用 Tailwind 更省事，颜色类名也接到了同一套变量上，如 `bg-card`、`text-muted-foreground`、`border-border`：
 
@@ -121,7 +123,7 @@ export const DEFAULT_UI_DENSITY: UiDensity = UI_DENSITY_COMFORTABLE // 或 UI_DE
 
 还有几条由检查把关：
 
-- 不写死颜色和像素值，也不写 `--radius` 这类应用内部变量。
+- 不写死颜色、像素值和字重数字，也不写 `--radius` 这类应用内部变量。
 - 方向写逻辑属性：`margin-inline-start`，不写 `margin-left`。
 - 过渡逐个列出属性，不写 `transition: all`。
 
