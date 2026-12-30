@@ -1605,7 +1605,7 @@ export default {
       },
       density: {
         title: 'Dichte',
-        level: 'Oberflächendichte',
+        level: 'Oberfläche',
         comfortable: 'Komfortabel',
         compact: 'Kompakt',
         tip: 'Schaltet die Gesamtstufe von Steuerelementhöhe, Innenabstand und Listenzeilenabstand um; Kompakt passt zu tabellen- und formularlastiger Verwaltungsarbeit',

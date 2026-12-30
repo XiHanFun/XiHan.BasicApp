@@ -1605,7 +1605,7 @@ export default {
       },
       density: {
         title: 'Densité',
-        level: 'Densité de l\'interface',
+        level: 'Interface',
         comfortable: 'Confortable',
         compact: 'Compacte',
         tip: 'Change l\'échelle globale de la hauteur des contrôles, des marges et de l\'espacement des lignes ; la densité compacte convient aux écrans riches en tableaux et formulaires',

@@ -1605,7 +1605,7 @@ export default {
       },
       density: {
         title: 'Density',
-        level: 'Interface density',
+        level: 'Interface',
         comfortable: 'Comfortable',
         compact: 'Compact',
         tip: 'Switches the overall scale of control height, padding and list row spacing; compact suits table- and form-heavy admin work',

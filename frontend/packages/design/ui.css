@@ -33,6 +33,7 @@
  * 视觉盒按调用点给的宽度铺满，否则会顶破这一行
  */
 .pref-row {
+  --pref-row-size: 38px;
   --xh-number-field-control-min-w: 0;
   --xh-select-control-min-w: 0;
   --xh-text-field-control-min-w: 0;
@@ -41,7 +42,7 @@
   align-items: center;
   justify-content: space-between;
   inline-size: 100%;
-  block-size: 38px;
+  block-size: var(--pref-row-size);
   margin-block: 1px;
   padding-inline: var(--xh-space-1_5);
   border-radius: var(--xh-shape-control);
@@ -67,6 +68,19 @@
   min-inline-size: 0;
   font-size: var(--xh-text-label-size);
   line-height: var(--xh-leading-tight);
+}
+
+/* 右侧是分段选择的行：字号调大后一行放不下时，选项整组换到字段名下一行，行高跟着长，不压窄选项 */
+.pref-row:has(> [data-scope='radio-group']) {
+  flex-wrap: wrap;
+  row-gap: var(--xh-space-1);
+  block-size: auto;
+  min-block-size: var(--pref-row-size);
+}
+
+/* 换到下一行后仍靠右，与其他行的取值列对齐 */
+.pref-row > [data-scope='radio-group'] {
+  margin-inline-start: auto;
 }
 
 /* 偏好设置的分区面：无边框的内距面 */

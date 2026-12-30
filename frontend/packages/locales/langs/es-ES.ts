@@ -1605,7 +1605,7 @@ export default {
       },
       density: {
         title: 'Densidad',
-        level: 'Densidad de la interfaz',
+        level: 'Interfaz',
         comfortable: 'Cómoda',
         compact: 'Compacta',
         tip: 'Cambia la escala general de la altura de los controles, el relleno y el espaciado de filas; la compacta se adapta al trabajo con muchas tablas y formularios',
