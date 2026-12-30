@@ -52,8 +52,9 @@ public interface IRealtimePush
     /// </summary>
     /// <remarks>
     /// 用在会话吊销之后，客户端已先收到 <see cref="RealtimeMethods.ForceLogout"/>；发出时机同 <see cref="SendAsync{T}"/>
-    /// 先把这些连接移出全部组（配了 Redis 时经背板跨实例生效，之后的推送不再送到），再经消息代理广播、由连接所在的实例断开；
-    /// 没配 RabbitMQ 时广播只到本实例，别的实例上的连接只被移出组，等客户端收到 <see cref="RealtimeMethods.ForceLogout"/> 自行断开或令牌过期
+    /// 先把这些连接移出会话组以外的组（配了 Redis 时经背板跨实例生效，之后给用户、给一侧的推送不再送到），再经消息代理广播、由连接所在的实例断开；
+    /// 按会话发的推送在断开之前还送得到，先发出的 <see cref="RealtimeMethods.ForceLogout"/> 才不会丢
+    /// 没配 RabbitMQ 时广播只到本实例，别的实例上的连接只被移出这些组，等客户端收到 <see cref="RealtimeMethods.ForceLogout"/> 自行断开或令牌过期
     /// </remarks>
     /// <param name="sessionIds">会话 ID</param>
     /// <param name="cancellationToken">取消令牌</param>

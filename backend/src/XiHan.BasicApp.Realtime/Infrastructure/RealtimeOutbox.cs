@@ -20,7 +20,7 @@ namespace XiHan.BasicApp.Realtime.Infrastructure;
 /// <remarks>
 /// 调用管道里由 <see cref="Middleware.RealtimeDispatchMiddleware"/> 开一层暂存，
 /// 推送先记进当前层，调用成功提交后并入外层或发出，失败即丢弃；不在管道里立即发出。发送失败只记日志，不影响已经提交的调用
-/// 断开连接：本实例上的连接直接移出并断开；配了 Redis 时别的实例登记的连接经背板移出全部组；再经消息代理广播，由各实例断开自己的连接
+/// 断开连接：本实例上的连接直接移出并断开；配了 Redis 时别的实例登记的连接经背板移出会话组以外的组；再经消息代理广播，由各实例断开自己的连接
 /// </remarks>
 /// <param name="hubs">Hub 登记表</param>
 /// <param name="closer">移出与断开连接</param>
@@ -70,11 +70,11 @@ internal sealed partial class RealtimeOutbox(RealtimeHubCatalog hubs, Connection
             await closer.CloseLocalAsync(targets).ConfigureAwait(false);
             if (services.GetService<PresenceBoard>() is { } board)
             {
-                // 别的实例上的连接：经背板移出全部组，之后的推送不再送到；断开由它们自己的实例收到广播后做
+                // 别的实例上的连接：经背板移出会话组以外的组，之后的推送不再送到；断开由它们自己的实例收到广播后做
                 var wanted = targets.ToHashSet();
                 foreach (var entry in (await board.OthersAsync(CancellationToken.None).ConfigureAwait(false)).Where(e => wanted.Contains(e.SessionId)))
                 {
-                    await closer.RemoveFromGroupsAsync(entry.Hub, entry.ConnectionId, [.. RealtimeGroups.Of(entry.SessionId, entry.UserId, entry.Side), .. entry.Groups]).ConfigureAwait(false);
+                    await closer.RemoveFromGroupsAsync(entry.Hub, entry.ConnectionId, [.. RealtimeGroups.BesidesSession(entry.UserId, entry.Side), .. entry.Groups]).ConfigureAwait(false);
                 }
             }
 
