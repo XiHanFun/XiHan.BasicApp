@@ -84,8 +84,7 @@ export function useBannerNotices() {
     all.value
       .filter(item => !dismissed.value[String(item.basicId)])
       .sort((a, b) => severityRank(b) - severityRank(a))
-      .slice(0, MAX_BANNERS),
-  )
+      .slice(0, MAX_BANNERS))
 
   /** 正在显示的那一条；关掉几条后序号可能越界，取最后一条 */
   const active = computed<AppUserInboxDisplayItem | null>(

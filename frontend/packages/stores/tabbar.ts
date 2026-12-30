@@ -24,8 +24,7 @@ export const useTabbarStore = defineStore('tabbar', () => {
   // KeepAlive 的 include：所有「已打开 且 开了缓存」标签此刻那份页面的名字
   // 必须是全部缓存标签，而非仅当前路由——否则切走的标签会被踢出缓存，返回时重渲染
   const cachedPageNames = computed(() =>
-    tabs.value.filter(item => item.keepAlive).map(item => pageNameOf(item.key)),
-  )
+    tabs.value.filter(item => item.keepAlive).map(item => pageNameOf(item.key)))
 
   /**
    * 一个标签此刻那份页面的名字，内容区按它认缓存：完整地址加刷新次数

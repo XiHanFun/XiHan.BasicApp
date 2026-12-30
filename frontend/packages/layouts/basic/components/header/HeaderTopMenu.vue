@@ -90,8 +90,7 @@ const entries = computed<NavigationMenuNode[]>(() =>
     ...(option.key === props.activeKey
       ? { current: true }
       : {}),
-  })),
-)
+  })))
 
 /** 当前页落在哪个入口之下（入口本身或它的子树）：滚动定位认它，标记打在入口的 li 上 */
 function holdsActive(option: AppMenuOption): boolean {

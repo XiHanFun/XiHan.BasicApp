@@ -22,8 +22,7 @@ export function updateRequestLog(requestId: string, patch: Partial<FrontendReque
           ...log,
           ...patch,
         }
-      : log,
-  )
+      : log)
 }
 
 /** 清空请求日志 */

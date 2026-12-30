@@ -196,11 +196,9 @@ const headerMixHoverKey = ref('')
 const sideMixedPrimaryRoutes = computed(() =>
   isSideMixedLayout.value
     ? visibleRootRoutes.value
-    : [],
-)
+    : [])
 const sideMixedPrimaryOptions = computed<AppMenuOption[]>(() =>
-  toPrimaryOptions(sideMixedPrimaryRoutes.value),
-)
+  toPrimaryOptions(sideMixedPrimaryRoutes.value))
 const sideMixedActiveTopKey = computed(() => {
   if (!isSideMixedLayout.value)
     return ''
@@ -231,8 +229,7 @@ const sideMixedSecondaryOptions = computed(() =>
     sideMixedSecondarySource.value,
     menuBuildConfig,
     sideMixedEffectiveTopKey.value,
-  ),
-)
+  ))
 
 // --- Header-mix menu ---
 const headerMixParentPath = computed(() => {
@@ -246,8 +243,7 @@ const headerMixPrimaryRoutes = computed(() => {
   return activeRootRoute.value?.children?.filter(child => !toLayoutMeta(child).hidden) ?? []
 })
 const headerMixPrimaryOptions = computed<AppMenuOption[]>(() =>
-  toPrimaryOptions(headerMixPrimaryRoutes.value, headerMixParentPath.value),
-)
+  toPrimaryOptions(headerMixPrimaryRoutes.value, headerMixParentPath.value))
 const headerMixActivePrimaryKey = computed(() => {
   if (!isHeaderMixLayout.value)
     return ''
@@ -279,8 +275,7 @@ const headerMixSecondaryOptions = computed(() =>
     headerMixSecondarySource.value,
     menuBuildConfig,
     headerMixEffectivePrimaryKey.value,
-  ),
-)
+  ))
 
 // --- Sidebar styles ---
 /**

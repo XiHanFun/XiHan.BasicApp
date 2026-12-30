@@ -189,26 +189,21 @@ export const useChatStore = defineStore('chat', () => {
 
   // 未读合计（免打扰与隐藏的会话不计入顶栏角标）
   const totalUnread = computed(() =>
-    conversations.value.filter(c => !c.isMuted && !c.isHidden).reduce((sum, c) => sum + c.unreadCount, 0),
-  )
+    conversations.value.filter(c => !c.isMuted && !c.isHidden).reduce((sum, c) => sum + c.unreadCount, 0))
   const activeConversation = computed(() =>
-    conversations.value.find(c => c.conversationId === activeConversationId.value) ?? null,
-  )
+    conversations.value.find(c => c.conversationId === activeConversationId.value) ?? null)
   const activeMessages = computed(() =>
     activeConversationId.value
       ? messages.value[activeConversationId.value] ?? []
-      : [],
-  )
+      : [])
   const activeTyping = computed(() =>
     activeConversationId.value
       ? typingIndicators.value[activeConversationId.value] ?? null
-      : null,
-  )
+      : null)
   const activeAssistantStream = computed(() =>
     activeConversationId.value
       ? assistantStreams.value[activeConversationId.value] ?? null
-      : null,
-  )
+      : null)
 
   /** 按界面上的次序重排会话列表 */
   function sortConversations() {

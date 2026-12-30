@@ -43,13 +43,13 @@ function traceFields(t: Translate, keys: { sessionId?: boolean, userId?: boolean
     },
     ...(sessionId
       ? [
-{
-  key: 'sessionId',
-  label: t('auditing.common.session_id'),
-  group: 'trace',
-  mono: true,
-  trace: 'SessionId',
-} satisfies LogDetailField,
+          {
+            key: 'sessionId',
+            label: t('auditing.common.session_id'),
+            group: 'trace',
+            mono: true,
+            trace: 'SessionId',
+          } satisfies LogDetailField,
         ]
       : []),
     {
@@ -60,13 +60,13 @@ function traceFields(t: Translate, keys: { sessionId?: boolean, userId?: boolean
     },
     ...(userId
       ? [
-{
-  key: 'userId',
-  label: t('auditing.common.user_id'),
-  group: 'trace',
-  mono: true,
-  trace: 'UserId',
-} satisfies LogDetailField,
+          {
+            key: 'userId',
+            label: t('auditing.common.user_id'),
+            group: 'trace',
+            mono: true,
+            trace: 'UserId',
+          } satisfies LogDetailField,
         ]
       : []),
   ]

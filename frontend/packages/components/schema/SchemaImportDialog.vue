@@ -179,8 +179,7 @@ function onFileReject(details: FileUploadFileRejectDetails): void {
       ? t('component.schema_import.err_reject_count', { name: file.name })
       : t(onServer.value
           ? 'component.schema_import.err_reject_type_center'
-          : 'component.schema_import.err_reject_type', { name: file.name }),
-  )
+          : 'component.schema_import.err_reject_type', { name: file.name }))
 }
 
 /** 服务端导入整个失败的原因（重启打断的换成说明） */
@@ -221,8 +220,7 @@ const errorItems = computed<ErrorItem[]>(() => onServer.value
         row: row.row,
         field: error.field ?? '-',
         message: error.message,
-      })),
-    ))
+      }))))
 
 /** 每列都给确定宽度：表头与各行各自排版，缺了宽度的列按各行内容分宽，列边界就对不齐 */
 const errorColumns = computed<XDataTableColumn<ErrorItem>[]>(() => [

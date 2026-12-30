@@ -93,16 +93,14 @@ const resolvedFields = computed<ListFieldSchema[]>(() =>
     return options && options !== field.options
       ? { ...field, options }
       : field
-  }),
-)
+  }))
 const resolvedSchema = computed<PageSchema<Row>>(() => ({ ...props.schema, fields: resolvedFields.value }))
 
 /** 搜索字段池：所有 searchable 或 advancedSearch 且有权限的字段（保持 schema order） */
 const searchPool = computed<ListFieldSchema[]>(() =>
   [...resolvedFields.value]
     .filter(f => (f.searchable || f.advancedSearch) && (!f.permission || hasPermission(f.permission)))
-    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
-)
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)))
 
 /** 搜索设置（固定/排序，按 pageCode 持久化）→ 派生常用/高级字段 */
 const searchSettings = useSearchSettings(props.schema.pageCode, searchPool)
@@ -111,13 +109,11 @@ const advancedFields = searchSettings.advancedFields
 
 /** 表格可选列字段（可见 + 有权限），作为列设置来源 */
 const columnFields = computed<ListFieldSchema[]>(() =>
-  resolvedFields.value.filter(f => f.visible !== false && (!f.permission || hasPermission(f.permission))),
-)
+  resolvedFields.value.filter(f => f.visible !== false && (!f.permission || hasPermission(f.permission))))
 
 /** 当前主体能读的全部字段（含表格隐藏列与只供搜索的字段） */
 const readableFields = computed<ListFieldSchema[]>(() =>
-  resolvedFields.value.filter(f => !f.permission || hasPermission(f.permission)),
-)
+  resolvedFields.value.filter(f => !f.permission || hasPermission(f.permission)))
 
 /**
  * 悬停速览字段：全部可读字段（含表格隐藏列——速览的增量价值），脱敏已由服务端落地
@@ -126,8 +122,7 @@ const readableFields = computed<ListFieldSchema[]>(() =>
 const peekFields = computed<ListFieldSchema[]>(() =>
   appStore.tableRowPeek
     ? readableFields.value
-    : [],
-)
+    : [])
 
 /** 列设置（显隐/顺序/固定/密度/风格/多选/序号/合计位置/列宽/每列默认排序，按 pageCode 持久化）。多选默认打开 */
 const settings = useTableSettings(props.schema.pageCode, columnFields, { defaultSelectable: true })
@@ -287,13 +282,11 @@ function applyPreset(code: string) {
 
 /** 行级操作（有权限） */
 const rowActions = computed(() =>
-  (props.schema.actions ?? []).filter(a => a.scope === 'row' && (!a.permission || hasPermission(a.permission))),
-)
+  (props.schema.actions ?? []).filter(a => a.scope === 'row' && (!a.permission || hasPermission(a.permission))))
 
 /** 批量操作（有权限） */
 const batchActions = computed(() =>
-  (props.schema.actions ?? []).filter(a => a.scope === 'batch' && (!a.permission || hasPermission(a.permission))),
-)
+  (props.schema.actions ?? []).filter(a => a.scope === 'batch' && (!a.permission || hasPermission(a.permission))))
 
 /** 选中的行对象 */
 const selectedRows = computed(() => {

@@ -108,8 +108,7 @@ const menuItems = computed<PaletteItem[]>(() =>
     icon: resolveIcon(m.icon),
     keywords: `${m.name} ${m.path}`,
     run: () => jumpTo(m.path),
-  })),
-)
+  })))
 
 const favoriteItems = computed<PaletteItem[]>(() =>
   favoritesStore.favorites.map(f => ({
@@ -119,8 +118,7 @@ const favoriteItems = computed<PaletteItem[]>(() =>
     subtitle: f.path,
     icon: resolveIcon(f.icon),
     run: () => jumpTo(f.path),
-  })),
-)
+  })))
 
 const recentItems = computed<PaletteItem[]>(() =>
   recent.value.map(r => ({
@@ -130,8 +128,7 @@ const recentItems = computed<PaletteItem[]>(() =>
     subtitle: r.path,
     icon: resolveIcon(r.icon),
     run: () => jumpTo(r.path),
-  })),
-)
+  })))
 
 const currentFavorited = computed(() => favoritesStore.has(route.fullPath))
 

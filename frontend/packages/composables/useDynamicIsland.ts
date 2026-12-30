@@ -37,15 +37,15 @@ export interface IslandCustom {
  * 两侧小件：胶囊与展开行的 leading / trailing
  * 空间只够一个图标、一枚头像、一个小环或一小段字
  */
-export type IslandAccessory
-  = | { type: 'icon', icon: string, tone?: Tone }
-    | { type: 'avatar', name: string, avatar?: null | string }
+export type IslandAccessory =
+  | { type: 'icon', icon: string, tone?: Tone }
+  | { type: 'avatar', name: string, avatar?: null | string }
     /** 进度环：value 省略即不确定态（旋转弧环），环心可放图标 */
-    | { type: 'ring', value?: number, max?: number, icon?: string, tone?: Tone }
-    | { type: 'text', text: string, tone?: Tone }
+  | { type: 'ring', value?: number, max?: number, icon?: string, tone?: Tone }
+  | { type: 'text', text: string, tone?: Tone }
     /** 自活动开始起的计时（m:ss） */
-    | { type: 'elapsed' }
-    | IslandCustom
+  | { type: 'elapsed' }
+  | IslandCustom
 
 /** 列表行：行首小件、名称、右侧取值，给了 progress 就在行下画一条进度 */
 export interface IslandListItem {
@@ -67,16 +67,16 @@ export interface IslandGridItem {
 }
 
 /** 正文下方的内容块，按数组顺序自上而下 */
-export type IslandBlock
-  = | { type: 'text', text: string }
+export type IslandBlock =
+  | { type: 'text', text: string }
     /** 大号数值：value + unit，下方 caption，右侧可挂一枚小件（如进度环） */
-    | { type: 'metric', value: number | string, unit?: string, caption?: string, accessory?: IslandAccessory }
+  | { type: 'metric', value: number | string, unit?: string, caption?: string, accessory?: IslandAccessory }
     /** 线形进度：上方 label 与 valueText，缺省取值为百分比 */
-    | { type: 'progress', value: number, max?: number, label?: string, valueText?: string, tone?: Tone }
-    | { type: 'list', items: IslandListItem[] }
-    | { type: 'grid', items: IslandGridItem[] }
-    | { type: 'media', src: string, alt: string }
-    | IslandCustom
+  | { type: 'progress', value: number, max?: number, label?: string, valueText?: string, tone?: Tone }
+  | { type: 'list', items: IslandListItem[] }
+  | { type: 'grid', items: IslandGridItem[] }
+  | { type: 'media', src: string, alt: string }
+  | IslandCustom
 
 /** 岛内交互按钮 */
 export interface IslandAction {

@@ -41,21 +41,17 @@ export const useNotificationStore = defineStore('notification', () => {
 
   // 需要关注的数量（未读 + 需确认未确认），用于铃铛徽章
   const unreadCount = computed(() =>
-    items.value.filter(needsAttention).length,
-  )
+    items.value.filter(needsAttention).length)
 
   // 站内信：全部通知；提及我：非全局通知（指定接收人的）
   const allItems = computed(() => items.value)
   const mentionedItems = computed(() =>
-    items.value.filter(n => n.isGlobal === false),
-  )
+    items.value.filter(n => n.isGlobal === false))
 
   const unreadAll = computed(() =>
-    allItems.value.filter(needsAttention),
-  )
+    allItems.value.filter(needsAttention))
   const unreadMentioned = computed(() =>
-    mentionedItems.value.filter(needsAttention),
-  )
+    mentionedItems.value.filter(needsAttention))
 
   /** 换上新取到的通知列表 */
   function setItems(list: NotificationItem[]) {

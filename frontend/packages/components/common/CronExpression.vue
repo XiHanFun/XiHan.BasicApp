@@ -123,8 +123,7 @@ const fields = reactive<Record<CronFieldKey, CronFieldState>>({
   week: createCronField(0),
 })
 const tabCollection = computed<TabsNode[]>(() =>
-  activeFieldDefs.value.map(def => ({ value: def.key, label: def.label })),
-)
+  activeFieldDefs.value.map(def => ({ value: def.key, label: def.label })))
 
 const activeTab = ref<CronFieldKey>('minute')
 

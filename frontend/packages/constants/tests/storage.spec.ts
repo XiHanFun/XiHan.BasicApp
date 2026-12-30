@@ -87,8 +87,7 @@ describe('关键 key 的字面量稳定性', () => {
 
   it('未定义任何用于保存锁屏口令的 key，口令一律不在客户端留存', () => {
     const passwordLike = allKeys.filter(([name, value]) =>
-      /password|passcode|pwd|secret/i.test(name) || /password|passcode|pwd|secret/i.test(value),
-    )
+      /password|passcode|pwd|secret/i.test(name) || /password|passcode|pwd|secret/i.test(value))
 
     expect(passwordLike).toEqual([])
   })

@@ -47,13 +47,11 @@ const options = computed<MenuNode[]>(() =>
   ALIGNS.map(a => ({
     value: a.value,
     label: t(a.labelKey),
-  })),
-)
+  })))
 
 /** 条目里的图标与选中态：collection 只带文本，图标与高亮走 item 插槽 */
 const iconOf = computed<Record<string, string>>(() =>
-  Object.fromEntries(ALIGNS.map(a => [a.value, a.icon])),
-)
+  Object.fromEntries(ALIGNS.map(a => [a.value, a.icon])))
 
 /** 选中一个位置：回写绑定值，并另发 change */
 function choose(key: string) {

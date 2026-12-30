@@ -91,8 +91,7 @@ function routeTreeContainsMatched(
   // 自己不是，再看下级里有没有
   const children = node.children ?? []
   return children.some(child =>
-    routeTreeContainsMatched(currentPath, child, matchedNames, fullPath),
-  )
+    routeTreeContainsMatched(currentPath, child, matchedNames, fullPath))
 }
 
 /** 由路由树逐层生成菜单项，标签带上角标与尾部图标 */
@@ -237,8 +236,7 @@ export function useLayoutMenuDomain() {
         .filter((item): item is string => Boolean(item)),
     )
     const nestedMatchedRoot = visibleRootRoutes.value.find(item =>
-      routeTreeContainsMatched(route.path, item, matchedNames),
-    )
+      routeTreeContainsMatched(route.path, item, matchedNames))
     return (
       findMatchedRouteNameKey(visibleRootRoutes.value)
       ?? toRouteNameKey(nestedMatchedRoot?.name)

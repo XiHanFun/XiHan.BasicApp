@@ -41,8 +41,7 @@ const showEntryTabs = computed(() =>
     CODE_LOGIN_PATH,
     EMAIL_LOGIN_PATH,
     QRCODE_LOGIN_PATH,
-  ].includes(route.path),
-)
+  ].includes(route.path))
 
 /** 登录设置开放的方式：切换器只列这些入口；取到之前为 null */
 const loginMethods = ref<string[] | null>(null)

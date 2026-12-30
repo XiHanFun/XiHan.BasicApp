@@ -178,8 +178,7 @@ const { width: oauthRowWidth } = useElementSize(oauthRowRef)
 const oauthInlineCount = computed(() =>
   oauthRowWidth.value >= OAUTH_ROW_MIN_WIDTH
     ? OAUTH_INLINE_COUNT
-    : OAUTH_INLINE_COUNT_NARROW,
-)
+    : OAUTH_INLINE_COUNT_NARROW)
 const inlineOauthProviders = computed(() => oauthProviders.value.slice(0, oauthInlineCount.value))
 const moreOauthProviders = computed(() => oauthProviders.value.slice(oauthInlineCount.value))
 const showMoreOauth = ref(false)

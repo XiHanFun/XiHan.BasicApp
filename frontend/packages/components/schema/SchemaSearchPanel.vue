@@ -48,8 +48,7 @@ const effectiveAdvancedFields = computed(() =>
         ...props.commonFields,
         ...props.advancedFields,
       ]
-    : props.advancedFields,
-)
+    : props.advancedFields)
 
 const hasAdvanced = computed(() => effectiveAdvancedFields.value.length > 0)
 

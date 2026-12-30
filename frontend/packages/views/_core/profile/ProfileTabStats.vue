@@ -145,8 +145,7 @@ const heatRange = computed(() => {
 })
 
 const heatmapData = computed<HeatmapPoint[]>(() =>
-  [...countByDate.value].map(([date, count]) => ({ date, count })),
-)
+  [...countByDate.value].map(([date, count]) => ({ date, count })))
 
 /**
  * 五档的下界，严格升序。用分位而不是固定阈值，稀疏数据也能拉开层次

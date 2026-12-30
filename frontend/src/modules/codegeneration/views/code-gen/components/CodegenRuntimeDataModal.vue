@@ -39,8 +39,7 @@ const { t } = useI18n()
 const modalTitle = computed(() =>
   props.tableName
     ? `${t('codegeneration.code_gen.runtime.title')} · ${props.tableName}`
-    : t('codegeneration.code_gen.runtime.title'),
-)
+    : t('codegeneration.code_gen.runtime.title'))
 
 const schemaLoading = ref(false)
 const dataLoading = ref(false)
@@ -60,8 +59,7 @@ const columns = computed<XDataTableColumn<RuntimeRow>[]>(() =>
     minWidth: 140,
     ellipsis: true,
     render: (row: RuntimeRow) => formatCell(row[column.propertyName]),
-  })),
-)
+  })))
 
 /** 单元格的显示值：空值留空，对象写成 JSON */
 function formatCell(value: unknown): string {

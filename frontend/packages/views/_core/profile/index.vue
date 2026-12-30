@@ -172,8 +172,7 @@ const currentComponentProps = computed(() =>
     ? { profile: profile.value }
     : activeTab.value === 'devices'
       ? { notMe: route.query.notMe === '1' }
-      : {},
-)
+      : {})
 
 /** 切到一个子页签 */
 function selectTab(key: string) {

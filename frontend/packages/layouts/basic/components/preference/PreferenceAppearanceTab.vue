@@ -237,8 +237,7 @@ const loaderItems = computed(() =>
   LOADER_CURVES.map(curve => ({
     value: curve.id,
     label: t(`preference.general.animation.loaders.${curve.id}`),
-  })),
-)
+  })))
 </script>
 
 <template>

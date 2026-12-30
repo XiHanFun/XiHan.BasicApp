@@ -7,14 +7,14 @@ import type { RouteRecordRaw } from 'vue-router'
 import type { useAppStore, useUserStore } from '~/stores'
 import type { AppDropdownOption, AppMenuOption, MenuMeta, MenuRoute } from '~/types'
 
-export type LayoutMode
-  = | 'side'
-    | 'side-mixed'
-    | 'top'
-    | 'mix'
-    | 'header-mix'
-    | 'header-sidebar'
-    | 'full'
+export type LayoutMode =
+  | 'side'
+  | 'side-mixed'
+  | 'top'
+  | 'mix'
+  | 'header-mix'
+  | 'header-sidebar'
+  | 'full'
 
 export type HeaderMode = 'fixed' | 'static' | 'auto' | 'auto-scroll'
 

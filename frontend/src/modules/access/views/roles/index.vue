@@ -581,9 +581,9 @@ const memberColumns = computed<XDataTableColumn<RoleMember>[]>(() => [
 ])
 
 // ── 逐条改有效期（权限的授予与拒绝、成员的指派共用一个弹窗） ──
-type WindowTarget
-  = | { kind: 'permission', code: string, action: PermissionAction }
-    | { kind: 'member', userId: string }
+type WindowTarget =
+  | { kind: 'permission', code: string, action: PermissionAction }
+  | { kind: 'member', userId: string }
 
 const windowDialog = reactive({
   show: false,

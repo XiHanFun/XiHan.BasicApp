@@ -442,8 +442,7 @@ const sortChain = computed<TableSortDescriptor[]>(() =>
     direction: rule.order === 'asc'
       ? 'asc'
       : 'desc',
-  })),
-)
+  })))
 
 /** 点列头排序：换回应用侧的排序规则上抛，数组顺序即优先级 */
 function onSortChange(chain: TableSortDescriptor[]): void {

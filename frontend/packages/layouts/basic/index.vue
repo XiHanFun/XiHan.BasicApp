@@ -193,8 +193,7 @@ const splitTabOptions = computed(() =>
     .map(item => ({
       key: item.path,
       label: trTab(item.title),
-    })),
-)
+    })))
 
 /** 视觉侧 → 是否为锚定 pane（锚定默认在左，reversed 后在右） */
 function sideIsAnchor(side: 'left' | 'right'): boolean {
@@ -344,8 +343,7 @@ const sidebarTheme = computed(() => (isDark.value || shell.appStore.sidebarDark
 const sidebarSubTheme = computed(() =>
   isDark.value || shell.appStore.sidebarSubDark
     ? 'dark'
-    : 'light',
-)
+    : 'light')
 const headerTheme = computed(() => (isDark.value || shell.appStore.headerDark
   ? 'dark'
   : 'light'))

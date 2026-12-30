@@ -113,8 +113,7 @@ const collection = computed(() =>
       props.getDescription?.(item),
     ].filter(Boolean).join(' '),
     group: groupKeyByKey.value.get(String(item.basicId)),
-  })),
-)
+  })))
 
 const selectedKeys = computed({
   get: () => props.value.map(String),

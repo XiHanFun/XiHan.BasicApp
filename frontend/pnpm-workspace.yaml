@@ -50,15 +50,15 @@ allowBuilds:
 
 # 依赖目录（单一版本事实源）：入口包与 packages/* 一律 catalog: 引用，升级只改这里一处
 catalog:
-  '@antfu/eslint-config': ^10.0.0
+  '@antfu/eslint-config': ^11.0.0
   '@emoji-mart/data': ^1.2.1
   '@iconify-json/carbon': ^1.2.30
   '@iconify-json/ep': ^1.2.4
   '@iconify-json/heroicons': ^1.2.3
-  '@iconify-json/lucide': ^1.2.169
+  '@iconify-json/lucide': ^1.2.170
   '@iconify-json/mdi': ^1.2.3
-  '@iconify-json/simple-icons': ^1.2.107
-  '@iconify-json/tabler': ^1.2.54
+  '@iconify-json/simple-icons': ^1.2.108
+  '@iconify-json/tabler': ^1.2.55
   '@iconify/vue': ^5.0.6
   '@microsoft/signalr': ^11.0.0
   '@playwright/test': ^1.66.1
@@ -116,7 +116,7 @@ catalog:
   md-editor-v3: ^7.2.0
   monaco-editor: ^0.58.0
   openapi-typescript: ^7.13.0
-  oxlint: ^1.99.0
+  oxlint: ^1.100.0
   papaparse: ^5.7.2
   pinia: ^4.1.1
   pinyin-pro: ^3.29.5
@@ -130,6 +130,6 @@ catalog:
   vite: ^8.4.6
   vitest: ^5.1.2
   vue: ^3.5.48
-  vue-i18n: ^11.6.0
+  vue-i18n: ^11.7.3
   vue-router: ^5.7.7
   vue-tsc: ^3.4.5

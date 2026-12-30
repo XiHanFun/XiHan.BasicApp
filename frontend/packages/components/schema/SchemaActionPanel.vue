@@ -49,8 +49,7 @@ function isIconOnly(action: ActionSchema<TRow>): boolean {
 
 /** 有权限的页面操作 */
 const permitted = computed(() =>
-  props.actions.filter(a => a.scope === 'page' && (!a.permission || hasPermission(a.permission))),
-)
+  props.actions.filter(a => a.scope === 'page' && (!a.permission || hasPermission(a.permission))))
 
 /** 直接展示的按钮 */
 const primaryActions = computed(() => permitted.value.slice(0, props.maxButtons))
@@ -63,8 +62,7 @@ const moreOptions = computed<MenuNode[]>(() =>
     value: a.key,
     label: a.title,
     tone: actionMenuTone(a.tone),
-  })),
-)
+  })))
 
 /** 「更多」里的行首图标；没有一条声明图标时为空，不铺这一列 */
 const moreItemPrefix = computed(() => actionMenuPrefix(moreActions.value))

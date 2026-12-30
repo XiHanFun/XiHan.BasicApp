@@ -93,8 +93,7 @@ const cards = computed<OverviewCard[]>(() =>
         active: route.fullPath === tab.path,
         splitWith,
       }
-    }),
-)
+    }))
 
 /** 搜索过滤：标题 / 路径 / 拼音全拼 / 首字母 */
 const filteredCards = computed<OverviewCard[]>(() => {
