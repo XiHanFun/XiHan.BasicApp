@@ -57,6 +57,11 @@
   --color-fg-muted: var(--xh-fg-muted);
   --color-fg-danger: var(--xh-fg-danger);
 
+  /* 字重工具类与组件库同一组令牌，随偏好里的粗细走 */
+  --font-weight-medium: var(--xh-font-weight-medium);
+  --font-weight-semibold: var(--xh-font-weight-semibold);
+  --font-weight-bold: var(--xh-font-weight-bold);
+
   --text-caption: var(--xh-text-caption-size);
   --text-secondary: var(--xh-text-secondary-size);
   --text-body: var(--xh-text-body-size);

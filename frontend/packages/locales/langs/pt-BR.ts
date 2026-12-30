@@ -1612,7 +1612,7 @@ export default {
       },
       density: {
         title: 'Densidade',
-        level: 'Densidade da interface',
+        level: 'Interface',
         comfortable: 'Confortável',
         compact: 'Compacta',
         tip: 'Altera a escala geral da altura dos controles, do preenchimento e do espaçamento das linhas; a compacta serve bem a telas cheias de tabelas e formulários',
@@ -1629,6 +1629,13 @@ export default {
       font: {
         title: 'Fonte',
         size: 'Tamanho',
+        weight: 'Espessura',
+        weights: {
+          light: 'Fina',
+          regular: 'Normal',
+          bold: 'Negrito',
+        },
+        weight_tip: 'Altera a espessura de todo o texto. Algumas fontes do sistema têm só um negrito; com “Negrito”, os títulos ficam tão grossos quanto o texto e só se distinguem pelo tamanho e pela cor',
       },
       chart: {
         title: 'Gráficos',

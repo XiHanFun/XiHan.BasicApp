@@ -218,7 +218,7 @@ describe('出站订阅：所属账号', () => {
     let selected: null | string = null
     const owner = useOwnerOptions(() => false, () => selected)
     await owner.search('')
-    expect((calls[0]?.body as { filters: unknown[], keyword: unknown })).toMatchObject({
+    expect(calls[0]?.body as { filters: unknown[], keyword: unknown }).toMatchObject({
       filters: [
         { field: 'isSupportMember', operator: 'eq', value: 'false' },
         { field: 'status', operator: 'eq', value: 'Active' },

@@ -18,9 +18,9 @@ import { endpointUrl, uploadForm } from '~/request'
 type WorkflowFormAttachment = components['schemas']['WorkflowFormAttachmentResponse']
 
 /** 正在填或看的是哪张表单：要发起的流程，或一条审批（没有待办时只能看） */
-export type FormAttachmentScope
-  = | { kind: 'launch', name: string, version: number }
-    | { kind: 'approval', instanceId: string, taskId: string | null }
+export type FormAttachmentScope =
+  | { kind: 'launch', name: string, version: number }
+  | { kind: 'approval', instanceId: string, taskId: string | null }
 
 /** 上传端点（multipart 字段 file，不在操作路由表里） */
 export const FORM_ATTACHMENT_UPLOAD_PATH = '/api/workflow-forms/attachments'

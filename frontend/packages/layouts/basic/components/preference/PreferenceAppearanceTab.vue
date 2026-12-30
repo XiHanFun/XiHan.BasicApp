@@ -4,7 +4,7 @@
 -->
 
 <script setup lang="ts">
-import type { UiDensity } from '~/constants'
+import type { FontWeight, UiDensity } from '~/constants'
 import type { useAppStore } from '~/stores'
 import { XhRadioGroupItem, XhRadioGroupItemDescription, XhRadioGroupItemText, XhRadioGroupRoot, XhSwitch } from '@xihan-ui/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -13,7 +13,7 @@ import { XHelpTip as PrefTip, XColorPicker, XInput, XNumberInput, XSegmented, XS
 import { LOADER_CURVES } from '~/components/common/math-curve-loaders'
 import PageLoader from '~/components/common/PageLoader.vue'
 import { desktopNotificationPermission, onDesktopNotificationPermissionChange, requestDesktopNotificationPermission, toast } from '~/composables'
-import { ALL_THEME_COLORS, CHART_PALETTES, DEFAULT_THEME_COLOR, THEME_COLOR_PRESETS, UI_DENSITY_COMFORTABLE, UI_DENSITY_COMPACT } from '~/constants'
+import { ALL_THEME_COLORS, CHART_PALETTES, DEFAULT_THEME_COLOR, FONT_WEIGHTS, THEME_COLOR_PRESETS, UI_DENSITY_COMFORTABLE, UI_DENSITY_COMPACT } from '~/constants'
 import { useTheme } from '~/hooks'
 import { Icon } from '~/iconify'
 
@@ -125,6 +125,12 @@ const densityOptions = computed<Array<{ value: UiDensity, label: string }>>(() =
   },
 ])
 
+// 字重：细 / 标准 / 加粗，选中即预览
+const fontWeightOptions = computed<Array<{ value: FontWeight, label: string }>>(() => FONT_WEIGHTS.map(value => ({
+  value,
+  label: t(`preference.appearance.font.weights.${value}`),
+})))
+
 // 图表配色：四套方案对应组件库的 data-xh-chart-palette。卡片里的色点取八个分类色槽，色点容器写上
 // 自己的方案名，组件库的配色钩子只把这一块换成那套方案，不随当前生效的方案变
 const CHART_SWATCHES = [
@@ -231,8 +237,7 @@ const loaderItems = computed(() =>
   LOADER_CURVES.map(curve => ({
     value: curve.id,
     label: t(`preference.general.animation.loaders.${curve.id}`),
-  })),
-)
+  })))
 </script>
 
 <template>
@@ -413,6 +418,18 @@ const loaderItems = computed(() =>
           />
           <span class="unit-label">px</span>
         </div>
+      </div>
+      <div class="pref-row">
+        <div class="flex gap-1 items-center">
+          <span>{{ t('preference.appearance.font.weight') }}</span>
+          <PrefTip :content="t('preference.appearance.font.weight_tip')" />
+        </div>
+        <XSegmented
+          :value="appStore.fontWeight"
+          :options="fontWeightOptions"
+          size="sm"
+          @update:value="(value) => appStore.setFontWeight(value)"
+        />
       </div>
     </section>
 
@@ -842,7 +859,7 @@ const loaderItems = computed(() =>
   border-color: var(--xh-fg-brand);
   background: color-mix(in srgb, var(--xh-fg-brand) 10%, transparent);
   color: var(--xh-fg-brand);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 /* 图表配色卡片的说明行：一排色点，取这张卡片所写方案的八个分类色槽 */
@@ -916,7 +933,7 @@ const loaderItems = computed(() =>
 
 .transition-item.is-active .item-label {
   color: var(--xh-fg-brand);
-  font-weight: 500;
+  font-weight: var(--xh-font-weight-medium);
 }
 
 .preview-block {

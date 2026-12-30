@@ -79,7 +79,7 @@ interface AppBrandProps {
 
 .app-brand-title {
   font-size: var(--xh-font-size-lg);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   letter-spacing: 0;
   line-height: 1.2;
   color: var(--xh-fg-default);

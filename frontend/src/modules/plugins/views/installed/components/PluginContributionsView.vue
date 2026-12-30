@@ -134,7 +134,7 @@ const operations = computed(() => props.contributions.operations)
 .plugin-contributions__title {
   margin: 0 0 var(--xh-space-1);
   font-size: var(--xh-font-size-sm);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
 }
 

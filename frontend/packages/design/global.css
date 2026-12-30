@@ -27,12 +27,20 @@
     font: inherit;
     cursor: pointer;
   }
+
+  /* 浏览器缺省的 bolder 相对父级算：细档下父级是 300，只加到 400，几乎看不出强调；写成固定的粗体档 */
+  b,
+  strong {
+    font-weight: var(--xh-font-weight-bold);
+  }
 }
 
 @layer base {
   html {
     /* 根字号由 useHtmlStyle 按偏好写成内联百分比，这里不给 */
     font-family: var(--font-family);
+    /* 页面自己的文字从这里继承，随偏好里的粗细走 */
+    font-weight: var(--xh-font-weight-regular);
     color: var(--xh-fg-default);
     background-color: var(--xh-bg-surface);
     scroll-behavior: smooth;

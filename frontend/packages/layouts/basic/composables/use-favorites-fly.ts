@@ -72,7 +72,7 @@ export function flyToFavorites(source: DOMRect | null, payload: FlyPayload): voi
     padding: 'var(--xh-space-1) var(--xh-space-3)',
     borderRadius: '9999px',
     fontSize: 'var(--xh-text-secondary-size)',
-    fontWeight: '500',
+    fontWeight: 'var(--xh-font-weight-medium)',
     lineHeight: 'var(--xh-leading-normal)',
     color: 'hsl(var(--primary-foreground))',
     background: 'var(--xh-color-brand-600)',

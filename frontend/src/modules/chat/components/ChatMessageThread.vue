@@ -112,8 +112,7 @@ const conversationId = computed(() => chatStore.activeConversationId)
 const currentUserId = computed(() => userStore.userInfo?.basicId ?? '')
 const isGroupLike = computed(() =>
   conversation.value?.conversationType === 'Group'
-  || conversation.value?.conversationType === 'Department',
-)
+  || conversation.value?.conversationType === 'Department')
 
 // 单聊：头像带对端的在线点，副行写在线或离线
 const peerUserId = computed(() =>
@@ -245,13 +244,11 @@ const conversationTypeLabel = computed(() => {
 const historyLoading = computed(() =>
   conversationId.value
     ? chatStore.historyLoading[conversationId.value] ?? false
-    : false,
-)
+    : false)
 const hasMoreOlder = computed(() =>
   conversationId.value
     ? chatStore.hasMoreOlder[conversationId.value] ?? false
-    : false,
-)
+    : false)
 
 /** 能不能撤回：本人发的已落库消息、有发言权限，且还在撤回时限内 */
 function canRecall(item: ChatLocalMessage): boolean {

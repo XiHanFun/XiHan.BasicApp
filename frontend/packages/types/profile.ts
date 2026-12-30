@@ -80,27 +80,27 @@ export interface ChangePhoneParams {
  * 个人中心「登录日志」的结果（含认证审计事件）：
  * 后端记的是认证事件 + 成败 + 错误码，由壳层（src/app/context.ts）按事件换成这里的结果；RolesActivated 对应会话角色激活
  */
-export type LoginAuditResult
-  = | 'AccountDisabled'
-    | 'AccountLocked'
-    | 'Failed'
-    | 'ImpersonationEnded'
-    | 'ImpersonationStarted'
-    | 'InvalidCredentials'
-    | 'Logout'
-    | 'MfaBound'
-    | 'MfaUnbound'
-    | 'PasswordChanged'
-    | 'PasswordReset'
-    | 'RecoveryCodesGenerated'
-    | 'RequiresTwoFactor'
-    | 'RolesActivated'
-    | 'SessionRevoked'
-    | 'StepUpVerified'
-    | 'Success'
-    | 'TenantSwitched'
-    | 'TokenRefreshed'
-    | 'TwoFactorFailed'
+export type LoginAuditResult =
+  | 'AccountDisabled'
+  | 'AccountLocked'
+  | 'Failed'
+  | 'ImpersonationEnded'
+  | 'ImpersonationStarted'
+  | 'InvalidCredentials'
+  | 'Logout'
+  | 'MfaBound'
+  | 'MfaUnbound'
+  | 'PasswordChanged'
+  | 'PasswordReset'
+  | 'RecoveryCodesGenerated'
+  | 'RequiresTwoFactor'
+  | 'RolesActivated'
+  | 'SessionRevoked'
+  | 'StepUpVerified'
+  | 'Success'
+  | 'TenantSwitched'
+  | 'TokenRefreshed'
+  | 'TwoFactorFailed'
 
 export interface LoginLogItem {
   loginTime: string

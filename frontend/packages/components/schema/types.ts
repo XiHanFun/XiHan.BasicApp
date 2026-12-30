@@ -20,24 +20,24 @@ export interface SchemaSelectOption<TValue extends string | number = string | nu
 /**
  * 字段数据类型（决定渲染器与默认搜索控件）
  */
-export type SchemaFieldDataType
-  = | 'string'
-    | 'text'
-    | 'number'
-    | 'boolean'
-    | 'enum'
-    | 'date'
-    | 'datetime'
-    | 'money'
-    | 'percent'
-    | 'tag'
-    | 'json'
-    | 'image'
-    | 'file'
-    | 'avatar'
-    | 'email'
-    | 'phone'
-    | 'url'
+export type SchemaFieldDataType =
+  | 'string'
+  | 'text'
+  | 'number'
+  | 'boolean'
+  | 'enum'
+  | 'date'
+  | 'datetime'
+  | 'money'
+  | 'percent'
+  | 'tag'
+  | 'json'
+  | 'image'
+  | 'file'
+  | 'avatar'
+  | 'email'
+  | 'phone'
+  | 'url'
 
 /**
  * 列表字段 Schema —— 页面字段的单一事实源

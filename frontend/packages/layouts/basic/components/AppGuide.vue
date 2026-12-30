@@ -227,7 +227,7 @@ onBeforeUnmount(() => {
 }
 
 .app-guide__chapter {
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-brand);
 }
 

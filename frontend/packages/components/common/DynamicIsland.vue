@@ -808,7 +808,7 @@ onBeforeUnmount(() => {
   background: transparent;
   color: inherit;
   font-size: var(--xh-font-size-sm);
-  font-weight: 500;
+  font-weight: var(--xh-font-weight-medium);
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -921,7 +921,7 @@ onBeforeUnmount(() => {
   border-radius: var(--xh-shape-pill);
   background: color-mix(in srgb, var(--xh-fg-on-media-chrome) 16%, transparent);
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 /* ============ 展开层：活动面板 ============ */

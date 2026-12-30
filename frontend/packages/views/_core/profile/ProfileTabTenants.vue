@@ -187,7 +187,7 @@ onMounted(loadTenants)
 .pf-tenant-logo {
   overflow: hidden;
   font-size: var(--xh-font-size-sm);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 .pf-tenant-actions {

@@ -538,7 +538,7 @@ ${parts.join(t('tabbar.tab_hint_sep'))}`
   flex-shrink: 0;
   margin: 0 2px;
   opacity: 0.4;
-  font-weight: 400;
+  font-weight: var(--xh-font-weight-regular);
 }
 
 /* 标签上的关闭与取消固定：组件库纯图标钮压到 lg 字形档的小圆，前景随标签字色；

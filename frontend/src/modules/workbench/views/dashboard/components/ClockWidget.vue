@@ -38,8 +38,7 @@ const date = computed(() =>
     day: 'numeric',
     weekday: 'long',
     timeZone: appStore.appTimezone,
-  }),
-)
+  }))
 const greeting = computed(() => {
   const h = Number(formatDateTime(now.value, appStore.appTimezone, 'H'))
   if (h < 11)

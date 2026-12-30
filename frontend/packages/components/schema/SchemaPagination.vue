@@ -53,8 +53,7 @@ const sizeOptions = computed(() =>
   props.pageSizes.map(size => ({
     value: String(size),
     label: t('component.pagination.per_page', { size }),
-  })),
-)
+  })))
 
 const sizeValue = computed(() => [
   String(props.pageSize),

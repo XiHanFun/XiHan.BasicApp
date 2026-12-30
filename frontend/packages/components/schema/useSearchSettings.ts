@@ -115,16 +115,14 @@ export function useSearchSettings(
     settings.value
       .filter(s => s.visible && s.pinned)
       .map(s => fieldMap.value.get(s.key))
-      .filter((f): f is ListFieldSchema => !!f),
-  )
+      .filter((f): f is ListFieldSchema => !!f))
 
   /** 高级搜索字段（可见 + 未 pinned，按当前顺序） */
   const advancedFields = computed<ListFieldSchema[]>(() =>
     settings.value
       .filter(s => s.visible && !s.pinned)
       .map(s => fieldMap.value.get(s.key))
-      .filter((f): f is ListFieldSchema => !!f),
-  )
+      .filter((f): f is ListFieldSchema => !!f))
 
   /** 常驻显示，或收进高级区 */
   function togglePin(key: string, value: boolean) {

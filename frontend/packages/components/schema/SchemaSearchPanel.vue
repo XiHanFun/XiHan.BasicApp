@@ -48,8 +48,7 @@ const effectiveAdvancedFields = computed(() =>
         ...props.commonFields,
         ...props.advancedFields,
       ]
-    : props.advancedFields,
-)
+    : props.advancedFields)
 
 const hasAdvanced = computed(() => effectiveAdvancedFields.value.length > 0)
 
@@ -157,7 +156,7 @@ function toggleExpand() {
 /* 搜索标题：小字号、常规字重 */
 .xh-search__label {
   font-size: var(--xh-font-size-xs);
-  font-weight: 400;
+  font-weight: var(--xh-font-weight-regular);
   color: var(--xh-fg-subtle);
 }
 

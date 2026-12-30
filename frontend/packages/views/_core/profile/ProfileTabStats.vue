@@ -145,8 +145,7 @@ const heatRange = computed(() => {
 })
 
 const heatmapData = computed<HeatmapPoint[]>(() =>
-  [...countByDate.value].map(([date, count]) => ({ date, count })),
-)
+  [...countByDate.value].map(([date, count]) => ({ date, count })))
 
 /**
  * 五档的下界，严格升序。用分位而不是固定阈值，稀疏数据也能拉开层次
@@ -394,7 +393,7 @@ const recentTimes = computed(() => {
 
 .pf-stat-card__value {
   font-size: var(--xh-font-size-lg);
-  font-weight: 700;
+  font-weight: var(--xh-font-weight-bold);
   line-height: 1.2;
   color: var(--xh-fg-default);
   font-variant-numeric: tabular-nums;
@@ -435,7 +434,7 @@ const recentTimes = computed(() => {
 
 .pf-period__title {
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-brand);
   margin-bottom: 6px;
 }
@@ -451,7 +450,7 @@ const recentTimes = computed(() => {
 }
 
 .pf-period__row b {
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -459,7 +458,7 @@ const recentTimes = computed(() => {
 
 .pf-period__row b {
   color: var(--xh-fg-default);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 @media (max-width: 768px) {

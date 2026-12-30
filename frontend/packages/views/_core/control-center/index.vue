@@ -289,7 +289,7 @@ onMounted(loadTenants)
 
 .cc-brand__title {
   font-size: var(--xh-font-size-lg);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
 }
 
@@ -324,7 +324,7 @@ onMounted(loadTenants)
 .cc-title {
   margin: 0 0 6px;
   font-size: var(--xh-font-size-2xl);
-  font-weight: 700;
+  font-weight: var(--xh-font-weight-bold);
   color: var(--xh-fg-default);
 }
 
@@ -353,14 +353,14 @@ onMounted(loadTenants)
   gap: var(--xh-space-2);
   align-items: center;
   font-size: var(--xh-font-size-md);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
 }
 
 .cc-group-label {
   margin-bottom: 8px;
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -423,7 +423,7 @@ onMounted(loadTenants)
   height: 40px;
   overflow: hidden;
   font-size: var(--xh-font-size-md);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-brand);
   background: color-mix(in srgb, var(--xh-fg-brand) 12%, transparent);
   border-radius: var(--xh-shape-sheet);
@@ -439,7 +439,7 @@ onMounted(loadTenants)
   gap: var(--xh-space-2);
   align-items: center;
   font-size: var(--xh-font-size-md);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
 }
 

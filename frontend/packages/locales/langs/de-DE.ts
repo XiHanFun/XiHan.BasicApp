@@ -1612,7 +1612,7 @@ export default {
       },
       density: {
         title: 'Dichte',
-        level: 'Oberflächendichte',
+        level: 'Oberfläche',
         comfortable: 'Komfortabel',
         compact: 'Kompakt',
         tip: 'Schaltet die Gesamtstufe von Steuerelementhöhe, Innenabstand und Listenzeilenabstand um; Kompakt passt zu tabellen- und formularlastiger Verwaltungsarbeit',
@@ -1629,6 +1629,13 @@ export default {
       font: {
         title: 'Schriftart',
         size: 'Größe',
+        weight: 'Stärke',
+        weights: {
+          light: 'Leicht',
+          regular: 'Normal',
+          bold: 'Fett',
+        },
+        weight_tip: 'Ändert die Strichstärke des gesamten Textes. Manche Systemschriften haben nur einen fetten Schnitt; bei „Fett“ wirken Überschriften dann so kräftig wie der Fließtext und unterscheiden sich nur in Größe und Farbe',
       },
       chart: {
         title: 'Diagramme',

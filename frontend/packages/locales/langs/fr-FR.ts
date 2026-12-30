@@ -1612,7 +1612,7 @@ export default {
       },
       density: {
         title: 'Densité',
-        level: 'Densité de l\'interface',
+        level: 'Interface',
         comfortable: 'Confortable',
         compact: 'Compacte',
         tip: 'Change l\'échelle globale de la hauteur des contrôles, des marges et de l\'espacement des lignes ; la densité compacte convient aux écrans riches en tableaux et formulaires',
@@ -1629,6 +1629,13 @@ export default {
       font: {
         title: 'Police',
         size: 'Taille',
+        weight: 'Graisse',
+        weights: {
+          light: 'Fine',
+          regular: 'Normale',
+          bold: 'Grasse',
+        },
+        weight_tip: 'Change la graisse de tout le texte. Certaines polices système n\'ont qu\'un seul gras ; avec « Grasse », les titres sont aussi épais que le texte et ne s\'en distinguent que par la taille et la couleur',
       },
       chart: {
         title: 'Graphiques',

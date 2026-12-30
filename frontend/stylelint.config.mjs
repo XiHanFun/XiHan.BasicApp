@@ -5,6 +5,7 @@
 // ④ 过渡逐个列出要动的属性，不写 all
 // ⑤ 原生滚动条只在 packages/design/scrollbar.css 里给
 // ⑥ 字号取 --xh-font-size-* / --xh-text-*-size，不写 px、rem 这类绝对单位（em、百分比与容器单位照常）
+// ⑦ 字重取 --xh-font-weight-* / --xh-text-*-weight，不写数字，也不写 normal、bold，否则不随偏好里的粗细走
 // 令牌定义（variables.css、xihan-ui.css、Tailwind 主题）本身就在映射配色，不受颜色一条约束
 
 /** 圆角、内距、间隙三族属性：长度只能来自令牌 */
@@ -53,6 +54,8 @@ function disallowedListMessage(property, value) {
     return `${property} 的取值 "${value}" 里有字面色值或应用配色变量：改用 --xh-* 语义令牌`
   if (property === 'font-size')
     return `font-size 的取值 "${value}" 写了绝对单位：改用 var(--xh-font-size-…) 或 var(--xh-text-…-size)，随偏好里的字号走`
+  if (property === 'font-weight')
+    return `font-weight 的取值 "${value}" 是写死的字重：改用 var(--xh-font-weight-…)，随偏好里的粗细走`
   if (property.startsWith('scrollbar'))
     return `${property} 的取值 "${value}"：原生滚动条只在 packages/design/scrollbar.css 里给，藏条写 scrollbar-width: none`
   return `${property} 是物理方向属性：改用逻辑属性`
@@ -66,6 +69,7 @@ const DISALLOWED = {
   [asKey(COLOR_PROP)]: [RAW_COLOR],
   '/^--/': [RAW_COLOR],
   'font-size': [ABSOLUTE_FONT_SIZE],
+  'font-weight': [/^(?:\d+|normal|bold)$/],
 }
 
 const SCROLLBAR_DISALLOWED = {

@@ -172,8 +172,7 @@ const currentComponentProps = computed(() =>
     ? { profile: profile.value }
     : activeTab.value === 'devices'
       ? { notMe: route.query.notMe === '1' }
-      : {},
-)
+      : {})
 
 /** 切到一个子页签 */
 function selectTab(key: string) {
@@ -314,7 +313,7 @@ onMounted(loadProfile)
 
 .pc__identity-name {
   font-size: var(--xh-font-size-md);
-  font-weight: 700;
+  font-weight: var(--xh-font-weight-bold);
   color: var(--xh-fg-default);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -349,7 +348,7 @@ onMounted(loadProfile)
 .pc__nav-group-title {
   padding: var(--xh-space-0_5) var(--xh-space-2_5) var(--xh-space-1_5);
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-muted);
 }
 
@@ -376,7 +375,7 @@ onMounted(loadProfile)
 
 .pc__nav-item.is-active {
   background: var(--xh-bg-subtle-hover);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
 }
 
 /* GitHub 式激活指示条 */

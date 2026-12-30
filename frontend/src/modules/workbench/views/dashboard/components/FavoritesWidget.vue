@@ -59,8 +59,7 @@ const links = computed(() =>
     icon: resolveIcon(fav.icon),
     to: fav.path,
     color: QUICK_PALETTE[index % QUICK_PALETTE.length] ?? 'var(--xh-color-blue-500)',
-  })),
-)
+  })))
 
 /** 跳到收藏的页面；路由被拦下或取消不当作错误 */
 function go(path: string) {

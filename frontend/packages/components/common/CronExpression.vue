@@ -123,8 +123,7 @@ const fields = reactive<Record<CronFieldKey, CronFieldState>>({
   week: createCronField(0),
 })
 const tabCollection = computed<TabsNode[]>(() =>
-  activeFieldDefs.value.map(def => ({ value: def.key, label: def.label })),
-)
+  activeFieldDefs.value.map(def => ({ value: def.key, label: def.label })))
 
 const activeTab = ref<CronFieldKey>('minute')
 
@@ -572,7 +571,7 @@ function onPresetChange(v: string | null): void {
 
 .cron-preview-title {
   font-size: var(--xh-font-size-xs);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-muted);
   margin-bottom: var(--xh-space-1);
 }

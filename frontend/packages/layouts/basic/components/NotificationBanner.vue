@@ -203,7 +203,7 @@ function onDetail(item: AppUserInboxDisplayItem): void {
 .notif-banner__title {
   overflow: hidden;
   min-width: 0;
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   font-size: var(--xh-font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -11,10 +11,12 @@ import {
   CHART_PALETTE_KEY,
   DEFAULT_CHART_PALETTE,
   DEFAULT_FONT_SIZE,
+  DEFAULT_FONT_WEIGHT,
   DEFAULT_THEME,
   DEFAULT_THEME_COLOR,
   DEFAULT_UI_DENSITY,
   DEFAULT_UI_RADIUS,
+  FONT_WEIGHT_KEY,
   FROSTED_GLASS_INTENSITY_KEY,
   THEME_AUTO,
   THEME_COLOR_KEY,
@@ -44,6 +46,7 @@ describe('默认值', () => {
     expect(store.themeColor).toBe(DEFAULT_THEME_COLOR)
     expect(store.uiRadius).toBe(DEFAULT_UI_RADIUS)
     expect(store.fontSize).toBe(DEFAULT_FONT_SIZE)
+    expect(store.fontWeight).toBe(DEFAULT_FONT_WEIGHT)
     expect(store.uiDensity).toBe(DEFAULT_UI_DENSITY)
   })
 
@@ -182,6 +185,31 @@ describe('界面密度切换', () => {
 
     expect(store.uiDensity).toBe(UI_DENSITY_COMPACT)
     expect(localStorage.getItem(UI_DENSITY_KEY)).toBe(JSON.stringify(UI_DENSITY_COMPACT))
+  })
+})
+
+describe('字重', () => {
+  it('setFontWeight 写入并落地，本地已存的值在新会话里还原', () => {
+    const store = freshStore()
+
+    store.setFontWeight('light')
+
+    expect(store.fontWeight).toBe('light')
+    expect(localStorage.getItem(FONT_WEIGHT_KEY)).toBe(JSON.stringify('light'))
+    expect(freshStore().fontWeight).toBe('light')
+  })
+
+  it('偏好抽屉的草稿同样管着它：放弃草稿后回到原值，不落地', async () => {
+    const store = freshStore()
+    store.beginPreferenceDraft()
+    store.setFontWeight('bold')
+    await nextTick()
+
+    store.discardPreferenceDraft()
+    await nextTick()
+
+    expect(store.fontWeight).toBe(DEFAULT_FONT_WEIGHT)
+    expect(localStorage.getItem(FONT_WEIGHT_KEY)).toBeNull()
   })
 })
 

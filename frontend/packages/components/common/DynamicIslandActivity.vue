@@ -218,11 +218,11 @@ const barActions = computed(() => props.task.actionLayout === 'bar')
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--xh-font-size-sm);
-  font-weight: 500;
+  font-weight: var(--xh-font-weight-medium);
 }
 
 .dia--card .dia__label {
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-on-media-chrome);
 }
 

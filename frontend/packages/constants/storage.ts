@@ -45,6 +45,7 @@ export const WATERMARK_ENABLED_KEY = `${STORAGE_PREFIX}watermark_enabled`
 export const WATERMARK_TEXT_KEY = `${STORAGE_PREFIX}watermark_text`
 export const UI_RADIUS_KEY = `${STORAGE_PREFIX}ui_radius`
 export const FONT_SIZE_KEY = `${STORAGE_PREFIX}font_size`
+export const FONT_WEIGHT_KEY = `${STORAGE_PREFIX}font_weight`
 export const UI_DENSITY_KEY = `${STORAGE_PREFIX}ui_density`
 export const CHART_PALETTE_KEY = `${STORAGE_PREFIX}chart_palette`
 export const CHART_ANIMATE_IN_VIEW_KEY = `${STORAGE_PREFIX}chart_animate_in_view`

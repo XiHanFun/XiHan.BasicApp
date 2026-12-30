@@ -15,7 +15,7 @@ import DiagramFrame from "../diagram-kit/DiagramFrame.vue";
       <div class="xd-layer-label">写到根元素<small>&lt;html&gt;</small></div>
       <div class="xd-row">
         <div class="xd-node"><strong>useTheme</strong><small><code>--primary</code> 与 <code>--xh-color-brand-*</code> 色阶、Material You 色调、<code>--radius</code> / <code>--radius-card</code></small></div>
-        <div class="xd-node"><strong>useHtmlStyle</strong><small><code>.dark</code> / <code>.light</code>、<code>data-theme</code>、<code>data-density</code>、<code>data-contrast</code>、<code>data-xh-chart-palette</code>、根字号、灰度与色弱滤镜</small></div>
+        <div class="xd-node"><strong>useHtmlStyle</strong><small><code>.dark</code> / <code>.light</code>、<code>data-theme</code>、<code>data-density</code>、<code>data-font-weight</code>、<code>data-contrast</code>、<code>data-xh-chart-palette</code>、根字号、灰度与色弱滤镜</small></div>
       </div>
     </div>
     <div class="xd-arrow is-down" />

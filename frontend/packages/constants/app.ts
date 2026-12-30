@@ -63,6 +63,18 @@ export type UiDensity = (typeof UI_DENSITIES)[number]
 /** 缺省宽松：组件库的宽松档即字段 28 / 按钮 32 */
 export const DEFAULT_UI_DENSITY: UiDensity = UI_DENSITY_COMFORTABLE
 
+// ==================== 字重 ====================
+
+/**
+ * 全站文字的粗细：细 / 标准 / 加粗
+ *
+ * 只分三档：界面用系统字体，微软雅黑只有细、常规、粗三种字形，再细分也看不出差别
+ */
+export const FONT_WEIGHTS = ['light', 'regular', 'bold'] as const
+export type FontWeight = (typeof FONT_WEIGHTS)[number]
+/** 缺省标准：不写 data-font-weight 时就是组件库的字重 */
+export const DEFAULT_FONT_WEIGHT: FontWeight = 'regular'
+
 // ==================== 图表 ====================
 
 /** 对应 XiHan.UI 的 data-xh-chart-palette：主题单色 / 多彩分类 / 柔和品牌 / 莫兰迪柔彩，整套换掉图表的分类色槽与色块内文字 */

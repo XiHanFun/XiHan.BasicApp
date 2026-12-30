@@ -358,7 +358,7 @@ watch(visible, (open, was) => {
 .drawer-title {
   padding-inline-end: 0;
   font-size: var(--xh-font-size-lg);
-  font-weight: 600;
+  font-weight: var(--xh-font-weight-semibold);
   color: var(--xh-fg-default);
 }
 
