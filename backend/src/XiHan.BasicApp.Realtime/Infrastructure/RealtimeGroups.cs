@@ -47,5 +47,17 @@ internal static class RealtimeGroups
     /// <param name="userId">用户</param>
     /// <param name="side">侧</param>
     /// <returns>会话、用户、用户在这一侧、这一侧四个组</returns>
-    public static string[] Of(Guid sessionId, Guid userId, string side) => [Session(sessionId), User(userId), UserIn(side, userId), Side(side)];
+    public static string[] Of(Guid sessionId, Guid userId, string side) => [Session(sessionId), .. BesidesSession(userId, side)];
+
+    /// <summary>
+    /// 一条连接在会话组以外的组
+    /// </summary>
+    /// <remarks>
+    /// 吊销会话时先离开的就是这些。会话组留到连接断开：<c>ForceLogout</c> 按会话组发，配了 Redis 时发送与移出组走背板的两个频道、
+    /// 各排各的队，移出组可能先处理，会话组也移出的话通知就送不到了
+    /// </remarks>
+    /// <param name="userId">用户</param>
+    /// <param name="side">侧</param>
+    /// <returns>用户、用户在这一侧、这一侧三个组</returns>
+    public static string[] BesidesSession(Guid userId, string side) => [User(userId), UserIn(side, userId), Side(side)];
 }

@@ -37,9 +37,9 @@ public sealed record RealtimeConnection(string ConnectionId, string Hub, Guid Se
     public IReadOnlyCollection<string> ExtraGroups => [.. _groups.Keys];
 
     /// <summary>
-    /// 它所在的全部组：会话、用户、用户在当前侧、当前侧，再加 Hub 另外加入的组
+    /// 会话组以外它所在的组：用户、用户在当前侧、当前侧，再加 Hub 另外加入的组
     /// </summary>
-    public IReadOnlyList<string> AllGroups => [.. RealtimeGroups.Of(SessionId, UserId, Side), .. _groups.Keys];
+    public IReadOnlyList<string> GroupsBesidesSession => [.. RealtimeGroups.BesidesSession(UserId, Side), .. _groups.Keys];
 
     /// <summary>
     /// 记下 Hub 另外让它加入的一个组

@@ -20,7 +20,8 @@ internal sealed record RealtimeNode(string Id)
 /// 移出与断开连接（单例）
 /// </summary>
 /// <remarks>
-/// 先把连接移出全部组（之后的推送不再送到它），宽限之后再断开：先发出的 <c>ForceLogout</c> 还在连接的发送缓冲里（长轮询要等下一次轮询取走，宽限里由 <see cref="SessionAuthenticationFilter"/> 放行），立即断开会把它丢掉
+/// 先把连接移出会话组以外的组（之后给用户、给这一侧的推送不再送到它），宽限之后再断开，会话组随断开离开：先发出的 <c>ForceLogout</c> 按会话组送达，见 <see cref="RealtimeGroups.BesidesSession"/>
+/// 宽限是因为 <c>ForceLogout</c> 还在连接的发送缓冲里（长轮询要等下一次轮询取走，宽限里由 <see cref="SessionAuthenticationFilter"/> 放行），立即断开会把它丢掉
 /// 移出组走 Hub 的组管理，配了 Redis 时经背板对别的实例上的连接同样生效；断开只能断本实例上的连接
 /// </remarks>
 /// <param name="registry">本实例的连接登记</param>
@@ -56,10 +57,10 @@ internal sealed class ConnectionCloser(ConnectionRegistry registry, RealtimeHubC
     public async Task CloseLocalAsync(IReadOnlyCollection<Guid> sessionIds)
     {
         var connections = registry.OfSessions(sessionIds);
-        // 先移出全部组，之后的推送就送不到它们了
+        // 先移出会话组以外的组，之后的推送就送不到它们了；会话组留着，强制下线通知可能还没处理到
         foreach (var connection in connections)
         {
-            await RemoveFromGroupsAsync(connection.Hub, connection.ConnectionId, connection.AllGroups).ConfigureAwait(false);
+            await RemoveFromGroupsAsync(connection.Hub, connection.ConnectionId, connection.GroupsBesidesSession).ConfigureAwait(false);
         }
 
         CloseLater(connections);
