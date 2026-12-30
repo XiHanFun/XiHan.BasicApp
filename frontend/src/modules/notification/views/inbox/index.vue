@@ -279,7 +279,7 @@ onDeactivated(() => {
       </XhCardContent>
     </XhCardRoot>
 
-    <!-- 工具条：与列表页同一张卡——页面操作（全部已读）靠左，计数与刷新靠右 -->
+    <!-- 工具条：与列表页同一排法——页面操作（全部已读）靠左，计数与刷新靠右；下面是一条条消息，没有表格卡片可并，自成一张卡 -->
     <XhCardRoot class="inbox-card inbox-card--toolbar" variant="outline">
       <XhCardContent>
         <div class="inbox-toolbar">
@@ -390,7 +390,7 @@ onDeactivated(() => {
   min-height: 0;
 }
 
-/* 两张卡的内边距与列表页的搜索卡、工具条卡同档（SchemaPage 的 .xh-schema-card） */
+/* 卡片内边距与列表页同档（SchemaPage 的 .xh-schema-card），工具条只有一行按钮，竖向再收一档 */
 .inbox-card {
   --xh-card-p: var(--xh-surface-pad-md) var(--xh-surface-pad-lg);
 

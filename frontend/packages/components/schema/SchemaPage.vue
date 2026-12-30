@@ -929,9 +929,10 @@ const skeletonColumns = computed(() => {
       </XhCardRoot>
     </Transition>
 
-    <!-- 操作工具栏：页面级操作按钮 + 内置工具（刷新/导入/导出/列设置/全屏） -->
-    <XhCardRoot class="xh-schema-card xh-schema-card--toolbar" variant="outline" style="overflow: visible" data-guide="schema.toolbar">
-      <XhCardContent>
+    <!-- 工具条与表格同一张定高卡片（flex-1 + height:0）：工具条在上按自身高度，余下的高度都给表格 -->
+    <XhCardRoot class="xh-schema-card flex-1" variant="outline" style="height: 0">
+      <!-- 操作工具栏：页面级操作按钮 + 内置工具（刷新/导入/导出/列设置/全屏） -->
+      <XhCardContent class="xh-schema-card__toolbar" data-guide="schema.toolbar">
         <SchemaActionPanel :actions="schema.actions ?? []" @action="onPageAction">
           <!-- 页面自定义的前置标签（如主从页的当前对象名） -->
           <template v-if="$slots['toolbar-leading']" #leading>
@@ -1013,11 +1014,9 @@ const skeletonColumns = computed(() => {
           </template>
         </SchemaActionPanel>
       </XhCardContent>
-    </XhCardRoot>
 
-    <!-- 表格容器：定高卡片（flex-1 + height:0），卡片体成为定高 flex 列，滚动只发生在表格内部 -->
-    <XhCardRoot class="xh-schema-card flex-1" variant="outline" style="height: 0" data-guide="schema.table">
-      <XhCardContent class="xh-schema-card__body--table">
+      <!-- 表格容器：占满余下高度的 flex 列，滚动只发生在表格内部 -->
+      <XhCardContent class="xh-schema-card__body--table" data-guide="schema.table">
         <!-- 列表骨架屏：列宽/行高对应真实表格，逐行逐列，形似即将加载出来的数据
              开着表格设置同步时也等后端那份回来，免得先按本地旧的列顺序、显隐与宽度摆出表格再换 -->
         <!-- 骨架即撤、表格淡入 -->
@@ -1200,22 +1199,25 @@ const skeletonColumns = computed(() => {
 </template>
 
 <style scoped>
-/* 卡片内边距：Card 皮肤把内边距放在根上（--xh-card-p，缺省 surface-pad-lg），管理页三块卡片走更紧的档
+/* 卡片内边距：Card 皮肤把内边距放在根上（--xh-card-p，缺省 surface-pad-lg），管理页的卡片走更紧的档
  * 只改这一个公开槽，随密度轴换档（紧凑 8/12、宽松 12/16）；不要再给 content 叠一层内边距，会双倍 */
 .xh-schema-card {
   --xh-card-p: var(--xh-surface-pad-md) var(--xh-surface-pad-lg);
 }
 
-/* 工具条一行按钮，竖向再收一档 */
-.xh-schema-card--toolbar {
-  --xh-card-p: var(--xh-surface-pad-sm) var(--xh-surface-pad-lg);
+/* 工具条：高度随按钮，下边不留内衬，与表格的间隔由表格那一段的上内衬给 */
+.xh-schema-card__toolbar {
+  flex: none;
+  padding-block-end: 0;
 }
 
-/* 表格卡片：卡片体成为定高 flex 列，内部滚动 */
+/* 表格那一段：占满余下高度的 flex 列，内部滚动；上内衬收一档，工具条与表格靠得近，看得出是一组 */
 .xh-schema-card__body--table {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  height: 100%;
+  min-height: 0;
+  padding-block-start: var(--xh-surface-pad-sm);
 }
 
 /* 列表骨架屏：列宽/行高对应真实表格，单元格内边距 + 行分割线还原表格观感，填满表格区并裁剪溢出 */
