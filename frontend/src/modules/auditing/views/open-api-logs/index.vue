@@ -181,8 +181,8 @@ const fields = computed<ListFieldSchema[]>(() => [
     title: t('auditing.common.trace_id'),
     dataType: 'string',
     advancedSearch: true,
-    visible: false,
-    minWidth: 260,
+    exportable: true,
+    minWidth: 300,
     order: 14,
   },
   {

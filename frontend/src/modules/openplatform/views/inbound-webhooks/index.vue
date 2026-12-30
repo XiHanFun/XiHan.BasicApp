@@ -175,10 +175,9 @@ const fields = computed<ListFieldSchema[]>(() => [
     key: 'traceId',
     title: t('openplatform.inbound_webhooks.trace_id'),
     dataType: 'string',
-    visible: false,
     advancedSearch: true,
     exportable: true,
-    minWidth: 260,
+    minWidth: 300,
     order: 14,
   },
 ])
