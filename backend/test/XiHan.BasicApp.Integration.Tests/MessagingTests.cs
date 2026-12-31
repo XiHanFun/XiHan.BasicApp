@@ -162,11 +162,11 @@ public sealed class MessagingTests : IDisposable
         // 邮件、短信与机器人消息的品牌名 brand 取站点设置的系统名
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "Acme" }, platform)).Status);
 
-        // 模板：平台种子的邮件与短信 8 份、机器人 20 份，各 10 种语言；语法错误与同渠道同编码同语言拒绝
-        Assert.Equal(280, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
+        // 模板：平台种子的邮件与短信 8 份、机器人 21 份，各 10 种语言；语法错误与同渠道同编码同语言拒绝
+        Assert.Equal(290, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
         // 按语言筛选：能选几种，不认识的报错
         var (_, some) = await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"page":{"index":1,"size":100},"filters":[{"field":"language","operator":"in","value":"ja-JP,de-DE"}]}""", platform);
-        Assert.Equal(56, some.GetProperty("total").GetInt32());
+        Assert.Equal(58, some.GetProperty("total").GetInt32());
         Assert.Equal(["de-DE", "ja-JP"], some.GetProperty("items").EnumerateArray().Select(static t => t.GetProperty("language").GetString()!).Distinct().Order(StringComparer.Ordinal));
         Assert.Equal("NOTIFICATION_VALIDATION_005", await CodeAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"filters":[{"field":"language","operator":"in","value":"ja-JP,xx-XX"}]}""", platform));
         Assert.Equal("NOTIFICATION_VALIDATION_007", await CodeAsync(server, HttpMethod.Post, "/api/message-templates", new { code = "broken", channel = "Email", name = "Broken", content = "{{ if }}" }, platform));
@@ -275,7 +275,7 @@ public sealed class MessagingTests : IDisposable
         // 租户一侧：平台的模板看得到、改不了，同编码模板覆盖平台的，没有自己的配置即用平台缺省；记录只看本侧
         const string EmailInChinese = """{"keyword":"email-notification","filters":[{"field":"language","operator":"eq","value":"zh-CN"}]}""";
         var shared = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", """{"page":{"index":1,"size":50}}""", tenant)).Body;
-        Assert.Equal(282, shared.GetProperty("total").GetInt32());
+        Assert.Equal(292, shared.GetProperty("total").GetInt32());
         Assert.All(shared.GetProperty("items").EnumerateArray(), static t => Assert.True(t.GetProperty("isPlatform").GetBoolean()));
         var platformEmail = Assert.Single((await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", EmailInChinese, tenant)).Body.GetProperty("items").EnumerateArray()).GetProperty("id").GetString()!;
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Get, $"/api/message-templates/{platformEmail}", null, tenant)).Status);
@@ -285,7 +285,7 @@ public sealed class MessagingTests : IDisposable
         var both = (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", EmailInChinese, tenant)).Body.GetProperty("items").EnumerateArray().ToDictionary(static t => t.GetProperty("id").GetString()!, static t => t.GetProperty("isPlatform").GetBoolean());
         Assert.Equal(new Dictionary<string, bool> { [platformEmail] = true, [ours] = false }, both);
         Assert.Equal("Html", (await SendAsync(server, HttpMethod.Get, $"/api/message-templates/{platformEmail}", null, tenant)).Body.GetProperty("contentFormat").GetString());
-        Assert.Equal(282, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
+        Assert.Equal(292, (await SendAsync(server, HttpMethod.Post, "/api/message-templates:list", "{}", platform)).Body.GetProperty("total").GetInt32());
         var dana = await CreatedAsync(server, "/api/users", new { userName = "dana", displayName = "Dana", password = "Pass@123456", email = "dana@example.com" }, tenant);
         // 品牌名取发送这一侧的站点设置：租户设了自己的系统名即用它
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(server, HttpMethod.Put, "/api/site", new { name = "Contoso Mail" }, tenant)).Status);
