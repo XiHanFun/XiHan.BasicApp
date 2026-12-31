@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 从后端导出的 contracts/openapi.json 生成前端契约层：
-//   packages/contracts/types.ts        openapi-typescript 的类型（paths / components / operations）
+//   packages/contracts/types.ts        请求、响应与具名类型（components / operations），由 contract-types.ts 写出
 //   packages/contracts/operations.ts   路由表 + 按资源分组的调用函数（users.create → invoke(...)）
 //   packages/contracts/permissions.ts  权限码字面量联合、操作 → 权限 / 策略映射、权限定义表
 //   packages/contracts/enums.ts        字符串枚举的成员数组与类型
@@ -10,8 +10,8 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import openapiTS, { astToString } from 'openapi-typescript'
 import { renderHeader } from './check-headers.mjs'
+import { renderTypes } from './contract-types.ts'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE = join(ROOT, 'contracts', 'openapi.json')
@@ -99,7 +99,7 @@ function emitOperations(operations) {
   lines.push(`type JsonBody<T> = T extends { content: { 'application/json': infer B } } ? B : never`)
   lines.push(`type Params<T> = T extends { parameters: infer P } ? (P extends { path: infer A } ? (A extends object ? A : object) : object) & (P extends { query?: infer Q } ? (Q extends object ? Q : object) : object) : object`)
   lines.push(`/** 操作的请求类型：有请求体取请求体，否则是路由值与查询串的并集 */`)
-  // 没有请求体的操作（GET / DELETE，openapi-typescript 生成 requestBody?: never）取路由值与查询串；有请求体（必填或可选）取请求体
+  // 没有请求体的操作（GET / DELETE，类型里是 requestBody?: never）取路由值与查询串；有请求体（必填或可选）取请求体
   lines.push(`type BodyOf<T> = T extends { requestBody?: infer R } ? JsonBody<NonNullable<R>> : never`)
   lines.push(`export type RequestOf<Id extends OperationId> = [BodyOf<operations[Id]>] extends [never] ? Params<operations[Id]> : BodyOf<operations[Id]>`)
   lines.push(`type SuccessCode<Id extends OperationId> = (typeof routes)[Id]['success']`)
@@ -270,15 +270,14 @@ function emitRealtime(manifest) {
   return lines.join('\n')
 }
 
-/** 生成 types.ts：openapi-typescript 按文档给出的全部类型 */
-async function emitTypes(doc) {
-  const ast = await openapiTS(doc, { exportType: false, alphabetize: false })
-  return `${HEADER}/* eslint-disable */\n${astToString(ast)}`
+/** 生成 types.ts：具名类型，以及每个操作的参数、请求体与响应 */
+function emitTypes(doc) {
+  return `${HEADER}/* eslint-disable */\n${renderTypes(doc)}`
 }
 
 const operations = collectOperations(document)
 const outputs = {
-  'types.ts': await emitTypes(document),
+  'types.ts': emitTypes(document),
   'operations.ts': emitOperations(operations),
   'permissions.ts': emitPermissions(document, operations),
   'enums.ts': emitEnums(collectEnums(document)),
