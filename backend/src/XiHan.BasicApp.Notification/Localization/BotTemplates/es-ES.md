@@ -68,6 +68,9 @@ El idioma ha cambiado a {{ language }}.
 <!-- bot-language-unknown -->
 Idioma «{{ language }}» desconocido. Elija uno con los botones de abajo o envíe /language con un código de idioma (por ejemplo, `/language en-US`).
 
+<!-- bot-relay-timeout -->
+No hubo respuesta después de {{ minutes }} minutos.
+
 <!-- bot-button-done -->
 {{ result }}
 Gestionado por: {{ if user_name }}{{ user_name }} (`{{ user_id }}`){{ else }}`{{ user_id }}`{{ end }}

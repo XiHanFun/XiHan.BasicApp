@@ -415,4 +415,38 @@ public static class NotificationErrors
     /// 机器人消息上的动作不再登记（所在的包已停用）
     /// </summary>
     public const string BotActionMissing = "NOTIFICATION_UNAVAILABLE_007";
+
+    /// <summary>
+    /// Telegram 中转规则不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string TelegramRelayRuleNotFound = "NOTIFICATION_NOTFOUND_013";
+
+    /// <summary>
+    /// 中转规则的名单里有一项不是用户名或用户 ID
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>field</c>（<c>sourceSenders</c> 或 <c>targetSenders</c>）、<c>item</c>
+    /// </remarks>
+    public const string TelegramRelaySendersInvalid = "NOTIFICATION_VALIDATION_022";
+
+    /// <summary>
+    /// 中转规则的「只转哪些」不是正确的正则
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>detail</c>
+    /// </remarks>
+    public const string TelegramRelayPatternInvalid = "NOTIFICATION_VALIDATION_023";
+
+    /// <summary>
+    /// 中转规则的两个群要是不同的群，ID 都是负数
+    /// </summary>
+    public const string TelegramRelayChatsInvalid = "NOTIFICATION_VALIDATION_024";
+
+    /// <summary>
+    /// 中转规则与别的规则首尾相接成环
+    /// </summary>
+    public const string TelegramRelayLoop = "NOTIFICATION_CONFLICT_015";
 }

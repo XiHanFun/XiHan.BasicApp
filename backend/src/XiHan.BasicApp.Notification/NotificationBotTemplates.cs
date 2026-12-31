@@ -11,7 +11,7 @@ namespace XiHan.BasicApp.Notification;
 /// 自带的机器人模板
 /// </summary>
 /// <remarks>
-/// 系统通知、登录封禁告警，以及自带命令与群绑定的回复
+/// 系统通知、登录封禁告警，以及自带命令、群绑定与群间中转的回复
 /// 正文在 <c>Localization/BotTemplates/&lt;语言&gt;.md</c>；按钮、弹窗、命令菜单的说明与出错提示不是模板，在消息目录里
 /// </remarks>
 public static class NotificationBotTemplates
@@ -102,6 +102,11 @@ public static class NotificationBotTemplates
     public const string LanguageUnknown = "bot-language-unknown";
 
     /// <summary>
+    /// 群间中转没等到回复
+    /// </summary>
+    public const string RelayTimeout = "bot-relay-timeout";
+
+    /// <summary>
     /// 消息按钮的动作做完了
     /// </summary>
     public const string ButtonDone = "bot-button-done";
@@ -128,6 +133,7 @@ public static class NotificationBotTemplates
         new BotTemplateDefinition(LanguageCurrent, "/language 当前语言", new BotTemplateVariable("language", "语言名称")),
         new BotTemplateDefinition(LanguageChanged, "/language 已换语言", new BotTemplateVariable("language", "语言名称")),
         new BotTemplateDefinition(LanguageUnknown, "/language 不认识的语言", new BotTemplateVariable("language", "发来的写法")),
+        new BotTemplateDefinition(RelayTimeout, "中转没等到回复", new BotTemplateVariable("minutes", "等了几分钟")),
         new BotTemplateDefinition(ButtonDone, "消息按钮的处理结果", new BotTemplateVariable("result", "动作的结果"), new BotTemplateVariable("user_name", "处理人的名字，没有为空"), new BotTemplateVariable("user_id", "处理人的用户 ID"))));
 
     /// <summary>

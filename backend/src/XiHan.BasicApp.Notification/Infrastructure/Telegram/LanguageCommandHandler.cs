@@ -12,7 +12,7 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// </summary>
 /// <remarks>
 /// 不带参数回当前语言并给出各语言的按钮；带语言代码即改成它，<c>auto</c>、<c>default</c>、<c>clear</c> 清除设置、回到机器人的缺省语言
-/// 群里只有机器人管理员能改，私聊随意；改完用新语言回复。按钮的回调也由它处理
+/// 群里只有机器人管理员能用，别人发来只回一句提示、不给按钮；私聊随意；改完用新语言回复。按钮的回调也由它处理，选好就把按钮去掉
 /// </remarks>
 /// <param name="languages">会话语言</param>
 /// <param name="logger">日志</param>
@@ -42,16 +42,17 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(arguments);
-        // 不带参数：只看不改，任何人都行
-        if (arguments.Count == 0)
-        {
-            await context.ReplyTemplateAsync(NotificationBotTemplates.LanguageCurrent, Named(context.Language), TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
-            return;
-        }
-
+        // 改不了的人只回一句提示，不带参数也一样：给了按钮他也点不动
         if (!CanChange(context))
         {
             await context.ReplyTemplateAsync(NotificationBotTemplates.CommandAdminOnly).ConfigureAwait(false);
+            return;
+        }
+
+        // 不带参数：回当前语言，附上按钮
+        if (arguments.Count == 0)
+        {
+            await context.ReplyTemplateAsync(NotificationBotTemplates.LanguageCurrent, Named(context.Language), TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
             return;
         }
 
@@ -96,9 +97,9 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
             return;
         }
 
-        // 按钮所在的那条就地换成新语言，当前语言的按钮随之去掉
-        var current = (await context.RenderAsync(NotificationBotTemplates.LanguageCurrent, Named(language)).ConfigureAwait(false)).ValueOrThrow();
-        await context.Notifier.EditMessageTextAsync(context.Bot, context.Update.ChatId, context.Update.MessageId, current, TelegramNotifier.Markdown, TelegramKeyboard.Languages(CallbackAction, language), context.CancellationToken).ConfigureAwait(false);
+        // 按钮所在的那条改成「已换成」、不再带按钮：留着的话群里没权限的人会一直点
+        var changed = (await context.RenderAsync(NotificationBotTemplates.LanguageChanged, Named(language)).ConfigureAwait(false)).ValueOrThrow();
+        await context.Notifier.EditMessageTextAsync(context.Bot, context.Update.ChatId, context.Update.MessageId, changed, TelegramNotifier.Markdown, cancellationToken: context.CancellationToken).ConfigureAwait(false);
         context.SetCallbackAnswer(context.Text(NotificationMessages.TelegramLanguageChanged, ("language", MessageLanguages.NameOf(language))));
     }
 

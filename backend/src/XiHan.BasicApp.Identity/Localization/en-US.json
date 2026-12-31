@@ -244,6 +244,7 @@
   "identity.login_ip.not_allowed": "Your current IP {ip} is not in this account's sign-in IP allow-list.",
   "identity.login_ip.current_excluded": "The list must include your current IP {ip}, otherwise you would lock yourself out by saving it.",
   "identity.login_ip.session_revoked": "The sign-in IP allow-list has changed and this device's IP is not in it.",
+  "identity.single_device.invalid": "System parameter '{key}' is invalid: it must be true or false.",
   "auth.external_login.title": "Third-party sign-in",
   "auth.external_login.description": "Third-party sign-in: exchanges the one-time ticket from the callback for the account bound in the chosen home tenant; unbound identities are rejected (sign in with a password and bind it in your profile first). Account status, lockout and two-factor apply as for password sign-in.",
   "profile.external_logins.title": "My third-party accounts",

@@ -244,6 +244,7 @@
   "identity.login_ip.not_allowed": "現在の IP {ip} は、このアカウントのログイン IP 許可リストにありません。",
   "identity.login_ip.current_excluded": "リストには現在の IP {ip} を含めてください。含めないと、保存後にご自身がログインできなくなります。",
   "identity.login_ip.session_revoked": "ログイン IP 許可リストが変更され、この端末の IP はリストにありません。",
+  "identity.single_device.invalid": "システムパラメーター {key} が正しくありません。true か false にしてください。",
   "auth.external_login.title": "サードパーティーログイン",
   "auth.external_login.description": "サードパーティーログイン：コールバックで発行された一回限りのチケットで、ログイン画面で選んだ登録先にひも付いたアカウントを探します。ひも付けがなければ拒否します（先にパスワードでログインし、個人センターでひも付けてください）。アカウント状態・ロック・二要素認証はパスワードログインと同じです。",
   "profile.external_logins.title": "自分のサードパーティーアカウント",

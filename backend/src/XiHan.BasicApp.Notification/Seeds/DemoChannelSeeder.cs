@@ -13,6 +13,7 @@ using XiHan.BasicApp.Contracts.Seeding;
 using XiHan.BasicApp.Notification.Domain.Entities;
 using XiHan.BasicApp.Notification.Domain.Services;
 using XiHan.BasicApp.Notification.Infrastructure;
+using XiHan.BasicApp.Notification.Infrastructure.Telegram;
 using XiHan.BasicApp.Runtime.Security;
 using XiHan.BasicApp.Runtime.Seeding;
 using XiHan.Framework.Persistence.Abstractions.Identifiers;
@@ -22,7 +23,7 @@ using XiHan.Framework.Primitives;
 namespace XiHan.BasicApp.Notification.Seeds;
 
 /// <summary>
-/// 演示渠道种子：邮件、短信与机器人配置，消息模板，Telegram 机器人与群绑定
+/// 演示渠道种子：邮件、短信与机器人配置，消息模板，Telegram 机器人、群绑定与中转
 /// </summary>
 /// <remarks>
 /// 号段 900 + 模块偏移 40 + 1，<c>BasicApp:Seed:EnableDemoData</c> 打开才写；平台、<c>demo</c> 与 <c>sample-tech</c> 三侧都有，启用、停用与缺省各占一些
@@ -129,6 +130,13 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         new(OpsBotName, "7000000001:demo-placeholder-token-ops", "100000001,100000002", "-1001000000001,-1001000000002", "start,help,bind,status", true, null, true, 0, "演示数据：令牌是占位值。平台参数 notification.telegram 打开后才会启动；没有广播群，群发不经它外发。", 90),
         new("xihan_alert_bot", "7000000002:demo-placeholder-token-alert", "100000001", "-1001000000003", "start,help", false, "-1001000000003", false, 10, "告警广播机器人，告警改走钉钉后停用。", 60),
         new("xihan_legacy_bot", "7000000003:demo-placeholder-token-legacy", null, null, null, false, null, false, 90, "旧版客服机器人，已下线。", 150),
+    ];
+
+    private static readonly RelayPlan[] _relays =
+    [
+        new(OpsBotName, -1001000000001, "100000001,ops_duty", "^/(check|status)", -1003000000001, "vendor_monitor_bot", "/check@vendor_monitor_bot {{text}}", 10, true, false, true, "运维群里查线路状态，转到供应商的监控群去问。", 18),
+        new(OpsBotName, -1001000000002, "support_lead", null, -1003000000002, "supplier_service_bot,supplier_agent", "{{name}}：{{text}}", 60, true, true, true, "客服群的问题转给供应商，对方回复时不引用也算。", 9),
+        new("xihan_alert_bot", -1001000000003, "100000001", "告警|恢复", -1003000000001, "vendor_monitor_bot", "{{text}}", 30, false, false, false, "告警改走钉钉后停用。", 50),
     ];
 
     /// <inheritdoc />
@@ -337,6 +345,8 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         await DemoSeedRows.InsertAsync(context, botRows).ConfigureAwait(false);
         await DemoSeedRows.InsertAsync(context, templateRows).ConfigureAwait(false);
         await DemoSeedRows.InsertAsync(context, fresh.TelegramBots).ConfigureAwait(false);
+        // 中转规则要挂到机器人上，机器人落库之后再写
+        await WriteRelayRulesAsync(context, now).ConfigureAwait(false);
         // 缓存里连「没有这个模板」都会存，写了模板要逐个失效，后面渲染才取得到
         var entries = context.Services.GetRequiredService<MessageTemplateEntries>();
         foreach (var template in templateRows)
@@ -345,6 +355,57 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
         }
 
         return Result.Success();
+    }
+
+    /// <summary>
+    /// 写演示中转规则
+    /// </summary>
+    /// <remarks>
+    /// 按机器人与两边的群首写，含已删除的；机器人被删了的，它的规则不写
+    /// </remarks>
+    /// <param name="context">平台一侧的调用</param>
+    /// <param name="now">此刻</param>
+    /// <returns>写完即结束</returns>
+    private async ValueTask WriteRelayRulesAsync(InvocationContext context, DateTimeOffset now)
+    {
+        var unitOfWork = context.Services.GetRequiredService<SqlSugarUnitOfWork>();
+        var names = _relays.Select(static r => r.BotName).Distinct().ToList();
+        var bots = await unitOfWork.ConnectionFor(typeof(SysTelegramBot)).Queryable<SysTelegramBot>().Where(b => SqlFunc.ContainsArrayUseSqlParameters(names, b.Name) && !b.IsDeleted).ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        var existing = await unitOfWork.ConnectionFor(typeof(SysTelegramRelayRule)).Queryable<SysTelegramRelayRule>().ToListAsync(context.CancellationToken).ConfigureAwait(false);
+        var rows = new List<SysTelegramRelayRule>();
+        foreach (var plan in _relays)
+        {
+            // 机器人不在，或同一机器人在这两个群之间已经写过规则的，跳过
+            if (bots.Find(b => b.Name == plan.BotName) is not { } bot || existing.Exists(r => r.BotId == bot.Id && r.SourceChatId == plan.SourceChatId && r.TargetChatId == plan.TargetChatId))
+            {
+                continue;
+            }
+
+            rows.Add(new SysTelegramRelayRule
+            {
+                Id = ids.NewId(),
+                BotId = bot.Id,
+                SourceChatId = plan.SourceChatId,
+                SourceSenders = plan.SourceSenders,
+                Pattern = plan.Pattern,
+                TargetChatId = plan.TargetChatId,
+                TargetSenders = plan.TargetSenders,
+                Template = plan.Template,
+                WaitMinutes = plan.WaitMinutes,
+                NotifyOnTimeout = plan.NotifyOnTimeout,
+                AcceptUnquoted = plan.AcceptUnquoted,
+                IsEnabled = plan.IsEnabled,
+                Remark = plan.Remark,
+                CreatedAt = now.AddDays(-plan.CreatedDaysAgo),
+            });
+        }
+
+        await DemoSeedRows.InsertAsync(context, rows).ConfigureAwait(false);
+        // 启用的规则有缓存，写了新的要让它重读
+        if (rows.Count > 0)
+        {
+            await context.Services.GetRequiredService<TelegramRelayRules>().InvalidateAsync(context.CancellationToken).ConfigureAwait(false);
+        }
     }
 
     /// <summary>
@@ -738,6 +799,24 @@ public sealed class DemoChannelSeeder(ITenantScopeRunner runner, ISecretProtecto
     /// <param name="Remark">备注</param>
     /// <param name="CreatedDaysAgo">创建距今的天数</param>
     private sealed record TelegramPlan(string Name, string Token, string? AdminUsers, string? AllowedGroups, string? Commands, bool FallbackReply, string? BroadcastChats, bool IsEnabled, int Order, string? Remark, int CreatedDaysAgo);
+
+    /// <summary>
+    /// 一条演示中转规则
+    /// </summary>
+    /// <param name="BotName">用哪个机器人</param>
+    /// <param name="SourceChatId">来源群</param>
+    /// <param name="SourceSenders">来源群里听谁的，逗号分隔</param>
+    /// <param name="Pattern">只转哪些，空即全转</param>
+    /// <param name="TargetChatId">目标群</param>
+    /// <param name="TargetSenders">目标群里等谁回，逗号分隔</param>
+    /// <param name="Template">发过去的写法</param>
+    /// <param name="WaitMinutes">等回复的分钟数</param>
+    /// <param name="NotifyOnTimeout">没等到时是否在来源群里提示</param>
+    /// <param name="AcceptUnquoted">没引用的回复是否也算</param>
+    /// <param name="IsEnabled">是否启用</param>
+    /// <param name="Remark">备注</param>
+    /// <param name="CreatedDaysAgo">创建距今的天数</param>
+    private sealed record RelayPlan(string BotName, long SourceChatId, string SourceSenders, string? Pattern, long TargetChatId, string TargetSenders, string Template, int WaitMinutes, bool NotifyOnTimeout, bool AcceptUnquoted, bool IsEnabled, string? Remark, int CreatedDaysAgo);
 
     /// <summary>
     /// 一条账号类发送

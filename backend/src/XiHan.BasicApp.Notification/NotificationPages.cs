@@ -51,6 +51,11 @@ public static class NotificationPages
     public static PageDescriptor TelegramChatBindings { get; } = new("notification.telegram-chat-bindings", "/notification/telegram-chat-bindings", "notification.telegram_chat_bindings.title", "lucide:link", 491, NotificationPermissions.TelegramChatBindingsRead, directory: MenuDirectories.PushService);
 
     /// <summary>
+    /// Telegram 中转页（平台）
+    /// </summary>
+    public static PageDescriptor TelegramRelayRules { get; } = new("notification.telegram-relay-rules", "/notification/telegram-relay-rules", "notification.telegram_relay_rules.title", "lucide:arrow-left-right", 492, NotificationPermissions.TelegramRelayRulesRead, directory: MenuDirectories.PushService);
+
+    /// <summary>
     /// 我的消息页（本人的收件箱）
     /// </summary>
     /// <remarks>
@@ -61,5 +66,5 @@ public static class NotificationPages
     /// <summary>
     /// 本包全部页面
     /// </summary>
-    public static IReadOnlyList<PageDescriptor> All { get; } = [Notifications, Messages, Templates, EmailConfigs, SmsConfigs, BotConfigs, TelegramBots, TelegramChatBindings, Inbox];
+    public static IReadOnlyList<PageDescriptor> All { get; } = [Notifications, Messages, Templates, EmailConfigs, SmsConfigs, BotConfigs, TelegramBots, TelegramChatBindings, TelegramRelayRules, Inbox];
 }

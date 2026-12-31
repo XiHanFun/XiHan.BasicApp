@@ -15,7 +15,8 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// 一条 Update 的处理
 /// </summary>
 /// <remarks>
-/// 顺序：群绑定与群组白名单（去重之前）→ 去重 → 内联查询 → 会话状态 → 回调 → <c>/start</c> 深链 → 命令 → 回复 → 普通消息 → 兜底
+/// 顺序：群间中转 → 群绑定与群组白名单（去重之前）→ 去重 → 内联查询 → 会话状态 → 回调 → <c>/start</c> 深链 → 命令 → 回复 → 普通消息 → 兜底
+/// 别的机器人发来的只进中转，命令、会话、互译与兜底一律不理：两个机器人你一句我一句会停不下来；中转规则里的群不用写进白名单，也只放行中转
 /// 群里的 Update 先查这个群已生效的绑定：确认过的群视同在白名单里，绑定交给处理器的上下文
 /// 处理在一次平台调用里进行（处理器能读写业务数据）；被取消即撤销去重标记，其他异常回一条出错提示（不撤销标记）
 /// 回调 action 没登记也应答（不应答客户端会一直转圈）；<c>/cmd@别的机器人</c> 不处理
@@ -24,13 +25,14 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// <param name="app">内核（开平台调用）</param>
 /// <param name="runtime">当前设置</param>
 /// <param name="notifier">出站</param>
+/// <param name="relay">群间中转</param>
 /// <param name="bindings">群绑定</param>
 /// <param name="languages">会话语言</param>
 /// <param name="localizer">出错提示的翻译</param>
 /// <param name="store">共享缓存的存储（去重）</param>
 /// <param name="options">选项</param>
 /// <param name="logger">日志</param>
-public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App app, TelegramRuntime runtime, TelegramNotifier notifier, TelegramChatBindingCache bindings, TelegramChatLanguages languages, IMessageLocalizer localizer, ICacheStore store, TelegramOptions options, ILogger<TelegramDispatcher> logger)
+public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App app, TelegramRuntime runtime, TelegramNotifier notifier, TelegramRelay relay, TelegramChatBindingCache bindings, TelegramChatLanguages languages, IMessageLocalizer localizer, ICacheStore store, TelegramOptions options, ILogger<TelegramDispatcher> logger)
 {
     private static readonly byte[] _marker = "1"u8.ToArray();
 
@@ -46,7 +48,13 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         ArgumentNullException.ThrowIfNull(bot);
         ArgumentNullException.ThrowIfNull(update);
 
-        // 1. 群组与频道白名单（fail-closed，已生效的绑定、常驻命令与常驻按钮例外；私聊不管）
+        // 1. 群间中转（自己去重）；别的机器人说的话到这里为止
+        if (await relay.TakeAsync(bot, update, cancellationToken).ConfigureAwait(false) || update.IsFromBot)
+        {
+            return;
+        }
+
+        // 2. 群组与频道白名单（fail-closed，已生效的绑定、常驻命令与常驻按钮例外；私聊不管）
         var binding = update.IsGroupOrChannel && update.ChatId != 0 ? await bindings.ActiveOfAsync(bot.Id, update.ChatId, cancellationToken).ConfigureAwait(false) : null;
         if (update.IsGroupOrChannel && binding is null && !bot.IsGroupAllowed(update.ChatId) && !TelegramCommands.IsAlwaysAvailable(update))
         {
@@ -57,7 +65,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
         // 会话设过语言用设过的，没有用机器人的缺省语言
         var language = update.ChatId == 0 ? bot.Language : await languages.OfAsync(bot.Id, update.ChatId, cancellationToken).ConfigureAwait(false) ?? bot.Language;
 
-        // 2. 去重
+        // 3. 去重
         var key = new CacheKey($"notification:telegram:dedup:{bot.Name.ToLowerInvariant()}:{update.UpdateId}");
         if (!await store.TryAddAsync(key, _marker, CacheEntryOptions.Expires(options.DedupLifetime), cancellationToken).ConfigureAwait(false))
         {
@@ -113,7 +121,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
     /// 在一次平台调用里按固定顺序找处理器处理
     /// </summary>
     /// <remarks>
-    /// 命中一类即结束，后面的不再看；序号接着 <see cref="DispatchAsync"/> 的前两步
+    /// 命中一类即结束，后面的不再看；序号接着 <see cref="DispatchAsync"/> 的前三步
     /// </remarks>
     /// <param name="bot">机器人</param>
     /// <param name="update">Update</param>
@@ -133,17 +141,17 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             services.GetServices<ITelegramStateHandler>());
         var context = new TelegramContext(bot, update, invocation, notifier, services.GetRequiredService<TelegramConversationStore>(), catalog, binding) { Language = language };
 
-        // 3. 内联查询（排在最前；异常吞掉）
+        // 4. 内联查询（排在最前；异常吞掉）
         if (update.Kind == TelegramUpdateKind.InlineQuery)
         {
             await InlineQueryAsync(context).ConfigureAwait(false);
             return;
         }
 
-        // 4. 兜底开关：机器人或平台任一开启
+        // 5. 兜底开关：机器人或平台任一开启
         var fallback = bot.EnableFallbackReply || runtime.Settings.EnableFallbackReply;
 
-        // 5. 会话状态：有状态处理器、不是回调也不是命令时；没匹配上即继续往下、不清状态
+        // 6. 会话状态：有状态处理器、不是回调也不是命令时；没匹配上即继续往下、不清状态
         if (catalog.States.Count > 0 && update.HasMessage && !update.IsCommand)
         {
             var state = await context.GetStateAsync().ConfigureAwait(false);
@@ -154,7 +162,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             }
         }
 
-        // 6. 回调
+        // 7. 回调
         if (update.Kind == TelegramUpdateKind.CallbackQuery)
         {
             await CallbackAsync(context).ConfigureAwait(false);
@@ -176,7 +184,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
 
         var arguments = TelegramCommands.Arguments(update.Text);
 
-        // 7. /start 深链（在白名单与管理员检查之前）
+        // 8. /start 深链（在白名单与管理员检查之前）
         if (command == "/start" && arguments.Count > 0 && arguments[0].Length > 0)
         {
             // 依次问深链处理器，一个出错只记日志、接着问下一个；都没接手就当普通的 /start
@@ -196,7 +204,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             }
         }
 
-        // 8. 命令：先按主命令与别名找，找不到再用整段文本匹配正则
+        // 9. 命令：先按主命令与别名找，找不到再用整段文本匹配正则
         (TelegramCommandRoute Route, IReadOnlyList<string> Arguments)? route = command is not null && catalog.Find(command) is { } exact
             ? (exact, arguments)
             : update.Text is { Length: > 0 } text ? catalog.Match(text) : null;
@@ -219,7 +227,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             return;
         }
 
-        // 9. 回复；10. 普通消息
+        // 10. 回复；11. 普通消息
         if (update.IsReply && await FirstAsync(catalog.Replies, h => h.HandleAsync(context)).ConfigureAwait(false))
         {
             return;
@@ -230,7 +238,7 @@ public sealed partial class TelegramDispatcher(IServiceScopeFactory scopes, App 
             return;
         }
 
-        // 11. 兜底
+        // 12. 兜底
         if (fallback && update.ChatId != 0)
         {
             await context.ReplyTemplateAsync(NotificationBotTemplates.Fallback).ConfigureAwait(false);

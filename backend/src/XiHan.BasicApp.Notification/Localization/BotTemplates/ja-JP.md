@@ -68,6 +68,9 @@ UserId：`{{ user_id }}`
 <!-- bot-language-unknown -->
 言語「{{ language }}」は認識できません。下のボタンで選ぶか、/language に言語コードを付けて送信してください（例：`/language en-US`）。
 
+<!-- bot-relay-timeout -->
+{{ minutes }} 分待ちましたが、返信がありませんでした。
+
 <!-- bot-button-done -->
 {{ result }}
 対応者：{{ if user_name }}{{ user_name }} (`{{ user_id }}`){{ else }}`{{ user_id }}`{{ end }}

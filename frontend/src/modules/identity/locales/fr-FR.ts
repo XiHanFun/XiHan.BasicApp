@@ -117,6 +117,7 @@ export default {
       allow_multi_login_hint: 'Si désactivé, une nouvelle connexion met fin à l\'ancienne session',
       max_login_devices: 'Nombre maximal d\'appareils',
       max_login_devices_hint: '0 = illimité ; les sessions les plus anciennes au-delà de la limite sont révoquées',
+      single_device_enforced_hint: 'La plateforme a activé la connexion sur un seul appareil : chaque compte ne peut être connecté qu’à un seul endroit. Ce réglage est conservé et s’appliquera de nouveau après la désactivation',
       login_ip_allow_list: 'Liste d’IP autorisées à se connecter',
       login_ip_allow_list_hint: 'Une IP ou une plage CIDR par ligne, {max} au maximum ; vide = aucune restriction. Effet immédiat : les sessions hors de la liste sont déconnectées',
       confirm_lock: 'Verrouiller « {name} » ? Le compte ne pourra plus se connecter et ses sessions en cours seront fermées.',

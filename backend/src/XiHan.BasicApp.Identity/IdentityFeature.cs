@@ -160,7 +160,7 @@ public sealed class IdentityFeature : IFeature
         context.Services.AddCacheNamespace("identity", CacheValueAccess.Hidden);
         context.Services.AddPageCatalog("identity", IdentityPages.All);
         // 内建参数：Settings 据此写参数种子
-        context.Services.AddConfigCatalog("identity", [LoginMethods.Config, PasswordSettings.Config, TwoFactorPolicy.Config, SecurityAlertSettings.Config, ImpersonationSettings.Config]);
+        context.Services.AddConfigCatalog("identity", [LoginMethods.Config, SingleDeviceLogin.Config, PasswordSettings.Config, TwoFactorPolicy.Config, SecurityAlertSettings.Config, ImpersonationSettings.Config]);
         // 内建字典：Settings 据此写字典种子；外部主体的类别是它的项，归运营维护
         context.Services.AddDictCatalog("identity", [ExternalCategories.Dict]);
         IdentityFieldSecurity.Register(context.Services);

@@ -100,8 +100,11 @@ public sealed class TelegramButtonTests : IDisposable
         var chinese = "当前语言：简体中文";
         await RewriteEnglishAsync(server, platform);
 
-        // 看：谁都行，给出其余语言的按钮；改：群里只有机器人管理员
-        var shown = Assert.Single(await SayAsync(server, Group, Member, "/language")).Payload;
+        // 群里只有机器人管理员能用，给出其余语言的按钮；别人看与改都只回一句提示，不带按钮
+        var refused = Assert.Single(await SayAsync(server, Group, Member, "/lang")).Payload;
+        Assert.Equal("该命令仅管理员可用。", TextOf(refused));
+        Assert.False(refused.ContainsKey("reply_markup"));
+        var shown = Assert.Single(await SayAsync(server, Group, Admin, "/language")).Payload;
         Assert.StartsWith(chinese, TextOf(shown), StringComparison.Ordinal);
         Assert.Contains("`/language en-US`", TextOf(shown), StringComparison.Ordinal);
         Assert.DoesNotContain(Keyboard(shown).SelectMany(static r => r), static b => b["callback_data"]!.GetValue<string>() == "lang:zh-CN");
@@ -115,18 +118,25 @@ public sealed class TelegramButtonTests : IDisposable
         await EnqueueAsync(server, "Weekly");
         Assert.Equal("Notice: **Weekly**", TextOf(await WaitAsync("sendRichMessage")));
 
-        // 按钮改：群里不是管理员只弹提示；私聊随意，消息就地换成新语言
+        // 按钮改：群里不是管理员只弹提示，按钮留着；管理员选好后那条改成「已换成」，按钮去掉，别人点不了；私聊随意
         Assert.Equal((true, "Only administrators can do this."), Alert(await ClickAsync(server, Member, "lang:ja-JP")));
-        var changed = await ClickAsync(server, Member, "lang:ja-JP", chatId: Member);
-        Assert.Equal(["editMessageText", "answerCallbackQuery"], changed.Select(static c => c.Method));
-        Assert.Contains("日本語", TextOf(changed[0].Payload), StringComparison.Ordinal);
+        foreach (var (user, chat) in new[] { (Admin, Group), (Member, Member) })
+        {
+            var changed = await ClickAsync(server, user, "lang:ja-JP", chatId: chat);
+            Assert.Equal(["editMessageText", "answerCallbackQuery"], changed.Select(static c => c.Method));
+            Assert.Equal((chat, 20L), (changed[0].Payload["chat_id"]!.GetValue<long>(), changed[0].Payload["message_id"]!.GetValue<long>()));
+            Assert.Equal("言語を日本語に変更しました。", TextOf(changed[0].Payload));
+            Assert.False(changed[0].Payload.ContainsKey("reply_markup"));
+        }
 
         // 清除设置即跟着机器人的缺省语言走；机器人改了缺省语言，没设过的会话跟着变
         Assert.Equal("语言已换成简体中文。", await ReplyAsync(server, Group, Admin, "/language auto"));
         var (updated, bot) = await SendAsync(server, HttpMethod.Put, $"/api/telegram-bots/{botId}", new { name = "ops", adminUsers = $"{Admin}", allowedGroupChatIds = $"{Group}", broadcastChatIds = $"{Group}", language = "en-US" }, platform);
         Assert.Equal((HttpStatusCode.OK, "en-US"), (updated, bot.GetProperty("language").GetString()));
         Assert.True(await server.Services.GetRequiredService<TelegramBotManager>().RefreshAsync(CancellationToken.None));
-        Assert.StartsWith("Current language: English", await ReplyAsync(server, Group, Member, "/language"), StringComparison.Ordinal);
+        Assert.StartsWith("Current language: English", await ReplyAsync(server, Group, Admin, "/language"), StringComparison.Ordinal);
+        // 私聊里谁都能看能改
+        Assert.StartsWith("現在の言語", await ReplyAsync(server, Member, Member, "/language"), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.BadRequest, (await SendAsync(server, HttpMethod.Put, $"/api/telegram-bots/{botId}", new { name = "ops", language = "xx-YY" }, platform)).Status);
     }
 

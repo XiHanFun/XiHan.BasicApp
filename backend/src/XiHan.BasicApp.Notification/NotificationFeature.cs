@@ -53,6 +53,7 @@ namespace XiHan.BasicApp.Notification;
 /// Telegram 机器人的交互（平台托管）：<see cref="TelegramBotManager"/> 按平台设置走 Webhook（入站 Webhook 的接收方 <see cref="TelegramWebhookReceiver"/>，报文进入站报文存储、可重放）或长轮询，
 /// <see cref="TelegramDispatcher"/> 路由到命令、回调、内联查询等处理器（内置 <c>/start</c> <c>/help</c> <c>/myid</c> <c>/bind</c> <c>/language</c>），出站经 <see cref="TelegramNotifier"/> 重试并审计；
 /// 长轮询按框架调度的领导租约选主，多实例只有一个轮询
+/// 群间中转（<see cref="TelegramRelay"/>）按规则把一个群里指定的人或机器人说的话转到另一个群，再把那边的回复带回来
 /// 群绑定（<see cref="TelegramChatBindingService"/>）把群绑到某一侧的业务主体，主体类型由业务包经 Contracts 的 <see cref="ITelegramBindingOwner"/> 登记，处理器从上下文拿到绑定
 /// </remarks>
 public sealed class NotificationFeature : IHostedFeature, IDisposable
@@ -60,6 +61,7 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
     private CancellationTokenSource? _stopping;
     private Task? _loop;
     private Task? _telegram;
+    private Task? _relay;
 
     /// <inheritdoc />
     public Manifest Manifest { get; } = new()
@@ -149,6 +151,10 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
         context.Services.AddSingleton<TelegramApi>();
         context.Services.AddSingleton<TelegramRuntime>();
         context.Services.AddSingleton<TelegramNotifier>();
+        context.Services.AddSingleton<TelegramRelayRules>();
+        context.Services.AddSingleton<TelegramRelayRecords>();
+        context.Services.AddSingleton<TelegramRelay>();
+        context.Services.AddScoped<TelegramRelayRuleService>();
         context.Services.AddSingleton<TelegramDispatcher>();
         context.Services.AddSingleton<TelegramBotManager>();
         context.Services.AddWebhookReceiver<TelegramWebhookReceiver>(TelegramWebhookReceiver.Kind);
@@ -225,6 +231,8 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
 
         // 登记核对过了再启动机器人托管，同一个停止信号
         _telegram = services.GetRequiredService<TelegramBotManager>().RunAsync(_stopping.Token);
+        // 中转里没等到回复的，由它回一句提示
+        _relay = services.GetRequiredService<TelegramRelay>().RunAsync(_stopping.Token);
     }
 
     /// <inheritdoc />
@@ -236,9 +244,15 @@ public sealed class NotificationFeature : IHostedFeature, IDisposable
             return;
         }
 
-        // 先发停止信号，再等两个循环各自收尾：机器人托管退出前要停掉机器人、交出轮询租约
+        // 先发停止信号，再等各个循环各自收尾：机器人托管退出前要停掉机器人、交出轮询租约
         await _stopping.CancelAsync().ConfigureAwait(false);
         await _loop.ConfigureAwait(false);
+        if (_relay is not null)
+        {
+            await _relay.ConfigureAwait(false);
+            _relay = null;
+        }
+
         if (_telegram is not null)
         {
             await _telegram.ConfigureAwait(false);

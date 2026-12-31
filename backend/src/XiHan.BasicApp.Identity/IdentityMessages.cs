@@ -1027,6 +1027,14 @@ public static class IdentityMessages
     public const string LoginIpCurrentExcluded = "identity.login_ip.current_excluded";
 
     /// <summary>
+    /// 单设备登录的参数不是布尔值
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>
+    /// </remarks>
+    public const string SingleDeviceInvalid = "identity.single_device.invalid";
+
+    /// <summary>
     /// 改了登录 IP 白名单、登录地址不在新名单里而被下线
     /// </summary>
     public const string LoginIpSessionRevoked = "identity.login_ip.session_revoked";

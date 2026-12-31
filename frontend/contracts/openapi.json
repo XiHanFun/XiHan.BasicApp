@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "XiHan.BasicApp",
-    "version": "6.12.0"
+    "version": "6.13.0"
   },
   "tags": [
     {
@@ -509,6 +509,11 @@
       "name": "telegram-chat-bindings",
       "x-displayName": "Telegram chat bindings",
       "description": "Bind Telegram groups to business subjects of the caller\u0027s side: issue binding codes, confirm and unbind."
+    },
+    {
+      "name": "telegram-relay-rules",
+      "x-displayName": "Telegram relay",
+      "description": "Rules that pass questions between two Telegram groups and bring the replies back."
     },
     {
       "name": "tenant-members",
@@ -71368,6 +71373,828 @@
         }
       }
     },
+    "/api/telegram-relay-rules": {
+      "delete": {
+        "operationId": "telegram-relay-rules.delete",
+        "tags": [
+          "telegram-relay-rules"
+        ],
+        "summary": "Delete Telegram relay rules",
+        "description": "Delete Telegram relay rules in bulk. Nothing is relayed any more, and replies still being waited for are not brought back.\n\nRequires permission notification.telegram-relay-rules.delete (Delete Telegram relay rules).",
+        "x-xihan-permission": "notification.telegram-relay-rules.delete",
+        "parameters": [
+          {
+            "name": "ids",
+            "in": "query",
+            "description": "ID\uFF0C1 \u5230 100 \u4E2A",
+            "required": true,
+            "schema": {
+              "description": "ID\uFF0C1 \u5230 100 \u4E2A",
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "minItems": 1,
+              "maxItems": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "BatchResult",
+                  "type": "object",
+                  "properties": {
+                    "succeeded": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      }
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/BatchFailure"
+                      }
+                    }
+                  },
+                  "required": [
+                    "succeeded",
+                    "failed"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "telegram-relay-rules.create",
+        "tags": [
+          "telegram-relay-rules"
+        ],
+        "summary": "Create Telegram relay rule",
+        "description": "Create a relay rule: the bot passes what the named people or bots say in the source group to the target group, waits for the reply there and brings it back quoting the original message. Who is heard must be named on both sides; rules that form a loop with others are rejected.\n\nRequires permission notification.telegram-relay-rules.create (Create Telegram relay rules).",
+        "x-xihan-permission": "notification.telegram-relay-rules.create",
+        "parameters": [],
+        "requestBody": {
+          "description": "telegram-relay-rules.create \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "CreateTelegramRelayRuleRequest",
+                "description": "telegram-relay-rules.create \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "botId": {
+                    "description": "\u673A\u5668\u4EBA ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "sourceChatId": {
+                    "description": "\u6765\u6E90\u7FA4\u7684 chat ID\uFF08\u8D1F\u6570\uFF09",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "sourceSenders": {
+                    "description": "\u6765\u6E90\u7FA4\u91CC\u542C\u8C01\u7684\uFF08\u9017\u53F7\u5206\u9694\u7684\u7528\u6237\u540D\u6216\u7528\u6237 ID\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "targetChatId": {
+                    "description": "\u76EE\u6807\u7FA4\u7684 chat ID\uFF08\u8D1F\u6570\uFF09",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "targetSenders": {
+                    "description": "\u76EE\u6807\u7FA4\u91CC\u7B49\u8C01\u56DE\uFF08\u9017\u53F7\u5206\u9694\u7684\u7528\u6237\u540D\u6216\u7528\u6237 ID\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "pattern": {
+                    "description": "\u53EA\u8F6C\u54EA\u4E9B\uFF08\u5173\u952E\u8BCD\u6216\u6B63\u5219\uFF09\uFF0C\u4E0D\u586B\u5373\u5168\u8F6C",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "template": {
+                    "description": "\u53D1\u8FC7\u53BB\u7684\u5199\u6CD5\uFF08\u6A21\u677F\uFF0C\u53D8\u91CF\u6709 text\u3001name\u3001username\uFF0C\u4E0D\u586B\u5373\u539F\u6837\u8F6C\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "waitMinutes": {
+                    "description": "\u7B49\u56DE\u590D\u7684\u5206\u949F\u6570\uFF081 \u5230 1440\uFF0C\u7F3A\u7701 5\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "notifyOnTimeout": {
+                    "description": "\u6CA1\u7B49\u5230\u65F6\u662F\u5426\u5728\u6765\u6E90\u7FA4\u91CC\u56DE\u4E00\u53E5",
+                    "type": "boolean"
+                  },
+                  "acceptUnquoted": {
+                    "description": "\u6CA1\u5F15\u7528\u7684\u56DE\u590D\u662F\u5426\u4E5F\u7B97",
+                    "type": "boolean"
+                  },
+                  "isEnabled": {
+                    "description": "\u662F\u5426\u542F\u7528",
+                    "type": "boolean"
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "botId",
+                  "sourceChatId",
+                  "sourceSenders",
+                  "targetChatId",
+                  "targetSenders"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "\u4E00\u6761 Telegram \u4E2D\u8F6C\u89C4\u5219",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "TelegramRelayRuleResponse",
+                  "description": "\u4E00\u6761 Telegram \u4E2D\u8F6C\u89C4\u5219",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u89C4\u5219 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "botId": {
+                      "description": "\u673A\u5668\u4EBA ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "botName": {
+                      "description": "\u673A\u5668\u4EBA\u540D\u79F0\uFF08\u673A\u5668\u4EBA\u5DF2\u5220\u9664\u4E3A\u7A7A\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sourceChatId": {
+                      "description": "\u6765\u6E90\u7FA4\u7684 chat ID",
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "sourceSenders": {
+                      "description": "\u6765\u6E90\u7FA4\u91CC\u542C\u8C01\u7684\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "description": "\u53EA\u8F6C\u54EA\u4E9B\uFF08\u5173\u952E\u8BCD\u6216\u6B63\u5219\uFF09\uFF0C\u4E3A\u7A7A\u5373\u5168\u8F6C",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "targetChatId": {
+                      "description": "\u76EE\u6807\u7FA4\u7684 chat ID",
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "targetSenders": {
+                      "description": "\u76EE\u6807\u7FA4\u91CC\u7B49\u8C01\u56DE\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+                      "type": "string"
+                    },
+                    "template": {
+                      "description": "\u53D1\u8FC7\u53BB\u7684\u5199\u6CD5\uFF08\u6A21\u677F\uFF09",
+                      "type": "string"
+                    },
+                    "waitMinutes": {
+                      "description": "\u7B49\u56DE\u590D\u7684\u5206\u949F\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "notifyOnTimeout": {
+                      "description": "\u6CA1\u7B49\u5230\u65F6\u662F\u5426\u5728\u6765\u6E90\u7FA4\u91CC\u56DE\u4E00\u53E5",
+                      "type": "boolean"
+                    },
+                    "acceptUnquoted": {
+                      "description": "\u6CA1\u5F15\u7528\u7684\u56DE\u590D\u662F\u5426\u4E5F\u7B97",
+                      "type": "boolean"
+                    },
+                    "isEnabled": {
+                      "description": "\u662F\u5426\u542F\u7528",
+                      "type": "boolean"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "botId",
+                    "sourceChatId",
+                    "sourceSenders",
+                    "targetChatId",
+                    "targetSenders",
+                    "template",
+                    "waitMinutes",
+                    "notifyOnTimeout",
+                    "acceptUnquoted",
+                    "isEnabled",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telegram-relay-rules/{id}": {
+      "get": {
+        "operationId": "telegram-relay-rules.get",
+        "tags": [
+          "telegram-relay-rules"
+        ],
+        "summary": "Get Telegram relay rule",
+        "description": "Get one Telegram relay rule by ID.\n\nRequires permission notification.telegram-relay-rules.read (Read Telegram relay rules).",
+        "x-xihan-permission": "notification.telegram-relay-rules.read",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID",
+            "required": true,
+            "schema": {
+              "description": "ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "\u4E00\u6761 Telegram \u4E2D\u8F6C\u89C4\u5219",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "TelegramRelayRuleResponse",
+                  "description": "\u4E00\u6761 Telegram \u4E2D\u8F6C\u89C4\u5219",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u89C4\u5219 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "botId": {
+                      "description": "\u673A\u5668\u4EBA ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "botName": {
+                      "description": "\u673A\u5668\u4EBA\u540D\u79F0\uFF08\u673A\u5668\u4EBA\u5DF2\u5220\u9664\u4E3A\u7A7A\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sourceChatId": {
+                      "description": "\u6765\u6E90\u7FA4\u7684 chat ID",
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "sourceSenders": {
+                      "description": "\u6765\u6E90\u7FA4\u91CC\u542C\u8C01\u7684\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "description": "\u53EA\u8F6C\u54EA\u4E9B\uFF08\u5173\u952E\u8BCD\u6216\u6B63\u5219\uFF09\uFF0C\u4E3A\u7A7A\u5373\u5168\u8F6C",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "targetChatId": {
+                      "description": "\u76EE\u6807\u7FA4\u7684 chat ID",
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "targetSenders": {
+                      "description": "\u76EE\u6807\u7FA4\u91CC\u7B49\u8C01\u56DE\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+                      "type": "string"
+                    },
+                    "template": {
+                      "description": "\u53D1\u8FC7\u53BB\u7684\u5199\u6CD5\uFF08\u6A21\u677F\uFF09",
+                      "type": "string"
+                    },
+                    "waitMinutes": {
+                      "description": "\u7B49\u56DE\u590D\u7684\u5206\u949F\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "notifyOnTimeout": {
+                      "description": "\u6CA1\u7B49\u5230\u65F6\u662F\u5426\u5728\u6765\u6E90\u7FA4\u91CC\u56DE\u4E00\u53E5",
+                      "type": "boolean"
+                    },
+                    "acceptUnquoted": {
+                      "description": "\u6CA1\u5F15\u7528\u7684\u56DE\u590D\u662F\u5426\u4E5F\u7B97",
+                      "type": "boolean"
+                    },
+                    "isEnabled": {
+                      "description": "\u662F\u5426\u542F\u7528",
+                      "type": "boolean"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "botId",
+                    "sourceChatId",
+                    "sourceSenders",
+                    "targetChatId",
+                    "targetSenders",
+                    "template",
+                    "waitMinutes",
+                    "notifyOnTimeout",
+                    "acceptUnquoted",
+                    "isEnabled",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "telegram-relay-rules.update",
+        "tags": [
+          "telegram-relay-rules"
+        ],
+        "summary": "Update Telegram relay rule",
+        "description": "Update a Telegram relay rule; it takes effect as soon as it is saved.\n\nRequires permission notification.telegram-relay-rules.update (Update Telegram relay rules).",
+        "x-xihan-permission": "notification.telegram-relay-rules.update",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "\u89C4\u5219 ID",
+            "required": true,
+            "schema": {
+              "description": "\u89C4\u5219 ID",
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "telegram-relay-rules.update \u7684\u8BF7\u6C42",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "UpdateTelegramRelayRuleRequest",
+                "description": "telegram-relay-rules.update \u7684\u8BF7\u6C42",
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "description": "\u89C4\u5219 ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "botId": {
+                    "description": "\u673A\u5668\u4EBA ID",
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "sourceChatId": {
+                    "description": "\u6765\u6E90\u7FA4\u7684 chat ID\uFF08\u8D1F\u6570\uFF09",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "sourceSenders": {
+                    "description": "\u6765\u6E90\u7FA4\u91CC\u542C\u8C01\u7684\uFF08\u9017\u53F7\u5206\u9694\u7684\u7528\u6237\u540D\u6216\u7528\u6237 ID\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "targetChatId": {
+                    "description": "\u76EE\u6807\u7FA4\u7684 chat ID\uFF08\u8D1F\u6570\uFF09",
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "targetSenders": {
+                    "description": "\u76EE\u6807\u7FA4\u91CC\u7B49\u8C01\u56DE\uFF08\u9017\u53F7\u5206\u9694\u7684\u7528\u6237\u540D\u6216\u7528\u6237 ID\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "pattern": {
+                    "description": "\u53EA\u8F6C\u54EA\u4E9B\uFF08\u5173\u952E\u8BCD\u6216\u6B63\u5219\uFF09\uFF0C\u4E0D\u586B\u5373\u5168\u8F6C",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  },
+                  "template": {
+                    "description": "\u53D1\u8FC7\u53BB\u7684\u5199\u6CD5\uFF08\u6A21\u677F\uFF0C\u53D8\u91CF\u6709 text\u3001name\u3001username\uFF0C\u4E0D\u586B\u5373\u539F\u6837\u8F6C\uFF09",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "waitMinutes": {
+                    "description": "\u7B49\u56DE\u590D\u7684\u5206\u949F\u6570\uFF081 \u5230 1440\uFF0C\u7F3A\u7701 5\uFF09",
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 1,
+                    "maximum": 1440
+                  },
+                  "notifyOnTimeout": {
+                    "description": "\u6CA1\u7B49\u5230\u65F6\u662F\u5426\u5728\u6765\u6E90\u7FA4\u91CC\u56DE\u4E00\u53E5",
+                    "type": "boolean"
+                  },
+                  "acceptUnquoted": {
+                    "description": "\u6CA1\u5F15\u7528\u7684\u56DE\u590D\u662F\u5426\u4E5F\u7B97",
+                    "type": "boolean"
+                  },
+                  "isEnabled": {
+                    "description": "\u662F\u5426\u542F\u7528",
+                    "type": "boolean"
+                  },
+                  "remark": {
+                    "description": "\u5907\u6CE8",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "id",
+                  "botId",
+                  "sourceChatId",
+                  "sourceSenders",
+                  "targetChatId",
+                  "targetSenders"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "\u4E00\u6761 Telegram \u4E2D\u8F6C\u89C4\u5219",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "TelegramRelayRuleResponse",
+                  "description": "\u4E00\u6761 Telegram \u4E2D\u8F6C\u89C4\u5219",
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "description": "\u89C4\u5219 ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "botId": {
+                      "description": "\u673A\u5668\u4EBA ID",
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "botName": {
+                      "description": "\u673A\u5668\u4EBA\u540D\u79F0\uFF08\u673A\u5668\u4EBA\u5DF2\u5220\u9664\u4E3A\u7A7A\uFF09",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sourceChatId": {
+                      "description": "\u6765\u6E90\u7FA4\u7684 chat ID",
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "sourceSenders": {
+                      "description": "\u6765\u6E90\u7FA4\u91CC\u542C\u8C01\u7684\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+                      "type": "string"
+                    },
+                    "pattern": {
+                      "description": "\u53EA\u8F6C\u54EA\u4E9B\uFF08\u5173\u952E\u8BCD\u6216\u6B63\u5219\uFF09\uFF0C\u4E3A\u7A7A\u5373\u5168\u8F6C",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "targetChatId": {
+                      "description": "\u76EE\u6807\u7FA4\u7684 chat ID",
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "targetSenders": {
+                      "description": "\u76EE\u6807\u7FA4\u91CC\u7B49\u8C01\u56DE\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+                      "type": "string"
+                    },
+                    "template": {
+                      "description": "\u53D1\u8FC7\u53BB\u7684\u5199\u6CD5\uFF08\u6A21\u677F\uFF09",
+                      "type": "string"
+                    },
+                    "waitMinutes": {
+                      "description": "\u7B49\u56DE\u590D\u7684\u5206\u949F\u6570",
+                      "type": "integer",
+                      "format": "int32"
+                    },
+                    "notifyOnTimeout": {
+                      "description": "\u6CA1\u7B49\u5230\u65F6\u662F\u5426\u5728\u6765\u6E90\u7FA4\u91CC\u56DE\u4E00\u53E5",
+                      "type": "boolean"
+                    },
+                    "acceptUnquoted": {
+                      "description": "\u6CA1\u5F15\u7528\u7684\u56DE\u590D\u662F\u5426\u4E5F\u7B97",
+                      "type": "boolean"
+                    },
+                    "isEnabled": {
+                      "description": "\u662F\u5426\u542F\u7528",
+                      "type": "boolean"
+                    },
+                    "remark": {
+                      "description": "\u5907\u6CE8",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "createdAt": {
+                      "description": "\u521B\u5EFA\u65F6\u95F4",
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "modifiedAt": {
+                      "description": "\u4FEE\u6539\u65F6\u95F4",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "botId",
+                    "sourceChatId",
+                    "sourceSenders",
+                    "targetChatId",
+                    "targetSenders",
+                    "template",
+                    "waitMinutes",
+                    "notifyOnTimeout",
+                    "acceptUnquoted",
+                    "isEnabled",
+                    "createdAt"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telegram-relay-rules:list": {
+      "post": {
+        "operationId": "telegram-relay-rules.list",
+        "tags": [
+          "telegram-relay-rules"
+        ],
+        "summary": "List Telegram relay rules",
+        "description": "List the platform\u0027s Telegram relay rules page by page.\n\nRequires permission notification.telegram-relay-rules.read (Read Telegram relay rules).",
+        "x-xihan-permission": "notification.telegram-relay-rules.read",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "title": "PageRequest",
+                "type": "object",
+                "properties": {
+                  "page": {
+                    "$ref": "#/components/schemas/PageInfo"
+                  },
+                  "filters": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageFilter"
+                    },
+                    "maxItems": 32
+                  },
+                  "keyword": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 256
+                  },
+                  "sorts": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/PageSort"
+                    },
+                    "maxItems": 8
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "PageResultOfTelegramRelayRuleResponse",
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TelegramRelayRuleResponse"
+                      }
+                    },
+                    "total": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "page": {
+                      "$ref": "#/components/schemas/PageInfo"
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "total",
+                    "page"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/telegram-relay-rules:options": {
+      "get": {
+        "operationId": "telegram-relay-rules.options",
+        "tags": [
+          "telegram-relay-rules"
+        ],
+        "summary": "Get relay rule options",
+        "description": "List the bots that can be chosen when editing a relay rule.\n\nRequires permission notification.telegram-relay-rules.read (Read Telegram relay rules).",
+        "x-xihan-permission": "notification.telegram-relay-rules.read",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "\u7F16\u8F91\u4E2D\u8F6C\u89C4\u5219\u65F6\u7684\u9009\u9879",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "TelegramRelayRuleOptionsResponse",
+                  "description": "\u7F16\u8F91\u4E2D\u8F6C\u89C4\u5219\u65F6\u7684\u9009\u9879",
+                  "type": "object",
+                  "properties": {
+                    "bots": {
+                      "description": "\u673A\u5668\u4EBA\uFF08\u6309\u6392\u5E8F\u4E0E\u540D\u79F0\uFF09",
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/TelegramBindingBotResponse"
+                      }
+                    }
+                  },
+                  "required": [
+                    "bots"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tenant-members": {
       "delete": {
         "operationId": "tenant-members.delete",
@@ -75593,13 +76420,18 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "singleDeviceEnforced": {
+                      "description": "\u5E73\u53F0\u662F\u5426\u6253\u5F00\u4E86\u5355\u8BBE\u5907\u767B\u5F55\uFF1B\u4E3A\u771F\u65F6\u591A\u7AEF\u4E0E\u8BBE\u5907\u6570\u4E0D\u8D77\u4F5C\u7528\uFF0C\u767B\u5F55\u53EA\u4FDD\u7559\u6700\u65B0\u7684\u4E00\u4E2A\u4F1A\u8BDD",
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "userId",
                     "allowMultiLogin",
                     "maxLoginDevices",
-                    "loginIpAllowList"
+                    "loginIpAllowList",
+                    "singleDeviceEnforced"
                   ]
                 }
               }
@@ -75817,13 +76649,18 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "singleDeviceEnforced": {
+                      "description": "\u5E73\u53F0\u662F\u5426\u6253\u5F00\u4E86\u5355\u8BBE\u5907\u767B\u5F55\uFF1B\u4E3A\u771F\u65F6\u591A\u7AEF\u4E0E\u8BBE\u5907\u6570\u4E0D\u8D77\u4F5C\u7528\uFF0C\u767B\u5F55\u53EA\u4FDD\u7559\u6700\u65B0\u7684\u4E00\u4E2A\u4F1A\u8BDD",
+                      "type": "boolean"
                     }
                   },
                   "required": [
                     "userId",
                     "allowMultiLogin",
                     "maxLoginDevices",
-                    "loginIpAllowList"
+                    "loginIpAllowList",
+                    "singleDeviceEnforced"
                   ]
                 }
               }
@@ -97685,6 +98522,109 @@
           "Active"
         ]
       },
+      "TelegramRelayRuleResponse": {
+        "description": "\u4E00\u6761 Telegram \u4E2D\u8F6C\u89C4\u5219",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "\u89C4\u5219 ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "botId": {
+            "description": "\u673A\u5668\u4EBA ID",
+            "type": "string",
+            "format": "uuid"
+          },
+          "botName": {
+            "description": "\u673A\u5668\u4EBA\u540D\u79F0\uFF08\u673A\u5668\u4EBA\u5DF2\u5220\u9664\u4E3A\u7A7A\uFF09",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceChatId": {
+            "description": "\u6765\u6E90\u7FA4\u7684 chat ID",
+            "type": "integer",
+            "format": "int64"
+          },
+          "sourceSenders": {
+            "description": "\u6765\u6E90\u7FA4\u91CC\u542C\u8C01\u7684\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+            "type": "string"
+          },
+          "pattern": {
+            "description": "\u53EA\u8F6C\u54EA\u4E9B\uFF08\u5173\u952E\u8BCD\u6216\u6B63\u5219\uFF09\uFF0C\u4E3A\u7A7A\u5373\u5168\u8F6C",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "targetChatId": {
+            "description": "\u76EE\u6807\u7FA4\u7684 chat ID",
+            "type": "integer",
+            "format": "int64"
+          },
+          "targetSenders": {
+            "description": "\u76EE\u6807\u7FA4\u91CC\u7B49\u8C01\u56DE\uFF08\u9017\u53F7\u5206\u9694\uFF09",
+            "type": "string"
+          },
+          "template": {
+            "description": "\u53D1\u8FC7\u53BB\u7684\u5199\u6CD5\uFF08\u6A21\u677F\uFF09",
+            "type": "string"
+          },
+          "waitMinutes": {
+            "description": "\u7B49\u56DE\u590D\u7684\u5206\u949F\u6570",
+            "type": "integer",
+            "format": "int32"
+          },
+          "notifyOnTimeout": {
+            "description": "\u6CA1\u7B49\u5230\u65F6\u662F\u5426\u5728\u6765\u6E90\u7FA4\u91CC\u56DE\u4E00\u53E5",
+            "type": "boolean"
+          },
+          "acceptUnquoted": {
+            "description": "\u6CA1\u5F15\u7528\u7684\u56DE\u590D\u662F\u5426\u4E5F\u7B97",
+            "type": "boolean"
+          },
+          "isEnabled": {
+            "description": "\u662F\u5426\u542F\u7528",
+            "type": "boolean"
+          },
+          "remark": {
+            "description": "\u5907\u6CE8",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdAt": {
+            "description": "\u521B\u5EFA\u65F6\u95F4",
+            "type": "string",
+            "format": "date-time"
+          },
+          "modifiedAt": {
+            "description": "\u4FEE\u6539\u65F6\u95F4",
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "botId",
+          "sourceChatId",
+          "sourceSenders",
+          "targetChatId",
+          "targetSenders",
+          "template",
+          "waitMinutes",
+          "notifyOnTimeout",
+          "acceptUnquoted",
+          "isEnabled",
+          "createdAt"
+        ]
+      },
       "TemplateChannel": {
         "description": "\u6D88\u606F\u6A21\u677F\u7684\u6E20\u9053",
         "type": "string",
@@ -102082,6 +103022,26 @@
         "displayName": "Read Telegram chat bindings",
         "description": "View the caller\u0027s side\u0027s Telegram group bindings and unused binding codes."
       },
+      "notification.telegram-relay-rules.create": {
+        "code": "notification.telegram-relay-rules.create",
+        "displayName": "Create Telegram relay rules",
+        "description": "Create rules that relay messages between Telegram groups."
+      },
+      "notification.telegram-relay-rules.delete": {
+        "code": "notification.telegram-relay-rules.delete",
+        "displayName": "Delete Telegram relay rules",
+        "description": "Delete Telegram relay rules."
+      },
+      "notification.telegram-relay-rules.read": {
+        "code": "notification.telegram-relay-rules.read",
+        "displayName": "Read Telegram relay rules",
+        "description": "View the rules that relay messages between Telegram groups."
+      },
+      "notification.telegram-relay-rules.update": {
+        "code": "notification.telegram-relay-rules.update",
+        "displayName": "Update Telegram relay rules",
+        "description": "Edit a relay rule\u0027s groups, who is heard on either side, the wording and the waiting time."
+      },
       "openplatform.inbound-webhooks.read": {
         "code": "openplatform.inbound-webhooks.read",
         "displayName": "Read inbound webhooks",
@@ -102651,7 +103611,8 @@
         "sms",
         "sms-configs",
         "telegram-bots",
-        "telegram-chat-bindings"
+        "telegram-chat-bindings",
+        "telegram-relay-rules"
       ]
     },
     {

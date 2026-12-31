@@ -68,6 +68,9 @@ UserId：`{{ user_id }}`
 <!-- bot-language-unknown -->
 不认识语言「{{ language }}」。点下面的按钮选择，或发送 /language 加语言代码（如 `/language en-US`）。
 
+<!-- bot-relay-timeout -->
+等了 {{ minutes }} 分钟，没有等到回复。
+
 <!-- bot-button-done -->
 {{ result }}
 处理人：{{ if user_name }}{{ user_name }} (`{{ user_id }}`){{ else }}`{{ user_id }}`{{ end }}

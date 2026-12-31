@@ -278,6 +278,12 @@ public sealed class DemoNotificationSeedTests : IDisposable
         Assert.All(telegram, static b => Assert.True(b.GetProperty("hasToken").GetBoolean()));
         Assert.All(telegram.Where(static b => b.GetProperty("isEnabled").GetBoolean()), static b => Assert.False(Has(b, "broadcastChatIds")));
         Assert.Contains(telegram, static b => !b.GetProperty("isEnabled").GetBoolean() && Has(b, "broadcastChatIds"));
+
+        // 中转规则：启用与停用的都有，都挂在演示机器人上
+        var relays = await ListAsync(server, "/api/telegram-relay-rules:list", superadmin);
+        Assert.Equal(3, relays.Count);
+        Assert.Contains(relays, static r => !r.GetProperty("isEnabled").GetBoolean());
+        Assert.All(relays, r => Assert.Contains(telegram, b => Text(b, "id") == Text(r, "botId")));
     }
 
     [Fact]
@@ -322,6 +328,7 @@ public sealed class DemoNotificationSeedTests : IDisposable
         }
 
         counts.Add($"telegram-bots={(await ListAsync(server, "/api/telegram-bots:list", superadmin)).Count}");
+        counts.Add($"telegram-relay-rules={(await ListAsync(server, "/api/telegram-relay-rules:list", superadmin)).Count}");
         var survey = Titled(await ListAsync(server, "/api/notifications:list", superadmin), "年度服务满意度调查");
         counts.Add($"survey={survey.GetProperty("recipientCount").GetInt32()}");
         return string.Join(", ", counts);

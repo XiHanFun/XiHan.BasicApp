@@ -244,6 +244,7 @@
   "identity.login_ip.not_allowed": "Votre IP actuelle {ip} ne figure pas dans la liste d’IP autorisées à se connecter à ce compte.",
   "identity.login_ip.current_excluded": "La liste doit contenir votre IP actuelle {ip}, sinon vous vous bloqueriez vous-même en l’enregistrant.",
   "identity.login_ip.session_revoked": "La liste d’IP autorisées à se connecter a changé et l’IP de cet appareil n’y figure pas.",
+  "identity.single_device.invalid": "Le paramètre système « {key} » est invalide : il doit être true ou false.",
   "auth.external_login.title": "Connexion tierce",
   "auth.external_login.description": "Connexion tierce : échange le ticket à usage unique du rappel contre le compte lié dans le locataire d’origine choisi ; les identités non liées sont refusées (connectez-vous d’abord par mot de passe et liez-la dans votre profil). L’état du compte, le verrouillage et la double authentification s’appliquent comme pour la connexion par mot de passe.",
   "profile.external_logins.title": "Mes comptes tiers",

@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using System.Globalization;
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using SqlSugar;
@@ -19,7 +20,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 验证发送记录、系统通知与工作流事件回执的保留清理
 /// </summary>
 /// <remarks>
-/// 发件箱只删过了保留期且已结束的（含软删除的），排队中与发送中的再老也留着；Telegram 出站审计按时间删；保留天数写错即失败、什么都不删；
+/// 发件箱只删过了保留期且已结束的（含软删除的），排队中与发送中的再老也留着；Telegram 出站审计与中转记录按时间删；保留天数写错即失败、什么都不删；
 /// 系统投递的站内通知在各侧连同收件箱条目删，管理员发的通知公告不删；工作流回执平台与租户两侧各删 90 天前的
 /// </remarks>
 public sealed class RetentionJobsTests : IDisposable
@@ -50,6 +51,9 @@ public sealed class RetentionJobsTests : IDisposable
     private static SysEmail Email(string to, MessageSendStatus status, DateTimeOffset createdAt, bool deleted = false)
         => new() { Id = Guid.NewGuid(), OwnerTenantId = "platform", ToEmail = to, Subject = "s", Status = status, IsDeleted = deleted, ConcurrencyStamp = Guid.NewGuid().ToString("N"), CreatedAt = createdAt };
 
+    private static SysTelegramRelayMessage Relayed(long messageId, DateTimeOffset createdAt)
+        => new() { Id = Guid.NewGuid(), RuleId = Guid.NewGuid(), BotId = Guid.NewGuid(), Direction = TelegramRelayDirection.Ask, ChatId = -1, MessageId = messageId, SentChatId = -2, ConcurrencyStamp = Guid.NewGuid().ToString("N"), CreatedAt = createdAt };
+
     [Fact]
     public async Task MessageRecords_FinishedAndOld_AreRemoved_UnfinishedAndRecentStay()
     {
@@ -70,6 +74,7 @@ public sealed class RetentionJobsTests : IDisposable
         await InsertAsync(server,
             new SysTelegramMessage { Id = Guid.NewGuid(), BotName = "old", ApiMethod = "sendMessage", MessageType = "text", SentAt = old, ConcurrencyStamp = Guid.NewGuid().ToString("N"), CreatedAt = old },
             new SysTelegramMessage { Id = Guid.NewGuid(), BotName = "recent", ApiMethod = "sendMessage", MessageType = "text", SentAt = recent, ConcurrencyStamp = Guid.NewGuid().ToString("N"), CreatedAt = recent });
+        await InsertAsync(server, Relayed(1, old), Relayed(2, recent));
 
         // 保留天数写错：作业失败，不按错误的值删
         var (set, _) = await SettingsTestHost.SetBuiltInConfigAsync(server, platform, MessageRetentionJob.RetentionDaysConfigKey, "0");
@@ -84,6 +89,7 @@ public sealed class RetentionJobsTests : IDisposable
         Assert.Equal(["recent-failed"], await RemainingAsync<SysSms>(server, static s => s.ToPhone));
         Assert.Empty(await RemainingAsync<SysBotMessage>(server, static b => b.Id.ToString()));
         Assert.Equal(["recent"], await RemainingAsync<SysTelegramMessage>(server, static t => t.BotName));
+        Assert.Equal(["2"], await RemainingAsync<SysTelegramRelayMessage>(server, static m => m.MessageId.ToString(CultureInfo.InvariantCulture)));
     }
 
     [Fact]

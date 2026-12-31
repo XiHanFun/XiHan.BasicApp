@@ -68,6 +68,9 @@ UserId: `{{ user_id }}`
 <!-- bot-language-unknown -->
 ‘{{ language }}’은(는) 알 수 없는 언어입니다. 아래 버튼으로 고르거나 /language 뒤에 언어 코드를 붙여 보내세요(예: `/language en-US`).
 
+<!-- bot-relay-timeout -->
+{{ minutes }}분을 기다렸지만 답장이 없습니다.
+
 <!-- bot-button-done -->
 {{ result }}
 처리한 사람: {{ if user_name }}{{ user_name }} (`{{ user_id }}`){{ else }}`{{ user_id }}`{{ end }}

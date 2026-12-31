@@ -187,7 +187,7 @@ public sealed class SettingsConfigsTests : IDisposable
         // 每个代码读取的参数都登记了，种子建成内建参数、值留空
         var registered = server.Services.GetServices<ConfigCatalogSection>().SelectMany(static s => s.Configs).ToList();
         Assert.Equal(
-            ["access.security.login-auto-ban", "access.sub-accounts", "auditing.retention-days", "chat.policy", "identity.impersonation", "identity.login-methods", "identity.password", "identity.security-alerts", "identity.two-factor", "maintenance.job-alert", "notification.retention-days", "notification.telegram", "notification.telegram.webhook-secret-token", "openplatform.api-credential-rate-limit", "openplatform.inbound-webhooks.retention-days", "openplatform.webhook-deliveries.retention-days", "settings.business-time-zone", "settings.site", "tenancy.expiry-reminder"],
+            ["access.security.login-auto-ban", "access.sub-accounts", "auditing.retention-days", "chat.policy", "identity.impersonation", "identity.login-methods", "identity.password", "identity.security-alerts", "identity.single-device", "identity.two-factor", "maintenance.job-alert", "notification.retention-days", "notification.telegram", "notification.telegram.webhook-secret-token", "openplatform.api-credential-rate-limit", "openplatform.inbound-webhooks.retention-days", "openplatform.webhook-deliveries.retention-days", "settings.business-time-zone", "settings.site", "tenancy.expiry-reminder"],
             registered.Select(static c => c.Key).Order(StringComparer.Ordinal));
         foreach (var descriptor in registered)
         {
@@ -201,6 +201,7 @@ public sealed class SettingsConfigsTests : IDisposable
         var read = await SettingsTestHost.InvokeAsync(server, null, async ctx => (
             Methods: (await LoginMethods.ReadAsync(ctx)).ValueOrThrow(),
             Password: (await PasswordSettings.ReadAsync(ctx)).ValueOrThrow(),
+            SingleDevice: (await SingleDeviceLogin.ReadAsync(ctx)).ValueOrThrow(),
             TwoFactor: (await TwoFactorPolicy.ReadAsync(ctx)).ValueOrThrow(),
             Alerts: (await SecurityAlertSettings.ReadAsync(ctx)).ValueOrThrow(),
             Impersonation: (await ImpersonationSettings.ReadAsync(ctx)).ValueOrThrow(),
@@ -215,6 +216,7 @@ public sealed class SettingsConfigsTests : IDisposable
             Site: (await ctx.Services.GetRequiredService<SiteProfiles>().OwnAsync(TenantIds.Platform, ctx.CancellationToken)).ValueOrThrow()));
         Assert.Equal([LoginMethods.Password], read.Methods);
         Assert.Equal(PasswordSettings.Default, read.Password);
+        Assert.False(read.SingleDevice);
         Assert.Equal(TwoFactorPolicy.Default, read.TwoFactor);
         Assert.Equal(SecurityAlertSettings.Default, read.Alerts);
         Assert.Equal(SiteSettings.Default, read.Site);

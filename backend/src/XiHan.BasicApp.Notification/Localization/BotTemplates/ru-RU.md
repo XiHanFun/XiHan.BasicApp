@@ -68,6 +68,9 @@ UserId: `{{ user_id }}`
 <!-- bot-language-unknown -->
 Неизвестный язык «{{ language }}». Выберите его кнопкой ниже или отправьте /language с кодом языка (например, `/language en-US`).
 
+<!-- bot-relay-timeout -->
+Ответ не получен за {{ minutes }} мин.
+
 <!-- bot-button-done -->
 {{ result }}
 Обработал: {{ if user_name }}{{ user_name }} (`{{ user_id }}`){{ else }}`{{ user_id }}`{{ end }}

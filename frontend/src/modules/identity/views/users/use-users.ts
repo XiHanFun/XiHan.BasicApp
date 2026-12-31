@@ -285,6 +285,16 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
   const readonly = computed(() => isEdit.value && editing.value?.isExternalMember === true)
   const loginPolicy = reactive<LoginPolicyForm>({ allowMultiLogin: true, maxLoginDevices: 0, loginIpAllowList: '' })
   const loadedPolicy = ref<LoginPolicyForm | null>(null)
+  /** 平台打开了单设备登录：多端与设备数不起作用，置灰 */
+  const singleDeviceEnforced = ref(false)
+
+  /** 「允许多端登录」开关显示的值：平台打开了单设备登录时显示为关，此人自己的设置不动，保存时照原样交回 */
+  const allowMultiLogin = computed({
+    get: () => !singleDeviceEnforced.value && loginPolicy.allowMultiLogin,
+    set: (allow) => {
+      loginPolicy.allowMultiLogin = allow
+    },
+  })
 
   /** 表单回到空白，再填上给出的值 */
   function reset(next: Partial<UserForm> = {}) {
@@ -302,6 +312,7 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
   /** 读此人的登录策略；没有设置权限或是外部成员时不读，弹窗里不出现这一栏 */
   async function loadLoginPolicy(row: UserRow) {
     loadedPolicy.value = null
+    singleDeviceEnforced.value = false
     if (!canSetLoginPolicy() || row.isExternalMember)
       return
     const policy = await usersApi.loginPolicy({ id: row.id })
@@ -315,6 +326,7 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
       loginIpAllowList: policy.loginIpAllowList.join('\n'),
     }
     Object.assign(loginPolicy, loaded)
+    singleDeviceEnforced.value = policy.singleDeviceEnforced
     loadedPolicy.value = loaded
   }
 
@@ -423,6 +435,8 @@ export function useUserEditor(canSetLoginPolicy: () => boolean = () => false) {
     editing,
     form,
     loginPolicy,
+    singleDeviceEnforced,
+    allowMultiLogin,
     loadedPolicy,
     submitting,
     startCreate,
