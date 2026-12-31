@@ -84,7 +84,6 @@
     "eslint": "catalog:",
     "eslint-plugin-format": "catalog:",
     "jsdom": "catalog:",
-    "openapi-typescript": "catalog:",
     "oxlint": "catalog:",
     "postcss-html": "catalog:",
     "prettier": "catalog:",

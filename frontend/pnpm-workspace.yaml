@@ -116,7 +116,6 @@ catalog:
   jsdom: ^31.3.0
   md-editor-v3: ^7.2.1
   monaco-editor: ^0.58.0
-  openapi-typescript: ^7.13.0
   oxlint: ^1.100.0
   papaparse: ^5.7.2
   pinia: ^4.1.1
@@ -125,7 +124,7 @@ catalog:
   prettier: ^3.10.3
   stylelint: ^18.3.0
   tailwindcss: ^4.3.5
-  # 留在 6.x：TypeScript 7 不带 JS 编译器 API（没有 typescript/lib/tsc，主入口只导出版本号），vue-tsc 与 openapi-typescript 都靠它，typescript-eslint 的 peer 也止于 6.0；替代 vue-tsc 的 @vue/content-mapper 出正式版、另两者支持 7 后再升
+  # 留在 6.x：TypeScript 7 不带 JS 编译器 API（没有 typescript/lib/tsc，主入口只导出版本号），vue-tsc 靠它，typescript-eslint 的 peer 也止于 6.0；替代 vue-tsc 的 @vue/content-mapper 出正式版、typescript-eslint 支持 7 后再升
   typescript: ^6.0.3
   unplugin-vue-components: ^32.1.0
   vite: ^8.4.6
