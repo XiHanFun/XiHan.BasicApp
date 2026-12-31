@@ -2,7 +2,12 @@
 
 本页记录各版本中使用者与运维可感知的变化，每条标注 **新增 / 修复 / 优化 / 调整** 类别，适用于评估与升级版本的读者；仓库自身的 CI、测试与构建脚本不列入。
 
-## 未发布
+## v6.13.0（2027-01-01）
+
+::: tip 升级须知
+- 表结构有变化，启动时自动升级：新增表 `sys_telegram_relay_rule` 与 `sys_telegram_relay_message`。关掉了 `BasicApp:Schema:AutoUpgrade` 的，启动前先执行 [`schema upgrade`](./reference/cli)
+- 升级后执行一次 [`seed`](./reference/cli)，「Telegram 中转」的菜单与权限、系统参数 `identity.single-device` 才会出现
+:::
 
 - **新增** Telegram 中转：自己的机器人在两个群里都有时，把一个群里指定的人或机器人说的话转到另一个群，等到回复再引用原消息带回来；对方改了回复，带回的也跟着改。在「集成中心 › 推送服务 › Telegram 中转」配规则（见[机器人](./advanced/bot)）
 - **新增** 单设备登录的总开关：系统参数 `identity.single-device` 改成 `true` 后，所有账号只保留最新的一处登录，从下一次登录起生效；缺省关，仍按每个人自己的设置（见[登录与会话](./advanced/authentication)）
