@@ -12,7 +12,7 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// </summary>
 /// <remarks>
 /// 不带参数回当前语言并给出各语言的按钮；带语言代码即改成它，<c>auto</c>、<c>default</c>、<c>clear</c> 清除设置、回到机器人的缺省语言
-/// 群里只有机器人管理员能改，私聊随意；改完用新语言回复。按钮的回调也由它处理，选好就把按钮去掉
+/// 群里只有机器人管理员能用，别人发来只回一句提示、不给按钮；私聊随意；改完用新语言回复。按钮的回调也由它处理，选好就把按钮去掉
 /// </remarks>
 /// <param name="languages">会话语言</param>
 /// <param name="logger">日志</param>
@@ -42,16 +42,17 @@ public sealed partial class LanguageCommandHandler(TelegramChatLanguages languag
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(arguments);
-        // 不带参数：只看不改，任何人都行
-        if (arguments.Count == 0)
-        {
-            await context.ReplyTemplateAsync(NotificationBotTemplates.LanguageCurrent, Named(context.Language), TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
-            return;
-        }
-
+        // 改不了的人只回一句提示，不带参数也一样：给了按钮他也点不动
         if (!CanChange(context))
         {
             await context.ReplyTemplateAsync(NotificationBotTemplates.CommandAdminOnly).ConfigureAwait(false);
+            return;
+        }
+
+        // 不带参数：回当前语言，附上按钮
+        if (arguments.Count == 0)
+        {
+            await context.ReplyTemplateAsync(NotificationBotTemplates.LanguageCurrent, Named(context.Language), TelegramKeyboard.Languages(CallbackAction, context.Language)).ConfigureAwait(false);
             return;
         }
 
