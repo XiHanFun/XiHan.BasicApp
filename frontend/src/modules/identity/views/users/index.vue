@@ -1389,19 +1389,19 @@ const membershipColumns = computed<XDataTableColumn<MembershipRow>[]>(() => [
         </XhFieldRoot>
         <template v-if="editor.isEdit.value && editor.loadedPolicy.value">
           <XhFieldRoot>
-            <XFieldLabel :help="t('identity.users.allow_multi_login_hint')">
+            <XFieldLabel :help="editor.singleDeviceEnforced.value ? t('identity.users.single_device_enforced_hint') : t('identity.users.allow_multi_login_hint')">
               {{ t('identity.users.allow_multi_login') }}
             </XFieldLabel>
             <XhFieldControl>
-              <XhSwitch v-model:checked="editor.loginPolicy.allowMultiLogin" name="allowMultiLogin" />
+              <XhSwitch v-model:checked="editor.allowMultiLogin.value" name="allowMultiLogin" :disabled="editor.singleDeviceEnforced.value" />
             </XhFieldControl>
           </XhFieldRoot>
           <XhFieldRoot>
-            <XFieldLabel :help="t('identity.users.max_login_devices_hint')">
+            <XFieldLabel :help="editor.singleDeviceEnforced.value ? t('identity.users.single_device_enforced_hint') : t('identity.users.max_login_devices_hint')">
               {{ t('identity.users.max_login_devices') }}
             </XFieldLabel>
             <XhFieldControl>
-              <XNumberInput v-model:value="editor.loginPolicy.maxLoginDevices" name="maxLoginDevices" :min="0" :max="99" :disabled="!editor.loginPolicy.allowMultiLogin" />
+              <XNumberInput v-model:value="editor.loginPolicy.maxLoginDevices" name="maxLoginDevices" :min="0" :max="99" :disabled="!editor.allowMultiLogin.value" />
             </XhFieldControl>
           </XhFieldRoot>
           <XhFieldRoot class="xh-span-2" :invalid="policyErrors.invalid('loginIpAllowList')" @focusout="policyErrors.reveal('loginIpAllowList')">

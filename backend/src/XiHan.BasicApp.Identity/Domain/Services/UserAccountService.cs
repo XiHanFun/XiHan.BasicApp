@@ -322,17 +322,18 @@ public sealed class UserAccountService
     /// 新登录按登录策略要挤掉的会话
     /// </summary>
     /// <remarks>
-    /// 不允许多端只留新会话，限了设备数就留新会话和最近的几个
+    /// 平台打开了单设备登录或账号不允许多端，只留新会话；限了设备数就留新会话和最近的几个
     /// </remarks>
     /// <param name="security">账号安全</param>
     /// <param name="devices">新会话写入之前账号登录着的设备会话（<see cref="DevicesOfAsync"/>）</param>
+    /// <param name="singleDevice">平台是否打开了单设备登录（<see cref="SingleDeviceLogin"/>），为真时不看账号自己的设置</param>
     /// <returns>要吊销的会话；不限台数或没超过为空</returns>
-    public static IReadOnlyList<SysUserSession> SurplusOf(SysUserSecurity security, IReadOnlyList<SysUserSession> devices)
+    public static IReadOnlyList<SysUserSession> SurplusOf(SysUserSecurity security, IReadOnlyList<SysUserSession> devices, bool singleDevice)
     {
         ArgumentNullException.ThrowIfNull(security);
         ArgumentNullException.ThrowIfNull(devices);
         // 上限为 0 即不限；新会话自己占一个名额，旧会话按登录时间从近到远留下其余名额
-        var limit = security.DenyMultiLogin ? 1 : security.MaxLoginDevices;
+        var limit = singleDevice || security.DenyMultiLogin ? 1 : security.MaxLoginDevices;
         return limit <= 0 ? [] : devices.OrderByDescending(static s => s.IssuedAt).Skip(limit - 1).ToList();
     }
 

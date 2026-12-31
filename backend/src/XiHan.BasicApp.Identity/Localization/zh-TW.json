@@ -244,6 +244,7 @@
   "identity.login_ip.not_allowed": "目前 IP {ip} 不在這個帳號的登入 IP 白名單裡。",
   "identity.login_ip.current_excluded": "名單裡要包含你目前的 IP {ip}，否則儲存後你自己就進不來了。",
   "identity.login_ip.session_revoked": "登入 IP 白名單已變更，這台裝置的 IP 不在名單裡。",
+  "identity.single_device.invalid": "系統參數 {key} 設定有誤：應為 true 或 false。",
   "auth.external_login.title": "第三方登入",
   "auth.external_login.description": "第三方登入：憑回呼發的一次性票據，在登入頁選的註冊地裡找綁定的帳號；沒綁定即拒絕（先用帳號密碼登入、到個人中心綁定）。與密碼登入同樣過帳號狀態、鎖定與雙重驗證。",
   "profile.external_logins.title": "我的第三方帳號",

@@ -244,6 +244,7 @@
   "identity.login_ip.not_allowed": "Ihre aktuelle IP {ip} steht nicht auf der Anmelde-IP-Zulassungsliste dieses Kontos.",
   "identity.login_ip.current_excluded": "Die Liste muss Ihre aktuelle IP {ip} enthalten, sonst sperren Sie sich mit dem Speichern selbst aus.",
   "identity.login_ip.session_revoked": "Die Anmelde-IP-Zulassungsliste wurde geändert, und die IP dieses Geräts steht nicht darauf.",
+  "identity.single_device.invalid": "Der Systemparameter '{key}' ist ungültig: Er muss true oder false sein.",
   "auth.external_login.title": "Drittanbieter-Anmeldung",
   "auth.external_login.description": "Drittanbieter-Anmeldung: tauscht das einmalige Ticket aus dem Callback gegen das im gewählten Stammmandanten verknüpfte Konto; nicht verknüpfte Identitäten werden abgelehnt (zuerst mit Kennwort anmelden und im Profil verknüpfen). Kontostatus, Sperre und Zwei-Faktor gelten wie bei der Kennwortanmeldung.",
   "profile.external_logins.title": "Meine Drittanbieter-Konten",

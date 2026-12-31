@@ -117,6 +117,7 @@ export default {
       allow_multi_login_hint: 'Wenn deaktiviert, beendet eine neue Anmeldung die alte Sitzung',
       max_login_devices: 'Maximale Anmeldegeräte',
       max_login_devices_hint: '0 = unbegrenzt; die ältesten Sitzungen über dem Limit werden widerrufen',
+      single_device_enforced_hint: 'Die Plattform hat die Anmeldung auf nur einem Gerät aktiviert, jedes Konto kann nur an einer Stelle angemeldet sein. Diese Einstellung bleibt erhalten und gilt nach dem Deaktivieren wieder',
       login_ip_allow_list: 'Anmelde-IP-Zulassungsliste',
       login_ip_allow_list_hint: 'Eine IP oder ein CIDR-Bereich pro Zeile, höchstens {max}; leer = keine Einschränkung. Gilt sofort: Sitzungen außerhalb der Liste werden abgemeldet',
       confirm_lock: '„{name}“ sperren? Das Konto kann sich danach nicht mehr anmelden, laufende Sitzungen werden abgemeldet.',

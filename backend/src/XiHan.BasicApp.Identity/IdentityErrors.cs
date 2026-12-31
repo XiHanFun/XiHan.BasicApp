@@ -661,4 +661,12 @@ public static class IdentityErrors
     /// 参数 <c>ip</c>
     /// </remarks>
     public const string LoginIpCurrentExcluded = "IDENTITY_VALIDATION_034";
+
+    /// <summary>
+    /// 单设备登录的参数不是布尔值
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>key</c>（系统参数的键）
+    /// </remarks>
+    public const string SingleDeviceInvalid = "IDENTITY_VALIDATION_035";
 }

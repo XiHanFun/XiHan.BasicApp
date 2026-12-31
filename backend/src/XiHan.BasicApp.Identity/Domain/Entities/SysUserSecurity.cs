@@ -168,7 +168,7 @@ public sealed class SysUserSecurity : AppAuditedEntity
     /// 是否禁止多端登录
     /// </summary>
     /// <remarks>
-    /// 为真时登录只保留最新的一个会话；缺省允许
+    /// 为真时登录只保留最新的一个会话；缺省允许。平台打开了单设备登录时不看它
     /// </remarks>
     [SugarColumn(ColumnName = "deny_multi_login", IsNullable = false, ColumnDescription = "是否禁止多端登录")]
     public bool DenyMultiLogin { get; set; }
@@ -177,7 +177,7 @@ public sealed class SysUserSecurity : AppAuditedEntity
     /// 最大登录设备数
     /// </summary>
     /// <remarks>
-    /// 允许多端登录时生效，超过时吊销最早的会话；0 即不限
+    /// 允许多端登录时生效，超过时吊销最早的会话；0 即不限。平台打开了单设备登录时不看它
     /// </remarks>
     [SugarColumn(ColumnName = "max_login_devices", IsNullable = false, ColumnDescription = "最大登录设备数")]
     public int MaxLoginDevices { get; set; }

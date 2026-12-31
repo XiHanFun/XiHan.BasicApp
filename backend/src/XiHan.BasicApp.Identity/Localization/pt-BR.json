@@ -244,6 +244,7 @@
   "identity.login_ip.not_allowed": "Seu IP atual {ip} não está na lista de IPs permitidos para login desta conta.",
   "identity.login_ip.current_excluded": "A lista precisa incluir seu IP atual {ip}; caso contrário, você mesmo ficaria de fora ao salvar.",
   "identity.login_ip.session_revoked": "A lista de IPs permitidos para login mudou e o IP deste dispositivo não está nela.",
+  "identity.single_device.invalid": "O parâmetro do sistema \"{key}\" é inválido: deve ser true ou false.",
   "auth.external_login.title": "Login com terceiros",
   "auth.external_login.description": "Login com terceiros: troca o ticket de uso único do retorno pela conta vinculada no locatário de origem escolhido; identidades não vinculadas são recusadas (entre com senha e vincule no seu perfil antes). Status, bloqueio e dois fatores valem como no login com senha.",
   "profile.external_logins.title": "Minhas contas de terceiros",

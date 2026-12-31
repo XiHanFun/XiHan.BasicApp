@@ -117,6 +117,7 @@ export default {
       allow_multi_login_hint: 'Se desativado, um novo login encerra a sessão anterior',
       max_login_devices: 'Máximo de dispositivos',
       max_login_devices_hint: '0 = sem limite; as sessões mais antigas acima do limite são revogadas',
+      single_device_enforced_hint: 'A plataforma ativou o login em um único dispositivo, então cada conta só pode estar conectada em um lugar. Esta configuração é mantida e volta a valer quando isso for desativado',
       login_ip_allow_list: 'Lista de IPs permitidos para login',
       login_ip_allow_list_hint: 'Um IP ou intervalo CIDR por linha, até {max}; vazia = sem restrição. Vale na hora: as sessões fora da lista são desconectadas',
       confirm_lock: 'Bloquear “{name}”? A conta não poderá mais entrar e as sessões atuais serão encerradas.',

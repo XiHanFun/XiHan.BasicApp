@@ -480,6 +480,7 @@ describe('useUserEditor', () => {
           allowMultiLogin: true,
           maxLoginDevices: 0,
           loginIpAllowList: ['10.0.0.1'],
+          singleDeviceEnforced: false,
         })
       }
       if (call.url.endsWith(':set-login-policy')) {
@@ -488,6 +489,7 @@ describe('useUserEditor', () => {
           allowMultiLogin: false,
           maxLoginDevices: 0,
           loginIpAllowList: ['10.0.0.1'],
+          singleDeviceEnforced: false,
         })
       }
       return json(200, user('u-1', 'alice'))
@@ -532,6 +534,46 @@ describe('useUserEditor', () => {
     expect(plain.loadedPolicy.value).toBeNull()
     await plain.submit()
     expect(calls.map(c => c.url)).toEqual(['/api/users/u-1'])
+  })
+
+  it('编辑：平台打开了单设备登录，多端显示为关，保存仍交回此人自己的设置', async () => {
+    let enforced = true
+    const calls = record((call) => {
+      if (call.url.endsWith('login-policy')) {
+        return json(200, {
+          userId: 'u-1',
+          allowMultiLogin: true,
+          maxLoginDevices: 3,
+          loginIpAllowList: [],
+          singleDeviceEnforced: enforced,
+        })
+      }
+      return json(200, user('u-1', 'alice'))
+    })
+    const editor = useUserEditor(() => true)
+    editor.startEdit(user('u-1', 'alice') as never)
+    await vi.waitFor(() => expect(editor.loadedPolicy.value).not.toBeNull())
+    expect(editor.singleDeviceEnforced.value).toBe(true)
+    expect(editor.allowMultiLogin.value).toBe(false)
+
+    // 只改名单：多端与设备数照原样带回，不被显示的「关」冲掉
+    editor.loginPolicy.loginIpAllowList = '10.0.0.1'
+    await editor.submit()
+    expect(calls.at(-1)).toMatchObject({ method: 'POST', url: '/api/users/u-1:set-login-policy' })
+    expect(calls.at(-1)!.body).toEqual({
+      allowMultiLogin: true,
+      maxLoginDevices: 3,
+      loginIpAllowList: ['10.0.0.1'],
+    })
+
+    // 平台关掉之后再打开弹窗：开关按此人自己的设置显示，能改
+    enforced = false
+    editor.startEdit(user('u-1', 'alice') as never)
+    await vi.waitFor(() => expect(editor.loadedPolicy.value).not.toBeNull())
+    expect(editor.singleDeviceEnforced.value).toBe(false)
+    expect(editor.allowMultiLogin.value).toBe(true)
+    editor.allowMultiLogin.value = false
+    expect(editor.loginPolicy.allowMultiLogin).toBe(false)
   })
 
   it('保存被拒时带着后端文案抛出，弹窗保持打开、表单照旧；重新打开即清空表单', async () => {

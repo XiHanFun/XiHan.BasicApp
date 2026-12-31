@@ -117,6 +117,7 @@ export default {
       allow_multi_login_hint: '끄면 새 로그인이 이전 세션을 종료합니다',
       max_login_devices: '최대 로그인 기기 수',
       max_login_devices_hint: '0은 무제한이며 초과 시 가장 오래된 세션을 철회합니다',
+      single_device_enforced_hint: '플랫폼에서 단일 기기 로그인을 켜서 모든 계정은 한 곳에서만 로그인할 수 있습니다. 이 설정은 유지되며 끄면 다시 적용됩니다',
       login_ip_allow_list: '로그인 IP 허용 목록',
       login_ip_allow_list_hint: '한 줄에 IP 또는 CIDR 대역 하나, 최대 {max}개이며 비우면 제한 없음. 바로 적용되며 목록에 없는 세션은 로그아웃됩니다',
       confirm_lock: '“{name}”을(를) 잠글까요? 잠그면 이 계정으로 바로 로그인할 수 없고 현재 세션도 모두 로그아웃돼요.',

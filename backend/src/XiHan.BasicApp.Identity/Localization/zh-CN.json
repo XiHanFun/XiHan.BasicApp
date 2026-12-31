@@ -244,6 +244,7 @@
   "identity.login_ip.not_allowed": "当前 IP {ip} 不在这个账号的登录 IP 白名单里。",
   "identity.login_ip.current_excluded": "名单里要包含你当前的 IP {ip}，否则保存后你自己就进不来了。",
   "identity.login_ip.session_revoked": "登录 IP 白名单已更改，这台设备的 IP 不在名单里。",
+  "identity.single_device.invalid": "系统参数 {key} 写得不对：应是 true 或 false。",
   "auth.external_login.title": "第三方登录",
   "auth.external_login.description": "第三方登录：凭回调发的一次性票据，在登录页选的注册地里找绑定的账号；没绑定即拒绝（先用账号密码登录、到个人中心绑定）。与密码登录同样过账号状态、锁定与双因素。",
   "profile.external_logins.title": "我的第三方账号",

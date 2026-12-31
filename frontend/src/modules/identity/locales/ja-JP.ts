@@ -117,6 +117,7 @@ export default {
       allow_multi_login_hint: 'オフにすると新しいログインが古いセッションを無効にします',
       max_login_devices: '最大ログイン端末数',
       max_login_devices_hint: '0 は無制限。超過分は古いセッションから無効化します',
+      single_device_enforced_hint: 'プラットフォームで単一端末ログインが有効になっているため、どのアカウントも 1 か所でしかログインできません。この設定は保持され、無効にすると再び適用されます',
       login_ip_allow_list: 'ログイン IP 許可リスト',
       login_ip_allow_list_hint: '1 行に 1 つの IP または CIDR 範囲、最大 {max} 件。空は制限なし。すぐに有効になり、リストにないセッションはログアウトされます',
       confirm_lock: '「{name}」をロックしますか？ロック中はこのアカウントでサインインできず、現在のセッションもサインアウトされます。',

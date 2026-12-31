@@ -23,7 +23,7 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// 用密码登录时按系统参数 <see cref="PasswordSettings.ConfigKey"/>：密码由他人设置且打开了强制改密，或密码超过有效期，会话一开即锁定到改密为止并提醒本人（验证码、通行密钥与第三方登录不走这一步）
 /// 账号被要求开启双因素（<see cref="TwoFactorEnforcement"/>）而还没开时，不论怎么登录，会话一开即锁定到开启为止；同时要先改密的先锁改密，改完再锁这一种
 /// 按设备 Cookie 登记这台设备（<see cref="UserDevices"/>），过完第二步时勾了记住即开始信任它。提醒只提醒、不踢：新设备、异地、其他设备或登录成功（<see cref="SecurityNotices.LoginAsync"/>），用恢复码登录的另有一条
-/// 用户的登录策略（不允许多端、限设备数）挤掉的会话也算别的设备：先收到这条提醒，再被吊销并强制下线
+/// 平台的单设备登录（<see cref="SingleDeviceLogin"/>）或用户的登录策略（不允许多端、限设备数）挤掉的会话也算别的设备：先收到这条提醒，再被吊销并强制下线
 /// 提醒在会失败的读取之后、第一次写入之前发出，登录提醒排在改密提醒之前：跨侧的投递另起一次那一侧的调用、独立提交，前面有本次调用的写入时 SQLite 上会等自己的写锁，提醒也就丢了。登录方式自己要写的（第三方资料、签名计数）因此经 <c>firstWrite</c> 交进来，不在调用之前写
 /// </remarks>
 /// <param name="accounts">账号域服务</param>
@@ -129,9 +129,16 @@ public sealed class LoginSessions(
         };
         var refreshToken = RefreshTokens.Issue(session, now);
         SessionClient.Describe(session, context);
+        // 平台的单设备登录开关：读不出就不让登录，这时还没发提醒、没写库
+        var enforcedByPlatform = await SingleDeviceLogin.ReadAsync(context).ConfigureAwait(false);
+        if (!enforcedByPlatform.TryGetValue(out var singleDevice))
+        {
+            return enforcedByPlatform.Error!;
+        }
+
         // 趁新会话还没写入，先查出别的设备会话、要挤掉的和这台设备登没登录过
         var others = await accounts.DevicesOfAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
-        var surplus = UserAccountService.SurplusOf(security, others);
+        var surplus = UserAccountService.SurplusOf(security, others, singleDevice);
         var device = await devices.LookupAsync(user.Id, context.CancellationToken).ConfigureAwait(false);
         // 提醒都赶在第一次写入之前发：先是新的登录，再是用了恢复码，最后是要改密
         await notices.LoginAsync(user, session, device, others, context).ConfigureAwait(false);

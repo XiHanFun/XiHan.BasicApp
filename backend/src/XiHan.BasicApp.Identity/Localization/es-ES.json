@@ -244,6 +244,7 @@
   "identity.login_ip.not_allowed": "Su IP actual {ip} no está en la lista de IP permitidas para iniciar sesión con esta cuenta.",
   "identity.login_ip.current_excluded": "La lista debe incluir su IP actual {ip}; de lo contrario, usted mismo quedaría fuera al guardarla.",
   "identity.login_ip.session_revoked": "La lista de IP permitidas para iniciar sesión ha cambiado y la IP de este dispositivo no está en ella.",
+  "identity.single_device.invalid": "El parámetro del sistema «{key}» no es válido: debe ser true o false.",
   "auth.external_login.title": "Inicio de sesión con terceros",
   "auth.external_login.description": "Inicio de sesión con terceros: canjea el ticket de un solo uso de la devolución por la cuenta vinculada en el inquilino de origen elegido; las identidades no vinculadas se rechazan (inicie sesión con contraseña y vincúlela en su perfil). El estado, el bloqueo y la doble verificación se aplican como en el inicio con contraseña.",
   "profile.external_logins.title": "Mis cuentas de terceros",

@@ -61464,6 +61464,8 @@ export interface operations {
                         maxLoginDevices: number;
                         /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
                         loginIpAllowList: string[];
+                        /** @description 平台是否打开了单设备登录；为真时多端与设备数不起作用，登录只保留最新的一个会话 */
+                        singleDeviceEnforced: boolean;
                     };
                 };
             };
@@ -61589,6 +61591,8 @@ export interface operations {
                         maxLoginDevices: number;
                         /** @description 登录 IP 白名单（IP 或 CIDR），空即不限 */
                         loginIpAllowList: string[];
+                        /** @description 平台是否打开了单设备登录；为真时多端与设备数不起作用，登录只保留最新的一个会话 */
+                        singleDeviceEnforced: boolean;
                     };
                 };
             };
