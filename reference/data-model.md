@@ -111,6 +111,8 @@
 | `sys_telegram_chat` | 每个 Telegram 会话选的语言 | 平台 |
 | `sys_telegram_chat_binding` | Telegram 群绑定了谁 | 分侧 |
 | `sys_telegram_message` | 发往 Telegram 的记录 | 平台 |
+| `sys_telegram_relay_rule` | Telegram 群与群之间的中转规则 | 平台 |
+| `sys_telegram_relay_message` | 中转时哪条消息对应哪条，不存内容 | 平台 |
 
 ## 文件 Files
 
