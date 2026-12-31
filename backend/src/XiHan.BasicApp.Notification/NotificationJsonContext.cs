@@ -16,6 +16,7 @@ using XiHan.BasicApp.Notification.Operations.Messaging;
 using XiHan.BasicApp.Notification.Operations.Notifications;
 using XiHan.BasicApp.Notification.Operations.TelegramBots;
 using XiHan.BasicApp.Notification.Operations.TelegramChatBindings;
+using XiHan.BasicApp.Notification.Operations.TelegramRelayRules;
 
 namespace XiHan.BasicApp.Notification;
 
@@ -103,4 +104,11 @@ namespace XiHan.BasicApp.Notification;
 [JsonSerializable(typeof(TelegramChatBindingOptionsResponse))]
 [JsonSerializable(typeof(SearchTelegramChatBindingOwnersRequest))]
 [JsonSerializable(typeof(TelegramChatBindingOwnersResponse))]
+[JsonSerializable(typeof(IReadOnlyList<TelegramRelayRule>))]
+[JsonSerializable(typeof(TelegramRelayRuleResponse))]
+[JsonSerializable(typeof(PageResult<TelegramRelayRuleResponse>))]
+[JsonSerializable(typeof(CreateTelegramRelayRuleRequest))]
+[JsonSerializable(typeof(UpdateTelegramRelayRuleRequest))]
+[JsonSerializable(typeof(TelegramRelayRuleOptionsRequest))]
+[JsonSerializable(typeof(TelegramRelayRuleOptionsResponse))]
 public sealed partial class NotificationJsonContext : JsonSerializerContext;

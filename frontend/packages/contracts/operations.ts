@@ -599,6 +599,12 @@ export const routes = {
   'telegram-chat-bindings.list': { method: 'POST', template: '/api/telegram-chat-bindings:list', path: [], query: [], success: 200 },
   'telegram-chat-bindings.options': { method: 'GET', template: '/api/telegram-chat-bindings:options', path: [], query: [], success: 200 },
   'telegram-chat-bindings.owners': { method: 'GET', template: '/api/telegram-chat-bindings:owners', path: [], query: ['ownerKind', 'keyword', 'keys'], success: 200 },
+  'telegram-relay-rules.create': { method: 'POST', template: '/api/telegram-relay-rules', path: [], query: [], success: 201 },
+  'telegram-relay-rules.delete': { method: 'DELETE', template: '/api/telegram-relay-rules', path: [], query: ['ids'], success: 200 },
+  'telegram-relay-rules.get': { method: 'GET', template: '/api/telegram-relay-rules/{id}', path: ['id'], query: [], success: 200 },
+  'telegram-relay-rules.list': { method: 'POST', template: '/api/telegram-relay-rules:list', path: [], query: [], success: 200 },
+  'telegram-relay-rules.options': { method: 'GET', template: '/api/telegram-relay-rules:options', path: [], query: [], success: 200 },
+  'telegram-relay-rules.update': { method: 'PUT', template: '/api/telegram-relay-rules/{id}', path: ['id'], query: [], success: 200 },
   'tenant-members.create': { method: 'POST', template: '/api/tenant-members', path: [], query: [], success: 201 },
   'tenant-members.delete': { method: 'DELETE', template: '/api/tenant-members', path: [], query: ['ids'], success: 200 },
   'tenant-members.list': { method: 'GET', template: '/api/tenant-members', path: [], query: ['tenantId'], success: 200 },
@@ -1697,6 +1703,16 @@ export const telegramChatBindings = {
   list: (request: RequestOf<'telegram-chat-bindings.list'>, options?: CallOptions) => invoke<RequestOf<'telegram-chat-bindings.list'>, ResponseOf<'telegram-chat-bindings.list'>>('telegram-chat-bindings.list', routes['telegram-chat-bindings.list'], request, options),
   options: (request: RequestOf<'telegram-chat-bindings.options'>, options?: CallOptions) => invoke<RequestOf<'telegram-chat-bindings.options'>, ResponseOf<'telegram-chat-bindings.options'>>('telegram-chat-bindings.options', routes['telegram-chat-bindings.options'], request, options),
   owners: (request: RequestOf<'telegram-chat-bindings.owners'>, options?: CallOptions) => invoke<RequestOf<'telegram-chat-bindings.owners'>, ResponseOf<'telegram-chat-bindings.owners'>>('telegram-chat-bindings.owners', routes['telegram-chat-bindings.owners'], request, options),
+}
+
+/** 资源 `telegram-relay-rules` 的操作 */
+export const telegramRelayRules = {
+  create: (request: RequestOf<'telegram-relay-rules.create'>, options?: CallOptions) => invoke<RequestOf<'telegram-relay-rules.create'>, ResponseOf<'telegram-relay-rules.create'>>('telegram-relay-rules.create', routes['telegram-relay-rules.create'], request, options),
+  delete: (request: RequestOf<'telegram-relay-rules.delete'>, options?: CallOptions) => invoke<RequestOf<'telegram-relay-rules.delete'>, ResponseOf<'telegram-relay-rules.delete'>>('telegram-relay-rules.delete', routes['telegram-relay-rules.delete'], request, options),
+  get: (request: RequestOf<'telegram-relay-rules.get'>, options?: CallOptions) => invoke<RequestOf<'telegram-relay-rules.get'>, ResponseOf<'telegram-relay-rules.get'>>('telegram-relay-rules.get', routes['telegram-relay-rules.get'], request, options),
+  list: (request: RequestOf<'telegram-relay-rules.list'>, options?: CallOptions) => invoke<RequestOf<'telegram-relay-rules.list'>, ResponseOf<'telegram-relay-rules.list'>>('telegram-relay-rules.list', routes['telegram-relay-rules.list'], request, options),
+  options: (request: RequestOf<'telegram-relay-rules.options'>, options?: CallOptions) => invoke<RequestOf<'telegram-relay-rules.options'>, ResponseOf<'telegram-relay-rules.options'>>('telegram-relay-rules.options', routes['telegram-relay-rules.options'], request, options),
+  update: (request: RequestOf<'telegram-relay-rules.update'>, options?: CallOptions) => invoke<RequestOf<'telegram-relay-rules.update'>, ResponseOf<'telegram-relay-rules.update'>>('telegram-relay-rules.update', routes['telegram-relay-rules.update'], request, options),
 }
 
 /** 资源 `tenant-members` 的操作 */

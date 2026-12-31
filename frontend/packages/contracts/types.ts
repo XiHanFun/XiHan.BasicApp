@@ -11652,6 +11652,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/telegram-relay-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Telegram relay rule
+         * @description Create a relay rule: the bot passes what the named people or bots say in the source group to the target group, waits for the reply there and brings it back quoting the original message. Who is heard must be named on both sides; rules that form a loop with others are rejected.
+         *
+         *     Requires permission notification.telegram-relay-rules.create (Create Telegram relay rules).
+         */
+        post: operations["telegram-relay-rules.create"];
+        /**
+         * Delete Telegram relay rules
+         * @description Delete Telegram relay rules in bulk. Nothing is relayed any more, and replies still being waited for are not brought back.
+         *
+         *     Requires permission notification.telegram-relay-rules.delete (Delete Telegram relay rules).
+         */
+        delete: operations["telegram-relay-rules.delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telegram-relay-rules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Telegram relay rule
+         * @description Get one Telegram relay rule by ID.
+         *
+         *     Requires permission notification.telegram-relay-rules.read (Read Telegram relay rules).
+         */
+        get: operations["telegram-relay-rules.get"];
+        /**
+         * Update Telegram relay rule
+         * @description Update a Telegram relay rule; it takes effect as soon as it is saved.
+         *
+         *     Requires permission notification.telegram-relay-rules.update (Update Telegram relay rules).
+         */
+        put: operations["telegram-relay-rules.update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telegram-relay-rules:list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * List Telegram relay rules
+         * @description List the platform's Telegram relay rules page by page.
+         *
+         *     Requires permission notification.telegram-relay-rules.read (Read Telegram relay rules).
+         */
+        post: operations["telegram-relay-rules.list"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/telegram-relay-rules:options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get relay rule options
+         * @description List the bots that can be chosen when editing a relay rule.
+         *
+         *     Requires permission notification.telegram-relay-rules.read (Read Telegram relay rules).
+         */
+        get: operations["telegram-relay-rules.options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tenant-members": {
         parameters: {
             query?: never;
@@ -20633,6 +20733,62 @@ export interface components {
          * @enum {string}
          */
         TelegramChatBindingStatus: "CodeIssued" | "AwaitingConfirmation" | "Active";
+        /** @description 一条 Telegram 中转规则 */
+        TelegramRelayRuleResponse: {
+            /**
+             * Format: uuid
+             * @description 规则 ID
+             */
+            id: string;
+            /**
+             * Format: uuid
+             * @description 机器人 ID
+             */
+            botId: string;
+            /** @description 机器人名称（机器人已删除为空） */
+            botName?: string | null;
+            /**
+             * Format: int64
+             * @description 来源群的 chat ID
+             */
+            sourceChatId: number;
+            /** @description 来源群里听谁的（逗号分隔） */
+            sourceSenders: string;
+            /** @description 只转哪些（关键词或正则），为空即全转 */
+            pattern?: string | null;
+            /**
+             * Format: int64
+             * @description 目标群的 chat ID
+             */
+            targetChatId: number;
+            /** @description 目标群里等谁回（逗号分隔） */
+            targetSenders: string;
+            /** @description 发过去的写法（模板） */
+            template: string;
+            /**
+             * Format: int32
+             * @description 等回复的分钟数
+             */
+            waitMinutes: number;
+            /** @description 没等到时是否在来源群里回一句 */
+            notifyOnTimeout: boolean;
+            /** @description 没引用的回复是否也算 */
+            acceptUnquoted: boolean;
+            /** @description 是否启用 */
+            isEnabled: boolean;
+            /** @description 备注 */
+            remark?: string | null;
+            /**
+             * Format: date-time
+             * @description 创建时间
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description 修改时间
+             */
+            modifiedAt?: string | null;
+        };
         /**
          * @description 消息模板的渠道
          * @enum {string}
@@ -58728,6 +58884,460 @@ export interface operations {
                     "application/json": {
                         /** @description 候选 */
                         items: components["schemas"]["TelegramBindingOwnerResponse"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-relay-rules.create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description telegram-relay-rules.create 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 机器人 ID
+                     */
+                    botId: string;
+                    /**
+                     * Format: int64
+                     * @description 来源群的 chat ID（负数）
+                     */
+                    sourceChatId: number;
+                    /** @description 来源群里听谁的（逗号分隔的用户名或用户 ID） */
+                    sourceSenders: string;
+                    /**
+                     * Format: int64
+                     * @description 目标群的 chat ID（负数）
+                     */
+                    targetChatId: number;
+                    /** @description 目标群里等谁回（逗号分隔的用户名或用户 ID） */
+                    targetSenders: string;
+                    /** @description 只转哪些（关键词或正则），不填即全转 */
+                    pattern?: string | null;
+                    /** @description 发过去的写法（模板，变量有 text、name、username，不填即原样转） */
+                    template?: string;
+                    /**
+                     * Format: int32
+                     * @description 等回复的分钟数（1 到 1440，缺省 5）
+                     */
+                    waitMinutes?: number;
+                    /** @description 没等到时是否在来源群里回一句 */
+                    notifyOnTimeout?: boolean;
+                    /** @description 没引用的回复是否也算 */
+                    acceptUnquoted?: boolean;
+                    /** @description 是否启用 */
+                    isEnabled?: boolean;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 一条 Telegram 中转规则 */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 规则 ID
+                         */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description 机器人 ID
+                         */
+                        botId: string;
+                        /** @description 机器人名称（机器人已删除为空） */
+                        botName?: string | null;
+                        /**
+                         * Format: int64
+                         * @description 来源群的 chat ID
+                         */
+                        sourceChatId: number;
+                        /** @description 来源群里听谁的（逗号分隔） */
+                        sourceSenders: string;
+                        /** @description 只转哪些（关键词或正则），为空即全转 */
+                        pattern?: string | null;
+                        /**
+                         * Format: int64
+                         * @description 目标群的 chat ID
+                         */
+                        targetChatId: number;
+                        /** @description 目标群里等谁回（逗号分隔） */
+                        targetSenders: string;
+                        /** @description 发过去的写法（模板） */
+                        template: string;
+                        /**
+                         * Format: int32
+                         * @description 等回复的分钟数
+                         */
+                        waitMinutes: number;
+                        /** @description 没等到时是否在来源群里回一句 */
+                        notifyOnTimeout: boolean;
+                        /** @description 没引用的回复是否也算 */
+                        acceptUnquoted: boolean;
+                        /** @description 是否启用 */
+                        isEnabled: boolean;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-relay-rules.delete": {
+        parameters: {
+            query: {
+                /** @description ID，1 到 100 个 */
+                ids: string[];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        succeeded: string[];
+                        failed: components["schemas"]["BatchFailure"][];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-relay-rules.get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 一条 Telegram 中转规则 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 规则 ID
+                         */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description 机器人 ID
+                         */
+                        botId: string;
+                        /** @description 机器人名称（机器人已删除为空） */
+                        botName?: string | null;
+                        /**
+                         * Format: int64
+                         * @description 来源群的 chat ID
+                         */
+                        sourceChatId: number;
+                        /** @description 来源群里听谁的（逗号分隔） */
+                        sourceSenders: string;
+                        /** @description 只转哪些（关键词或正则），为空即全转 */
+                        pattern?: string | null;
+                        /**
+                         * Format: int64
+                         * @description 目标群的 chat ID
+                         */
+                        targetChatId: number;
+                        /** @description 目标群里等谁回（逗号分隔） */
+                        targetSenders: string;
+                        /** @description 发过去的写法（模板） */
+                        template: string;
+                        /**
+                         * Format: int32
+                         * @description 等回复的分钟数
+                         */
+                        waitMinutes: number;
+                        /** @description 没等到时是否在来源群里回一句 */
+                        notifyOnTimeout: boolean;
+                        /** @description 没引用的回复是否也算 */
+                        acceptUnquoted: boolean;
+                        /** @description 是否启用 */
+                        isEnabled: boolean;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-relay-rules.update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description 规则 ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** @description telegram-relay-rules.update 的请求 */
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description 规则 ID
+                     */
+                    id: string;
+                    /**
+                     * Format: uuid
+                     * @description 机器人 ID
+                     */
+                    botId: string;
+                    /**
+                     * Format: int64
+                     * @description 来源群的 chat ID（负数）
+                     */
+                    sourceChatId: number;
+                    /** @description 来源群里听谁的（逗号分隔的用户名或用户 ID） */
+                    sourceSenders: string;
+                    /**
+                     * Format: int64
+                     * @description 目标群的 chat ID（负数）
+                     */
+                    targetChatId: number;
+                    /** @description 目标群里等谁回（逗号分隔的用户名或用户 ID） */
+                    targetSenders: string;
+                    /** @description 只转哪些（关键词或正则），不填即全转 */
+                    pattern?: string | null;
+                    /** @description 发过去的写法（模板，变量有 text、name、username，不填即原样转） */
+                    template?: string;
+                    /**
+                     * Format: int32
+                     * @description 等回复的分钟数（1 到 1440，缺省 5）
+                     */
+                    waitMinutes?: number;
+                    /** @description 没等到时是否在来源群里回一句 */
+                    notifyOnTimeout?: boolean;
+                    /** @description 没引用的回复是否也算 */
+                    acceptUnquoted?: boolean;
+                    /** @description 是否启用 */
+                    isEnabled?: boolean;
+                    /** @description 备注 */
+                    remark?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description 一条 Telegram 中转规则 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uuid
+                         * @description 规则 ID
+                         */
+                        id: string;
+                        /**
+                         * Format: uuid
+                         * @description 机器人 ID
+                         */
+                        botId: string;
+                        /** @description 机器人名称（机器人已删除为空） */
+                        botName?: string | null;
+                        /**
+                         * Format: int64
+                         * @description 来源群的 chat ID
+                         */
+                        sourceChatId: number;
+                        /** @description 来源群里听谁的（逗号分隔） */
+                        sourceSenders: string;
+                        /** @description 只转哪些（关键词或正则），为空即全转 */
+                        pattern?: string | null;
+                        /**
+                         * Format: int64
+                         * @description 目标群的 chat ID
+                         */
+                        targetChatId: number;
+                        /** @description 目标群里等谁回（逗号分隔） */
+                        targetSenders: string;
+                        /** @description 发过去的写法（模板） */
+                        template: string;
+                        /**
+                         * Format: int32
+                         * @description 等回复的分钟数
+                         */
+                        waitMinutes: number;
+                        /** @description 没等到时是否在来源群里回一句 */
+                        notifyOnTimeout: boolean;
+                        /** @description 没引用的回复是否也算 */
+                        acceptUnquoted: boolean;
+                        /** @description 是否启用 */
+                        isEnabled: boolean;
+                        /** @description 备注 */
+                        remark?: string | null;
+                        /**
+                         * Format: date-time
+                         * @description 创建时间
+                         */
+                        createdAt: string;
+                        /**
+                         * Format: date-time
+                         * @description 修改时间
+                         */
+                        modifiedAt?: string | null;
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-relay-rules.list": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    page?: components["schemas"]["PageInfo"];
+                    filters?: components["schemas"]["PageFilter"][];
+                    keyword?: string | null;
+                    sorts?: components["schemas"]["PageSort"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["TelegramRelayRuleResponse"][];
+                        /** Format: int64 */
+                        total: number;
+                        page: components["schemas"]["PageInfo"];
+                    };
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    "telegram-relay-rules.options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 编辑中转规则时的选项 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description 机器人（按排序与名称） */
+                        bots: components["schemas"]["TelegramBindingBotResponse"][];
                     };
                 };
             };

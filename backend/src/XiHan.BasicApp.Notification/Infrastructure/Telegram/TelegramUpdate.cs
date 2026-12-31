@@ -54,6 +54,12 @@ public enum TelegramUpdateKind
 /// </summary>
 public sealed record TelegramUpdate
 {
+    // 能带说明文字的媒体
+    private static readonly string[] _media = ["photo", "document", "video", "animation", "audio", "voice"];
+
+    // 没有说明文字、但也能复制的内容
+    private static readonly string[] _others = ["rich_message", "sticker", "video_note", "location", "venue", "contact", "poll", "dice"];
+
     /// <summary>
     /// 订阅的种类（<c>allowed_updates</c>）
     /// </summary>
@@ -95,8 +101,16 @@ public sealed record TelegramUpdate
     public string? UserName { get; init; }
 
     /// <summary>
+    /// 发送人的用户名（不带 @，没设为空）
+    /// </summary>
+    public string? UserHandle { get; init; }
+
+    /// <summary>
     /// 发送人是不是机器人（频道贴文为否）
     /// </summary>
+    /// <remarks>
+    /// 匿名管理员与以频道身份发言的人，Telegram 给的发送人是个占位的机器人，这里仍算人
+    /// </remarks>
     public bool IsFromBot { get; init; }
 
     /// <summary>
@@ -113,6 +127,29 @@ public sealed record TelegramUpdate
     /// 文本（或图片等的说明文字）
     /// </summary>
     public string? Text { get; init; }
+
+    /// <summary>
+    /// 是不是文字消息（图片等的说明与富消息不算）
+    /// </summary>
+    public bool IsText { get; init; }
+
+    /// <summary>
+    /// 文字消息的格式（Bot API 的 <c>entities</c>，JSON 数组）
+    /// </summary>
+    /// <remarks>
+    /// 没有格式、不是文字消息为空
+    /// </remarks>
+    public string? Entities { get; init; }
+
+    /// <summary>
+    /// 是不是图片、文件这类能带说明文字的消息
+    /// </summary>
+    public bool HasMedia { get; init; }
+
+    /// <summary>
+    /// 有没有能复制到别的会话的内容（进群、置顶这类服务消息没有）
+    /// </summary>
+    public bool HasContent { get; init; }
 
     /// <summary>
     /// 消息带的图片（取最大的一张）或文件的 <c>file_id</c>
@@ -133,6 +170,11 @@ public sealed record TelegramUpdate
     /// 被回复的消息 ID
     /// </summary>
     public long? ReplyToMessageId { get; init; }
+
+    /// <summary>
+    /// 被回复的消息是谁发的（用户 ID，认不出为 0）
+    /// </summary>
+    public long ReplyToUserId { get; init; }
 
     /// <summary>
     /// 回调 ID
@@ -244,6 +286,8 @@ public sealed record TelegramUpdate
         var from = Object(message, "from");
         var reply = Object(message, "reply_to_message");
         var file = LargestPhoto(message) ?? Object(message, "document");
+        var text = String(message, "text");
+        var hasMedia = _media.Any(name => message.TryGetProperty(name, out _));
         return new TelegramUpdate
         {
             UpdateId = updateId,
@@ -253,14 +297,21 @@ public sealed record TelegramUpdate
             ChatTitle = chat is { } title ? String(title, "title") : null,
             UserId = from is { } f ? Int64(f, "id") : 0,
             UserName = from is { } person ? NameOf(person) : null,
-            IsFromBot = from is { } sender && sender.TryGetProperty("is_bot", out var isBot) && isBot.ValueKind == JsonValueKind.True,
+            UserHandle = from is { } account ? String(account, "username") : null,
+            // 带 sender_chat 的是匿名管理员或频道身份，发送人那一栏是占位的机器人，发言的是人
+            IsFromBot = from is { } sender && sender.TryGetProperty("is_bot", out var isBot) && isBot.ValueKind == JsonValueKind.True && Object(message, "sender_chat") is null,
             LanguageCode = from is { } lf ? String(lf, "language_code") ?? "zh-CN" : "zh-CN",
             MessageId = Int64(message, "message_id"),
-            Text = String(message, "text") ?? String(message, "caption"),
+            Text = text ?? String(message, "caption"),
+            IsText = text is not null && Object(message, "rich_message") is null,
+            Entities = text is not null && message.TryGetProperty("entities", out var entities) && entities.ValueKind == JsonValueKind.Array ? entities.GetRawText() : null,
+            HasMedia = hasMedia,
+            HasContent = text is not null || hasMedia || _others.Any(name => message.TryGetProperty(name, out _)),
             FileId = file is { } attached ? String(attached, "file_id") : null,
             FileName = file is { } named ? String(named, "file_name") : null,
             IsReply = reply is not null,
             ReplyToMessageId = reply is { } r ? Int64(r, "message_id") : null,
+            ReplyToUserId = reply is { } quoted && Object(quoted, "from") is { } author ? Int64(author, "id") : 0,
         };
     }
 

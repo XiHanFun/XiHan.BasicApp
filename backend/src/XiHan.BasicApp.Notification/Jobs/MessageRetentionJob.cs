@@ -22,7 +22,7 @@ namespace XiHan.BasicApp.Notification.Jobs;
 /// </summary>
 /// <remarks>
 /// 内建作业（每天 3 点半）。保留天数读平台参数 <c>notification.retention-days</c>（1 到 3650，缺省 180），不合法直接失败，不按错误的保留期删数据
-/// 邮件、短信与机器人消息兼作发件箱，只删已结束的（已发送、失败、已取消）：排队中与发送中的还要发，再老也不动；Telegram 出站审计按时间删。这四张表都在平台库、跨侧一遍删完
+/// 邮件、短信与机器人消息兼作发件箱，只删已结束的（已发送、失败、已取消）：排队中与发送中的还要发，再老也不动；Telegram 出站审计与中转记录按时间删。这五张表都在平台库、跨侧一遍删完
 /// 系统投递的站内通知（别的包经 <c>IInboxDelivery</c> 发的流程待办、账号安全提醒等）连同收件箱条目，按创建时间删；它们落在各侧的库里，平台与目录里的每个租户逐个作用域删（独立库的租户先绑定分片）。管理员发的通知公告不删
 /// 都连同软删除的行，逐批（每批 <see cref="BatchSize"/> 条，一批一个工作单元）物理删除；一类或一个作用域失败只记日志、计入失败，不影响其他
 /// </remarks>
@@ -67,7 +67,7 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
         "消息通知",
         ConfigDataType.Number,
         "180",
-        "邮件、短信与机器人消息的发送记录（只算已结束的）、Telegram 出站审计，以及系统自动发的站内通知（流程待办、账号安全提醒等，连同收件箱条目）保留的天数（1–3650 的整数），保留清理作业删掉更早的；管理员发的通知公告不删；只认平台的，写错即清理失败",
+        "邮件、短信与机器人消息的发送记录（只算已结束的）、Telegram 出站审计与中转记录，以及系统自动发的站内通知（流程待办、账号安全提醒等，连同收件箱条目）保留的天数（1–3650 的整数），保留清理作业删掉更早的；管理员发的通知公告不删；只认平台的，写错即清理失败",
         Order: 420);
 
     /// <inheritdoc />
@@ -90,13 +90,14 @@ public sealed partial class MessageRetentionJob(IEnumerable<IConfigValueReader> 
         var cancellationToken = context.CancellationToken;
         var removed = 0L;
         var failures = new SweepFailures();
-        // 四张平台库的表各自的到期条件：邮件、短信与机器人消息还要已经结束，出站审计只看时间
+        // 五张平台库的表各自的到期条件：邮件、短信与机器人消息还要已经结束，出站审计与中转记录只看时间
         var purges = new (string Table, Func<Task<long>> Purge)[]
         {
             ("sys_email", () => PurgeAsync<SysEmail>(e => e.CreatedAt < cutoff && (e.Status == MessageSendStatus.Success || e.Status == MessageSendStatus.Failed || e.Status == MessageSendStatus.Cancelled), cancellationToken)),
             ("sys_sms", () => PurgeAsync<SysSms>(s => s.CreatedAt < cutoff && (s.Status == MessageSendStatus.Success || s.Status == MessageSendStatus.Failed || s.Status == MessageSendStatus.Cancelled), cancellationToken)),
             ("sys_bot_message", () => PurgeAsync<SysBotMessage>(b => b.CreatedAt < cutoff && (b.Status == MessageSendStatus.Success || b.Status == MessageSendStatus.Failed || b.Status == MessageSendStatus.Cancelled), cancellationToken)),
             ("sys_telegram_message", () => PurgeAsync<SysTelegramMessage>(t => t.CreatedAt < cutoff, cancellationToken)),
+            ("sys_telegram_relay_message", () => PurgeAsync<SysTelegramRelayMessage>(t => t.CreatedAt < cutoff, cancellationToken)),
         };
         // 逐类清理，一类失败记下来，接着清下一类
         foreach (var (table, purge) in purges)

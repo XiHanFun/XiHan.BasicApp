@@ -21,7 +21,7 @@ namespace XiHan.BasicApp.Notification.Infrastructure.Telegram;
 /// Telegram 的出站
 /// </summary>
 /// <remarks>
-/// 发消息、发图片 / 文件、改消息与改按钮会重试并审计——429、5xx 与网络错误按退避重试
+/// 发消息、发图片 / 文件、复制、改与删消息、改按钮会重试并审计——429、5xx 与网络错误按退避重试
 /// （429 等 <c>retry_after</c>，超过 <see cref="TelegramRetryOptions.MaxRetryAfterSeconds"/> 即按失败处理），成功或最终失败各记一条 <see cref="SysTelegramMessage"/>，
 /// 最终失败再私发每个管理员一条告警（告警本身不再告警）；回调应答、内联查询应答与管理调用（getMe、setWebhook 等）直接调用，不重试不审计
 /// </remarks>
@@ -132,6 +132,62 @@ public sealed partial class TelegramNotifier(TelegramApi api, TelegramRuntime ru
     {
         ArgumentNullException.ThrowIfNull(document);
         return SendAsync(bot, chatId, "sendDocument", "document", caption ?? document.Name, null, Captioned(chatId, caption), ("document", document), replyToMessageId, null, alert: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// 把一条消息复制到另一个会话
+    /// </summary>
+    /// <remarks>
+    /// 以机器人的名义发，不显示「转发自」；服务消息与禁止保存内容的群里的消息复制不了
+    /// </remarks>
+    /// <param name="bot">机器人</param>
+    /// <param name="chatId">复制到的会话</param>
+    /// <param name="fromChatId">消息所在的会话</param>
+    /// <param name="messageId">消息</param>
+    /// <param name="caption">换上的说明；为空即保留原来的，空串即去掉</param>
+    /// <param name="replyToMessageId">要引用的消息</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>结果</returns>
+    public Task<TelegramApiResult> CopyMessageAsync(TelegramBot bot, long chatId, long fromChatId, long messageId, string? caption = null, long? replyToMessageId = null, CancellationToken cancellationToken = default)
+    {
+        var payload = Captioned(chatId, caption);
+        payload["from_chat_id"] = fromChatId;
+        payload["message_id"] = messageId;
+        return SendAsync(bot, chatId, "copyMessage", "copy", caption, null, payload, null, replyToMessageId, null, alert: true, cancellationToken);
+    }
+
+    /// <summary>
+    /// 删一条消息
+    /// </summary>
+    /// <param name="bot">机器人</param>
+    /// <param name="chatId">会话</param>
+    /// <param name="messageId">消息</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>结果</returns>
+    public Task<TelegramApiResult> DeleteMessageAsync(TelegramBot bot, long chatId, long messageId, CancellationToken cancellationToken = default)
+        => SendAsync(bot, chatId, "deleteMessage", "delete", null, null, new JsonObject { ["chat_id"] = chatId, ["message_id"] = messageId }, null, null, null, alert: true, cancellationToken);
+
+    /// <summary>
+    /// 按原样的格式改一条消息的文字
+    /// </summary>
+    /// <param name="bot">机器人</param>
+    /// <param name="chatId">会话</param>
+    /// <param name="messageId">消息</param>
+    /// <param name="text">新正文</param>
+    /// <param name="entities">正文的格式（Bot API 的 <c>entities</c>，JSON 数组），没有为空</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>结果</returns>
+    public Task<TelegramApiResult> EditMessageEntitiesAsync(TelegramBot bot, long chatId, long messageId, string text, string? entities, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var payload = Worded(chatId, text, null);
+        payload["message_id"] = messageId;
+        if (entities is not null)
+        {
+            payload["entities"] = JsonNode.Parse(entities);
+        }
+
+        return SendAsync(bot, chatId, "editMessageText", "text", text, null, payload, null, null, null, alert: true, cancellationToken);
     }
 
     /// <summary>

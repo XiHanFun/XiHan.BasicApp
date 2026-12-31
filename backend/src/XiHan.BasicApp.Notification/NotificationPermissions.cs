@@ -167,6 +167,26 @@ public static class NotificationPermissions
     public const string TelegramChatBindingsDelete = "notification.telegram-chat-bindings.delete";
 
     /// <summary>
+    /// 查看 Telegram 中转规则（平台）
+    /// </summary>
+    public const string TelegramRelayRulesRead = "notification.telegram-relay-rules.read";
+
+    /// <summary>
+    /// 新建 Telegram 中转规则（平台）
+    /// </summary>
+    public const string TelegramRelayRulesCreate = "notification.telegram-relay-rules.create";
+
+    /// <summary>
+    /// 修改 Telegram 中转规则（平台）
+    /// </summary>
+    public const string TelegramRelayRulesUpdate = "notification.telegram-relay-rules.update";
+
+    /// <summary>
+    /// 删除 Telegram 中转规则（平台）
+    /// </summary>
+    public const string TelegramRelayRulesDelete = "notification.telegram-relay-rules.delete";
+
+    /// <summary>
     /// 查看邮件发送记录
     /// </summary>
     public const string EmailsRead = "notification.emails.read";
@@ -231,6 +251,10 @@ public static class NotificationPermissions
         new(TelegramChatBindingsCreate, "Create Telegram chat bindings", PermissionScope.Both, audited: true, description: "Issue one-time binding codes that bind a Telegram group to a subject of the caller's side."),
         new(TelegramChatBindingsConfirm, "Confirm Telegram chat bindings", PermissionScope.Both, audited: true, description: "Confirm the bindings that groups requested with a binding code; confirmed groups get the bot's commands."),
         new(TelegramChatBindingsDelete, "Delete Telegram chat bindings", PermissionScope.Both, audited: true, description: "Unbind groups and revoke unused binding codes of the caller's side."),
+        new(TelegramRelayRulesRead, "Read Telegram relay rules", PermissionScope.Platform, description: "View the rules that relay messages between Telegram groups."),
+        new(TelegramRelayRulesCreate, "Create Telegram relay rules", PermissionScope.Platform, audited: true, description: "Create rules that relay messages between Telegram groups."),
+        new(TelegramRelayRulesUpdate, "Update Telegram relay rules", PermissionScope.Platform, audited: true, description: "Edit a relay rule's groups, who is heard on either side, the wording and the waiting time."),
+        new(TelegramRelayRulesDelete, "Delete Telegram relay rules", PermissionScope.Platform, audited: true, description: "Delete Telegram relay rules."),
         new(EmailsRead, "Read sent emails", PermissionScope.Both, description: "View the email send records of the caller's side."),
         new(EmailsResend, "Resend emails", PermissionScope.Both, audited: true, description: "Resend failed, cancelled or sent emails, and cancel queued ones."),
         new(EmailsDelete, "Delete sent emails", PermissionScope.Both, audited: true, description: "Delete email send records of the caller's side."),

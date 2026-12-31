@@ -341,6 +341,36 @@ public static class NotificationMessages
     public const string SearchTelegramChatBindingOwnersDescription = "telegram_chat_bindings.owners.description";
 
     /// <summary>
+    /// 操作 <c>telegram-relay-rules.list</c> 的说明
+    /// </summary>
+    public const string ListTelegramRelayRulesDescription = "telegram_relay_rules.list.description";
+
+    /// <summary>
+    /// 操作 <c>telegram-relay-rules.get</c> 的说明
+    /// </summary>
+    public const string GetTelegramRelayRuleDescription = "telegram_relay_rules.get.description";
+
+    /// <summary>
+    /// 操作 <c>telegram-relay-rules.options</c> 的说明
+    /// </summary>
+    public const string GetTelegramRelayRuleOptionsDescription = "telegram_relay_rules.options.description";
+
+    /// <summary>
+    /// 操作 <c>telegram-relay-rules.create</c> 的说明
+    /// </summary>
+    public const string CreateTelegramRelayRuleDescription = "telegram_relay_rules.create.description";
+
+    /// <summary>
+    /// 操作 <c>telegram-relay-rules.update</c> 的说明
+    /// </summary>
+    public const string UpdateTelegramRelayRuleDescription = "telegram_relay_rules.update.description";
+
+    /// <summary>
+    /// 操作 <c>telegram-relay-rules.delete</c> 的说明
+    /// </summary>
+    public const string DeleteTelegramRelayRulesDescription = "telegram_relay_rules.delete.description";
+
+    /// <summary>
     /// 通知不存在（或不在当前一侧）
     /// </summary>
     /// <remarks>
@@ -492,6 +522,40 @@ public static class NotificationMessages
     /// 参数 <c>chat</c>
     /// </remarks>
     public const string TelegramChatAlreadyBound = "notification.telegram_binding.chat_taken";
+
+    /// <summary>
+    /// Telegram 中转规则不存在
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>id</c>
+    /// </remarks>
+    public const string TelegramRelayRuleNotFound = "notification.telegram_relay.not_found";
+
+    /// <summary>
+    /// 中转规则的名单里有一项不是用户名或用户 ID
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>field</c>、<c>item</c>
+    /// </remarks>
+    public const string TelegramRelaySendersInvalid = "notification.telegram_relay.senders_invalid";
+
+    /// <summary>
+    /// 中转规则的「只转哪些」不是正确的正则
+    /// </summary>
+    /// <remarks>
+    /// 参数 <c>detail</c>
+    /// </remarks>
+    public const string TelegramRelayPatternInvalid = "notification.telegram_relay.pattern_invalid";
+
+    /// <summary>
+    /// 中转规则的两个群要是不同的群，ID 都是负数
+    /// </summary>
+    public const string TelegramRelayChatsInvalid = "notification.telegram_relay.chats_invalid";
+
+    /// <summary>
+    /// 中转规则与别的规则首尾相接成环
+    /// </summary>
+    public const string TelegramRelayLoop = "notification.telegram_relay.loop";
 
     /// <summary>
     /// 机器人配置不存在

@@ -68,6 +68,9 @@ Language changed to {{ language }}.
 <!-- bot-language-unknown -->
 Unknown language “{{ language }}”. Tap a button below, or send /language with a language code (for example `/language en-US`).
 
+<!-- bot-relay-timeout -->
+No reply after {{ minutes }} minutes.
+
 <!-- bot-button-done -->
 {{ result }}
 Handled by: {{ if user_name }}{{ user_name }} (`{{ user_id }}`){{ else }}`{{ user_id }}`{{ end }}
