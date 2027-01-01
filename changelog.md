@@ -10,6 +10,8 @@
 - 二次开发的前端：`~/contracts` 不再导出 `paths` 类型，改用 `RequestOf`、`ResponseOf` 或 `components`（见[前后端契约](./basics/contract#取类型)）
 :::
 
+- **修复** 访问策略「爬虫与脚本访问」启用拦截后，不再误拦签名正确的开放接口调用；条件里的「客户端类型」现在认得出开放接口，填 `openapi`（见[访问策略](./advanced/access-policy#条件怎么写)）
+
 ## v6.13.0（2027-01-01）
 
 ::: tip 升级须知
