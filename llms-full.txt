@@ -17,6 +17,8 @@
 :::
 
 - **修复** 访问策略「爬虫与脚本访问」启用拦截后，不再误拦签名正确的开放接口调用；条件里的「客户端类型」现在认得出开放接口，填 `openapi`（见[访问策略](./advanced/access-policy#条件怎么写)）
+- **修复** 短时间内连续登录失败到账号锁定后，提示一直是锁定还剩多久，不再先让人等几秒、等完又说锁定，看着像锁了两次
+- **修复** 输两步验证码时账号被锁定，登录页直接退回账号密码那一步，不再停在已经失效的验证码页面
 
 ## v6.13.0（2027-01-01）
 
@@ -13597,6 +13599,8 @@ add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 | 连续输错密码锁定 | 5 次锁 15 分钟 | `MaxFailedAccessAttempts`、`LockoutMinutes` |
 | 登录频率 | 60 秒内同一账号 5 次、同一 IP 30 次 | `LoginThrottleAccountLimit`、`LoginThrottleIpLimit` |
 | 自助注册 | 关 | `SelfRegistrationEnabled` |
+
+账号一锁定，就只按锁定的剩余时间提示，登录频率里这个账号的次数随之清零；同一 IP 的次数照旧。
 
 按 IP 的限制要[拿得到真实 IP](/engineering/nginx) 才有用，否则所有人看起来都是 Nginx 的地址，一个人输错会连累其他人。密码长度、复杂度和有效期在系统参数里改，见[账号安全](/advanced/account-security)。
 
