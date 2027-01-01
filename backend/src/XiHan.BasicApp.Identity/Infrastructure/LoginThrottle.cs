@@ -17,6 +17,7 @@ namespace XiHan.BasicApp.Identity.Infrastructure;
 /// 单例服务。按固定窗口（<see cref="IdentityOptions.LoginThrottleWindow"/>）数失败，两个计数——账号 × 地址（同一账号在同一地址上）与地址（跨账号累计）
 /// 达到上限后本窗口内的登录尝试直接拒绝（不核对验证码与密码），下个窗口自动恢复。只数失败：验证码错误、账号或密码错误、双因素码错误
 /// 计数在共享缓存里先读后写，不是原子的，并发下可能少数几次；节流只是减速，不当作安全边界（账号锁定另有 <see cref="LoginAttempts"/>）
+/// 账号进入锁定时清掉它在这个地址上的计数（<see cref="ReleaseAccountAsync"/>）：之后由锁定回答还要等多久，不被本窗口更短的秒数盖住
 /// 内部调用没有远端地址，只数账号
 /// </remarks>
 /// <param name="cache">共享缓存</param>
@@ -65,6 +66,27 @@ public sealed class LoginThrottle(ISharedCache cache, IdentityOptions options, T
         if (address is not null)
         {
             await IncrementAsync(AddressKey(window, address), entry, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 账号进入锁定后清掉它的节流计数
+    /// </summary>
+    /// <remarks>
+    /// 只清账号 × 地址的计数，地址跨账号累计的那一个照旧
+    /// 锁定比本窗口先结束时不清：解锁之后本窗口的上限还要接着拦，要等的也是窗口的秒数
+    /// </remarks>
+    /// <param name="account">账号键</param>
+    /// <param name="address">远端地址；没有为 <see langword="null"/></param>
+    /// <param name="cancellationToken">取消令牌</param>
+    public async Task ReleaseAccountAsync(string account, string? address, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(account);
+        var (window, retryAfter) = CurrentWindow();
+        // 锁定盖得住本窗口剩下的时间才清，否则等于让节流提前放行
+        if (options.LockoutDuration >= TimeSpan.FromSeconds(retryAfter))
+        {
+            await cache.RemoveAsync(AccountKey(window, account, address), cancellationToken).ConfigureAwait(false);
         }
     }
 

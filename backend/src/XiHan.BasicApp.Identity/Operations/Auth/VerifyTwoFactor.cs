@@ -174,9 +174,10 @@ public sealed class VerifyTwoFactor(
             var lockedOut = await attempts.RecordFailureAsync(security.Id, context.CancellationToken).ConfigureAwait(false);
             await throttle.RecordFailureAsync(account, address, context.CancellationToken).ConfigureAwait(false);
             await guards.RecordFailureAsync(context).ConfigureAwait(false);
-            // 这一次让账号进了锁定：票据一并作废、提醒本人
+            // 这一次让账号进了锁定：票据一并作废，节流计数清掉、之后都按锁定的剩余时间回答，再提醒本人
             if (lockedOut)
             {
+                await throttle.ReleaseAccountAsync(account, address, context.CancellationToken).ConfigureAwait(false);
                 await tickets.RevokeAsync(request.Ticket, context.CancellationToken).ConfigureAwait(false);
                 await notices.LockedOutAsync(user, ticket.TenantId, options.LockoutDuration, context).ConfigureAwait(false);
                 return Error.Denied(IdentityErrors.AccountUnavailable, IdentityMessages.LockedOut, MessageArguments.Of(("seconds", (int)Math.Ceiling(options.LockoutDuration.TotalSeconds))));

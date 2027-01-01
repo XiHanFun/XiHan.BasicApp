@@ -148,6 +148,8 @@ public sealed class Login(
                 return Error.Denied(IdentityErrors.InvalidCredentials, IdentityMessages.InvalidCredentials);
             }
 
+            // 这一次让账号进了锁定：节流计数清掉，之后都按锁定的剩余时间回答，再提醒本人
+            await throttle.ReleaseAccountAsync(account, address, context.CancellationToken).ConfigureAwait(false);
             await notices.LockedOutAsync(user, TenantIds.IsPlatform(tenant) ? null : tenant, options.LockoutDuration, context).ConfigureAwait(false);
             return LockedOut(options.LockoutDuration);
         }

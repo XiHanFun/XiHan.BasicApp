@@ -1,6 +1,7 @@
 /**
  * 登录页（login.vue）与第三方登录的衔接：
  * 回调换票据时账号开了双因素，store 记下挑战、带着回跳地址回到登录页，登录页直接从验证阶段接着走（第二段凭挑战票据）；
+ * 第二步里账号被锁定或票据失效即退回账号密码阶段；
  * 第三方登录按钮带上「租户」一栏与回跳地址整页跳去发起；登录配置还在取时不能提交，取不到时弹带「重试」的常驻提示（不占表单）、账号密码照常可提交
  */
 import type { Router } from 'vue-router'
@@ -199,6 +200,88 @@ describe('两步验证重发验证码', () => {
 
     expect(danger).toHaveBeenCalledWith('发送过于频繁')
     expect(typed()).toBe('12')
+  })
+})
+
+describe('第二步不能再继续时退回账号密码', () => {
+  /** 第三方登录带着挑战回到登录页，停在第二步；登录配置开着图形验证码 */
+  async function openSecondStep(methods: string[]) {
+    getLoginConfigApi.mockResolvedValue({
+      loginMethods: ['password'],
+      oAuthProviders: [],
+      captchaEnabled: true,
+      registrationEnabled: false,
+    })
+    const store = useAuthStore()
+    vi.spyOn(store, 'takePendingTwoFactor').mockReturnValue({
+      requiresTwoFactor: true,
+      availableTwoFactorMethods: methods,
+      twoFactorTicket: 't-1',
+      token: null,
+    })
+    const login = vi.spyOn(store, 'login')
+    const danger = vi.spyOn(toast, 'danger').mockReturnValue('failed')
+    const wrapper = await open(LOGIN_PATH)
+    const press = async (key: string) => {
+      await wrapper.findAll('button').find(button => button.text() === t(key))!.trigger('click')
+      await flushPromises()
+    }
+    const atCredentials = () => wrapper.find('input[autocomplete="current-password"]').exists()
+    expect(atCredentials()).toBe(false)
+    getCaptchaApi.mockClear()
+    return {
+      atCredentials,
+      danger,
+      login,
+      press,
+      wrapper,
+    }
+  }
+
+  it.each([
+    ['账号被锁定', 'IDENTITY_DENIED_004', '登录失败次数过多，请在 900 秒后再试。'],
+    ['票据已失效', 'IDENTITY_DENIED_008', '两步验证已失效，请重新登录。'],
+  ])('输码时%s：说明原因、退回第一步并换新图形码，再提交不带旧票据', async (_, code, detail) => {
+    const { atCredentials, danger, login, press, wrapper } = await openSecondStep(['totp'])
+    login.mockRejectedValueOnce(new ApiError(403, { code, detail }))
+    await press('page.auth.two_factor_verify')
+
+    expect(danger).toHaveBeenCalledTimes(1)
+    expect(danger).toHaveBeenCalledWith(detail)
+    expect(atCredentials()).toBe(true)
+    expect(getCaptchaApi).toHaveBeenCalledTimes(1)
+
+    login.mockResolvedValueOnce(null)
+    await wrapper.find('input[autocomplete="username"]').setValue('admin')
+    await wrapper.find('input[autocomplete="current-password"]').setValue('Passw0rd!')
+    const cells = wrapper.findAll<HTMLInputElement>('[data-scope="pin-input"][data-part="input"]')
+    for (const cell of cells)
+      await cell.setValue('1')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+    expect(login).toHaveBeenLastCalledWith(expect.objectContaining({
+      username: 'admin',
+      captchaId: 'c-1',
+      twoFactorTicket: undefined,
+      twoFactorCode: undefined,
+      twoFactorMethod: undefined,
+    }), undefined)
+  })
+
+  it('选方式发码时账号被锁定：同样退回第一步', async () => {
+    const { atCredentials, danger, login, press } = await openSecondStep(['email', 'totp'])
+    login.mockRejectedValueOnce(new ApiError(403, { code: 'IDENTITY_DENIED_004', detail: '登录失败次数过多，请在 900 秒后再试。' }))
+    await press('page.auth.two_factor_continue')
+    expect(danger).toHaveBeenCalledWith('登录失败次数过多，请在 900 秒后再试。')
+    expect(atCredentials()).toBe(true)
+  })
+
+  it('只是码输错：留在第二步，可以接着输', async () => {
+    const { atCredentials, login, press } = await openSecondStep(['totp'])
+    login.mockRejectedValueOnce(new ApiError(403, { code: 'IDENTITY_DENIED_009', detail: '双因素验证码无效或已过期。' }))
+    await press('page.auth.two_factor_verify')
+    expect(atCredentials()).toBe(false)
+    expect(getCaptchaApi).not.toHaveBeenCalled()
   })
 })
 
