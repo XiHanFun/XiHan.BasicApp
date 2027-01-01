@@ -75,6 +75,8 @@ add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 | 登录频率 | 60 秒内同一账号 5 次、同一 IP 30 次 | `LoginThrottleAccountLimit`、`LoginThrottleIpLimit` |
 | 自助注册 | 关 | `SelfRegistrationEnabled` |
 
+账号一锁定，就只按锁定的剩余时间提示，登录频率里这个账号的次数随之清零；同一 IP 的次数照旧。
+
 按 IP 的限制要[拿得到真实 IP](/engineering/nginx) 才有用，否则所有人看起来都是 Nginx 的地址，一个人输错会连累其他人。密码长度、复杂度和有效期在系统参数里改，见[账号安全](/advanced/account-security)。
 
 日常运维不要共用 `superadmin`，给每个人建自己的账号，只分配需要的权限，出了事才查得到人。

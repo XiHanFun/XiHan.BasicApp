@@ -97,6 +97,8 @@ const rememberDevice = ref(false)
 const twoFactorTicket = ref('')
 /** 服务端票据失效（不存在 / 过期 / 输错次数用完）的错误码：要求重新登录 */
 const TWO_FACTOR_TICKET_INVALID = 'IDENTITY_DENIED_008'
+/** 账号被锁定（连续失败到上限，或管理员锁定）的错误码：第二步遇到时票据不能再用，要重新登录 */
+const ACCOUNT_LOCKED = 'IDENTITY_DENIED_004'
 /** 图形验证码错误或已过期的错误码：一次性消费，提示后换新码 */
 const CAPTCHA_INVALID = 'IDENTITY_VALIDATION_007'
 
@@ -282,11 +284,16 @@ function rememberTwoFactorTicket(result: LoginResponse | null) {
 }
 
 /**
- * 票据失效时回到凭据阶段并换新图形码，返回是否已处理
- * 失效指不存在、过期或用户不匹配；已处理时调用方跳过通用错误分支
+ * 票据不能再用时回到凭据阶段并换新图形码，返回是否已处理
+ * 包括票据失效（不存在、过期或用户不匹配）与第二步里账号被锁定；已处理时调用方跳过通用错误分支
  */
 function handleTicketExpired(error: unknown) {
-  if (!(error instanceof ApiError) || error.code !== TWO_FACTOR_TICKET_INVALID) {
+  if (!(error instanceof ApiError)) {
+    return false
+  }
+  // 凭据阶段就被锁定的没有票据可退，走通用错误分支
+  const lockedWithTicket = error.code === ACCOUNT_LOCKED && Boolean(twoFactorTicket.value)
+  if (error.code !== TWO_FACTOR_TICKET_INVALID && !lockedWithTicket) {
     return false
   }
   const message = error.detail

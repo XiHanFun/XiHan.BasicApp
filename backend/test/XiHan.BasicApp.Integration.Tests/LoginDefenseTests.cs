@@ -5,6 +5,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using XiHan.BasicApp.Auditing.Domain.Services;
@@ -20,6 +21,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// </summary>
 /// <remarks>
 /// 图形验证码（开启后必填、一次性、错码不能重试）、登录节流（按固定窗口数失败，超限连正确密码也拒绝，下个窗口恢复）、
+/// 账号锁定与节流同时到上限时按锁定的剩余时间回答（锁定比窗口先结束时仍由节流拦）、
 /// 认证器双因素（绑定先暂存密钥、凭码确认；登录拿到票据而不是令牌；第二步码错计次、同一步的码不能重放、票据用一次即作废；关闭要当前的码；管理员可重置），
 /// 以及这些结果都进登录日志
 /// </remarks>
@@ -49,6 +51,14 @@ public sealed class LoginDefenseTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         return json.GetProperty("items").EnumerateArray().ToList();
     }
+
+    /// <summary>
+    /// 时钟停在某个节流窗口的起点：一个用例里的几次失败一定落在同一个窗口
+    /// </summary>
+    /// <param name="windowSeconds">窗口秒数</param>
+    /// <returns>手动拨的时钟</returns>
+    private static ManualClock ClockAtWindowStart(long windowSeconds)
+        => new(DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds() / windowSeconds * windowSeconds));
 
     [Fact]
     public async Task Captcha_IsRequiredOnceEnabled_AndEachCodeWorksOnlyOnce()
@@ -111,7 +121,8 @@ public sealed class LoginDefenseTests : IDisposable
     [Fact]
     public async Task Throttle_RejectsFurtherAttemptsInTheWindow_AndRecoversInTheNextOne()
     {
-        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        // 从两分钟前起算：拨快 61 秒之后签发的令牌仍不晚于真实时间（令牌按真实时间校验，只容忍 60 秒）
+        var clock = new ManualClock(DateTimeOffset.UtcNow.AddMinutes(-2));
         await using var server = await BasicAppTestServer.StartAsync(
             _database.ConnectionString,
             settings: [new("BasicApp:Auth:LoginThrottleAccountLimit", "2"), new("BasicApp:Auth:MaxFailedAccessAttempts", "10")],
@@ -142,6 +153,135 @@ public sealed class LoginDefenseTests : IDisposable
         var logs = await LoginLogsAsync(server, token);
         Assert.Contains(logs, l => !l.GetProperty("succeeded").GetBoolean() && l.GetProperty("errorCode").GetString() == "IDENTITY_UNAVAILABLE_001");
         Assert.Equal(HttpStatusCode.Forbidden, other.StatusCode);
+    }
+
+    [Fact]
+    public async Task Lockout_AnswersWithItsOwnRemainingTime_InsteadOfTheThrottleWindow()
+    {
+        var clock = ClockAtWindowStart(60);
+        var start = clock.GetUtcNow();
+        // 账号的两个上限相同，第 5 次失败同时到；地址的上限留一次余量，用来看它没有跟着清掉
+        await using var server = await BasicAppTestServer.StartAsync(
+            _database.ConnectionString,
+            settings:
+            [
+                new("BasicApp:Auth:LoginThrottleAccountLimit", "5"),
+                new("BasicApp:Auth:LoginThrottleIpLimit", "6"),
+                new("BasicApp:Auth:MaxFailedAccessAttempts", "5"),
+                new("BasicApp:Auth:LockoutMinutes", "15")
+            ],
+            configure: builder => builder.Services.AddSingleton<TimeProvider>(clock),
+            configureApp: app => app.Use(async (http, next) =>
+            {
+                http.Connection.RemoteIpAddress = IPAddress.Parse("203.0.113.7");
+                await next();
+            }));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+
+        async Task<(string? Code, string? Detail)> FailAsync(string json)
+        {
+            var (_, body) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", json, acceptLanguage: "en-US"));
+            return (body.GetProperty("code").GetString(), body.GetProperty("detail").GetString());
+        }
+
+        const string wrong = """{"userName":"superadmin","password":"nope-12345"}""";
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            Assert.Equal("IDENTITY_DENIED_003", (await FailAsync(wrong)).Code);
+        }
+
+        Assert.Equal(("IDENTITY_DENIED_004", "Too many failed sign-in attempts; try again in 900 seconds."), await FailAsync(wrong));
+
+        // 同一个窗口里再试：回答的是锁定还剩多久，不是窗口的 50 秒
+        clock.Set(start.AddSeconds(10));
+        Assert.Equal(("IDENTITY_DENIED_004", "Too many failed sign-in attempts; try again in 890 seconds."), await FailAsync(SuperAdminLogin));
+
+        // 地址的计数照旧：已有 5 次，换个账号再错一次就到上限
+        const string unknown = """{"userName":"nobody","password":"nope-12345"}""";
+        Assert.Equal("IDENTITY_DENIED_003", (await FailAsync(unknown)).Code);
+        Assert.Equal("IDENTITY_UNAVAILABLE_001", (await FailAsync(unknown)).Code);
+
+        // 换了窗口剩余时间接着往下走，锁定没有重新起算；到点即可登录
+        clock.Set(start.AddSeconds(70));
+        Assert.Equal(("IDENTITY_DENIED_004", "Too many failed sign-in attempts; try again in 830 seconds."), await FailAsync(SuperAdminLogin));
+        clock.Set(start.AddSeconds(900));
+        await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123");
+    }
+
+    [Fact]
+    public async Task Lockout_ShorterThanTheThrottleWindow_LeavesTheThrottleInPlace()
+    {
+        // 窗口 1 小时、只锁 1 分钟：清掉计数等于每分钟放行 5 次，所以不清，按窗口的剩余时间拦
+        var clock = ClockAtWindowStart(3600);
+        await using var server = await BasicAppTestServer.StartAsync(
+            _database.ConnectionString,
+            settings:
+            [
+                new("BasicApp:Auth:LoginThrottleWindowSeconds", "3600"),
+                new("BasicApp:Auth:LoginThrottleAccountLimit", "5"),
+                new("BasicApp:Auth:MaxFailedAccessAttempts", "5"),
+                new("BasicApp:Auth:LockoutMinutes", "1")
+            ],
+            configure: builder => builder.Services.AddSingleton<TimeProvider>(clock));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        const string wrong = """{"userName":"superadmin","password":"nope-12345"}""";
+        string? code = null;
+        for (var attempt = 1; attempt <= 5; attempt++)
+        {
+            code = (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", wrong))).Body.GetProperty("code").GetString();
+        }
+
+        Assert.Equal("IDENTITY_DENIED_004", code);
+
+        // 锁定已经结束，窗口还没过：连正确密码也先拦着
+        clock.Set(clock.GetUtcNow().AddMinutes(2));
+        Assert.Equal("IDENTITY_UNAVAILABLE_001", (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", SuperAdminLogin))).Body.GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Lockout_InTheSecondStep_RevokesTheTicket_AndAnswersWithItsOwnRemainingTime()
+    {
+        var clock = ClockAtWindowStart(60);
+        await using var server = await BasicAppTestServer.StartAsync(
+            _database.ConnectionString,
+            settings:
+            [
+                new("BasicApp:Auth:LoginThrottleAccountLimit", "5"),
+                new("BasicApp:Auth:MaxFailedAccessAttempts", "5"),
+                new("BasicApp:Auth:LockoutMinutes", "15")
+            ],
+            configure: builder => builder.Services.AddSingleton<TimeProvider>(clock));
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var token = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var (_, setupBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/profile:setup-totp", "{}", token));
+        var secret = setupBody.GetProperty("sharedKey").GetString()!.Replace(" ", string.Empty, StringComparison.Ordinal);
+        var (enabled, _) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/profile:enable-two-factor", $$"""{"method":"Totp","code":"{{Totp.CodeAt(secret, Totp.StepOf(clock.GetUtcNow()))}}"}""", token));
+        Assert.Equal(HttpStatusCode.OK, enabled.StatusCode);
+
+        var (_, challengedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", SuperAdminLogin));
+        var ticket = challengedBody.GetProperty("twoFactor").GetProperty("ticket").GetString()!;
+        var wrongCode = Totp.CodeAt(secret, Totp.StepOf(clock.GetUtcNow()) + 1000);
+
+        async Task<string?> VerifyAsync()
+            => (await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:verify-two-factor", $$"""{"ticket":"{{ticket}}","method":"Totp","code":"{{wrongCode}}"}"""))).Body.GetProperty("code").GetString();
+
+        for (var attempt = 1; attempt <= 4; attempt++)
+        {
+            Assert.Equal("IDENTITY_DENIED_009", await VerifyAsync());
+        }
+
+        // 第 5 次进入锁定，票据随之作废：再拿它来验只能重新登录
+        Assert.Equal("IDENTITY_DENIED_004", await VerifyAsync());
+        Assert.Equal("IDENTITY_DENIED_008", await VerifyAsync());
+
+        // 回到第一步重新输密码：同一个窗口里回答的也是锁定还剩多久
+        clock.Set(clock.GetUtcNow().AddSeconds(10));
+        var (_, lockedBody) = await server.SendAsync(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", SuperAdminLogin, acceptLanguage: "en-US"));
+        Assert.Equal("IDENTITY_DENIED_004", lockedBody.GetProperty("code").GetString());
+        Assert.Equal("Too many failed sign-in attempts; try again in 890 seconds.", lockedBody.GetProperty("detail").GetString());
     }
 
     [Fact]
