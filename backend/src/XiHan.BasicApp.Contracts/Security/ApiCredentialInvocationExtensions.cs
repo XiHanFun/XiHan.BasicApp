@@ -10,7 +10,7 @@ namespace XiHan.BasicApp.Contracts.Security;
 /// 在调用上下文里登记本次调用用的开放接口凭证
 /// </summary>
 /// <remarks>
-/// 签名开放接口验签通过后由 OpenPlatform 登记；凭证额度的限流与访问策略按凭证分区的限流据此取凭证，不必互相引用
+/// 签名开放接口验签通过后由 OpenPlatform 登记；凭证额度的限流、访问策略按凭证分区的限流与条件里的客户端类型据此取凭证，不必互相引用
 /// </remarks>
 public static class ApiCredentialInvocationExtensions
 {

@@ -1,6 +1,7 @@
 // Copyright (c) 2021-Present XiHanFun and contributors.
 // Licensed under the MIT License. See LICENSE in the project root for license information.
 
+using XiHan.BasicApp.Access.Domain.Services;
 using XiHan.BasicApp.Contracts;
 using XiHan.BasicApp.Contracts.Security;
 using XiHan.BasicApp.Identity.Infrastructure;
@@ -17,7 +18,7 @@ namespace XiHan.BasicApp.Access.Infrastructure;
 /// </summary>
 /// <remarks>
 /// HTTP 的请求目标是「方法 路径」，其他协议只有目标（gRPC 方法全名、MCP 工具名等）；
-/// 客户端类型未登录为 <c>anonymous</c>，否则为调用协议
+/// 客户端类型：验签通过的开放接口调用为 <c>openapi</c>，未登录为 <c>anonymous</c>，其余为调用协议
 /// </remarks>
 public static class AccessRequests
 {
@@ -48,7 +49,7 @@ public static class AccessRequests
             operationId,
             origin?.RemoteAddress,
             origin?.UserAgent,
-            authenticated ? origin?.Protocol : "anonymous",
+            ClientKindOf(context, authenticated, origin),
             now);
     }
 
@@ -120,6 +121,24 @@ public static class AccessRequests
         // 调用没落在操作上时没有操作 ID，也没有权限码
         var operation = context.FindOperation().TryGetValue(out var found) ? found : null;
         return From(context, ClaimedRoles(context, options), operation?.Contract.Permission is { } permission ? [permission] : [], operation?.Id, now);
+    }
+
+    /// <summary>
+    /// 客户端类型
+    /// </summary>
+    /// <param name="context">调用上下文</param>
+    /// <param name="authenticated">是否已登录</param>
+    /// <param name="origin">调用来源，没有为空</param>
+    /// <returns>开放接口、未登录或调用协议；已登录但没有来源时为空</returns>
+    private static string? ClientKindOf(InvocationContext context, bool authenticated, InvocationOrigin? origin)
+    {
+        // 签名调用没有登录主体，要先认出来，不然会被当成未登录的脚本
+        if (context.FindApiCredential().TryGetValue(out _))
+        {
+            return AccessPolicyTemplates.OpenApiClientKind;
+        }
+
+        return authenticated ? origin?.Protocol : "anonymous";
     }
 
     /// <summary>

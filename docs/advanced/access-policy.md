@@ -34,6 +34,7 @@
 | `environment.time`、`environment.weekday` | 时刻和星期，周一是 1 |
 | `subject.roleCodes`、`subject.departmentCodes` | 角色编码、部门编码 |
 | `subject.isImpersonating` | 是不是模仿登录 |
+| `environment.client.kind` | 客户端类型：签名的开放接口调用是 `openapi`，没登录是 `anonymous`，其余是协议 `http`、`grpc`、`mcp` |
 | `resource.permissionCodes`、`resource.operation` | 要调用的权限码、操作 ID |
 
 时间按 `BasicApp:Access:ConditionTimeZone` 算，缺省 `Asia/Shanghai`。前面有反向代理时，先确认后端拿到的是真实 IP，见 [Nginx 与 HTTPS](/engineering/nginx)。

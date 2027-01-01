@@ -129,7 +129,7 @@ public static class AccessConditionAttributes
     /// 客户端类型
     /// </summary>
     /// <remarks>
-    /// 未登录为 <c>anonymous</c>，否则为调用协议（<c>http</c>、<c>grpc</c>、<c>mcp</c> 等）
+    /// 验签通过的开放接口调用为 <c>openapi</c>，未登录为 <c>anonymous</c>，其余为调用协议（<c>http</c>、<c>grpc</c>、<c>mcp</c> 等）
     /// </remarks>
     public const string EnvironmentClientKind = "environment.client.kind";
 
