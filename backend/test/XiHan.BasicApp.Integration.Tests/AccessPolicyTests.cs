@@ -17,6 +17,7 @@ namespace XiHan.BasicApp.Integration.Tests;
 /// 平台种子写入六个预置策略；新建一律只记录，改成拒绝即按请求属性拦下（403 并记命中），同层的放行压过拒绝；
 /// 会拦下发起修改的这次请求时拒绝保存（防自锁）；只引用认证前属性的平台策略连未登录的调用也拦；试运行逐组逐条件说明
 /// 租户策略只管本租户已登录的调用，平台策略管全部调用，平台拒绝时不看租户层
+/// 验签通过的开放接口调用，客户端类型是 <c>openapi</c>：预置的「爬虫与脚本访问」启用拦截后不拦它，没签名的脚本照拦
 /// </remarks>
 public sealed class AccessPolicyTests : IDisposable
 {
@@ -144,6 +145,44 @@ public sealed class AccessPolicyTests : IDisposable
         var (_, deleted) = await SendAsync(server, HttpMethod.Delete, $"/api/policies?ids={policyId}", null, admin);
         Assert.Single(deleted.GetProperty("succeeded").EnumerateArray());
         Assert.Equal(HttpStatusCode.OK, (await DanaAsync()).Status);
+    }
+
+    [Theory]
+    [InlineData("curl/8.9.1")]
+    [InlineData(null)]
+    public async Task BlockScriptsPreset_StopsUnsignedScripts_ButLetsSignedOpenApiCallsThrough(string? userAgent)
+    {
+        var server = await BasicAppTestServer.StartAsync(_database.ConnectionString);
+        await using var running = server;
+        await server.SeedDefaultsAsync();
+        await server.RunSeedersAsync();
+        var admin = (await AuthFlowTests.LoginAsync(server, "superadmin", "SuperAdmin@123")).GetProperty("accessToken").GetString()!;
+        var credential = await OpenApiSigningTests.CreateAsync(server, admin);
+
+        // 把预置策略改成拒绝：管理员带浏览器的 User-Agent，不然防自锁不让保存
+        var (_, listed) = await SendAsync(server, HttpMethod.Post, "/api/policies:list", """{"page":{"index":1,"size":50}}""", admin);
+        var presetId = listed.GetProperty("items").EnumerateArray().Single(static p => p.GetProperty("code").GetString() == "preset.block-scripts").GetProperty("id").GetString();
+        var (switched, switchedBody) = await server.SendAsync(WithAgent(BasicAppTestServer.Request(HttpMethod.Post, $"/api/policies/{presetId}:set-action", """{"action":"Deny"}""", admin), "Mozilla/5.0"));
+        Assert.True(switched.StatusCode == HttpStatusCode.OK, switchedBody.ToString());
+
+        // 没签名的脚本：拦下
+        var (script, scriptBody) = await server.SendAsync(WithAgent(BasicAppTestServer.Request(HttpMethod.Post, "/api/auth:login", """{"userName":"superadmin","password":"SuperAdmin@123"}"""), userAgent));
+        Assert.Equal(HttpStatusCode.Forbidden, script.StatusCode);
+        Assert.Equal("ACCESS_DENIED_004", scriptBody.GetProperty("code").GetString());
+
+        // 同样的 User-Agent，验签通过的开放接口调用：放行
+        var (signed, signedBody) = await server.SendAsync(WithAgent(OpenApiSigningTests.Signed(HttpMethod.Get, "/api/open:ping", credential), userAgent));
+        Assert.True(signed.StatusCode == HttpStatusCode.OK, signedBody.ToString());
+
+        static HttpRequestMessage WithAgent(HttpRequestMessage request, string? agent)
+        {
+            if (agent is not null)
+            {
+                request.Headers.UserAgent.ParseAdd(agent);
+            }
+
+            return request;
+        }
     }
 
     [Fact]
