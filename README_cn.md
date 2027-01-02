@@ -119,7 +119,7 @@ XiHan.BasicApp 基于 .NET + Vue，内置多租户（共享库/独立库）、RB
 | Telegram 机器人 | 管理机器人的令牌、管理员、广播群与命令白名单 |
 | Telegram 群绑定 | 用绑定码把群与客户对应起来，群内命令据此识别是哪个客户 |
 | Telegram 中转 | 按规则在两个群之间转发消息，并把回复带回原群 |
-| 应用管理 | 作为 OAuth 2.0 / OIDC 服务端，管理允许用本系统账号登录的应用与签名密钥 |
+| 应用管理 | 作为 OAuth 2.0 / OIDC 服务端，供其他系统单点登录，管理接入的应用与签名密钥 |
 | API 凭证 | 管理签名接口的调用凭证，可启停与设置调用额度 |
 | 入站 Webhook | 查看第三方回调的原文、验签结果与失败原因，可重放 |
 | Webhook 订阅 | 选择要推送的系统事件与接收地址，推送内容带签名 |
@@ -191,7 +191,7 @@ XiHan.BasicApp 基于 .NET + Vue，内置多租户（共享库/独立库）、RB
 
 | 功能 | 说明 |
 | --- | --- |
-| 文件管理 | 上传、预览、下载、归档与删除文件，支持秒传、分片上传与断点续传 |
+| 文件管理 | 上传、预览、下载、归档与删除文件，支持秒传、分片上传与断点续传，上传时核对类型、内容与大小 |
 | 存储配置 | 配置本地目录、AWS S3、MinIO、阿里云 OSS、腾讯云 COS，可切换默认存储 |
 | 导出中心 | 查看后台导出任务，下载生成的 CSV 与 Excel 文件 |
 | 打印模板 | 拖拽设计单据、标签与条码，可用浏览器打印，或经本地客户端直接出纸 |
@@ -209,11 +209,15 @@ XiHan.BasicApp 基于 .NET + Vue，内置多租户（共享库/独立库）、RB
 
 | 功能 | 说明 |
 | --- | --- |
-| 登录方式 | 密码、邮箱与短信验证码、通行密钥，以及微信、企业微信、钉钉、飞书、QQ、GitHub、Gitee、GitLab、Google、Microsoft 登录 |
-| 账号安全 | 双因素认证、图形验证码、密码规则、连错锁定、登录 IP 白名单、锁屏与异地登录提醒 |
+| 登录方式 | 密码、邮箱与短信验证码、通行密钥，以及微信、企业微信、钉钉、飞书、QQ、GitHub、Gitee、GitLab、Google、Microsoft 登录，可开放自助注册 |
+| 账号安全 | 双因素认证（认证器、邮箱、短信与恢复码）、可信设备、图形验证码、密码规则、连错锁定、登录 IP 白名单、锁屏与异地登录提醒 |
 | 个人中心 | 个人资料、安全设置、登录设备、账号绑定、通知偏好、我的租户与开放接口凭证 |
 | 导入导出 | 列表数据批量导入，失败行可下载改正后再导入；大数据量在后台导出 |
 | 偏好设置 | 主题色、亮暗模式、布局、圆角、疏密与字号，随账号同步到其他设备 |
+| 多语言 | 界面、菜单、报错与通知均有 10 种语言 |
+| 实时推送 | 通知、强制下线与任务进度即时送达已打开的页面，上传、导出等进度显示在顶部的灵动岛 |
+| 接口文档 | 自动生成 OpenAPI 文档，可在线查看每个接口的参数、响应与所需权限 |
+| 部署与升级 | 支持 Docker 部署与多实例运行，表结构在启动时自动升级 |
 
 各项功能的用法见[文档站](https://basicapp.docs.xihanfun.com)。
 
@@ -230,6 +234,37 @@ XiHan.BasicApp 基于 .NET + Vue，内置多租户（共享库/独立库）、RB
 | 底座层 | [XiHan.UI](https://github.com/XiHanFun/XiHan.UI) | [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) |
 
 各能力包的职责与依赖规则见[系统概述](https://basicapp.docs.xihanfun.com/start/concepts)。
+
+## 技术栈
+
+### 前端技术
+
+| 领域 | 技术 |
+| --- | --- |
+| 核心框架 | Vue、TypeScript、Vite |
+| 组件与样式 | [XiHan.UI](https://github.com/XiHanFun/XiHan.UI)、Tailwind CSS、Iconify 图标 |
+| 状态、路由与多语言 | Pinia、Vue Router、Vue I18n |
+| 接口与实时通信 | 由 OpenAPI 契约生成的请求客户端、SignalR |
+| 可视化设计器 | 自研的流程、表单、报表与打印设计器 |
+| 内容编辑 | Tiptap（富文本）、md-editor-v3（Markdown）、Monaco Editor（代码） |
+| 工程与测试 | pnpm、ESLint、Oxlint、Stylelint、Vitest、Playwright |
+
+### 后端技术
+
+| 领域 | 技术 |
+| --- | --- |
+| 核心框架 | .NET 10、ASP.NET Core、[XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) |
+| 数据访问 | SqlSugar，支持 PostgreSQL、MySQL、SQL Server |
+| 接口协议 | HTTP、gRPC、MCP，以及 OpenAPI 契约与 Scalar 接口文档 |
+| 认证与安全 | JWT、OAuth 2.0 / OIDC、WebAuthn 通行密钥、TOTP 双因素 |
+| 缓存与消息 | 缺省不依赖外部组件，可接 Redis 与 RabbitMQ，事件经事务发件箱投递 |
+| 实时通信 | SignalR，多实例时用 Redis 同步 |
+| 任务调度 | XiHan.Framework 内置调度，支持 Cron 与固定间隔，多实例下同一次触发只执行一次 |
+| 文件存储 | 本地目录、AWS S3、MinIO、阿里云 OSS、腾讯云 COS |
+| AI | 兼容 OpenAI 协议的模型、MCP 客户端、Qdrant 向量库 |
+| 模板与邮件 | Scriban、MailKit |
+| 配置与监控 | 健康检查，可接 Nacos 配置中心与 OpenTelemetry |
+| 测试 | xUnit |
 
 ## 快速开始
 
@@ -266,15 +301,6 @@ AI 问答：[Zread](https://zread.ai/XiHanFun/XiHan.BasicApp) · [DeepWiki](http
 ## 参与
 
 欢迎提交 [Issue](https://github.com/XiHanFun/XiHan.BasicApp/issues) 与 Pull Request，规范见[贡献指南](https://docs.xihanfun.com/cosmos/contributing)。交流：QQ 群 [749791256](https://qm.qq.com/q/VS40ld0zKs)。支持项目：[赞助页](https://docs.xihanfun.com/cosmos/sponsor)。
-
-## 致谢
-
-| 项目 | 借鉴 |
-| --- | --- |
-| [VbenAdmin](https://github.com/vbenjs/vue-vben-admin) | 部分架构与视觉的灵感来源 |
-| [SoybeanAdmin](https://github.com/soybeanjs/soybean-admin)、[LitheAdmin](https://github.com/tenianon/lithe-admin) | 部分前端视觉的灵感来源 |
-| [Admin.Core.ZR](https://gitee.com/izory/ZrAdminNetCore)、[YuebonCore](https://gitee.com/yuebon/YuebonNetCore) | 部分后端功能的灵感来源 |
-| [NaiveUI](https://github.com/tusen-ai/naive-ui) | 早期前端视图组件 |
 
 ## 许可证
 

@@ -119,7 +119,7 @@ Grouped by the system menu; what you see depends on the account's permissions an
 | Telegram Bots | Manage bot tokens, administrators, broadcast groups and allowed commands |
 | Telegram Chat Bindings | Link a group to a customer with a binding code, so that commands in the group know which customer they serve |
 | Telegram Relay | Forward messages between two groups by rule and bring the replies back |
-| Application Management | Act as an OAuth 2.0 / OIDC server: manage the applications that sign in with this system's accounts, and the signing keys |
+| Application Management | Act as an OAuth 2.0 / OIDC server for single sign-on from other systems, and manage the connected applications and signing keys |
 | API Credentials | Manage credentials for the signed API: enable, disable and set call quotas |
 | Inbound Webhooks | See the original payload, signature check and failure reason of third-party callbacks, and replay them |
 | Webhook Subscriptions | Choose which system events to push and where; every push is signed |
@@ -191,7 +191,7 @@ Grouped by the system menu; what you see depends on the account's permissions an
 
 | Feature | Description |
 | --- | --- |
-| File Management | Upload, preview, download, archive and delete files, with instant upload, chunked upload and resume |
+| File Management | Upload, preview, download, archive and delete files, with instant upload, chunked upload and resume; type, content and size are checked on upload |
 | Storage Configuration | Local directory, AWS S3, MinIO, Alibaba Cloud OSS and Tencent Cloud COS, with a switchable default |
 | Export Center | Follow background export tasks and download the resulting CSV and Excel files |
 | Print Templates | Design documents, labels and barcodes by drag and drop; print from the browser or directly through a local client |
@@ -209,11 +209,15 @@ Grouped by the system menu; what you see depends on the account's permissions an
 
 | Feature | Description |
 | --- | --- |
-| Sign-in Methods | Password, email and SMS codes, passkeys, and WeChat, WeCom, DingTalk, Feishu, QQ, GitHub, Gitee, GitLab, Google and Microsoft accounts |
-| Account Security | Two-factor authentication, CAPTCHA, password rules, lockout after repeated failures, sign-in IP allowlists, screen lock and unusual location alerts |
+| Sign-in Methods | Password, email and SMS codes, passkeys, and WeChat, WeCom, DingTalk, Feishu, QQ, GitHub, Gitee, GitLab, Google and Microsoft accounts, with optional self-registration |
+| Account Security | Two-factor authentication (authenticator app, email, SMS and recovery codes), trusted devices, CAPTCHA, password rules, lockout after repeated failures, sign-in IP allowlists, screen lock and unusual location alerts |
 | Profile | Personal details, security settings, signed-in devices, linked accounts, notification preferences, my tenants and open API credentials |
 | Import and Export | Import list data in bulk, download the failed rows to fix and retry, and export large data sets in the background |
 | Preferences | Theme color, light and dark mode, layout, corner radius, density and font size, synced to the account's other devices |
+| Languages | The interface, menus, errors and notifications come in 10 languages |
+| Real-time Push | Notifications, forced sign-outs and task progress reach open pages at once; uploads, exports and similar tasks show their progress in the Dynamic Island at the top |
+| API Docs | Generated OpenAPI documentation with the parameters, responses and required permissions of every API |
+| Deployment and Upgrades | Docker deployment and multiple instances, with the database schema upgraded automatically at startup |
 
 See the [documentation site](https://basicapp.docs.xihanfun.com) (Chinese) for how to use each feature.
 
@@ -230,6 +234,37 @@ The frontend and backend are each split into three aligned layers: the app layer
 | Foundation | [XiHan.UI](https://github.com/XiHanFun/XiHan.UI) | [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) |
 
 See the [overview](https://basicapp.docs.xihanfun.com/start/concepts) for what each package does and the dependency rules.
+
+## Tech Stack
+
+### Frontend
+
+| Area | Technology |
+| --- | --- |
+| Core | Vue, TypeScript, Vite |
+| Components and styles | [XiHan.UI](https://github.com/XiHanFun/XiHan.UI), Tailwind CSS, Iconify icons |
+| State, routing and i18n | Pinia, Vue Router, Vue I18n |
+| API and real-time | A request client generated from the OpenAPI contract, SignalR |
+| Visual designers | In-house workflow, form, report and print designers |
+| Content editing | Tiptap (rich text), md-editor-v3 (Markdown), Monaco Editor (code) |
+| Tooling and tests | pnpm, ESLint, Oxlint, Stylelint, Vitest, Playwright |
+
+### Backend
+
+| Area | Technology |
+| --- | --- |
+| Core | .NET 10, ASP.NET Core, [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) |
+| Data access | SqlSugar on PostgreSQL, MySQL or SQL Server |
+| API protocols | HTTP, gRPC and MCP, with an OpenAPI contract and Scalar API docs |
+| Authentication and security | JWT, OAuth 2.0 / OIDC, WebAuthn passkeys, TOTP two-factor authentication |
+| Caching and messaging | No external components needed by default; Redis and RabbitMQ are optional, and events go through a transactional outbox |
+| Real-time | SignalR, synchronized through Redis across instances |
+| Job scheduling | The scheduler built into XiHan.Framework, with cron and fixed intervals; each trigger runs once across instances |
+| File storage | Local directory, AWS S3, MinIO, Alibaba Cloud OSS, Tencent Cloud COS |
+| AI | Models that speak the OpenAI protocol, an MCP client, the Qdrant vector database |
+| Templates and email | Scriban, MailKit |
+| Configuration and monitoring | Health checks, with optional Nacos configuration center and OpenTelemetry |
+| Tests | xUnit |
 
 ## Getting Started
 
@@ -266,15 +301,6 @@ Ask an AI: [Zread](https://zread.ai/XiHanFun/XiHan.BasicApp) · [DeepWiki](https
 ## Contributing
 
 [Issues](https://github.com/XiHanFun/XiHan.BasicApp/issues) and pull requests are welcome; see the [contributing guide](https://docs.xihanfun.com/cosmos/contributing). Community: QQ group [749791256](https://qm.qq.com/q/VS40ld0zKs). Support the project: [sponsorship page](https://docs.xihanfun.com/cosmos/sponsor).
-
-## Acknowledgements
-
-| Project | Influence |
-| --- | --- |
-| [VbenAdmin](https://github.com/vbenjs/vue-vben-admin) | The frontend project that started it all, inspiring parts of the architecture and visuals |
-| [SoybeanAdmin](https://github.com/soybeanjs/soybean-admin), [LitheAdmin](https://github.com/tenianon/lithe-admin) | Inspiration for parts of the frontend visuals |
-| [Admin.Core.ZR](https://gitee.com/izory/ZrAdminNetCore), [YuebonCore](https://gitee.com/yuebon/YuebonNetCore) | Inspiration for parts of the backend features |
-| [NaiveUI](https://github.com/tusen-ai/naive-ui) | Early frontend view components |
 
 ## License
 
