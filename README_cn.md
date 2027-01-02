@@ -268,16 +268,58 @@ XiHan.BasicApp 基于 .NET + Vue，内置多租户（共享库/独立库）、RB
 
 ## 快速开始
 
+先克隆仓库，再选一种方式启动：要改代码、调试，用 Visual Studio 或 VS Code；只想跑起来看效果，用 Docker，不用装 .NET 与 Node.js。
+
 ```bash
 git clone https://github.com/XiHanFun/XiHan.BasicApp.git
 cd XiHan.BasicApp
+```
+
+### 用 Visual Studio / VS Code 启动
+
+需要 .NET 10 SDK、Node.js 24+、pnpm 11+、PostgreSQL 14+。后端以 NuGet 包引用 [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework)，克隆下来即可构建。
+
+**1. 配置数据库**
+
+打开 `backend/src/XiHan.BasicApp.Host/appsettings.Development.json`，在 `Bindings` 里把 `db` 改成自己的 PostgreSQL 连接；没有 Redis 就删掉 `cache` 与 `queue` 两段。数据库不用先建，首次启动会自动建库、建表并写入初始数据。
+
+**2. 启动后端**（二选一）
+
+- **Visual Studio**：打开 `backend/XiHan.BasicApp.slnx`，把 `XiHan.BasicApp.Host` 设为启动项目，启动配置选 `Development`，按 F5。
+- **VS Code**：打开仓库根目录，在终端执行：
+
+  ```bash
+  dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development
+  ```
+
+**3. 启动前端**
+
+用 VS Code 打开仓库根目录，后端保持运行，另开一个终端执行：
+
+```bash
+cd frontend
+pnpm install --no-frozen-lockfile
+pnpm dev
+```
+
+**4. 登录**
+
+打开 `http://localhost:9100`，租户留空，账号 `superadmin`，密码 `SuperAdmin@123`。后端接口位于 `http://localhost:9710`，接口文档位于 `http://localhost:9710/scalar`。
+
+每一步的预期结果与常见报错见[快速上手](https://basicapp.docs.xihanfun.com/start/quick-start)，工程结构与命令见[后端](./backend/README.md)、[前端](./frontend/README.md)工程说明。
+
+### 用 Docker 启动
+
+需要 Docker 与 Docker Compose，PostgreSQL 会一起启动，不用另外准备。
+
+```bash
 cp .env.example .env
 docker compose up -d --build
 ```
 
-后端镜像从 NuGet 还原 [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) 的包；启动时先执行表结构升级与种子，再启动后端。前端位于 `http://localhost:8080`，后端接口位于 `http://localhost:9710`。初始账号为 `superadmin`，密码是 `.env` 里的 `SUPERADMIN_PASSWORD`（缺省 `SuperAdmin@123`），首次登录后立即修改。部署前把 `.env` 里的密码与密钥都换成随机值，其余配置见[部署](https://basicapp.docs.xihanfun.com/engineering/deploy)。
+启动时先执行表结构升级与种子，再启动后端。完成后打开 `http://localhost:8080`，租户留空，账号 `superadmin`，密码是 `.env` 里的 `SUPERADMIN_PASSWORD`（缺省 `SuperAdmin@123`），首次登录后立即修改。后端接口位于 `http://localhost:9710`。
 
-本机开发需 .NET 10 SDK、Node.js 24+、pnpm 11+、PostgreSQL 14+；后端以 NuGet 包引用 XiHan.Framework，克隆下来即可构建，步骤见[快速开始](https://basicapp.docs.xihanfun.com/start/quick-start)与[后端](./backend/README.md)、[前端](./frontend/README.md)工程说明。
+用于正式部署时，先把 `.env` 里的密码与密钥都换成随机值，其余见 [Docker Compose](https://basicapp.docs.xihanfun.com/engineering/docker) 与[部署](https://basicapp.docs.xihanfun.com/engineering/deploy)。
 
 ## 生态
 

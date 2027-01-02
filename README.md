@@ -268,16 +268,58 @@ See the [overview](https://basicapp.docs.xihanfun.com/start/concepts) for what e
 
 ## Getting Started
 
+Clone the repository, then pick one way to start it: Visual Studio or VS Code to change and debug the code, or Docker to just see it running, with no need to install .NET or Node.js.
+
 ```bash
 git clone https://github.com/XiHanFun/XiHan.BasicApp.git
 cd XiHan.BasicApp
+```
+
+### Start with Visual Studio / VS Code
+
+You need the .NET 10 SDK, Node.js 24+, pnpm 11+ and PostgreSQL 14+. The backend references [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) as NuGet packages, so a fresh clone builds on its own.
+
+**1. Configure the database**
+
+Open `backend/src/XiHan.BasicApp.Host/appsettings.Development.json` and, under `Bindings`, point `db` at your PostgreSQL. Without Redis, delete the `cache` and `queue` entries. You do not need to create the database first: the first start creates it, builds the tables and writes the initial data.
+
+**2. Start the backend** (either one)
+
+- **Visual Studio**: open `backend/XiHan.BasicApp.slnx`, set `XiHan.BasicApp.Host` as the startup project, choose the `Development` launch profile and press F5.
+- **VS Code**: open the repository root and run this in the terminal:
+
+  ```bash
+  dotnet run --project backend/src/XiHan.BasicApp.Host --launch-profile Development
+  ```
+
+**3. Start the frontend**
+
+Open the repository root in VS Code, keep the backend running, and run this in another terminal:
+
+```bash
+cd frontend
+pnpm install --no-frozen-lockfile
+pnpm dev
+```
+
+**4. Sign in**
+
+Open `http://localhost:9100`, leave the tenant empty, and sign in as `superadmin` with the password `SuperAdmin@123`. The backend API runs at `http://localhost:9710`, with API docs at `http://localhost:9710/scalar`.
+
+See the [quick start guide](https://basicapp.docs.xihanfun.com/start/quick-start) (Chinese) for what to expect at each step and common errors, and the [backend](./backend/README.md) and [frontend](./frontend/README.md) engineering notes for project layout and commands.
+
+### Start with Docker
+
+You need Docker and Docker Compose. PostgreSQL starts along with the rest, so there is nothing else to prepare.
+
+```bash
 cp .env.example .env
 docker compose up -d --build
 ```
 
-The backend image restores the [XiHan.Framework](https://github.com/XiHanFun/XiHan.Framework) packages from NuGet; on startup the schema upgrade and seed run before the backend starts. The frontend runs at `http://localhost:8080` and the backend API at `http://localhost:9710`. The initial account is `superadmin` with the `SUPERADMIN_PASSWORD` from `.env` (default `SuperAdmin@123`); change it at first sign-in. Replace every password and secret in `.env` with random values before deploying; see [Deployment](https://basicapp.docs.xihanfun.com/engineering/deploy) for the rest.
+The schema upgrade and seed run first, then the backend starts. When it is ready, open `http://localhost:8080`, leave the tenant empty, and sign in as `superadmin` with the `SUPERADMIN_PASSWORD` from `.env` (default `SuperAdmin@123`); change it at first sign-in. The backend API runs at `http://localhost:9710`.
 
-Local development needs the .NET 10 SDK, Node.js 24+, pnpm 11+ and PostgreSQL 14+; the backend references XiHan.Framework as NuGet packages, so a fresh clone builds on its own. See [Getting Started](https://basicapp.docs.xihanfun.com/start/quick-start) and the [backend](./backend/README.md) and [frontend](./frontend/README.md) engineering notes.
+For a real deployment, first replace every password and secret in `.env` with random values; see [Docker Compose](https://basicapp.docs.xihanfun.com/engineering/docker) and [Deployment](https://basicapp.docs.xihanfun.com/engineering/deploy) for the rest.
 
 ## Ecosystem
 
